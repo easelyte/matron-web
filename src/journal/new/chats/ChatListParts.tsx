@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
 import { snippetText } from "../../plain-text";
 import React from "react";
 
+import { splitTitle } from "../../boxes";
 import { dateTimeFormat } from "../../date-format";
 import { workerKind } from "../../client";
 import type { ConversationRowActions } from "../../components";
@@ -25,7 +26,6 @@ import {
     Icon,
     KebabIcon,
     PinIcon,
-    ProjectsIcon,
 } from "../../icons";
 import { pinGlyph } from "../../pins";
 import { displayRawTitle, displayTitle } from "../../SessionTag";
@@ -57,9 +57,9 @@ export interface ChatRowProps {
     /** Last activity and its displayed relative age; absent shows the clock label. */
     lastTs?: number;
     age?: string;
-    collapsedCount: number;
-    hasChildren?: boolean;
-    collapsedUnread: boolean;
+    subagentCount: number;
+    runningSubagents: number;
+    unreadCount: number;
     preview: string;
     agents: ClientState["agents"];
     coordinator?: boolean;
@@ -81,9 +81,9 @@ export function ChatRow({
     timestamp,
     lastTs,
     age,
-    collapsedCount,
-    hasChildren,
-    collapsedUnread,
+    subagentCount,
+    runningSubagents,
+    unreadCount,
     preview,
     agents,
     coordinator,
@@ -99,33 +99,41 @@ export function ChatRow({
     const relative = lastTs !== undefined && age !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
     const worker = workerKind(conversation);
-    const autoTitle = conversation.auto_title;
-    const mission = autoTitle && autoTitle !== conversation.title;
-    const missionNum = mission ? (conversation.mission_num ?? null) : null;
-    const rowTitle = coordinator
-        ? "Coordinator"
-        : pin
-          ? pin.label
-          : mission
-            ? displayRawTitle(autoTitle)
-            : displayTitle(conversation);
+    const autoTitle = conversation.auto_title?.trim();
+    const retitled = Boolean(autoTitle && autoTitle !== conversation.title.trim());
+    // The snapshot's title is the current mission's label; auto_title is only the chat topic.
+    // Older snapshots have no mission number, so keep the retitle fallback.
+    const missionNum = conversation.mission_num ?? null;
+    const topic = retitled && autoTitle ? displayRawTitle(autoTitle) : displayTitle(conversation);
+    const rowTitle = coordinator ? "Coordinator" : pin ? pin.label : topic;
+    // A chat titled by its mission and no topic of its own would show the name twice.
+    const missionTitle = missionNum || retitled ? splitTitle(conversation.title.trim()).title.trim() : "";
+    const missionName = missionTitle && missionTitle !== splitTitle(rowTitle.trim()).title.trim() ? missionTitle : "";
+    const hasPreview = Boolean(pin || preview);
+    const previewText = pin ? displayTitle(conversation) : preview && snippetText(preview);
+    const slot = boxName ? boxSlot(boxName) : undefined;
+    const hasBadges = isNew || needsYou > 0 || unreadCount > 0 || overrideUnread;
     return (
-        <div className="mj_ConversationListItem_wrapper" role="listitem">
+        <div
+            className="mj_ConversationListItem_wrapper"
+            role="listitem"
+            style={
+                subagentCount > 0
+                    ? ({ "--mn-subs-digits": String(subagentCount).length } as React.CSSProperties)
+                    : undefined
+            }
+        >
             <button
                 className={`mj_ConversationListItem mn_ChatRow${selected ? " mj_ConversationListItem_selected" : ""}`}
                 type="button"
                 aria-current={selected ? "page" : undefined}
-                aria-label={`Open ${room ? "room" : "chat"} ${mission && !pin && !coordinator ? rowTitle : name}${
-                    mission ? `, on mission ${displayTitle(conversation)}` : ""
+                aria-label={`Open ${room ? "room" : "chat"} ${retitled && !pin && !coordinator ? rowTitle : name}${
+                    missionName ? `, on mission ${missionName}` : ""
                 }, ${ROW_STATE_LABELS[state]}${
                     boxName ? `, on ${boxName}` : ""
                 }, last activity ${timestamp}${isNew ? ", new session" : ""}${
                     needsYou > 0 ? `, ${needsYou} ${needsYou === 1 ? "item needs" : "items need"} you` : ""
-                }${conversation.unread_count > 0 ? `, ${conversation.unread_count} unread` : ""}${overrideUnread ? ", marked unread" : ""}${
-                    collapsedCount > 0
-                        ? `, ${collapsedCount} subagent${collapsedCount === 1 ? "" : "s"} hidden${collapsedUnread ? " (unread)" : ""}`
-                        : ""
-                }`}
+                }${unreadCount > 0 ? `, ${unreadCount} unread` : ""}${overrideUnread ? ", marked unread" : ""}`}
                 onClick={(event) => actions.open(conversation.id, event)}
                 onContextMenu={(event) => actions.contextMenu(conversation.id, event)}
                 onPointerDown={(event) => actions.pointerDown(conversation.id, event)}
@@ -137,7 +145,7 @@ export function ChatRow({
                     className={`mn_ChatAvatar${pin || pinned ? " mn_ChatAvatar_pin" : room ? " mn_ChatAvatar_room" : ""}${
                         state === "running" ? " mn_ChatAvatar_running" : ""
                     }`}
-                    data-box={boxName && !room && !pin && !pinned ? boxSlot(boxName) : undefined}
+                    data-box={boxName && !room && !pin && !pinned ? slot : undefined}
                     aria-hidden="true"
                 >
                     {pin ? pinGlyph(pin) : pinned ? <PinIcon /> : room ? <ConversationsIcon /> : boxInitial(boxName)}
@@ -146,26 +154,31 @@ export function ChatRow({
                     {/* The avatar carries the box, so the title goes without the box tag. */}
                     <span
                         className="mn_ChatRow_title"
-                        title={mission && !pin && !coordinator ? rowTitle : name}
+                        title={retitled && !pin && !coordinator ? rowTitle : name}
                         data-testid="conversation-name"
                     >
                         {rowTitle}
                     </span>
                     <span className="mn_ChatRow_meta">
-                        <span className={`mn_ChatRow_state mn_ChatRow_state_${state}`}>{ROW_STATE_LABELS[state]}</span>
+                        <span
+                            className={`mn_ChatRow_state mn_ChatRow_state_${state}`}
+                            role="img"
+                            aria-label={ROW_STATE_LABELS[state]}
+                            title={ROW_STATE_LABELS[state]}
+                        />
                         {boxName && (
-                            <span className="mn_ChatRow_box" data-box={boxSlot(boxName)}>
-                                {boxName}
+                            <span className="mn_ChatRow_box" data-box={slot}>
+                                <span>{boxName}</span>
                             </span>
                         )}
                         {worker && <span className="mn_ChatRow_agent">{worker === "codex" ? "Codex" : "Claude"}</span>}
-                        {mission && (
+                        {missionName && (
                             // Inside the row's button, so not a control of its own: a click opens
                             // the mission. The row's spoken label names the mission.
                             <span
                                 className={`mn_ChatRow_mission${missionNum ? " mn_ChatRow_mission_link" : ""}`}
                                 aria-hidden="true"
-                                title={missionNum ? `Open mission ${missionNum}` : undefined}
+                                title={missionName}
                                 onClick={
                                     missionNum
                                         ? (event) => {
@@ -175,17 +188,13 @@ export function ChatRow({
                                         : undefined
                                 }
                             >
-                                <ProjectsIcon />
-                                <span>{displayTitle(conversation)}</span>
+                                {missionName}
                             </span>
                         )}
                     </span>
-                    {(pin || preview) && (
-                        <span
-                            className="mn_ChatRow_preview"
-                            title={pin ? displayTitle(conversation) : snippetText(preview)}
-                        >
-                            {pin ? displayTitle(conversation) : snippetText(preview)}
+                    {hasPreview && (
+                        <span className="mn_ChatRow_preview" title={previewText}>
+                            {previewText}
                         </span>
                     )}
                 </span>
@@ -203,7 +212,7 @@ export function ChatRow({
                     >
                         {relative ? age : timestamp}
                     </span>
-                    {(isNew || needsYou > 0 || conversation.unread_count > 0 || overrideUnread) && (
+                    {hasBadges && (
                         <span className="mn_ChatRow_badges">
                             {isNew && (
                                 <span className="mn_ChatRow_new" aria-hidden="true">
@@ -215,41 +224,36 @@ export function ChatRow({
                                     ? {needsYou}
                                 </span>
                             )}
-                            {conversation.unread_count > 0 ? (
+                            {unreadCount > 0 ? (
                                 <span className="mn_ChatRow_unreadCount" aria-hidden="true">
-                                    {conversation.unread_count}
+                                    {unreadCount}
                                 </span>
                             ) : overrideUnread ? (
                                 <span className="mn_ChatRow_unreadDot" aria-hidden="true" />
                             ) : null}
                         </span>
                     )}
-                    {collapsedCount > 0 && (
-                        <span
-                            className={`mn_ChatRow_subs${collapsedUnread ? " mn_ChatRow_subs_unread" : ""}`}
-                            aria-hidden="true"
-                        >
-                            <BranchIcon aria-hidden />
-                            {collapsedCount} sub-agent{collapsedCount === 1 ? "" : "s"}
-                        </span>
-                    )}
                 </span>
             </button>
-            {hasChildren && (
+            {subagentCount > 0 && (
                 <button
-                    className="mn_ChatRow_disclosure"
+                    className={
+                        "mn_ChatRow_subs mn_ChatRow_subs_button" +
+                        (runningSubagents ? " mn_ChatRow_subs_running" : "") +
+                        (!hasPreview ? " mn_ChatRow_subs_noPreview" : "") +
+                        (!hasPreview && hasBadges ? " mn_ChatRow_subs_besideBadges" : "")
+                    }
                     type="button"
-                    aria-expanded={!collapsedCount}
-                    aria-label={collapsedCount ? "Show subagents" : "Collapse subagents"}
-                    onClick={() => actions.toggleSubagents?.(conversation.id)}
+                    aria-label={
+                        subagentCount +
+                        (subagentCount === 1 ? " subagent, " : " subagents, ") +
+                        runningSubagents +
+                        " running"
+                    }
+                    onClick={() => actions.openSubagents(conversation.id)}
                 >
-                    {collapsedCount > 0 && (
-                        <span className={`mn_ChatRow_subs${collapsedUnread ? " mn_ChatRow_subs_unread" : ""}`}>
-                            <BranchIcon />
-                            {collapsedCount} sub-agent{collapsedCount === 1 ? "" : "s"}
-                        </span>
-                    )}
-                    <ChevronRightIcon style={{ transform: collapsedCount ? undefined : "rotate(90deg)" }} />
+                    <BranchIcon aria-hidden />
+                    {subagentCount}
                 </button>
             )}
             <button
@@ -258,7 +262,6 @@ export function ChatRow({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label="Conversation options"
-                ref={(element) => actions.menuTrigger(conversation.id, element)}
                 onClick={(event) => actions.menuButton(conversation.id, event)}
             >
                 <KebabIcon />

@@ -50,6 +50,16 @@ describe("JournalDatabase", () => {
         expect(applied.filter(Boolean)).toHaveLength(1);
     });
 
+    it.each([Number.NaN, 1.5, -1, "7"])("rejects a snapshot whose seq %p is not a usable cursor", async (seq) => {
+        const database = await JournalDatabase.open("https://journal.example", 1, "alice");
+        await database.replaceWithSnapshot({ seq: 3, conversations: [] });
+
+        await expect(database.replaceWithSnapshot({ seq: seq as number, conversations: [] })).rejects.toThrow(
+            "malformed snapshot seq",
+        );
+        expect(await database.cursor()).toBe(3);
+    });
+
     it("applies ordered frames atomically and ignores replay duplicates", async () => {
         const database = await JournalDatabase.open("https://journal.example", 1, "alice");
         await database.replaceWithSnapshot({
@@ -325,6 +335,36 @@ describe("JournalDatabase", () => {
         await database.reconcileOwnMessage(event(1, "user:alice", "text", { body: "ship it", local_id: "local-1" }));
         expect(await database.outbox("c1")).toHaveLength(0);
         database.close();
+    });
+
+    it("preserves explicit file intent and unmarked audio rows across reopening", async () => {
+        const database = await JournalDatabase.open("https://journal.example", 1, "alice");
+        const recording = {
+            localId: "voice-1",
+            convoId: "c1",
+            body: "",
+            createdAt: 1,
+            kind: "file" as const,
+            filename: "voice-note.webm",
+            contentType: "audio/webm",
+            blobRef: "media-1",
+            attachState: "sending" as const,
+        };
+        const audioFile = {
+            ...recording,
+            localId: "audio-1",
+            filename: "music.mp3",
+            contentType: "audio/mpeg",
+            asFile: true,
+        };
+        await database.addToOutbox(recording);
+        await database.addToOutbox(audioFile);
+        database.close();
+
+        const reopened = await JournalDatabase.open("https://journal.example", 1, "alice");
+        expect(await reopened.outbox("c1")).toEqual(expect.arrayContaining([recording, audioFile]));
+        expect((await reopened.outbox("c1")).find((row) => row.localId === "voice-1")).not.toHaveProperty("asFile");
+        reopened.close();
     });
 
     it("reconciles repeated messages by their exact mirrored local id", async () => {

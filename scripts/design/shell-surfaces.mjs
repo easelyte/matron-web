@@ -13,7 +13,7 @@ try {
     for (const theme of ["light", "dark"]) {
         for (const [screen, params, target, expected] of [
             ["projects", "screen=projects&trackerLoading=1", ".mj_TrackerPane", "page"],
-            ["boxes", "screen=for-you&state=list&view=list&ops=fleet", ".mj_OpsPane", "page"],
+            ["boxes", "screen=for-you&state=list&view=list&ops=fleet", ".mj_BoxesPage", "page"],
             ["helper", "screen=chats&helperCard=1", ".mj_SubagentCard_body", "card"],
         ]) {
             const { page, context } = await openPage(browser, {
@@ -21,7 +21,7 @@ try {
                 now: Date.parse("2026-06-10T10:42:00Z"),
                 theme,
                 installed: true,
-                url: `${base}/?${params}&theme=${theme}&look.shell=new&look.chats=new&look.projects=new&look.boxes=new&look.for-you=new`,
+                url: `${base}/?${params}&theme=${theme}&look.shell=new&look.chats=new&look.projects=new&look.for-you=new`,
             });
             try {
                 if (screen === "boxes") {

@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import assert from "node:assert/strict";
-import { devices, webkit } from "@playwright/test";
+import { devices, expect, webkit } from "@playwright/test";
 import { ensureDesign, openPage, serve } from "./lib.mjs";
 import { networkProblems } from "./shell.mjs";
 
@@ -14,7 +14,7 @@ ensureDesign();
 const { server, base } = await serve();
 const browser = await webkit.launch();
 const device = devices["iPhone 13"];
-const looks = ["shell", "chats", "for-you", "tasks", "files"].map((name) => `look.${name}=new`).join("&");
+const looks = ["shell", "chats", "for-you", "tasks"].map((name) => `look.${name}=new`).join("&");
 let failures = 0;
 
 // Desktop-host WebKit may synthesize clicks more freely than iOS Safari. Also guard
@@ -63,6 +63,18 @@ async function check(name, params, run, wide = false) {
     }
 }
 
+const expandNotes = (page) =>
+    page.locator(".mn_FileCard").getByRole("button", { name: "Open wakeup-runs.md full screen" });
+
+// On a wide touch screen a Markdown card's Expand opens the delegated file preview.
+async function openFileCard(page) {
+    await tap(expandNotes(page));
+    const preview = page.locator(".mn_FilePreview");
+    await preview.waitFor();
+    await expect(preview.locator(".mn_FilePreview_name")).toHaveText("wakeup-runs.md");
+    return preview;
+}
+
 try {
     await check("Chat list row", "screen=chats&list=1", async (page) => {
         const row = page.locator(".mn_ChatRow").first();
@@ -80,20 +92,25 @@ try {
         await tap(page.locator(".mj_ChatTasks .mj_TrackerItemRow_title").first());
         await page.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
     });
-    await check("Inline item reference", "screen=chats&parts=timeline", async (page) => {
-        await tap(page.locator(".mn_ItemRef_title").first());
+    await check("Inline item reference", "screen=chats&itemPanel=1", async (page) => {
+        const before = page.url();
+        await tap(page.locator('a[href="matron://item/21"] .mn_ItemRef_title').first());
+        const preview = page.locator('.mn_ItemPreview[data-mode="sheet"]');
+        await preview.waitFor();
+        assert.equal(page.url(), before);
+        await tap(preview.getByRole("button", { name: "Open in For you" }));
         await page.waitForURL(/\/u\/[^/]+\/21(?:\?|$)/);
     });
-    await check("File chip", "screen=chats", async (page) => {
-        await tap(page.locator('[data-file-name="wakeup-runs.md"] .mj_FileName').first());
+    // On a phone it opens the Markdown reader, as the chip did.
+    await check("File card", "screen=chats", async (page) => {
+        await tap(expandNotes(page));
         await page.locator(".mj_MdPreview").waitFor();
     });
     await check(
-        "File chip (delegated wide preview)",
+        "File card (delegated wide preview)",
         "screen=chats",
         async (page) => {
-            await tap(page.locator('[data-file-name="wakeup-runs.md"] .mj_FileName').first());
-            await page.locator(".mn_FilePreview").waitFor();
+            await openFileCard(page);
         },
         true,
     );
@@ -101,8 +118,7 @@ try {
         "Tasks toggle (delegated wide preview)",
         "screen=chats&tasks=1",
         async (page) => {
-            await tap(page.locator('[data-file-name="wakeup-runs.md"] .mj_FileName').first());
-            await page.locator(".mn_FilePreview").waitFor();
+            await openFileCard(page);
             await tap(page.locator(".mj_ChatTasksToggle"));
             await page.locator(".mn_FilePreview").waitFor({ state: "hidden" });
             await page.locator(".mj_ChatTasks").waitFor();
@@ -172,6 +188,17 @@ try {
         },
         true,
     );
+    await check("Usage compact filters", "screen=for-you&state=list&view=list&ops=usage-data", async (page) => {
+        await tap(page.getByRole("button", { name: /^More/ }));
+        await tap(page.locator(".mn_ShellMore_row", { hasText: "Boxes" }).first());
+        await tap(page.getByRole("tab", { name: /^Usage( history)?$/ }));
+        const button = page.getByRole("button", { name: "By machine", exact: true });
+        await button.waitFor();
+        const r = await button.boundingBox();
+        assert.ok(r.height < 44, "compact segment should draw smaller than its touch target");
+        await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2 - 21);
+        await button.and(page.locator('[aria-pressed="true"]')).waitFor();
+    });
     await check("Tab bar", "screen=for-you&state=list&view=list", async (page) => {
         await tap(page.locator('[data-tab="chats"] .mn_ShellTab_label'));
         await page.locator('[data-tab="chats"][aria-current="page"]').waitFor();

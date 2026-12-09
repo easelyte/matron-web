@@ -67,12 +67,16 @@ import {
     PREFERENCES_UNAVAILABLE_ERROR,
     type TwoFactorChallenge,
     workerKind,
+    observeSeenRows,
+    isAgentRoomTitle,
+    needsYouByConversation,
+    projectsNeedsYou,
+    effectiveUnread,
 } from "./client";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
 import { ComposerAttach, useFileDrop } from "./composer-attachments";
 import { isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
-import { effectiveUnread } from "./conversation-flags";
 import { chipHeadline, chipLabel, isEarlierLink, linkLine, missionSections } from "./conversation-missions";
 import { type RowContextMenu, useRowContextMenu } from "./context-menu";
 import {
@@ -97,7 +101,7 @@ import {
     CoordinatorChooserSheet,
     MintedInviteSheet,
     MediaBrowserSheet,
-    OpsPane,
+    BoxesPage,
     RoutinesSheet,
     SettingsSheet,
     TrackerPane,
@@ -117,6 +121,7 @@ import {
     PinDialog,
     GoToNumberDialog,
     CommandPalette,
+    preloadSignedInSkins,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
 import { JumpToBottom } from "./jump-to-bottom";
@@ -130,6 +135,7 @@ import { type PinDialogTarget } from "./PinDialogs";
 import { SlashPaletteRow } from "./SlashPaletteRow";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
 import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
+import { usePinSuccessorHint } from "./pin-successor-hint";
 import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
@@ -143,25 +149,15 @@ import {
     ChecklistIcon,
     CloseIcon,
     SwapIcon,
-    AlarmIcon,
-    CodeBracketsIcon,
-    BellIcon,
-    BellSlashIcon,
     FolderIcon,
     CompactIcon,
-    ArchiveFileIcon,
     AudioFileIcon,
     FileEditIcon,
-    FileIcon,
     FailedIcon,
-    ImageFileIcon,
     InactiveIcon,
     InterruptedIcon,
     KebabIcon,
     MediaBrowserIcon,
-    PdfFileIcon,
-    TextFileIcon,
-    VideoFileIcon,
     MarkAllReadIcon,
     MarkReadIcon,
     MarkUnreadIcon,
@@ -180,9 +176,9 @@ import {
     PromptGlyph,
     PersonCheckIcon,
 } from "./icons";
+import { ExpiredFile, ExpiredImage, FILE_KIND_ICON } from "./expired-media";
 import { SearchField } from "./search-field";
 import { NAV_RAIL_WIDTH, NavRail, type NavKey } from "./NavRail";
-import { isAgentRoomTitle, needsYouByConversation, projectsNeedsYou } from "./needs-you";
 import {
     formatFullTime,
     formatMessageTime,
@@ -192,21 +188,12 @@ import {
     roomSenderLabel,
 } from "./room-sender";
 import { convoNotifyState, notificationsFor, unreadTotal as countUnread } from "./notifications";
-import {
-    ConvoNotifyBell,
-    NotifyMenuItems,
-    OverflowRoomsAndNotify,
-    RoomsControl,
-    RoomsMenuItems,
-    useConversationRooms,
-    onMenuKeyDown,
-} from "./ChatHeaderRooms";
+import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationRooms } from "./ChatHeaderRooms";
 import { useDismissablePopover } from "./use-dismissable-popover";
 import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
-import { observeSeenRows } from "./seen-tracker";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
 const EventRowMenu = deferred(
     () => import(/* webpackChunkName: "event-row-menu" */ "./EventRowMenu").then((m) => m.EventRowMenu),
@@ -304,12 +291,13 @@ import { SubtaskLine } from "./subtask-link";
 import { describeCommand, plainToolCards, subscribePlainToolCards } from "./step-phrases";
 import {
     buildMediaCorpus,
+    formatMediaSize,
     isRenderableInViewer,
     type MediaItem,
     mediaRenderKind,
-    MediaViewer,
+    useMediaViewerState,
+    useNearMedia,
     MediaViewerContext,
-    type MediaViewerContextValue,
     useMediaViewer,
     useRenderableObjectUrl,
 } from "./media-viewer";
@@ -333,7 +321,7 @@ import { assembleTurns, isOperatorEvent, liveTurnOf, type Turn, threadRows, type
 import { noticeText, TurnCard, type TurnCardMode, TurnErrorRow } from "./turn-card";
 import { V6Icon } from "./v6-icons";
 import { applyPaneBand } from "./pane-width";
-import { BoxUsage, NewSessionSheet as OneTapNewSessionSheet } from "./new-session-ui";
+import { BoxUsage } from "./new-session-ui";
 import { type RowWake, wakeUntilAnswer } from "./box-wake";
 import { liveLine, type Step, stepSentence, stepsOf } from "./turn-grouping";
 import { helperForStep, helpersByTurn, SubagentCard } from "./subagent-card";
@@ -373,7 +361,6 @@ import {
     eventSnippet,
     type EventPayload,
     hasSubagentChildRows,
-    type FileKind,
     fileKindFromMime,
     IMAGE_FRAME_MAX_HEIGHT_PX,
     imageFrameStyle,
@@ -405,25 +392,25 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import {
-    CHAT_PANE_NARROW_PX,
-    CHATS_FIELD_MAX_PX,
-    ChatsLookContext,
-    loadChatsSkin,
-    useChatsLook,
-    type ChatsSkin,
-} from "./chats-look";
+import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, type ChatsSkin } from "./chats-look";
 import { boxInitial, boxSlot, isRoomConversation, type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
 import { readSplit, usePersistedSplit } from "./use-persisted-split";
 
-const NAV_VIEW = { search: "search", projects: "missions", decisions: "inbox", memories: "memories" } as const;
-const NAV_KEY_FOR_VIEW: Record<"missions" | "inbox" | "memories" | "search", NavKey> = {
+const NAV_VIEW = {
+    search: "search",
+    projects: "missions",
+    decisions: "inbox",
+    memories: "memories",
+    settings: "settings",
+} as const;
+const NAV_KEY_FOR_VIEW: Record<"missions" | "inbox" | "memories" | "search" | "settings", NavKey | "settings"> = {
     missions: "projects",
     inbox: "decisions",
     memories: "memories",
+    settings: "settings",
     search: "search",
 };
 const LEFT_PANEL_SIZE_KEY = "matron_sidebar_width";
@@ -547,21 +534,7 @@ export function formatDayDivider(timestamp: number, now: number = Date.now()): s
     return word ? `${word} · ${dateStr}` : dateStr;
 }
 
-export function formatBytes(value: unknown): string | undefined {
-    if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
-    if (value < 1000) return `${value} B`;
-    // Roll over once the KB figure rounds to 1000, so 999,600 reads "1.0 MB", not "1000 KB".
-    if (Math.round(value / 1000) < 1000) return `${Math.round(value / 1000)} KB`;
-    return `${(value / 1000 / 1000).toFixed(1)} MB`;
-}
-
-/** Start only the skins needed by the first signed-in screen, independently of the login request. */
-function preloadSignedInSkins(): Promise<unknown> {
-    return Promise.allSettled([
-        ...(getLook("chats") === "new" ? [loadChatsSkin()] : []),
-        ...(getLook("tasks") === "new" ? [useTasksLook.preload()] : []),
-    ]);
-}
+export const formatBytes = formatMediaSize;
 
 function LoginScreen({
     client,
@@ -1507,21 +1480,19 @@ export interface ConversationRowActions {
     pointerMove(event: React.PointerEvent): void;
     pointerUp(event: React.PointerEvent): void;
     pointerCancel(event: React.PointerEvent): void;
-    menuTrigger(conversationId: string, element: HTMLButtonElement | null): void;
     menuButton(conversationId: string, event: React.MouseEvent<HTMLButtonElement>): void;
     /** The new Chats look's mission line: opens the conversation's mission. */
     openMission(num: number): void;
-    toggleSubagents?(conversationId: string): void;
+    openSubagents(conversationId: string): void;
 }
 
 interface ConversationRowProps {
-    helperClient?: MatronJournalClient;
     conversation: Conversation;
     isSubagent: boolean;
     /** The last subagent row under its parent: the tree connector ends there. */
     isLastSubagent: boolean;
-    /** The row's one-line preview (Developer view: the snippet's words; otherwise the activity). */
-    preview: string;
+    /** Developer view shows the snippet's words instead of the activity. */
+    developerView: boolean;
     /** A journal pin row: the pin's glyph + label lead, the conversation's title goes secondary. */
     pin?: ConvoPin;
     selected: boolean;
@@ -1536,7 +1507,9 @@ interface ConversationRowProps {
     /** The displayed age, rather than a changing clock that invalidates every memoised row. */
     age?: string;
     collapsedCount: number;
-    hasChildren?: boolean;
+    subagentCount: number;
+    runningSubagents: number;
+    unreadCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
     coordinator?: boolean;
@@ -1546,11 +1519,10 @@ interface ConversationRowProps {
 /** One sidebar row. Memoised: the list re-renders on every state change it does not ignore, and
  *  with a thousand rows re-rendering each one is most of the cost of switching conversation. */
 const ConversationRow = React.memo(function ConversationRow({
-    helperClient,
     conversation,
     isSubagent,
     isLastSubagent,
-    preview,
+    developerView,
     pin,
     selected,
     unread,
@@ -1563,13 +1535,19 @@ const ConversationRow = React.memo(function ConversationRow({
     timestamp,
     age,
     collapsedCount,
-    hasChildren,
+    subagentCount,
+    runningSubagents,
+    unreadCount,
     collapsedUnread,
     agents,
     coordinator,
     actions,
 }: ConversationRowProps): React.ReactElement {
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
+    // Preview parsing belongs inside the memoised row, not on every parent render.
+    const preview = developerView
+        ? snippetText(conversation.snippet)
+        : previewLine({ ...conversation, worker: workerKind(conversation) });
     // The new Chats look draws its own row (box avatar, running ring, state line, time on the right).
     const chatsSkin = useContext(ChatsLookContext);
     const name = chatsSkin && coordinator ? "Coordinator" : pin ? pin.label : conversationTitle(conversation);
@@ -1589,9 +1567,9 @@ const ConversationRow = React.memo(function ConversationRow({
                 timestamp={timestamp}
                 lastTs={conversation.last_ts ?? conversation.created_at}
                 age={age}
-                collapsedCount={collapsedCount}
-                hasChildren={hasChildren}
-                collapsedUnread={collapsedUnread}
+                subagentCount={subagentCount}
+                runningSubagents={runningSubagents}
+                unreadCount={unreadCount}
                 preview={preview}
                 agents={agents}
                 coordinator={coordinator}
@@ -1628,11 +1606,7 @@ const ConversationRow = React.memo(function ConversationRow({
                     parent. Parent rows keep the shipped pin-or-status behaviour (star renders
                     separately before the meta). */}
                 {isSubagent ? (
-                    chatsSkin ? (
-                        <chatsSkin.HelperGlyph child={conversation} />
-                    ) : (
-                        <SubRowStatus conversation={conversation} />
-                    )
+                    <SubRowStatus conversation={conversation} />
                 ) : pin ? (
                     <span className="mj_ConversationListPinGlyph mj_PinGlyph" aria-hidden="true">
                         {pinGlyph(pin)}
@@ -1651,40 +1625,34 @@ const ConversationRow = React.memo(function ConversationRow({
                 )}
                 <span className={`mj_ConversationListText${unread ? " mj_ConversationListText_unread" : ""}`}>
                     <span className="mj_ConversationListName" title={name} data-testid="conversation-name">
-                        {chatsSkin && isSubagent ? (
-                            displayTitle(conversation)
-                        ) : pin || (chatsSkin && coordinator) ? (
+                        {pin || (chatsSkin && coordinator) ? (
                             name
                         ) : (
                             <TaggedTitle conversation={conversation} agents={agents} />
                         )}
                     </span>
-                    {chatsSkin && isSubagent ? (
-                        <chatsSkin.HelperMeta child={conversation} client={helperClient} state />
-                    ) : (
-                        <span className="mj_ConversationListMeta" title={pin ? displayTitle(conversation) : preview}>
-                            {pin ? (
+                    <span className="mj_ConversationListMeta" title={pin ? displayTitle(conversation) : preview}>
+                        {pin ? (
+                            <>
+                                <span className="mj_ConversationListSnippet">
+                                    <TaggedTitle conversation={conversation} agents={agents} />
+                                </span>
+                                <span className="mj_ConversationListDot"> · </span>
+                            </>
+                        ) : (
+                            preview && (
                                 <>
-                                    <span className="mj_ConversationListSnippet">
-                                        <TaggedTitle conversation={conversation} agents={agents} />
+                                    <span
+                                        className={`mj_ConversationListSnippet${isSubagent ? " mj_ConversationListPreview" : ""}`}
+                                    >
+                                        {preview}
                                     </span>
                                     <span className="mj_ConversationListDot"> · </span>
                                 </>
-                            ) : (
-                                preview && (
-                                    <>
-                                        <span
-                                            className={`mj_ConversationListSnippet${isSubagent ? " mj_ConversationListPreview" : ""}`}
-                                        >
-                                            {preview}
-                                        </span>
-                                        <span className="mj_ConversationListDot"> · </span>
-                                    </>
-                                )
-                            )}
-                            <span className="mj_ConversationListTime">{timestamp}</span>
-                        </span>
-                    )}
+                            )
+                        )}
+                        <span className="mj_ConversationListTime">{timestamp}</span>
+                    </span>
                 </span>
                 {favorite && (
                     <span className="mj_ConversationListStarGlyph">
@@ -1736,7 +1704,6 @@ const ConversationRow = React.memo(function ConversationRow({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label="Conversation options"
-                ref={(element) => actions.menuTrigger(conversation.id, element)}
                 onClick={(event) => actions.menuButton(conversation.id, event)}
             >
                 <KebabIcon />
@@ -1755,11 +1722,14 @@ function ConversationListView({
     client,
     state,
     width,
+    settingsHost,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     width: number;
+    settingsHost?: HTMLDivElement | null;
 }): React.ReactElement {
+    const [offerPinSuccessor] = usePinSuccessorHint(state.session);
     const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
     const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
@@ -1782,11 +1752,11 @@ function ConversationListView({
             : "active"
         : currentTab;
     const [accountOpen, setAccountOpen] = useState(false);
-    const newSessionLook = useLook("newsession");
     // A contact invite sheet opens over Settings or over the chats, and takes that screen's look.
     const settingsLook = useLook("settings");
     const chatsLook = useLook("chats");
-    const inviteSheetLook = accountOpen ? settingsLook : chatsLook;
+    const routedSettings = state.trackerView?.open && state.trackerView.view === "settings";
+    const inviteSheetLook = accountOpen || routedSettings ? settingsLook : chatsLook;
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     const shellLook = useLook("shell");
     // Channels is its own destination only in the new frame with its own look on.
@@ -1813,7 +1783,6 @@ function ConversationListView({
     // Pending rAF id for the post-menu-action focus restore; cancelled before re-scheduling
     // and on unmount so a stale callback can never steal focus (see restoreFocusAfterMenuAction).
     const restoreFocusFrameRef = useRef<number | undefined>(undefined);
-    const menuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
     const longPressTargetRef = useRef<{ conversationId: string; row: HTMLButtonElement } | undefined>(undefined);
     const longPressFiredRef = useRef(false);
     const longPressScrollCleanupRef = useRef<() => void>(() => undefined);
@@ -1821,13 +1790,9 @@ function ConversationListView({
         (conversationId: string, left: number, top: number, opener: HTMLElement) => void
     >(() => undefined);
     const longPressControllerRef = useRef<LongPressController | undefined>(undefined);
-    const childOutcomesRef = useRef(
-        new Map(
-            state.conversations
-                .filter(isSubChat)
-                .map((conversation) => [conversation.id, classifyOutcome(conversation)] as const),
-        ),
-    );
+    // The effect below records the first snapshot without announcing it. No need to
+    // classify every subagent again on each render just to initialise an existing ref.
+    const childOutcomesRef = useRef(new Map<string, OutcomeClassification>());
     const [outcomeAnnouncement, setOutcomeAnnouncement] = useState<string>();
     const [, forceDayTick] = useReducer((n) => n + 1, 0);
 
@@ -1901,11 +1866,19 @@ function ConversationListView({
         if (restoreFocus) conversationMenuOpenerRef.current?.focus();
     }, []);
 
-    // The new frame's ⌘, in the installed window.
-    useShortcutCommand("openSettings", () => {
+    const openSettings = (): void => {
         setNewSessionOpen(false);
-        setAccountOpen(true);
-    });
+        if (settingsLook === "new" && shellLook === "new") {
+            selectNav("settings");
+            moreNavigation?.leaveMore();
+        } else {
+            closeConversationMenu();
+            setAccountOpen(true);
+        }
+    };
+
+    // The new frame's ⌘, in the installed window.
+    useShortcutCommand("openSettings", openSettings);
     // ⌘N and ⇧⌘F (shortcuts.ts). Like the Mac, search-all-chats acts only on Conversations,
     // where its field is.
     useShortcutCommand("newSession", () => {
@@ -1931,7 +1904,7 @@ function ConversationListView({
         // leaked callback fires on a LATER tick (or in a later test), finds its opener
         // disconnected, and yanks focus to the search input — a real focus-steal, and the
         // source of the flaky keyboard-focus test.
-        if (restoreFocusFrameRef.current != null) cancelAnimationFrame(restoreFocusFrameRef.current);
+        cancelAnimationFrame(restoreFocusFrameRef.current as number);
         restoreFocusFrameRef.current = requestAnimationFrame(() => {
             restoreFocusFrameRef.current = undefined;
             if (opener && opener.isConnected) opener.focus();
@@ -2016,6 +1989,23 @@ function ConversationListView({
     // memoised list re-renders (inboxItems is not in CONVERSATION_LIST_IGNORED_STATE) and the
     // counts are rebuilt only then, not on every row render.
     const needsYouCounts = useMemo(() => needsYouByConversation(state.inboxItems), [state.inboxItems]);
+    const chatNeedsYouCounts = useMemo(
+        () => chatsSkin?.sidebarNeedsYou(needsYouCounts, childIndex) ?? needsYouCounts,
+        [chatsSkin, needsYouCounts, childIndex],
+    );
+    // Only parents with helpers need a summary. Reuse those summaries across list updates
+    // (selection, connection state, etc.) that cannot change a helper's badges.
+    const subagentSummaries = useMemo(
+        () =>
+            chatsSkin &&
+            new Map(
+                Array.from(childIndex, ([id, children]) => [
+                    id,
+                    chatsSkin.sidebarSubagentSummary(children, state.unreadOverrideIds, needsYouCounts),
+                ]),
+            ),
+        [chatsSkin, childIndex, state.unreadOverrideIds, needsYouCounts],
+    );
     const childRowsOf = (parentId: string): Conversation[] => childIndex.get(parentId) ?? [];
     const isTopLevelRow = (conversation: Conversation): boolean => rendersAsTopLevelRow(conversation, sidebarIndex);
     // With Channels on, channels live there alone: every part of Chats (rows, pins, tabs, counts,
@@ -2038,7 +2028,7 @@ function ConversationListView({
                         .toLocaleLowerCase()
                         .includes(normalized),
             );
-    }, [query, state.archivedIds, state.conversations, inChats]);
+    }, [query, sidebarIndex, state.conversations, inChats]);
     // Journal pins (when this journal has them) replace the browser-local pinned set outright.
     const journalPins = state.journalPins;
     const journalPinnedIds = new Set(journalPins?.map((pin) => pin.convo_id) ?? []);
@@ -2090,7 +2080,7 @@ function ConversationListView({
                   ? archived.filter(inBox)
                   : archived
               : chatsSkin && chatTab !== "archived"
-                ? chatsSkin.filterChatTab(active, chatTab, inBox, needsYouCounts)
+                ? chatsSkin.filterChatTab(active, chatTab, inBox, chatNeedsYouCounts)
                 : active;
     const chatTabCounts = chatsSkin?.chatTabCounts(
         state.conversations,
@@ -2098,7 +2088,7 @@ function ConversationListView({
         inBox,
         inChats,
         isTopLevelRow,
-        needsYouCounts,
+        chatNeedsYouCounts,
     );
     const hasAnyActive = state.conversations.some(
         (conversation) =>
@@ -2121,12 +2111,17 @@ function ConversationListView({
         (conversation) =>
             effectiveUnread(conversation, state.unreadOverrideIds) &&
             !state.archivedIds.has(conversation.id) &&
-            isTopLevelRow(conversation),
+            (chatsOn || isTopLevelRow(conversation)),
     );
     const menuConversation = conversationMenu
         ? state.conversations.find((conversation) => conversation.id === conversationMenu.conversationId)
         : undefined;
 
+    const menuUnread =
+        menuConversation &&
+        (effectiveUnread(menuConversation, state.unreadOverrideIds) ||
+            (chatsOn &&
+                childRowsOf(menuConversation.id).some((child) => effectiveUnread(child, state.unreadOverrideIds))));
     useEffect(() => {
         if (conversationMenu && !menuConversation) closeConversationMenu();
     }, [conversationMenu, menuConversation, closeConversationMenu]);
@@ -2155,7 +2150,12 @@ function ConversationListView({
                 event.preventDefault();
                 const keyboardTriggered = event.clientX === 0 && event.clientY === 0;
                 if (keyboardTriggered) {
-                    const trigger = menuTriggerRefs.current.get(conversationId);
+                    // The trigger is a sibling of this row. Find it only for a keyboard menu
+                    // instead of retaining a DOM ref and callback for every row in the list.
+                    const trigger =
+                        event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(
+                            ".mj_ConversationMenu_trigger",
+                        );
                     openAtElement(conversationId, trigger ?? event.currentTarget, event.currentTarget);
                     return;
                 }
@@ -2184,16 +2184,16 @@ function ConversationListView({
             pointerCancel(event) {
                 if (event.pointerType === "touch") cancelLongPress();
             },
-            menuTrigger(conversationId, element) {
-                if (element) menuTriggerRefs.current.set(conversationId, element);
-                else menuTriggerRefs.current.delete(conversationId);
-            },
             menuButton(conversationId, event) {
                 event.stopPropagation();
                 openAtElement(conversationId, event.currentTarget);
             },
-            toggleSubagents(id) {
-                client.toggleSubagentCollapse(id);
+            openSubagents(id) {
+                const children = childrenOf(client.getSnapshot().conversations, id);
+                const child = children.find((entry) => entry.session_state === "running") ?? children[0];
+                if (!child) return;
+                void client.selectConversation(id);
+                client.openSubChat(child.id);
             },
             openMission(num) {
                 client.openTrackerMission(num);
@@ -2204,7 +2204,7 @@ function ConversationListView({
 
     // Nav rail: which section is current, and the unread total it badges (archived rows excluded;
     // a row marked unread by hand counts once, like its own badge dot).
-    const navActive: NavKey = state.trackerView?.open
+    const navActive: NavKey | "settings" = state.trackerView?.open
         ? NAV_KEY_FOR_VIEW[state.trackerView.view ?? "inbox"]
         : state.opsView?.open
           ? "ops"
@@ -2229,9 +2229,18 @@ function ConversationListView({
     const needsYouTotal = (state.inboxItems ?? []).filter(needsUser).length;
     // The Projects badge: what needs the user across the missions (the Mac's Missions total).
     const projectsNeedsYouTotal = projectsNeedsYou(state.inboxItems, state.missions);
-    const closeSettings = useCallback(() => setAccountOpen(false), []);
+    const closeSettings = (): void => {
+        setAccountOpen(false);
+        if (routedSettings) {
+            if (moreNavigation?.canBack) moreNavigation.back();
+            else {
+                client.closeTrackerView();
+                if (phoneWide) moreNavigation?.openMore();
+            }
+        }
+    };
     const closeCoordinatorSheet = (): void => {
-        if (coordinatorSheet?.fromSettings) setAccountOpen(true);
+        if (coordinatorSheet?.fromSettings && !routedSettings) setAccountOpen(true);
         setCoordinatorSheet(null);
     };
     const coordinatorConversation = state.coordinatorConvoId
@@ -2279,7 +2288,7 @@ function ConversationListView({
                           .includes(normalized);
                   })
             : [];
-    const pinFold = chatsSkin?.foldChatPins(pinSection, pinsExpanded, state, needsYouCounts) ?? {
+    const pinFold = chatsSkin?.foldChatPins(pinSection, pinsExpanded, state, chatNeedsYouCounts) ?? {
         shown: pinSection,
         hidden: 0,
         foldable: false,
@@ -2291,7 +2300,7 @@ function ConversationListView({
         : -1;
     const shownPinIds = shownPins.map((pin) => pin.convo_id);
     const nestedChildRows = (conversation: Conversation): React.ReactElement[] =>
-        tab === "archived" || (chatsOn && phoneWide && window.innerWidth <= SHELL_PHONE_MAX)
+        tab === "archived" || chatsOn
             ? []
             : childRowsOf(conversation.id)
                   .filter(
@@ -2311,12 +2320,6 @@ function ConversationListView({
     ): React.ReactElement => {
         const selected = state.selectedConversationId === conversation.id;
         const overrideUnread = state.unreadOverrideIds.has(conversation.id) && conversation.unread_count === 0;
-        // Developer view off: the preview never shows a command line or markdown source — a tool
-        // call reads as its activity ("Reading paths.py…"), anything else as one line of prose.
-        // Developer view on keeps the snippet's words, with only the markdown dropped.
-        const preview = developerView
-            ? snippetText(conversation.snippet)
-            : previewLine({ ...conversation, worker: workerKind(conversation) });
         // Items this conversation raised that wait on the user, and the "New" marker on a session
         // that arrived unasked and has not been opened (a room's title, or a child's parent link,
         // can land after the mark).
@@ -2327,38 +2330,36 @@ function ConversationListView({
             !isSubChat(conversation) &&
             state.newConversationIds.has(conversation.id) &&
             !isAgentRoomTitle(conversation.title);
-        // Count exactly the eligible children the disclosure hides. The new look
-        // includes finished helpers; the old look remains running-only.
+        // The old-look disclosure counts only the running children it hides.
         const collapsedSubagentChildren =
             !isSubagent &&
-            (state.collapsedSubagentParentIds.has(conversation.id) ||
-                (chatsOn && phoneWide && window.innerWidth <= SHELL_PHONE_MAX)) &&
+            !chatsOn &&
+            state.collapsedSubagentParentIds.has(conversation.id) &&
             hasSubagentChildRows(conversation, sidebarIndex)
                 ? childRowsOf(conversation.id).filter(
                       (child) =>
                           !state.archivedIds.has(child.id) &&
                           // A pinned sub-chat stays in the Pinned section; collapse never hides it.
                           !journalPinnedIds.has(child.id) &&
-                          (chatsOn || child.session_state === "running"),
+                          child.session_state === "running",
                   )
-                : [];
-        const collapsedSubagentCount = collapsedSubagentChildren.length;
+                : undefined;
+        const subagents = subagentSummaries?.get(conversation.id);
+        const collapsedSubagentCount = collapsedSubagentChildren?.length ?? 0;
         // Collapse removes each hidden child's own inline row + unread badge. If any hidden child
         // is still unread, the chip must carry that signal — otherwise a streaming child's unread
         // surfaces nowhere (the aggregate badge already excludes nested children, and the strip
         // pills never show unread). Measured over the SAME set the count derives from.
-        const collapsedSubagentUnread = collapsedSubagentChildren.some((child) =>
-            effectiveUnread(child, state.unreadOverrideIds),
-        );
+        const collapsedSubagentUnread =
+            collapsedSubagentChildren?.some((child) => effectiveUnread(child, state.unreadOverrideIds)) ?? false;
         return (
             <ConversationRow
                 key={conversation.id}
                 conversation={conversation}
                 isSubagent={isSubagent}
-                helperClient={chatsOn && isSubagent ? client : undefined}
                 pin={pin}
                 selected={selected}
-                unread={effectiveUnread(conversation, state.unreadOverrideIds)}
+                unread={effectiveUnread(conversation, state.unreadOverrideIds) || !!subagents?.unread}
                 overrideUnread={overrideUnread}
                 pinned={isPinned(conversation.id)}
                 favorite={!chatsOn && state.favoriteIds.has(conversation.id)}
@@ -2367,11 +2368,13 @@ function ConversationListView({
                 isNew={isNew}
                 timestamp={relativeDayLabel(conversation.last_ts ?? conversation.created_at, renderNow)}
                 age={chatsOn ? relativeAge(renderNow - (conversation.last_ts ?? conversation.created_at)) : undefined}
-                hasChildren={hasSubagentChildRows(conversation, sidebarIndex)}
+                subagentCount={subagents?.count ?? 0}
+                runningSubagents={subagents?.running ?? 0}
+                unreadCount={conversation.unread_count + (subagents?.unread ?? 0)}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
-                preview={preview}
+                developerView={developerView}
                 agents={chatAgents}
                 coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
@@ -2403,7 +2406,7 @@ function ConversationListView({
     );
     // "New session on <box> — move pin here?" under a pin the journal has a successor for.
     const renderSuccessorHint = (pin: ConvoPin): React.ReactElement | null =>
-        pin.successor ? (
+        offerPinSuccessor && pin.successor ? (
             <div className="mj_PinSuccessor" role="listitem" key={`${pin.convo_id}:successor`}>
                 <span className="mj_PinSuccessor_text">
                     {successorHintText(pin, state.conversations, state.agents)}
@@ -2420,7 +2423,7 @@ function ConversationListView({
         ) : null;
 
     // `fromTabBar`: the phone tab bar, as opposed to the rail.
-    const selectNav = (key: NavKey, fromTabBar = false): void => {
+    const selectNav = (key: NavKey | "settings", fromTabBar = false): void => {
         setAccountOpen(false);
         closeConversationMenu();
         if (key === "conversations") {
@@ -2467,6 +2470,15 @@ function ConversationListView({
         channels: channelsUnreadTotal,
     };
     const Rail = shellLook === "new" ? NewNavRail : NavRail;
+    const settingsPanel = (accountOpen || (routedSettings && !coordinatorSheet && !moreNavigation?.more)) && (
+        <SettingsSheet
+            fullscreen={Boolean(routedSettings && settingsLook === "new")}
+            client={client}
+            setAccountOpen={setAccountOpen}
+            setCoordinatorSheet={setCoordinatorSheet}
+            onClose={closeSettings}
+        />
+    );
     return (
         <div
             className={`mj_Sidebar_outerWrapper ${mainSurfaceOpen(state) ? "mj_Sidebar_mobileHidden" : ""}`}
@@ -2515,8 +2527,8 @@ function ConversationListView({
                 }}
                 connection={state.connection}
                 onSettings={() => {
-                    setNewSessionOpen(false);
-                    setAccountOpen((open) => !open);
+                    if (accountOpen && !routedSettings) setAccountOpen(false);
+                    else openSettings();
                 }}
             />
             {shellLook === "new" && (
@@ -2529,18 +2541,15 @@ function ConversationListView({
                     channels={channelsOn}
                     onCoordinator={openCoordinatorNav}
                     onSelect={(key) => selectNav(key, true)}
-                    onMore={closeSettings}
-                    onSettings={() => {
-                        setNewSessionOpen(false);
-                        setAccountOpen(true);
-                    }}
+                    onMore={() => setAccountOpen(false)}
+                    onSettings={openSettings}
                 />
             )}
             <nav
                 ref={listPanelRef}
                 className="mj_ConversationListPanel"
                 aria-label="Room list"
-                {...(chatsOn ? lookAttribute("new") : {})}
+                {...(chatsOn ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
             >
                 <header
                     className="mj_ConversationListHeader"
@@ -2555,7 +2564,7 @@ function ConversationListView({
                                 className="mj_IconButton mj_MarkAllReadButton"
                                 type="button"
                                 aria-label="Mark all as read"
-                                onClick={() => client.markAllRead()}
+                                onClick={() => client.markAllRead(chatsOn)}
                             >
                                 <MarkAllReadIcon />
                             </button>
@@ -2757,40 +2766,8 @@ function ConversationListView({
                     />
                 </div>
             </nav>
-            {accountOpen && (
-                <SettingsSheet
-                    client={client}
-                    session={state.session}
-                    connection={state.connection}
-                    notices={state.userSettingsUnsupported ? undefined : state.userSettings?.notices}
-                    noticesError={state.userSettingsError}
-                    autoArchiveDays={state.userSettingsUnsupported ? undefined : state.userSettings?.auto_archive_days}
-                    autoArchiveError={state.autoArchiveError}
-                    onAutoArchiveChange={(days) => void client.setAutoArchiveDays(days)}
-                    onLoadSettings={() => void client.loadSettings()}
-                    onNoticesChange={(value) => void client.setNoticesSetting(value)}
-                    onChooseCoordinator={() => {
-                        setAccountOpen(false);
-                        setCoordinatorSheet({ kind: "chooser", fromSettings: true });
-                    }}
-                    onOpenRoutines={() => {
-                        setAccountOpen(false);
-                        setCoordinatorSheet({ kind: "routines", fromSettings: true });
-                    }}
-                    onSignOut={() => {
-                        setAccountOpen(false);
-                        void client.signOut();
-                    }}
-                    onClose={closeSettings}
-                    phoneSectionTabs={shellLook === "new" && phoneWide && shellTabBarVisible(state)}
-                />
-            )}
-            {newSessionOpen &&
-                (newSessionLook === "new" ? (
-                    <NewSessionSheetNew client={client} onClose={() => setNewSessionOpen(false)} />
-                ) : (
-                    <OneTapNewSessionSheet client={client} onClose={() => setNewSessionOpen(false)} />
-                ))}
+            {routedSettings ? settingsHost && createPortal(settingsPanel, settingsHost) : settingsPanel}
+            {newSessionOpen && <NewSessionSheetNew client={client} onClose={() => setNewSessionOpen(false)} />}
             {coordinatorSheet?.kind === "chooser" && (
                 <CoordinatorChooserSheet
                     client={client}
@@ -2822,7 +2799,7 @@ function ConversationListView({
                                 return;
                             }
                             setCoordinatorSheet(null);
-                            if (fromSettings) setAccountOpen(true);
+                            if (fromSettings && !routedSettings) setAccountOpen(true);
                         });
                     }}
                 />
@@ -3046,42 +3023,43 @@ function ConversationListView({
                             Add to Favorites
                         </button>
                     )}
-                    {!state.archivedIds.has(menuConversation.id) &&
-                        !effectiveUnread(menuConversation, state.unreadOverrideIds) && (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    closeConversationMenu();
-                                    client.markConversationUnread(menuConversation.id);
-                                    restoreFocusAfterMenuAction();
-                                }}
-                            >
-                                <MarkUnreadIcon aria-hidden />
-                                Mark as unread
-                            </button>
-                        )}
-                    {!state.archivedIds.has(menuConversation.id) &&
-                        effectiveUnread(menuConversation, state.unreadOverrideIds) && (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    closeConversationMenu();
-                                    client.markConversationRead(menuConversation.id);
-                                    restoreFocusAfterMenuAction();
-                                }}
-                            >
-                                <MarkReadIcon aria-hidden />
-                                Mark as read
-                            </button>
-                        )}
+                    {!state.archivedIds.has(menuConversation.id) && !menuUnread && (
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                closeConversationMenu();
+                                client.markConversationUnread(menuConversation.id);
+                                restoreFocusAfterMenuAction();
+                            }}
+                        >
+                            <MarkUnreadIcon aria-hidden />
+                            Mark as unread
+                        </button>
+                    )}
+                    {!state.archivedIds.has(menuConversation.id) && menuUnread && (
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                closeConversationMenu();
+                                client.markConversationRead(menuConversation.id);
+                                if (chatsOn)
+                                    for (const child of childRowsOf(menuConversation.id))
+                                        client.markConversationRead(child.id);
+                                restoreFocusAfterMenuAction();
+                            }}
+                        >
+                            <MarkReadIcon aria-hidden />
+                            Mark as read
+                        </button>
+                    )}
                     {/* Manual collapse/expand of this conversation's subagent child rows —
                             shown ONLY when it currently hosts child rows (hasSubagentChildRows
                             stays true while collapsed, so "Show subagents" remains reachable). */}
-                    {hasSubagentChildRows(menuConversation, sidebarIndex) && (
+                    {!chatsOn && hasSubagentChildRows(menuConversation, sidebarIndex) && (
                         <button
                             className="mj_ConversationMenu_item"
                             type="button"
@@ -3186,6 +3164,24 @@ const CONVERSATION_LIST_IGNORED_STATE = new Set<keyof ClientState>([
     "chatTasks",
     "focusTarget",
     "chatSearch",
+    // Header chips and tracker details update independently of the list. Keep the view,
+    // missions and inboxItems observable: those drive navigation and its badges.
+    "conversationMissions",
+    "trackerLoading",
+    "trackerItem",
+    "trackerItemRevision",
+    "trackerMission",
+    "trackerProject",
+    "trackerProjectFeedLoading",
+    "trackerError",
+    "itemLoadError",
+    "missionLoadError",
+    "projectLoadError",
+    // Settings subscribes to its own data only while open.
+    "userSettings",
+    "userSettingsUnsupported",
+    "userSettingsError",
+    "autoArchiveError",
 ]);
 
 export function sameStateExcept(
@@ -3206,6 +3202,7 @@ const ConversationList = React.memo(
     (previous, next) =>
         previous.client === next.client &&
         previous.width === next.width &&
+        previous.settingsHost === next.settingsHost &&
         sameStateExcept(previous.state, next.state, CONVERSATION_LIST_IGNORED_STATE),
 );
 
@@ -3226,6 +3223,7 @@ const TITLE_COLLAPSE_PX = 560;
 // Reference pane bands when geometry is not yet available. The new header
 // measures the natural meta line (observeHeaderFit) once it is laid out.
 const NEW_HEADER_STEP_PX = [835, 757, 606, 570, 534];
+const newHeaderStep = (width: number): number => NEW_HEADER_STEP_PX.filter((px) => width < px).length;
 // 940px of header content (12px padding on each side) is the first width
 // where the extra CPU/RAM column fits. The other bands are independent of vitals.
 const NEW_HEADER_VITALS_PX = 964;
@@ -3293,7 +3291,7 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
                 // Phone-narrow: a narrow pane in a phone-size window; a narrow pane beside a list in a
                 // wide window keeps the desktop header.
                 const narrow = latestWidth <= CHAT_PANE_NARROW_PX && window.innerWidth <= CHAT_PANE_NARROW_PX;
-                const step = NEW_HEADER_STEP_PX.filter((px) => latestWidth < px).length;
+                const step = newHeaderStep(latestWidth);
                 const vitalsHidden = latestWidth < NEW_HEADER_VITALS_PX;
                 if (
                     collapseRef.current.step !== step ||
@@ -3313,7 +3311,7 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
 
         return () => {
             observer.disconnect();
-            if (frame != null) cancelAnimationFrame(frame);
+            cancelAnimationFrame(frame as number);
         };
     }, [bodyEl, usageCollapsePx, foldPx]);
 
@@ -3919,7 +3917,7 @@ function HeaderOverflowMenu({
     // uncancellable frame).
     useEffect(
         () => () => {
-            if (restoreFrameRef.current != null) cancelAnimationFrame(restoreFrameRef.current);
+            cancelAnimationFrame(restoreFrameRef.current as number);
         },
         [],
     );
@@ -3978,7 +3976,7 @@ function HeaderOverflowMenu({
     const coordinator = chatsOn && id === state.coordinatorConvoId;
     const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
     // A row has no laid-out header to measure; use the same pane-width fallback bands.
-    const rowStep = phone ? 6 : NEW_HEADER_STEP_PX.filter((px) => (row?.headerWidth ?? Infinity) < px).length;
+    const rowStep = phone ? 6 : newHeaderStep(row?.headerWidth ?? Infinity);
     const [routinesOpen, setRoutinesOpen] = useState(false);
     const [shareMode, setShareMode] = useState<"pick" | "info" | null>(null);
     const [allEvents, setAllEvents] = useCoordinatorEvents();
@@ -4043,20 +4041,14 @@ function HeaderOverflowMenu({
         setPinDialog(target);
     };
 
-    const notificationRow = chatsOn && settings.view && (
-        <button
-            className="mj_ConversationMenu_item"
-            type="button"
-            role="menuitem"
-            aria-haspopup="menu"
-            onClick={() => {
+    const notificationRow = chatsSkin && settings.view && (
+        <chatsSkin.NotificationAction
+            silenced={Boolean(silenced)}
+            onOpen={() => {
                 close();
                 setNotifyOpen(true);
             }}
-        >
-            {silenced ? <BellSlashIcon /> : <BellIcon />}
-            {silenced ? "Notifications · off" : "Notifications"}
-        </button>
+        />
     );
     return (
         <div
@@ -4140,14 +4132,12 @@ function HeaderOverflowMenu({
                         chatsSkin.narrowHeaderItems(
                             client,
                             id,
-                            !coordinator && !phone && rowStep >= 3 && rooms.length > 0,
-                            rowStep >= 5,
-                            rowStep >= 4,
+                            rowStep,
                             Boolean(targetStatus?.context),
                             phone && meters.length > 0,
                             () => setFilesOpen(true),
                             phone,
-                            rooms.length,
+                            coordinator || phone ? 0 : rooms.length,
                         )?.(act, {
                             dismiss: close,
                             openRooms: () => {
@@ -4168,32 +4158,18 @@ function HeaderOverflowMenu({
                         },
                     })}
                     {(!coordinator || phone) && notificationRow}
-                    {coordinator ? (
-                        <>
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    close();
-                                    openerRef.current?.focus();
-                                    setRoutinesOpen(true);
-                                }}
-                            >
-                                <AlarmIcon />
-                                Routines
-                            </button>
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => act(() => setAllEvents(!allEvents))}
-                            >
-                                {allEvents ? <MarkReadIcon /> : <CodeBracketsIcon />}
-                                {allEvents ? "Hide routine events" : "Show all events"}
-                            </button>
-                            {!phone && notificationRow}
-                        </>
+                    {coordinator && chatsSkin ? (
+                        <chatsSkin.CoordinatorActions
+                            phone={phone}
+                            notificationRow={notificationRow}
+                            allEvents={allEvents}
+                            onRoutines={() => {
+                                close();
+                                openerRef.current?.focus();
+                                setRoutinesOpen(true);
+                            }}
+                            onAllEvents={() => act(() => setAllEvents(!allEvents))}
+                        />
                     ) : (
                         <>
                             {chatsOn &&
@@ -4217,21 +4193,10 @@ function HeaderOverflowMenu({
                                         {mode === "pick" ? "Share" : "Shared with"}
                                     </button>
                                 ))}
-                            {chatsOn &&
+                            {chatsSkin &&
                                 (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
                                 workerKind(conversation) !== "codex" && (
-                                    <button
-                                        className="mj_ConversationMenu_item"
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={showStatus}
-                                    >
-                                        <Icon strokeWidth="1.5">
-                                            <path d="M12 3.5l1.9 5.4 5.4 1.9-5.4 1.9L12 18.1l-1.9-5.4-5.4-1.9 5.4-1.9z" />
-                                            <path d="M18.5 15.5v4M16.5 17.5h4" />
-                                        </Icon>
-                                        Model and effort…
-                                    </button>
+                                    <chatsSkin.ModelEffortAction onOpen={showStatus} />
                                 )}
                             <BrowserToolsMenuRow
                                 client={client}
@@ -4363,65 +4328,11 @@ function HeaderOverflowMenu({
                     )}
                 </div>
             )}
-            {notifyOpen && (
-                <div
-                    ref={notifyPanelRef}
-                    style={
-                        row && !phone
-                            ? {
-                                  position: "fixed",
-                                  right: "auto",
-                                  left: Math.max(8, Math.min(row.left, window.innerWidth - 280)),
-                                  top: Math.max(8, Math.min(row.top, window.innerHeight - 350)),
-                              }
-                            : undefined
-                    }
-                    className="mj_HeaderMenu mj_NotifyMenu"
-                    data-look="new"
-                    role="menu"
-                    aria-label="Notifications"
-                    onKeyDown={(event) => onMenuKeyDown(event, closeNotify, openerRef)}
-                >
-                    <NotifyMenuItems
-                        client={client}
-                        convoId={id}
-                        newLook
-                        levelLabel="Notifications"
-                        onPick={(run) => {
-                            closeNotify();
-                            openerRef.current?.focus();
-                            run();
-                        }}
-                    />
-                </div>
+            {chatsSkin && notifyOpen && (
+                <chatsSkin.NotifyOverflowMenu {...{ client, id, row, phone, notifyPanelRef, closeNotify, openerRef }} />
             )}
-            {roomsOpen && rooms.length > 0 && (
-                <div
-                    ref={roomsPanelRef}
-                    style={
-                        row
-                            ? {
-                                  position: "fixed",
-                                  left: Math.max(8, Math.min(row.left, window.innerWidth - 280)),
-                                  top: row.top,
-                              }
-                            : undefined
-                    }
-                    className="mj_HeaderMenu mj_RoomsMenu mn_OverflowRoomsMenu"
-                    role="menu"
-                    aria-label="Agent chat rooms"
-                    onKeyDown={(event) => onMenuKeyDown(event, closeRooms, openerRef)}
-                >
-                    <RoomsMenuItems
-                        client={client}
-                        state={state}
-                        rooms={rooms}
-                        onPick={(run) => {
-                            closeRooms();
-                            run();
-                        }}
-                    />
-                </div>
+            {chatsSkin && roomsOpen && rooms.length > 0 && (
+                <chatsSkin.RoomsOverflowMenu {...{ client, state, rooms, row, roomsPanelRef, closeRooms, openerRef }} />
             )}
             {usage && usageOpen && (
                 <div
@@ -4442,6 +4353,7 @@ function HeaderOverflowMenu({
                     conversation,
                     status: targetStatus,
                     boxStatus: state.boxStatuses[conversation.agent_device_id ?? -1],
+                    boxStatuses: state.boxStatuses,
                     boxName: chatsSkin?.headerBoxName(state, conversation),
                     meters,
                     now: Date.now(),
@@ -4858,13 +4770,6 @@ function boxVitalsOf(state: ClientState, conversation: { agent_device_id?: numbe
     return id == null ? undefined : state.boxStatuses[id]?.vitals;
 }
 
-/** Stable names in the new look, independent of the bridge's generated title. */
-function namedChatTitle(state: ClientState, id: string): string | undefined {
-    return id === state.coordinatorConvoId
-        ? "Coordinator"
-        : state.journalPins?.find((pin) => pin.convo_id === id)?.label;
-}
-
 function ChatHeader({
     client,
     state,
@@ -4878,15 +4783,17 @@ function ChatHeader({
     const conversation = client.selectedConversation();
     // The Coordinator needs Back on a phone, where the tabs are hidden.
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
+    const phone = phoneWide && window.innerWidth <= SHELL_PHONE_MAX;
     const rootPage = useLook("shell") === "new" && shellTab(state) === "coordinator" && !phoneWide;
     const controlsFolded = collapse.controlsFolded === true;
     const title = conversation ? displayTitle(conversation) : "Conversation";
     const status = state.sessionStatus;
+    const context = status?.context;
     const runState = conversation?.session_state;
     const limits = status?.limits?.filter((limit) => limit.label.trim());
     // The new Chats look reads Week over Fable; the current look's grid reads Fable over Week.
     const skin = useContext(ChatsLookContext);
-    const namedTitle = skin && conversation ? namedChatTitle(state, conversation.id) : undefined;
+    const namedTitle = conversation && skin?.namedChatTitle(state, conversation.id);
     const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
     const meters = skin ? skin.newHeaderMeters(builtMeters) : builtMeters;
     const shortModel = status?.model ? shortModelName(status.model) : undefined;
@@ -4912,59 +4819,66 @@ function ChatHeader({
         convoId && state.conversationMissions?.convoId === convoId ? state.conversationMissions.links : [];
     // The new Chats look: an avatar, a box · model · folder line and its own control order.
     const boxName = skin?.headerBoxName(state, conversation);
-    const room = Boolean(skin && conversation && skin.isRoomConversation(conversation));
-    const compactButton = status?.context && (
+    const room = !!(skin && conversation && skin.isRoomConversation(conversation));
+    const compactButton = context && (
         <CompactButton
             client={client}
-            contextTokens={status.context.tokens}
-            iconOnly={controlsFolded || Boolean(skin)}
+            contextTokens={context.tokens}
+            iconOnly={controlsFolded || !!skin}
             glyph={skin && <skin.CompactGlyph />}
         />
     );
     const usageNow = useMinuteClock();
-    const usageCompact = status?.context
-        ? () => void client.sendMessage("/snap-compact").catch((error) => console.warn("Snap-compact failed:", error))
-        : undefined;
-    // The new look on a phone-narrow pane: Files, Compact and the usage leave the header for the
-    // ⋯ menu, with the same names and actions.
-    const narrow = Boolean(skin) && collapse.narrow === true;
-    // The header's steps (see NEW_HEADER_STEP_PX): what has moved out of the row by now. A phone
-    // has moved everything.
-    const rooms = useConversationRooms(state, conversation?.id ?? "");
+    const usageCompact = skin?.headerUsageCompact(client, !!context);
+    // Phone usage lives in the ⋯ menu, independently of the action fold steps.
+    const narrow = !!(skin && collapse.narrow);
+    // The header's steps (see NEW_HEADER_STEP_PX): what has moved out of the row by now.
+    const roomCount = useConversationRooms(state, convoId ?? "").length;
     const headerRef = useRef<HTMLElement>(null);
     const [fit, setFit] = useState<import("./new/chats/header-fit").HeaderFit>();
-    const metaKey = JSON.stringify([boxName, status?.model, status?.effort, status?.workdir, room]);
     const codex = conversation?.agent_kind === "codex";
-    const contextPercent = status?.context ? (normalizePercent(status.context.pct) ?? 0) : undefined;
-    const hasMeters = meters.length > 0;
-    const hasRooms = rooms.length > 0;
+    const contextPercent = context ? (normalizePercent(context.pct) ?? 0) : undefined;
+    const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
+    const hasMeters =
+        meters.length > 0 ||
+        Boolean(boxStatus?.limits?.lines.length) ||
+        Boolean(skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow).length);
+    const hasRooms = roomCount > 0;
     useLayoutEffect(() => {
         if (!skin || !headerRef.current) return;
         return skin.observeHeaderFit(headerRef.current, codex, contextPercent, hasMeters, hasRooms, setFit);
-    }, [skin, metaKey, codex, contextPercent, hasMeters, hasRooms]);
-    const step = skin ? (narrow ? 6 : (fit?.step ?? collapse.step ?? 0)) : 0;
-    const foldRooms = step >= 3;
-    const foldCompact = step >= 4;
-    const foldFiles = step >= 5;
+    }, [
+        skin,
+        boxName,
+        status?.model,
+        status?.effort,
+        status?.workdir,
+        room,
+        codex,
+        contextPercent,
+        hasMeters,
+        hasRooms,
+        narrow,
+        missionLinks.length,
+    ]);
+    const step = skin ? (fit?.step ?? collapse.step ?? 0) : 0;
     const [filesFor, setFilesFor] = useState<string>();
     const closeFiles = useCallback(() => setFilesFor(undefined), []);
     const narrowItems = skin?.narrowHeaderItems(
         client,
-        conversation?.id,
-        foldRooms && hasRooms && conversation?.id !== state.coordinatorConvoId,
-        foldFiles,
-        foldCompact,
-        Boolean(compactButton),
+        convoId,
+        step,
+        !!context,
         narrow && hasMeters,
         setFilesFor,
-        phoneWide && window.innerWidth <= SHELL_PHONE_MAX,
-        rooms.length,
+        phone,
+        roomCount,
     );
     const avatar = skin && (
         <skin.ChatAvatar
             boxName={boxName}
             room={room}
-            coordinator={!!conversation && conversation.id === state.coordinatorConvoId}
+            coordinator={!!convoId && convoId === state.coordinatorConvoId}
             running={runState === "running"}
         />
     );
@@ -4987,14 +4901,15 @@ function ChatHeader({
                 ) : undefined
             }
             avatar={
-                skin && phoneWide && window.innerWidth <= SHELL_PHONE_MAX && conversation ? (
+                skin && phone && conversation ? (
                     <skin.PhoneStatusAvatar
                         key={conversation.id}
                         avatar={avatar}
                         client={client}
                         conversation={conversation}
                         status={status}
-                        boxStatus={state.boxStatuses[conversation.agent_device_id ?? -1]}
+                        boxStatus={boxStatus}
+                        boxStatuses={state.boxStatuses}
                         boxName={boxName}
                         meters={meters}
                         now={usageNow}
@@ -5048,7 +4963,7 @@ function ChatHeader({
                         conversation={conversation}
                         links={missionLinks}
                         glyph={skin && <skin.MissionGlyph />}
-                        compactName={Boolean(skin) && step >= 2 && meters.length > 0}
+                        compactName={step >= 2 && hasMeters}
                     />
                 ) : undefined
             }
@@ -5056,124 +4971,125 @@ function ChatHeader({
             persistentControls={
                 // Keyed by conversation id so a selection change while the menu is open
                 // remounts (and closes) it, instead of silently retargeting the actions.
-                conversation && (
-                    <HeaderControlsInOrder
-                        newLook={Boolean(skin)}
-                        search={skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />}
-                        usage={
-                            skin &&
-                            (step >= 1 || rowMeters.length === 0) &&
-                            meters.length > 0 && (
-                                <skin.UsageGaugeButton
-                                    Disclosure={HeaderDisclosure}
-                                    panel={
-                                        <skin.UsagePanel
-                                            meters={meters}
-                                            boxName={boxName}
-                                            now={usageNow}
-                                            onCompact={usageCompact}
-                                        />
-                                    }
+                conversation &&
+                headerControlsInOrder(
+                    skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />,
+
+                    skin && (step >= 1 || rowMeters.length === 0) && hasMeters && (
+                        <skin.UsageGaugeButton
+                            Disclosure={HeaderDisclosure}
+                            panel={
+                                <skin.UsagePanel
+                                    boxStatus={boxStatus}
+                                    boxStatuses={state.boxStatuses}
+                                    boxId={conversation.agent_device_id ?? -1}
+                                    agentKind={conversation.agent_kind}
+                                    meters={meters}
+                                    boxName={boxName}
+                                    now={usageNow}
+                                    onCompact={usageCompact}
                                 />
-                            )
-                        }
-                        compact={skin ? !foldCompact && compactButton : !collapse.titleCollapsed && compactButton}
-                        rooms={
-                            !(skin ? foldRooms : controlsFolded) && (
-                                <RoomsControl
-                                    key={`rooms-${conversation.id}`}
-                                    client={client}
-                                    state={state}
-                                    conversation={conversation}
-                                    glyph={skin && <skin.RoomsGlyph />}
-                                />
-                            )
-                        }
-                        media={
-                            foldFiles ? (
-                                filesFor === conversation.id && (
-                                    <MediaBrowserPortal
-                                        key={`media:${conversation.id}`}
-                                        client={client}
-                                        convoId={conversation.id}
-                                        onClose={closeFiles}
-                                    />
-                                )
-                            ) : (
-                                <MediaBrowserButton
-                                    key={`media:${conversation.id}`}
-                                    client={client}
-                                    convoId={conversation.id}
-                                    glyph={skin && <skin.FilesGlyph />}
-                                />
-                            )
-                        }
-                        tasks={
-                            <ChatTasksButton
+                            }
+                        />
+                    ),
+                    step < 4 && compactButton,
+
+                    (skin ? step < 3 : !controlsFolded) && (
+                        <RoomsControl
+                            key={`rooms-${conversation.id}`}
+                            client={client}
+                            state={state}
+                            conversation={conversation}
+                            glyph={skin && <skin.RoomsGlyph />}
+                        />
+                    ),
+                    step >= 5 ? (
+                        filesFor === conversation.id && (
+                            <MediaBrowserPortal
+                                key={`media:${conversation.id}`}
                                 client={client}
-                                state={state}
                                 convoId={conversation.id}
-                                glyph={skin && <skin.TasksGlyph />}
+                                onClose={closeFiles}
                             />
+                        )
+                    ) : (
+                        <MediaBrowserButton
+                            key={`media:${conversation.id}`}
+                            client={client}
+                            convoId={conversation.id}
+                            glyph={skin && <skin.FilesGlyph />}
+                        />
+                    ),
+                    <ChatTasksButton
+                        client={client}
+                        state={state}
+                        convoId={conversation.id}
+                        glyph={skin && <skin.TasksGlyph />}
+                    />,
+                    !skin && (
+                        <ConvoNotifyBell
+                            key={`notify-${conversation.id}`}
+                            client={client}
+                            convoId={conversation.id}
+                            onlyWhenSilenced={controlsFolded}
+                        />
+                    ),
+                    <HeaderOverflowMenu
+                        key={conversation.id}
+                        client={client}
+                        conversation={conversation}
+                        state={state}
+                        extras={
+                            skin
+                                ? narrowItems
+                                : controlsFolded
+                                  ? (pick) => (
+                                        <OverflowRoomsAndNotify
+                                            client={client}
+                                            state={state}
+                                            conversation={conversation}
+                                            onPick={pick}
+                                        />
+                                    )
+                                  : undefined
                         }
-                        bell={
-                            !skin && (
-                                <ConvoNotifyBell
-                                    key={`notify-${conversation.id}`}
-                                    client={client}
-                                    convoId={conversation.id}
-                                    onlyWhenSilenced={controlsFolded}
-                                />
-                            )
+                        usage={
+                            narrow && skin
+                                ? (closeUsage) => (
+                                      <skin.UsagePanel
+                                          boxStatus={boxStatus}
+                                          boxStatuses={state.boxStatuses}
+                                          boxId={conversation.agent_device_id ?? -1}
+                                          agentKind={conversation.agent_kind}
+                                          meters={meters}
+                                          boxName={boxName}
+                                          now={usageNow}
+                                          onCompact={usageCompact}
+                                          onClose={closeUsage}
+                                      />
+                                  )
+                                : undefined
                         }
-                        more={
-                            <HeaderOverflowMenu
-                                key={conversation.id}
-                                client={client}
-                                conversation={conversation}
-                                state={state}
-                                extras={
-                                    skin
-                                        ? narrowItems
-                                            ? (pick, menu) => narrowItems(pick, menu)
-                                            : undefined
-                                        : controlsFolded
-                                          ? (pick) => (
-                                                <OverflowRoomsAndNotify
-                                                    client={client}
-                                                    state={state}
-                                                    conversation={conversation}
-                                                    onPick={pick}
-                                                />
-                                            )
-                                          : undefined
-                                }
-                                usage={
-                                    narrow && skin
-                                        ? (closeUsage) => (
-                                              <skin.UsagePanel
-                                                  meters={meters}
-                                                  boxName={boxName}
-                                                  now={usageNow}
-                                                  onCompact={usageCompact}
-                                                  onClose={closeUsage}
-                                              />
-                                          )
-                                        : undefined
-                                }
-                                glyph={skin && <skin.MoreGlyph />}
-                            />
-                        }
-                    />
+                        glyph={skin && <skin.MoreGlyph />}
+                    />,
                 )
             }
             hideControlsWhenCompact
             usagePanel={
                 skin && step === 0 ? (
-                    <skin.UsagePanel meters={meters} boxName={boxName} now={usageNow} onCompact={usageCompact} />
+                    <skin.UsagePanel
+                        boxStatus={boxStatus}
+                        boxStatuses={state.boxStatuses}
+                        boxId={conversation?.agent_device_id ?? -1}
+                        agentKind={conversation?.agent_kind}
+                        meters={meters}
+                        boxName={boxName}
+                        now={usageNow}
+                        onCompact={usageCompact}
+                    />
                 ) : undefined
             }
-            limits={skin ? rowMeters : meters}
+            limits={rowMeters}
             collapse={skin ? { usageCollapsed: false, titleCollapsed: false } : collapse}
         />
     );
@@ -5182,30 +5098,19 @@ function ChatHeader({
 /**
  * The chat header's controls in the look's order. Current: rooms, media, tasks, bell, more (the
  * compact button sits before them, with the usage). New: search, usage, tasks, files, compact,
- * rooms, bell, more.
+ * rooms, more.
  */
-function HeaderControlsInOrder({
-    newLook,
-    search,
-    usage,
-    compact,
-    rooms,
-    media,
-    tasks,
-    bell,
-    more,
-}: {
-    newLook: boolean;
-    search?: React.ReactNode;
-    usage?: React.ReactNode;
-    compact?: React.ReactNode;
-    rooms: React.ReactNode;
-    media: React.ReactNode;
-    tasks: React.ReactNode;
-    bell: React.ReactNode;
-    more: React.ReactNode;
-}): React.ReactElement {
-    return newLook ? (
+function headerControlsInOrder(
+    search: React.ReactNode,
+    usage: React.ReactNode,
+    compact: React.ReactNode,
+    rooms: React.ReactNode,
+    media: React.ReactNode,
+    tasks: React.ReactNode,
+    bell: React.ReactNode,
+    more: React.ReactNode,
+): React.ReactElement {
+    return search ? (
         <>
             {search}
             {usage}
@@ -5213,7 +5118,6 @@ function HeaderControlsInOrder({
             {media}
             {compact}
             {rooms}
-            {bell}
             {more}
         </>
     ) : (
@@ -5336,7 +5240,7 @@ function SubChatHeader({
 }): React.ReactElement {
     const selected = client.selectedConversation();
     const skin = useContext(ChatsLookContext);
-    const namedTitle = skin && selected ? namedChatTitle(state, selected.id) : undefined;
+    const namedTitle = selected && skin?.namedChatTitle(state, selected.id);
     const status = state.sessionStatus;
     const limits = status?.limits?.filter((limit) => limit.label.trim());
     const meters = buildUsageMeters(status, limits, boxVitalsOf(state, selected));
@@ -6064,16 +5968,17 @@ function SystemNoticeRow({
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
     const presentation = skin?.quietNoticePresentation(event, notice);
+    const summary = presentation?.summary ?? notice.summary;
     return (
         <details className={presentation?.className ?? "mj_SystemNotice"} data-notice-kind={notice.kind}>
-            <summary title={notice.summary}>
+            <summary title={summary}>
                 <ChevronDownIcon className="mj_SystemNotice_chevron" aria-hidden="true" />
                 <span className="mj_SystemNotice_icon" aria-hidden="true">
                     {presentation?.icon ?? notice.icon}
                 </span>
-                <span className="mj_SystemNotice_summary">{notice.summary}</span>
+                <span className="mj_SystemNotice_summary">{presentation?.content ?? summary}</span>
                 <time className="mj_SystemNotice_time" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
+                    {presentation?.time ?? formatClockTime(event.ts)}
                 </time>
             </summary>
             <div className="mj_SystemNotice_body mj_Markdown">
@@ -6178,48 +6083,6 @@ function ToolOutput({
 }
 
 // §6: pick a file-tile glyph from the coarse MIME bucket. Generic sheet is the fallback.
-const FILE_KIND_ICON: Record<FileKind, (props: React.SVGProps<SVGSVGElement>) => React.ReactElement> = {
-    image: ImageFileIcon,
-    pdf: PdfFileIcon,
-    text: TextFileIcon,
-    audio: AudioFileIcon,
-    video: VideoFileIcon,
-    archive: ArchiveFileIcon,
-    generic: FileIcon,
-};
-
-// An image the server's media reaper has deleted: say so instead of a forever-loading frame or
-// a fetch error. Reached from the payload tombstone (`expired: true`) or a 404 on fetch.
-function ExpiredImage({ caption }: { caption?: string }): React.ReactElement {
-    return (
-        <figure className="mj_Image">
-            <div
-                className="mj_MediaExpired"
-                role="img"
-                aria-label={caption ? `Image attachment, expired. ${caption}` : "Image attachment, expired"}
-            >
-                <ImageFileIcon className="mj_FileIcon" aria-hidden />
-                <span>Image expired</span>
-            </div>
-            {caption && <figcaption>{caption}</figcaption>}
-        </figure>
-    );
-}
-
-// The file counterpart: the name stays readable, the size gives way to "Expired", and there is
-// no click target — there is nothing left to download.
-function ExpiredFile({ filename, contentType }: { filename?: string; contentType?: string }): React.ReactElement {
-    const KindIcon = FILE_KIND_ICON[fileKindFromMime(contentType)];
-    const name = filename || "attachment";
-    return (
-        <span className="mj_File mj_File_expired" role="group" aria-label={`File attachment: ${name}, expired`}>
-            <KindIcon className="mj_FileIcon" aria-hidden />
-            <span className="mj_FileName">{name}</span>
-            <span className="mj_Expired">Expired</span>
-        </span>
-    );
-}
-
 // Voice notes and other short clips load into the player once their row scrolls into view, like
 // the viewer's thumbnails; past this size the player waits for a click so a long recording is not
 // downloaded just by scrolling past. Opening a conversation full of voice notes therefore fetches
@@ -6239,29 +6102,13 @@ function InlineAudio({
     contentType?: string;
     size?: number;
 }): React.ReactElement {
-    const autoload = size !== undefined && size <= AUDIO_AUTOLOAD_MAX_BYTES;
-    // `clicked` asks for playback once the blob is in; `inView` only loads it.
+    const look = useLook("chats");
     const chatsSkin = useContext(ChatsLookContext);
+    // The current-look placeholder must not download files while the new skin is loading.
+    const autoload = size !== undefined && size <= AUDIO_AUTOLOAD_MAX_BYTES && (look !== "new" || !!chatsSkin);
+    // `clicked` asks for playback once the blob is in; `inView` only loads it.
     const [clicked, setClicked] = useState(false);
-    const [inView, setInView] = useState(false);
-    const holderRef = useRef<HTMLButtonElement>(null);
-    useEffect(() => {
-        if (!autoload || inView) return undefined;
-        const holder = holderRef.current;
-        if (!holder) return undefined;
-        if (typeof IntersectionObserver === "undefined") {
-            setInView(true); // jsdom / old engines: degrade to eager
-            return undefined;
-        }
-        const observer = new IntersectionObserver((entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-                setInView(true);
-                observer.disconnect();
-            }
-        });
-        observer.observe(holder);
-        return () => observer.disconnect();
-    }, [autoload, inView]);
+    const { ref: holderRef, near: inView } = useNearMedia<HTMLButtonElement>(!autoload);
     const name = filename || "audio";
     const sizeLabel = formatBytes(size);
     if (!clicked && !(autoload && inView)) {
@@ -6320,14 +6167,15 @@ function InlineAudioPlayer({
     }, [autoPlay, url]);
     if (expired) return <ExpiredFile filename={filename} contentType={contentType} />;
     const name = filename || "audio";
-    if (error) {
-        // A transient failure (a 404 is `expired` above): keep the row and offer another try.
-        return (
-            <div className="mj_Audio">
-                <div className="mj_Audio_head">
-                    <AudioFileIcon className="mj_FileIcon" aria-hidden />
-                    <span className="mj_FileName">{name}</span>
-                </div>
+    if (skin && url && !error) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
+    return (
+        <div className="mj_Audio">
+            <div className="mj_Audio_head">
+                <AudioFileIcon className="mj_FileIcon" aria-hidden />
+                <span className="mj_FileName">{name}</span>
+                {!error && sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
+            </div>
+            {error ? (
                 <div className="mj_Error">
                     {error}{" "}
                     <button
@@ -6339,18 +6187,7 @@ function InlineAudioPlayer({
                         Retry
                     </button>
                 </div>
-            </div>
-        );
-    }
-    if (skin && url) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
-    return (
-        <div className="mj_Audio">
-            <div className="mj_Audio_head">
-                <AudioFileIcon className="mj_FileIcon" aria-hidden />
-                <span className="mj_FileName">{name}</span>
-                {sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
-            </div>
-            {url ? (
+            ) : url ? (
                 // eslint-disable-next-line jsx-a11y/media-has-caption
                 <audio
                     ref={audioRef}
@@ -6393,8 +6230,11 @@ function AuthenticatedMedia({
     // than as an error. Seeded from the client so a remounted row does not ask again.
     const [expired, setExpired] = useState(() => client.isMediaExpired(mediaId));
     const viewer = useMediaViewer();
+    // While the new Chats skin is loading, do not let its provisional old row
+    // download an original image. The skin will request a viewport-gated preview.
+    const currentLook = useLook("chats") === "current";
     const markdownPreview = useMarkdownPreview();
-    // Marks the file chip for the new file preview (look.files); nothing reads it with the look off.
+    // Marks the file chip for the file preview.
     const fileAttrs = fileChipAttrs(mediaId, filename, contentType, size);
     const downloadAttrs = fileChipAttrs(mediaId, filename, contentType, size, true);
 
@@ -6411,8 +6251,8 @@ function AuthenticatedMedia({
     }, [client, mediaId]);
 
     useEffect(() => {
-        if (image && !expired) void load();
-    }, [image, expired, load]);
+        if (image && !expired && currentLook) void load();
+    }, [image, expired, load, currentLook]);
 
     if (expired) {
         return image ? (
@@ -6473,40 +6313,23 @@ function AuthenticatedMedia({
     const sizeTag = sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>;
     const KindIcon = FILE_KIND_ICON[fileKindFromMime(contentType)];
     const fileLabel = filename || "Download attachment";
-    // Markdown up to 2 MB opens in the side preview panel (which offers Download); larger files
-    // keep the download chip.
-    if (markdownPreview && isPreviewableMarkdown({ mime: contentType, name: filename, size })) {
+    // Renderable files open the viewer; Markdown up to 2 MB uses the side preview.
+    const previewableMarkdown = markdownPreview && isPreviewableMarkdown({ mime: contentType, name: filename, size });
+    if (previewableMarkdown || (viewer && isRenderableInViewer(contentType, filename))) {
         return (
             <>
                 <button
                     className="mj_File mj_File_preview"
                     {...fileAttrs}
-                    onClick={() =>
-                        markdownPreview.openMarkdownPreview({
-                            blobRef: mediaId,
-                            name: filename || "attachment.md",
-                            size,
-                        })
-                    }
-                    aria-label={`Preview ${fileLabel}`}
-                >
-                    <KindIcon className="mj_FileIcon" />
-                    <span className="mj_FileName">{fileLabel}</span>
-                </button>
-                {sizeTag}
-            </>
-        );
-    }
-    // Renderable files (svg / pdf / video / raster) open the lightbox inline; the viewer
-    // fetches the blob itself and offers Download. Non-renderable types keep the plain
-    // download chip (HTML and unknown never render inline).
-    if (viewer && isRenderableInViewer(contentType, filename)) {
-        return (
-            <>
-                <button
-                    className="mj_File mj_File_preview"
-                    {...fileAttrs}
-                    onClick={(event) => viewer.openViewer(mediaId, event.currentTarget)}
+                    onClick={(event) => {
+                        if (previewableMarkdown)
+                            markdownPreview.openMarkdownPreview({
+                                blobRef: mediaId,
+                                name: filename || "attachment.md",
+                                size,
+                            });
+                        else viewer?.openViewer(mediaId, event.currentTarget);
+                    }}
                     aria-label={`Preview ${fileLabel}`}
                 >
                     <KindIcon className="mj_FileIcon" />
@@ -6873,6 +6696,8 @@ export function EventContent({
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
     const quiet = skin?.quietLine(event, client);
     if (quiet) return quiet;
+    if (skin?.groupableMedia(event, (id) => client.isMediaExpired(id)))
+        return <skin.ChatMedia client={client} events={[event]} />;
     switch (event.type) {
         case "text": {
             // A tracker fallback text (payload.fallback_for set) is the plain-text mirror the
@@ -7069,6 +6894,8 @@ export function EventContent({
                             filename={mediaFileName(event.payload) || undefined}
                             contentType={asString(event.payload.content_type) || undefined}
                         />
+                    ) : mediaId && skin?.fileCardEvent(event) ? (
+                        <skin.FileCardEvent client={client} event={event} />
                     ) : mediaId ? (
                         <AuthenticatedMedia
                             client={client}
@@ -7124,6 +6951,8 @@ function EventRow({
     findMatch,
     inRoom = false,
     rowHandlers,
+    mediaEvents,
+    findMatches,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
@@ -7140,15 +6969,14 @@ function EventRow({
     findMatch?: FindMatch;
     /** The conversation has another person in it: headers say which side wrote each message. */
     inRoom?: boolean;
+    mediaEvents?: JournalEvent[];
+    findMatches?: ReadonlyMap<number, FindMatch>;
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
     const skin = useContext(ChatsLookContext);
-    const compactCard =
-        skin &&
-        event.type === "permission_request" &&
-        ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind));
-    const noticeRow = isSystemNoticeEvent(event) || skin?.quietSystemEvent(event) || compactCard;
+    const decoration = skin?.eventRowDecoration(event, client);
+    const noticeRow = decoration?.noticeRow ?? isSystemNoticeEvent(event);
     const own = !noticeRow && event.sender.startsWith("user:");
     const liRef = useRef<HTMLLIElement>(null);
     const handlers = rowHandlers(event, () => liRef.current);
@@ -7200,29 +7028,32 @@ function EventRow({
                 )}
                 <div className="mj_TextBody mj_EventTile_content">
                     <div className="markdown-body">
-                        <EventContent
-                            client={client}
-                            event={event}
-                            answeredPromptReplies={answeredPromptReplies}
-                            spawnOutcomes={spawnOutcomes}
-                            agentChatResolutions={agentChatResolutions}
-                            coordinatorDecisions={coordinatorDecisions}
-                            itemCards={itemCards}
-                            isReadOnly={isReadOnly}
-                            resolvedAction={resolvedAction}
-                        />
-                        {skin &&
-                            noticeRow &&
-                            !compactCard &&
-                            !systemNotice(event) &&
-                            !(
-                                event.type === "routine" &&
-                                event.payload.action === "fired" &&
-                                !skin.quietNoticeFailure(event)
-                            ) && <time className="mj_SystemRow_time">{formatClockTime(event.ts)}</time>}
+                        {skin && mediaEvents ? (
+                            <skin.ChatMedia
+                                client={client}
+                                events={mediaEvents}
+                                anchorSeq={event.seq}
+                                rowHandlers={rowHandlers}
+                                findMatches={findMatches}
+                            />
+                        ) : (
+                            <EventContent
+                                client={client}
+                                event={event}
+                                answeredPromptReplies={answeredPromptReplies}
+                                spawnOutcomes={spawnOutcomes}
+                                agentChatResolutions={agentChatResolutions}
+                                coordinatorDecisions={coordinatorDecisions}
+                                itemCards={itemCards}
+                                isReadOnly={isReadOnly}
+                                resolvedAction={resolvedAction}
+                            />
+                        )}
+                        {decoration?.noticeTime}
                     </div>
                 </div>
             </div>
+            {decoration?.receipt}
         </li>
     );
 }
@@ -7545,13 +7376,41 @@ function AgentTurnRow({
             />
         );
     };
-    const renderSegment = (segment: Turn["segments"][number], index: number): React.ReactNode =>
-        segment.kind === "message"
-            ? block(segment.event)
-            : renderSteps(segment.items, index === lastStepIndex && !appendLive, segment.items[0].id);
-    const visibleMatchSeqs = findMatches
-        ? new Set([...breaks, ...turn.answer, ...turn.errors].map((event) => event.seq))
-        : undefined;
+    const renderSegment = (
+        segment: Turn["segments"][number] & { mediaEvents?: JournalEvent[] },
+        index: number,
+    ): React.ReactNode =>
+        segment.kind === "steps" ? (
+            renderSteps(
+                segment.items,
+                (newLook ? segment === turn.segments[lastStepIndex] : index === lastStepIndex) && !appendLive,
+                segment.items[0].id,
+            )
+        ) : newLook && segment.mediaEvents ? (
+            <newLook.ChatMedia
+                key={segment.event.seq}
+                client={client}
+                events={segment.mediaEvents}
+                senderHeader={
+                    header?.seq === segment.event.seq ? undefined : (
+                        <SenderHeader client={client} event={segment.event} inRoom={inRoom} />
+                    )
+                }
+                rowHandlers={rowHandlers}
+                findMatches={findMatches}
+            />
+        ) : (
+            block(segment.event)
+        );
+    const renderSegments = (segments: Turn["segments"]) =>
+        (newLook?.mediaSegments(segments, client) ?? segments).map(renderSegment);
+    const blockEvents = [
+        ...breaks,
+        ...turn.answer,
+        ...turn.errors,
+        ...(newLook ? turn.notices.filter((event) => event.type === "item") : []),
+    ];
+    const visibleMatchSeqs = findMatches ? new Set(blockEvents.map((event) => event.seq)) : undefined;
     const hiddenMatches = findMatches
         ? turn.events
               .filter(
@@ -7576,7 +7435,7 @@ function AgentTurnRow({
             className={`mj_EventTile mj_EventTile_lastInSection mj_AgentTurn${helperThread ? " mj_AgentTurn_helper" : ""}${
                 highlightedSeq !== undefined &&
                 turn.events.some((event) => event.seq === highlightedSeq) &&
-                ![...turn.breaks, ...turn.answer, ...turn.errors].some((event) => event.seq === highlightedSeq)
+                !blockEvents.some((event) => event.seq === highlightedSeq)
                     ? " mj_EventRow_searchHighlighted"
                     : ""
             }`}
@@ -7589,7 +7448,7 @@ function AgentTurnRow({
             <div className="mj_EventTile_line">
                 <div className="mj_TextBody mj_EventTile_content">
                     <div className="markdown-body mj_AgentTurn_blocks">
-                        {turn.segments.slice(0, lastStepIndex + 1).map(renderSegment)}
+                        {renderSegments(turn.segments.slice(0, lastStepIndex + 1))}
                         {/* A bridge "🔀 Subtask: …" line: upstream's card that opens the subagent beside
                             the chat once it is known, the plain line until then. The card above holds
                             the same line as a collapsed step; this is the row that opens the pane. */}
@@ -7629,7 +7488,7 @@ function AgentTurnRow({
                                 developerView={false}
                             />
                         ))}
-                        {breaks.map(block)}
+                        {breaks.filter((event) => !newLook || event.type !== "item").map(block)}
                         {turn.errors.map((event) => (
                             <TurnBlock
                                 key={event.seq}
@@ -7647,7 +7506,7 @@ function AgentTurnRow({
                                 />
                             </TurnBlock>
                         ))}
-                        {turn.segments.slice(lastStepIndex + 1).map(renderSegment)}
+                        {renderSegments(turn.segments.slice(lastStepIndex + 1))}
                         {appendLive && renderSteps([], true, `live-${turn.key}`)}
                     </div>
                 </div>
@@ -8052,12 +7911,19 @@ function useMinDisplayDuration(active: boolean): boolean {
 
 type TimelineRow =
     | { key: string; kind: "divider"; timestamp: number }
-    | { key: string; kind: "event"; event: JournalEvent; continuation: boolean; lastInSection: boolean }
+    | {
+          key: string;
+          kind: "event";
+          event: JournalEvent;
+          continuation: boolean;
+          lastInSection: boolean;
+          mediaEvents?: JournalEvent[];
+      }
     | { key: string; kind: "pending"; message: ClientState["pendingMessages"][number] }
     // Show the work OFF: one agent tile per operator turn, and a bridge notice as a one-line row.
     | { key: string; kind: "turn"; turn: Turn; header?: JournalEvent | null }
     | { key: string; kind: "notice"; event: JournalEvent }
-    | { key: string; kind: "systemGroup"; events: JournalEvent[] }
+    | { key: string; kind: "systemGroup"; events: JournalEvent[]; live?: JournalEvent; failed: number; ts: number }
     // Developer view: a helper's card, after the event it started at.
     | { key: string; kind: "helper"; child: Conversation };
 
@@ -8164,20 +8030,17 @@ function Timeline({
     const sourceOpenerRef = useRef<HTMLElement | null>(null);
     // Media viewer: the corpus is every image/file event in this conversation;
     // openViewer is threaded to AuthenticatedMedia via MediaViewerContext.
-    const [viewerMediaId, setViewerMediaId] = useState<string>();
-    const viewerOpenerRef = useRef<HTMLElement | null>(null);
-    const mediaCorpus = useMemo<MediaItem[]>(() => buildMediaCorpus(state.events), [state.events]);
-    const openViewer = useCallback((mediaId: string, opener: HTMLElement | null): void => {
-        viewerOpenerRef.current = opener;
-        setViewerMediaId(mediaId);
-    }, []);
-    const mediaViewerValue = useMemo<MediaViewerContextValue>(() => ({ openViewer }), [openViewer]);
+    const mediaCorpus = useMemo<MediaItem[]>(
+        () => buildMediaCorpus(state.events, !!chatsSkin),
+        [state.events, chatsSkin],
+    );
+    const { value: mediaViewerValue, viewer, close: closeViewer } = useMediaViewerState(client, mediaCorpus);
     selectedConversationId.current = state.selectedConversationId;
 
     useEffect(() => {
         menu.close();
         setSourceEvent(undefined);
-        setViewerMediaId(undefined);
+        closeViewer();
     }, [state.selectedConversationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const historyScrollAnchor = useRef<
@@ -8205,19 +8068,10 @@ function Timeline({
         !!state.coordinatorConvoId &&
         state.selectedConversationId === state.coordinatorConvoId &&
         !allCoordinatorEvents;
-    const visibleEvents = useMemo(() => {
-        const events = chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents;
-        return quietCoordinator
-            ? events.filter(
-                  (event) =>
-                      !chatsSkin?.quietSystemEvent(event) ||
-                      event.type === "permission_request" ||
-                      event.type === "spawn_outcome" ||
-                      event.type === "item" ||
-                      chatsSkin?.quietNoticeFailure(event),
-              )
-            : events;
-    }, [unfoldedEvents, chatsSkin, quietCoordinator]);
+    const visibleEvents = useMemo(
+        () => chatsSkin?.quietTranscript(unfoldedEvents, quietCoordinator) ?? unfoldedEvents,
+        [unfoldedEvents, chatsSkin, quietCoordinator],
+    );
     // Side labels (ours / theirs) only make sense once another person has written into the room;
     // two of the user's own agents keep their box names. Computed once per event list, not per row.
     const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
@@ -8275,7 +8129,7 @@ function Timeline({
 
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
     const turns = useMemo(
-        () => (showTheWork ? [] : assembleTurns(visibleEvents, chatsSkin?.quietSystemEvent)),
+        () => (showTheWork ? [] : assembleTurns(visibleEvents, chatsSkin?.quietSystemEvent, chatsSkin?.mediaMessage)),
         [showTheWork, visibleEvents, chatsSkin],
     );
     turnsRef.current = turns;
@@ -8459,8 +8313,10 @@ function Timeline({
         return out;
     }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
     const displayRows = useMemo(
-        () => chatsSkin?.groupSystemRows(unfoldedRows, visibleEvents) ?? unfoldedRows,
-        [chatsSkin, unfoldedRows, visibleEvents],
+        () =>
+            chatsSkin?.groupTimelineRows(unfoldedRows, visibleEvents, state.events, client, sessionRunning) ??
+            unfoldedRows,
+        [chatsSkin, unfoldedRows, visibleEvents, state.events, client, sessionRunning],
     );
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const cancelPendingScrollFrame = useCallback((): void => {
@@ -8500,32 +8356,24 @@ function Timeline({
     useEffect(() => {
         const node = scrollRef.current;
         if (!node) return;
-        let touchY: number | undefined;
-        const mark = (event: Event): void => {
-            lastScrollInput.current = performance.now();
-            if (!chatsSkin) return;
-            readerScrolled.current = true;
-            const y =
-                typeof TouchEvent !== "undefined" && event instanceof TouchEvent
-                    ? event.touches[0]?.clientY
-                    : undefined;
-            const up =
-                (event instanceof WheelEvent && event.deltaY < 0) ||
-                (event.type === "touchmove" && y !== undefined && touchY !== undefined && y > touchY) ||
-                (event instanceof KeyboardEvent && ["ArrowUp", "PageUp", "Home"].includes(event.key));
-            const down =
-                (event instanceof WheelEvent && event.deltaY > 0) ||
-                (event.type === "touchmove" && y !== undefined && touchY !== undefined && y < touchY) ||
-                (event instanceof KeyboardEvent && ["ArrowDown", "PageDown", "End"].includes(event.key));
-            if (up || down || event.type === "touchstart" || event.type === "pointerdown") scrollingDown.current = down;
-            touchY = y;
-            if (up && node.scrollHeight > node.clientHeight) setFollow(false);
-        };
+        const mark =
+            chatsSkin?.readerInput(node, lastScrollInput, readerScrolled, scrollingDown, setFollow) ??
+            (() => {
+                lastScrollInput.current = performance.now();
+            });
         const inputs = ["wheel", "touchmove", "keydown", "pointerdown"];
         if (chatsSkin) inputs.push("touchstart");
+        // An explicitly opened item keeps the reading position rather than pinning to a
+        // newly wrapped tail when its panel makes the chat lane narrower.
+        const pauseFollow = (): void => {
+            readerScrolled.current = true;
+            setFollow(false);
+        };
+        node.addEventListener("item-preview", pauseFollow);
         for (const type of inputs) node.addEventListener(type, mark, { passive: true });
         return () => {
             for (const type of inputs) node.removeEventListener(type, mark);
+            node.removeEventListener("item-preview", pauseFollow);
         };
     }, [chatsSkin, setFollow]);
     // A remembered place waiting for its conversation's rows to arrive (see the restore below).
@@ -8544,28 +8392,22 @@ function Timeline({
         const movedUp = top < lastScrollTop.current && height === lastScrollHeight.current;
         const scrolledUp = movedUp && performance.now() - lastScrollInput.current < SCROLL_INPUT_MS;
         if (chatsSkin && !pendingPlace.current) {
-            const clientHeight = node.clientHeight;
-            const near = isNearBottom(top, height, clientHeight, 1);
-            if (movedUp && !near && clientHeight === lastClientHeight.current) readerScrolled.current = true;
-            lastClientHeight.current = clientHeight;
-            // The layout effects/resize observer have already settled a following list.
-            // A scroll notification from that work doesn't need another range/anchor pass
-            // or a follow-state update. In particular, an intermediate scroll position
-            // while history is arriving must not turn following off.
-            // Growth between a tail pin and its scroll notification is not a reader
-            // scroll, even after earlier input. Only an actual move up releases it.
-            if (followingTail.current && (near || !readerScrolled.current || !movedUp)) {
-                lastScrollTop.current = top;
-                lastScrollHeight.current = height;
+            if (
+                chatsSkin.followReaderScroll(
+                    node,
+                    movedUp,
+                    followingTail,
+                    readerScrolled,
+                    lastClientHeight,
+                    lastScrollTop,
+                    lastScrollHeight,
+                    setFollow,
+                )
+            ) {
                 cancelPendingScrollFrame();
                 if (state.selectedConversationId) placesFor(client).delete(state.selectedConversationId);
                 return;
             }
-            // Do not let an upward gesture re-arm following merely because it is within the
-            // near-bottom threshold. Only a return to the actual tail resumes it.
-            const resumeTail = near && (followingTail.current || top > lastScrollTop.current);
-            if (resumeTail) readerScrolled.current = false;
-            setFollow(resumeTail);
         }
         if (chatsSkin) windowed.onScroll();
         lastScrollTop.current = top;
@@ -8810,8 +8652,10 @@ function Timeline({
         );
         let index = seq === undefined ? -1 : rowKeys.indexOf(`${state.selectedConversationId}:e-${seq}`);
         if (index < 0)
-            index = displayRows.findIndex(
-                (row) => row.kind === "systemGroup" && row.events.some((event) => event.seq === seq),
+            index = displayRows.findIndex((row) =>
+                (row.kind === "systemGroup" ? row.events : row.kind === "event" ? row.mediaEvents : undefined)?.some(
+                    (event) => event.seq === seq,
+                ),
             );
         // Show the work OFF: a step or a narration line lives inside its turn's tile.
         const turnOfSeq =
@@ -8908,6 +8752,18 @@ function Timeline({
     // a stale "Thinking" or a dangling 'running' tool card until the next turn. Gate both
     // on the durable, replayed run-state: only render while the session is actually running; the
     // model reconcile (refreshConversations) prunes any tool card that lingers in the map.
+    const rowProps = {
+        client,
+        answeredPromptReplies,
+        spawnOutcomes,
+        agentChatResolutions,
+        coordinatorDecisions,
+        itemCards,
+        isReadOnly,
+        resolvedAction,
+        inRoom: roomWithPerson,
+        rowHandlers: menu.rowHandlers,
+    };
     const timelineMain = (
         <main className="mj_ChatView_timeline" data-testid="timeline">
             <div className="mj_ScreenReaderOnly" aria-live="polite" aria-atomic="true">
@@ -8947,7 +8803,7 @@ function Timeline({
                             return (
                                 <AgentTurnRow
                                     key={row.key}
-                                    client={client}
+                                    {...rowProps}
                                     turn={row.turn}
                                     header={row.header}
                                     live={
@@ -8960,15 +8816,7 @@ function Timeline({
                                                           : "done",
                                               }
                                     }
-                                    answeredPromptReplies={answeredPromptReplies}
-                                    spawnOutcomes={spawnOutcomes}
-                                    agentChatResolutions={agentChatResolutions}
-                                    coordinatorDecisions={coordinatorDecisions}
-                                    itemCards={itemCards}
-                                    isReadOnly={isReadOnly}
-                                    resolvedAction={resolvedAction}
-                                    rowHandlers={menu.rowHandlers}
-                                    inRoom={roomWithPerson}
+
                                     helpers={turnHelpers.get(row.turn.key)}
                                     helperThread={helperThread}
                                     expandHeadlines={expandedHelperTurns.has(row.turn.key)}
@@ -8995,7 +8843,9 @@ function Timeline({
                                 <chatsSkin.SystemGroup
                                     key={row.key}
                                     count={row.events.length}
-                                    ts={row.events.at(-1)!.ts}
+                                    ts={row.ts}
+                                    live={row.live}
+                                    failed={row.failed}
                                     expanded={row.events.some(
                                         (event) => findMatches?.has(event.seq) || focusTarget?.seq === event.seq,
                                     )}
@@ -9003,20 +8853,12 @@ function Timeline({
                                     {row.events.map((event) => (
                                         <MemoEventRow
                                             key={event.seq}
-                                            client={client}
+                                            {...rowProps}
                                             event={event}
-                                            answeredPromptReplies={answeredPromptReplies}
-                                            spawnOutcomes={spawnOutcomes}
-                                            agentChatResolutions={agentChatResolutions}
-                                            coordinatorDecisions={coordinatorDecisions}
-                                            itemCards={itemCards}
-                                            isReadOnly={isReadOnly}
-                                            resolvedAction={resolvedAction}
+
                                             findMatch={findMatches?.get(event.seq)}
                                             continuation={false}
                                             lastInSection
-                                            inRoom={roomWithPerson}
-                                            rowHandlers={menu.rowHandlers}
                                         />
                                     ))}
                                 </chatsSkin.SystemGroup>
@@ -9026,20 +8868,14 @@ function Timeline({
                             return (
                                 <MemoEventRow
                                     key={row.key}
-                                    client={client}
+                                    {...rowProps}
                                     event={row.event}
-                                    answeredPromptReplies={answeredPromptReplies}
-                                    spawnOutcomes={spawnOutcomes}
-                                    agentChatResolutions={agentChatResolutions}
-                                    coordinatorDecisions={coordinatorDecisions}
-                                    itemCards={itemCards}
-                                    isReadOnly={isReadOnly}
-                                    resolvedAction={resolvedAction}
+                                    mediaEvents={row.mediaEvents}
+                                    findMatches={findMatches}
+
                                     findMatch={findMatches?.get(row.event.seq)}
                                     continuation={row.continuation}
                                     lastInSection={row.lastInSection}
-                                    inRoom={roomWithPerson}
-                                    rowHandlers={menu.rowHandlers}
                                 />
                             );
                         }
@@ -9065,7 +8901,9 @@ function Timeline({
                                         </div>
                                     </div>
                                 </div>
-                                <span className="mj_SendingLabel">Sending…</span>
+                                <span className="mj_SendingLabel">
+                                    {chatsSkin?.pendingMessageLabel(state.connection) ?? "Sending…"}
+                                </span>
                             </li>
                         );
                     })}
@@ -9186,15 +9024,7 @@ function Timeline({
                     onClose={() => setSourceEvent(undefined)}
                 />
             )}
-            {viewerMediaId && mediaCorpus.length > 0 && (
-                <MediaViewer
-                    client={client}
-                    items={mediaCorpus}
-                    initialMediaId={viewerMediaId}
-                    opener={viewerOpenerRef.current}
-                    onClose={() => setViewerMediaId(undefined)}
-                />
-            )}
+            {viewer}
         </main>
     );
 
@@ -9705,52 +9535,11 @@ function Composer({
                                 else chooseAttachment(false);
                             }}
                         />
-                        {chatsSkin &&
-                            phoneAttach &&
-                            attachOpen &&
-                            createPortal(
-                                <div
-                                    ref={attachMenu}
-                                    className="mj_HeaderMenu mj_ConversationMenu"
-                                    data-look="new"
-                                    role="menu"
-                                    aria-label="Attach"
-                                    style={{
-                                        position: "fixed",
-                                        left: 8,
-                                        right: "auto",
-                                        top: "auto",
-                                        bottom: Math.max(
-                                            8,
-                                            window.innerHeight -
-                                                (attachTrigger.current?.getBoundingClientRect().top ??
-                                                    window.innerHeight) +
-                                                8,
-                                        ),
-                                    }}
-                                    onKeyDown={(event) => onMenuKeyDown(event, closeAttach, attachTrigger)}
-                                >
-                                    <button
-                                        type="button"
-                                        role="menuitem"
-                                        className="mj_ConversationMenu_item"
-                                        onClick={() => chooseAttachment(true)}
-                                    >
-                                        <MediaBrowserIcon />
-                                        Photo
-                                    </button>
-                                    <button
-                                        type="button"
-                                        role="menuitem"
-                                        className="mj_ConversationMenu_item"
-                                        onClick={() => chooseAttachment(false)}
-                                    >
-                                        <FileIcon />
-                                        File
-                                    </button>
-                                </div>,
-                                document.body,
-                            )}
+                        {chatsSkin && phoneAttach && attachOpen && (
+                            <chatsSkin.PhoneAttachMenu
+                                {...{ attachMenu, attachTrigger, closeAttach, chooseAttachment }}
+                            />
+                        )}
                         <div className="mj_ComposerField" onClick={() => textarea.current?.focus()}>
                             <div className="mj_ComposerInput">
                                 <textarea
@@ -10294,11 +10083,7 @@ function foldTranscript(events: readonly JournalEvent[]) {
 // The subagent pane's rows: what the chat's own transcript shows for a read-only subagent, with
 // the same folding (answered prompts, released queue items, decided permissions, restated item
 // cards, spawn and chat-request outcomes).
-function subChatTranscript(
-    events: JournalEvent[],
-    client: MatronJournalClient,
-    filter?: (events: JournalEvent[]) => JournalEvent[],
-): SubChatRow[] {
+function subChatTranscript(events: JournalEvent[], client: MatronJournalClient, skin?: ChatsSkin): SubChatRow[] {
     const {
         visibleEvents,
         answeredPromptReplies,
@@ -10309,22 +10094,28 @@ function subChatTranscript(
         releasedActions,
     } = foldTranscript(events);
     const resolvedAction = (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId);
-    return (filter?.(visibleEvents) ?? visibleEvents).map((event) => ({
-        event,
-        content: (
-            <EventContent
-                client={client}
-                event={event}
-                answeredPromptReplies={answeredPromptReplies}
-                spawnOutcomes={spawnOutcomes}
-                agentChatResolutions={agentChatResolutions}
-                coordinatorDecisions={coordinatorDecisions}
-                itemCards={itemCards}
-                isReadOnly
-                resolvedAction={resolvedAction}
-            />
-        ),
-    }));
+    const rows = (skin?.quietTranscript(visibleEvents) ?? visibleEvents).map((event) => ({ kind: "event", event }));
+    return (skin?.groupMediaRows(rows, events, (id) => client.isMediaExpired(id)) ?? rows).map(
+        ({ event, mediaEvents }: { event: JournalEvent; mediaEvents?: JournalEvent[] }) => ({
+            event,
+            content:
+                skin && mediaEvents ? (
+                    <skin.ChatMedia client={client} events={mediaEvents} />
+                ) : (
+                    <EventContent
+                        client={client}
+                        event={event}
+                        answeredPromptReplies={answeredPromptReplies}
+                        spawnOutcomes={spawnOutcomes}
+                        agentChatResolutions={agentChatResolutions}
+                        coordinatorDecisions={coordinatorDecisions}
+                        itemCards={itemCards}
+                        isReadOnly
+                        resolvedAction={resolvedAction}
+                    />
+                ),
+        }),
+    );
 }
 
 // Settings, files and task detail can use their new looks independently of Chats.
@@ -10339,12 +10130,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const [feedback, showFeedback] = useState<Feedback>();
     const shellLook = useLook("shell");
     const channelsLook = useLook("channels");
+    const chatsLook = useLook("chats");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
     const installedWindow = useInstalledWindow();
     const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize(
         shellLook === "new",
-        useLook("chats") === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,
+        chatsLook === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,
     );
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
@@ -10406,14 +10198,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     // Markdown attachment preview: a side panel to the right of the conversation or item.
     const markdownPreview = useMarkdownPreviewPanel();
-    // The new file preview (look.files) asks first when a file link opens.
+    // The file preview asks first when a file link opens.
     const filePreviewIntercept = useRef<FileLinkIntercept | undefined>(undefined);
     const fileViewer = useFileViewerPanel(markdownPreview.close, filePreviewIntercept);
     const closeFileViewer = fileViewer.close;
     useEffect(() => {
         if (markdownPreview.target) closeFileViewer();
     }, [markdownPreview.target, closeFileViewer]);
-    const filesLook = useLook("files");
     const closeMarkdownPreviewPanel = markdownPreview.close;
     const closeFileViewerPanel = fileViewer.close;
     // The file preview takes the slot beside the view: the panels and the chat's side pane give it up.
@@ -10468,7 +10259,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useEffect(() => {
         if (!hasParent || !parentId) return undefined;
         const onKey = (event: KeyboardEvent): void => {
-            if (event.key !== "Escape" || event.defaultPrevented) return;
+            if (event.key !== "Escape" || event.defaultPrevented || state.trackerView?.view === "settings") return;
             // Any inner overlay still mounted → it owns this press; defer.
             if (
                 document.querySelector(
@@ -10482,7 +10273,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [hasParent, parentId, client]);
+    }, [hasParent, parentId, client, state.trackerView?.view]);
 
     // The new frame binds its own keys (Alt+digit in a browser tab, the full set in the installed
     // window); the current frame keeps today's.
@@ -10575,6 +10366,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // The task sidebar under the file preview, in the new tasks look.
     const tasksBeneath = tasksLook && sidePane?.kind === "tasks" && !!state.chatTasks;
     const chatAreaRef = useRef<HTMLDivElement>(null);
+    const [settingsHost, setSettingsHost] = useState<HTMLDivElement | null>(null);
     const chatArea = useChatArea(appContent, chatAreaRef, sidePane?.kind === "subchat");
 
     // Back and Forward in the installed window: one set, in the header of what is on screen.
@@ -10733,7 +10525,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 {...(chatsSkin && state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId
                     ? { "data-coordinator": "" }
                     : {})}
-                {...(chatsSkin ? lookAttribute("new") : {})}
+                {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
             >
                 {channelChat ? (
                     <ChannelChatHeader client={client} state={state} />
@@ -10808,7 +10600,12 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     <UpdatePrompt skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
-                        <ConversationList client={client} state={state} width={leftPanel.width} />
+                        <ConversationList
+                            client={client}
+                            state={state}
+                            width={leftPanel.width}
+                            settingsHost={settingsHost}
+                        />
                         <div
                             className="mj_ResizeHandle mj_ResizeHandle--horizontal"
                             data-id="lp-resizer"
@@ -10824,10 +10621,15 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         >
                             {addressNotFound ? (
                                 <AddressNotFound onHome={() => client.openTrackerView({ view: "inbox" })} />
+                            ) : state.trackerView?.open && state.trackerView.view === "settings" ? (
+                                <div
+                                    ref={setSettingsHost}
+                                    style={{ display: "flex", flex: 1, minWidth: 0, minHeight: 0 }}
+                                />
                             ) : state.trackerView?.open ? (
                                 <TrackerPane client={client} state={state} />
                             ) : state.opsView?.open ? (
-                                <OpsPane client={client} state={state} />
+                                <BoxesPage client={client} state={state} />
                             ) : channelsOn && state.channelsView?.open ? (
                                 <ChannelsMount client={client} state={state} detail={channelChat ? chatView : null} />
                             ) : state.selectedConversationId ? (
@@ -10846,9 +10648,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 parentId={sidePane.parentId}
                                 childId={sidePane.childId}
                                 area={chatArea}
-                                transcript={(events, client) =>
-                                    subChatTranscript(events, client, chatsSkin?.quietTranscript)
-                                }
+                                transcript={(events, client) => subChatTranscript(events, client, chatsSkin)}
                             />
                         ) : sidePane?.kind === "tasks" && state.chatTasks ? (
                             <ChatTasksPane
@@ -10861,21 +10661,20 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         {fileViewer.target ? (
                             <FileViewerPanel client={client} target={fileViewer.target} onClose={fileViewer.close} />
                         ) : null}
-                        {filesLook === "new" ? (
-                            <FilePreviewHost
-                                client={client}
-                                row={appContent}
-                                host={chatAreaRef}
-                                split={Boolean(state.trackerView?.open)}
-                                intercept={filePreviewIntercept}
-                                othersOpen={Boolean(
-                                    markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
-                                )}
-                                tasks={tasksBeneath}
-                                closeOthers={closePreviewNeighbours}
-                                viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
-                            />
-                        ) : null}
+                        <FilePreviewHost
+                            client={client}
+                            row={appContent}
+                            host={chatAreaRef}
+                            split={Boolean(state.trackerView?.open)}
+                            intercept={filePreviewIntercept}
+                            items={Boolean(chatsSkin && chatOnScreen)}
+                            othersOpen={Boolean(
+                                markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
+                            )}
+                            tasks={tasksBeneath}
+                            closeOthers={closePreviewNeighbours}
+                            viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
+                        />
                         {markdownPreview.target ? (
                             <MarkdownPreviewPanel
                                 client={client}

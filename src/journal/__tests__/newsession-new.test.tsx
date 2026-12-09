@@ -11,7 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MatronJournalClient } from "../client";
 import { MatronApp } from "../components";
 import { deferred as lazyDeferred, preloadDeferredUi } from "../lazy";
-import { reloadLooks, setLook } from "../look";
+import { reloadLooks } from "../look";
 import { type SessionOptions } from "../new-session";
 import { boxRow, boxRows } from "../new/boxes/model";
 import { capacityLine, pickerBoxes } from "../new/newsession/model";
@@ -847,7 +847,7 @@ describe("New session sheet, new look", () => {
     });
 });
 
-describe("New session look switch", () => {
+describe("New session in the app", () => {
     const SESSION: Session = {
         serverUrl: "https://journal.example",
         token: "token",
@@ -891,18 +891,7 @@ describe("New session look switch", () => {
         return rendered.container;
     }
 
-    it("opens the current sheet, unchanged, while the key is off", async () => {
-        reloadLooks({ fresh: true });
-        await app();
-        expect(document.querySelector(".mj_NewSessionSheet .mj_FolderList")).not.toBeNull();
-        expect(document.querySelector('[data-look="new"] .mn_Ns')).toBeNull();
-        // The current look keeps its native model select.
-        expect(document.querySelector<HTMLSelectElement>(".mj_NewSessionSheet select.mj_Select")?.value).toBe("opus");
-        expect(document.querySelector(".mn_Ns_model")).toBeNull();
-    });
-
-    it("opens the new sheet when the key is new", async () => {
-        setLook("newsession", "new");
+    it("opens the new sheet", async () => {
         await app();
         expect(document.querySelector('[data-look="new"].mn_NsScrim .mn_Ns[role="dialog"]')).not.toBeNull();
         expect(document.querySelector(".mj_FolderList")).toBeNull();

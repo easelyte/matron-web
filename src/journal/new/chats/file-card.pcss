@@ -1,0 +1,149 @@
+/*
+Copyright 2026 Matron Contributors.
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_FileCard {
+    box-sizing: border-box;
+    width: min(100%, 400px);
+    min-width: 0;
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow: var(--matron-shadow-glass);
+}
+[data-look="new"] .mn_FileCard > header {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-3);
+    min-width: 0;
+}
+[data-look="new"] .mn_FileCardBadge {
+    font-size: var(--matron-type-label);
+    font-weight: 700;
+    padding: var(--matron-space-3);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_FileCard[data-group="pdf"] .mn_FileCardBadge {
+    background: color-mix(in srgb, var(--matron-status-failed) 15%, var(--matron-surface-card));
+    color: var(--matron-status-failed);
+}
+[data-look="new"] .mn_FileCard:is([data-group="table"], [data-group="office"]) .mn_FileCardBadge {
+    background: color-mix(in srgb, var(--matron-status-done) 15%, var(--matron-surface-card));
+    color: var(--matron-status-done);
+}
+[data-look="new"] .mn_FileCard[data-group="archive"] .mn_FileCardBadge {
+    background: color-mix(in srgb, var(--matron-kind-question) 15%, var(--matron-surface-card));
+    color: var(--matron-kind-question);
+}
+[data-look="new"] .mn_FileCard[data-group="text"] .mn_FileCardBadge {
+    background: color-mix(in srgb, var(--matron-kind-decision) 15%, var(--matron-surface-card));
+    color: var(--matron-kind-decision);
+}
+[data-look="new"] .mn_FileCardInfo {
+    flex: 1;
+    min-width: 0;
+}
+[data-look="new"] .mn_FileCardInfo b {
+    display: flex;
+    font-size: var(--matron-type-body);
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+[data-look="new"] .mn_FileCardInfo b span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+[data-look="new"] .mn_FileCardInfo b span:last-child {
+    overflow: hidden;
+    flex-shrink: 0;
+    max-width: 55%;
+}
+[data-look="new"] .mn_FileCardInfo small {
+    display: block;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+[data-look="new"] .mn_FileCardActions {
+    display: contents;
+}
+[data-look="new"] .mn_FileCardExcerpt {
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-sunken);
+    padding: var(--matron-space-4);
+    min-height: var(--matron-height-glass);
+    overflow: hidden;
+    cursor: pointer;
+}
+[data-look="new"] .mn_FileCardExcerpt pre {
+    margin: 0;
+    font-family: var(--mj-font-family-mono, monospace);
+    font-size: var(--matron-type-meta);
+    line-height: 1.5;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+}
+[data-look="new"] .mn_FileCardExcerpt table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: var(--matron-type-meta);
+}
+[data-look="new"] .mn_FileCardExcerpt :is(th, td) {
+    padding: var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    text-align: start;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+[data-look="new"] .mn_FileCardExcerpt th {
+    background: var(--matron-surface-card);
+}
+[data-look="new"] .mn_FileCardTap {
+    display: block;
+    min-height: var(--matron-height-glass);
+    width: 100%;
+    border: 0;
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    background: transparent;
+    color: var(--matron-accent-fill);
+    cursor: pointer;
+}
+[data-look="new"] .mn_FileCardPaper {
+    margin: auto;
+    width: min(100%, 220px);
+    height: 290px;
+    overflow: hidden;
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+}
+[data-look="new"] .mn_FileCardPaper canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+[data-look="new"] .mn_FileCard[data-group="pdf"] [data-preview-pending] {
+    min-height: 290px;
+}
+[data-look="new"] .mn_FileCard[data-group="table"] [data-preview-pending] {
+    min-height: 120px;
+}
+[data-look="new"] .mn_FileCard[data-group="text"] [data-preview-pending] {
+    min-height: 100px;
+}
+@media (max-width: 700px), (pointer: coarse) {
+    [data-look="new"] .mn_FileCardPaper {
+        width: min(100%, 180px);
+        height: 240px;
+    }
+}

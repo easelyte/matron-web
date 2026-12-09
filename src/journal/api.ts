@@ -61,8 +61,8 @@ import {
     type UserDefaults,
     type JournalUser,
 } from "./types";
-import { parseMetrics, type JournalMetrics } from "./ops/model";
 import type { Contact, ContactInvite, InviteAskAnswer, InviteAskDecision, InviteOpened } from "./contacts";
+import type { SyncedSetName } from "./server-archive";
 
 interface ElectronJournalResponse {
     status: number;
@@ -530,21 +530,12 @@ export class JournalApi {
         private token?: string,
     ) {}
 
-    public setToken(token?: string): void {
-        this.token = token;
-    }
-
     public login(username: string, password: string, deviceName: string): Promise<LoginResponse> {
         return this.json<LoginResponse>("/login", {
             method: "POST",
             authenticated: false,
             body: { username, password, device_name: deviceName },
         });
-    }
-
-    /** GET /metrics: journal health for the Ops page (head seq, per-device lag, DB size). */
-    public async metrics(): Promise<JournalMetrics | null> {
-        return parseMetrics(await this.json<unknown>("/metrics"));
     }
 
     /** POST /login/2fa: trade the sign-in ticket from /login and a code for a token. */
@@ -1230,11 +1221,12 @@ export class JournalApi {
      * 404 on a journal without it.
      */
     public usageHistory(weeks: number): Promise<unknown> {
-        return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(String(weeks))}`);
+        return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(String(weeks))}&daily=1`);
     }
 
-    public usageTokens(): Promise<unknown> {
-        return this.json<unknown>("/usage/tokens");
+    /** GET /usage/tokens; `days` widens the detailed per-account rows (journals without it ignore it). */
+    public usageTokens(days?: number): Promise<unknown> {
+        return this.json<unknown>(days ? `/usage/tokens?days=${encodeURIComponent(String(days))}` : "/usage/tokens");
     }
 
     // ── Coordinator routines (journal /routines; 404 on the collection = a journal without them) ──
@@ -1442,11 +1434,13 @@ export class JournalApi {
         });
     }
 
-    /** POST /archive — archive or unarchive up to 500 of the user's conversations. */
-    public setArchived(convoIds: string[], archived: boolean): Promise<{ changes?: unknown }> {
-        return this.json<{ changes?: unknown }>("/archive", {
+    /** POST /archive (archive or unarchive) or /unread-marks (mark unread or not) for up to 500 of
+     *  the user's conversations. */
+    public setSynced(name: SyncedSetName, convoIds: string[], on: boolean): Promise<{ changes?: unknown }> {
+        const archive = name === "archive";
+        return this.json<{ changes?: unknown }>(archive ? "/archive" : "/unread-marks", {
             method: "POST",
-            body: { convo_ids: convoIds, archived },
+            body: { convo_ids: convoIds, [archive ? "archived" : "unread"]: on },
         });
     }
 
@@ -1547,11 +1541,11 @@ export class JournalApi {
         return this.json<NumberLookup>(`/lookup?${params.toString()}`, { signal });
     }
 
-    public async media(mediaId: string): Promise<Blob> {
+    public async media(mediaId: string, preview = false): Promise<Blob> {
         // encodeURIComponent leaves "." and ".." intact, and as a whole path segment those would
         // resolve to a different journal path than /media/<id>. No real media id looks like that.
         if (mediaId === "" || mediaId === "." || mediaId === "..") throw new JournalApiError("Media not found", 404);
-        const response = await this.request(`/media/${encodeURIComponent(mediaId)}`);
+        const response = await this.request(`/media/${encodeURIComponent(mediaId)}${preview ? "/preview" : ""}`);
         return new Blob([response.body], { type: inertMediaType(response.headers.get("content-type")) });
     }
 

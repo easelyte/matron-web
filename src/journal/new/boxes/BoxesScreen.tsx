@@ -18,7 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * whose account has the most weekly allowance left per remaining day.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DetailBack } from "../shell/BackHistory";
 import { ChevronLeftIcon } from "../../icons";
@@ -36,8 +36,9 @@ import {
     VITAL_LABEL,
     vitalStale,
 } from "./model";
-import { historyRows, type UsageHistory as UsageHistoryData } from "./history";
-import { type HistoryState, UsageHistory } from "./UsageHistory";
+import type { UsageHistory as UsageHistoryData } from "./history";
+import { type HistoryRead, UsageOverview } from "./UsageOverview";
+import "../legacy-palette.pcss";
 import "../chats/boxes.pcss";
 import "./boxes.pcss";
 
@@ -69,6 +70,10 @@ export interface BoxesScreenProps {
      * a journal without it. Absent: no tabs.
      */
     loadHistory?: (options?: { fresh?: boolean }) => Promise<UsageHistoryData | "unsupported">;
+    /** Read GET /usage/tokens once when Usage opens (or when the user retries). */
+    loadTokens?: () => Promise<unknown>;
+    /** Pause the parent Ops page clock and polls while Usage alone is visible. */
+    onUsageVisible?: (visible: boolean) => void;
     /** Open on this tab (fixtures, tests). */
     initialTab?: "now" | "history";
 }
@@ -77,14 +82,9 @@ export type WakeOutcome = "up" | "booting" | "failed";
 
 type Tab = "now" | "history";
 
-/** The usage history as read: the data, not yet laid out (see HistoryState). */
-type HistoryRead =
-    | { phase: "loading"; data?: UsageHistoryData }
-    | { phase: "ok"; data: UsageHistoryData }
-    | { phase: "error"; message: string; retry: boolean; data?: UsageHistoryData };
 const TABS: ReadonlyArray<readonly [Tab, string]> = [
     ["now", "Now"],
-    ["history", "Usage history"],
+    ["history", "Usage"],
 ];
 
 /** A Wake press, until the box shows up online. */
@@ -172,17 +172,19 @@ interface MeterProps {
     /** Spoken label, unambiguous on its own: "Claude Week". */
     name: string;
     percent: number | null;
+    reset?: string;
     /** An old reading, and how old ("sampled 2h ago"): muted, and said with the value. */
     stale?: string | null;
 }
 
 /** One label / bar / percent row inside a meter grid (Vitals and Usage share the columns). */
-function MeterRow({ label, name, percent, stale }: MeterProps): React.ReactElement {
+function MeterRow({ label, name, percent, stale, reset }: MeterProps): React.ReactElement {
     return (
         <div className={`mn_BxMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
             <span className="mn_BxMeter_label">{label}</span>
             <Bar name={name} percent={percent} stale={stale} />
             <span className="mn_BxMeter_pct">{percentText(percent)}</span>
+            {reset && <span className="mn_BxMeters_note">resets {reset}</span>}
         </div>
     );
 }
@@ -237,7 +239,10 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
         <div className="mn_BxUsage">
             {groups.map((group) => (
                 <div key={group.account} className="mn_BxAccount">
-                    <div className="mn_BxAccount_label">{group.label}</div>
+                    <div className="mn_BxAccount_label">
+                        {group.label}
+                        {group.reset ? <span className="mn_BxAccount_reset"> · resets {group.reset}</span> : null}
+                    </div>
                     <div className="mn_BxMeters">
                         {group.meters.map((meter) => (
                             <MeterRow
@@ -245,6 +250,7 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                                 label={meter.label}
                                 name={meter.name}
                                 percent={meter.percent}
+                                reset={meter.reset}
                                 stale={group.stale}
                             />
                         ))}
@@ -433,7 +439,7 @@ function BoxesTable({ rows, onOpen, wakeProps }: ListProps): React.ReactElement 
 
 /* ---------- List: narrow rows ---------- */
 
-function Cell({ label, name, percent, stale }: MeterProps): React.ReactElement {
+function Cell({ label, name, percent, stale, reset }: MeterProps): React.ReactElement {
     return (
         <div className={`mn_BxCellMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
             <div className="mn_BxCellMeter_head">
@@ -441,6 +447,7 @@ function Cell({ label, name, percent, stale }: MeterProps): React.ReactElement {
                 <b>{percentText(percent)}</b>
             </div>
             <Bar name={name} percent={percent} stale={stale} />
+            {reset && <span className="mn_BxMeters_note">resets {reset}</span>}
         </div>
     );
 }
@@ -476,6 +483,9 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
                                         label={meter.label}
                                         name={meter.name}
                                         percent={meter.percent}
+                                        // No room beside the key on a phone: the account's
+                                        // reset sits under its first meter.
+                                        reset={meter.reset ?? (i === 0 ? group.reset : undefined)}
                                         stale={group.stale}
                                     />
                                 ) : (
@@ -705,6 +715,8 @@ export function BoxesScreen({
     now,
     onRefresh,
     loadHistory,
+    loadTokens,
+    onUsageVisible,
     initialTab = "now",
 }: BoxesScreenProps): React.ReactElement {
     const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId);
@@ -761,8 +773,11 @@ export function BoxesScreen({
         [onWake],
     );
     const [tab, setTab] = useState<Tab>(loadHistory ? initialTab : "now");
-    // The last answer is kept as data, and laid out against the page clock at render, so the week in
-    // progress's elapsed line keeps moving.
+    useEffect(() => {
+        onUsageVisible?.(tab === "history" && selectedId === null);
+        return () => onUsageVisible?.(false);
+    }, [tab, selectedId, onUsageVisible]);
+    // Keep the last answer as data, so the range and grouping can be changed without re-reading it.
     const [historyRead, setHistory] = useState<HistoryRead>({ phase: "loading" });
     const historyRequest = useRef(0);
     const readHistory = useCallback(
@@ -794,17 +809,6 @@ export function BoxesScreen({
         [loadHistory],
     );
     const retryHistory = useCallback(() => readHistory(true), [readHistory]);
-    const historyData = historyRead.data;
-    const historyLaidOut = useMemo(
-        () => (historyData ? historyRows(historyData, clock) : undefined),
-        [historyData, clock],
-    );
-    const history: HistoryState =
-        historyRead.phase === "ok"
-            ? { phase: "ok", rows: historyLaidOut ?? [] }
-            : historyRead.phase === "error"
-              ? { phase: "error", message: historyRead.message, retry: historyRead.retry, rows: historyLaidOut }
-              : { phase: "loading", rows: historyLaidOut };
     // One read each time the tab is opened (a user action): no polling.
     useEffect(() => {
         if (tab === "history") readHistory();
@@ -906,7 +910,12 @@ export function BoxesScreen({
                 ) : null}
                 {tab === "history" && !selected ? (
                     <div role="tabpanel" id="mn-boxes-panel-history" aria-labelledby="mn-boxes-tab-history">
-                        <UsageHistory state={history} onRetry={retryHistory} />
+                        <UsageOverview
+                            history={historyRead}
+                            onRetry={retryHistory}
+                            loadTokens={loadTokens}
+                            now={clock}
+                        />
                     </div>
                 ) : selected ? (
                     <BoxDetail key={selected.id} row={selected} onBack={back} {...wakeProps(selected)} />

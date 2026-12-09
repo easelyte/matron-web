@@ -13,7 +13,7 @@
     },
     "src/journal/controls.pcss": {
         "colour": 0,
-        "spacing": 5
+        "spacing": 4
     },
     "src/journal/coordinator-sheets.pcss": {
         "colour": 0,
@@ -32,16 +32,12 @@
         "spacing": 0
     },
     "src/journal/journal.pcss": {
-        "colour": 11,
-        "spacing": 286
+        "colour": 7,
+        "spacing": 269
     },
     "src/journal/mobile.pcss": {
         "colour": 0,
         "spacing": 4
-    },
-    "src/journal/ops.pcss": {
-        "colour": 0,
-        "spacing": 11
     },
     "src/journal/shell.pcss": {
         "colour": 4,

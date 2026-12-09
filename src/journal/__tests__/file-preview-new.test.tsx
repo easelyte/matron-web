@@ -9,9 +9,10 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { ChatsLookContext } from "../chats-look";
-import type { MatronJournalClient } from "../client";
+import { MatronJournalClient } from "../client";
 import { EventContent } from "../components";
-import { reloadLooks, setLook } from "../look";
+import { parseMatronHref } from "../markdown";
+import { reloadLooks } from "../look";
 import { makeFilePreviewHost } from "../new/file-preview/host";
 import * as chatsSkin from "../new/chats/skin";
 import { makeFilePreviewPanel, parseTable } from "../new/file-preview/FilePreviewPanel";
@@ -22,7 +23,14 @@ import {
     type FilePreviewRequest,
     type FileLinkIntercept,
 } from "../new/file-preview/open";
-import { fileBadge, fileKindLabel, filePreviewRoom, placePreview, previewRoom } from "../new/file-preview/place";
+import {
+    attachmentPreviewMime,
+    fileBadge,
+    fileKindLabel,
+    filePreviewRoom,
+    placePreview,
+    previewRoom,
+} from "../new/file-preview/place";
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
 import { AttachmentChip } from "../tracker/ItemAttachments";
@@ -171,6 +179,15 @@ describe("file preview header words", () => {
         expect(fileBadge("README")).toBe("FILE");
     });
 
+    it("types an untyped audio or video attachment from its extension, and leaves typed files alone", () => {
+        expect(attachmentPreviewMime("reel.mp4", "application/octet-stream")).toBe("video/mp4");
+        expect(attachmentPreviewMime("clip.MOV", "")).toBe("video/quicktime");
+        expect(attachmentPreviewMime("note.m4a", "application/octet-stream")).toBe("audio/mp4");
+        expect(attachmentPreviewMime("logs.zip", "application/octet-stream")).toBe("application/octet-stream");
+        expect(attachmentPreviewMime("reel.mp4", "application/zip")).toBe("application/zip");
+        expect(attachmentPreviewMime("clip.webm", "video/webm")).toBe("video/webm");
+    });
+
     it("reads a table's first rows, quotes and all", () => {
         expect(parseTable('a,b\n1,"x, y"\n2,"say ""hi"""\n3,z\n', ",", 3)).toEqual([
             ["a", "b"],
@@ -290,11 +307,9 @@ describe("a file chip with the new file preview", () => {
             "2048",
             "download",
         ]);
-        expect(chip.getAttribute("aria-label")).toBe("Download logs.zip");
     });
 
-    it("with the look on, a download-only chip is named for what a tap does", async () => {
-        setLook("files", "new");
+    it("names a download-only chip for what a tap does", async () => {
         const view = await mount(
             <AttachmentChip client={{ mediaUrl: jest.fn() } as unknown as MatronJournalClient} attachment={zip} />,
         );
@@ -330,7 +345,7 @@ describe("a file chip with the new file preview", () => {
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
     });
 
-    it("with the look off, the chip does what it does today", async () => {
+    it("with no preview mounted, the chip does its own action", async () => {
         const own = jest.fn();
         const view = await mount(
             <button type="button" {...fileChipAttrs("zz1", "logs.zip", "application/zip", 2048)} onClick={own}>
@@ -342,7 +357,7 @@ describe("a file chip with the new file preview", () => {
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
     });
 
-    it("with the look on, a tap opens the preview, and Download saves the file", async () => {
+    it("a tap opens the preview, and Download saves the file", async () => {
         const own = jest.fn();
         const clicked = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
         const { chip } = await scene(own);
@@ -356,7 +371,7 @@ describe("a file chip with the new file preview", () => {
         expect(clicked).toHaveBeenCalledTimes(1);
     });
 
-    it("in the new Chats look, a chat's file chip opens the preview through the same listener", async () => {
+    it("in the new Chats look, an archive card downloads without opening a preview", async () => {
         const event = {
             seq: 1,
             convo_id: "c1",
@@ -373,10 +388,36 @@ describe("a file chip with the new file preview", () => {
         const { chip } = await scene(jest.fn(), "view", {}, chatChip);
         expect(chip.getAttribute("data-file-ref")).toBe("zz1");
         expect(chip.getAttribute("data-file-name")).toBe("logs.zip");
-        await act(async () => chip.click());
+        const clicked = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+        const download = chip.querySelector<HTMLButtonElement>('[aria-label="Download logs.zip"]')!;
+        await act(async () => download.click());
         const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
-        expect(aside).not.toBeNull();
-        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
+        expect(aside).toBeNull();
+        expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([390, 1440])("opens a text card in the existing preview at width %s", async (width) => {
+        windowWide(width);
+        await scene(jest.fn(), "view", {}, (client) => (
+            <ChatsLookContext.Provider value={chatsSkin}>
+                <EventContent
+                    client={client}
+                    event={{
+                        seq: 1,
+                        convo_id: "c1",
+                        ts: 0,
+                        sender: "agent:bob",
+                        type: "file",
+                        payload: { blob_ref: "blob-a", name: "notes.txt", content_type: "text/plain", size: 2048 },
+                    }}
+                    answeredPromptReplies={new Map()}
+                />
+            </ChatsLookContext.Provider>
+        ));
+        const expand = document.querySelector<HTMLButtonElement>('[aria-label="Open notes.txt full screen"]')!;
+        await act(async () => expand.click());
+        const aside = document.querySelector("aside.mn_FilePreview");
+        expect(aside?.querySelector(".mn_FilePreview_name")?.textContent).toBe("notes.txt");
     });
 
     it("opens the viewer directly through 999px, and previews from 1000px", async () => {
@@ -465,6 +506,52 @@ describe("the file preview panel", () => {
         expect(document.activeElement).toBe(aside.querySelector(".mn_FilePreview_close"));
         await act(async () => aside.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!.click());
         expect(request.open).toHaveBeenCalledTimes(1);
+    });
+
+    it("plays a video attachment stored without a media type, from a copy typed as video", async () => {
+        const created: Blob[] = [];
+        Object.assign(URL, {
+            createObjectURL: jest.fn((blob: Blob) => {
+                created.push(blob);
+                return `blob:typed/${created.length}`;
+            }),
+            revokeObjectURL: jest.fn(),
+        });
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(
+            async () => ({ ok: true, blob: async () => new Blob(["frames"]) }) as unknown as Response,
+        );
+        const client = { mediaUrl: async (id: string) => `blob:test/${id}`, filesApi: () => undefined };
+        const opener = document.createElement("button");
+        document.body.append(opener);
+        await mount(
+            <FilePreviewPanel
+                client={client as unknown as MatronJournalClient}
+                request={{
+                    source: {
+                        kind: "blob",
+                        blobRef: "vid1",
+                        name: "reel.mp4",
+                        mime: "application/octet-stream",
+                        size: 2048,
+                    },
+                    open: jest.fn(),
+                }}
+                opener={opener}
+                onClose={jest.fn()}
+                row={null}
+                host={null}
+                split={false}
+            />,
+        );
+        await act(async () => undefined);
+        const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+        expect(aside.querySelector(".mn_FilePreview_kind")!.textContent).toBe("Video · 2 KiB");
+        const video = aside.querySelector("video");
+        expect(video?.getAttribute("src")).toBe("blob:typed/1");
+        expect(created[0].type).toBe("video/mp4");
+        await act(async () => root?.unmount());
+        root = undefined;
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:typed/1");
     });
 
     it("shows the prototype empty state when a PDF cannot be read", async () => {
@@ -650,5 +737,141 @@ describe("the file preview panel follows the page", () => {
         await act(async () => root!.unmount());
         root = undefined;
         expect(document.activeElement).toBe(again);
+    });
+});
+
+describe("chat item previews", () => {
+    it.each([1440, 1050, 390])("routes chat item links at %ipx, swaps and closes", async (width) => {
+        windowWide(width);
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "readItem").mockResolvedValue(null);
+        const navigate = jest.spyOn(client, "openTrackerLink").mockImplementation(() => undefined);
+        const openItem = jest.spyOn(client, "openTrackerItem").mockImplementation(() => undefined);
+        const row = React.createRef<HTMLDivElement>();
+        const host = React.createRef<HTMLDivElement>();
+        const intercept = { current: undefined };
+        const view = await mount(
+            <div ref={row}>
+                <div ref={host}>
+                    {["item/21", "item/22", "mission/23", "project/24", "convo/example"].map((path) => (
+                        <a
+                            key={path}
+                            href={`matron://${path}`}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                const link = parseMatronHref(`matron://${path}`)!;
+                                client.openTrackerLink(link.kind, link.target);
+                            }}
+                        >
+                            {path}
+                        </a>
+                    ))}
+                    <button {...fileChipAttrs("example-file", "example.zip", "application/zip", 1, true)}>File</button>
+                </div>
+                <FilePreviewRoot
+                    client={client}
+                    parts={previewParts}
+                    row={row}
+                    host={host}
+                    split={false}
+                    intercept={intercept}
+                    items
+                    othersOpen={false}
+                    closeOthers={() => undefined}
+                    viewKey="chat"
+                />
+            </div>,
+        );
+        const click = async (path: string) =>
+            act(async () => view.querySelector<HTMLAnchorElement>(`a[href="matron://${path}"]`)!.click());
+        await click("item/21");
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #21");
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Couldn't load this part");
+        await click("item/22");
+        expect(view.querySelectorAll(".mn_ItemPreview")).toHaveLength(1);
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #22");
+        for (const path of ["mission/23", "project/24", "convo/example"]) await click(path);
+        expect(navigate.mock.calls).toEqual([
+            ["mission", 23],
+            ["project", 24],
+            ["convo", "example"],
+        ]);
+        expect(openItem).not.toHaveBeenCalled();
+        if (width >= 1000) {
+            await act(async () => view.querySelector<HTMLButtonElement>("[data-file-ref]")!.click());
+            expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+            expect(view.querySelector(".mn_FilePreview")).not.toBeNull();
+            await click("item/21");
+            expect(view.querySelectorAll(".mn_FilePreview")).toHaveLength(1);
+        }
+        await act(async () => view.querySelector<HTMLButtonElement>('[aria-label="Close item preview"]')!.click());
+        expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+        await click("item/21");
+        await act(async () => view.querySelector<HTMLButtonElement>('[aria-label="Open in For you"]')!.click());
+        expect(openItem).toHaveBeenCalledWith(21);
+    });
+    it("only takes own-number links that resolve to items, and leaves the current look alone", async () => {
+        windowWide(1440);
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "getSnapshot").mockReturnValue({
+            ...client.getSnapshot(),
+            session: { serverUrl: "https://example.com", token: "fixture", deviceId: 1, userId: 1, username: "alice" },
+        });
+        jest.spyOn(client, "readItem").mockResolvedValue(null);
+        jest.spyOn(client, "trackerLinkInfo").mockImplementation(async (_user, num) => ({
+            status: "found",
+            hit:
+                num === 21
+                    ? { kind: "item", id: "example-item", num, title: "Example item" }
+                    : { kind: "mission", id: "example-mission", num, title: "Example mission" },
+        }));
+        const navigate = jest.spyOn(client, "openTrackerLink").mockImplementation(() => undefined);
+        const row = React.createRef<HTMLDivElement>();
+        const host = React.createRef<HTMLDivElement>();
+        const intercept = { current: undefined };
+        const url = (num: number) => `${window.location.origin}/journal/u/alice/${num}`;
+        const scene = (items: boolean) => (
+            <div ref={row}>
+                <div ref={host}>
+                    {[21, 22].map((num) => (
+                        <a
+                            key={num}
+                            className="mj_TrackerLink"
+                            href={url(num)}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                client.openTrackerLink("link", url(num));
+                            }}
+                        >
+                            #{num}
+                        </a>
+                    ))}
+                </div>
+                <FilePreviewRoot
+                    client={client}
+                    parts={previewParts}
+                    row={row}
+                    host={host}
+                    split={false}
+                    intercept={intercept}
+                    items={items}
+                    othersOpen={false}
+                    closeOthers={() => undefined}
+                    viewKey="chat"
+                />
+            </div>
+        );
+        const view = await mount(scene(false));
+        const click = (num: number) =>
+            act(async () => view.querySelector<HTMLAnchorElement>(`a[href="${url(num)}"]`)!.click());
+        await click(21);
+        expect(navigate).toHaveBeenCalledWith("link", url(21));
+        expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+        await act(async () => root!.render(scene(true)));
+        await click(21);
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #21");
+        await click(22);
+        expect(navigate).toHaveBeenCalledWith("link", url(22));
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #21");
     });
 });

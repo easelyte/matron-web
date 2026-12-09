@@ -17,7 +17,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseBoxStatus } from "../api";
 import { BoxesScreen } from "../new/boxes/BoxesScreen";
 import { barsLabel, historyRows, parseUsageHistory, shortDate } from "../new/boxes/history";
-import { UsageHistory } from "../new/boxes/UsageHistory";
+import { allowance, isoDay } from "../new/boxes/usage-overview";
+import { resetDisplay } from "../status";
+import { UsageOverview } from "../new/boxes/UsageOverview";
 import {
     boxRow,
     boxRows,
@@ -269,6 +271,73 @@ describe("usage freshness per provider", () => {
         expect(rows.map((row) => row.usage[0].meters[0].percent)).toEqual([20, 20]);
     });
 
+    const weekly = (percent: number, reset: number, asOf: number, id?: string): BoxStatus =>
+        report(
+            {
+                as_of: NOW,
+                codex: { as_of: asOf },
+                lines: [{ id: "codex:codex:secondary", label: "Codex · Weekly", percent, resets_at: iso(reset) }],
+            },
+            id ? { codex_account: { id } } : {},
+        );
+    const shown = (rows: ReturnType<typeof rowsFor>) => rows.map((row) => row.usage[0]?.meters[0]?.percent);
+
+    it.each([NOW - M, NOW - 3 * H, NOW - 2 * H])("selects the later window even at read time %s", (asOf) => {
+        const a = weekly(96, NOW + 2 * D, asOf, "acct-1");
+        const b = weekly(0, NOW + WEEK, NOW - 2 * H, "acct-1");
+        const rows = rowsFor(a, b);
+        expect(shown(rows)).toEqual([0, 0]);
+        expect(rows.map((row) => row.usage[0].reset)).toEqual(
+            Array(2).fill(resetDisplay(iso(NOW + WEEK), undefined, NOW)),
+        );
+        expect(rows.map((row) => row.nearLimit)).toEqual([null, null]);
+        expect(shown(rowsFor(b, a))).toEqual([0, 0]);
+    });
+
+    it("treats resets within two hours as one window, using provider read time rather than percent", () => {
+        const a = weekly(10, NOW + WEEK - 2 * H, NOW - M, "acct-1");
+        const b = weekly(90, NOW + WEEK, NOW - 2 * M, "acct-1");
+        expect(shown(rowsFor(a, b))).toEqual([10, 10]);
+        expect(shown(rowsFor(b, a))).toEqual([10, 10]);
+    });
+
+    it("does not merge different or missing identities", () => {
+        const a = weekly(96, NOW + 2 * D, NOW, "acct-1");
+        expect(shown(rowsFor(a, weekly(0, NOW + WEEK, NOW, "acct-2"), weekly(50, NOW + WEEK, NOW)))).toEqual([
+            96, 0, 50,
+        ]);
+        expect(shown(rowsFor(weekly(96, NOW + 2 * D, NOW), weekly(0, NOW + WEEK, NOW)))).toEqual([96, 0]);
+    });
+
+    it("fills missing and expired weekly lines from an identified peer", () => {
+        const a = weekly(96, NOW - M, NOW, "acct-1");
+        const b = weekly(0, NOW + WEEK, NOW - M, "acct-1");
+        const missing = { ...a, limits: { ...a.limits!, lines: [] } };
+        expect(shown(rowsFor(a, missing, b))).toEqual([0, 0, 0]);
+        expect(shown(rowsFor(a))).toEqual([undefined]);
+    });
+
+    it("selects Claude meters independently, including a peer's missing model week", () => {
+        const account = { email: "alice@example.com" };
+        const a = report(
+            {
+                lines: [
+                    { id: "week_all", label: "Week", percent: 96, resets_at: iso(NOW + 2 * D) },
+                    { id: "week_fable", label: "Week (Fable)", percent: 30, resets_at: iso(NOW + 3 * D) },
+                ],
+            },
+            { account },
+        );
+        const b = report(
+            { as_of: NOW - M, lines: [{ id: "week_all", label: "Week", percent: 0, resets_at: iso(NOW + WEEK) }] },
+            { account },
+        );
+        expect(rowsFor(a, b).map((r) => r.usage[0].meters.map((m) => m.percent))).toEqual([
+            [0, 30],
+            [0, 30],
+        ]);
+    });
+
     it("stays fresh at 59 minutes and greys at 61 minutes", () => {
         expect(ages(rowsFor(report({ as_of: NOW - 59 * M }), report({ as_of: NOW - 61 * M })))).toEqual([
             [null, null],
@@ -442,6 +511,21 @@ describe("most spare with per-provider freshness, Codex logins and vetoes", () =
         expect(spare(rowsOf({ 1: codex(70, undefined, NOW - H), 2: codex(10), 3: codex(50) }))).toEqual([2]);
     });
 
+    it("groups Codex email-only logins, but prefers IDs when supplied", () => {
+        const codex = (percent: number, email: string, id?: string): BoxStatus => ({
+            reported_at: NOW,
+            limits: { as_of: NOW, lines: [codexWeek(percent, 4 * D)] },
+            codex_account: { email, id },
+        });
+        const statuses = {
+            1: codex(10, "alice@example.com"),
+            2: codex(10, "ALICE@example.com"),
+            3: codex(50, "bob@example.com"),
+        };
+        expect(spare(rowsOf(statuses))).toEqual([1, 2]);
+        expect(spare(rowsOf({ ...statuses, 2: codex(20, "alice@example.com", "acct-2") }))).toEqual([1]);
+    });
+
     it("never picks an account whose 5-hour window is spent", () => {
         const claude = (percent: number, session: number | null, email: string): BoxStatus => ({
             reported_at: NOW,
@@ -486,21 +570,42 @@ describe("most spare with per-provider freshness, Codex logins and vetoes", () =
                 { id: "week_fable", label: "Week (Fable)", percent: fable, resets_at: iso(NOW + 3 * D) },
             ]),
         });
-        // box-1 and box-3 share alice's login: box-1's newer reading has her Fable week spent (so
-        // box-1 is Near limit); box-3's older reading does not show it yet.
+        // A shared reading that is stale for Near limit but still fresh enough for Most spare.
+        // Both boxes show the selected model week; its 95% veto still depends on each box's default.
         const statuses = {
-            1: claude("alice@example.com", 99, 10),
+            1: claude("alice@example.com", 99, 10, NOW - 2 * H),
             2: claude("bob@example.com", 0, 60),
-            3: claude("alice@example.com", 10, 10, NOW - H),
+            3: claude("alice@example.com", 10, 10, NOW - 3 * H),
         };
         const fable = { agent: "claude", model: "fable", effort: null };
         const opus = { agent: "claude", model: "opus", effort: null };
-        expect(spare(rowsOf(statuses, { 3: fable }))).toEqual([2]);
-        // Opus has no week of its own here: the all-models week (10% used) stands for it.
-        expect(spare(rowsOf(statuses, { 3: opus }))).toEqual([3]);
-        // No default model, or a Codex default: judged by the all-models week alone, as before.
-        expect(spare(rowsOf(statuses))).toEqual([3]);
-        expect(spare(rowsOf(statuses, { 3: { agent: "codex", model: "fable", effort: null } }))).toEqual([3]);
+        expect(spare(rowsOf(statuses, { 1: fable, 3: fable }))).toEqual([2]);
+        expect(spare(rowsOf(statuses, { 1: fable, 3: opus }))).toEqual([3]);
+        expect(spare(rowsOf(statuses))).toEqual([1, 3]);
+        expect(spare(rowsOf(statuses, { 1: fable, 3: { agent: "codex", model: "fable", effort: null } }))).toEqual([3]);
+    });
+
+    it("ranks the active weekly window while retaining the independent 5-hour veto", () => {
+        const codex = (percent: number, resetIn: number, asOf: number, id: string, fiveHour = 10) => ({
+            reported_at: NOW,
+            codex_account: { id },
+            limits: {
+                as_of: asOf,
+                lines: [
+                    codexWeek(percent, resetIn),
+                    { id: "codex:codex:primary", label: "Codex · 5-hour", percent: fiveHour },
+                ],
+            },
+        });
+        const statuses = {
+            1: codex(96, 2 * D, NOW, "acct-1"),
+            2: codex(0, WEEK, NOW - M, "acct-1"),
+            3: codex(70, WEEK, NOW, "acct-2"),
+        };
+        expect(spare(rowsOf(statuses))).toEqual([1, 2]);
+        expect(spare(rowsOf({ ...statuses, 1: codex(96, 2 * D, NOW, "acct-1", 95) }))).toEqual([3]);
+        // A later window that is too old to rank cannot resurrect the superseded week.
+        expect(spare(rowsOf({ ...statuses, 2: codex(0, WEEK, NOW - 7 * H, "acct-1") }))).toEqual([]);
     });
 
     it("maps a model to its weekly meter, relabels included", () => {
@@ -546,6 +651,62 @@ describe("usage history on a week axis", () => {
         resets_at: iso(RESET),
         ...(dated ? { reset_at: RESET, week_start: START } : {}),
         unused: 50,
+    });
+
+    it("preserves dated history output without early-end fields", () => {
+        const h = history({ current: current(), windows: [win(1, 21), win(3, 23), win(5, 25)] });
+        expect({ history: h, rows: historyRows(h, NOW_H) }).toMatchSnapshot();
+    });
+
+    it("places early-ended weeks by real end without replacing the adjacent full week or current", () => {
+        const end = START;
+        const early = {
+            ...win(1, 4),
+            resets_at: iso(end + 2 * D),
+            reset_at: end,
+            week_start: end - 5 * D,
+            ended_at: end,
+            ended_early: true,
+        };
+        const h = history({
+            current: { ...current(), as_of: end, unused: 100 },
+            windows: [early, win(1, 40)],
+            counts_as_waste: true,
+            average_unused: 40,
+        });
+        expect(h.accounts[0].meters[0].windows[0]).toMatchObject({
+            resetsAt: end,
+            endedAt: end,
+            endedEarly: true,
+            weekStart: end - 5 * D,
+            unused: 4,
+        });
+        const row = historyRows(h, NOW_H)[0];
+        expect(row.average).toBe(40);
+        expect(row.bars).toHaveLength(14);
+        expect(row.bars.slice(-3).map((b) => b.unused)).toEqual([40, 4, 100]);
+        expect(row.bars.at(-2)).toMatchObject({
+            title: `Ended early ${shortDate(end)}: 4% unused`,
+            axis: shortDate(end),
+            endedEarly: true,
+        });
+        expect(barsLabel(row)).toContain("Ended early");
+        // A reset day takes the new window’s latest reading, rather than averaging old and new allowances.
+        const [sample] = allowance(h, [isoDay(end), isoDay(end)], NOW_H);
+        expect(sample.used).toBe(0);
+    });
+
+    it("validates early-end metadata and uses ended_at if reset_at is absent", () => {
+        const h = history({
+            windows: [
+                { ...win(1, 4), ended_early: "true", ended_at: Infinity },
+                { ...win(2, 20), reset_at: undefined, ended_early: true, ended_at: START - 8 * D },
+            ],
+        });
+        const [normal, early] = h.accounts[0].meters[0].windows;
+        expect(normal).not.toHaveProperty("endedEarly");
+        expect(normal).not.toHaveProperty("endedAt");
+        expect(early).toMatchObject({ endedEarly: true, endedAt: START - 8 * D, resetsAt: START - 8 * D });
     });
 
     it("places each week by its date, and shows unknown and missing weeks as gaps", () => {
@@ -612,6 +773,7 @@ describe("usage history on a week axis", () => {
             current: current(),
             windows: [win(1, 20, true, 14 * 3600), win(2, 30, true, 11 * 3600), win(3, 40, true, (3 * D) / 1000)],
             average_unused: 30,
+            counts_as_waste: true,
         });
         const row = historyRows(h, NOW_H)[0];
         const [w3, w2, w1] = row.bars.slice(9, 12);
@@ -640,8 +802,8 @@ describe("usage history on a week axis", () => {
         expect(rowFor(false)).toMatchObject({ waste: false, average: null, level: "low" });
         expect(rowFor(false).bars[11].unused).toBe(90);
         expect(rowFor(true)).toMatchObject({ waste: true, average: 90, level: "high" });
-        // A journal that does not say: every meter counts, as before.
-        expect(rowFor()).toMatchObject({ waste: true, average: 90, level: "high" });
+        // An older journal still has bars, but no explicit waste designation.
+        expect(rowFor()).toMatchObject({ waste: false, average: null, level: "low" });
     });
 
     it("groups Codex by login: one account for its boxes, named by plan", () => {
@@ -693,7 +855,7 @@ describe("usage history on a week axis", () => {
             document.body.innerHTML = "";
         });
 
-        it("draws gaps and uncertain weeks, and no average for a meter that is not waste", () => {
+        it("draws missing and partial samples, excluding non-primary meters", () => {
             const h = parseUsageHistory({
                 accounts: [
                     {
@@ -724,30 +886,29 @@ describe("usage history on a week axis", () => {
                     },
                 ],
             })!;
-            const rows = historyRows(h, NOW_H);
-            act(() => root.render(<UsageHistory state={{ phase: "ok", rows }} onRetry={() => {}} />));
-            const [all, fable] = [...container.querySelectorAll(".mn_BxHist_row")];
-            expect(all.querySelectorAll(".mn_BxHist_bar_gap s")).toHaveLength(1);
-            const uncertain = all.querySelectorAll<HTMLElement>(".mn_BxHist_bar_uncertain");
-            expect(uncertain).toHaveLength(1);
-            expect(uncertain[0].title).toContain("last reading 14h before reset");
-            expect(all.querySelector(".mn_BxHist_avg b")!.textContent).toBe("40%");
-            expect(fable.textContent).toContain("not counted as waste");
-            expect(fable.textContent).not.toContain("High waste");
-            expect(fable.querySelector(".mn_BxHist_avg b")!.textContent).toBe("—");
-            expect(container.querySelector(".mn_BxNote")!.textContent).toContain(
-                "A dashed stub is a week with no reading.",
-            );
+            act(() => root.render(<UsageOverview history={{ phase: "ok", data: h }} now={NOW_H} onRetry={() => {}} />));
+            expect(container.querySelectorAll(".mn_UoColumn")).toHaveLength(7);
+            expect(container.querySelector(".mn_UoPartial")).not.toBeNull();
+            expect(container.querySelector(".mn_UoUnknown")).not.toBeNull();
+            const weekly = container.querySelector(".mn_UoWeekly")!;
+            expect(weekly.textContent).toContain("Fable");
+            expect(weekly.textContent).toContain("Average waste 40%");
+            expect(weekly.textContent).not.toContain("Average waste 95%");
+            const bars = weekly.querySelectorAll(".mn_UoWeekRow:first-of-type .mn_UoWeekColumn");
+            expect(bars).toHaveLength(13);
+            expect(bars[10].classList.contains("mn_UoUnknown")).toBe(true);
+            expect(bars[10].children).toHaveLength(0);
+            expect(bars[11].classList.contains("mn_UoPartial")).toBe(true);
+            expect(bars[11].getAttribute("aria-label")).toContain("last reading 14h before reset");
         });
 
-        it("an older journal's history shows no new marks or legend lines", () => {
+        it("an older journal's history shows only available readings", () => {
             const h = history({ current: current(false), windows: [win(1, 90, false)], average_unused: 90 });
-            act(() =>
-                root.render(<UsageHistory state={{ phase: "ok", rows: historyRows(h, NOW_H) }} onRetry={() => {}} />),
-            );
-            expect(container.querySelector(".mn_BxHist_bar_gap, .mn_BxHist_bar_uncertain")).toBeNull();
-            expect(container.textContent).toContain("High waste");
-            expect(container.querySelector(".mn_BxNote")!.textContent).not.toContain("dashed");
+            act(() => root.render(<UsageOverview history={{ phase: "ok", data: h }} now={NOW_H} onRetry={() => {}} />));
+            expect(container.querySelectorAll(".mn_UoColumn")).toHaveLength(7);
+            expect(container.textContent).toContain("Partial data");
+            expect(container.querySelector(".mn_UoWeekly")!.textContent).not.toContain("Average waste");
+            expect(container.querySelectorAll(".mn_UoWeekColumn.mn_UoPartial")).toHaveLength(1);
         });
     });
 });

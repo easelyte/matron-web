@@ -21,7 +21,7 @@ import React, {
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
-import { unified } from "unified";
+import { type Processor, unified } from "unified";
 
 import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
@@ -94,6 +94,17 @@ export function exceedsMarkdownRenderLimit(text: string): boolean {
 // wrong here: it deletes paired intraword underscores (AWS_ACCESS_KEY_ID, foo_bar_baz) that
 // CommonMark never treats as emphasis, silently corrupting identifiers/paths/config on paste.
 const plainTextProcessor = unified().use(remarkParse).use(remarkGfm);
+
+// ReactMarkdown creates a processor for each message. The GFM grammar and mdast
+// handlers are independent of the document (the copy processor already reuses
+// them across parses). Share those extensions, while each render keeps its own
+// processor, extension arrays and syntax tree.
+function renderGfm(this: Processor): void {
+    const { micromarkExtensions, fromMarkdownExtensions } = plainTextProcessor.freeze().data();
+    const data = this.data();
+    (data.micromarkExtensions ??= []).push(...(micromarkExtensions ?? []));
+    (data.fromMarkdownExtensions ??= []).push(...(fromMarkdownExtensions ?? []));
+}
 
 interface MdastNode {
     type: string;
@@ -832,7 +843,7 @@ function MarkdownBodyComponent({
     return (
         <MarkdownErrorBoundary text={text} streaming={streaming} label={label}>
             <ReactMarkdown
-                remarkPlugins={onTrackerLink && !isDocument ? [remarkGfm, remarkBareItemLinks] : [remarkGfm]}
+                remarkPlugins={onTrackerLink && !isDocument ? [renderGfm, remarkBareItemLinks] : [renderGfm]}
                 rehypePlugins={[
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),
                     ...((richText || (skin && chatMessage)) && onTrackerLink && !isDocument

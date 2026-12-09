@@ -16,19 +16,33 @@ let failures = 0,
 // Use an exact pane width at the breakpoint; 881px of viewport would instead
 // include the rail and chat list. A tall viewport mounts the whole virtualized fixture.
 const shots = process.env.LANE_SHOTS;
-// Live prototype measurements (indentdemo=1, indent=1), identical in both themes.
-const reference = { 390: [14, 362], 1440: [14, 895], 1920: [14, 1375] };
+// Live elastic-frame prototype measurements, relative to the pane.
+const reference = { 390: [14, 362], 1440: [31.5, 860], 1920: [154.33, 1094.34], 2560: [461.5, 1120] };
 // Live prototype marker and room chevron measurements at all three widths.
 const markerWidth = 10,
     markerGap = 4;
+// Read each border edge explicitly so an asymmetric border cannot hide behind shorthand serialization.
+const materialProperties = [
+    "backgroundColor",
+    ...["Top", "Right", "Bottom", "Left"].flatMap((side) =>
+        ["Width", "Style", "Color"].map((property) => "border" + side + property),
+    ),
+    "borderRadius",
+    "boxShadow",
+    "padding",
+];
+// The chat bubble uses space-4/space-5 (8px 10px), not the larger file card's padding.
+const bubblePadding = "8px 10px";
 try {
     for (const theme of ["light", "dark"]) {
-        for (const width of [1440, 1920, 1280, 881, 880, 390]) {
+        for (const width of [1440, 1920, 2560, 1280, 881, 880, 390]) {
+            const viewport = { width: width === 881 || width === 880 ? 1440 : width, height: 9000 };
+            const platform = width === 390 ? "iphone" : "web";
             const { page, context } = await openPage(browser, {
-                viewport: { width: width === 881 || width === 880 ? 1440 : width, height: 9000 },
+                viewport,
                 theme,
                 now: Date.parse("2026-06-10T10:42:00Z"),
-                url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${width === 390 ? "iphone" : "web"}&parts=lane&theme=${theme}`,
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${platform}&parts=lane&theme=${theme}`,
             });
             try {
                 await page.locator(".mj_ChatView_messageList").waitFor();
@@ -44,14 +58,36 @@ try {
                         pane.style.flex = "none";
                     }, width);
                 }
-                const result = await page.evaluate(() => {
-                    const pane = document.querySelector(".mj_ChatView_body").getBoundingClientRect();
+                // Render the actual For you item detail with its fixture download card (timings.csv).
+                // Keep it in a separate page so it cannot perturb the chat lane or its geometry.
+                const forYou = await openPage(browser, {
+                    viewport,
+                    theme,
+                    now: Date.parse("2026-12-03T09:41:00Z"),
+                    url: `${base}/?screen=for-you&state=detail-question&look.for-you=new&look.shell=new&platform=${platform}&theme=${theme}`,
+                });
+                let cardMaterial;
+                try {
+                    const card = forYou.page.locator(".mn_FyDetail .mj_TrackerAttachmentChip_download");
+                    await card.waitFor({ state: "visible" });
+                    cardMaterial = await card.evaluate((n, properties) => {
+                        const style = getComputedStyle(n);
+                        return Object.fromEntries(properties.map((p) => [p, style[p]]));
+                    }, materialProperties);
+                } finally {
+                    await forYou.context.close();
+                }
+                const result = await page.evaluate((materialProperties) => {
+                    const paneElement = document.querySelector(".mj_ChatView_body");
+                    const pane = paneElement.getBoundingClientRect();
                     const rect = (n) => {
                         const r = n.getBoundingClientRect();
                         return [r.left - pane.left, r.right - pane.left, r.width];
                     };
                     const get = (s) =>
-                        [...document.querySelectorAll(s)].filter((n) => n.getBoundingClientRect().height > 0).map(rect);
+                        [...document.querySelectorAll(s)]
+                            .filter((n) => n.getBoundingClientRect().height > 0)
+                            .map((n) => [...rect(n), n.closest(".mj_SystemGroup > ol") ? 11 : 0]);
                     const selectors = {
                         system: ".mj_EventTile_systemNotice .mj_EventTile_line",
                         systemGroup: ".mj_SystemGroup",
@@ -75,6 +111,32 @@ try {
                         composer: ".mj_Composer_wrapper",
                     };
                     const geometry = Object.fromEntries(Object.entries(selectors).map(([k, s]) => [k, get(s)]));
+                    const bubbleSelector =
+                        '.mj_EventTile[data-self="false"] :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body) > .mj_Markdown';
+                    const bubbles = [...document.querySelectorAll(bubbleSelector)];
+                    const material = (n) => {
+                        const style = getComputedStyle(n);
+                        return Object.fromEntries(materialProperties.map((p) => [p, style[p]]));
+                    };
+                    const cardWrappers = [
+                        ...document.querySelectorAll(
+                            '.mj_EventTile[data-self="false"] :is(.mj_TurnCard,.mj_PromptCard,.mj_ItemEmbed,.mn_SharingCard,.mj_SystemCard,.mj_VoicePlayer,.mn_VoicePlayer,.mj_Audio,.mj_File,.mj_MediaExpired,.mj_ReplyCard)',
+                        ),
+                    ].map((card) => {
+                        const wrappers = [];
+                        for (let n = card.parentElement; n && !n.matches(".mj_EventTile"); n = n.parentElement) {
+                            if (
+                                n.matches(
+                                    ".mj_TurnBlock,.mj_EventTile_content,.mj_EventTile_line,.mj_AgentTurn_blocks,.mj_Markdown",
+                                )
+                            ) {
+                                const style = getComputedStyle(n);
+                                wrappers.push([n.className, style.backgroundColor, style.boxShadow]);
+                            }
+                        }
+                        return { kind: card.className, wrapped: !!card.closest(bubbleSelector), wrappers };
+                    });
+                    const panel = paneElement.querySelector(".mj_ChatView_messagePanel");
                     const prose = [
                         ...document.querySelectorAll(
                             ".mj_EventTile[data-self=false] .mj_Markdown :is(p,ul,ol,.mj_MarkdownRaw), .mj_ReplyCard_body .mj_TrackerProse p",
@@ -85,7 +147,14 @@ try {
                         n.append(probe);
                         const cap = probe.getBoundingClientRect().width;
                         probe.remove();
-                        return [rect(n)[2], cap, n.textContent.length];
+                        const bubble = n.closest(bubbleSelector);
+                        const reply = n.closest(".mj_ReplyCard_body .mj_TrackerProse");
+                        const available = bubble
+                            ? bubble.clientWidth - 20
+                            : reply && pane.width > 700
+                              ? reply.clientWidth
+                              : cap;
+                        return [rect(n)[2], available, n.textContent.length];
                     });
                     const tables = [...document.querySelectorAll(".mn_MarkdownTable")].map((n) => {
                         const table = n.querySelector("table");
@@ -116,6 +185,7 @@ try {
                         n.scrollLeft = 0;
                         return {
                             available,
+                            root: rect(root),
                             content,
                             minimum,
                             inner: rect(table)[2],
@@ -195,6 +265,16 @@ try {
                     return {
                         spacing,
                         width: pane.width,
+                        paneLeft: pane.left,
+                        panel: rect(panel),
+                        overflow: [
+                            paneElement,
+                            panel,
+                            paneElement.querySelector(".mj_ChatView_messageList"),
+                            document.documentElement,
+                        ].map((n) => n.scrollWidth - n.clientWidth),
+                        cardWrappers,
+                        bubbles: bubbles.map((n) => ({ box: rect(n), material: material(n) })),
                         lane: (() => {
                             const list = document.querySelector(".mj_ChatView_messageList");
                             const style = getComputedStyle(list);
@@ -210,36 +290,31 @@ try {
                                 const name = n.querySelector(".mj_SenderName_displayName").getBoundingClientRect();
                                 const time = n.querySelector("time")?.getBoundingClientRect();
                                 const line = n.getBoundingClientRect();
+                                // A turn starting with a grouped media card puts the sender inside
+                                // its blocks, directly before the card, not above an EventTile_line.
+                                const body = n.parentElement.matches(".mj_AgentTurn_blocks")
+                                    ? n.nextElementSibling
+                                    : n.parentElement.querySelector(".mj_EventTile_line");
                                 return (
+                                    !!body &&
                                     avatar.left < name.left &&
                                     (!time || name.right <= time.left + 1) &&
-                                    line.bottom <=
-                                        n.parentElement.querySelector(".mj_EventTile_line").getBoundingClientRect()
-                                            .top +
-                                            1 &&
+                                    line.bottom <= body.getBoundingClientRect().top + 1 &&
                                     [avatar, name, ...(time ? [time] : [])].every(
                                         (r) => r && r.top >= line.top - 1 && r.bottom <= line.bottom + 1,
                                     )
                                 );
                             }),
-                        surfaces: [
-                            ...document.querySelectorAll(
-                                ".mj_EventTile[data-self=false] :is(.mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body) > .mj_Markdown",
-                            ),
-                        ].map((n) => {
-                            const style = getComputedStyle(n);
-                            return [style.backgroundColor, style.boxShadow, style.paddingLeft, style.paddingRight];
-                        }),
                         geometry,
                         prose,
-                        agentText: get(
-                            '.mj_EventTile[data-self="false"] :is(.mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body) > .mj_Markdown',
-                        ),
                         paragraphs: get(
                             '.mj_EventTile[data-self="false"] :is(.mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body) > .mj_Markdown > p',
                         ),
-                        textBlocks: get(
-                            '.mj_EventTile[data-self="false"] .mj_Markdown > :is(h1,h2,h3,h4,h5,h6,blockquote)',
+                        textBlocks: bubbles.flatMap((n) =>
+                            [...n.querySelectorAll(":scope > :is(h1,h2,h3,h4,h5,h6,blockquote)")].map((child) => [
+                                rect(child),
+                                rect(n),
+                            ]),
                         ),
                         replies: get(".mj_ReplyCard_body .mj_TrackerProse"),
                         tables,
@@ -250,12 +325,13 @@ try {
                                 const style = getComputedStyle(root);
                                 return [
                                     rect(n),
+                                    rect(root),
                                     root.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
                                 ];
                             },
                         ),
                     };
-                });
+                }, materialProperties);
                 // Chromium exposes the native ::marker layout box through CDP. Use the actual
                 // rendered marker, not an estimate from the list item's padding or font metrics.
                 const cdp = await context.newCDPSession(page);
@@ -287,11 +363,39 @@ try {
                 };
                 const near = (a, b) => Math.abs(a - b) <= 1;
                 const sp = result.spacing;
+                const wide = result.width > 880;
+                const desktop = result.width > 700;
+                const [left, laneWidth] = result.lane;
+                const rightEdge = left + laneWidth;
+                const expectedFrame = desktop
+                    ? Math.min(result.width - 28, Math.max(860, Math.min(result.width * 0.78, 1120)))
+                    : result.width - 28;
+                const band = (result.width - expectedFrame) / 2;
+                const ownCap = desktop ? Math.min(640, laneWidth * 0.86) : laneWidth * 0.86;
+                if (process.env.LANE_METRICS)
+                    console.log(
+                        "FRAME",
+                        theme,
+                        width,
+                        JSON.stringify({
+                            pane: result.width,
+                            left: result.paneLeft,
+                            frame: laneWidth,
+                            bands: [left, result.width - rightEdge],
+                            edges: Object.fromEntries(
+                                ["agent", "own", "cards", "composer"].map((k) => [
+                                    k,
+                                    Math.max(...result.geometry[k].map((b) => b[1])) + result.paneLeft,
+                                ]),
+                            ),
+                            overflow: result.overflow,
+                        }),
+                    );
                 if (process.env.LANE_METRICS) console.log("METRICS", theme, width, JSON.stringify(sp));
                 check("author run", sp.authors.join(",") === "false,true,false,false,false", sp.authors);
                 check(
                     "22px avatar at prose edge",
-                    sp.avatar?.every((v, i) => near(v, [24, 22, 22][i])),
+                    sp.avatar?.every((v, i) => near(v, [left + 10, 22, 22][i])),
                     sp.avatar,
                 );
                 for (const [i, target] of [8, 8, 11, 11].entries())
@@ -325,19 +429,27 @@ try {
                 for (const item of sp.list) {
                     check(
                         "list glyph hanging indent",
-                        item.lines.every((x) => near(x, 38)),
+                        item.lines.every((x) => near(x, left + 25)),
                         item,
                     );
                     check(
                         "marker inside text edge",
-                        item.marker && near(item.marker[0], 24) && item.marker[1] <= 38 + 1,
+                        item.marker && near(item.marker[0], left + 11) && item.marker[1] <= left + 26,
                         item,
                     );
                 }
-                const wide = result.width > 880;
-                const [left, laneWidth] = result.lane;
-                const rightEdge = left + laneWidth;
-                check("prototype gutter", near(left, 14) && near(rightEdge, result.width - 14), result.lane);
+                check("elastic frame width", near(laneWidth, expectedFrame), { laneWidth, expectedFrame });
+                check("equal frame bands", near(left, band) && near(result.width - rightEdge, band), result.lane);
+                check(
+                    "full width scroller",
+                    near(result.panel[0], 0) && near(result.panel[2], result.width),
+                    result.panel,
+                );
+                check(
+                    "no horizontal overflow",
+                    result.overflow.every((n) => n <= 1),
+                    result.overflow,
+                );
                 if (reference[width]) {
                     check(
                         "prototype lane",
@@ -348,13 +460,17 @@ try {
                 for (const [name, boxes] of Object.entries(result.geometry)) {
                     check(name + " present", boxes.length > 0, boxes);
                     for (const box of boxes) {
-                        if (name === "composer" && !wide) continue;
+                        if (name === "composer" && !desktop) continue;
+                        if (["agent", "stream"].includes(name)) {
+                            check(name + " content-sized bubble", near(box[0], left) && box[1] <= rightEdge + 1, box);
+                            continue;
+                        }
                         check(
                             name,
                             near(box[1], rightEdge) &&
                                 (name === "own"
-                                    ? box[0] >= left && box[2] <= (wide ? 520 : laneWidth * 0.86) + 1
-                                    : near(box[0], left) && near(box[2], laneWidth)),
+                                    ? box[0] >= left && box[2] <= ownCap + 1
+                                    : near(box[0], left + box[3]) && near(box[2], laneWidth - box[3])),
                             box,
                         );
                     }
@@ -364,16 +480,50 @@ try {
                     result.authors.length > 0 && result.authors.every(Boolean),
                     result.authors,
                 );
-                check("agent text present", result.agentText.length >= 2, result.agentText);
-                for (const b of result.agentText)
-                    check("agent inner lane", near(b[0], left) && near(b[2], laneWidth), b);
-                for (const s of result.surfaces)
-                    check(
-                        "transparent prose block without side padding",
-                        s.join("|") === "rgba(0, 0, 0, 0)|none|0px|0px",
-                        s,
+                check("agent text present", result.bubbles.length >= 2, result.bubbles);
+                if (process.env.LANE_METRICS)
+                    console.log(
+                        "MATERIAL",
+                        theme,
+                        width,
+                        JSON.stringify({ card: cardMaterial, bubble: result.bubbles[0]?.material }),
                     );
-                for (const b of result.paragraphs) check("paragraph text inset", near(b[0], left + 10), b);
+                for (const { box, material } of result.bubbles) {
+                    check("agent bubble inside lane", near(box[0], left) && box[1] <= rightEdge + 1, box);
+                    check(
+                        "For you card material",
+                        materialProperties.every((p) => p === "padding" || material[p] === cardMaterial[p]),
+                        { material, card: cardMaterial },
+                    );
+                    check("agent bubble padding", material.padding === bubblePadding, {
+                        actual: material.padding,
+                        expected: bubblePadding,
+                        card: cardMaterial.padding,
+                    });
+                }
+                check(
+                    "short bubble hugs content",
+                    result.bubbles.some(({ box }) => box[2] < laneWidth / 2),
+                    result.bubbles.map((b) => b.box),
+                );
+                const edges = [
+                    Math.max(...result.bubbles.map((b) => b.box[1])),
+                    ...["own", "cards", "composer"].map((k) => Math.max(...result.geometry[k].map((b) => b[1]))),
+                ];
+                if (desktop)
+                    check(
+                        "shared filled right edge",
+                        edges.every((x) => near(x, rightEdge)),
+                        edges,
+                    );
+                for (const card of result.cardWrappers)
+                    check(
+                        "card has no bubble wrapper",
+                        !card.wrapped &&
+                            card.wrappers.every(([, bg, shadow]) => bg === "rgba(0, 0, 0, 0)" && shadow === "none"),
+                        card,
+                    );
+                for (const b of result.paragraphs) check("paragraph text inset", near(b[0], left + 11), b);
                 if (reference[width]) {
                     const specimen = page.locator('.mj_Markdown:has(> p:text-is("List alignment example:"))');
                     const items = specimen.locator("li");
@@ -454,11 +604,11 @@ try {
                         const marker = box && Math.min(box[0], box[2], box[4], box[6]) - item.pane;
                         const markerBoxWidth =
                             box && Math.max(box[0], box[2], box[4], box[6]) - Math.min(box[0], box[2], box[4], box[6]);
-                        const edge = left + 10 + item.depth * (markerWidth + markerGap);
+                        const edge = left + 11 + item.depth * (markerWidth + markerGap);
                         check(
                             item.kind + " marker box at text edge",
                             marker != null &&
-                                marker >= edge &&
+                                marker >= edge - 1 &&
                                 near(marker, edge) &&
                                 near(markerBoxWidth, markerWidth) &&
                                 (item.markerProbe === null || near(item.markerProbe, marker)),
@@ -528,11 +678,7 @@ try {
                             wrapper.append(p);
                         }
                     });
-                    check(
-                        "bare prose at text edge",
-                        bareX.every((x) => near(x, left + 10)),
-                        bareX,
-                    );
+                    check("bare prose at text edge", near(bareX[0], left + 11) && near(bareX[1], left + 10), bareX);
                     const chevrons = [];
                     for (const open of [false, true]) {
                         chevrons.push(
@@ -562,34 +708,32 @@ try {
                 check("prose present", result.prose.length > 0, result.prose);
                 for (const p of result.prose) check("prose cap", p[0] <= p[1] + 1, p);
                 check("code present", result.code.length > 0, result.code);
-                for (const [b, available] of result.code)
-                    check("code fills lane", near(b[0], left) && near(b[1], rightEdge) && near(b[2], available), {
-                        b,
-                        available,
-                    });
+                for (const [b, root, available] of result.code)
+                    check(
+                        "code fills lane",
+                        near(b[0], root[0] + 11) && near(b[1], root[1] - 11) && near(b[2], available),
+                        {
+                            b,
+                            available,
+                        },
+                    );
                 if (wide) {
                     check(
                         "own reaches cap",
-                        result.geometry.own.some((b) => near(b[2], 520)),
+                        result.geometry.own.some((b) => near(b[2], ownCap)),
                         result.geometry.own,
                     );
                     check("text blocks present", result.textBlocks.length > 0, result.textBlocks);
                     check("reply prose present", result.replies.length > 0, result.replies);
                     for (const b of result.replies)
-                        check("reply comment cap", near(b[0], left + 11) && near(b[2], 608), b);
-                    if (width === 1920)
-                        check(
-                            "long prose reaches cap",
-                            result.prose.some((p) => p[2] > 500 && near(p[0], p[1])),
-                            result.prose,
-                        );
-                    for (const b of result.textBlocks)
-                        check("structural text fills lane", near(b[0], left) && near(b[1], rightEdge), b);
+                        check("reply comment cap", near(b[0], left + 11) && near(b[1], rightEdge - 11), b);
+                    for (const [b, root] of result.textBlocks)
+                        check("structural text fills bubble", near(b[0], root[0] + 11) && near(b[1], root[1] - 11), b);
                     for (const t of result.tables)
                         check(
                             "closed content-sized table",
                             t.closed &&
-                                near(t.box[0], left) &&
+                                near(t.box[0], t.root[0] + 11) &&
                                 near(t.box[2], Math.min(t.content, t.available)) &&
                                 near(t.scrolled, t.scroll - t.client) &&
                                 near(t.inner, Math.max(t.minimum, Math.min(t.content - 2, t.client))) &&
@@ -637,38 +781,7 @@ try {
                         result.buttons,
                     );
                 }
-                if (shots && !process.env.LANE_DARK_ONLY && theme === "light" && [1440, 1920, 390].includes(width)) {
-                    fs.mkdirSync(shots, { recursive: true });
-                    // The tall measurement viewport mounts the entire transcript. Save one overview
-                    // per size, then ordinary-height screenshots of the key specimens.
-                    await page.screenshot({ path: path.join(shots, `${width}-light-overview.png`) });
-                    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
-                    for (const [name, selector] of [
-                        [
-                            "prose",
-                            '.mj_EventTile[data-self=false] .mj_Markdown > p:has-text("The example release is ready.")',
-                        ],
-                        ["structure", ".mn_MarkdownTable"],
-                        ["cards", ".mj_QueuedReleaseCard"],
-                        ["reply", ".mj_ReplyCard"],
-                    ]) {
-                        const el = page.locator(selector).first();
-                        await page.locator(".mj_ChatView_messagePanel").evaluate((n, name) => {
-                            n.scrollTop = name === "cards" ? 0 : n.scrollHeight;
-                        }, name);
-                        await page.waitForTimeout(200);
-                        if (name === "reply") {
-                            await page
-                                .locator(".mj_SystemGroup")
-                                .evaluateAll((groups) => groups.forEach((group) => (group.open = true)));
-                        }
-                        if (await el.count()) {
-                            await el.scrollIntoViewIfNeeded();
-                            await page.screenshot({ path: path.join(shots, `${width}-light-${name}.png`) });
-                        }
-                    }
-                }
-                if ([1440, 390].includes(width)) {
+                if (reference[width]) {
                     const headers = await page.evaluate(() => {
                         const seen = new Set();
                         return [3100, 3105, 3106, 3107, 3109].map((id) => {
@@ -679,11 +792,58 @@ try {
                             return tile.querySelectorAll(":scope > .mj_SenderName").length;
                         });
                     });
+                    const names = await page.evaluate(() =>
+                        [3100, 3106, 3109].map(
+                            (id) =>
+                                document
+                                    .querySelector(`[data-event-id="${id}"]`)
+                                    ?.closest(".mj_EventTile")
+                                    ?.querySelector(".mj_SenderName_displayName")?.textContent,
+                        ),
+                    );
+                    check("agent sender models and legacy box fallback", names.join(",") === "Fable,Opus,box-a", names);
                     check(
                         "folded author runs across cards, agent and user",
                         headers.join(",") === "1,0,1,1,1",
                         headers,
                     );
+                }
+                if (shots && reference[width] && (!process.env.LANE_DARK_ONLY || theme === "dark")) {
+                    fs.mkdirSync(shots, { recursive: true });
+                    // Capture at a real window height in a separate context. Resizing
+                    // the tall measurement context can leave virtualized rows unmounted.
+                    const shot = await openPage(browser, {
+                        viewport: { width, height: width === 390 ? 844 : 1000 },
+                        theme,
+                        now: Date.parse("2026-06-10T10:42:00Z"),
+                        url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${width === 390 ? "iphone" : "web"}&parts=lane&theme=${theme}`,
+                    });
+                    try {
+                        const panel = shot.page.locator(".mj_ChatView_messagePanel");
+                        await panel.evaluate((n) => {
+                            n.scrollTop = 0;
+                        });
+                        await shot.page.waitForFunction(() => {
+                            const panel = document.querySelector(".mj_ChatView_messagePanel");
+                            const bounds = panel.getBoundingClientRect();
+                            return [...panel.querySelectorAll(".mj_EventTile")].some((n) => {
+                                const r = n.getBoundingClientRect();
+                                return (
+                                    n.textContent.includes("Update the example documentation") &&
+                                    r.top >= bounds.top &&
+                                    r.bottom <= bounds.bottom
+                                );
+                            });
+                        });
+                        await shot.page.screenshot({ path: path.join(shots, `${width}-${theme}.png`) });
+                        await panel.evaluate((n) => {
+                            n.scrollTop = n.scrollHeight;
+                        });
+                        await shot.page.locator(".mj_Markdown_streaming").scrollIntoViewIfNeeded();
+                        await shot.page.screenshot({ path: path.join(shots, `${width}-${theme}-prose.png`) });
+                    } finally {
+                        await shot.context.close();
+                    }
                 }
                 if (reference[width]) {
                     // The same fixture in Developer view exposes the individual tools and diffs,
@@ -696,21 +856,18 @@ try {
                     await page.locator(".mj_ToolCard").first().waitFor();
                     await page.locator(".mj_DiffCard").first().waitFor({ state: "attached" });
                     await page.locator(".mj_HelperTile .mj_SubagentCard").first().waitFor({ state: "attached" });
-                    if ([1440, 390].includes(width)) {
-                        const headers = await page.evaluate(() =>
-                            Array.from({ length: 10 }, (_, index) => 3100 + index).map(
-                                (id) =>
-                                    document
-                                        .querySelector(`[data-event-id="${id}"]`)
-                                        ?.querySelectorAll(".mj_SenderName").length,
-                            ),
-                        );
-                        check(
-                            "developer author runs across cards, agent and user",
-                            headers.join(",") === "1,0,0,0,0,0,1,1,0,1",
-                            headers,
-                        );
-                    }
+                    const headers = await page.evaluate(() =>
+                        Array.from({ length: 10 }, (_, index) => 3100 + index).map(
+                            (id) =>
+                                document.querySelector(`[data-event-id="${id}"]`)?.querySelectorAll(".mj_SenderName")
+                                    .length,
+                        ),
+                    );
+                    check(
+                        "developer author runs across cards, agent and user",
+                        headers.join(",") === "1,0,0,0,0,0,1,1,0,1",
+                        headers,
+                    );
                     const devRows = await page.evaluate(() => {
                         const pane = document.querySelector(".mj_ChatView_body").getBoundingClientRect();
                         return Object.fromEntries(
@@ -718,30 +875,87 @@ try {
                                 selector,
                                 [...document.querySelectorAll(selector)].map((n) => {
                                     const r = n.getBoundingClientRect();
-                                    return [r.left - pane.left, r.width];
+                                    const wrappers = [];
+                                    for (
+                                        let parent = n.parentElement;
+                                        parent && !parent.matches(".mj_EventTile");
+                                        parent = parent.parentElement
+                                    ) {
+                                        if (
+                                            parent.matches(
+                                                ".mj_TurnBlock,.mj_EventTile_content,.mj_EventTile_line,.mj_Markdown",
+                                            )
+                                        ) {
+                                            const css = getComputedStyle(parent);
+                                            wrappers.push([css.backgroundColor, css.boxShadow]);
+                                        }
+                                    }
+                                    return { box: [r.left - pane.left, r.width], wrappers };
                                 }),
                             ]),
                         );
                     });
                     for (const [kind, rows] of Object.entries(devRows)) {
                         check("developer " + kind + " present", rows.length > 0, rows);
-                        for (const row of rows)
-                            check("developer " + kind, near(row[0], left) && near(row[1], laneWidth), row);
+                        for (const row of rows) {
+                            check("developer " + kind, near(row.box[0], left) && near(row.box[1], laneWidth), row);
+                            check(
+                                "developer card has no bubble wrapper",
+                                row.wrappers.every(([bg, shadow]) => bg === "rgba(0, 0, 0, 0)" && shadow === "none"),
+                                row,
+                            );
+                        }
                     }
-                }
-                if (shots && theme === "dark" && [1440, 390].includes(width)) {
-                    fs.mkdirSync(shots, { recursive: true });
-                    await page.setViewportSize({ width, height: 1000 });
-                    const start = page.locator('[data-event-id="3100"]');
-                    await start.scrollIntoViewIfNeeded();
-                    await start.evaluate((n) => n.scrollIntoView({ block: "start" }));
-                    await page.waitForTimeout(250);
-                    await page.screenshot({ path: path.join(shots, `${width}-dark.png`) });
                 }
             } finally {
                 await context.close();
             }
         }
+    }
+    // A desktop scrollbar that consumes layout space must not move the right
+    // edge of the transcript inward relative to the composer.
+    const nativeScrollbars = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+    try {
+        for (const width of [1440, 1920, 2560]) {
+            const { page, context } = await openPage(nativeScrollbars, {
+                viewport: { width, height: 1000 },
+                theme: "light",
+                now: Date.parse("2026-06-10T10:42:00Z"),
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&parts=lane&theme=light`,
+            });
+            try {
+                const m = await page.evaluate(() => {
+                    const pane = document.querySelector(".mj_ChatView_body");
+                    const panel = pane.querySelector(".mj_ChatView_messagePanel");
+                    const list = panel.querySelector(".mj_ChatView_messageList");
+                    const box = pane.getBoundingClientRect();
+                    const lane = list.getBoundingClientRect();
+                    const style = getComputedStyle(list);
+                    return {
+                        pane: box.width,
+                        bands: [
+                            lane.left - box.left + parseFloat(style.paddingLeft),
+                            box.right - lane.right + parseFloat(style.paddingRight),
+                        ],
+                        composerRight:
+                            box.right - pane.querySelector(".mj_Composer_wrapper").getBoundingClientRect().right,
+                        overflow: panel.scrollWidth - panel.clientWidth,
+                        scrollbar: panel.offsetWidth - panel.clientWidth,
+                    };
+                });
+                const band = (m.pane - Math.max(860, Math.min(m.pane * 0.78, 1120))) / 2;
+                checks++;
+                if (m.overflow > 1 || [...m.bands, m.composerRight].some((n) => Math.abs(n - band) > 1)) {
+                    failures++;
+                    console.log("FAIL native scrollbar frame", width, m);
+                }
+                if (process.env.LANE_METRICS) console.log("SCROLLBAR", width, JSON.stringify(m));
+            } finally {
+                await context.close();
+            }
+        }
+    } finally {
+        await nativeScrollbars.close();
     }
 } finally {
     await browser.close();

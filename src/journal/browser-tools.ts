@@ -21,7 +21,7 @@ Please see LICENSE files in the repository root for full details.
  *   "--browser is a Claude-only session extra…"         → refused (back to idle)
  */
 
-import { type JournalEvent } from "./types";
+import { asString, type JournalEvent } from "./types";
 
 export type BrowserToolsState = "unknown" | "idle" | "queued" | "restarting" | "on";
 
@@ -34,8 +34,6 @@ export function browserRestartCommand(extras: readonly string[] | undefined): st
     const kept = (extras ?? []).filter((name) => name !== "browser" && /^[a-z0-9][a-z0-9-]*$/i.test(name));
     return ["/restart", "--browser", ...kept.map((name) => `--${name}`)].join(" ");
 }
-
-const asString = (value: unknown): string => (typeof value === "string" ? value : "");
 
 const RESTART_REQUEST = /^[/!]restart\b/i;
 const QUEUED = /^Waiting for turn to finish before restarting\b/;

@@ -31,6 +31,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-page-line: 26px;
     --mn-pending-box-line: 15px;
     --mn-pending-composer-line: 16px;
+    --mn-pending-composer-line-phone: 20px;
+    --mn-pending-composer-line-installed: 24px;
     --mn-pending-phone-title-tracking: -0.01em;
     --mn-pending-page-tracking: -0.2px;
     --mn-pending-fact-tracking: 0.05em;
@@ -587,6 +589,11 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-on);
 }
 
+[data-look="new"] .mn_FyDetail .mj_TrackerActions_retired .mj_TrackerAction,
+[data-look="new"] .mn_FyDetail .mj_TrackerActions_retired .mj_TrackerCheck {
+    color: var(--matron-text-tertiary);
+    border-color: currentColor;
+}
 /* A set a newer question replaced before it was answered: a quiet note, no buttons. */
 [data-look="new"] .mn_FyDetail .mj_TrackerActions_replaced {
     margin: var(--matron-space-2) 0 0;
@@ -792,9 +799,8 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     box-shadow: none;
     color: var(--matron-text-primary);
-    font-family: inherit;
-    font-size: var(--matron-type-body);
-    line-height: var(--mn-pending-composer-line);
+    font: 400 var(--matron-type-body)/var(--mn-pending-composer-line) var(--mj-font-family-ui);
+    letter-spacing: normal;
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input:focus-visible {
@@ -824,13 +830,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach,
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic {
     color: var(--matron-text-tertiary);
-}
-
-/* On a phone the reply field's text is 16: iOS zooms into a field under 16 when it takes focus. */
-@container fy (max-width: 700px) {
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
-        font-size: var(--matron-type-bar);
-    }
 }
 
 /* Touch targets on a phone: the answer buttons, Copy and the composer's attach and voice buttons
@@ -898,16 +897,30 @@ Please see LICENSE files in the repository root for full details.
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
         padding: 0;
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border: var(--matron-border-hair) solid transparent;
         border-radius: 50%;
+        color: var(--matron-text-primary);
+        font-size: var(--matron-type-bar);
+        position: relative;
+        z-index: 0;
+        background: transparent;
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerBack::before,
+    [data-look="new"] .mn_FyDetail .mj_TrackerMenu_button::before {
+        content: "";
+        position: absolute;
+        inset: calc(-1 * var(--matron-border-hair));
+        z-index: -1;
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: inherit;
         background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
         box-shadow:
             inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
             var(--matron-shadow-glass);
-        color: var(--matron-text-primary);
-        font-size: var(--matron-type-bar);
         -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
         backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        pointer-events: none;
     }
 
     /* FD-3 on a phone: 19 with a 24 line. */
@@ -930,7 +943,7 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-body);
     }
 
-    /* The reply field sits 16 from the screen's sides (its 16 text is set above) and 16 above its
+    /* The reply field sits 16 from the screen's sides (its 16 text is set below) and 16 above its
        bottom edge: the home indicator may overlap that gap, so the frame does not pad the
        bottom inset here either. */
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer {
@@ -988,8 +1001,29 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_age {
         line-height: 1;
     }
-    /* Keep the editable field at 16px to avoid iOS focus zoom. */
+    /* Match the chat composer on phones (not narrow desktop panes): iOS must not zoom on focus. */
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
-        line-height: normal;
+        font-size: var(--matron-type-bar);
+        line-height: var(--mn-pending-composer-line-phone);
     }
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input:where([data-phone-home-screen] *) {
+        line-height: var(--mn-pending-composer-line-installed);
+    }
+}
+
+/* Pending files in the item reply composer use the same palette as chat attachments. */
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_chip {
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_chip .mj_TrackerAttachmentChip_size,
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_chipRemove {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_chipRemove:hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
 }

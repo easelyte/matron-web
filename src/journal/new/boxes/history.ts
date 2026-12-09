@@ -17,6 +17,11 @@ Please see LICENSE files in the repository root for full details.
  * all-models week, not a per-model one spent from it).
  */
 
+export interface DailySample {
+    hour: number;
+    percent: number;
+}
+
 export interface UsageWindow {
     /** When the week reset (epoch ms). */
     resetsAt: number;
@@ -26,6 +31,10 @@ export interface UsageWindow {
     weekStart?: number;
     /** How long before the reset the last reading was taken, in seconds. Absent from older journals. */
     lastReadingGapS?: number;
+    endedEarly?: boolean;
+    endedAt?: number;
+    lastAt?: number;
+    dailySamples?: DailySample[];
 }
 
 /** A finished week in range with no reading at all (listed by newer journals so it shows as a gap). */
@@ -40,7 +49,7 @@ export interface UsageMeterHistory {
     /** The account's headline meter (Claude's all-models week, Codex's weekly). */
     primary: boolean;
     /** The week in progress, so far. */
-    current: { resetsAt: number; unused: number; weekStart?: number } | null;
+    current: (UsageWindow & { asOf?: number }) | null;
     /** Finished weeks, newest first. */
     windows: UsageWindow[];
     /** Finished weeks with no reading, newest first; never in `averageUnused`. */
@@ -99,9 +108,25 @@ function parseWindow(raw: unknown): UsageWindow | null {
     const unused = pct(w?.unused);
     if (dates === null || unused === null) return null;
     const gap = w?.last_reading_gap_s;
+    const endedAt = ms(w?.ended_at);
+    const endedEarly = w?.ended_early;
+    if (endedEarly === true) dates.resetsAt = endedAt ?? ms(w?.reset_at) ?? dates.resetsAt;
+    const lastAt = ms(w?.last_at);
+    const dailySamples = Array.isArray(w?.daily_samples)
+        ? w.daily_samples.flatMap((raw): DailySample[] => {
+              const sample = obj(raw);
+              const hour = ms(sample?.hour);
+              const percent = pct(sample?.percent);
+              return hour === null || percent === null ? [] : [{ hour, percent }];
+          })
+        : undefined;
     return {
         ...dates,
         unused,
+        ...(lastAt === null ? {} : { lastAt }),
+        ...(dailySamples === undefined ? {} : { dailySamples }),
+        ...(typeof endedEarly === "boolean" ? { endedEarly } : {}),
+        ...(endedAt !== null ? { endedAt } : {}),
         ...(typeof gap === "number" && Number.isFinite(gap) && gap >= 0 ? { lastReadingGapS: gap } : {}),
     };
 }
@@ -115,11 +140,11 @@ function parseMeter(raw: unknown): UsageMeterHistory | null {
     const m = obj(raw);
     if (!m || typeof m.id !== "string" || !m.id) return null;
     const window = m.current === undefined ? null : parseWindow(m.current);
+    const asOf = ms(obj(m.current)?.as_of);
     const current = window
         ? {
-              resetsAt: window.resetsAt,
-              unused: window.unused,
-              ...(window.weekStart !== undefined ? { weekStart: window.weekStart } : {}),
+              ...window,
+              ...(asOf === null ? {} : { asOf }),
           }
         : null;
     const windows = (Array.isArray(m.windows) ? m.windows : [])
@@ -203,6 +228,7 @@ export interface HistoryBar {
      * may have spent more than it shows: still counted, but marked.
      */
     uncertain?: boolean;
+    endedEarly?: boolean;
 }
 
 export interface HistoryRow {
@@ -273,12 +299,14 @@ function uncertainNote(week: UsageWindow | undefined): string {
 }
 
 function finishedBar(i: number, start: number, week: UsageWindow | undefined, gap = false): HistoryBar {
-    const label = shortDate(start);
+    const early = week?.endedEarly;
+    const label = shortDate(early ? week.resetsAt : start);
     const note = uncertainNote(week);
     return {
         key: `w${i}`,
-        title: `Week of ${label}: ${week ? `${week.unused}% unused${note}` : "no reading"}`,
-        axis: i % 3 === 0 ? label : null,
+        title: `${early ? "Ended early" : "Week of"} ${label}: ${week ? `${week.unused}% unused${note}` : "no reading"}`,
+        axis: early || i % 3 === 0 ? label : null,
+        ...(early ? { endedEarly: true } : {}),
         unused: week?.unused ?? null,
         current: false,
         ...(gap ? { gap: true } : {}),
@@ -290,7 +318,7 @@ function finishedBar(i: number, start: number, week: UsageWindow | undefined, ga
 function isDated(meter: UsageMeterHistory): boolean {
     return meter.windows.length > 0
         ? meter.windows.every((w) => w.weekStart !== undefined)
-        : meter.current?.weekStart !== undefined;
+        : meter.current?.weekStart !== undefined || meter.unknownWindows.length > 0;
 }
 
 /**
@@ -319,11 +347,12 @@ function datedBars(meter: UsageMeterHistory, now: number): HistoryBar[] {
     const unknown = new Set<number>();
     let oldest = HISTORY_WEEKS;
     for (const week of meter.windows) {
-        const slot = slotOf(week.weekStart!);
+        const slot = slotOf(week.endedEarly ? week.resetsAt - WEEK_MS : week.weekStart!);
         if (slot < 0 || slot >= HISTORY_WEEKS) continue;
-        // Two readings in one slot (a reset that moved): the later week wins.
-        if (!weeks[slot] || week.resetsAt > weeks[slot]!.resetsAt) weeks[slot] = week;
         oldest = Math.min(oldest, slot);
+        if (week.endedEarly) continue;
+        // Two ordinary readings in one slot (a reset that moved): the later week wins.
+        if (!weeks[slot] || week.resetsAt > weeks[slot]!.resetsAt) weeks[slot] = week;
     }
     for (const week of meter.unknownWindows) {
         const slot = slotOf(week.weekStart);
@@ -331,9 +360,23 @@ function datedBars(meter: UsageMeterHistory, now: number): HistoryBar[] {
         unknown.add(slot);
         oldest = Math.min(oldest, slot);
     }
-    return weeks.map((week, i) =>
-        finishedBar(i, currentStart - (HISTORY_WEEKS - i) * WEEK_MS, week, !week && (unknown.has(i) || i > oldest)),
-    );
+    // Early ends have their own bars, in addition to any normal week in the same slot.
+    const early = meter.windows.filter((week) => week.endedEarly);
+    return weeks.flatMap((week, i) => {
+        const bar = finishedBar(
+            i,
+            currentStart - (HISTORY_WEEKS - i) * WEEK_MS,
+            week,
+            !week && (unknown.has(i) || i > oldest),
+        );
+        const ended = early.filter((w) => slotOf(w.resetsAt - WEEK_MS) === i).reverse();
+        const placed = ended.map((w, j) => ({ ...finishedBar(i, w.resetsAt, w), key: `early${i}-${j}` }));
+        if (!placed.length) return [bar];
+        if (!week && !unknown.has(i)) return placed;
+        const before = ended.filter((w) => w.resetsAt < (week?.resetsAt ?? 0)).length;
+        placed.splice(before, 0, bar);
+        return placed;
+    });
 }
 
 function bars(meter: UsageMeterHistory, now: number): HistoryBar[] {
@@ -384,10 +427,11 @@ export function historyRows(history: UsageHistory, now: number): HistoryRow[] {
     for (const account of history.accounts) {
         const meters = [...account.meters].sort((a, b) => Number(b.primary) - Number(a.primary));
         for (const meter of meters) {
-            if (!meter.windows.length && !meter.current) continue;
+            if (!meter.windows.length && !meter.current && !meter.unknownWindows.length) continue;
             const title = accountTitle(account);
-            // A journal that does not say counts every meter, as before.
-            const waste = meter.countsAsWaste !== false;
+            // Older journals still show readings, but do not assert that unused allowance is waste.
+            const waste = meter.countsAsWaste === true;
+            // The server average already excludes early-ended weeks.
             const average = waste ? meter.averageUnused : null;
             rows.push({
                 key: `${account.key}|${meter.id}`,

@@ -18,12 +18,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bx-track-mix: 12%;
     --mn-pending-bx-sr-only: 1px;
     --mn-pending-bx-stale-mix: 55%;
-    --mn-pending-bx-hist-chart: 80px;
-    --mn-pending-bx-hist-avg: 120px;
-    --mn-pending-bx-hist-name: 0.3fr;
-    /* Usage history: an uncertain week's hatch (stripe width, and how strong the lighter stripe is). */
-    --mn-pending-bx-hist-hatch: 3px;
-    --mn-pending-bx-hist-hatch-mix: 40%;
     /* Fluid table sizes: tight at the 960px fold, roomier on wide containers. */
     --mn-pending-bx-col-gap: clamp(24px, calc(24px + (100cqw - 960px) * 0.12), 88px);
     --mn-pending-bx-col-gap-tight: clamp(24px, calc(24px + (100cqw - 960px) * 0.02), 32px);
@@ -476,6 +470,14 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-label);
 }
 
+/* "· resets Sat 4am" on the provider heading: the heading's size, in plain case and weight. */
+[data-look="new"] .mn_BxAccount_reset {
+    color: var(--matron-text-tertiary);
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
 [data-look="new"] .mn_BxGrid_key {
     align-self: center;
     color: var(--matron-text-tertiary);
@@ -714,7 +716,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-status-done);
 }
 
-/* ---------- Tabs: Now | Usage history ---------- */
+/* ---------- Tabs: Now | Usage ---------- */
 
 /* Equal segments in a sunken, ringed track; the chosen one raised. */
 [data-look="new"] .mn_BxTabs {
@@ -767,169 +769,6 @@ Please see LICENSE files in the repository root for full details.
     outline-offset: var(--matron-space-1);
 }
 
-/* ---------- Usage history ---------- */
-
-[data-look="new"] .mn_BxHist {
-    display: flex;
-    flex-direction: column;
-    gap: var(--matron-space-4);
-    /* Clear of the tabs bar's rule, as the list's header row is. */
-    padding-top: var(--matron-space-6);
-}
-
-[data-look="new"] .mn_BxHist_rows {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-[data-look="new"] .mn_BxHist_row {
-    display: grid;
-    grid-template-columns: minmax(0, var(--mn-pending-bx-hist-name)) minmax(0, 1fr) var(--mn-pending-bx-hist-avg);
-    column-gap: var(--matron-space-7);
-    align-items: center;
-    padding: var(--matron-space-6) 0 var(--matron-space-7);
-    border-top: var(--matron-border-hair) solid var(--matron-line-default);
-    --mn-bx-hist: var(--matron-usage-ok);
-    --mn-bx-hist-avg: var(--matron-accent-fill);
-}
-
-[data-look="new"] .mn_BxHist_high {
-    --mn-bx-hist: var(--matron-usage-warn);
-    --mn-bx-hist-avg: var(--matron-status-needs-you);
-}
-
-[data-look="new"] .mn_BxHist_name {
-    display: flex;
-    flex-direction: column;
-    gap: var(--matron-space-1);
-    min-width: 0;
-}
-
-[data-look="new"] .mn_BxHist_title {
-    overflow: hidden;
-    font-size: var(--matron-type-title);
-    font-weight: var(--mn-pending-weight-semibold);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-[data-look="new"] .mn_BxHist_bars,
-[data-look="new"] .mn_BxHist_axis {
-    display: grid;
-    grid-template-columns: repeat(13, minmax(0, 1fr));
-    column-gap: var(--matron-space-3);
-}
-
-[data-look="new"] .mn_BxHist_bars {
-    align-items: end;
-    height: var(--mn-pending-bx-hist-chart);
-    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
-}
-
-[data-look="new"] .mn_BxHist_bar {
-    display: flex;
-    align-items: flex-end;
-    height: 100%;
-}
-
-[data-look="new"] .mn_BxHist_bar i {
-    display: block;
-    width: 100%;
-    min-height: var(--matron-space-2);
-    border-radius: var(--matron-space-2) var(--matron-space-2) 0 0;
-    background: var(--mn-bx-hist);
-}
-
-/* The week in progress: used so far as an outline, not a fill, and a line at the share of the week
-   gone by. */
-[data-look="new"] .mn_BxHist_bar_now {
-    position: relative;
-}
-
-[data-look="new"] .mn_BxHist_bar_now i {
-    background: none;
-    box-shadow: inset 0 0 0 var(--matron-space-1) var(--matron-text-secondary);
-}
-
-[data-look="new"] .mn_BxHist_elapsed {
-    position: absolute;
-    right: calc(-1 * var(--matron-space-1));
-    left: calc(-1 * var(--matron-space-1));
-    height: var(--matron-space-1);
-    background: var(--matron-text-primary);
-}
-
-/* A finished week with no reading, on a dated axis: a dashed stub on the baseline, not a bar. */
-[data-look="new"] .mn_BxHist_bar_gap s {
-    display: block;
-    width: 100%;
-    height: var(--matron-space-3);
-    box-sizing: border-box;
-    border: var(--matron-border-hair) dashed var(--matron-text-tertiary);
-    border-bottom: none;
-    border-radius: var(--matron-space-2) var(--matron-space-2) 0 0;
-}
-
-/* A week whose last reading came long before its reset: hatched, still at its height. */
-[data-look="new"] .mn_BxHist_bar_uncertain i {
-    background: repeating-linear-gradient(
-        135deg,
-        var(--mn-bx-hist) 0 var(--mn-pending-bx-hist-hatch),
-        color-mix(in srgb, var(--mn-bx-hist) var(--mn-pending-bx-hist-hatch-mix), transparent)
-            var(--mn-pending-bx-hist-hatch) calc(2 * var(--mn-pending-bx-hist-hatch))
-    );
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--mn-bx-hist);
-}
-
-/* A meter whose unused share is not waste: no average. */
-[data-look="new"] .mn_BxHist_avg.mn_BxHist_avg_none b {
-    color: var(--matron-text-tertiary);
-}
-
-[data-look="new"] .mn_BxHist_axis_now {
-    text-align: center;
-}
-
-[data-look="new"] .mn_BxHist_waste {
-    color: var(--mn-bx-hist-avg);
-    font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-semibold);
-}
-
-[data-look="new"] .mn_BxHist_axis {
-    margin-top: var(--matron-space-2);
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-    white-space: nowrap;
-}
-
-[data-look="new"] .mn_BxHist_avg {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-}
-
-[data-look="new"] .mn_BxHist_avg b {
-    color: var(--mn-bx-hist-avg);
-    font-size: var(--matron-type-root-title);
-    font-variant-numeric: tabular-nums;
-    font-weight: var(--mn-pending-weight-bold);
-}
-
-/* Narrow: name and average on one line, the chart full width under them. */
-@container boxes (max-width: 559.9px) {
-    [data-look="new"] .mn_BxHist_row {
-        grid-template-columns: minmax(0, 1fr) auto;
-        row-gap: var(--matron-space-4);
-    }
-
-    [data-look="new"] .mn_BxHist_chart {
-        grid-column: 1 / -1;
-        grid-row: 2;
-    }
-}
-
 /* ---------- Phone widths: 44 tap areas ---------- */
 
 /* Under 560 every control takes a 44 tap area. Back grows to it. A box name keeps its line and its
@@ -943,6 +782,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_BxPhoneRow_line .mn_BxLink {
         position: relative;
         z-index: 1;
+        min-width: var(--matron-height-glass);
         padding-block: calc((var(--matron-height-glass) - 1lh) / 2);
         margin-block: calc((var(--matron-height-glass) - 1lh) / -2);
     }
@@ -962,32 +802,4 @@ Please see LICENSE files in the repository root for full details.
         content: "";
         translate: -50% -50%;
     }
-}
-
-/* The surrounding Ops chrome and compatibility sections use the same palette as Boxes. */
-[data-shell="new"] .mj_OpsPane[data-boxes-look="new"] {
-    --mj-color-bg-chat-canvas: var(--matron-surface-page);
-    --mj-color-bg-canvas-default: var(--matron-surface-card);
-    --mj-color-bg-canvas-raised: var(--matron-surface-page);
-    --mj-color-bg-subtle-primary: var(--matron-surface-sunken);
-    --mj-color-bg-subtle-secondary: var(--matron-surface-sunken);
-    --mj-color-border-subtle: var(--matron-line-default);
-    --mj-color-border-strong: var(--matron-line-default);
-    --mj-color-border-interactive-secondary: var(--matron-line-default);
-    --mj-color-text-primary: var(--matron-text-primary);
-    --mj-color-text-secondary: var(--matron-text-secondary);
-    --mj-color-text-tertiary: var(--matron-text-tertiary);
-    --mj-color-icon-secondary: var(--matron-text-secondary);
-    --mj-color-icon-tertiary: var(--matron-text-tertiary);
-    --mj-color-text-action-accent: var(--matron-accent-fill);
-    --mj-color-icon-accent-primary: var(--matron-accent-fill);
-    --mj-color-bg-usage-track: var(--matron-usage-track);
-    --mj-color-usage-low: var(--matron-usage-ok);
-    --mj-color-usage-medium: var(--matron-usage-warn);
-    --mj-color-usage-high: var(--matron-usage-critical);
-    --mj-color-text-critical-primary: var(--matron-status-failed);
-    --mj-warn-ink: var(--matron-status-needs-you);
-    --mj-warn-dot: var(--matron-usage-warn);
-    --mj-state-selected: var(--matron-surface-selected);
-    color: var(--matron-text-primary);
 }

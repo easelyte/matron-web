@@ -217,7 +217,7 @@ export function useVoiceRecorder({
         };
         draw();
         return () => {
-            if (rafId !== null) cancelAnimationFrame(rafId);
+            cancelAnimationFrame(rafId as number);
         };
     }, [session, voiceState, waveformActive, bars]);
 

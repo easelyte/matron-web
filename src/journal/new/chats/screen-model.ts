@@ -12,10 +12,33 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { isSystemNoticeEvent } from "../../system-notice";
-import { displaySender, type JournalEvent } from "../../types";
+import { displaySender, type ConnectionState, type JournalEvent } from "../../types";
 import { changedFiles, classify, isShellStep, stepsOf, type TurnItem } from "../../turn-grouping";
 
-const MODEL_FAMILIES = ["opus", "sonnet", "haiku"] as const;
+/** "Sent" marks the reader's own messages that this page sent and the server has echoed back,
+ * as the prototype draws it: earlier history carries no status, and neither an outbox entry
+ * nor an agent reply is evidence of a send. */
+export function hasSentReceipt(
+    event: JournalEvent,
+    username: string | undefined,
+    sentThisSession: (localId: string) => boolean,
+): boolean {
+    return (
+        !!username &&
+        event.sender === `user:${username}` &&
+        (event.type === "text" || event.type === "image" || event.type === "file") &&
+        typeof event.payload.local_id === "string" &&
+        event.payload.local_id.length > 0 &&
+        sentThisSession(event.payload.local_id)
+    );
+}
+
+/** An outbox row remains local until its journal echo comes back. */
+export function pendingMessageLabel(connection: ConnectionState): string {
+    return connection === "online" ? "Sending…" : "Queued";
+}
+
+const MODEL_FAMILIES = ["opus", "sonnet", "haiku", "fable"] as const;
 
 function capitalize(word: string): string {
     return word ? word[0].toLocaleUpperCase() + word.slice(1) : word;
@@ -46,8 +69,8 @@ function plural(count: number, one: string, many: string): string {
 }
 
 /**
- * The words after "N steps" on a folded run of tool calls: what the run did, biggest kinds of work
- * first ("Ran 3 commands · Changed 2 files"). Empty when the run has no steps.
+ * The words after "N steps" on a folded run of tool calls: what the run did, in the
+ * drawing’s order ("Searched code, read 2 files, ran a command"). Empty for no steps.
  */
 export function stepsSummary(items: readonly TurnItem[]): string {
     const steps = stepsOf(items);
@@ -66,33 +89,35 @@ export function stepsSummary(items: readonly TurnItem[]): string {
     }
     const changed = changedFiles(items).length;
     const parts = [
-        commands && `Ran ${plural(commands, "command", "commands")}`,
-        changed && `Changed ${plural(changed, "file", "files")}`,
+        searches && (searches === 1 ? "Searched code" : `Searched code ${searches} times`),
         reads && `Read ${plural(reads, "file", "files")}`,
-        searches && `Searched ${plural(searches, "time", "times")}`,
+        changed && `Changed ${plural(changed, "file", "files")}`,
+        commands && (commands === 1 ? "Ran a command" : `Ran ${commands} commands`),
         web && `Looked up ${plural(web, "page", "pages")}`,
         helpers && `Started ${plural(helpers, "helper", "helpers")}`,
     ].filter((part): part is string => Boolean(part));
-    return parts.join(" · ");
+    return parts.map((part, index) => (index ? part[0].toLowerCase() + part.slice(1) : part)).join(", ");
 }
 
 /** The model an agent's own message says it was written by, when the event carries one. */
 function ownAgentModel(event: JournalEvent): string | undefined {
-    if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) return undefined;
+    if ((event.sender !== "agent" && !event.sender.startsWith("agent:")) || isSystemNoticeEvent(event))
+        return undefined;
     const model = event.payload?.model;
-    return typeof model === "string" && model.trim() ? model : undefined;
+    return typeof model === "string" && model.trim() ? model.trim() : undefined;
 }
 
 export function messageAgentName(event: JournalEvent): string {
     const model = ownAgentModel(event);
-    return model ? agentName(model, event.sender) : displaySender(event.sender);
+    return model ? modelEffortLine(model, null) : displaySender(event.sender);
 }
 
 /** Name a streaming reply as the agent's last message was named. */
 export function streamAgentName(events: readonly JournalEvent[]): string {
     for (let index = events.length - 1; index >= 0; index -= 1) {
         const event = events[index];
-        if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) continue;
+        if (event.sender !== "agent" && !event.sender.startsWith("agent:")) continue;
+        if (isSystemNoticeEvent(event)) continue;
         return messageAgentName(event);
     }
     return "agent";

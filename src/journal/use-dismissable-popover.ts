@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useLayoutEffect } from "react";
 
 /**
  * Closes an open popover on a pointer press outside its opener and panel, on Escape (focus
@@ -18,6 +18,35 @@ export function useDismissablePopover(
     refs: { openerRef: RefObject<HTMLElement | null>; panelRef: RefObject<HTMLElement | null> },
 ): void {
     const { openerRef, panelRef } = refs;
+    // Keep the DOM/focus relationship and vertical anchor, but fit the menu inside
+    // the clipped chat pane. Observe geometry only while a header menu is open.
+    useLayoutEffect(() => {
+        if (!open) return;
+        const panel = panelRef.current;
+        const opener = openerRef.current;
+        const header = opener?.closest<HTMLElement>(".mj_ChatHeader");
+        if (!panel || !opener || !header || header.closest("[data-look]")?.getAttribute("data-look") !== "new") return;
+        const place = (): void => {
+            panel.style.maxWidth = panel.style.translate = panel.style.maxHeight = "";
+            if (getComputedStyle(panel).position !== "absolute") return; // phone sheets
+            const bounds = header.getBoundingClientRect();
+            const left = Math.max(0, bounds.left) + 8;
+            const right = Math.min(innerWidth, bounds.right) - 8;
+            panel.style.maxWidth = Math.max(0, right - left) + "px";
+            const rect = panel.getBoundingClientRect();
+            const x = Math.max(left, Math.min(opener.getBoundingClientRect().right, right) - rect.width);
+            panel.style.translate = `${x - rect.left}px`;
+            panel.style.maxHeight = `min(${panel.classList.contains("mn_UsagePopover") ? "80vh" : "60vh, 420px"}, ${Math.max(0, innerHeight - rect.top - 8)}px)`;
+        };
+        place();
+        const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : undefined;
+        observer?.observe(header);
+        window.addEventListener("resize", place);
+        return () => {
+            observer?.disconnect();
+            window.removeEventListener("resize", place);
+        };
+    }, [open, openerRef, panelRef]);
     useEffect(() => {
         if (!open) return;
         const onPointerDown = (event: PointerEvent): void => {

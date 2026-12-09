@@ -40,20 +40,7 @@ const THEMES = ["light", "dark"];
 /** An iPhone's portrait insets: the status bar with the Dynamic Island, and the home indicator. */
 export const INSETS = { top: 59, bottom: 34, left: 0, right: 0 };
 const TAP = 44;
-const LOOKS = [
-    "for-you",
-    "shell",
-    "settings",
-    "search",
-    "memories",
-    "chats",
-    "files",
-    "boxes",
-    "mission",
-    "projects",
-    "newsession",
-    "channels",
-]
+const LOOKS = ["for-you", "shell", "settings", "search", "memories", "chats", "mission", "projects", "channels"]
     .map((k) => `look.${k}=new`)
     .join("&");
 const MEMORIES_NOW = "list";
@@ -83,7 +70,13 @@ const fromMore = (label, wait) => async (page) => {
 /** The full viewer a file chip opens on a phone. */
 const VIEWER = '[role="dialog"], .mj_MdPreview';
 const openFile = (name) => async (page) => {
-    await page.locator(`[data-file-name="${name}"], [aria-label*="${name}"], [title*="${name}"]`).first().click();
+    // A file card opens through its Expand button; older rows open from the chip itself. Never the
+    // card's Download button, which shares the file name in its label.
+    const expand = page.locator(`[aria-label="Open ${name} full screen"]`);
+    const chip = page.locator(
+        `[data-file-name="${name}"]:not([aria-label^="Download"]), [aria-label*="${name}"]:not([aria-label^="Download"]), [title*="${name}"]`,
+    );
+    await ((await expand.count()) ? expand : chip).first().click();
     await page.locator(VIEWER).first().waitFor();
     // The file's bytes come from a blob URL: give the viewer a moment to draw them.
     await page.waitForLoadState("networkidle");
@@ -99,29 +92,29 @@ export const PAGES = {
     more: { params: "screen=for-you&state=list&view=list", go: openMore, wait: ".mn_ShellMore", tabBar: true },
     ops: {
         params: "screen=for-you&state=list&view=list",
-        go: fromMore("Boxes", ".mj_OpsPane_top"),
-        wait: ".mj_OpsPane_top",
+        go: fromMore("Boxes", ".mj_BoxesPage_top"),
+        wait: ".mj_BoxesPage_top",
         tabBar: true,
     },
     settings: {
         params: "screen=for-you&state=list&view=list",
-        go: fromMore("Settings", ".mn_Settings"),
-        wait: ".mn_Settings",
-        tabBar: true,
+        go: fromMore("Settings", ".mn_SettingsScreen .mn_Settings"),
+        wait: ".mn_SettingsScreen .mn_Settings",
+        tabBar: false,
     },
     "settings-group": {
         params: "screen=for-you&state=list&view=list",
         go: async (page) => {
-            await fromMore("Settings", ".mn_Settings")(page);
+            await fromMore("Settings", ".mn_SettingsScreen .mn_Settings")(page);
             await page.locator(".mn_SetNav_item", { hasText: "Appearance" }).click();
         },
-        wait: '.mn_Settings[data-page="group"]',
+        wait: '.mn_SettingsScreen .mn_Settings[data-page="group"]',
         tabBar: false,
     },
     "settings-people": {
         params: "screen=chats&list=1&people-settings=list",
         go: async (page) => {
-            await fromMore("Settings", ".mn_Settings")(page);
+            await fromMore("Settings", ".mn_SettingsScreen .mn_Settings")(page);
             await page.locator('.mn_SetNav_item[data-group="people"]').click();
         },
         wait: ".mn_People_contact",
@@ -211,7 +204,7 @@ export const PAGES = {
         params: "screen=for-you&state=list&view=list&ops=fleet",
         go: async (page) => {
             await fromMore("Boxes", ".mn_BoxesHost")(page);
-            await page.locator(".mn_BxTab", { hasText: "Usage history" }).click();
+            await page.locator(".mn_BxTab", { hasText: "Usage" }).click();
             await page.waitForLoadState("networkidle");
         },
         wait: ".mn_BoxesHost",
@@ -249,7 +242,7 @@ export const PAGES = {
         wait: ".mn_TaskDetail .mj_TrackerDetail",
         tabBar: false,
     },
-    // Under 1000 a file chip opens the full viewer (look.files): an image, notes with a wide table
+    // Under 1000 a file chip opens the full viewer: an image, notes with a wide table
     // and code (the markdown preview), and a picture far wider than the screen. Other files
     // download.
     "viewer-image": {
@@ -276,15 +269,12 @@ export const DESIGNED_ELLIPSIS = [
     ".mn_Search_meta",
     ".mj_TrackerImageName_head",
     ".mn_PjMission_status",
-    // The current look's Ops tiles, outside Boxes.
-    ".mj_OpsTile_sub",
 ];
 
 /**
  * Small targets left as they are, each with the reason; listed, not counted.
  */
 export const KNOWN_TAP = [
-    [".mj_OpsPane_top .mj_Seg_item", "the current look's Ops header, outside Boxes"],
     [
         ".mj_ChatHeader .mj_HeaderControls .mj_IconButton, .mj_ConversationListHeaderActions > .mj_IconButton:not(:only-child)",
         "36 wide cells in the 44 glass capsule (SH-7)",
@@ -747,6 +737,16 @@ export async function openPhone(
     const errors = [];
     tab.on("pageerror", (err) => errors.push(String(err)));
     await context.route("**/*", async (route) => {
+        try {
+            return await rewrite(route);
+        } catch (error) {
+            // A request still in flight when its page closes has its response disposed under it
+            // ("Response has been disposed"). That is the harness winding down, not a finding.
+            if (/disposed|closed/i.test(String(error))) return route.continue().catch(() => {});
+            throw error;
+        }
+    });
+    async function rewrite(route) {
         const u = new URL(route.request().url());
         if (u.host === host && (u.pathname === "/" || u.pathname === "/index.html")) {
             // The app's own index.html extends under the insets; the harness page does not say so.
@@ -769,7 +769,7 @@ export async function openPhone(
         }
         if (u.host === host || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
         return route.abort();
-    });
+    }
     if (!isWebKit) {
         const cdp = await context.newCDPSession(tab);
         await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
@@ -849,9 +849,9 @@ async function main() {
                                 caret: "hide",
                             });
                         if (name === "settings") {
-                            await tabBar(tab).getByRole("button", { name: /^More/ }).click();
+                            await tab.locator(".mn_SetScreenBack").click();
                             await tab.locator(".mn_ShellMore").waitFor();
-                            if (await tab.locator(".mn_Settings").isVisible())
+                            if (await tab.locator(".mn_SettingsScreen").isVisible())
                                 found.inset.push("Settings stayed open after tab navigation");
                         }
                         const n = Object.values(found).reduce((s, a) => s + a.length, 0);

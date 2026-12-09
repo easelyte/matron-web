@@ -12,31 +12,26 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatView_body,
 [data-look="new"].mn_SessionStatusScrim {
-    --mn-pending-usage-bar: 44px;
     --mn-pending-usage-bar-h: 5px;
     --mn-pending-usage-pop-w: 360px;
-    --mn-pending-usage-pop-gap: 6px;
     --mn-pending-usage-pop-shadow: 0 14px 40px rgba(0, 0, 0, 0.267);
     --mn-pending-usage-sheet-shadow: 0 16px 50px rgba(0, 0, 0, 0.4);
-    --mn-pending-usage-pad-x: 16px;
     --mn-pending-usage-sheet-pad-x: 18px;
     --mn-pending-usage-sheet-pad-bottom: 34px;
-    --mn-pending-usage-track-h: 8px;
     --mn-pending-usage-line: 18px;
     --mn-pending-usage-grab-w: 36px;
     --mn-pending-usage-grab-h: 5px;
     --mn-pending-usage-grab-radius: 3px;
     --mn-pending-usage-sheet-head-h: 52px;
     --mn-pending-usage-label-ls: 0.05em;
-    --mn-pending-usage-compact-gap: 4px;
     --mn-pending-usage-bar-radius: 3px;
-    --mn-pending-usage-row: 16.8px;
 }
 
 [data-look="new"].mj_ChatView_body {
     --mn-pending-cap-gap: 8px;
     --mn-pending-lane-gutter: 14px;
     --mn-pending-own-width: 520px;
+    --mn-frame-gutter: var(--mn-pending-lane-gutter);
     --mn-pending-prose-width: min(76ch, 608px);
     --mn-pending-fade-h: 72px;
     --mn-pending-ring-gap: 12%;
@@ -53,7 +48,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-steps-radius: 7px;
     --mn-pending-steps-pad-y: 3px;
     --mn-pending-bar-radius: 28px;
-    --mn-pending-bar-pad-x: 10px;
     --mn-pending-field-lines: 10;
     --mn-pending-field-share: 40vh;
     --mn-pending-stop-glyph: 22px;
@@ -62,21 +56,17 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bar-control-phone: 30px;
     --mn-pending-field-line: 16px;
     --mn-pending-field-line-phone: 20px;
-    --mn-pending-pill-radius: 10px;
     --mn-pending-pill-pad-left: 9px;
     --mn-pending-pill-pad-right: 11px;
     --mn-pending-pill-type: var(--matron-type-label);
     --mn-pending-pill-inset: 11px;
     --mn-pending-pill-inset-phone: 13px;
-    --mn-pending-type-chat-title: 16px;
-    --mn-pending-head-gap: 10px;
     --mn-pending-card-head-tint: 45%;
     --mn-pending-card-head-ink: 85%;
-    --mn-pending-hover-ink: 3%;
 
     /* Derived: the floating bar's width and where Send sits under it. */
     --mn-bar-width: calc(100% - 2 * var(--mn-pending-cap-gap));
-    --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-bar-pad-x));
+    --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--matron-space-5));
     /* The activity pill's left edge, just inside the bar's. */
     --mn-pill-left: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-pill-inset));
 
@@ -133,7 +123,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-head-badge-y: -5px;
     --mn-pending-head-phone-title-lh: var(--mn-header-line-title);
     --mn-pending-head-phone-meta-lh: var(--mn-header-line-meta);
-    --mn-pending-head-phone-pad-top: 6px;
 
     grid-template-columns: auto minmax(0, 1fr) auto;
     min-height: 0;
@@ -141,6 +130,10 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mj_ChatHeader:has(.mj_HeaderMenu) {
+    z-index: 5;
 }
 
 [data-look="new"] .mj_ChatHeader:hover {
@@ -347,7 +340,7 @@ Please see LICENSE files in the repository root for full details.
    The extra space between groups is 16px + the ordinary 8px column gap. */
 [data-look="new"] .mj_ChatHeader .mj_UsageBars {
     display: grid;
-    grid-auto-columns: max-content var(--mn-pending-usage-bar) max-content;
+    grid-auto-columns: max-content var(--matron-height-glass) max-content;
     grid-auto-flow: column;
     grid-template-rows: auto auto;
     align-items: center;
@@ -389,7 +382,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
     font-family: inherit;
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-pending-usage-row);
+    line-height: var(--matron-line-meta);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageLabel {
@@ -401,7 +394,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageTrack {
-    width: var(--mn-pending-usage-bar);
+    width: var(--matron-height-glass);
     height: var(--mn-pending-usage-bar-h);
     border-radius: var(--mn-pending-usage-bar-radius);
     background: var(--matron-usage-track);
@@ -467,7 +460,7 @@ Please see LICENSE files in the repository root for full details.
    with its reset, then the box's CPU and RAM. Rows are a bold name and a quiet value over an 8px
    bar, 10px apart. */
 [data-look="new"] .mn_UsagePopover {
-    top: calc(100% + var(--mn-pending-usage-pop-gap));
+    top: calc(100% + var(--matron-space-3));
     right: 0;
     width: min(var(--mn-pending-usage-pop-w), calc(100vw - 2 * var(--matron-space-7)));
     max-height: 80vh;
@@ -496,14 +489,14 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     gap: var(--matron-space-5);
-    padding: var(--matron-space-5) var(--mn-pending-usage-pad-x) var(--mn-pending-usage-pad-x);
+    padding: var(--matron-space-5) var(--matron-space-7) var(--matron-space-7);
 }
 
 [data-look="new"] .mn_UsageDetail_head {
     display: flex;
     align-items: center;
     gap: var(--matron-space-4);
-    height: var(--mn-pending-usage-line);
+    min-height: var(--mn-pending-usage-line);
     margin-bottom: var(--matron-space-2);
     font-size: var(--matron-type-body);
     line-height: 1.4;
@@ -528,7 +521,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: visible;
     margin-left: auto;
     color: var(--matron-text-secondary);
-    white-space: nowrap;
+    text-align: right;
 }
 
 [data-look="new"] .mn_UsagePopover .mn_UsageDetail_compact {
@@ -537,7 +530,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     align-self: center;
     height: var(--mn-pending-usage-line);
-    gap: var(--mn-pending-usage-compact-gap);
+    gap: var(--matron-space-2);
     line-height: var(--mn-pending-usage-line);
     margin-left: var(--matron-space-1);
     padding: 0;
@@ -557,7 +550,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_UsageDetail_track {
-    height: var(--mn-pending-usage-track-h);
+    height: var(--matron-space-4);
     overflow: hidden;
     border-radius: var(--matron-space-2);
     background: var(--matron-usage-track);
@@ -634,7 +627,7 @@ Please see LICENSE files in the repository root for full details.
         flex: none;
         align-items: center;
         gap: var(--matron-space-5);
-        padding: var(--matron-space-3) var(--mn-pending-usage-pad-x);
+        padding: var(--matron-space-3) var(--matron-space-7);
         background: var(--matron-surface-sunken);
         font-size: var(--matron-type-body);
         line-height: 1.4;
@@ -755,19 +748,15 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_SubagentStrip {
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
-    background: var(--matron-surface-page);
 }
 
 [data-look="new"] .mj_SubagentStripLabel {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-semibold);
 }
 
 [data-look="new"] .mj_SubagentPill {
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
 }
 
@@ -775,7 +764,8 @@ Please see LICENSE files in the repository root for full details.
 
 /* The bottom padding clears the fade above the bar, so the last line is read at full contrast. */
 [data-look="new"] .mj_ChatView_messageList {
-    padding: 0 var(--mn-pending-lane-gutter) calc(var(--mn-pending-fade-h) + var(--mn-pending-cap-gap));
+    padding: 0 var(--mn-frame-gutter) calc(var(--mn-pending-fade-h) + var(--mn-pending-cap-gap));
+    padding-inline-end: var(--mn-frame-end-gutter, var(--mn-frame-gutter));
 }
 
 [data-look="new"] .mj_EventTile[data-layout="bubble"],
@@ -783,10 +773,13 @@ Please see LICENSE files in the repository root for full details.
     margin: var(--matron-space-3) 0 0;
 }
 
-/* Agent identity is a single line above the full-width message. */
+/* Agent identity is a single line above the message bubble. Every kind of message (bubble,
+   steps row, media card) sits the same --mn-sender-gap below it. */
 [data-look="new"] .mj_SenderName {
+    --mn-sender-gap: var(--matron-space-4);
+
     gap: var(--mn-pending-avatar-gap);
-    margin: 0 0 var(--matron-space-1);
+    margin: 0 0 var(--mn-sender-gap);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: 400;
@@ -836,6 +829,13 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-3);
 }
 
+/* A sender line inside a turn's blocks (a turn that opens with media) already has the blocks'
+   gap below it, and lines up with the sender lines outside the blocks. */
+[data-look="new"] .mj_AgentTurn_blocks > .mj_SenderName {
+    margin-bottom: calc(var(--mn-sender-gap) - var(--matron-space-3));
+    padding-inline: var(--mn-pending-bubble-pad-x);
+}
+
 [data-look="new"] .mj_AgentTurn_blocks > * {
     max-width: 100%;
 }
@@ -861,6 +861,26 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--mn-pending-bubble-line);
 }
 
+/* Only message Markdown gets the For you card material. Cards and tool rows
+   are siblings of this renderer, not children of the bubble. Channels share
+   the timeline renderer but keep their own layout. */
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) {
+    --mn-agent-bubble-max: min(100%, 76ch);
+}
+
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+    .mj_EventTile[data-self="false"]
+    :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown {
+    width: fit-content;
+    max-width: var(--mn-agent-bubble-max);
+    padding: var(--matron-space-4) var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+}
+
 /* Own: right-aligned, own-bubble fill, no avatar and no time inside the bubble. */
 [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
 [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
@@ -882,9 +902,12 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_SendingLabel {
     display: block;
-    margin-top: var(--matron-space-1);
+    float: none;
+    margin-top: var(--matron-border-hair);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
+    font-weight: 400;
+    line-height: var(--matron-line-body-ratio);
     text-align: right;
 }
 
@@ -906,25 +929,16 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
-/* Quiet system notes share the prototype's small sunken row. */
-[data-look="new"] .mj_SystemNotice,
-[data-look="new"] .mj_TrackerMissionNotice,
-[data-look="new"] .mj_QuietLine {
+/* All quiet events use one unobtrusive line. The group controls disclosure. */
+[data-look="new"] :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine) {
     display: flex;
-    align-items: center;
-    align-self: center;
-    gap: calc(var(--matron-space-5) / 2);
-    width: fit-content;
+    align-items: baseline;
+    gap: var(--matron-space-3);
     max-width: 100%;
-    margin: 0 auto;
-    padding: var(--matron-border-hair) var(--matron-space-5);
     border: 0;
-    border-radius: var(--matron-radius-row);
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-    font-weight: 400;
-    line-height: 1.4;
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font: 400 var(--matron-type-meta) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mj_SystemNotice {
@@ -932,21 +946,16 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_SystemNotice summary {
-    gap: calc(var(--matron-space-5) / 2);
     padding: 0;
 }
 
-[data-look="new"] .mj_SystemNotice:not([open]) :is(.mj_SystemNotice_chevron, .mj_SystemNotice_time) {
+[data-look="new"] :is(.mj_TrackerMissionNotice_flag, .mj_SystemNotice_icon:not(:has(svg))) {
     display: none;
 }
 
-[data-look="new"] :is(.mj_SystemNotice_icon, .mj_TrackerMissionNotice_flag, .mj_CoordinatorNotice_glyph) {
-    font-size: 11px;
-}
-
 [data-look="new"] :is(.mj_QuietLine, .mj_TrackerMissionNotice, .mj_SystemNotice_icon) svg {
-    width: 11px;
-    height: 11px;
+    width: var(--matron-type-label);
+    height: var(--matron-type-label);
     flex: none;
 }
 
@@ -954,16 +963,11 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-status-failed);
 }
 
-[data-look="new"] .mj_CoordinatorNotice_twoLines .mj_CoordinatorNotice_text {
-    display: block;
-    white-space: nowrap;
-}
-
 [data-look="new"] :is(.mj_QuietNotice_text, .mj_QuietLine > span) {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    flex: 1;
+    text-align: start;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_QuietLine .mj_TextButton {
@@ -994,7 +998,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle {
     display: flex;
-    width: fit-content;
     max-width: 100%;
     min-height: 0;
     align-items: center;
@@ -1044,7 +1047,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_StepsSummary {
-    margin-left: var(--matron-space-3);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
@@ -1184,7 +1186,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
 }
 
-/* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb …". */
+/* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb · 12 s". */
 [data-look="new"] .mj_TypingIndicator.mj_Activity {
     position: absolute;
     bottom: var(--mn-pending-cap-gap);
@@ -1199,7 +1201,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     margin: 0;
     padding: 0 var(--mn-pending-pill-pad-right) 0 var(--mn-pending-pill-pad-left);
-    border-radius: var(--mn-pending-pill-radius);
+    border-radius: var(--matron-radius-row);
     background: var(--matron-surface-card);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-secondary);
@@ -1211,6 +1213,7 @@ Please see LICENSE files in the repository root for full details.
     height: var(--mn-pending-dot);
     margin: 0;
     background: var(--matron-status-working);
+    flex: none;
 }
 
 [data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText {
@@ -1219,9 +1222,17 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 0;
     background: none;
     animation: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
     line-height: 1;
+    transform: translateY(0.75px);
+}
+
+[data-look="new"] .mn_ActivityElapsed {
+    color: var(--matron-text-tertiary);
+    font-variant-numeric: tabular-nums;
 }
 
 [data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(n + 2):not(.mn_ActivityText) {
@@ -1250,12 +1261,24 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_Composer_wrapper {
+    z-index: 0;
     width: var(--mn-bar-width);
     box-sizing: border-box;
     margin: 0 auto var(--mn-pending-cap-gap);
-    padding: var(--matron-space-4) var(--mn-pending-bar-pad-x);
+    padding: var(--matron-space-4) var(--matron-space-5);
     border: 0;
     border-radius: var(--mn-pending-bar-radius);
+}
+
+/* Like the header controls, keep the foreground out of the backdrop-filter layer.
+   In iOS WebKit a resizing glass layer can leave stale paint behind editable text. */
+[data-look="new"] .mj_Composer_wrapper::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
     background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
     box-shadow:
         inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
@@ -1265,8 +1288,16 @@ Please see LICENSE files in the repository root for full details.
     backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
 }
 
+/* Turn off live blur before the textarea starts growing, without animating the
+   surface. Restore glass on blur, even when the bar still holds a draft. */
+[data-look="new"] .mj_Composer_wrapper:where(:has(.mj_ComposerInput_input:focus))::before {
+    background: var(--matron-surface-card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
 @media (prefers-reduced-transparency: reduce) {
-    [data-look="new"] .mj_Composer_wrapper {
+    [data-look="new"] .mj_Composer_wrapper::before {
         background: var(--matron-surface-raised);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
@@ -1385,21 +1416,23 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader {
         grid-template-columns: auto minmax(0, 1fr) auto;
         gap: 0 var(--matron-space-4);
-        padding: var(--mn-pending-head-phone-pad-top) var(--matron-space-7) var(--matron-space-4);
+        padding: var(--matron-space-3) var(--matron-space-7) var(--matron-space-4);
         border-bottom: 0;
         background: var(--matron-surface-page);
     }
 
     [data-look="new"] .mj_ChatHeader .mj_BackButton {
-        position: static;
+        position: relative;
+        z-index: 1;
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
         border-radius: 50%;
         color: var(--matron-text-primary);
     }
 
-    /* Back and the controls are glass, like the message bar. */
-    [data-look="new"] .mj_ChatHeader .mj_BackButton,
+    /* Glass belongs to an empty background layer, not to the button or its
+       glyph: WebKit can rasterize the contents of backdrop-filter layers. */
+    [data-look="new"] .mj_ChatHeader .mj_BackButton::before,
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
         background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
         box-shadow:
@@ -1417,6 +1450,7 @@ Please see LICENSE files in the repository root for full details.
         z-index: 4;
     }
 
+    [data-look="new"] .mj_ChatHeader .mj_BackButton::before,
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
         content: "";
         position: absolute;
@@ -1434,10 +1468,12 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
-    /* Whole-pixel line boxes keep the title baseline and centred block aligned
-       beside the composited glass controls, including a two-line title. */
+    /* Paint the title above the adjacent glass backgrounds without promoting
+       it with a transform or changing the whole-pixel line boxes. */
     [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
-        font-size: var(--mn-pending-type-chat-title);
+        position: relative;
+        z-index: 1;
+        font-size: var(--matron-type-bar);
         line-height: var(--mn-pending-head-phone-title-lh);
     }
 
@@ -1497,14 +1533,16 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* 36 cells in the 44 capsule (SH-7), each taking taps across the capsule's full height. */
-    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton {
         position: relative;
         width: var(--matron-height-send);
         min-width: var(--matron-height-send);
         height: var(--matron-height-send);
     }
 
-    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton::after {
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton::after,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton::after {
         content: "";
         position: absolute;
         top: 50%;
@@ -1529,7 +1567,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_Composer_wrapper {
         width: auto;
         margin: 0 var(--matron-space-7) var(--matron-space-7);
-        padding: var(--matron-space-2) var(--mn-pending-bar-pad-x);
+        padding: var(--matron-space-2) var(--matron-space-5);
     }
 
     /* The installed iPhone page uses a 60px message bar and a 24px line
@@ -1585,7 +1623,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"].mj_ChatView_body > * {
         --mn-bar-width: calc(100% - 2 * var(--matron-space-7));
-        --mn-send-right: calc(var(--matron-space-7) + var(--mn-pending-bar-pad-x));
+        --mn-send-right: calc(var(--matron-space-7) + var(--matron-space-5));
         --mn-pill-left: calc(var(--matron-space-7) + var(--mn-pending-pill-inset-phone));
     }
 }
@@ -1774,6 +1812,14 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--mn-find-ring);
 }
 
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+    .mj_EventTile[data-self="false"]
+    .mj_AgentTurn_blocks
+    > .mj_TurnBlock[data-find-match]
+    > .mj_Markdown {
+    box-shadow: var(--mn-find-ring), var(--matron-shadow-glass);
+}
+
 [data-look="new"] .mj_TurnBlock[data-find-match] > .mj_Markdown,
 [data-look="new"] .mj_EventTile[data-self="false"][data-find-match]:not(.mj_AgentTurn) .mj_EventTile_content {
     box-shadow:
@@ -1872,10 +1918,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
 }
-[data-look="new"] .mj_CoordinatorNotice_text {
-    font-size: var(--matron-type-label);
-    line-height: var(--matron-line-body-ratio);
-}
+
 @media (max-width: 599px) {
     [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input::placeholder {
         line-height: inherit;
@@ -1925,30 +1968,56 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SystemGroupRow {
     list-style: none;
     min-width: 0;
+    margin-top: var(--matron-space-6);
 }
 
 [data-look="new"] .mj_SystemGroup {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
 [data-look="new"] .mj_SystemGroup > summary {
     cursor: pointer;
     box-sizing: border-box;
-    align-content: center;
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    list-style: none;
     min-height: var(--matron-height-button);
-    padding: var(--matron-space-1) var(--matron-space-4);
+    padding: var(--matron-space-2) var(--matron-space-5);
 }
 
-[data-look="new"] .mj_SystemGroup > summary time {
-    float: right;
+[data-look="new"] .mj_SystemGroup > summary::-webkit-details-marker {
+    display: none;
+}
+
+[data-look="new"] .mj_SystemGroup > summary::before {
+    content: "›";
+    color: var(--matron-text-tertiary);
+    order: -2;
+}
+
+[data-look="new"] .mj_SystemGroup[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+[data-look="new"] .mj_SystemGroup > summary > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_SystemGroup > ol {
     padding: 0;
-    margin: 0;
+    margin: 0 0 0 var(--matron-space-5);
     list-style: none;
+    border-left: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mj_SystemGroup > ol > .mj_EventTile[data-layout="bubble"] {
+    margin: 0;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .markdown-body {
@@ -1958,23 +2027,21 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_EventTile_systemNotice :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine) {
     width: 100%;
     box-sizing: border-box;
-    background: transparent;
-    border-radius: 0;
     margin: 0;
-    padding: var(--matron-space-1) var(--matron-space-4);
-    gap: var(--matron-space-4);
-    font-size: var(--matron-type-meta);
-    color: var(--matron-text-secondary);
-}
-
-[data-look="new"] .mj_EventTile_systemNotice .mj_QuietLine_failed {
-    color: var(--matron-status-failed);
+    padding: var(--matron-space-2) var(--matron-space-4);
+    min-height: var(--matron-height-button);
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: var(--matron-space-4);
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice_summary {
+    flex: 1;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary .mj_SystemNotice_chevron {
@@ -1988,32 +2055,28 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SystemRow_time {
     position: absolute;
     right: var(--matron-space-4);
-    top: var(--matron-space-1);
+    top: var(--matron-space-2);
     pointer-events: none;
 }
 
 [data-look="new"] :is(.mj_SystemRow_time, .mj_SystemGroup time, .mj_SystemNotice_time) {
     font-size: var(--matron-type-label);
     color: var(--matron-text-tertiary);
+    font-weight: 400;
+    line-height: var(--matron-line-body-ratio);
+    white-space: nowrap;
+    flex: none;
+    padding: 0;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice:has(.mj_SystemRow_time) :is(.mj_TrackerMissionNotice, .mj_QuietLine) {
-    padding-right: calc(var(--matron-space-7) * 4);
-}
-
-/* Standalone Coordinator notices share the existing system-card surface, while
-   retaining their native disclosure, navigation and notice semantics. */
-[data-look="new"] .mj_SystemCard,
-[data-look="new"][data-coordinator]
-    .mj_EventTile_systemNotice
-    :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine),
-[data-look="new"][data-coordinator] .mj_ChatView_messageList > .mj_SystemNotice {
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    background: var(--matron-surface-card);
-    border-radius: var(--matron-radius-card);
+    padding-right: calc(var(--matron-space-7) * 2 + var(--matron-space-4));
 }
 
 [data-look="new"] .mj_SystemCard {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+    border-radius: var(--matron-radius-card);
     padding: var(--matron-space-4) var(--matron-space-6);
     color: var(--matron-text-primary);
     min-width: 0;
@@ -2160,28 +2223,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_CoordinatorAvatar .mn_CoordinatorGlyph_eye {
     fill: var(--matron-surface-selected);
 }
-[data-look="new"][data-coordinator]
-    .mj_EventTile_systemNotice
-    :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine),
-[data-look="new"][data-coordinator] .mj_ChatView_messageList > .mj_SystemNotice {
-    padding-block: var(--matron-space-4);
-}
-[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice_summary {
-    font-weight: 600;
-    color: var(--matron-text-primary);
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice summary:has(.mj_SystemNotice_chevron) {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-}
-[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice summary .mj_SystemNotice_chevron {
-    display: inline;
-}
-[data-look="new"][data-coordinator] .mj_SystemRow_time {
-    top: var(--matron-space-4);
-}
-
 [data-look="new"] .mj_SubagentCard {
     --mj-color-text-primary: var(--matron-text-primary);
     --mj-color-text-secondary: var(--matron-text-secondary);
@@ -2194,8 +2235,8 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
 }
 
-/* One lane at every pane width. The prototype's text edge is 10px inside
-   the block, independently of the prose reading measure. */
+/* Cards and unwrapped prose retain their lane. Message bubbles provide their
+   own text inset through the card padding and hairline. */
 [data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_EventTile_line,
 [data-look="new"].mj_ChatView_body
     .mj_AgentTurn[data-self="false"]:has(.mj_AgentTurn_blocks > .mj_TurnBlock:only-child > .mn_SharingCard)
@@ -2229,8 +2270,25 @@ Please see LICENSE files in the repository root for full details.
     max-width: 76ch;
 }
 
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+    .mj_EventTile[data-self="false"]
+    :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown
+    :is(p, ul, ol, .mj_MarkdownRaw) {
+    max-width: 100%;
+}
+
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+    .mj_EventTile[data-self="false"]
+    :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown
+    > :is(p, ul, ol, .mj_MarkdownRaw) {
+    margin-inline: 0;
+}
+
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) {
-    padding-inline-start: 0;
+    --mn-list-padding: 0;
+    padding-inline-start: var(--mn-list-padding);
 }
 
 /* A 10px marker column and 4px gap, also for nested lists. Retain the native
@@ -2350,20 +2408,44 @@ Please see LICENSE files in the repository root for full details.
     padding-inline: var(--mn-pending-bubble-pad-x);
 }
 
-/* The composer and reader's own bubble retain their existing width rules. */
-@container mj-chat (width > 880px) {
-    [data-look="new"].mj_ChatView_body > * {
-        --mn-bar-width: calc(100% - 2 * var(--mn-pending-lane-gutter));
-        --mn-send-right: calc(var(--mn-pending-lane-gutter) + var(--mn-pending-bar-pad-x));
-        --mn-pill-left: calc(var(--mn-pending-lane-gutter) + var(--mn-pending-pill-inset));
+/* Centre the elastic frame inside the existing pane container. Only the
+   list padding changes: the scroll panel itself remains at the pane edge. */
+@container mj-chat (width > 700px) {
+    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) > * {
+        --mn-pending-own-width: min(640px, 86%);
+        --mn-frame-width: clamp(860px, 78cqw, 1120px);
+        --mn-frame-gutter: max(var(--mn-pending-lane-gutter), (100cqw - var(--mn-frame-width)) / 2);
+        /* A native non-overlay scrollbar takes part of the empty right band. */
+        --mn-frame-end-gutter: max(0px, calc(var(--mn-frame-gutter) + 100% - 100cqw));
+        --mn-agent-bubble-max: 100%;
+        --mn-pending-prose-width: 100%;
+        --mn-bar-width: calc(100% - 2 * var(--mn-frame-gutter));
+        --mn-send-right: calc(var(--mn-frame-gutter) + var(--matron-space-5));
+        --mn-pill-left: calc(var(--mn-frame-gutter) + var(--mn-pending-pill-inset));
     }
 
-    [data-look="new"].mj_ChatView_body :is(.mj_PinnedSummary, .mj_CompactNudge) {
+    /* The summary bar spans the whole chat, not the centred message frame. */
+    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) .mj_CompactNudge {
+        margin-inline: var(--mn-frame-gutter);
+    }
+
+    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) .mj_EventTile[data-self="true"] .mj_EventTile_line,
+    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+        .mj_EventTile[data-self="true"]
+        .mj_EventTile_line.mj_EventTile_line_dated {
+        max-width: var(--mn-pending-own-width);
+    }
+}
+
+@container mj-chat (width > 880px) {
+    [data-look="new"].mj_ChatView_body:where(.mn_ChannelChat *) :is(.mj_PinnedSummary, .mj_CompactNudge) {
         margin-inline: var(--mn-pending-lane-gutter);
     }
 
-    [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
-    [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
+    [data-look="new"].mj_ChatView_body:where(.mn_ChannelChat *) .mj_EventTile[data-self="true"] .mj_EventTile_line,
+    [data-look="new"].mj_ChatView_body:where(.mn_ChannelChat *)
+        .mj_EventTile[data-self="true"]
+        .mj_EventTile_line.mj_EventTile_line_dated {
         max-width: var(--mn-pending-own-width);
     }
 
@@ -2481,6 +2563,41 @@ Please see LICENSE files in the repository root for full details.
     width: 8px;
     height: 8px;
 }
+/* The provider and its corner badge occupy the original 13px glyph slot. */
+[data-look="new"] .mn_HelperProvider {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_HelperProvider > svg {
+    width: 13px;
+    height: 13px;
+}
+[data-look="new"] .mn_HelperProvider .mn_HelperGlyph {
+    position: absolute;
+    right: -3px;
+    bottom: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--matron-surface-sunken);
+    box-shadow: 0 0 0 var(--matron-border-hair) var(--matron-surface-sunken);
+}
+[data-look="new"] .mn_HelperProvider .mn_HelperGlyph svg {
+    width: 8px;
+    height: 8px;
+}
+[data-look="new"] .mn_HelperProvider .mn_HelperGlyph_running {
+    border-width: var(--matron-border-hair);
+}
+[data-look="new"] .mn_HelperProvider :is(.mn_HelperGlyph_idle, .mn_HelperGlyph_stopped) {
+    background: var(--matron-text-tertiary);
+}
 [data-look="new"] .mj_SubagentPill[aria-current="true"] {
     border-color: var(--matron-accent-fill);
     background: color-mix(in srgb, var(--matron-accent-fill) 10%, var(--matron-surface-raised));
@@ -2493,8 +2610,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_SubagentStrip {
         background: var(--matron-surface-page);
         padding-inline: var(--matron-space-5);
-        padding-top: calc(var(--matron-space-3) - var(--matron-border-hair));
-        padding-bottom: var(--matron-space-2);
+        padding-block: 0;
     }
     [data-look="new"] .mj_SubagentStrip_run {
         -webkit-overflow-scrolling: touch;
@@ -2502,9 +2618,45 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_SubagentStrip_run::-webkit-scrollbar {
         display: none;
     }
-    [data-look="new"] .mj_SubagentStrip .mj_SubagentPill {
-        height: 25px;
+    /* Keep the compact visual pill, but give the actual button a 44pt phone target.
+       The run scrolls horizontally, so an out-of-flow hit area would be clipped. */
+    [data-look="new"] :is(.mj_SubagentStrip, .mn_HelperSwitch) .mj_SubagentPill {
+        --mn-helper-pill-height: 23px;
+        position: relative;
+        isolation: isolate;
+        min-height: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        min-width: var(--matron-height-glass);
         max-width: none;
+        border: 0;
+        padding-inline: calc(var(--matron-space-4) + var(--matron-border-hair));
+        background: transparent;
+        box-shadow: none;
+    }
+    [data-look="new"] .mj_SubagentStrip .mj_SubagentPill {
+        --mn-helper-pill-height: 25px;
+    }
+    [data-look="new"] :is(.mj_SubagentStrip, .mn_HelperSwitch) .mj_SubagentPill::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset-inline: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        height: var(--mn-helper-pill-height);
+        border-radius: 13px;
+        background: var(--matron-surface-sunken);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    }
+    [data-look="new"] :is(.mj_SubagentStrip, .mn_HelperSwitch) .mj_SubagentPill[aria-current="true"]::before {
+        background: color-mix(in srgb, var(--matron-accent-fill) 10%, var(--matron-surface-raised));
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-accent-fill);
+    }
+    [data-look="new"]
+        :is(.mj_SubagentStrip, .mn_HelperSwitch)
+        .mj_SubagentPill:hover:not([aria-current="true"])::before {
+        background: var(--matron-line-default);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-accent-fill);
     }
     [data-look="new"] .mj_SubagentPill_name {
         max-width: none;
@@ -2525,7 +2677,7 @@ Please see LICENSE files in the repository root for full details.
     margin-top: var(--mn-pending-bubble-pad-y);
 }
 [data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_QueuedReleaseCard) + .mj_EventTile_continuation,
-[data-look="new"] .mj_ChatView_timeline .mj_SystemGroup .mj_EventTile:has(.mj_ReplyCard) + .mj_EventTile {
+[data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_ReplyCard) + .mj_EventTile:has(.mj_ReplyCard) {
     margin-top: var(--matron-space-4);
 }
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(p, ul, ol) + :is(p, ul, ol) {
@@ -2536,4 +2688,198 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) > li {
     margin-block: 0;
+}
+
+/* The steps disclosure uses the same four columns in every execution state. */
+[data-look="new"] .mj_TurnCard.mn_StepsCard:not(.is-open) {
+    /* The folded control itself occupies the shared lane; draw its hairline
+       inside the block rather than taking two pixels out of the tap target. */
+    border: 0;
+    outline: var(--matron-border-hair) solid var(--matron-line-default);
+    outline-offset: calc(-1 * var(--matron-border-hair));
+    padding-block: var(--matron-border-hair);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+[data-look="new"] .mj_TurnCard.mn_StepsCard {
+    --mn-step-height: var(--matron-height-control);
+    --mn-step-icon: var(--matron-space-7);
+    --mn-step-inset: calc(var(--matron-space-5) - var(--matron-border-hair));
+}
+
+[data-look="new"] .mj_TurnCard.mn_StepsCard > .mj_TurnCard_row > .mj_TurnCard_toggle {
+    min-height: var(--mn-step-height);
+    gap: var(--matron-space-4);
+    font-size: var(--matron-type-body);
+    padding-inline: var(--mn-step-inset);
+}
+
+[data-look="new"] .mj_TurnCard.mn_StepsCard:not(.is-open) > .mj_TurnCard_row > .mj_TurnCard_toggle {
+    padding-inline: var(--matron-space-5);
+}
+
+[data-look="new"] .mj_TurnCard.mn_StepsCard :is(.mj_TurnCard_countLabel, .mn_StepsSummary) {
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_StepsSummary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-left: var(--matron-space-2);
+}
+
+/* The body draws the separator; do not also draw the legacy expanded header's border. */
+[data-look="new"] .mj_TurnCard.mn_StepsCard.is-open > .mj_TurnCard_row {
+    border-bottom: 0;
+}
+
+[data-look="new"] .mn_StepsBody {
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    padding-inline: var(--mn-step-inset);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_StepRow {
+    display: grid;
+    grid-template-columns: var(--mn-step-icon) minmax(0, 1fr) var(--matron-height-glass) var(--mn-step-icon);
+    align-items: center;
+    gap: var(--matron-space-4);
+    height: var(--mn-step-height);
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    text-align: left;
+}
+
+[data-look="new"] .mn_StepRow:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+}
+
+[data-look="new"] .mn_StepRow:hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_StepIcon,
+[data-look="new"] .mn_StepStatus {
+    display: grid;
+    place-items: center;
+    width: var(--mn-step-icon);
+    height: var(--mn-step-icon);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_StepIcon svg,
+[data-look="new"] .mn_StepStatus svg {
+    width: 100%;
+    height: 100%;
+}
+
+[data-look="new"] .mn_StepLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_StepMeta {
+    text-align: right;
+    color: var(--matron-text-tertiary);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_StepStatus {
+    color: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_StepRow:is([data-status="failed"], [data-status="stopped"]) .mn_StepStatus {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_StepRow[data-status="running"] .mn_StepStatus {
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_TurnCard.mn_StepsCard .mj_TurnCard_spinner {
+    border-color: var(--matron-line-default);
+    border-top-color: var(--matron-status-working);
+}
+
+@media (max-width: 700px) {
+    [data-look="new"] .mj_TurnCard.mn_StepsCard {
+        --mn-step-height: var(--matron-height-glass);
+    }
+}
+
+[data-look="new"] .mn_StepsChevron {
+    width: var(--mn-step-icon);
+    height: var(--mn-step-icon);
+    flex: none;
+    color: var(--matron-text-tertiary);
+    transform: rotate(-90deg);
+}
+
+[data-look="new"] .mj_TurnCard.is-open .mn_StepsChevron {
+    transform: none;
+}
+
+/* History is a quiet control above the timeline, not a legacy raised surface. */
+[data-look="new"] .mj_LoadHistory {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+
+/* A milestone card's title reads like an item card's: body size, medium weight, at most two
+   lines, with the number in the item cards' style. */
+[data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard .mj_TrackerCard_title {
+    font: 500 var(--matron-type-body) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+[data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard .mj_TrackerCard_num {
+    font-weight: 600;
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] :is(.mj_SystemGroup > summary[data-running], .mj_QuietLine_running > summary)::after {
+    content: "";
+    order: -1;
+    width: var(--matron-space-2);
+    height: var(--matron-space-2);
+    border-radius: 50%;
+    background: var(--matron-status-working);
+    flex: none;
+    align-self: center;
+}
+
+[data-look="new"] .mj_SystemGroup .mj_SystemNotice_summary,
+[data-look="new"]
+    .mj_EventTile_systemNotice
+    .mj_SystemNotice:not(.mj_QuietLine_failed)
+    summary:hover
+    .mj_SystemNotice_summary {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_SystemNotice.mj_QuietLine_failed .mj_SystemNotice_icon {
+    display: inline;
+    color: var(--matron-status-failed);
+    font-size: var(--matron-type-meta);
+    font-weight: 700;
+}
+
+[data-look="new"] .mj_SystemGroup :is(.mj_QuietLine_failed > span, .mj_QuietLine_failed > summary) {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_SystemGroup :is(div.mj_QuietLine_failed, .mj_QuietLine.mj_QuietLine_failed > summary)::before {
+    content: "!";
+    color: var(--matron-status-failed);
+    font-weight: 700;
 }

@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * attachment tray, etc.). Theme comes from ?theme=dark on <html data-theme>.
  */
 
+import { isBoxDevice } from "../src/journal/devices";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
@@ -43,15 +44,13 @@ import type {
 import { SHOW_THE_WORK_KEY } from "../src/journal/show-the-work";
 import { v6Fixture, type V6Scenario } from "./v6-thread";
 import { ROOM_TITLE, roomFixture } from "./room";
-import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "./ops";
-import { parseMetrics, sectionStateFromReply, type OpsSection } from "../src/journal/ops/model";
+import { opsDevices, opsUsageHistory, type OpsFixtureMode } from "./ops";
 import { REAL_STATUS, subagentFixture, type SubagentScenario } from "./subagents";
 import "../src/design/matron-tokens.css";
 import "../src/journal/shell.pcss";
 import "../src/journal/controls.pcss";
 import "../src/journal/journal.pcss";
 import "../src/journal/tracker.pcss";
-import "../src/journal/ops.pcss";
 import "../src/journal/subagents.pcss";
 import "../src/journal/mobile.pcss";
 import "../src/journal/coordinator.pcss";
@@ -2395,11 +2394,13 @@ if (fixtureParams.get("badges") === "1") {
 let opsMode: OpsFixtureMode | null = null;
 (client as unknown as { listAgents: () => Promise<unknown[]> }).listAgents = async () =>
     opsMode
-        ? opsDevices(opsMode).map((d) => {
-              const raw = d as Record<string, unknown>;
-              const status = parseBoxStatus(raw.status);
-              return status ? { ...raw, status } : raw;
-          })
+        ? opsDevices(opsMode)
+              .map((d) => {
+                  const raw = d as Record<string, unknown>;
+                  const status = parseBoxStatus(raw.status);
+                  return status ? { ...raw, status } : raw;
+              })
+              .filter((device) => isBoxDevice(device as unknown as import("../src/journal/types").DeviceDTO))
         : [
               {
                   device_id: "dev-local",
@@ -2409,17 +2410,6 @@ let opsMode: OpsFixtureMode | null = null;
                   name: "workstation",
               },
           ];
-(client as unknown as { journalMetrics: () => Promise<unknown> }).journalMetrics = async () =>
-    parseMetrics({
-        user: { head_seq: opsMetrics.head_seq, devices: opsMetrics.devices },
-        sockets_connected: opsMetrics.sockets_connected,
-        journal_row_count: opsMetrics.journal_row_count,
-        db_file_size_bytes: opsMetrics.db_file_size_bytes,
-    });
-(client as unknown as { opsSnapshot: (id: number, section: OpsSection) => Promise<unknown> }).opsSnapshot = async (
-    id,
-    section,
-) => sectionStateFromReply(section, await opsReply(opsMode ?? "ok", id, section));
 // Boxes: the usage history, and a Wake that finds the box booting.
 (client as unknown as { usageHistory: () => Promise<unknown> }).usageHistory = async () =>
     opsUsageHistory(opsMode ?? "fleet");
@@ -2606,7 +2596,7 @@ let opsMode: OpsFixtureMode | null = null;
         {
             device_id: 1,
             kind: "client",
-            name: "Browser",
+            name: "alice-laptop",
             created_at: now - 9 * DAY_MS,
             lag: 0,
             last_seen_at: now,
@@ -3377,36 +3367,34 @@ if (fixtureParams.get("boxes") === "1") {
         56: status(4, 3, 88, 21, 3),
         63: status(7, 3, 5, 162, 6),
     } as ClientState["boxStatuses"];
-    // The new look's sheet (?look.newsession=new) also lists a box that is asleep, and reads the
-    // picked box's folders, models and effort levels.
-    if (fixtureParams.get("look.newsession") === "new") {
-        stub.listAgents = async () => [
-            box(52, "box-a"),
-            box(56, "box-b"),
-            box(63, "box-c"),
-            { ...box(70, "box-d"), connected: false, last_seen_at: now - 3 * 3_600_000 },
-        ];
-        stub.sessionOptions = async () => ({
-            folders: [
-                { path: "~/work/web", last_used: now - 3_600_000 },
-                { path: "~/work/bridge", last_used: now - 86_400_000 },
-                { path: "~/work/android", last_used: null },
-            ],
-            models: [
-                { value: "opus", label: "Opus" },
-                { value: "sonnet", label: "Sonnet" },
-            ],
-            defaultModel: "opus",
-            agents: ["claude", "codex"],
-            defaultAgent: "claude",
-            defaultFolder: "~/work/web",
-            effortOptions: ["low", "medium", "high", "xhigh", "max"].map((value) => ({
-                value,
-                label: value === "xhigh" ? "X-High" : value[0].toUpperCase() + value.slice(1),
-            })),
-        });
-        stub.probeAgent = async () => "booting";
-    }
+    // The sheet also lists a box that is asleep, and reads the picked box's folders, models and
+    // effort levels.
+    stub.listAgents = async () => [
+        box(52, "box-a"),
+        box(56, "box-b"),
+        box(63, "box-c"),
+        { ...box(70, "box-d"), connected: false, last_seen_at: now - 3 * 3_600_000 },
+    ];
+    stub.sessionOptions = async () => ({
+        folders: [
+            { path: "~/work/web", last_used: now - 3_600_000 },
+            { path: "~/work/bridge", last_used: now - 86_400_000 },
+            { path: "~/work/android", last_used: null },
+        ],
+        models: [
+            { value: "opus", label: "Opus" },
+            { value: "sonnet", label: "Sonnet" },
+        ],
+        defaultModel: "opus",
+        agents: ["claude", "codex"],
+        defaultAgent: "claude",
+        defaultFolder: "~/work/web",
+        effortOptions: ["low", "medium", "high", "xhigh", "max"].map((value) => ({
+            value,
+            label: value === "xhigh" ? "X-High" : value[0].toUpperCase() + value.slice(1),
+        })),
+    });
+    stub.probeAgent = async () => "booting";
 }
 
 (window as unknown as { __matron: unknown }).__matron = {
@@ -3500,8 +3488,8 @@ if (fixtureParams.get("boxes") === "1") {
         }),
 };
 
-// ?files=1: a markdown note, a table and a log on item 1755, for the file preview
-// (`&look.files=new`). Their bytes come from here, not the network.
+// ?files=1: a markdown note, a table and a log on item 1755, for the file preview.
+// Their bytes come from here, not the network.
 if (fixtureParams.get("files") === "1") {
     const fixtureMediaUrl = client.mediaUrl.bind(client);
     // One object URL per file, as the client's own media cache keeps.
@@ -3517,6 +3505,8 @@ if (fixtureParams.get("files") === "1") {
         return url;
     };
 }
+
+client.mediaPreviewUrl = (id) => client.mediaUrl(id);
 
 const container = document.getElementById("matron");
 if (!container) throw new Error("fixture container missing");

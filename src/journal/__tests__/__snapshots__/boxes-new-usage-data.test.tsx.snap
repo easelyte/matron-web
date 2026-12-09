@@ -1,0 +1,159 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`usage history on a week axis preserves dated history output without early-end fields 1`] = `
+{
+  "history": {
+    "accounts": [
+      {
+        "agent": "claude",
+        "boxes": [
+          "box-a",
+        ],
+        "email": "alice@example.com",
+        "key": "claude:login:alice@example.com",
+        "meters": [
+          {
+            "averageUnused": null,
+            "countsAsWaste": null,
+            "current": {
+              "resetsAt": 1796644800000,
+              "unused": 50,
+              "weekStart": 1796040000000,
+            },
+            "id": "week_all",
+            "label": "Week (all models)",
+            "primary": true,
+            "unknownWindows": [],
+            "windows": [
+              {
+                "resetsAt": 1796040000000,
+                "unused": 21,
+                "weekStart": 1795435200000,
+              },
+              {
+                "resetsAt": 1794830400000,
+                "unused": 23,
+                "weekStart": 1794225600000,
+              },
+              {
+                "resetsAt": 1793620800000,
+                "unused": 25,
+                "weekStart": 1793016000000,
+              },
+            ],
+          },
+        ],
+        "plan": null,
+      },
+    ],
+    "weeks": 12,
+  },
+  "rows": [
+    {
+      "average": null,
+      "bars": [
+        {
+          "axis": "9/7",
+          "current": false,
+          "key": "w0",
+          "title": "Week of 9/7: no reading",
+          "unused": null,
+        },
+        {
+          "axis": null,
+          "current": false,
+          "key": "w1",
+          "title": "Week of 9/14: no reading",
+          "unused": null,
+        },
+        {
+          "axis": null,
+          "current": false,
+          "key": "w2",
+          "title": "Week of 9/21: no reading",
+          "unused": null,
+        },
+        {
+          "axis": "9/28",
+          "current": false,
+          "key": "w3",
+          "title": "Week of 9/28: no reading",
+          "unused": null,
+        },
+        {
+          "axis": null,
+          "current": false,
+          "key": "w4",
+          "title": "Week of 10/5: no reading",
+          "unused": null,
+        },
+        {
+          "axis": null,
+          "current": false,
+          "key": "w5",
+          "title": "Week of 10/12: no reading",
+          "unused": null,
+        },
+        {
+          "axis": "10/19",
+          "current": false,
+          "key": "w6",
+          "title": "Week of 10/19: no reading",
+          "unused": null,
+        },
+        {
+          "axis": null,
+          "current": false,
+          "key": "w7",
+          "title": "Week of 10/26: 25% unused",
+          "unused": 25,
+        },
+        {
+          "axis": null,
+          "current": false,
+          "gap": true,
+          "key": "w8",
+          "title": "Week of 11/2: no reading",
+          "unused": null,
+        },
+        {
+          "axis": "11/9",
+          "current": false,
+          "key": "w9",
+          "title": "Week of 11/9: 23% unused",
+          "unused": 23,
+        },
+        {
+          "axis": null,
+          "current": false,
+          "gap": true,
+          "key": "w10",
+          "title": "Week of 11/16: no reading",
+          "unused": null,
+        },
+        {
+          "axis": null,
+          "current": false,
+          "key": "w11",
+          "title": "Week of 11/23: 21% unused",
+          "unused": 21,
+        },
+        {
+          "axis": null,
+          "current": true,
+          "elapsed": 71,
+          "key": "now",
+          "title": "Week in progress: 50% used of 71% elapsed",
+          "unused": 50,
+          "used": 50,
+        },
+      ],
+      "key": "claude:login:alice@example.com|week_all",
+      "level": "low",
+      "sub": "box-a",
+      "title": "Claude · alice@example.com",
+      "waste": false,
+    },
+  ],
+}
+`;

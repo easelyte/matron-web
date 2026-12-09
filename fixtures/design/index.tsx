@@ -36,6 +36,7 @@ Please see LICENSE files in the repository root for full details.
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
  */
 
+import { isBoxDevice } from "../../src/journal/devices";
 import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
 import React from "react";
@@ -63,15 +64,22 @@ import {
     chatsDemoItems,
     chatsDemoTasks,
 } from "./chats-demo";
-import { RICH_TEXT } from "./rich-text";
+import { RICH_TEXT, TASK_LIST } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
-import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
-import { parseBoxStatus } from "../../src/journal/api";
+import {
+    opsDevices,
+    opsUsageHistory,
+    opsUsageTokens,
+    opsOverviewHistory,
+    opsGapHistory,
+    type OpsFixtureMode,
+} from "../ops";
+import { JournalApiError, parseBoxStatus } from "../../src/journal/api";
 import { parseSessionOptions } from "../../src/journal/new-session-options";
-import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/journal/ops/model";
 import { MatronApp } from "../../src/journal/components";
 import { VoiceReviewContext, VOICE_REVIEW_DEFAULT } from "../../src/journal/voice-recorder";
 import { composerPartsState } from "../../src/journal/new/chats/parts-fixtures-composer";
+import { chatMediaBlob, chatMediaEvents } from "./chat-media";
 import { mediaPartsEvents } from "../../src/journal/new/chats/parts-fixtures-media";
 import {
     timelinePartsContext,
@@ -110,7 +118,6 @@ import "../../src/journal/shell.pcss";
 import "../../src/journal/controls.pcss";
 import "../../src/journal/journal.pcss";
 import "../../src/journal/tracker.pcss";
-import "../../src/journal/ops.pcss";
 import "../../src/journal/subagents.pcss";
 import "../../src/journal/mobile.pcss";
 import "../../src/journal/coordinator.pcss";
@@ -405,21 +412,50 @@ function stubClient(client: MatronJournalClient): void {
             sessions = sessions.filter((row) => row.id !== id);
         };
     }
+    // The Sent fixture's first two messages were sent from this page; the rest came from elsewhere.
+    if (params.get("parts") === "sent") client.sentThisSession = (id) => id === "sent-one" || id === "sent-two";
     // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
     // on every run, so the detail's preview has something to draw.
     const realMediaUrl = client.mediaUrl.bind(client);
     const demoUrls = new Map<string, string>();
-    client.mediaUrl = (blobRef: string) => {
-        if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef);
+    const calls = { preview: [] as string[], full: [] as string[] };
+    let resumeMedia = false;
+    Object.assign(window, {
+        fixtureMediaCalls: calls,
+        fixtureResumeMedia: () => {
+            resumeMedia = true;
+        },
+    });
+    const fixtureUrl = (blobRef: string, preview = false) => {
+        if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef, preview);
         // Exercise the same production loading/error paths without timing a real network request.
         if (blobRef === "fixture-wide-timeline.svg" || blobRef === "fixture-wakeup-runs.md") {
             if (params.get("preview") === "loading") return new Promise<string>(() => undefined);
             if (params.get("preview") === "error") return Promise.reject(new Error("Couldn't load this file"));
         }
-        const bytes = demoFile(blobRef);
+        if (preview && blobRef === "fixture-preview-missing")
+            return Promise.reject(new JournalApiError("No preview route", 404));
+        if (blobRef === "fixture-preview-failed") return Promise.reject(new JournalApiError("Not found", 404));
+        if (preview && blobRef === "fixture-preview-bad-bytes") {
+            const key = "fixture-image-bad-bytes";
+            if (!demoUrls.has(key)) demoUrls.set(key, URL.createObjectURL(chatMediaBlob(key)!));
+            return Promise.resolve(demoUrls.get(key)!);
+        }
+        if (blobRef === "fixture-clip-4" && !resumeMedia) return new Promise<string>(() => undefined);
+        if (blobRef === "fixture-clip-5") return Promise.reject(new Error("Couldn't load"));
+        const bytes =
+            chatMediaBlob(blobRef) ??
+            demoFile(blobRef) ??
+            (blobRef.endsWith(".csv")
+                ? new Blob(["a,b,c,d\n1,2,3,4\n5,6,7,8\n9,10,11,12"], { type: "text/csv" })
+                : null);
         if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
         if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));
         return Promise.resolve(demoUrls.get(blobRef)!);
+    };
+    client.mediaUrl = (id: string, preview = false) => {
+        (preview ? calls.preview : calls.full).push(id);
+        return fixtureUrl(id, preview);
     };
     const stub = client as unknown as Record<string, unknown>;
     for (const name of [
@@ -444,21 +480,24 @@ function stubClient(client: MatronJournalClient): void {
     const opsMode = params.get("ops") as OpsFixtureMode | null;
     if (opsMode) {
         stub.listAgents = async () =>
-            opsDevices(opsMode).map((d) => {
-                const raw = d as Record<string, unknown>;
-                const status = parseBoxStatus(raw.status);
-                return status ? { ...raw, status } : raw;
-            });
-        stub.journalMetrics = async () =>
-            parseMetrics({
-                user: { head_seq: opsMetrics.head_seq, devices: opsMetrics.devices },
-                sockets_connected: opsMetrics.sockets_connected,
-                journal_row_count: opsMetrics.journal_row_count,
-                db_file_size_bytes: opsMetrics.db_file_size_bytes,
-            });
-        stub.opsSnapshot = async (id: number, section: OpsSection) =>
-            sectionStateFromReply(section, await opsReply(opsMode, id, section));
-        stub.usageHistory = async () => opsUsageHistory(opsMode);
+            opsMode === "loading"
+                ? new Promise(() => undefined)
+                : opsDevices(opsMode)
+                      .map((d) => {
+                          const raw = d as Record<string, unknown>;
+                          const status = parseBoxStatus(raw.status);
+                          return status ? { ...raw, status } : raw;
+                      })
+                      .filter((device) =>
+                          isBoxDevice(device as unknown as import("../../src/journal/types").DeviceDTO),
+                      );
+        stub.usageHistory = async () =>
+            params.get("usageGaps") === "1"
+                ? opsGapHistory()
+                : params.get("usageOverview") === "1"
+                  ? opsOverviewHistory()
+                  : opsUsageHistory(opsMode);
+        stub.usageTokens = async () => opsUsageTokens();
         stub.probeAgent = async () => "booting";
     } else {
         // The boxes the page's own agents run on, all online (the New Chat sheet's box picker).
@@ -477,7 +516,10 @@ function stubClient(client: MatronJournalClient): void {
         const devices = opsDevices("fleet") as Array<Record<string, unknown>>;
         const hot = (opsDevices("problems")[0] as Record<string, unknown>).status;
         devices[0] = { ...devices[0], status: hot };
-        stub.listAgents = async () => devices.map((device) => ({ ...device, status: parseBoxStatus(device.status) }));
+        stub.listAgents = async () =>
+            devices
+                .map((device) => ({ ...device, status: parseBoxStatus(device.status) }))
+                .filter((device) => isBoxDevice(device as unknown as import("../../src/journal/types").DeviceDTO));
     }
     if (roster === "loading" || roster === "error" || roster === "empty") {
         const list = client.listAgents.bind(client);
@@ -555,6 +597,28 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         project.projects = [];
         project.missions = [];
     }
+    if (screen === "projects" && params.get("directory") === "1") {
+        // A fuller directory for the tiles check; no effect on the week-page fixture.
+        const [first, second, third] = project.projects;
+        second.last_activity_at = now - 60 * 60_000;
+        second.needs_you = 0;
+        third.last_activity_at = now - 25 * 60_000;
+        for (const [id, num, title, hours] of [
+            ["pj_docs", 43, "Help pages", 3],
+            ["pj_search", 44, "Faster search", 13],
+            ["pj_offline", 45, "Offline drafts", 96],
+        ] as const) {
+            project.projects.push({
+                ...first,
+                id,
+                num,
+                title,
+                last_activity_at: now - hours * 3_600_000,
+                needs_you: 0,
+                missions: { running: 0, waiting: 0, idle: 0, quiet: 0, closed: 0 },
+            });
+        }
+    }
     const client = new MatronJournalClient();
     stubClient(client);
     const state: ClientState = {
@@ -626,7 +690,7 @@ function longThread(): JournalEvent[] {
 /** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
  *  opens with &chat=r-1; &list=1 opens no chat. &parts=timeline|media|composer fills the open chat
  *  with every timeline card, media part or composer extra instead; &connection=offline shows the
- *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen. */
+ *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen; &media=1 grouped landscapes and clips. */
 function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -648,7 +712,7 @@ function mountChats(): void {
     }
     // The touch check opens chats through the same client action as the production rows and pins.
     // There is no journal database in the harness, so supply the selected chat locally.
-    if (params.get("tap") === "1") {
+    if (params.get("tap") === "1" || params.has("sidebarSubagents")) {
         stub.selectConversation = async (id: string) => {
             (client as unknown as { patch: (state: Partial<ClientState>) => void }).patch({
                 selectedConversationId: id,
@@ -665,6 +729,25 @@ function mountChats(): void {
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
+    if (params.has("settings-screen")) {
+        stub.listDevices = async () => [
+            { device_id: SESSION.deviceId, kind: "client", name: "alice-laptop", connected: true, is_self: true },
+        ];
+        stub.loadSettings = async () => undefined;
+        stub.accountEmail = async () => ({ email: "alice@example.com", reset_by_email: true });
+        stub.isAdmin = async () => false;
+        stub.twoFactorStatus = async () => ({
+            enabled: false,
+            available: true,
+            recovery_codes_left: 0,
+            required: false,
+        });
+        stub.showDefaults = () => {
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                defaults: { value: { default_model: null, default_effort: null } },
+            });
+        };
+    }
     if (params.has("sheet-titles")) {
         const patch = (value: Partial<ClientState>): void =>
             (client as unknown as { patch(value: Partial<ClientState>): void }).patch(value);
@@ -931,15 +1014,45 @@ function mountChats(): void {
     const state: ClientState = {
         ...client.getSnapshot(),
         phase: "signed-in",
-        session: SESSION,
+        session: params.has("settings-screen")
+            ? { ...SESSION, username: "alice", serverUrl: "https://example.com" }
+            : SESSION,
         // `&usage=1` also gives the open chat a summary, so Find in chat has something to sit above;
         // `&title=short`: the open chat's title fits one line at every width.
         conversations: CHATS_DEMO_CONVERSATIONS.map((convo) =>
             convo.id !== CHATS_DEMO_SELECTED
-                ? convo
+                ? params.has("missionRows") && convo.id === "c-e1"
+                    ? {
+                          ...convo,
+                          auto_title: convo.title,
+                          title: "Release documentation and verification checklist for the next example package",
+                          mission_num: 13,
+                      }
+                    : params.has("missionRows") && convo.id === "c-f1"
+                      ? { ...convo, mission_num: 14 }
+                      : convo
                 : {
                       ...convo,
+                      ...(params.get("parts") === "steps"
+                          ? {
+                                title: "Example package",
+                                session_state:
+                                    params.get("steps") === "working" ? ("running" as const) : ("idle" as const),
+                            }
+                          : {}),
+                      ...(params.has("media") ? { title: "Landscapes", session_state: "idle" as const } : {}),
                       ...(params.has("systemDay") ? { title: "Coordinator", session_state: "idle" as const } : {}),
+                      ...(params.has("eventRows")
+                          ? {
+                                title: "Release checks",
+                                session_state: ["1", "steps"].includes(params.get("eventRows") || "")
+                                    ? "idle"
+                                    : "running",
+                                ...(params.has("eventRoom")
+                                    ? { participants: [11, 12], participant_convos: [selected, "room-bob"] }
+                                    : {}),
+                            }
+                          : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
                       ...(params.has("richTextChips")
                           ? {
@@ -959,43 +1072,51 @@ function mountChats(): void {
                   },
         ),
         agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) =>
-            params.get("header") === "reference" && agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent,
+            agent.device_id === 11 && params.get("parts") === "steps"
+                ? { ...agent, name: "box-a" }
+                : params.get("header") === "reference" && agent.device_id === 11
+                  ? { ...agent, name: "box-blue" }
+                  : agent,
         ),
-        agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
+        agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17).map((agent) =>
+            agent.device_id === 11 && params.get("parts") === "steps" ? { ...agent, name: "box-a" } : agent,
+        ),
+
         selectedConversationId: params.has("list") ? undefined : selected,
-        events:
-            params.has("richText") || params.has("richTextChips") || params.has("scrollStress")
-                ? [
-                      {
-                          seq: 1,
-                          convo_id: CHATS_DEMO_SELECTED,
-                          ts: CHATS_DEMO_NOW,
-                          sender: "agent:alice",
-                          type: "text",
-                          payload: {
-                              body: params.has("richTextChips")
-                                  ? "- Fix the compat layer ([#21](matron://item/21)) before Friday."
-                                  : params.has("scrollStress")
-                                    ? [
-                                          "Scroll stress: " + "unbrokenword".repeat(32),
-                                          "https://example.com/" + "longpath".repeat(48),
-                                          "```js\nconst value = '" + "longcode".repeat(48) + "';\n```",
-                                          "| Name | Value | Details |\n| --- | --- | --- |\n| " +
-                                              "widecell".repeat(24) +
-                                              " | value | details |",
-                                      ].join("\n\n")
-                                    : RICH_TEXT,
-                              from: "assistant",
-                          },
-                      },
-                  ]
-                : sharingCard
-                  ? sharingEvents
-                  : selected === CHATS_DEMO_SELECTED
-                    ? params.has("long")
-                        ? longThread()
-                        : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
-                    : [],
+        events: params.has("media")
+            ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED, params.get("mediaCases"))
+            : params.has("richText") || params.has("richTextChips") || params.has("scrollStress")
+              ? [
+                    {
+                        seq: 1,
+                        convo_id: CHATS_DEMO_SELECTED,
+                        ts: CHATS_DEMO_NOW,
+                        sender: "agent:alice",
+                        type: "text",
+                        payload: {
+                            body: params.has("richTextChips")
+                                ? "- Fix the compat layer ([#21](matron://item/21)) before Friday."
+                                : params.has("scrollStress")
+                                  ? [
+                                        "Scroll stress: " + "unbrokenword".repeat(32),
+                                        "https://example.com/" + "longpath".repeat(48),
+                                        "```js\nconst value = '" + "longcode".repeat(48) + "';\n```",
+                                        "| Name | Value | Details |\n| --- | --- | --- |\n| " +
+                                            "widecell".repeat(24) +
+                                            " | value | details |",
+                                    ].join("\n\n")
+                                  : RICH_TEXT,
+                            from: "assistant",
+                        },
+                    },
+                ]
+              : sharingCard
+                ? sharingEvents
+                : selected === CHATS_DEMO_SELECTED
+                  ? params.has("long")
+                      ? longThread()
+                      : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
+                  : [],
         ...(params.has("coordinatorIdentity")
             ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
             : {}),
@@ -1019,6 +1140,19 @@ function mountChats(): void {
                       11: {
                           reported_at: CHATS_DEMO_NOW,
                           vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: CHATS_DEMO_NOW },
+                          ...(params.has("boxUsage") && {
+                              limits: {
+                                  as_of: CHATS_DEMO_NOW,
+                                  lines: [
+                                      {
+                                          id: "codex:codex:secondary",
+                                          label: "Codex · Weekly",
+                                          percent: 41,
+                                          resets_at: new Date(CHATS_DEMO_NOW + 2 * 86400000).toISOString(),
+                                      },
+                                  ],
+                              },
+                          }),
                       },
                   },
               }
@@ -1073,6 +1207,204 @@ function mountChats(): void {
               }
             : {}),
     };
+    if (params.has("eventRows")) {
+        let seq = 0;
+        const event = (type: string, payload: JournalEvent["payload"]): JournalEvent => ({
+            seq: ++seq,
+            ts: CHATS_DEMO_NOW - (20 - seq) * 60_000,
+            convo_id: selected,
+            sender: "agent:alice",
+            type,
+            payload,
+        });
+        const message = (body: string) => event("text", { body, from: "assistant" });
+        const notice = (kind: string, summary: string) => event("text", { body: summary, notice: { kind, summary } });
+        state.events = [
+            message("I’ll run the release checks on box-a."),
+            notice("handoff", "Idle 51 min — asked this session to refresh…"),
+            notice("compact", "Compacted — context now 3.7k/1m"),
+            notice("queue", "Delivered 1 queued message"),
+            message("The checks are back. I’ll review the results next."),
+            event("memory", { action: "saved", name: "Release checklist" }),
+            event("permission_request", { description: "Review the release?", request_id: "review-example" }),
+            event("text", { body: "⚠️ Could not deliver your message" }),
+        ];
+        const variant = params.get("eventRows");
+        const health = () => notice("routine", "Routine session-health");
+        const queue = () => notice("queue", "Delivered 1 queued message");
+        const fail = () => notice("error", "Bash failed");
+        const slow = (summary: string, id: string, description?: string, file?: string) =>
+            event("text", {
+                body: summary,
+                notice: { kind: "slow_tool", summary, tool_use_id: id, description, file },
+            });
+        if (variant === "steps") {
+            seq = 0;
+            state.events = [
+                health(),
+                ...[0, 45, 90, 135].map((seconds, i) => ({
+                    ...event("tool_output", { command: "check " + i, exit_code: 0 }),
+                    ts: CHATS_DEMO_NOW - 180_000 + seconds * 1000,
+                })),
+                queue(),
+            ];
+            state.events.at(-1)!.ts = CHATS_DEMO_NOW;
+        } else if (variant === "failed") {
+            seq = 0;
+            state.events = [
+                message("I’ll retry the release check."),
+                slow("Bash running (2m)", "retry"),
+                health(),
+                queue(),
+                message("The retry is in progress."),
+                health(),
+                fail(),
+                message("I’ll keep going."),
+                fail(),
+                queue(),
+            ];
+        } else if (variant === "live" || variant === "expanded") {
+            seq = 0;
+            const rename = (title: string) => event("mission", { action: "updated", num: 12, title });
+            state.events = [
+                { ...message("Can you check box-b as well?"), sender: "user:alice" },
+                message("I’m checking the release there now."),
+                variant === "live"
+                    ? slow("Read running (45s)", "read", undefined, "index.js")
+                    : slow("Bash running (45s)", "tests", "Running the tests"),
+                rename("Draft"),
+                health(),
+                health(),
+                rename("Release review"),
+                variant === "live"
+                    ? slow("Read STILL running (6m 5s)", "read")
+                    : slow("Bash STILL running (6m 5s)", "tests", "Running the tests"),
+                notice("steps", "Ran 4 steps · 2 min"),
+            ];
+            if (variant === "expanded")
+                state.events.push(
+                    message("The laptop is ready for the next check."),
+                    event("memory", { action: "saved", name: "Release checklist" }),
+                    message("I’ll keep the checklist handy."),
+                    event("permission_request", { description: "Review the release?", request_id: "review-example" }),
+                    event("text", { body: "⚠️ Could not deliver your message" }),
+                );
+            // The harness can deliver a session completion without remounting the disclosure.
+            window.addEventListener("fixture-event-finished", () => {
+                const next = { ...client.getSnapshot() };
+                next.conversations = next.conversations.map((c) =>
+                    c.id === selected ? { ...c, session_state: "idle" } : c,
+                );
+                const fixture = client as unknown as { state: ClientState; emit(): void };
+                fixture.state = next;
+                fixture.emit();
+            });
+        }
+        if (variant !== "1") {
+            const lastSlow = [...state.events]
+                .reverse()
+                .find((e) => (e.payload.notice as { kind?: string })?.kind === "slow_tool");
+            if (lastSlow) {
+                const offset = CHATS_DEMO_NOW - lastSlow.ts;
+                state.events = state.events.map((e) => ({ ...e, ts: e.ts + offset }));
+            }
+        }
+        if (params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
+    }
+    if (params.has("sidebarSubagents")) {
+        const template = state.conversations.find((conversation) => conversation.id === selected)!;
+        const rows = [
+            "Parent chat",
+            "Next chat",
+            "Third chat",
+            "Fourth chat",
+            "Done helpers",
+            "Long metadata",
+            "Long metadata with helpers",
+            "Review workspace",
+            "No preview",
+            "Pinned conversation",
+            "No text",
+            "Documentation implementation compatibility configuration",
+        ].map((title, i) => ({
+            ...template,
+            id: i === 0 ? selected : `sidebar-chat-${i}`,
+            title,
+            snippet: "Review the notes.",
+            created_at: CHATS_DEMO_NOW - (i + 1) * 60000,
+            last_ts: CHATS_DEMO_NOW - (i + 1) * 60000,
+            unread_count: i === 0 || i === 1 ? 1 : 0,
+            session_state: i === 4 || i === 8 ? "done" : i === 0 || i === 5 || i === 6 || i === 7 ? "running" : "idle",
+            agent_device_name: "box-a",
+        }));
+        const longBox = "box-a-extraordinarily-long-build-and-review-workspace-with-a-very-long-name";
+        const longModel = "model-a-extraordinarily-long-experimental-review-model-with-a-very-long-name";
+        for (const row of rows.slice(5, 7)) {
+            row.agent_device_id = template.agent_device_id! + 100;
+            row.agent_device_name = longBox;
+            row.unread_count = 1;
+            row.snippet = "Review the notes and check the build results before preparing a detailed release checklist.";
+        }
+        stub.cachedSessionStatus = (id: string) =>
+            rows.slice(5, 7).some((row) => row.id === id) ? { model: longModel } : undefined;
+        const reviewBox = "box-a-build-and-review-workspace-example-lab";
+        rows[7].agent_device_id = template.agent_device_id! + 101;
+        rows[7].agent_device_name = reviewBox;
+        rows[7].unread_count = 1;
+        rows[7].snippet = "Review the notes and check the build results before preparing a detailed release checklist.";
+        rows[8].snippet = "";
+        rows[10].snippet = "";
+        rows[10].unread_count = 1;
+        rows[11].unread_count = 1;
+        state.conversations = rows;
+        state.journalPins = [
+            {
+                convo_id: rows[9].id,
+                label: "Pinned review",
+                emoji: "",
+                position: 0,
+                device_id: null,
+                created_at: CHATS_DEMO_NOW,
+                updated_at: CHATS_DEMO_NOW,
+            },
+        ];
+        state.agents = [
+            { device_id: template.agent_device_id!, name: "box-a" },
+            { device_id: template.agent_device_id! + 100, name: longBox },
+            { device_id: template.agent_device_id! + 101, name: reviewBox },
+        ];
+        state.agentDevices = state.agentDevices
+            ?.filter((agent) => agent.device_id === template.agent_device_id)
+            .map((agent) => ({ ...agent, name: "box-a" }));
+        state.inboxItems = [{ ...taskItems[0], origin_convo_id: rows[0].id }];
+        state.newConversationIds = new Set([rows[4].id]);
+        state.events = [];
+        state.collapsedSubagentParentIds = new Set();
+        if (params.get("sidebarSubagents") !== "plain") {
+            for (const [parent, count] of [
+                [rows[0], 10],
+                [rows[4], 2],
+                [rows[6], 1],
+                [rows[7], 3],
+                [rows[8], 4],
+                [rows[9], 5],
+                [rows[10], 6],
+                [rows[11], 7],
+            ] as const) {
+                for (let i = 0; i < count; i++) {
+                    state.conversations.push({
+                        ...parent,
+                        id: `${parent.id}-helper-${i}`,
+                        title: `Helper ${i + 1}`,
+                        parent_convo_id: parent.id,
+                        created_at: parent.created_at + i,
+                        unread_count: count === 10 && i === 0 ? 2 : 0,
+                        session_state: count === 10 && i === 9 ? "running" : "done",
+                    });
+                }
+            }
+        }
+    }
     if (params.has("helperCard")) {
         if (params.has("subagents")) localStorage.setItem("matron.showTheWork", "true");
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
@@ -1115,7 +1447,10 @@ function mountChats(): void {
             state.collapsedSubagentParentIds = new Set([selected]);
             stub.cachedSessionStatus = (id: string) =>
                 id.startsWith("fixture-helper")
-                    ? { model: "Sonnet", context: { tokens: 42000, window: 200000, pct: 21 } }
+                    ? {
+                          model: params.has("mixedHelpers") && id === "fixture-helper-2" ? "gpt-5-codex" : "Sonnet",
+                          context: { tokens: 42000, window: 200000, pct: 21 },
+                      }
                     : undefined;
         }
         state.events = [
@@ -1147,6 +1482,17 @@ function mountChats(): void {
                   : state.events;
         stub.refreshConversationTail = async () => false;
     }
+    // The same wrapping task list in agent and user messages.
+    if (params.has("taskBox") && !params.has("replyCards") && !params.has("itemPanel")) {
+        state.events = ["agent:alice", "user:alice"].map((sender, index) => ({
+            seq: index + 1,
+            convo_id: selected,
+            ts: CHATS_DEMO_NOW + index,
+            sender,
+            type: "text",
+            payload: { body: TASK_LIST, from: index ? "user" : "assistant" },
+        }));
+    }
     // A covering sub-chat, with a real child conversation and a local transcript.
     if (params.get("subchat") === "1") {
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
@@ -1162,7 +1508,7 @@ function mountChats(): void {
                           ts: CHATS_DEMO_NOW,
                           sender: "agent:alice",
                           type: "text",
-                          payload: { body: "Review complete." },
+                          payload: { body: params.has("taskBox") ? TASK_LIST : "Review complete." },
                       },
                   ]
                 : state.events;
@@ -1234,7 +1580,7 @@ function mountChats(): void {
             );
         };
     }
-    if (params.has("replyCards") || params.get("parts") === "lane") {
+    if (params.has("itemPanel") || params.has("replyCards") || params.get("parts") === "lane") {
         state.conversations = state.conversations.map((conversation) =>
             conversation.id === selected
                 ? { ...conversation, title: "Example release", session_state: "idle", snippet: "Ready for review" }
@@ -1261,6 +1607,7 @@ function mountChats(): void {
         const mode = lane ? "long" : params.get("replyCards");
         const item = {
             ...chatsDemoItems()[0],
+            ...(params.has("taskBox") ? { body: TASK_LIST } : {}),
             ...(mode === "closed" ? { state: "closed" as const, resolution: "answered" as const, awaiting: null } : {}),
             title:
                 mode === "long"
@@ -1273,20 +1620,53 @@ function mountChats(): void {
             author: "agent" as const,
             device_id: 1,
             kind: "comment" as const,
-            body:
-                mode === "headings"
-                    ? "The example release is ready for review. ".repeat(5) +
-                      "\n\n## What it confirms:\n\n- The checks passed.\n- " +
-                      "The remaining checklist is ready. ".repeat(25)
-                    : mode === "long"
-                      ? "The example release is ready for review. ".repeat(25)
-                      : "The example release is ready. Shall we proceed?",
-            attachments: [],
+            body: params.has("taskBox")
+                ? TASK_LIST
+                : mode === "headings"
+                  ? "The example release is ready for review. ".repeat(5) +
+                    "\n\n## What it confirms:\n\n- The checks passed.\n- " +
+                    "The remaining checklist is ready. ".repeat(25)
+                  : mode === "long"
+                    ? "The example release is ready for review. ".repeat(25)
+                    : "The example release is ready. Shall we proceed?",
+            attachments:
+                mode === "images"
+                    ? [1, 2, 3].map((i) => ({
+                          blob_ref: `fixture-landscape-360-320-${i}`,
+                          name: `Study ${i}.png`,
+                          mime: "image/png",
+                          size: 84000,
+                          width: 360,
+                          height: 320,
+                      }))
+                    : [],
             created_at: CHATS_DEMO_NOW,
             actions: ["Approve", "Wait"],
             chosen_action: mode === "answered" ? "Approve" : null,
         };
-        client.readItem = async () => ({ item, comments: [comment] });
+        client.readItem = async (num) => {
+            if (!params.has("itemPanel") || num === item.num) return { item, comments: [comment] };
+            const id = `example-item-${num}`;
+            return {
+                item: {
+                    ...item,
+                    id,
+                    num,
+                    title: ITEM_REF_TITLES[num] ?? "Example item",
+                    mission_num: 12,
+                    origin_convo_id: selected,
+                    origin_convo_title: "Example release",
+                },
+                comments: [
+                    {
+                        ...comment,
+                        id: `example-comment-${num}`,
+                        item_id: id,
+                        body: "The example checklist is ready. Shall we proceed?",
+                    },
+                ],
+            };
+        };
         state.events =
             mode === "milestone"
                 ? [
@@ -1363,16 +1743,52 @@ function mountChats(): void {
                           : []),
                   ];
     }
+    if (params.has("itemPanel")) {
+        const reply = state.events[0];
+        state.events = [
+            ...Array.from({ length: 18 }, (_, i): JournalEvent => ({
+                seq: i + 1,
+                ts: CHATS_DEMO_NOW + i,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "text",
+                payload: { body: "Example review note " + (i + 1), from: "assistant" },
+            })),
+            {
+                seq: 19,
+                ts: CHATS_DEMO_NOW + 19,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "file",
+                payload: {
+                    blob_ref: "fixture-wide-timeline.svg",
+                    name: "timeline-wide.svg",
+                    content_type: "image/svg+xml",
+                    size: 5200,
+                },
+            },
+            { ...reply, seq: 20, ts: CHATS_DEMO_NOW + 20 },
+            { ...itemRefsEvent(selected), seq: 21, ts: CHATS_DEMO_NOW + 21 },
+            {
+                seq: 22,
+                ts: CHATS_DEMO_NOW + 22,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "text",
+                payload: { body: "See matron://item/24 for details.", from: "assistant" },
+            },
+        ];
+    }
     if (params.get("parts") === "lane") {
         const reply = state.events.find((event) => event.seq === 2000)!;
         const queue = state.events.find((event) => event.type === "prompt" && event.payload.kind === "queued_release")!;
-        const message = (seq: number, body: string): JournalEvent => ({
+        const message = (seq: number, body: string, model?: string): JournalEvent => ({
             seq,
             ts: CHATS_DEMO_NOW + seq,
             convo_id: selected,
             sender: "agent:alice",
             type: "text",
-            payload: { body, from: "assistant" },
+            payload: { body, from: "assistant", ...(model ? { model } : {}) },
         });
         state.events.push(
             {
@@ -1414,7 +1830,7 @@ function mountChats(): void {
                 sender: "user:alice",
                 payload: { body: "Please review the notes.", from: "user" },
             },
-            message(3100, "alice: Starting the review."),
+            message(3100, "alice: Starting the review.", "claude-fable-5"),
             {
                 ...reply,
                 seq: 3101,
@@ -1443,15 +1859,15 @@ function mountChats(): void {
                 sender: "agent:bob",
                 payload: { command: "Check example", exit_code: 0, snippet: "Passed" },
             },
-            message(3105, "alice: Review complete."),
-            { ...message(3106, "bob: Notes confirmed."), sender: "agent:bob" },
+            message(3105, "alice: Review complete.", "claude-fable-5"),
+            { ...message(3106, "bob: Notes confirmed.", "claude-opus-5-5"), sender: "agent:bob" },
             message(3107, "alice: Thanks for checking."),
             {
                 ...message(3108, "Please record the results."),
                 sender: "user:alice",
                 payload: { body: "Please record the results.", from: "user" },
             },
-            message(3109, "alice: Results recorded."),
+            { ...message(3109, "alice: Results recorded."), sender: "agent:box-a" },
         );
     }
     (client as unknown as { state: ClientState }).state = state;
@@ -1479,6 +1895,89 @@ function mountChats(): void {
 
 function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {
     const now = CHATS_DEMO_NOW;
+    if (parts === "sent") {
+        const event = (seq: number, sender: string, body: string, localId?: string): JournalEvent => ({
+            seq,
+            convo_id: convoId,
+            ts: now + seq * 1000,
+            sender,
+            type: "text",
+            payload: { body, ...(localId ? { local_id: localId } : {}) },
+        });
+        return {
+            session: { ...SESSION, username: "alice" },
+            events: [
+                event(1, "user:alice", "Earlier imported message"),
+                event(2, "user:alice", "First fixture message", "sent-one"),
+                event(3, "user:alice", "Second fixture message", "sent-two"),
+                event(6, "user:alice", "Sent on an earlier visit", "earlier-visit"),
+                event(4, "agent:bob", "Both messages received", "agent-one"),
+                event(5, "user:bob", "Another reader's message", "other-one"),
+            ],
+            connection: params.has("offline") ? "offline" : "online",
+            pendingMessages: [
+                { localId: "pending-one", convoId, body: "Still on this device", createdAt: now + 6000 },
+                {
+                    localId: "failed-one",
+                    convoId,
+                    kind: "file",
+                    body: "",
+                    filename: "example.txt",
+                    createdAt: now + 7000,
+                    attachState: "error",
+                    errorKind: "send_failed",
+                    canRetry: true,
+                },
+            ],
+        };
+    }
+    if (parts === "steps") {
+        const working = params.get("steps") === "working";
+        const failed = params.get("steps") === "fail";
+        const event = (seq: number, type: string, payload: JournalEvent["payload"], self = false): JournalEvent => ({
+            seq,
+            ts: now - 30000 + seq * 2000,
+            convo_id: convoId,
+            sender: self ? "user:alice" : "agent:bob",
+            type,
+            payload,
+        });
+        if (params.get("steps") === "gap") {
+            // Three agent turns that open with a steps row, a media card and a bubble: the gap
+            // under each sender line must be the same.
+            const later = (e: JournalEvent, minutes: number): JournalEvent => ({ ...e, ts: e.ts + minutes * 60000 });
+            return {
+                events: [
+                    event(1, "text", { body: "Please inspect the example package.", from: "user" }, true),
+                    event(3, "tool_output", { command: "rg sample", exit_code: 0 }),
+                    event(4, "tool_output", { command: "cat example.txt", exit_code: 0 }),
+                    later(
+                        event(5, "image", {
+                            blob_ref: "fixture-landscape-640-480-1",
+                            dims: { width: 640, height: 480 },
+                            content_type: "image/svg+xml",
+                        }),
+                        3,
+                    ),
+                    later(event(6, "text", { body: "The sample inspection is complete.", from: "assistant" }), 6),
+                ],
+            };
+        }
+        return {
+            events: [
+                event(1, "text", { body: "Please inspect the example package.", from: "user" }, true),
+                event(2, "text", { body: "I will inspect the sample files.", from: "assistant" }),
+                event(3, "tool_output", { command: "rg sample", exit_code: 0 }),
+                event(4, "tool_output", { command: "cat example.txt", exit_code: 0 }),
+                event(5, "tool_output", { command: "cat notes.txt", exit_code: 0 }),
+                event(6, "tool_output", { command: "node example.js", exit_code: failed ? 1 : 0 }),
+                ...(!working
+                    ? [event(7, "text", { body: "The sample inspection is complete.", from: "assistant" })]
+                    : []),
+            ],
+            activity: working ? { state: "tool", detail: "node verify.js" } : undefined,
+        };
+    }
     if (parts === "lane") {
         const timeline = chatsPartsState("timeline", convoId);
         const cards = chatsPartsState("cards", convoId);
@@ -1599,6 +2098,17 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
         events.push(settled, event("prompt_reply", { target_seq: settled.seq, choice: "Allow" }));
         return { events };
     }
+    if (parts === "filecards")
+        return {
+            events: ["plan.docx", "bundle.zip", "notes.md", "budget.csv", "budget-large.csv"].map((name, index) => ({
+                type: "file",
+                seq: index + 1,
+                convo_id: convoId,
+                sender: "agent:bob",
+                ts: now + index * 1000,
+                payload: { blob_ref: `fixture-${name}`, name, size: name === "budget-large.csv" ? 300_000 : 3000 },
+            })),
+        };
     if (parts === "media") return { events: mediaPartsEvents(now, convoId) };
     if (parts === "composer") return { events: [], ...composerPartsState(now, convoId) };
     return {};
@@ -1640,6 +2150,7 @@ function mountMemories(): void {
     const client = new MatronJournalClient();
     stubClient(client);
     const memories = memoriesDemo(now);
+    if (params.has("taskBox")) memories[0].body = TASK_LIST;
     const state: ClientState = {
         ...client.getSnapshot(),
         phase: "signed-in",
@@ -1855,7 +2366,11 @@ async function mountScreen(): Promise<void> {
             tracker.trackerItem = {
                 item: {
                     ...selectedItem,
-                    body: params.has("richText") ? RICH_TEXT : (opened?.item.body ?? selectedItem.body),
+                    body: params.has("taskBox")
+                        ? TASK_LIST
+                        : params.has("richText")
+                          ? RICH_TEXT
+                          : (opened?.item.body ?? selectedItem.body),
                     attachments: opened?.item.attachments ?? selectedItem.attachments,
                     comment_count: comments.length || selectedItem.comment_count,
                     last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,

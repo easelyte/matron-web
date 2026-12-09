@@ -70,6 +70,7 @@ Please see LICENSE files in the repository root for full details.
     /* Modal scrim — a fixed dark veil over content; identical in both themes so the media
        viewer / upload modal read the same regardless of canvas colour. */
     --mj-scrim-modal: rgb(18 16 14 / 55%);
+    --mj-upload-confirm-border: rgb(28 24 20 / 10%);
     /* Destructive surface (Files-pane delete / overwrite confirm). No --cpd token exists for a
        critical BACKGROUND — only critical ink — so author the tint + border here, per theme, the
        same way --mj-selection / --mj-scrollbar are authored. Deliberately a tinted+outlined
@@ -250,6 +251,7 @@ Please see LICENSE files in the repository root for full details.
     --mj-accent-border: rgb(45 212 191 / 28%);
     /* Modal scrim is the same dark veil in both themes (declared here so the dark block is complete). */
     --mj-scrim-modal: rgb(18 16 14 / 55%);
+    --mj-upload-confirm-border: rgb(28 24 20 / 10%);
 
     /* The Mac keeps the same shadows in dark; the warm ladder carries elevation. */
     --mj-shadow-bubble: 0 1px 1px rgb(18 16 14 / 0.08);
@@ -321,9 +323,6 @@ button {
 .mj_ConversationListPanel {
     min-width: 0;
     flex: 1 1 auto;
-}
-
-.mj_ConversationListPanel {
     flex-direction: column;
     background: var(--mj-color-bg-sidebar);
 }
@@ -1053,10 +1052,6 @@ button {
     mask-repeat: no-repeat;
     -webkit-mask-size: contain;
     mask-size: contain;
-}
-
-.mj_EventTile_avatar {
-    display: none;
 }
 
 .mj_EventTile_line {
@@ -2270,14 +2265,8 @@ label.mj_SettingsSheet_row {
     cursor: pointer;
 }
 
-.mj_TwoFactorSheet .mj_RecoveryCodes_saved {
-    display: flex;
-    margin: 0;
-    color: var(--mj-color-text-primary);
-    font: 400 13px/18px var(--mj-font-family-ui);
-}
-
-/* Settings → Security → Change Password…: the sign-out checkbox with its note under the label. */
+/* Settings → Security: the sign-out checkbox with its note under the label. */
+.mj_TwoFactorSheet .mj_RecoveryCodes_saved,
 .mj_ChangePasswordSheet .mj_RecoveryCodes_saved {
     display: flex;
     margin: 0;

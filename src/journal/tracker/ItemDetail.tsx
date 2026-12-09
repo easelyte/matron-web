@@ -48,7 +48,7 @@ import {
 import { Sheet } from "../new/primitives/primitives";
 import { itemLink, parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
-import { MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "../media-viewer";
+import { useMediaViewerState, MediaViewerContext } from "../media-viewer";
 import { namedPastedFiles } from "../pasted-files";
 import {
     asString,
@@ -242,12 +242,14 @@ function CommentActions({
     const [approval, setApproval] = useState(false);
     const actions = comment.actions ?? [];
     if (actions.length === 0) return null;
-    if (replaced) return <ReplacedActions />;
+    if (replaced && !comment.retired) return <ReplacedActions />;
+    readOnly ||= !!comment.retired;
     if (comment.multi_select) {
         const chosen = chosenLabels(comment, actions);
         return (
             <MultiSelectActions
                 key={chosen.join("\n")}
+                className={comment.retired ? "mj_TrackerActions_retired" : undefined}
                 actions={actions}
                 chosen={chosen}
                 disabled={disabled || readOnly}
@@ -260,11 +262,11 @@ function CommentActions({
     const gated = actions.filter((label) => needsApprovalKey(item, label, comment));
     return (
         <>
-            {approval && (
+            {approval && !readOnly && (
                 <ApprovalKeySheet title="Approval requested" body={comment.body} onBack={() => setApproval(false)} />
             )}
             <div
-                className={`mj_TrackerActions${readOnly ? " mj_TrackerActions_record" : ""}`}
+                className={`mj_TrackerActions${readOnly ? " mj_TrackerActions_record" : ""}${comment.retired ? " mj_TrackerActions_retired" : ""}`}
                 role="group"
                 aria-label="Quick replies"
             >
@@ -308,7 +310,7 @@ function ItemActions({
     superseded = false,
     onTap,
 }: {
-    item: Pick<TrackerItem, "step_up" | "consent" | "title" | "body">;
+    item: Pick<TrackerItem, "step_up" | "consent" | "title" | "body" | "retired">;
     actions: string[];
     chosen: string | null;
     disabled: boolean;
@@ -321,13 +323,14 @@ function ItemActions({
     const variant = useDetailVariant();
     const [approval, setApproval] = useState(false);
     if (actions.length === 0) return null;
+    readOnly ||= !!item.retired;
     // A button that needs the approval key cannot be answered from this app: it stays visible, so
     // the user sees what is asked, but only the iPhone and Mac apps can sign the tap.
     const gated = actions.filter((label) => needsApprovalKey(item, label));
     const decline = actions.find((label) => !gated.includes(label) && /^(decline|deny|reject|no)$/i.test(label));
     return (
         <>
-            {approval && (
+            {approval && !readOnly && (
                 <ApprovalKeySheet
                     title={item.title}
                     body={item.body}
@@ -343,7 +346,7 @@ function ItemActions({
                 />
             )}
             <div
-                className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}${superseded ? " mj_TrackerActions_superseded" : ""}`}
+                className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}${superseded ? " mj_TrackerActions_superseded" : ""}${item.retired ? " mj_TrackerActions_retired" : ""}`}
                 role="group"
                 aria-label="Quick replies"
             >
@@ -959,6 +962,7 @@ export function ItemDetail({
     onBack,
     back,
     onClose,
+    inPreview = false,
 }: {
     item: TrackerItem;
     comments: TrackerComment[];
@@ -968,6 +972,8 @@ export function ItemDetail({
     back?: string;
     /** Given, a close button ends the header (the chat's task sidebar closes with it). */
     onClose?: () => void;
+    /** The preview header owns the title and retains the origin even in its own conversation. */
+    inPreview?: boolean;
 }): React.ReactElement {
     const [reply, setReply] = useState("");
     const [staged, setStaged] = useState<StagedFile[]>([]);
@@ -1166,7 +1172,7 @@ export function ItemDetail({
     }, [thread, conversations, agents, originParts.box]);
     // Always drawn for an item filed from a conversation, unless the detail is shown inside that
     // conversation; a granted or shared item has no origin ("") and so no row.
-    const showOrigin = item.origin_convo_id !== "" && item.origin_convo_id !== selectedConvoId;
+    const showOrigin = item.origin_convo_id !== "" && (inPreview || item.origin_convo_id !== selectedConvoId);
     // The new tasks look's detail has no kind word and no origin row.
     const tasksDetail = useContext(TasksDetailContext);
     const fieldOrigin = showOrigin && !tasksDetail;
@@ -1560,19 +1566,9 @@ export function ItemDetail({
 
     // The lightbox: every image in the body and the thread, in the order they render. A click on any
     // tracker image opens it at that image.
-    const [viewerMediaId, setViewerMediaId] = useState<string>();
-    const viewerOpenerRef = useRef<HTMLElement | null>(null);
     const mediaCorpus = useMemo(() => buildTrackerMediaCorpus(item, thread), [item, thread]);
-    const mediaViewerValue = useMemo<MediaViewerContextValue>(
-        () => ({
-            openViewer: (mediaId, opener) => {
-                viewerOpenerRef.current = opener;
-                setViewerMediaId(mediaId);
-            },
-        }),
-        [],
-    );
-    useEffect(() => setViewerMediaId(undefined), [item.id]);
+    const { value: mediaViewerValue, viewer, close: closeViewer } = useMediaViewerState(client, mediaCorpus);
+    useEffect(closeViewer, [item.id, closeViewer]);
 
     // The indicator is the last thing in the thread. When it appears for a reader who is already
     // near the foot of the thread (they have just tapped or replied), bring it into view; a reader
@@ -1631,7 +1627,6 @@ export function ItemDetail({
               : liveSet === item.id && item.state === "open"
                 ? "below"
                 : null;
-    const viewerOpen = viewerMediaId !== undefined && mediaCorpus.some((entry) => entry.mediaId === viewerMediaId);
 
     const detail = (
         <div className="mj_TrackerDetail">
@@ -1898,7 +1893,7 @@ export function ItemDetail({
                     </div>
                 ) : null}
 
-                <h1 className="mj_TrackerItemTitle">{item.title}</h1>
+                {!inPreview && <h1 className="mj_TrackerItemTitle">{item.title}</h1>}
 
                 {/* The route-elsewhere flag renders as its own actionable chip, not a raw label. */}
                 {isRouteElsewhere(item) ? (
@@ -1978,16 +1973,16 @@ export function ItemDetail({
                     </p>
                 ) : null}
 
-                {isRetired(item.id) ? null : itemReplaced ? (
+                {isRetired(item.id) && !item.retired ? null : itemReplaced && !item.retired ? (
                     <ReplacedActions className="mj_TrackerActions_superseded" />
                 ) : item.multi_select ? (
                     <MultiSelectActions
                         key={`${item.id}\n${chosenLabels(item, offeredActions).join("\n")}`}
-                        className={`mj_TrackerItemActions${isSuperseded(item.id) ? " mj_TrackerActions_superseded" : ""}`}
+                        className={`mj_TrackerItemActions${isSuperseded(item.id) ? " mj_TrackerActions_superseded" : ""}${item.retired ? " mj_TrackerActions_retired" : ""}`}
                         actions={offeredActions}
                         chosen={chosenLabels(item, offeredActions)}
-                        disabled={busy || isRecord(item.id)}
-                        readOnly={isRecord(item.id)}
+                        disabled={busy || isRecord(item.id) || !!item.retired}
+                        readOnly={isRecord(item.id) || !!item.retired}
                         onSend={(selected) => void postSelection(item.id, selected)}
                     />
                 ) : (
@@ -2009,7 +2004,9 @@ export function ItemDetail({
                                 key={comment.id}
                                 client={client}
                                 item={item}
-                                comment={isRetired(comment.id) ? { ...comment, actions: [] } : comment}
+                                comment={
+                                    isRetired(comment.id) && !comment.retired ? { ...comment, actions: [] } : comment
+                                }
                                 author={commentAuthor(comment, conversations, agents)}
                                 onOpenConvo={openConvo}
                                 onTrackerLink={onTrackerLink}
@@ -2114,7 +2111,13 @@ export function ItemDetail({
                             inputClassName="mj_TrackerComposer_file"
                             label="Attach photos or files"
                             disabled={busy}
-                            glyph={variant === "new" ? <AttachGlyph /> : undefined}
+                            glyph={
+                                inPreview ? (
+                                    <PrototypeIcon name="clip" />
+                                ) : variant === "new" ? (
+                                    <AttachGlyph />
+                                ) : undefined
+                            }
                             onFiles={addFiles}
                         />
                         <textarea
@@ -2174,18 +2177,7 @@ export function ItemDetail({
                 )}
             </div>
             {/* Portalled to the body so the tracker pane's stacking context never caps the lightbox. */}
-            {viewerOpen
-                ? createPortal(
-                      <MediaViewer
-                          client={client}
-                          items={mediaCorpus}
-                          initialMediaId={viewerMediaId}
-                          opener={viewerOpenerRef.current}
-                          onClose={() => setViewerMediaId(undefined)}
-                      />,
-                      document.body,
-                  )
-                : null}
+            {viewer && createPortal(viewer, document.body)}
         </div>
     );
 

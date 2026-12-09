@@ -161,7 +161,7 @@ export function eventToStep(event: JournalEvent, previousTs?: number): Step | nu
     return null;
 }
 
-export type TurnSegment = { kind: "steps"; items: Step[] } | { kind: "message"; event: JournalEvent };
+export type TurnSegment = { kind: "steps"; items: Step[] } | { kind: "message" | "item"; event: JournalEvent };
 
 export interface Turn {
     /** Stable key: the seq of the turn's first event. */
@@ -222,7 +222,11 @@ function emptyTurn(first: JournalEvent, operator?: JournalEvent): Turn {
 }
 
 /** Group visible journal events (already filtered by the timeline) into operator turns. */
-export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: JournalEvent) => boolean): Turn[] {
+export function assembleTurns(
+    events: readonly JournalEvent[],
+    quiet?: (event: JournalEvent) => boolean,
+    mediaMessage?: (event: JournalEvent) => boolean,
+): Turn[] {
     const turns: Turn[] = [];
     let current: Turn | null = null;
     let lastTs: number | undefined;
@@ -252,7 +256,11 @@ export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: J
             lastTs = event.ts;
             continue;
         }
-        const classified = quiet?.(event) ? { bucket: "notice" as const } : classifyAgentEvent(event, lastTs);
+        const classified = mediaMessage?.(event)
+            ? { bucket: "text" as const, text: "" }
+            : quiet?.(event)
+              ? { bucket: "notice" as const }
+              : classifyAgentEvent(event, lastTs);
         const message = !quiet || classified.bucket === "text";
         const session = stampedSession(event);
         if (
@@ -281,6 +289,9 @@ export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: J
             continue;
         }
         lastTs = event.ts;
+        // In the new look, tracker cards interrupt the ordered work/prose stream. Keep their
+        // break/notice classification too, for the flat rendering of turns without work.
+        if (quiet && event.type === "item") turn.segments.push({ kind: "item", event });
         switch (classified.bucket) {
             case "step": {
                 turn.items.push(classified.step);

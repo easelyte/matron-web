@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * the Chats look is on; with the look off none of this is loaded.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PrototypeIcon } from "../prototype-icon";
 
 import type { MatronJournalClient } from "../../client";
@@ -34,7 +34,8 @@ import {
     sampleAgeMs,
     usageLevel,
 } from "../../status";
-import type { SessionStatus } from "../../types";
+import { isWeekLine, weeklyForBox } from "../boxes/model";
+import type { BoxStatus, SessionStatus } from "../../types";
 import { reportChunkError } from "../../chunk-error";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
 import { CoordinatorIcon } from "../shell/rail-icons";
@@ -327,7 +328,7 @@ export function NarrowHeaderItems({
     );
     return (
         <>
-            {!phone && onRooms && (
+            {onRooms && (
                 <button
                     className="mj_ConversationMenu_item"
                     type="button"
@@ -359,29 +360,65 @@ export function NarrowHeaderItems({
     );
 }
 
+// All mounted live chat captions and step cards share one clock. No wakeups while the
+// document is hidden or nothing needs elapsed time; resume from wall time, not tick count.
+const listeners = new Set<(now: number) => void>();
+let timer: number | undefined;
+
+function tick(): void {
+    const now = Date.now();
+    for (const listener of listeners) listener(now);
+}
+
+function stop(): void {
+    if (timer !== undefined) window.clearInterval(timer);
+    timer = undefined;
+}
+
+function reconcile(): void {
+    if (document.hidden || !listeners.size) {
+        stop();
+    } else {
+        tick();
+        timer ??= window.setInterval(tick, 1000);
+    }
+}
+
+export function useActivityNow(active = true): number {
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        if (!active) return;
+        listeners.add(setNow);
+        if (listeners.size === 1) document.addEventListener("visibilitychange", reconcile);
+        reconcile();
+        return () => {
+            listeners.delete(setNow);
+            if (!listeners.size) {
+                stop();
+                document.removeEventListener("visibilitychange", reconcile);
+            }
+        };
+    }, [active]);
+    return now;
+}
+
 /**
- * The activity pill's text: what the agent is doing and for how long, "Searching the code… · 12 s".
- * The clock counts from `since` (when the current step started), or from when this text appeared.
- * It ticks once a second, and only while the pill is mounted (the agent is running).
+ * The activity pill's text: the current action and seconds since it began.
+ * Use the first-seen live-step stamp when supplied; otherwise start when the verb appears.
  */
 export function ActivityText({ text, since }: { text: string; since?: number }): React.ReactElement {
-    const [shown] = useState(() => Date.now());
-    const start = since ?? shown;
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, []);
-    const seconds = Math.max(0, Math.floor((now - start) / 1000));
+    const shown = useMemo(() => Date.now(), [text, since]);
+    const now = useActivityNow();
+    const seconds = Math.max(0, Math.floor((now - (since ?? shown)) / 1000));
     return (
-        <span className="mn_ActivityText">
-            {text}
-            {seconds > 0 ? ` · ${activityElapsed(seconds)}` : ""}
+        <span className="mn_ActivityText" aria-live="off">
+            <span>{text.replace(/…$/, "")}</span>{" "}
+            <span className="mn_ActivityElapsed">· {activityElapsed(seconds)}</span>
         </span>
     );
 }
 
-/** "12 s" under a minute, then "3 min". */
+/** "12 s" under a minute, as the prototype draws it, then whole minutes: "3 min". */
 export function activityElapsed(seconds: number): string {
     return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
 }
@@ -392,7 +429,9 @@ function UsageDetailRow({
     meter,
     now,
     onCompact,
+    agent,
 }: {
+    agent?: string;
     meter: UsageMeter;
     now: number;
     onCompact?: () => void;
@@ -409,6 +448,8 @@ function UsageDetailRow({
     ]
         .filter(Boolean)
         .join(" · ");
+    const word = agent === "Codex" ? meter.label.replace(/^Codex · /, "") : (usageWord(meter) ?? meter.label);
+    const label = agent ? `${agent} ${word}` : word;
     const percent = norm === null ? "unknown" : `${Math.round(norm)}%`;
     const value = stale ? `last sampled ${formatSampleAge(sampleAgeMs(meter.sampled_at_ms, now) ?? 0)}` : percent;
     return (
@@ -416,7 +457,7 @@ function UsageDetailRow({
             <div className="mn_UsageDetail_head">
                 <b>
                     {meter.id === "context" && norm !== null && <UsageRing percent={norm} />}
-                    {usageWord(meter) ?? meter.label}
+                    {label}
                 </b>
                 <span className="mn_UsageDetail_value">{detail && !stale ? `${value} \u00b7 ${detail}` : value}</span>
                 {onCompact && meter.id === "context" && (
@@ -429,7 +470,7 @@ function UsageDetailRow({
             <div
                 className="mn_UsageDetail_track"
                 role="progressbar"
-                aria-label={usageWord(meter) ?? meter.label}
+                aria-label={label}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={norm ?? undefined}
@@ -452,7 +493,15 @@ export function UsagePanel({
     onClose,
     account,
     before,
+    boxStatus,
+    boxStatuses,
+    boxId = -1,
+    agentKind,
 }: {
+    boxStatus?: BoxStatus;
+    boxStatuses?: Record<number, BoxStatus>;
+    boxId?: number;
+    agentKind?: string | null;
     meters: UsageMeter[];
     boxName?: string;
     now: number;
@@ -461,20 +510,47 @@ export function UsagePanel({
     account?: string;
     before?: React.ReactNode;
 }): React.ReactElement {
-    const named = meters.filter((meter) => meter.label.trim());
+    // The box report carries both providers' quotas. Keep session context/vitals and
+    // fall back to session limits when the box has not reported that line.
+    const ownAgent = agentKind === "codex" ? "Codex" : "Claude";
+    const weekly = new Map(
+        weeklyForBox(boxId, { ...boxStatuses, [boxId]: boxStatus }, now).map(({ line }) => [line.id, line]),
+    );
+    const boxLines = (boxStatus?.limits?.lines ?? []).flatMap((line) => {
+        if (!isWeekLine(line)) return [line];
+        const selected = weekly.get(line.id);
+        weekly.delete(line.id);
+        return selected ? [selected] : [];
+    });
+    boxLines.push(...weekly.values());
+    const quotas = boxLines.map((meter) => ({
+        meter,
+        agent: meter.id.startsWith("codex:") ? "Codex" : "Claude",
+    }));
     const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
+    const limits = meters
+        .filter(
+            (meter) =>
+                meter.label.trim() &&
+                !isHost(meter) &&
+                (!isWeekLine(meter) || !((meter.resets_at_ms ?? new Date(meter.resets_at ?? "").getTime()) <= now)),
+        )
+        .map((meter) => ({
+            meter,
+            agent: meter.id === "context" ? "" : meter.id?.startsWith("codex:") ? "Codex" : ownAgent,
+        }))
+        .filter(({ meter, agent }) => !quotas.some((line) => line.agent === agent && line.meter.id === meter.id))
+        .concat(quotas.filter(({ meter }) => meter.label.trim()));
     // Context, then the session and the week, then the per-model weeks.
     const lead = ["context", "session", "week_all"];
     const rank = (meter: UsageMeter): number => {
         const at = lead.indexOf(meter.id ?? "");
         return at < 0 ? lead.length : at;
     };
-    const limits = named
-        .filter((meter) => !isHost(meter))
-        .map((meter, index) => ({ meter, index }))
-        .sort((a, b) => rank(a.meter) - rank(b.meter) || a.index - b.index)
-        .map((entry) => entry.meter);
-    const vitals = named.filter(isHost);
+    limits.sort((a, b) => rank(a.meter) - rank(b.meter));
+    const vitals = meters.filter(isHost);
+    // Name the agent on each meter only when the box reports both; one agent needs no prefix.
+    const both = ["Claude", "Codex"].every((agent) => limits.some((line) => line.agent === agent));
     return (
         <div className="mn_UsagePanel" role="group" aria-label="Usage limits">
             <div className="mn_UsagePanel_grab" aria-hidden="true" />
@@ -487,8 +563,14 @@ export function UsagePanel({
             </div>
             {before}
             <div className="mn_UsagePanel_body">
-                {limits.map((meter, index) => (
-                    <UsageDetailRow key={meter.id ?? index} meter={meter} now={now} onCompact={onCompact} />
+                {limits.map(({ meter, agent }, index) => (
+                    <UsageDetailRow
+                        key={`${agent}:${meter.id ?? index}`}
+                        meter={meter}
+                        now={now}
+                        agent={both ? agent : undefined}
+                        onCompact={onCompact}
+                    />
                 ))}
                 {vitals.length > 0 && (
                     <div className="mn_UsagePanel_vitals">
@@ -587,13 +669,18 @@ export function UsageGaugeButton({
     );
 }
 
-/** Bind the folded controls to the ⋯ menu only while at least one control is folded. */
+/** Compact from the usage details, which always target the selected chat. */
+export function headerUsageCompact(client: MatronJournalClient, hasContext: boolean): (() => void) | undefined {
+    return hasContext
+        ? () => void client.sendMessage("/snap-compact").catch((error) => console.warn("Snap-compact failed:", error))
+        : undefined;
+}
+
+/** Bind the folded controls (and phone-only Usage entry) to the ⋯ menu. */
 export function narrowHeaderItems(
     client: MatronJournalClient,
     conversationId: string | undefined,
-    foldRooms: boolean,
-    foldFiles: boolean,
-    foldCompact: boolean,
+    step: number,
     hasCompact: boolean,
     hasUsage: boolean,
     openFiles: (id: string) => void,
@@ -605,7 +692,10 @@ export function narrowHeaderItems(
           menu: { dismiss: () => void; openRooms: () => void; openUsage: () => void },
       ) => React.ReactNode)
     | undefined {
-    if (!conversationId || !(foldRooms || foldFiles || foldCompact)) return undefined;
+    const foldRooms = step >= 3 && roomCount > 0;
+    const foldCompact = step >= 4 && hasCompact;
+    const foldFiles = step >= 5;
+    if (!conversationId || !(foldRooms || foldFiles || foldCompact || hasUsage)) return undefined;
     return (pick, menu) => (
         <NarrowHeaderItems
             phone={phone}
@@ -620,7 +710,7 @@ export function narrowHeaderItems(
                     : undefined
             }
             onCompact={
-                foldCompact && hasCompact
+                foldCompact
                     ? () =>
                           pick(
                               () =>

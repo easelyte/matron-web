@@ -567,3 +567,70 @@ describe("JournalConnection welcome timeout", () => {
         connection.stop();
     });
 });
+
+describe("JournalConnection replaced sockets and snapshot reloads", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+    });
+
+    function fakeSocket(): WebSocket {
+        return { close: jest.fn(), readyState: 1 } as unknown as WebSocket;
+    }
+
+    it("ignores a cursor-read failure from a socket that reconnectNow replaced", async () => {
+        const a = fakeSocket();
+        const b = fakeSocket();
+        const sockets = [a, b];
+        jest.spyOn(globalThis, "WebSocket").mockImplementation(() => sockets.shift()!);
+        let rejectCursor!: (error: Error) => void;
+        const connectionCallbacks = callbacks();
+        connectionCallbacks.cursor.mockReturnValueOnce(
+            new Promise((_resolve, reject) => {
+                rejectCursor = reject;
+            }),
+        );
+        const connection = new JournalConnection("https://journal.example", "token", connectionCallbacks, () => "r");
+        connection.start();
+        a.onopen?.(new Event("open"));
+        connection.reconnectNow();
+        const states = connectionCallbacks.onState.mock.calls.length;
+
+        rejectCursor(new Error("db closed"));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(connectionCallbacks.onState.mock.calls.length).toBe(states);
+        expect(a.close).toHaveBeenCalledTimes(1); // only the manual-reconnect close
+    });
+
+    it("does not open a socket on an online event while a snapshot reload is pending", async () => {
+        const socket = fakeSocket();
+        const websocket = jest.spyOn(globalThis, "WebSocket").mockImplementation(() => socket);
+        const connectionCallbacks = callbacks();
+        let finishSnapshot!: () => void;
+        connectionCallbacks.onSnapshotRequired.mockReturnValue(
+            new Promise<void>((resolve) => {
+                finishSnapshot = resolve;
+            }),
+        );
+        const connection = new JournalConnection("https://journal.example", "token", connectionCallbacks, () => "r");
+        connection.start();
+        expect(websocket).toHaveBeenCalledTimes(1);
+        socket.onmessage?.(
+            new MessageEvent("message", { data: JSON.stringify({ kind: "control", op: "snapshot_required" }) }),
+        );
+        await Promise.resolve();
+
+        window.dispatchEvent(new Event("online"));
+        jest.advanceTimersByTime(60_000);
+        expect(websocket).toHaveBeenCalledTimes(1);
+
+        finishSnapshot();
+        await Promise.resolve();
+        await Promise.resolve();
+        jest.advanceTimersByTime(1);
+        expect(websocket).toHaveBeenCalledTimes(2);
+    });
+});

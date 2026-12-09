@@ -3424,12 +3424,19 @@ describe("attachment composer", () => {
         );
         expect(rendered.container.querySelector('[data-event-id="1"] .mj_Error')).toBeNull();
 
+        // Under 1000 wide the tap skips the file preview and runs the chip's own download.
+        const narrow = jest.fn((query: string) => ({ matches: query === "(max-width: 999px)" }) as MediaQueryList);
+        Object.defineProperty(window, "matchMedia", { configurable: true, value: narrow });
         const download = rendered.container.querySelector<HTMLButtonElement>('[data-event-id="2"] button.mj_File');
-        await act(async () => download?.click());
-        await act(async () => {
-            await Promise.resolve();
-            await Promise.resolve();
-        });
+        try {
+            await act(async () => download?.click());
+            await act(async () => {
+                await Promise.resolve();
+                await Promise.resolve();
+            });
+        } finally {
+            delete (window as { matchMedia?: unknown }).matchMedia;
+        }
         const chip = rendered.container.querySelector('[data-event-id="2"] .mj_File_expired');
         expect(chip?.textContent).toContain("dump.bin");
         expect(rendered.container.querySelector('[data-event-id="2"] .mj_Error')).toBeNull();
@@ -4927,7 +4934,7 @@ describe("new chat action menu", () => {
         expect(menuItem(rendered.container, "Move up")).toBeUndefined();
         expect(menuItem(rendered.container, "Move down")).toBeUndefined();
     });
-    it("expands and collapses subagents from the desktop row", async () => {
+    it("opens the parent and subagent pane from the desktop row", async () => {
         await act(async () =>
             internals(client).patch({
                 conversations: [
@@ -4936,12 +4943,12 @@ describe("new chat action menu", () => {
                 ],
             }),
         );
-        const control = button(rendered.container, "Collapse subagents");
-        expect(control.getAttribute("aria-expanded")).toBe("true");
+        const control = rendered.container.querySelector<HTMLButtonElement>(".mn_ChatRow_subs_button")!;
+        expect(control.textContent).toBe("1");
+        expect(rendered.container.querySelectorAll(".mj_ConversationListItem_sub")).toHaveLength(0);
         await act(async () => control.click());
-        expect(client.getSnapshot().collapsedSubagentParentIds.has("c1")).toBe(true);
-        await act(async () => button(rendered.container, "Show subagents").click());
-        expect(client.getSnapshot().collapsedSubagentParentIds.has("c1")).toBe(false);
+        expect(client.getSnapshot().selectedConversationId).toBe("c1");
+        expect(client.getSnapshot().subChatPane?.childId).toBe("c1:sub:child");
     });
 });
 

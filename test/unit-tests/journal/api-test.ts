@@ -51,6 +51,28 @@ describe("JournalApi settings", () => {
     });
 });
 
+describe("JournalApi media previews", () => {
+    beforeEach(() => {
+        fetchMock.mockReset();
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        delete (window as Window & { electron?: unknown }).electron;
+    });
+
+    it("requests the authenticated preview endpoint and preserves its image type", async () => {
+        fetchMock.mockResolvedValue({
+            status: 200,
+            headers: new Headers({ "Content-Type": "image/webp" }),
+            arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+        });
+        const api = new JournalApi("https://journal.example", "token");
+        const blob = await api.media("image-a", true);
+        expect(blob.type).toBe("image/webp");
+        expect(blob.size).toBe(3);
+        expect(String(fetchMock.mock.calls[0][0])).toBe("https://journal.example/media/image-a/preview");
+        expect(fetchMock.mock.calls[0][1].method).toBe("GET");
+    });
+});
+
 describe("JournalApi uploadMedia", () => {
     beforeAll(() => {
         globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;

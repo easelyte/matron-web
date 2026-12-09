@@ -14,7 +14,7 @@ import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "..
 import { MatronApp } from "../components";
 import { reloadLooks } from "../look";
 import { matchGroups, SETTINGS_GROUPS } from "../new/settings/groups";
-import { resetSettingsGroup } from "../new/settings/SettingsLayout";
+import { resetSettingsGroup, SettingsLayout } from "../new/settings/SettingsLayout";
 import type { ClientState, Conversation, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -65,6 +65,7 @@ describe("matchGroups", () => {
     it("matches a group's name or a row label, ignoring case", () => {
         expect(matchGroups("COORD").map((group) => group.key)).toEqual(["coordinator"]);
         expect(matchGroups("file transfers").map((group) => group.key)).toEqual(["coordinator"]);
+        expect(matchGroups("pin").map((group) => group.key)).toEqual(["newChats"]);
         expect(matchGroups("password").map((group) => group.key)).toEqual(["account"]);
         expect(matchGroups("nothing like this")).toEqual([]);
     });
@@ -90,6 +91,7 @@ describe("Settings in the new look", () => {
         Object.defineProperty(globalThis, "TextEncoder", { value: NodeTextEncoder, configurable: true });
         Object.defineProperty(window, "matchMedia", {
             configurable: true,
+            writable: true,
             value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
         });
     });
@@ -131,6 +133,19 @@ describe("Settings in the new look", () => {
             input.dispatchEvent(new Event("input", { bubbles: true }));
         });
     };
+
+    it("persists the pin successor offer preference", async () => {
+        await openSettings();
+        await act(async () => navItem("newChats").click());
+        const toggle = (): HTMLButtonElement =>
+            sheet()!.querySelector<HTMLButtonElement>('[data-setting="pin-successor-hint"]')!;
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+        await act(async () => toggle().click());
+        expect(toggle().getAttribute("aria-checked")).toBe("true");
+        expect(localStorage.getItem("matron.pinSuccessorHint:https%3A%2F%2Fchat.example:2")).toBe("true");
+        await act(async () => toggle().click());
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+    });
 
     it("opens the dialog in the new look on Account, with every group in the side list", async () => {
         await openSettings();
@@ -267,6 +282,46 @@ describe("Settings in the new look", () => {
         expect(sheet().querySelector(".mn_Settings")?.getAttribute("data-page")).toBe("group");
         await act(async () => sheet().querySelector<HTMLButtonElement>(".mn_SetBack")!.click());
         expect(sheet().querySelector(".mn_Settings")?.getAttribute("data-page")).toBe("list");
+    });
+
+    it("uses the same routed phone header and Back button for People as other groups", async () => {
+        jest.spyOn(window, "matchMedia").mockImplementation((media) => ({
+            matches: true,
+            media,
+            onchange: null,
+            addListener: () => undefined,
+            removeListener: () => undefined,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+            dispatchEvent: () => true,
+        }));
+        const groups = Object.fromEntries(
+            SETTINGS_GROUPS.map(({ key, label }) => [key, <h3 key={key}>{label}</h3>]),
+        ) as Parameters<typeof SettingsLayout>[0]["groups"];
+        const onClose = jest.fn();
+        await act(async () =>
+            root.render(<SettingsLayout groups={groups} fullscreen onClose={onClose} onSignOut={jest.fn()} />),
+        );
+        const header = container.querySelector(".mn_SetHead")!;
+        const back = header.querySelector<HTMLButtonElement>(".mn_SetScreenBack.mn_Glass")!;
+        const title = header.querySelector("#mj-settings-title")!;
+        for (const [key, label] of [
+            ["coordinator", "Coordinator"],
+            ["people", "People"],
+        ]) {
+            await act(async () =>
+                container.querySelector<HTMLButtonElement>(`.mn_SetNav_item[data-group="${key}"]`)!.click(),
+            );
+            expect(container.querySelector(".mn_SetHead")).toBe(header);
+            expect(header.querySelector(".mn_SetScreenBack")).toBe(back);
+            expect(title.textContent).toBe(label);
+            expect(back.getAttribute("aria-label")).toBe("Back to Settings");
+            expect(container.querySelector(".mn_SetPeopleHead")).toBeNull();
+            await act(async () => back.click());
+            expect(title.textContent).toBe("Settings");
+            expect(container.querySelector(".mn_Settings")?.getAttribute("data-page")).toBe("list");
+            expect(onClose).not.toHaveBeenCalled();
+        }
     });
 
     it("does not offer a look switch in Appearance", async () => {

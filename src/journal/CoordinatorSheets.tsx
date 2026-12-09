@@ -70,15 +70,13 @@ function useModalFocus(sheetRef: React.RefObject<HTMLElement | null>, view: stri
             if (event.key !== "Tab" || !sheet) return;
             const focusable = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)];
             if (focusable.length === 0) return;
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            const inside = focusable.includes(document.activeElement as HTMLElement);
-            if (event.shiftKey && (document.activeElement === first || !inside)) {
+            // The control Tab would leave from, and the one it wraps to (reversed for Shift+Tab).
+            const [from, to] = event.shiftKey
+                ? [focusable[0], focusable[focusable.length - 1]]
+                : [focusable[focusable.length - 1], focusable[0]];
+            if (document.activeElement === from || !focusable.includes(document.activeElement as HTMLElement)) {
                 event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && (document.activeElement === last || !inside)) {
-                event.preventDefault();
-                first.focus();
+                to.focus();
             }
         };
         document.addEventListener("keydown", onKey);

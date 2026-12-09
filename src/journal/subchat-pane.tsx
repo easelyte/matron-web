@@ -20,10 +20,10 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { usePersistedSplit } from "./use-persisted-split";
 import { ChatsLookContext } from "./chats-look";
 import { RichTextContext } from "./markdown";
-import { lookAttribute } from "./look";
+import { lookAttribute, useLook } from "./look";
 import type { MatronJournalClient } from "./client";
 import { ChevronLeftIcon, CloseIcon } from "./icons";
-import { buildMediaCorpus, MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "./media-viewer";
+import { buildMediaCorpus, useMediaViewerState, MediaViewerContext } from "./media-viewer";
 import { MarkdownPreviewContext, type MarkdownPreviewContextValue, useMarkdownPreview } from "./markdown-preview";
 import { DetailBack } from "./new/shell/BackHistory";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
@@ -64,6 +64,7 @@ export function SubChatPane({
     transcript: (events: JournalEvent[], client: MatronJournalClient) => SubChatRow[];
 }): React.ReactElement {
     const chatsSkin = useContext(ChatsLookContext);
+    const chatsLook = useLook("chats");
     const covering = paneCoversChat(area, Boolean(chatsSkin));
     const child = conversations.find((conversation) => conversation.id === childId);
     const siblings = useMemo(() => childrenOf(conversations, parentId), [conversations, parentId]);
@@ -100,15 +101,9 @@ export function SubChatPane({
     }, [rows]);
 
     // The pane's own media viewer: images and files of this subagent.
-    const [viewerMediaId, setViewerMediaId] = useState<string>();
-    const viewerOpener = useRef<HTMLElement | null>(null);
-    const mediaCorpus = useMemo(() => buildMediaCorpus(events ?? []), [events]);
-    const openViewer = useCallback((mediaId: string, opener: HTMLElement | null): void => {
-        viewerOpener.current = opener;
-        setViewerMediaId(mediaId);
-    }, []);
-    const viewerValue = useMemo<MediaViewerContextValue>(() => ({ openViewer }), [openViewer]);
-    useEffect(() => setViewerMediaId(undefined), [childId]);
+    const mediaCorpus = useMemo(() => buildMediaCorpus(events ?? [], !!chatsSkin), [events, chatsSkin]);
+    const { value: viewerValue, viewer, close: closeViewer } = useMediaViewerState(client, mediaCorpus);
+    useEffect(closeViewer, [childId, closeViewer]);
 
     // Covering the chat, the pane would hide the Markdown preview that opens beside the chat, so a
     // Markdown file closes the pane first (as the media browser closes itself).
@@ -216,7 +211,7 @@ export function SubChatPane({
             )}
             {covering && chatsSkin && <chatsSkin.HelperPaneScrim client={client} />}
             <aside
-                {...(chatsSkin ? lookAttribute("new") : {})}
+                {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
                 ref={asideRef}
                 className={`mj_SubChatPane${covering ? " mj_SubChatPane_covering" : ""}`}
                 style={style}
@@ -316,15 +311,7 @@ export function SubChatPane({
                 </div>
                 {!chatsSkin && <div className="mj_ReadOnlyHint">Read-only — subagent transcript</div>}
             </aside>
-            {viewerMediaId && mediaCorpus.length > 0 && (
-                <MediaViewer
-                    client={client}
-                    items={mediaCorpus}
-                    initialMediaId={viewerMediaId}
-                    opener={viewerOpener.current}
-                    onClose={() => setViewerMediaId(undefined)}
-                />
-            )}
+            {viewer}
         </>
     );
 }

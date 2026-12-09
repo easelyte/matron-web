@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { MatronJournalClient } from "../../../src/journal/client";
+import * as types from "../../../src/journal/types";
 import type { ClientState, Conversation } from "../../../src/journal/types";
 
 const conversation = (
@@ -33,6 +34,22 @@ interface ClientInternals {
 describe("subchat desktop badge", () => {
     afterEach(() => {
         delete (window as Window & { electron?: unknown }).electron;
+    });
+
+    it("skips the desktop-only index in a browser but still notifies listeners", () => {
+        delete (window as Window & { electron?: unknown }).electron;
+        const client = new MatronJournalClient();
+        const listener = jest.fn();
+        const unsubscribe = client.subscribe(listener);
+        const index = jest.spyOn(types, "buildSidebarIndex");
+        try {
+            (client as unknown as ClientInternals).emit();
+            expect(index).not.toHaveBeenCalled();
+            expect(listener).toHaveBeenCalledTimes(1);
+        } finally {
+            index.mockRestore();
+            unsubscribe();
+        }
     });
 
     it("counts roots and orphans but excludes linked children", () => {

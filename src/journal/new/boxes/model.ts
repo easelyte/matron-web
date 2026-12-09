@@ -13,8 +13,8 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
-import { splitLimitLines, type BoxLimitLine } from "../../ops/model";
-import { formatSampleAge, isSampleStale, sampleAgeMs } from "../../status";
+import { type BoxLimitLine } from "../../ops/model";
+import { formatSampleAge, isSampleStale, resetDisplay, sampleAgeMs } from "../../status";
 import { isObject, type BoxDefaults, type BoxStatus, type DeviceDTO } from "../../types";
 
 /** Bar and gauge colour: under 50 ok, 50 to 79 warn, 80 and over critical. */
@@ -46,6 +46,7 @@ export interface Meter {
     /** Unambiguous on its own, for screen readers and the Near limit pill's title: "Claude Week". */
     name: string;
     percent: number | null;
+    reset?: string;
 }
 
 /** The meter that makes a box "Near limit": the fullest shown weekly line at or over NEAR_LIMIT. */
@@ -60,6 +61,11 @@ export interface UsageGroup {
     account: "claude" | "codex";
     label: string;
     meters: Meter[];
+    /**
+     * When the account's week resets ("Sat 4am"), shown once on the provider heading. A meter
+     * keeps its own reset only when it differs from this one.
+     */
+    reset?: string;
     /**
      * The group's lines were read longer ago than USAGE_STALE_MS (by this provider's own read
      * time, refreshed with newer readings on the same account): "read 2h ago", and its meters show muted. Absent when fresh.
@@ -141,8 +147,8 @@ export function defaultLabel(defaults: BoxDefaults | undefined): string | null {
 }
 
 /** Weekly allowance lines only: a box view has no 5-hour or context row. */
-function isWeekLine(line: BoxLimitLine): boolean {
-    const id = line.id.replace(/^codex:(codex:)?/, "");
+export function isWeekLine(line: { id?: string; label: string }): boolean {
+    const id = (line.id ?? "").replace(/^codex:(codex:)?/, "");
     return id.startsWith("week") || /week/i.test(line.label) || id === "secondary";
 }
 
@@ -204,24 +210,27 @@ function usageAge(at: number | null, now: number): string | null {
     return `read ${formatSampleAge(Math.max(0, now - at))}`;
 }
 
-function usageGroups(status: BoxStatus | undefined, now: number): UsageGroup[] {
-    const { claude, codex } = splitLimitLines(status?.limits?.lines);
+function usageGroups(readings: WeeklyReading[], now: number): UsageGroup[] {
     const groups: UsageGroup[] = [];
-    const meters = (list: BoxLimitLine[], account: string): Meter[] =>
-        list
-            .filter((line) => isWeekLine(line) && !(Date.parse(line.resets_at ?? "") <= now))
-            .map((line) => {
-                const label = weekLabel(line);
-                return { key: line.id, label, name: `${account} ${label}`, percent: percentOf(line.percent) };
-            });
-    const claudeMeters = meters(claude, "Claude");
-    const codexMeters = meters(codex, "Codex");
-    const group = (account: "claude" | "codex", label: string, list: Meter[]): UsageGroup => {
-        const stale = usageAge(providerAsOf(status, account), now);
-        return { account, label, meters: list, ...(stale ? { stale } : {}) };
-    };
-    if (claudeMeters.length) groups.push(group("claude", "Claude", claudeMeters));
-    if (codexMeters.length) groups.push(group("codex", "Codex", codexMeters));
+    for (const account of ["claude", "codex"] as const) {
+        const list = readings.filter((r) => r.provider === account);
+        if (!list.length) continue;
+        const label = AGENT_LABEL[account];
+        const meters = list.map(({ line }) => {
+            const name = weekLabel(line);
+            const reset = resetDisplay(line.resets_at, line.resets, now);
+            return { key: line.id, label: name, name: `${label} ${name}`, percent: percentOf(line.percent), reset };
+        });
+        const reset = (meters.find((meter) => meter.label === "Week") ?? meters[0]).reset;
+        const stale = usageAge(Math.min(...list.map((r) => r.asOf ?? 0)) || null, now);
+        groups.push({
+            account,
+            label,
+            ...(reset ? { reset } : {}),
+            ...(stale ? { stale } : {}),
+            meters: meters.map(({ reset: own, ...meter }) => (own && own !== reset ? { ...meter, reset: own } : meter)),
+        });
+    }
     return groups;
 }
 
@@ -267,6 +276,7 @@ export function boxRow(
     status: BoxStatus | undefined,
     defaults: BoxDefaults | undefined,
     now: number,
+    readings = weeklyForBox(device.device_id, { [device.device_id]: status }, now),
 ): BoxRow {
     const state: BoxState = device.connected ? "online" : status ? "asleep" : "offline";
     const asOf = reportedAt(status);
@@ -288,7 +298,7 @@ export function boxRow(
               : "Offline";
     const live = state === "online" && status?.activity ? Math.max(0, Math.round(status.activity.live_sessions)) : null;
     const up = state === "online";
-    const usage = up ? usageGroups(status, now) : [];
+    const usage = up ? usageGroups(readings, now) : [];
     // CPU and RAM age by their own sample time, not the report's: an idle box re-sends an old
     // reading.
     const sampledAt = status?.vitals?.sampled_at_ms;
@@ -446,12 +456,49 @@ function defaultModelFor(defaults: BoxDefaults | undefined, agent: "claude" | "c
 /** Boxes on one login are one account; without an identity, each box is its own. */
 function accountKey(deviceId: number, status: BoxStatus | undefined, provider: UsageGroup["account"]): string {
     if (provider === "codex") {
-        const id = readCodexAccount(status?.codex_account)?.id;
-        return id ? `codex:account:${id}` : `codex:box:${deviceId}`;
+        const login = readCodexAccount(status?.codex_account);
+        const email = login?.email?.trim().toLowerCase();
+        return login?.id ? `codex:account:${login.id}` : email ? `codex:email:${email}` : `codex:box:${deviceId}`;
     }
     const email = readClaudeAccount(status?.account)?.email.trim().toLowerCase();
     const org = boundedString(status?.account?.org_id, 128);
     return email ? `claude:${email}` : org ? `claude:org:${org}` : `claude:box:${deviceId}`;
+}
+
+type Reports = Record<number, BoxStatus | undefined>;
+type WeeklyReading = {
+    line: BoxLimitLine;
+    provider: UsageGroup["account"];
+    asOf: number | null;
+    reset: number;
+    status: BoxStatus;
+};
+
+/** Select each stable meter of a known account independently. Anchor the two-hour tolerance
+ * to the latest future reset (not a chain of drifting readings); undated legacy lines only
+ * compete if no dated window is known. */
+export function weeklyForBox(id: number, reports: Reports, now: number): WeeklyReading[] {
+    const candidates = new Map<string, WeeklyReading[]>();
+    for (const [key, status] of Object.entries(reports)) {
+        if (!status) continue;
+        for (const line of status.limits?.lines ?? []) {
+            if (!isWeekLine(line)) continue;
+            const provider = line.id.startsWith("codex:") ? "codex" : "claude";
+            if (accountKey(Number(key), status, provider) !== accountKey(id, reports[id], provider)) continue;
+            const reset = Date.parse(line.resets_at ?? "");
+            if (reset <= now) continue;
+            const reading: WeeklyReading = { line, provider, asOf: providerAsOf(status, provider), reset, status };
+            const list = candidates.get(line.id) ?? [];
+            list.push(reading);
+            candidates.set(line.id, list);
+        }
+    }
+    return [...candidates.values()].map((list) => {
+        const latest = Math.max(...list.map((r) => r.reset || 0));
+        return list
+            .filter((r) => !latest || r.reset >= latest - 2 * 3_600_000)
+            .reduce((a, b) => ((b.asOf ?? 0) > (a.asOf ?? 0) ? b : a));
+    });
 }
 
 /** Keep only the newest reading for each account. */
@@ -470,42 +517,48 @@ export function spareOf(
     status: BoxStatus | undefined,
     now: number,
     defaults?: BoxDefaults,
+    reports: Reports = { [deviceId]: status },
+    readings = weeklyForBox(deviceId, reports, now),
 ): AccountSpare[] {
-    // Each provider by its own read time: a fresh Claude reading does not vouch for old Codex lines.
-    const asOf = { claude: limitsAsOf(status, "claude"), codex: limitsAsOf(status, "codex") };
     const fresh = (at: number | null): at is number => at !== null && now - at <= SPARE_LIMITS_MAX_AGE_MS;
-    if (!fresh(asOf.claude) && !fresh(asOf.codex)) return [];
-    const lines = status?.limits?.lines ?? [];
-    const fiveHour = (codex: boolean): number | null => {
-        const line = lines.find((l) => isFiveHour(l, codex));
-        return line ? percentOf(line.percent) : null;
-    };
     const modelWeeks: Record<string, number> = {};
-    for (const line of lines) {
+    for (const { line, status: source } of readings) {
         const percent = percentOf(line.percent);
-        if (isModelWeek(line) && percent !== null) modelWeeks[line.id] = percent;
+        if (isModelWeek(line) && percent !== null && fresh(limitsAsOf(source, "claude"))) modelWeeks[line.id] = percent;
     }
     const spares: AccountSpare[] = [];
-    for (const line of lines) {
+    for (const { line, provider, reset, status: source } of readings) {
         if (!isAllModelsWeek(line)) continue;
-        const codex = line.id.startsWith("codex:");
-        const at = codex ? asOf.codex : asOf.claude;
-        if (!fresh(at)) continue;
+        const at = limitsAsOf(source, provider);
+        if (!fresh(at) || !Number.isFinite(reset)) continue;
+        const account = accountKey(deviceId, status, provider);
+        const codex = provider === "codex";
+        // The short window is independent of the weekly rollover. Keep its newest provider read.
+        let latest = source;
+        for (const [id, peer] of Object.entries(reports)) {
+            if (
+                peer &&
+                accountKey(Number(id), peer, provider) === account &&
+                (limitsAsOf(peer, provider) ?? 0) > (limitsAsOf(latest, provider) ?? 0) &&
+                peer.limits?.lines.some((l) => isFiveHour(l, codex))
+            )
+                latest = peer;
+        }
+        const fiveHour = percentOf(latest.limits?.lines.find((l) => isFiveHour(l, codex))?.percent);
         const percent = percentOf(line.percent);
-        const reset = typeof line.resets_at === "string" ? Date.parse(line.resets_at) : Number.NaN;
-        if (percent === null || !Number.isFinite(reset) || reset <= now) continue;
+        if (percent === null) continue;
         const left = 100 - percent;
         const days = (reset - now) / DAY_MS;
         spares.push({
-            account: accountKey(deviceId, status, codex ? "codex" : "claude"),
+            account,
             name: codex ? "Codex Weekly" : "Claude Week",
             left,
             days,
             perDay: left / Math.max(1, days),
             asOf: at,
-            fiveHour: fiveHour(codex),
+            fiveHour,
             ...(codex ? {} : { modelWeeks }),
-            model: defaultModelFor(defaults, codex ? "codex" : "claude"),
+            model: defaultModelFor(defaults, provider),
         });
     }
     return spares;
@@ -535,7 +588,7 @@ function spareTitle(spare: AccountSpare): string {
  * remaining day. Claude accounts are ranked against Claude accounts and Codex against Codex, so
  * each agent can have its own winner (a box winning both gets one pill naming both).
  *
- * - Each account counts once, with its newest reading (`asOf`) across its online boxes.
+ * - Each online account counts once, using its active weekly window, then newest reading.
  * - An agent needs at least two accounts with a reading among the online boxes, Near limit ones
  *   included: one account is not "most".
  * - A Near limit box never gets the pill: the winner is the roomiest account that has an online
@@ -592,30 +645,18 @@ export function boxRowsInRosterOrder(
     now: number,
 ): BoxRow[] {
     const spares = new Map<number, AccountSpare[]>();
-    const newest = new Map<string, { account: string; asOf: number; group: UsageGroup }>();
-    const statuses = new Map<number, BoxStatus | undefined>();
+    const statuses: Reports = {};
     for (const device of devices) {
         const status = statusOf(device);
-        statuses.set(device.device_id, status);
-        for (const group of usageGroups(status, now)) {
-            const asOf = providerAsOf(status, group.account);
-            if (asOf !== null) {
-                keepNewest(newest, { account: accountKey(device.device_id, status, group.account), asOf, group });
-            }
-        }
+        statuses[device.device_id] = status;
     }
     const rows = devices.map((device) => {
-        const status = statuses.get(device.device_id);
-        const defaults = defaultsOf(device.device_id) ?? device.defaults;
-        spares.set(device.device_id, spareOf(device.device_id, status, now, defaults));
-        const row = boxRow(device, status, defaults, now);
-        // Refresh an old account group with the actual newer reading, never just its timestamp.
-        // Keep local fresh values (and the existing per-box Most spare policy).
-        row.usage = row.usage.map((group) =>
-            group.stale ? (newest.get(accountKey(device.device_id, status, group.account))?.group ?? group) : group,
-        );
-        row.nearLimit = nearLimitOf(row.usage);
-        return row;
+        const id = device.device_id;
+        const status = statuses[id];
+        const defaults = defaultsOf(id) ?? device.defaults;
+        const readings = device.connected ? weeklyForBox(id, statuses, now) : [];
+        if (device.connected) spares.set(id, spareOf(id, status, now, defaults, statuses, readings));
+        return boxRow(device, status, defaults, now, readings);
     });
     return withMostSpare(rows, spares);
 }

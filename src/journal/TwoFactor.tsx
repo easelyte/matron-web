@@ -30,14 +30,12 @@ import { SignInStepContext } from "./new/signin/step-context";
 import { useLook } from "./look";
 import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
-import { DeviceSheet, QrCode, SettingsActions } from "./DevicesSettings";
+import { DeviceSheet, messageOf, QrCode, SettingsActions } from "./DevicesSettings";
 import { useNewSettings } from "./look";
 import type { TwoFactorSetup, TwoFactorStatus } from "./types";
 
 /** Fewer recovery codes than this left, and Settings suggests making a new set. */
 export const RECOVERY_CODES_LOW = 3;
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : "Something went wrong.");
 
 /** Whether a failed code step has used up its ticket: the user must type their password again. */
 function ticketSpent(error: unknown): boolean {
@@ -486,12 +484,14 @@ export function SecuritySettings({
     client,
     onPasswordChanged,
     children,
+    accountFirst = false,
 }: {
     client: MatronJournalClient;
     /** After a password change, with how many other devices it signed out. */
     onPasswordChanged?: (signedOut: number) => void;
     /** More rows after these (the new look's Account group: user, server, device, connection). */
     children?: React.ReactNode;
+    accountFirst?: boolean;
 }): React.ReactElement | null {
     const [status, setStatus] = useState<TwoFactorStatus>();
     const [admin, setAdmin] = useState(false);
@@ -571,6 +571,7 @@ export function SecuritySettings({
                 {fresh ? "Account" : "Security"}
             </h3>
             <div className="mj_SettingsSheet_rows">
+                {accountFirst && children}
                 <AccountEmailRow client={client} />
                 <ChangePassword client={client} onChanged={onPasswordChanged} />
                 {status && (
@@ -668,7 +669,7 @@ export function SecuritySettings({
                         )}
                     </>
                 )}
-                {children}
+                {!accountFirst && children}
             </div>
             {error && (
                 <p className="mj_SettingsSheet_error" role="alert">

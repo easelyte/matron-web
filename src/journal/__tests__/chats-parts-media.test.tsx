@@ -38,6 +38,7 @@ const child: Conversation = {
     id: "child",
     title: "Review the notes",
     parent_convo_id: parent.id,
+    agent_kind: "codex",
 };
 
 let container: HTMLDivElement;
@@ -206,21 +207,32 @@ it("draws the new strip as semantic chips and switches the read-only pane", asyn
     const client = await render(true);
     const chip = container.querySelector<HTMLButtonElement>(".mj_SubagentPill")!;
     expect(chip.querySelector(".mn_HelperGlyph_running")).not.toBeNull();
+    expect(chip.querySelector('[data-provider="openai"] .mn_HelperGlyph_running')).not.toBeNull();
+    expect(chip.getAttribute("aria-label")).toMatch(/running/i);
     expect(chip.querySelector(".mj_SessionTag")).toBeNull();
     expect(container.querySelector(".mj_SubagentStripLabel")?.textContent).toBe("Sub-agents");
     await act(async () => chip.click());
     expect(container.querySelector(".mj_SubChatPane_state")?.textContent).toContain("Read-only");
     expect(container.querySelector(".mn_HelperSwitch button")?.getAttribute("aria-current")).toBe("true");
+    expect(container.querySelector(".mn_HelperSwitch button")?.getAttribute("aria-label")).toMatch(/running/i);
+    expect(container.querySelector('.mn_HelperSwitch [data-provider="openai"] .mn_HelperGlyph_running')).not.toBeNull();
     await act(async () => container.querySelector<HTMLButtonElement>(".mj_SubChatPane_close")!.click());
     expect(client.getSnapshot().subChatPane).toBeUndefined();
 });
 
-it("counts completed and failed children in the new sidebar disclosure", async () => {
+it("counts completed and failed children in the new sidebar icon", async () => {
     const client = await render(true);
     const conversations = [
         parent,
         child,
-        { ...child, id: "done", title: "Done helper", session_state: "done", session_outcome: "completed" },
+        {
+            ...child,
+            id: "done",
+            title: "Done helper",
+            session_state: "done",
+            session_outcome: "completed",
+            unread_count: 2,
+        },
         { ...child, id: "failed", title: "Failed helper", session_state: "done", session_outcome: "failed" },
     ];
     await act(async () => {
@@ -229,11 +241,16 @@ it("counts completed and failed children in the new sidebar disclosure", async (
             collapsedSubagentParentIds: new Set([parent.id]),
         });
     });
-    const disclosure = container.querySelector<HTMLButtonElement>(".mn_ChatRow_disclosure")!;
-    expect(disclosure.textContent).toContain("3 sub-agents");
-    await act(async () => disclosure.click());
-    expect(container.querySelectorAll(".mj_ConversationListItem_sub")).toHaveLength(3);
-    expect(container.querySelector(".mj_ConversationListItem_sub .mn_HelperMeta")).not.toBeNull();
+    const control = container.querySelector<HTMLButtonElement>(".mn_ChatRow_subs_button")!;
+    expect(control.textContent).toBe("3");
+    expect(control.getAttribute("aria-label")).toBe("3 subagents, 1 running");
+    expect(container.querySelectorAll(".mn_ChatRow_unreadCount")).toHaveLength(1);
+    expect(container.querySelector(".mn_ChatRow_unreadCount")?.textContent).toBe("2");
+    const select = jest.spyOn(client, "selectConversation");
+    expect(container.querySelectorAll(".mj_ConversationListItem_sub")).toHaveLength(0);
+    await act(async () => control.click());
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(client.getSnapshot().subChatPane?.childId).toBe(child.id);
 });
 
 it("switches sibling transcripts and shows only reported context and model", async () => {

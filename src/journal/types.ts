@@ -238,6 +238,7 @@ export interface Conversation {
     /** The box name retained even after the device leaves the account. */
     agent_device_name?: string | null;
     last_ts?: number;
+    /** -1 when unknown: a snapshot row with unread messages, as the journal sends no read point. */
     read_up_to_seq: number;
     agent_kind?: string | null; // which backend runs this conversation ('claude' | 'codex'); null/undefined = unknown, no marker
     /** "channel" for a conversation a script posts into (alerts, digests); null for any other.
@@ -450,6 +451,9 @@ export interface JournalControlFrame {
     coordinator_convo_id?: unknown;
     /** hello_ok: archive changes since the hello's `archive_since`; absent on an older journal. */
     archive?: unknown;
+    /** hello_ok: marked-unread changes since the hello's `unread_marks_since`; absent on an older
+     *  journal. */
+    unread_marks?: unknown;
 }
 
 export interface JournalRpcFrame {
@@ -557,9 +561,10 @@ export interface JournalPinsFrame {
     pins: unknown;
 }
 
-// Journal archive fan-out (client sockets only): archive/unarchive changes, the sweep's included.
+// Journal-synced set fan-out (client sockets only): archive/unarchive changes, the sweep's
+// included, and marked-unread changes, a read marker's clears included.
 export interface JournalArchiveFrame {
-    kind: "archive";
+    kind: "archive" | "unread_marks";
     changes: unknown;
     at?: unknown;
 }
@@ -672,6 +677,8 @@ export interface PendingMessage {
     filename?: string;
     size?: number;
     contentType?: string;
+    /** Set only on picked audio files; absent for recordings and legacy rows. */
+    asFile?: boolean;
     caption?: string;
     blobRef?: string | null;
     attachState?: "uploading" | "sending" | "error";
@@ -1089,7 +1096,7 @@ export interface BriefingState {
 /** Which tracker surface the pane shows; `selected*Id` are #num values (integers). */
 export interface TrackerViewState {
     open: boolean;
-    view?: "missions" | "inbox" | "memories" | "search";
+    view?: "missions" | "inbox" | "memories" | "search" | "settings";
     selectedItemId?: number;
     selectedMissionId?: number;
     /** Projects view: the open project's number; undefined = the dashboard. */
@@ -1290,6 +1297,8 @@ export interface TrackerItem {
     /** The item's own one-tap answers (a notice offers "Seen"). Absent on a journal that predates
      *  item actions. */
     actions?: string[];
+    /** This unanswered offer was retired after a typed reply. */
+    retired?: boolean;
     /** The action the user last tapped on the item itself ("Seen" on a notice they have read). */
     chosen_action?: string | null;
     /** The item's `actions` are ticked together and sent as one answer (a list of checkboxes and a
@@ -1330,6 +1339,7 @@ export interface TrackerComment {
     /** One-tap answers this comment offers (an agent's follow-up question). Absent on a journal
      *  that predates comment actions; `[]` on every comment that offers none. */
     actions?: string[];
+    retired?: boolean;
     /** The label of the user's latest tap on this comment's `actions`, null until one. */
     chosen_action?: string | null;
     /** This comment's `actions` are ticked together and sent as one answer, as on an item. */
@@ -1732,14 +1742,15 @@ export interface SidebarIndex {
  *  - subchat, parent present, running → "nested" iff the parent is a non-archived row whose
  *    resolved placement is "top-level" AND the user has not collapsed that parent; if the parent
  *    is a valid host but collapsed, the child is "hidden" (suppressed from the sidebar, but the
- *    parent still hosts it, so it is counted in `parentsWithChildRows`); otherwise (parent not a
+ *    parent still hosts it, so it is counted in `parentsWithChildRows`); the new look always
+ *    hides a hosted child, including finished helpers, behind the parent row. Otherwise (parent not a
  *    valid host) "top-level".
  */
 export function buildSidebarIndex(
     conversations: Conversation[],
     archivedIds: ReadonlySet<string>,
     collapsedParentIds: ReadonlySet<string> = EMPTY_ID_SET,
-    includeFinished = false,
+    compactSubagents = false,
 ): SidebarIndex {
     const allIds = new Set<string>();
     const byId = new Map<string, Conversation>();
@@ -1769,7 +1780,7 @@ export function buildSidebarIndex(
             placement.set(conversation.id, "top-level"); // orphan / missing parent → recovery
             return "top-level";
         }
-        if (!includeFinished && conversation.session_state !== "running") {
+        if (!compactSubagents && conversation.session_state !== "running") {
             placement.set(conversation.id, "hidden"); // parent present, not running → transient hide
             return "hidden";
         }
@@ -1791,7 +1802,8 @@ export function buildSidebarIndex(
             parentsWithChildRows.add(parent.id);
             // Collapse suppresses the row: "hidden" excludes it from EVERY consumer that reads
             // placement (render/nested-splice, auto-select, unread, badge, mark-all) in lock-step.
-            const result: ChildSidebarPlacement = collapsedParentIds.has(parent.id) ? "hidden" : "nested";
+            const result: ChildSidebarPlacement =
+                compactSubagents || collapsedParentIds.has(parent.id) ? "hidden" : "nested";
             placement.set(conversation.id, result);
             return result;
         }

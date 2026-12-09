@@ -10,6 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * chats-look.ts when the look is on.
  */
 
+import "../legacy-palette.pcss";
 import "../primitives/primitives.pcss";
 import "../rich-text.pcss";
 import "../composer-drop.pcss";
@@ -19,6 +20,8 @@ import "./chat-screen.pcss";
 import "./chat-surfaces.pcss";
 import "./timeline-parts.pcss";
 import "./media-parts.pcss";
+import "./chat-media.pcss";
+import "./file-card.pcss";
 import "./media-viewer.pcss";
 import "../file-preview/preview-chrome.pcss";
 import "./media-browser.pcss";
@@ -26,21 +29,30 @@ import "./composer-parts.pcss";
 import "../people/people-card.pcss";
 
 export { AttachGlyph } from "../composer-glyphs";
-export * from "./model";
-export * from "./screen-model";
+export {
+    isRoomConversation,
+    filterBoxes,
+    chatTabCounts,
+    chatAgentRoster,
+    filterChatTab,
+    foldChatPins,
+    attachmentSize,
+    sidebarSubagentSummary,
+    sidebarNeedsYou,
+} from "./model";
+export { pendingMessageLabel, messageAgentName, streamAgentName } from "./screen-model";
 export {
     ActivityText,
-    activityElapsed,
     ChatAvatar,
     PhoneStatusAvatar,
     ChatHeaderMeta,
     CompactGlyph,
     FilesGlyph,
     findGlyphs,
-    GaugeGlyph,
     JumpGlyph,
     PlayGlyph,
     HeaderSearchButton,
+    headerUsageCompact,
     MicGlyph,
     MissionGlyph,
     MoreGlyph,
@@ -52,30 +64,49 @@ export {
     UsagePanel,
     UsageGaugeButton,
     TasksGlyph,
-    splitFolderPath,
     usageWord,
 } from "./ChatScreen";
 export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton, NewChatLabel } from "./ChatListParts";
 export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
 export { ItemEmbedRow, itemEmbedClass } from "./ItemEmbedRow";
-export { askCardClass, consentDecisions, spawnDenyLabel, spawnHeader } from "./AskCards";
+export { askCardClass, consentDecisions, spawnDenyLabel } from "./AskCards";
 export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
 export { quietSystemEvent, quietTranscript } from "./quiet-system";
-export { quietLine, quietNoticePresentation } from "./QuietLine";
+export { eventRowDecoration, quietLine, quietNoticePresentation } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
-export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
+export { headerBoxName, namedChatTitle, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
 export { ItemRef } from "./item-ref";
 export { SummaryBody, summaryBlocks } from "./SummaryBody";
 export { withBlockedLinks } from "./markdown-parts";
 export { VoicePlayer } from "./VoicePlayer";
 export { NewVoiceRecordingBar } from "./NewVoiceRecordingBar";
-export { groupSystemRows, groupableSystemEvent, systemThreadRows, quietNoticeFailure } from "./quiet-system";
+export { groupTimelineRows, systemThreadRows } from "./quiet-system";
 export { SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
 
 export { EmptyState } from "../primitives/EmptyState";
 
 export { ReplyCard } from "./ReplyCard";
-export { HelperChip, HelperGlyph, HelperLabel, HelperMeta, HelperPaneHeader, HelperPaneScrim } from "./Subagents";
+export { HelperChip, HelperLabel, HelperPaneHeader, HelperPaneScrim } from "./Subagents";
+export { StepsCard } from "./StepsBody";
+
+export { ChatMedia, AttachmentThumb, AttachmentRow } from "./ChatMedia";
+export { groupMediaRows, mediaMessage, groupableMedia, mediaSegments } from "./media-groups";
+
+export { readerInput, followReaderScroll } from "./reader-input";
+
+export { PhoneAttachMenu } from "./PhoneAttachMenu";
+
+export {
+    NotificationAction,
+    CoordinatorActions,
+    ModelEffortAction,
+    NotifyOverflowMenu,
+    RoomsOverflowMenu,
+} from "./HeaderActions";
+
+export { FileCardEvent, fileCardEvent } from "./FileCard";
+
+export { weeklyForBox } from "../boxes/model";

@@ -13,7 +13,6 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
-import { useLook } from "../../look";
 import { copyFeedback, useFeedback } from "../../feedback";
 import { copyText } from "../../clipboard";
 import { CheckIcon, ClipboardIcon, DownloadIcon } from "../../icons";
@@ -52,7 +51,7 @@ function useCopy(text: string | undefined): {
     error?: string;
     announcement: string;
 } {
-    const feedback = useFeedback(useLook("files") === "new");
+    const feedback = useFeedback(true);
     const [copied, setCopied] = useState(false);
     const [error, setError] = useState<string | undefined>(undefined);
     const [announcement, setAnnouncement] = useState("");
@@ -114,7 +113,7 @@ export function PreviewToolbar({
     meta?: FileMeta;
     copySource?: CopySource;
 }): React.ReactElement {
-    const feedback = useFeedback(useLook("files") === "new");
+    const feedback = useFeedback(true);
     useEffect(() => {
         if (download.error && feedback) feedback({ message: download.error, failed: true });
     }, [download.error, feedback]);

@@ -10,6 +10,7 @@ import React, { useEffect, useState } from "react";
 import { JournalApiError } from "./api";
 import { useLook } from "./look";
 import { MarkdownBody } from "./markdown";
+import { formatMediaSize } from "./media-viewer";
 import {
     handoverPhase,
     handoverOutcomeText,
@@ -22,13 +23,7 @@ import {
 } from "./people-card";
 import { asString, type Grant, type GrantAnswer } from "./types";
 
-export function formatSize(bytes: number | null): string {
-    if (bytes === null) return "";
-    if (bytes < 1000) return `${bytes} B`;
-    // Roll over once the KB figure rounds to 1000, so 999,600 reads "1.0 MB", not "1000 KB".
-    if (Math.round(bytes / 1000) < 1000) return `${Math.round(bytes / 1000)} KB`;
-    return `${(bytes / (1000 * 1000)).toFixed(1)} MB`;
-}
+export const formatSize = (bytes: number | null): string => formatMediaSize(bytes) ?? "";
 
 type AnswerState =
     { kind: "idle" } | { kind: "sending"; decision: GrantAnswer["decision"] } | { kind: "failed"; message: string };

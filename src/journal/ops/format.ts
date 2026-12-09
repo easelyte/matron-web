@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* Number and time formatting for the Ops page. Pure; `now` is always passed in so tests and the
+/* Number and time formatting for Boxes. Pure; `now` is always passed in so tests and the
    shared minute clock agree. */
 
 // 1024-based steps, so IEC names.
@@ -22,32 +22,6 @@ export function formatBytes(bytes: number): string {
     }
     const digits = unit === 0 || value >= 10 ? 0 : 1;
     return `${value.toFixed(digits)} ${UNITS[unit]}`;
-}
-
-/** Compact counts: 950, 12.4k, 3.1M, 1.2B. */
-export function formatCount(n: number): string {
-    if (!Number.isFinite(n)) return "—";
-    const abs = Math.abs(n);
-    if (abs < 1000) return String(Math.round(n));
-    const steps: [number, string][] = [
-        [1e9, "B"],
-        [1e6, "M"],
-        [1e3, "k"],
-    ];
-    for (const [size, suffix] of steps) {
-        if (abs >= size) {
-            const v = n / size;
-            return `${v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}${suffix}`;
-        }
-    }
-    return String(n);
-}
-
-/** "$0.42", "$12.30", "$1,284". Cents under $100, whole dollars above. */
-export function formatUsd(v: number): string {
-    if (!Number.isFinite(v)) return "—";
-    if (Math.abs(v) >= 100) return `$${Math.round(v).toLocaleString("en-US")}`;
-    return `$${v.toFixed(2)}`;
 }
 
 /** Duration in seconds → "45s", "12m", "3h 20m", "4d 6h". */
@@ -72,23 +46,7 @@ export function formatRelative(ms: number, now: number): string {
     return delta < 0 ? `${text} ago` : `in ${text}`;
 }
 
-/** Timer interval in seconds → "every 15m", "hourly", "daily", "weekly". */
-export function formatInterval(seconds: number | null): string | null {
-    if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return null;
-    if (seconds === 3600) return "hourly";
-    if (seconds === 86_400) return "daily";
-    if (seconds === 604_800) return "weekly";
-    return `every ${formatDuration(seconds)}`;
-}
-
-/** Percent used of a total → integer 0..100, or null. */
-export function usedPercent(free: number, total: number): number | null {
-    if (!Number.isFinite(free) || !Number.isFinite(total) || total <= 0) return null;
-    return Math.max(0, Math.min(100, Math.round(((total - free) / total) * 100)));
-}
-
-/** "Session" → "5-hour"-style short names the bridge already sends are kept; only the Claude ids
- *  the bridge emits get friendlier labels on this page. */
+/** Short names for Claude and Codex limit lines. */
 export function limitLabel(id: string, label: string): string {
     if (id === "session") return "5-hour";
     if (id === "week_all") return "Week";
@@ -97,12 +55,4 @@ export function limitLabel(id: string, label: string): string {
     const week = /^Week \((.+)\)$/.exec(label);
     if (week) return `Week · ${week[1]}`;
     return label;
-}
-
-/** Severity → rank and tone. P0/P1 critical, P2 warn, else info. */
-export function severityTone(severity: string): "critical" | "warn" | "info" {
-    const s = severity.toUpperCase();
-    if (s === "P0" || s === "P1" || s === "CRITICAL" || s === "HIGH" || s === "RED") return "critical";
-    if (s === "P2" || s === "WARN" || s === "WARNING" || s === "MEDIUM" || s === "YELLOW") return "warn";
-    return "info";
 }

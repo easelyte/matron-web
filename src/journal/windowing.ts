@@ -388,7 +388,7 @@ export function useWindowedList({
         if (list) observer.observe(list);
         return () => {
             observer.disconnect();
-            if (frame !== undefined) cancelAnimationFrame(frame);
+            cancelAnimationFrame(frame as number);
         };
     }, [scrollRef, measure, restoreAnchor, settle, captureAnchor, rerender]);
 

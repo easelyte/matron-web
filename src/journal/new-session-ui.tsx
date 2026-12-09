@@ -8,8 +8,6 @@ Please see LICENSE files in the repository root for full details.
 import React from "react";
 
 import type { MatronJournalClient } from "./client";
-import { deferred } from "./lazy";
-import { SheetFrame } from "./deferred-ui";
 import type { BoxStatus } from "./ops/model";
 import { formatSampleAge, resetCountdown, resetDisplay } from "./status";
 
@@ -94,18 +92,3 @@ export async function openStarted(client: MatronJournalClient, convoId: string, 
         console.warn("matron: opening the new session failed", error);
     }
 }
-
-// The options form is only needed when opening a new session. Keep the shared usage summary and
-// start helper independent so the legacy box chooser and the new-look sheet can still use them.
-export const NewSessionSheet = deferred<React.ComponentProps<typeof import("./new-session-sheet").NewSessionSheet>>(
-    () => import("./new-session-sheet").then((module) => module.NewSessionSheet),
-    (props, failed) => (
-        <SheetFrame
-            scrimClassName="mj_UploadConfirm_scrim"
-            sheetClassName="mj_UploadConfirm mj_UploadConfirm_queue mj_NewSessionSheet"
-            label="New session"
-            failed={failed}
-            onClose={() => props.onClose(false)}
-        />
-    ),
-);

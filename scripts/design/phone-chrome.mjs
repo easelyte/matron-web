@@ -78,8 +78,13 @@ const PAGES_WITH_COVERS = {
     files: {
         params: "screen=chats",
         go: async (page) => {
-            await page.getByRole("button", { name: "Conversation actions" }).click();
-            await page.getByRole("menuitem", { name: "Media" }).click();
+            const files = page.getByRole("button", { name: "Media, files and links" });
+            if (await files.isVisible()) {
+                await files.click();
+            } else {
+                await page.getByRole("button", { name: "Conversation actions" }).click();
+                await page.getByRole("menuitem", { name: "Media" }).click();
+            }
             await page.getByRole("tab", { name: "Files" }).click();
         },
         wait: ".mj_MediaBrowser_head",
@@ -93,10 +98,10 @@ const NAV_HEADERS = {
     "for-you": ".mn_FyHeader",
     "for-you-item": ".mj_TrackerDetail_head",
     more: ".mn_ShellMore_title",
-    ops: ".mj_OpsPane_top",
+    ops: ".mj_BoxesPage_top",
     settings: ".mn_SetHead",
     "settings-group": ".mn_SetHead",
-    "settings-people": ".mn_SetPeopleHead",
+    "settings-people": ".mn_SetHead",
     search: ".mn_Search_header",
     memories: ".mn_MemHeader",
     memory: ".mn_MemBar",
@@ -234,7 +239,7 @@ async function facts(tab) {
                 mission: ".mn_PageTitle",
                 boxes: ".mn_Boxes_title",
                 settings: ".mn_SetHead_title",
-                "settings-people": ".mn_SetPeopleHead h2",
+                "settings-people": ".mn_SetHead_title",
                 memories: ".mn_MemHeader_title",
                 search: ".mn_Search_title",
                 more: ".mn_ShellMore_title",
@@ -254,7 +259,7 @@ async function facts(tab) {
                 return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
             };
             const history = [...document.querySelectorAll(".mn_ShellHistory")].filter(shown).filter(foreground);
-            const trackerBands = [...document.querySelectorAll(".mj_TrackerPane_top:not(.mj_OpsPane_top)")]
+            const trackerBands = [...document.querySelectorAll(".mj_TrackerPane_top:not(.mj_BoxesPage_top)")]
                 .filter(shown)
                 .filter(foreground);
             return {

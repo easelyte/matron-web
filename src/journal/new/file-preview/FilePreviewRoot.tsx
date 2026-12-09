@@ -6,10 +6,10 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * The new-look file preview's runtime, mounted while `look.files` is on (host.tsx). It takes a tap
- * on any file chip (an element carrying open.ts's data attributes) and on a link to a file on a
- * box, and shows the file in the panel; Open hands the tap back to the chip, which then does what
- * it does with the look off. Under 1000 wide and on a phone it takes nothing.
+ * The preview slot (host.tsx). It takes a tap on any file chip (an element carrying open.ts's data
+ * attributes) and on a link to a file on a box, and shows the file in the panel; Open hands the tap
+ * back to the chip, which then does its own action. Files open directly below 1000; item links use
+ * a sheet instead.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
@@ -17,12 +17,25 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableR
 import type { MatronJournalClient } from "../../client";
 import { makeFilePreviewPanel } from "./FilePreviewPanel";
 import type { FileLinkIntercept, FilePreviewRequest } from "./open";
-import type { PreviewParts } from "./parts";
-import { chipFor, opensDirectly } from "./place";
+import { previewParts, type PreviewParts } from "./parts";
+import { chipFor, opensDirectly, saveAttachment } from "./place";
+import { parseMatronHref } from "../../markdown";
+import { parseOwnTrackerUrl } from "../../link-path";
+import { deferred } from "../../lazy";
+
+const ItemPreviewPanel = deferred(
+    () => import("./ItemPreviewPanel").then((module) => module.ItemPreviewPanel),
+    ({ onClose }, failed) => (
+        <button type="button" onClick={onClose}>
+            {failed ? "Could not load item — Close" : "Loading item… — Close"}
+        </button>
+    ),
+    false,
+);
 
 export interface FilePreviewRootProps {
     client: MatronJournalClient;
-    parts: PreviewParts;
+    parts?: PreviewParts;
     /** The row the panel sits in, and the pane beside it. */
     row: RefObject<HTMLElement | null>;
     host: RefObject<HTMLElement | null>;
@@ -41,27 +54,18 @@ export interface FilePreviewRootProps {
      * which closes it. The sidebar opening while a preview shows closes the preview.
      */
     tasks?: boolean;
+    /** Take tracker item links only while a new-look chat is on screen. */
+    items?: boolean;
 }
 
 /** Where a chip is not part of the view beside the panel. */
 const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*="scrim"], [class*="Scrim"]';
 
-type Open = { request: FilePreviewRequest; opener: HTMLElement };
-
-/** Saves an attachment now, through a link of its own. */
-async function save(client: MatronJournalClient, ref: string, name: string): Promise<void> {
-    const link = document.createElement("a");
-    link.href = await client.mediaUrl(ref);
-    link.download = name;
-    link.rel = "noopener";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-}
+type Open = { request: FilePreviewRequest; opener: HTMLElement } | { num: number; opener: HTMLElement };
 
 export function FilePreviewRoot({
     client,
-    parts,
+    parts = previewParts,
     row,
     host,
     split,
@@ -70,13 +74,19 @@ export function FilePreviewRoot({
     closeOthers,
     viewKey,
     tasks = false,
+    items = false,
 }: FilePreviewRootProps): React.ReactElement | null {
     const Panel = useMemo(() => makeFilePreviewPanel(parts), [parts]);
     const [open, setOpen] = useState<Open>();
-    const close = useCallback(() => setOpen(undefined), []);
+    const generation = useRef(0);
+    const close = useCallback(() => {
+        generation.current++;
+        setOpen(undefined);
+    }, []);
     const closeOthersRef = useRef(closeOthers);
     closeOthersRef.current = closeOthers;
     const show = useCallback((request: FilePreviewRequest, opener: HTMLElement) => {
+        generation.current++;
         closeOthersRef.current();
         setOpen({ request, opener });
     }, []);
@@ -85,7 +95,7 @@ export function FilePreviewRoot({
     tasksRef.current = tasks;
 
     // File chips: a capture listener ahead of the chip's own handler. Open replays the tap on the
-    // chip with the listener stood aside, so the chip does exactly what it does with the look off.
+    // chip with the listener stood aside, so the chip does exactly its own action.
     useEffect(() => {
         let replaying = false;
         const onClick = (event: MouseEvent): void => {
@@ -96,7 +106,15 @@ export function FilePreviewRoot({
             // (the media browser's rows) keeps its own action.
             const inView =
                 chip && (host.current?.contains(chip) || (tasksRef.current && chip.closest(".mj_ChatTasks")));
-            if (!chip || !inView || chip.closest(OUTSIDE_THE_VIEW) || opensDirectly()) return;
+            if (
+                !chip ||
+                !inView ||
+                chip.closest(OUTSIDE_THE_VIEW) ||
+                (event.target as Element).closest(".mn_MediaDownload")
+            )
+                return;
+            const cardOpen = chip.hasAttribute("data-file-card-open") && chip.dataset.fileType !== "application/pdf";
+            if (opensDirectly() && !cardOpen) return;
             event.preventDefault();
             event.stopPropagation();
             const { fileRef = "", fileName, fileType = "", fileSize, fileAction } = chip.dataset;
@@ -105,10 +123,11 @@ export function FilePreviewRoot({
             show(
                 {
                     source: { kind: "blob", blobRef: fileRef, name, mime: fileType, size: Number(fileSize) || 0 },
-                    openLabel: download ? "Download" : undefined,
+                    openLabel: download || cardOpen ? "Download" : undefined,
+                    narrow: cardOpen,
                     open: () => {
-                        if (download) {
-                            void save(client, fileRef, name).catch(() => undefined);
+                        if (download || cardOpen) {
+                            void saveAttachment(client, fileRef, name).catch(() => undefined);
                             return;
                         }
                         const target = chip.isConnected ? chip : chipFor(fileRef);
@@ -150,6 +169,60 @@ export function FilePreviewRoot({
         };
     }, [intercept, show]);
 
+    // Chat tracker anchors share the file preview slot. Resolve own-number links before
+    // choosing the panel, since projects, missions and milestones share the number space.
+    useEffect(() => {
+        if (!items) return;
+        const onClick = (event: MouseEvent): void => {
+            if (
+                event.defaultPrevented ||
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+            )
+                return;
+            const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+            if (!anchor || !host.current?.contains(anchor) || anchor.closest(OUTSIDE_THE_VIEW)) return;
+            const link = parseMatronHref(anchor.getAttribute("href") ?? "");
+            if (!link) return;
+            const showItem = (num: number): void => {
+                if (!opensDirectly() && window.innerWidth >= 1100) {
+                    host.current?.querySelector(".mj_ChatView_messagePanel")?.dispatchEvent(new Event("item-preview"));
+                }
+                closeOthersRef.current();
+                setOpen({ num, opener: anchor });
+            };
+            if (link.kind === "item") {
+                event.preventDefault();
+                event.stopPropagation();
+                generation.current++;
+                showItem(Number(link.target));
+            } else if (link.kind === "link" && anchor.classList.contains("mj_TrackerLink")) {
+                const own = parseOwnTrackerUrl(String(link.target));
+                if (!own || own.user.toLowerCase() !== client.getSnapshot().session?.username.toLowerCase()) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const ticket = ++generation.current;
+                void client.trackerLinkInfo(own.user, own.num).then((outcome) => {
+                    if (ticket !== generation.current) return;
+                    if (outcome.status === "found" && outcome.hit.kind === "item") showItem(outcome.hit.num ?? own.num);
+                    else client.openTrackerLink("link", link.target);
+                });
+            } else generation.current++;
+        };
+        document.addEventListener("click", onClick, true);
+        return () => {
+            generation.current++;
+            document.removeEventListener("click", onClick, true);
+        };
+    }, [client, host, items, viewKey]);
+
+    useEffect(() => {
+        if (open && "num" in open && !items) close();
+    }, [open, items, close]);
+
     // One panel in the slot: another opening closes this one.
     useEffect(() => {
         if (othersOpen) close();
@@ -187,6 +260,18 @@ export function FilePreviewRoot({
     }, [viewKey, close]);
 
     if (!open) return null;
+    if ("num" in open)
+        return (
+            <ItemPreviewPanel
+                key={open.num}
+                client={client}
+                num={open.num}
+                opener={open.opener}
+                row={row.current}
+                host={host.current}
+                onClose={close}
+            />
+        );
     return (
         <Panel
             client={client}

@@ -60,7 +60,7 @@ describe("new Chats timeline parts", () => {
             expect(container.querySelector(".mj_QuietNotice_text")).toBeNull();
             await render(skin);
             expect(container.querySelector(".mj_QuietNotice_text")?.textContent).toBe(
-                "Mission #7 renamed · Example mission",
+                "Renamed mission #7 · Example mission",
             );
             await render(undefined);
             expect(container.querySelector(".mj_QuietNotice_text")).toBeNull();
@@ -109,7 +109,6 @@ describe("new Chats timeline parts", () => {
                 "mj_QueuedReleaseCard",
                 "mj_SystemCard",
                 "mj_QuietLine",
-                "mj_CoordinatorNotice",
                 "mj_CompactNudge",
             ]) {
                 expect(container.querySelector("." + part)).not.toBeNull();

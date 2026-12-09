@@ -25,6 +25,8 @@ import { NavRail } from "./NavRail";
 import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
 import { hasStoredSession } from "./client";
+import { loadChatsSkin } from "./chats-look";
+import { useTasksLook } from "./tasks-look";
 import { onResetPath } from "./reset-link";
 import { getLook, lookAttribute, useLook } from "./look";
 import type { SignInView } from "./new/signin/types";
@@ -33,7 +35,7 @@ import { chatOverlayQuery } from "./new/shell/shell-layout";
 import { isMacPlatform, matchShortcut } from "./shortcuts";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
-type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").SettingsSheet>;
+type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").ConnectedSettingsSheet>;
 type AcceptInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").AcceptInviteSheet>;
 type MintedInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").MintedInviteSheet>;
 type InviteAskSectionProps = ComponentProps<typeof import("./invite-ask").InviteAskSection>;
@@ -42,7 +44,7 @@ type RoutinesSheetProps = ComponentProps<typeof import("./CoordinatorSheets").Ro
 type PinDialogProps = ComponentProps<typeof import("./PinDialogs").PinDialog>;
 type ChatTasksPaneProps = ComponentProps<typeof import("./tracker/ChatTasksPane").ChatTasksPane>;
 type TrackerPaneProps = ComponentProps<typeof import("./tracker/TrackerPane").TrackerPane>;
-type OpsPaneProps = ComponentProps<typeof import("./ops/OpsPane").OpsPane>;
+type BoxesPageProps = ComponentProps<typeof import("./new/boxes/BoxesPage").BoxesPage>;
 type TwoFactorSignInProps = ComponentProps<typeof import("./TwoFactor").TwoFactorSignIn>;
 type ForgotPasswordFormProps = ComponentProps<typeof import("./PasswordReset").ForgotPasswordForm>;
 type ResetPasswordPageProps = ComponentProps<typeof import("./PasswordReset").ResetPasswordPage>;
@@ -98,7 +100,8 @@ export function SheetFrame({
     return createPortal(
         <div
             className={scrimClassName}
-            data-look={newLook ? "new" : undefined}
+            data-look={(newLook ?? getLook("shell") === "new") ? "new" : undefined}
+            data-deferred-sheet=""
             onClick={(event) => {
                 if (event.target === event.currentTarget) onClose();
             }}
@@ -163,6 +166,7 @@ export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
             scrimClassName="mj_MediaBrowser_scrim"
             sheetClassName="mj_MediaBrowser"
             label="Media, files and links"
+            newLook={getLook("chats") === "new"}
             failed={failed}
             onClose={props.onClose}
         />
@@ -170,16 +174,24 @@ export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
 );
 
 export const SettingsSheet = deferred<SettingsSheetProps>(
-    () => import("./SettingsSheet").then((module) => module.SettingsSheet),
-    (props, failed) => (
-        <SheetFrame
-            scrimClassName="mj_SettingsScrim"
-            sheetClassName="mj_SettingsSheet"
-            label="Settings"
-            failed={failed}
-            onClose={props.onClose}
-        />
-    ),
+    () => import("./SettingsSheet").then((module) => module.ConnectedSettingsSheet),
+    (props, failed) =>
+        props.fullscreen ? (
+            <div role="status" aria-label="Settings" aria-busy={!failed}>
+                {failed ? LOAD_FAILED : "Loading…"}
+            </div>
+        ) : (
+            <SheetFrame
+                scrimClassName="mj_SettingsScrim"
+                sheetClassName="mj_SettingsSheet"
+                label="Settings"
+                newLook={getLook("settings") === "new"}
+                failed={failed}
+                onClose={props.onClose}
+            />
+        ),
+    // Settings is not needed on the conversation list, even during startup idle gaps.
+    false,
 );
 
 const CurrentCoordinatorChooserSheet = deferred<CoordinatorChooserProps>(
@@ -350,13 +362,13 @@ export const TrackerPane = deferred<TrackerPaneProps>(
     true,
 );
 
-export const OpsPane = deferred<OpsPaneProps>(
-    () => import("./ops/OpsPane").then((module) => module.OpsPane),
+export const BoxesPage = deferred<BoxesPageProps>(
+    () => import("./new/boxes/BoxesPage").then((module) => module.BoxesPage),
     (props, failed) => {
         const opsTitle = getLook("shell") === "new" ? "Boxes" : "Ops";
         return (
-            <div className="mj_OpsPane" aria-busy={!failed}>
-                <div className="mj_TrackerPane_top mj_OpsPane_top">
+            <div className="mj_BoxesPage" aria-busy={!failed}>
+                <div className="mj_TrackerPane_top mj_BoxesPage_top">
                     <button
                         type="button"
                         className="mj_IconButton mj_TrackerPane_close"
@@ -376,6 +388,8 @@ export const OpsPane = deferred<OpsPaneProps>(
             </div>
         );
     },
+    // The Boxes and Usage screens are only needed when the operator opens that destination.
+    false,
 );
 
 /** The tracker's top bar, with its close button. */
@@ -485,6 +499,7 @@ export const AcceptInviteSheet = deferred<AcceptInviteSheetProps>(
             scrimClassName="mj_UploadConfirm_scrim mj_DeviceSheet_scrim"
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_DeviceSheet"
             label="Contact invite"
+            newLook={props.look === "new"}
             failed={failed}
             onClose={props.onClose}
         />
@@ -500,10 +515,14 @@ export const MintedInviteSheet = deferred<MintedInviteSheetProps>(
     (props) => <MintedInviteFrame {...props} />,
 );
 
-function MintedInviteFrame({ link, onClose }: MintedInviteSheetProps): React.ReactElement {
+function MintedInviteFrame({ link, look, onClose }: MintedInviteSheetProps): React.ReactElement {
     useModalKeys(onClose);
     return createPortal(
-        <div className="mj_UploadConfirm_scrim mj_DeviceSheet_scrim">
+        <div
+            className="mj_UploadConfirm_scrim mj_DeviceSheet_scrim"
+            data-look={look === "new" ? "new" : undefined}
+            data-deferred-sheet=""
+        >
             <div
                 className="mj_UploadConfirm mj_NewSessionSheet mj_DeviceSheet"
                 role="dialog"
@@ -631,7 +650,7 @@ export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projec
     false,
 );
 
-/** The New session sheet in the new look: fetched only when look.newsession is `new`. */
+/** The New session sheet: fetched when it first opens. */
 export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
     () => import("./new/newsession/NewSessionSheetNew").then((module) => module.NewSessionSheetNew),
     (props, failed) => (
@@ -639,6 +658,7 @@ export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
             scrimClassName="mj_UploadConfirm_scrim"
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
             label="New Chat"
+            newLook
             failed={failed}
             onClose={() => props.onClose(false)}
         />
@@ -747,3 +767,19 @@ export function prefetchSignIn(preload: () => Promise<unknown> = NewSignInScreen
     return true;
 }
 prefetchSignIn();
+
+/** Start only the skins needed by the first signed-in screen, independently of the login request. */
+export function preloadSignedInSkins(): Promise<unknown> {
+    return Promise.allSettled([
+        ...(getLook("chats") === "new" ? [loadChatsSkin()] : []),
+        ...(getLook("tasks") === "new" ? [useTasksLook.preload()] : []),
+    ]);
+}
+
+/** On a reload, fetch the skins alongside config/session hydration, not after the list mounts. */
+export function prefetchSignedIn(preload: () => Promise<unknown> = preloadSignedInSkins): boolean {
+    if (!hasStoredSession() || onResetPath()) return false;
+    void preload();
+    return true;
+}
+prefetchSignedIn();

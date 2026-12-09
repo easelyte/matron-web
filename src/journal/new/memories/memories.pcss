@@ -84,9 +84,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemHeader {
     display: flex;
     flex: none;
-    align-items: center;
+    align-items: baseline;
     gap: var(--matron-space-4);
     padding: var(--mn-pending-mem-header-top) var(--mn-pending-mem-header-top) var(--matron-space-4);
+}
+
+[data-look="new"] .mn_MemHeader > :is(.mn_MemNew, .mn_MemBarCapsule, .mn_ShellHistory) {
+    align-self: center;
 }
 
 /* With the installed window's history controls, keep the header usable at the list minimum. */
@@ -115,6 +119,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MemBarCapsule {
+    box-sizing: border-box;
     display: none;
     align-items: center;
     margin-left: auto;
@@ -462,6 +467,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MemBar_title {
+    position: relative;
+    z-index: 1;
     flex: 1;
     min-width: 0;
     font-size: var(--matron-type-page);

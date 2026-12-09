@@ -374,8 +374,9 @@ describe("app shortcuts", () => {
         const client = signedInClient();
         await render(client);
         await press("n");
-        // The fork's one-tap sheet answers the shortcut; its title id is generated, so match the dialog.
-        expect(document.querySelector('[role="dialog"].mj_NewSessionSheet')).not.toBeNull();
+        // The sheet's chunk resolves on a later tick.
+        for (let i = 0; i < 5; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+        expect(document.querySelector('.mn_Ns[role="dialog"]')).not.toBeNull();
     });
 
     it("⇧⌘F focuses the sidebar search on Conversations only", async () => {

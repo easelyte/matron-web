@@ -6,19 +6,17 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
-import { reloadLooks, setLook } from "../look";
+import { reloadLooks } from "../look";
 import { BoxesScreen, WAKE_GIVE_UP_MS, WAKE_STORAGE_PREFIX } from "../new/boxes/BoxesScreen";
 import { BoxesMount } from "../new/boxes/BoxesMount";
 import * as model from "../new/boxes/model";
 import { boxRow } from "../new/boxes/model";
 import { boxSlot } from "../new/chats/model";
-import { sectionStateFromReply } from "../ops/model";
-import { OpsPane } from "../ops/OpsPane";
+import { BoxesPage } from "../new/boxes/BoxesPage";
 import type { BoxStatus, ClientState, DeviceDTO } from "../types";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,8 +30,13 @@ const reportA: BoxStatus = {
     limits: {
         as_of: NOW,
         lines: [
-            { id: "week_all", label: "Week (all models)", percent: 85 },
-            { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 6 },
+            { id: "week_all", label: "Week (all models)", percent: 85, resets: "in 2 d" },
+            {
+                id: "codex:codex:secondary",
+                label: "Codex · Weekly",
+                percent: 6,
+                resets_at: new Date(NOW + 2 * 3600000).toISOString(),
+            },
         ],
     },
     disk: { free_bytes: 30 * GB, total_bytes: 100 * GB },
@@ -108,6 +111,8 @@ it("renders one table row per box, with headers and the state lines", () => {
     expect(bodyRows[1].textContent).not.toContain("Near limit");
     const meters = [...bodyRows[0].querySelectorAll("[role='meter']")];
     expect(meters.map((m) => m.getAttribute("aria-valuetext"))).toEqual(["34%", "62%", "70%", "85%", "6%"]);
+    expect(bodyRows[0].textContent).toContain("resets in 2 d");
+    expect(bodyRows[0].textContent).toContain("resets 2h00");
     // Every meter's name stands on its own: no two "Week"s.
     expect(meters.map((m) => m.getAttribute("aria-label"))).toEqual([
         "CPU",
@@ -215,6 +220,42 @@ it("an asleep box's detail has no account usage and says why CPU and RAM are emp
     expect(container.textContent).toContain("Asleep · last seen 1h ago");
     expect(container.textContent).not.toContain("Account usage");
     expect(container.textContent).toContain("CPU and RAM show while the box is online");
+});
+
+describe("usage resets", () => {
+    const withLines = (lines: NonNullable<BoxStatus["limits"]>["lines"]) =>
+        boxRow(
+            { ...boxA, status: { ...reportA, limits: { as_of: NOW, lines } } },
+            { ...reportA, limits: { as_of: NOW, lines } },
+            undefined,
+            NOW,
+        );
+
+    it("puts each account's reset on its heading once, and drops a model meter's matching reset", () => {
+        const row = withLines([
+            { id: "week_all", label: "Week (all models)", percent: 44, resets: "Sat 4am" },
+            { id: "week_fable", label: "Week · Fable", percent: 0, resets: "Sat 4am" },
+            { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 0, resets: "Tue 3pm" },
+        ]);
+        expect(row.usage.map((group) => [group.label, group.reset])).toEqual([
+            ["Claude", "Sat 4am"],
+            ["Codex", "Tue 3pm"],
+        ]);
+        expect(row.usage.flatMap((group) => group.meters.map((meter) => meter.reset))).toEqual([
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it("keeps a model meter's reset when it differs from the week's", () => {
+        const row = withLines([
+            { id: "week_all", label: "Week (all models)", percent: 44, resets: "Sat 4am" },
+            { id: "week_fable", label: "Week · Fable", percent: 0, resets: "Mon 9am" },
+        ]);
+        expect(row.usage[0].reset).toBe("Sat 4am");
+        expect(row.usage[0].meters.map((meter) => meter.reset)).toEqual([undefined, "Mon 9am"]);
+    });
 });
 
 describe("wake", () => {
@@ -451,6 +492,8 @@ describe("layout by width", () => {
             m.getAttribute("aria-label"),
         );
         expect(names).toEqual(["Claude Week", "Codex Weekly", "CPU", "RAM", "Disk"]);
+        expect(container.querySelector("[data-box-row='1']")!.textContent).toContain("resets in 2 d");
+        expect(container.querySelector("[data-box-row='1']")!.textContent).toContain("resets 2h00");
         // A "Boxes" label over the rows; no Most spare banner when no box has the most to spare.
         expect(container.querySelector(".mn_BxListLabel")!.nextElementSibling!.className).toBe("mn_BxPhone");
         expect(container.querySelector("[data-spare-banner]")).toBeNull();
@@ -520,12 +563,8 @@ describe("on the Ops page", () => {
     function fakeClient(devices: DeviceDTO[]) {
         return {
             listAgents: jest.fn().mockResolvedValue(devices),
-            journalMetrics: jest.fn().mockResolvedValue(null),
             usageTokens: jest.fn().mockResolvedValue({ by_model_7d: [], by_machine_7d: [], by_day_machine_model: [] }),
             addLiveListener: jest.fn(() => () => {}),
-            opsSnapshot: jest.fn(async (_id: number, section: "host") =>
-                sectionStateFromReply(section, { ok: false, code: "unknown_method" }),
-            ),
             closeOpsView: jest.fn(),
             probeAgent: jest.fn().mockResolvedValue("up"),
         };
@@ -534,7 +573,7 @@ describe("on the Ops page", () => {
     async function mountOps(client = fakeClient([boxA, boxB])): Promise<void> {
         await act(async () => {
             root.render(
-                <OpsPane
+                <BoxesPage
                     client={client as unknown as MatronJournalClient}
                     state={{ opsView: { open: true }, boxStatuses: {} } as unknown as ClientState}
                 />,
@@ -546,31 +585,27 @@ describe("on the Ops page", () => {
             });
     }
 
-    it("does not import the Boxes screen statically, so the current look never loads its chunk", () => {
-        const source = readFileSync(join(__dirname, "../ops/OpsPane.tsx"), "utf8");
-        expect(source).not.toMatch(/^import[^;]*from "\.\.\/new\/boxes\//m);
-        expect(source).toMatch(/import\([^)]*"\.\.\/new\/boxes\/BoxesMount"\)/);
+    it("keeps the Boxes page deferred from the main shell", () => {
+        const source = readFileSync("src/journal/deferred-ui.tsx", "utf8");
+        expect(source).toMatch(/import\("\.\/new\/boxes\/BoxesPage"\)/);
     });
 
-    it("keeps the box cards in the current look", async () => {
-        await mountOps();
-        expect(container.querySelector('[data-spec="ops.boxes"]')).not.toBeNull();
-        expect(container.querySelector('[data-spec="boxes"]')).toBeNull();
-    });
-
-    it("puts the new Boxes screen in place of the box cards, other sections kept", async () => {
-        setLook("boxes", "new");
+    it("shows the Boxes screen, without server sections", async () => {
         await mountOps();
         expect(container.querySelector('[data-spec="ops.boxes"]')).toBeNull();
         expect(container.querySelectorAll('[data-spec="ops.box"]')).toHaveLength(0);
         const screen = container.querySelector('[data-spec="boxes"]')!;
         expect(screen.getAttribute("data-look")).toBe("new");
         expect(screen.querySelectorAll("tbody tr")).toHaveLength(2);
-        expect(container.querySelector('[data-spec="ops.journal"]')).not.toBeNull();
+        for (const section of ["host", "alerts", "timers", "posture", "journal"]) {
+            expect(container.querySelector(`[data-spec="ops.${section}"]`)).toBeNull();
+        }
+        expect(container.querySelector('[aria-label="Box"]')).toBeNull();
+        expect(container.textContent).not.toContain("All quiet");
+        expect(container.textContent).not.toContain("Refresh");
     });
 
     it("wakes a box with one request, and re-reads the roster when it was awake already", async () => {
-        setLook("boxes", "new");
         const client = fakeClient([boxA, boxB]);
         await mountOps(client);
         const loads = client.listAgents.mock.calls.length;

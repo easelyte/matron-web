@@ -46,6 +46,7 @@ import {
     shownMilestones,
     type MissionTab,
 } from "./model";
+import "../legacy-palette.pcss";
 import "./mission.pcss";
 import { shortAge } from "../page/parts";
 

@@ -14,6 +14,7 @@ import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "..
 import { MatronApp } from "../components";
 import * as dateFormat from "../date-format";
 import { reloadLooks, setLook } from "../look";
+import * as sidebarGroups from "../sidebar-groups";
 import { boxInitial, boxSlot, foldPins, onTab, pinsShown, rowState } from "../new/chats/model";
 import type { AgentRosterEntry, ClientState, Conversation, ConvoPin, Session } from "../types";
 import { trackerItem } from "./tracker-fixtures";
@@ -211,11 +212,15 @@ describe("chats list, new look", () => {
         expect(chip("missing")).toBeNull();
         expect(chip("legacy")).toBeNull();
         expect(chip("coord")).toBeNull();
+        const coordDot = row("coord").querySelector(".mn_ChatRow_meta")?.firstElementChild;
+        expect(coordDot?.getAttribute("role")).toBe("img");
+        expect(coordDot?.getAttribute("aria-label")).toBe("Waiting for you");
         expect([...panel().querySelectorAll(".mn_BoxFilter_chip")].map((element) => element.textContent)).toContain(
             "box-b",
         );
         await act(async () => tab("rooms").click());
         expect(chip("room")).toBeNull();
+        expect(row("room").querySelector(".mn_ChatRow_meta")?.firstElementChild?.getAttribute("role")).toBe("img");
         await act(async () => tab("all").click());
         const deletedFilter = [...panel().querySelectorAll<HTMLButtonElement>(".mn_BoxFilter_chip")].find(
             (element) => element.textContent === "cedar",
@@ -242,7 +247,9 @@ describe("chats list, new look", () => {
         expect(button.textContent).toBe("New");
         expect(button.querySelector("svg")).not.toBeNull();
         await act(async () => button.click());
-        expect(document.querySelector('[role="dialog"].mj_NewSessionSheet')).not.toBeNull();
+        // The sheet's chunk resolves on a later tick.
+        for (let i = 0; i < 5; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+        expect(document.querySelector('.mn_Ns[role="dialog"]')).not.toBeNull();
     });
 
     it("adds a pin icon only to the new look's pinned label", async () => {
@@ -269,12 +276,51 @@ describe("chats list, new look", () => {
         const missions = panel().querySelectorAll(".mn_ChatRow_mission");
         expect(missions).toHaveLength(1);
         expect(missions[0].textContent).toBe("Example project");
-        expect(missions[0].querySelector("svg")).not.toBeNull();
+        expect(missions[0].querySelector("svg")).toBeNull();
         // In the meta line, as its last item, as the design draws it.
         expect(missions[0].parentElement?.classList.contains("mn_ChatRow_meta")).toBe(true);
         expect(missions[0].nextElementSibling).toBeNull();
         const row = missions[0].closest("button")!;
         expect(row.getAttribute("aria-label")).toContain(", on mission Example project,");
+    });
+
+    it("uses the snapshot's current mission, but never repeats the row title", async () => {
+        await render(
+            signedInClient([
+                convo("c1", { title: "[ab] Release notes", mission_num: 7, agent_kind: "codex" }),
+                convo("c2", { title: "Same title", auto_title: "Same title", mission_num: 8 }),
+                convo("c3", { title: "Plain chat", auto_title: "   ", mission_num: null }),
+                convo("c4", { title: "Another chat", auto_title: "Another chat", mission_num: null }),
+            ]),
+        );
+        await turnOn();
+        const missions = [...panel().querySelectorAll(".mn_ChatRow_mission")];
+        // c1 and c2 are titled by their mission and have no topic of their own: the title already says it.
+        expect(missions.map((mission) => mission.textContent)).toEqual([]);
+        expect(names()).toContain("[ab] Release notes");
+        expect(names()).toContain("Same title");
+    });
+    it("shows the mission under a topic of its own", async () => {
+        await render(
+            signedInClient([
+                convo("c1", {
+                    title: "[ab] Release notes",
+                    auto_title: "Draft the notes",
+                    mission_num: 7,
+                    agent_kind: "codex",
+                }),
+            ]),
+        );
+        await turnOn();
+        const missions = [...panel().querySelectorAll(".mn_ChatRow_mission")];
+        expect(missions.map((mission) => mission.textContent)).toEqual(["Release notes"]);
+        expect([...missions[0].parentElement!.children].map((part) => part.textContent)).toEqual([
+            "",
+            "box-a",
+            "Codex",
+            "Release notes",
+        ]);
+        expect(missions.every((mission) => mission.classList.contains("mn_ChatRow_mission_link"))).toBe(true);
     });
 
     it("opens the mission from its line, without opening the chat", async () => {
@@ -311,11 +357,42 @@ describe("chats list, new look", () => {
         expect(items.filter((item) => /Favorites/.test(item ?? ""))).toEqual([]);
     });
 
+    it("does not regroup chats when only the header or tracker detail changes", async () => {
+        const client = signedInClient([convo("c1")], { controlErrorSeq: 0 });
+        await render(client);
+        await turnOn();
+        const grouped = jest.spyOn(sidebarGroups, "groupByDay");
+        const patch = (p: Partial<ClientState>): void =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch(p);
+        try {
+            await act(async () => patch({ conversationMissions: { convoId: "c1", links: [] }, trackerLoading: true }));
+            expect(grouped).not.toHaveBeenCalled();
+            await act(async () => patch({ conversations: [convo("c2")] }));
+            expect(grouped).toHaveBeenCalled();
+            expect(names()).toEqual(["Chat c2"]);
+        } finally {
+            grouped.mockRestore();
+        }
+    });
+
+    it("anchors a keyboard context menu at the row's own options button", async () => {
+        await render(signedInClient([convo("c1"), convo("c2")]));
+        await turnOn();
+        const row = panel().querySelector<HTMLButtonElement>(".mn_ChatRow")!;
+        const trigger = row.parentElement!.querySelector<HTMLButtonElement>(".mj_ConversationMenu_trigger")!;
+        const rect = jest.spyOn(trigger, "getBoundingClientRect");
+        act(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+        expect(rect).toHaveBeenCalled();
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+        expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    });
+
     it("draws rows with a box avatar, a state line and the time on the right", async () => {
         await render(
             signedInClient([
                 convo("c1", { session_state: "running", agent_kind: "claude", unread_count: 2 }),
                 convo("c2", { agent_device_id: 2 }),
+                convo("c3", { session_state: "done" }),
             ]),
         );
         await turnOn();
@@ -327,7 +404,18 @@ describe("chats list, new look", () => {
         expect(avatar.textContent).toBe("B");
         expect(avatar.getAttribute("data-box")).toBe(String(boxSlot("box-a")));
         expect(avatar.classList.contains("mn_ChatAvatar_running")).toBe(true);
-        expect(row.querySelector(".mn_ChatRow_meta")?.textContent).toBe("Runningbox-aClaude");
+        expect(row.querySelector(".mn_ChatRow_meta")?.textContent).toBe("box-aClaude");
+        const dots = [...panel().querySelectorAll(".mn_ChatRow_meta > :first-child")];
+        expect(dots.map((dot) => dot.getAttribute("aria-label"))).toEqual(["Running", "Waiting for you", "Done"]);
+        expect(
+            dots.every(
+                (dot) =>
+                    dot.getAttribute("role") === "img" &&
+                    dot.getAttribute("title") === dot.getAttribute("aria-label") &&
+                    !dot.textContent,
+            ),
+        ).toBe(true);
+        expect(dots[1].closest("button")?.getAttribute("aria-label")).toContain("Waiting for you");
         expect(row.querySelector(".mn_ChatRow_preview")?.textContent).toBe("Restarted nginx");
         expect(row.querySelector(".mn_ChatRow_unreadCount")?.textContent).toBe("2");
         expect(row.getAttribute("aria-label")).toContain("Running, on box-a");

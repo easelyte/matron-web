@@ -16,11 +16,18 @@ Please see LICENSE files in the repository root for full details.
 import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { ChatsLookContext } from "./chats-look";
-import { lookAttribute } from "./look";
+import { getLook, lookAttribute } from "./look";
 import type { MatronJournalClient } from "./client";
 import { ImageFileIcon, InactiveIcon, LinkIcon, MediaBrowserIcon, FileIcon } from "./icons";
 import { buildMediaBrowserEntries, type MediaBrowserEntries } from "./media-browser-model";
-import { MediaViewer, MediaViewerContext, type MediaItem, type MediaViewerContextValue } from "./media-viewer";
+import {
+    MediaViewer,
+    MediaViewerContext,
+    useNearMedia,
+    useObjectUrl,
+    type MediaItem,
+    type MediaViewerContextValue,
+} from "./media-viewer";
 import { MarkdownPreviewContext, type MarkdownPreviewContextValue, useMarkdownPreview } from "./markdown-preview";
 import { formatRelativeTime } from "./tracker/format";
 
@@ -40,44 +47,12 @@ function MediaThumb({
     item: MediaItem;
     onOpen: (opener: HTMLElement) => void;
 }): React.ReactElement {
-    const [url, setUrl] = useState<string>();
-    const [expired, setExpired] = useState(() => item.expired === true || client.isMediaExpired(item.mediaId));
-    // An image is fetched only once its thumbnail comes near the visible part of the grid, so a
-    // chat with hundreds of images does not download every one of them when the sheet opens.
-    const thumbRef = useRef<HTMLButtonElement>(null);
-    const [near, setNear] = useState(() => typeof IntersectionObserver !== "function");
-    useEffect(() => {
-        const node = thumbRef.current;
-        if (near || expired || !node) return undefined;
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) {
-                    observer.disconnect();
-                    setNear(true);
-                }
-            },
-            { rootMargin: "200px" },
-        );
-        observer.observe(node);
-        return () => observer.disconnect();
-    }, [near, expired]);
-    useEffect(() => {
-        if (expired || !near) return undefined;
-        let cancelled = false;
-        client.mediaUrl(item.mediaId).then(
-            (loaded) => {
-                if (!cancelled) setUrl(loaded);
-            },
-            () => {
-                if (!cancelled && client.isMediaExpired(item.mediaId)) setExpired(true);
-            },
-        );
-        return () => {
-            cancelled = true;
-        };
-    }, [client, item.mediaId, expired, near]);
+    const preview = Boolean(useContext(ChatsLookContext)) || getLook("chats") === "new";
+    const expired = item.expired || client.isMediaExpired(item.mediaId);
+    const { ref: thumbRef, near } = useNearMedia<HTMLButtonElement>(!!expired, false, undefined, "200px");
+    const { url, expired: reaped } = useObjectUrl(client, near && !expired ? item.mediaId : undefined, preview);
     const label = item.caption || item.filename || "Image";
-    if (expired) {
+    if (expired || reaped) {
         return (
             <div
                 className="mj_MediaBrowser_thumb mj_MediaBrowser_thumb_expired"
@@ -142,7 +117,7 @@ export function MediaBrowserSheet({
         let cancelled = false;
         client.conversationEvents(convoId).then(
             (events) => {
-                if (!cancelled) setEntries(buildMediaBrowserEntries(events));
+                if (!cancelled) setEntries(buildMediaBrowserEntries(events, !!chatsSkin));
             },
             () => {
                 if (!cancelled) setEntries("failed");
@@ -151,7 +126,7 @@ export function MediaBrowserSheet({
         return () => {
             cancelled = true;
         };
-    }, [client, convoId]);
+    }, [client, convoId, chatsSkin]);
 
     // Focus moves into the sheet and back to whatever opened it.
     useEffect(() => {
@@ -218,14 +193,13 @@ export function MediaBrowserSheet({
             ),
         ];
         if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
+        // The control Tab would leave from, and the one it wraps to (reversed for Shift+Tab).
+        const [from, to] = event.shiftKey
+            ? [focusable[0], focusable[focusable.length - 1]]
+            : [focusable[focusable.length - 1], focusable[0]];
+        if (document.activeElement === from) {
             event.preventDefault();
-            last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
+            to.focus();
         }
     };
 
@@ -267,7 +241,7 @@ export function MediaBrowserSheet({
             );
     } else if (tab === "files") {
         body =
-            entries.files.length === 0 ? (
+            files.length === 0 ? (
                 chatsSkin ? (
                     <chatsSkin.EmptyState icon="file">No files yet</chatsSkin.EmptyState>
                 ) : (
@@ -277,9 +251,18 @@ export function MediaBrowserSheet({
                 <MediaViewerContext.Provider value={fileViewerValue}>
                     <MarkdownPreviewContext.Provider value={fileMarkdownValue}>
                         <ul className="mj_MediaBrowser_list mj_MediaBrowser_files">
-                            {entries.files.map((item, index) => (
+                            {files.map((item, index) => (
                                 <li key={`${index}:${item.mediaId}`} className="mj_MediaBrowser_file">
-                                    {renderFile(item)}
+                                    {chatsSkin ? (
+                                        <chatsSkin.AttachmentRow
+                                            client={client}
+                                            item={item}
+                                            renderFile={renderFile}
+                                            onOpen={openFileViewer}
+                                        />
+                                    ) : (
+                                        renderFile(item)
+                                    )}
                                 </li>
                             ))}
                         </ul>

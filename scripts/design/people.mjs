@@ -8,9 +8,8 @@ Please see LICENSE files in the repository root for full details.
 /*
  * Settings → People. The reference was measured from the prototype's People page
  * at its web window widths and iPhone width, light and dark. Compare the rows
- * themselves rather than the enclosing Settings window (the app uses its existing
- * Settings sheet). Copy can wrap differently, so text-dependent heights are not
- * compared where the supported actions or server wording differ.
+ * themselves rather than the enclosing Settings screen. Copy can wrap differently, so
+ * text-dependent heights are not compared where the supported actions or server wording differ.
  *
  *   pnpm design:people --strict
  */
@@ -144,11 +143,13 @@ try {
                             } else {
                                 await page.locator(".mj_NavRail_settings").click();
                             }
+                            await page.locator(".mn_SettingsScreen .mn_Settings").waitFor();
                             await page.locator('.mn_SetNav_item[data-group="people"]').click();
                             await page.locator(".mn_People").waitFor();
                             check(
                                 `${key} pushed People header`,
-                                await page.locator(".mn_SetPeopleHead").isVisible(),
+                                (await page.locator(".mn_SetHead_title").textContent()) === "People" &&
+                                    (await page.locator(".mn_SetScreenBack").isVisible()),
                                 width === 390,
                             );
                             if (state === "list") {

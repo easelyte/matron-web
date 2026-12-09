@@ -23,6 +23,7 @@ import type { LoadedPdf } from "../../pdf-render";
 import type { FilePreviewRequest, FilePreviewSource } from "./open";
 import type { PreviewParts } from "./parts";
 import {
+    attachmentPreviewMime,
     chipFor,
     clampWidth,
     opensDirectly,
@@ -37,8 +38,10 @@ import {
     PREVIEW_MAX,
     PREVIEW_MIN,
     PDF_BYTES_MAX,
+    parseTable,
     type PreviewPlacement,
 } from "./place";
+import "../legacy-palette.pcss";
 import "./file-card.pcss";
 import "./file-preview.pcss";
 import "./preview-chrome.pcss";
@@ -58,35 +61,7 @@ export interface FilePreviewPanelProps {
     onTasks?: () => void;
 }
 
-/** Splits delimited text into rows of cells: quoted cells may hold the delimiter, quotes and line breaks. */
-export function parseTable(text: string, delimiter: string, maxRows: number): string[][] {
-    const rows: string[][] = [];
-    let row: string[] = [];
-    let cell = "";
-    let quoted = false;
-    for (let index = 0; index < text.length && rows.length < maxRows; index += 1) {
-        const char = text[index];
-        if (quoted) {
-            if (char === '"' && text[index + 1] === '"') {
-                cell += '"';
-                index += 1;
-            } else if (char === '"') quoted = false;
-            else cell += char;
-        } else if (char === '"' && cell === "") quoted = true;
-        else if (char === delimiter) {
-            row.push(cell);
-            cell = "";
-        } else if (char === "\n" || char === "\r") {
-            if (char === "\r" && text[index + 1] === "\n") index += 1;
-            row.push(cell);
-            rows.push(row);
-            row = [];
-            cell = "";
-        } else cell += char;
-    }
-    if ((cell !== "" || row.length > 0) && rows.length < maxRows) rows.push([...row, cell]);
-    return rows;
-}
+export { parseTable } from "./place";
 
 /**
  * Builds the panel around the Files viewer's parts, which the app hands over from the first
@@ -135,8 +110,15 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
     const ESCAPE_OWNERS =
         ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, [role='menu'], [role='dialog']";
 
-    /** Attachments are read through the client's media cache; they have no server-side metadata. */
+    /**
+     * Attachments are read through the client's media cache; they have no server-side metadata. An
+     * audio or video attachment stored without a media type is previewed (and played) as the type its
+     * extension names, from a copy of the cached bytes under that type.
+     */
     function blobApi(client: MatronJournalClient, source: Extract<FilePreviewSource, { kind: "blob" }>): FilesApiLike {
+        const mime = attachmentPreviewMime(source.name, source.mime);
+        const retype = mime !== source.mime;
+        const created: string[] = [];
         const response = async (): Promise<Response> => {
             const response = await fetch(await client.mediaUrl(source.blobRef));
             if (!response.ok) throw new Error("Couldn't load this file");
@@ -147,14 +129,22 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 kind: "file",
                 size: source.size,
                 mtime: 0,
-                mime: source.mime,
-                isText: isTextName(source.name, source.mime),
+                mime,
+                isText: isTextName(source.name, mime),
             }),
             textContent: async () => (await response()).text(),
             fileBytes: async () => (await response()).arrayBuffer(),
-            contentUrl: () => client.mediaUrl(source.blobRef),
+            contentUrl: async () => {
+                if (!retype) return client.mediaUrl(source.blobRef);
+                const bytes = await (await response()).blob();
+                const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+                created.push(url);
+                return url;
+            },
             download: async (_path, filename) => saveBlobUrl(await client.mediaUrl(source.blobRef), filename),
-            dispose: () => undefined,
+            dispose: () => {
+                for (const url of created.splice(0)) URL.revokeObjectURL(url);
+            },
         };
     }
 
@@ -186,13 +176,17 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
             // eslint-disable-next-line react-hooks/exhaustive-deps
             [client, key],
         );
+        // A blob api is this panel's own (one per file): release its typed copies when it goes.
+        const ownsApi = source.kind === "blob";
+        useEffect(() => (ownsApi ? () => api?.dispose() : undefined), [api, ownsApi]);
         const apiPath = source.kind === "path" ? source.path : name;
         const meta = useAsyncResource<FileMeta>(
             (signal) => (api ? api.fileMeta(apiPath, signal) : Promise.reject(new Error("Not signed in"))),
             `meta:${key}`,
         );
         const loadedMeta = meta.key === `meta:${key}` ? meta.data : undefined;
-        const mime = source.kind === "blob" ? source.mime : (loadedMeta?.mime ?? "");
+        const mime =
+            source.kind === "blob" ? attachmentPreviewMime(source.name, source.mime) : (loadedMeta?.mime ?? "");
         const size = source.kind === "blob" ? source.size : loadedMeta?.size;
         const kindLine = [fileKindLabel(name, mime), size && size > 0 ? humanizeSize(size) : ""]
             .filter(Boolean)
@@ -214,6 +208,13 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         useLayoutEffect(() => {
             if (!row || !host) return undefined;
             const measure = (): void => {
+                if (opensDirectly() && request.narrow) {
+                    const width = host.getBoundingClientRect().width;
+                    setPlacement((current) =>
+                        current.mode === "over" && current.width === width ? current : { mode: "over", width },
+                    );
+                    return;
+                }
                 if (opensDirectly()) {
                     onCloseRef.current();
                     return;
@@ -248,7 +249,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 window.removeEventListener("resize", schedule);
                 measureRef.current = () => undefined;
             };
-        }, [row, host, split]);
+        }, [row, host, split, request.narrow]);
 
         // Focus moves to the panel when a file opens there, and back to the chip that opened it on close.
         const openerRef = useRef(opener);
@@ -503,7 +504,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
 
     function isTable(filename: string, mime: string): boolean {
         const extension = extensionOf(filename);
-        return extension === "csv" || extension === "tsv" || mime.trim().toLowerCase().startsWith("text/csv");
+        return extension === "csv" || extension === "tsv" || /^text\/(csv|tab-separated-values)\b/i.test(mime.trim());
     }
 
     function TablePreview({ api, path, filename, meta }: RendererProps): React.ReactElement {
@@ -513,7 +514,9 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 {(source) => {
                     const [head, ...body] = parseTable(
                         source,
-                        extensionOf(filename) === "tsv" ? "\t" : ",",
+                        extensionOf(filename) === "tsv" || meta.mime.startsWith("text/tab-separated-values")
+                            ? "\t"
+                            : ",",
                         TABLE_ROWS + 1,
                     );
                     if (!head) return <PreviewStatus variant="empty">This table is empty</PreviewStatus>;

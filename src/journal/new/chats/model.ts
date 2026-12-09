@@ -134,14 +134,14 @@ export function foldPins<T>(
 
 export type RowState = "running" | "waiting" | "done";
 
-/** The state word on a row's meta line, as the rooms surfaces read it. */
+/** The state on a row's meta line, as the rooms surfaces read it. */
 export function rowState(conversation: Pick<Conversation, "session_state">): RowState {
     return roomRunState(conversation.session_state);
 }
 
 export const ROW_STATE_LABELS: Record<RowState, string> = {
     running: "Running",
-    waiting: "Waiting",
+    waiting: "Waiting for you",
     done: "Done",
 };
 
@@ -214,4 +214,42 @@ export function attachmentSize(bytes: number): string {
         unit++;
     }
     return `${bytes.toFixed(unit === 0 || bytes >= 10 ? 0 : 1)} ${units[unit]}`;
+}
+
+/** A hidden helper contributes its unread messages (or a manual/attention marker). */
+export function sidebarSubagentSummary(
+    children: readonly Conversation[],
+    overrides: ReadonlySet<string>,
+    needs: ReadonlyMap<string, number>,
+): { count: number; running: number; unread: number } {
+    return {
+        count: children.length,
+        running: children.filter((child) => child.session_state === "running").length,
+        unread: children.reduce(
+            (sum, child) =>
+                sum +
+                Math.max(
+                    child.unread_count,
+                    overrides.has(child.id) || child.session_state === "waiting" ? 1 : 0,
+                    needs.get(child.id) ?? 0,
+                ),
+            0,
+        ),
+    };
+}
+
+/** The Needs you tab includes a parent whose hidden helper is waiting on the user. */
+export function sidebarNeedsYou(
+    needs: ReadonlyMap<string, number>,
+    children: ReadonlyMap<string, Conversation[]>,
+): ReadonlyMap<string, number> {
+    const result = new Map(needs);
+    for (const [parentId, helpers] of children) {
+        const count = helpers.reduce(
+            (sum, helper) => sum + Math.max(needs.get(helper.id) ?? 0, helper.session_state === "waiting" ? 1 : 0),
+            0,
+        );
+        if (count) result.set(parentId, (result.get(parentId) ?? 0) + count);
+    }
+    return result;
 }

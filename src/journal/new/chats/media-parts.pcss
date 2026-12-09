@@ -89,12 +89,10 @@ Please see LICENSE files in the repository root for full details.
 
 /* The side pane is a separate look root; the full child chat uses the same header vocabulary. */
 [data-look="new"].mj_SubChatPane {
-    background: var(--matron-surface-page);
     color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mj_SubChatPane_header {
-    padding: var(--matron-space-6);
     gap: var(--matron-space-4);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
@@ -216,7 +214,8 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
 }
 
-[data-look="new"] .mn_VoicePlayer_play {
+[data-look="new"] .mn_VoicePlayer_play,
+[data-look="new"] .mn_AudioPlay {
     display: inline-grid;
     place-items: center;
     flex: none;
@@ -292,7 +291,6 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
 }
 [data-look="new"] .mn_HelperContext meter {
-    width: 44px;
     height: 8px;
 }
 [data-look="new"].mj_SubChatPane_covering {
@@ -365,11 +363,13 @@ Please see LICENSE files in the repository root for full details.
         overflow-x: auto;
         scrollbar-width: none;
         -webkit-overflow-scrolling: touch;
+        padding-block: 0;
     }
     [data-look="new"] .mn_HelperSwitch::-webkit-scrollbar {
         display: none;
     }
     [data-look="new"] .mn_HelperSwitch .mj_SubagentPill {
         max-width: none;
+        padding-inline: calc(var(--matron-space-4) + var(--matron-border-hair));
     }
 }

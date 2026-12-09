@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
  *   --only=a,b            run only these scenarios (bundle, cold, warm, switch, long, tracker,
  *                         stream, soak)
  *   --runs=N              repeat each timed scenario N times and report the median (default 3)
+ *   --warm-runs=N         warm reloads to take the median of (default the larger of --runs and 9)
  *   --cpu=N               CPU throttling factor, as in DevTools (default 1)
  *   --latency=MS          add this much round-trip latency to every HTTP request, as a remote
  *                         journal would (default 0)
@@ -51,6 +52,9 @@ const ROOT = process.cwd();
 const WEBAPP = path.join(ROOT, "webapp");
 const SCALE = args.scale ?? "full";
 const RUNS = Number(args.runs ?? 3);
+// A warm reload takes well under a second, so it can afford more runs: one CI runner's noise
+// swings a single reload by 100ms or more, and a median of three still trips the budget.
+const WARM_RUNS = Number(args["warm-runs"] ?? Math.max(RUNS, 9));
 const CPU = Number(args.cpu ?? 1);
 const LATENCY = Number(args.latency ?? 0);
 const PROFILE = args.profile ? path.resolve(String(args.profile)) : null;
@@ -92,7 +96,10 @@ function bundleSizes() {
     const deferredModules = [
         "/src/journal/PinDialogs.tsx",
         "/src/journal/files/preview/FilePreview.tsx",
-        "/src/journal/new-session-sheet.tsx",
+        "/src/journal/SettingsSheet.tsx",
+        "/src/journal/new/settings/SettingsLayout.tsx",
+        "/src/journal/new/file-preview/ItemPreviewPanel.tsx",
+        "/src/journal/new/file-preview/FilePreviewRoot.tsx",
     ];
     const jsSources = files
         .filter((f) => f.endsWith(".js"))
@@ -110,8 +117,9 @@ function bundleSizes() {
         "/src/journal/PinDialogs.tsx",
         "/src/journal/GoToNumberDialog.tsx",
         "/src/journal/routine-draft.ts",
-        "/src/journal/new-session.ts",
         "/src/journal/ops/format.ts",
+        "/src/journal/tracker/SearchPage.tsx",
+        "/src/journal/tracker/ItemRow.tsx",
     ];
     for (const module of sharedModules) {
         const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
@@ -120,6 +128,104 @@ function bundleSizes() {
                 `Expected ${module} only in shared-ui, found: ${chunks.map(({ file }) => file).join(", ")}`,
             );
         }
+    }
+    // The new look's drawings and primitives are shared by its lazy screens: one copy, never in startup.
+    for (const module of [
+        "/src/journal/new/prototype-drawings.tsx",
+        "/src/journal/new/prototype-icon.tsx",
+        "/src/journal/new/primitives/primitives.tsx",
+        "/src/journal/new/primitives/EmptyState.tsx",
+        "/src/journal/new/primitives/ScreenEmpty.tsx",
+        "/src/journal/new/shell/ListSplit.tsx",
+        "/src/journal/tracker/detail-variant.ts",
+    ]) {
+        const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
+        if (chunks.length !== 1 || !/^new-look-shared\./.test(chunks[0].file) || entry.includes(chunks[0].file)) {
+            throw new Error(
+                `Expected ${module} only in new-look-shared, found: ${chunks.map(({ file }) => file).join(", ")}`,
+            );
+        }
+    }
+    // Lazy tracker, preview and People screens must reuse the helpers already shipped.
+    // Numeric chunk IDs are intentional; check source membership rather than a particular filename.
+    for (const module of [
+        "/src/journal/tracker/ItemDetail.tsx",
+        "/src/journal/tracker/ItemAttachments.tsx",
+        "/src/journal/tracker/ApprovalKeySheet.tsx",
+        "/src/journal/tracker/ItemSkin.tsx",
+        "/src/journal/new/file-preview/place.ts",
+        "/src/journal/new/shell/rail-icons.tsx",
+        "/src/journal/new/composer-glyphs.tsx",
+        "/src/journal/files/preview/CodePreview.tsx",
+        "/src/journal/files/preview/GenericPreview.tsx",
+        "/src/journal/files/preview/ImagePreview.tsx",
+        "/src/journal/files/preview/MarkdownPreview.tsx",
+        "/src/journal/files/preview/MediaPreview.tsx",
+        "/src/journal/files/preview/TooLargePreview.tsx",
+        "/src/journal/files/preview/useAsyncResource.ts",
+        "/src/journal/files/highlight.ts",
+        "/src/journal/files/icons.ts",
+        "/src/journal/files/previewKind.ts",
+        "/src/journal/PeopleSettings.tsx",
+        "/src/journal/contacts.ts",
+    ]) {
+        const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
+        if (chunks.length !== 1 || entry.includes(chunks[0].file)) {
+            throw new Error(
+                `Expected one async copy of ${module}, found: ${chunks.map(({ file }) => file).join(", ")}`,
+            );
+        }
+    }
+    // Shared lazy styles must not be copied into every consuming screen or skin.
+    const cssSources = files
+        .filter((file) => file.endsWith(".css"))
+        .map((file) => ({
+            file,
+            sources: JSON.parse(fs.readFileSync(path.join(assets, `${file}.map`), "utf8")).sources,
+        }));
+    for (const module of [
+        "/src/journal/new/for-you/item-detail.pcss",
+        "/src/journal/tracker/approval-key.pcss",
+        "/src/journal/new/rich-text.pcss",
+        "/src/journal/new/composer-drop.pcss",
+        "/src/journal/new/people/people.pcss",
+        "/src/journal/new/file-preview/preview-chrome.pcss",
+        "/src/journal/new/file-preview/file-card.pcss",
+        "/src/journal/new/chats/boxes.pcss",
+        "/src/journal/new/primitives/empty-state.pcss",
+        "/src/journal/new/primitives/screen-empty.pcss",
+        "/src/journal/new/shell/list-split.pcss",
+    ]) {
+        const chunks = cssSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
+        if (chunks.length !== 1 || entry.includes(chunks[0].file)) {
+            throw new Error(
+                `Expected one async copy of ${module}, found: ${chunks.map(({ file }) => file).join(", ")}`,
+            );
+        }
+    }
+    // Device sheets are shared by the Settings and People flows.
+    for (const module of ["/src/journal/devices-settings.pcss", "/src/journal/new/settings/sheets.pcss"]) {
+        const chunks = cssSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
+        if (chunks.length !== 1 || !/^shared-ui\./.test(chunks[0].file) || entry.includes(chunks[0].file)) {
+            throw new Error(
+                `Expected ${module} only in shared-ui, found: ${chunks.map(({ file }) => file).join(", ")}`,
+            );
+        }
+    }
+    // The palette is imported at each lazy look boundary, but must be emitted only once.
+    const paletteChunks = files
+        .filter((file) => file.endsWith(".css"))
+        .filter((file) =>
+            JSON.parse(fs.readFileSync(path.join(assets, `${file}.map`), "utf8")).sources.some((source) =>
+                source.endsWith("/src/journal/new/legacy-palette.pcss"),
+            ),
+        );
+    if (
+        paletteChunks.length !== 1 ||
+        !/^new-look-shared\./.test(paletteChunks[0]) ||
+        entry.includes(paletteChunks[0])
+    ) {
+        throw new Error(`Expected legacy-palette.pcss only in new-look-shared, found: ${paletteChunks.join(", ")}`);
     }
     const sizeOf = (list) =>
         list.reduce(
@@ -209,8 +315,10 @@ async function newPage(browser) {
                 marks: performance.getEntriesByType("mark").map((entry) => entry.toJSON()),
             }));
             const counters = await metrics(cdp);
-            fs.writeFileSync(path.join(DIAGNOSTICS, `${currentScenario}-${++diagnosticsCount}.json`),
-                JSON.stringify({ ...resources, counters }, null, 2));
+            fs.writeFileSync(
+                path.join(DIAGNOSTICS, `${currentScenario}-${++diagnosticsCount}.json`),
+                JSON.stringify({ ...resources, counters }, null, 2),
+            );
             return close();
         };
     }
@@ -372,8 +480,12 @@ async function warmLoad(browser, env) {
     const { context, page } = await newPage(browser);
     await openApp(page, env);
     await quiet(page, 1500);
+    // One discarded reload first: the first one after the cold open still warms the caches.
+    await page.reload();
+    await settled(page, (sel) => document.querySelectorAll(sel).length > 0, ROWS);
+    await quiet(page);
     const runs = [];
-    for (let i = 0; i < RUNS; i++) {
+    for (let i = 0; i < WARM_RUNS; i++) {
         const cdp = await context.newCDPSession(page);
         await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
         const t0 = Date.now();

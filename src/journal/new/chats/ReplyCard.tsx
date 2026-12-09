@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
 import {
     asNumber,
@@ -18,9 +19,11 @@ import {
     type TrackerResolution,
 } from "../../types";
 import { formatClockTime } from "../../date-format";
-import { InlineBody } from "../../tracker/ItemAttachments";
+import { buildTrackerMediaCorpus, InlineBody } from "../../tracker/ItemAttachments";
+import { useMediaViewerState, MediaViewerContext } from "../../media-viewer";
 import { closedStatusLabel, needsApprovalKey, newestActionSet } from "../../tracker/format";
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
+import { MediaTile } from "./ChatMedia";
 import { TrackerGlyph } from "../../tracker/glyphs";
 import "./reply-cards.pcss";
 
@@ -72,6 +75,7 @@ function readCardItem(client: MatronJournalClient, num: number, revision: string
 export function answeredLabel(comment: TrackerComment, thread: readonly TrackerComment[]): string | undefined {
     if (comment.chosen_actions?.length) return comment.chosen_actions.join(", ");
     if (comment.chosen_action) return comment.chosen_action;
+    if (comment.retired) return "Replied";
     if (comment.author === "user" && !comment.contributor && !comment.attribution) return comment.action || "Replied";
     const index = thread.findIndex((entry) => entry.id === comment.id);
     if (index < 0) return undefined;
@@ -150,8 +154,24 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
           : awaiting === "agent"
             ? "With the agent"
             : "Open";
+    // The card's images open the lightbox on this item's own media, at the image tapped. The chat's
+    // viewer only knows the conversation's media, so a card image opened there landed on whatever
+    // media the chat had first.
+    const mediaCorpus = useMemo(() => (detail ? buildTrackerMediaCorpus(detail.item, detail.comments) : []), [detail]);
+    const { value: mediaViewerValue, viewer } = useMediaViewerState(client, mediaCorpus);
     const comment = detail?.comments.find((entry) => entry.id === id);
     const body = comment?.body ?? asString(marker.body);
+    const visual = mediaCorpus.filter(
+        (item) =>
+            (item.kind === "raster" || item.kind === "video") &&
+            comment?.attachments?.some((a) => a.blob_ref === item.mediaId),
+    );
+    const firstImage = visual.findIndex((item) => item.kind !== "video");
+    if (firstImage > 0) visual.unshift(...visual.splice(firstImage, 1));
+    const showPicture = firstImage >= 0 && payload.by !== "user";
+    const attachments = showPicture
+        ? comment?.attachments?.filter((a) => !visual.some((item) => item.mediaId === a.blob_ref))
+        : comment?.attachments;
     const hasBody = Boolean(body || comment?.attachments?.length);
     const answered =
         sent ??
@@ -178,7 +198,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         comment &&
         detail.item.state === "open" &&
         newestActionSet(detail.item, [], detail.comments)?.commentId === id;
-    const actions = live && !comment.multi_select ? (comment.actions ?? []) : [];
+    const actions = live && !comment.retired && !comment.multi_select ? (comment.actions ?? []) : [];
     useEffect(() => {
         const node = content.current;
         if (!node || expanded) return;
@@ -289,13 +309,26 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                 </span>
             </div>
             {!answered && (
-                <>
+                <MediaViewerContext.Provider value={mediaViewerValue}>
+                    {showPicture && (
+                        <div className="mn_ReplyImage">
+                            <MediaTile
+                                key={visual[0].mediaId}
+                                item={visual[0]}
+                                client={client}
+                                event={event}
+                                anchorSeq={event.seq}
+                                more={visual.length - 1}
+                                moreId={visual[1]?.mediaId}
+                            />
+                        </div>
+                    )}
                     {hasBody && (
                         <div ref={content} className={`mj_ReplyCard_body${expanded ? " mj_ReplyCard_expanded" : ""}`}>
                             <InlineBody
                                 client={client}
                                 body={body}
-                                attachments={comment?.attachments ?? []}
+                                attachments={attachments ?? []}
                                 label={`reply-${event.seq}`}
                                 onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
                             />
@@ -370,8 +403,10 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                     {!closed && approval && (
                         <ApprovalKeySheet title="Approval requested" body={body} onBack={() => setApproval(false)} />
                     )}
-                </>
+                </MediaViewerContext.Provider>
             )}
+            {/* Portalled to the body so the chat lane's stacking context never caps the lightbox. */}
+            {viewer && createPortal(viewer, document.body)}
         </div>
     );
 }

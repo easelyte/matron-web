@@ -71,6 +71,35 @@ Please see LICENSE files in the repository root for full details.
     flex: 1;
 }
 
+/* Desktop Settings uses the page heading, with header controls centred on its first line. */
+@container settings (min-width: 600px) {
+    [data-look="new"] .mn_Settings > .mn_SetHead {
+        --mn-sheet-title-size: var(--matron-type-page);
+        --mn-sheet-title-line: calc(var(--matron-type-page) * var(--matron-line-body-ratio));
+
+        align-items: baseline;
+        padding: calc(var(--matron-space-7) - var(--matron-space-1)) calc(var(--matron-space-7) + var(--matron-space-1))
+            var(--matron-space-5);
+    }
+
+    [data-look="new"] .mn_SetHead > .mn_SetHead_sub {
+        line-height: var(--matron-line-body-ratio);
+    }
+
+    [data-look="new"] .mn_SetHead > :is(.mn_SetDone, .mn_ShellHistory) {
+        align-self: flex-start;
+    }
+
+    [data-look="new"] .mn_Settings .mn_SetNav {
+        padding: var(--matron-space-3);
+    }
+
+    /* The split divider is part of the reference sidebar's width. */
+    [data-look="new"] .mn_Settings .mn_SetPane {
+        padding-inline-start: calc(var(--matron-space-6) - var(--matron-border-hair));
+    }
+}
+
 /* ---------- Side list and pane ---------- */
 
 [data-look="new"] .mn_SetGrid {
@@ -480,6 +509,18 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--mn-pending-radius-button);
 }
 
+/* The theme-choice buttons carry data-theme themselves, so they must not pick up the
+   old theme's custom properties at button scope. */
+[data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button[aria-pressed="true"] {
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+}
+
 [data-look="new"].mn_SettingsSheet:focus {
     outline: none;
 }
@@ -820,8 +861,8 @@ Please see LICENSE files in the repository root for full details.
     text-align: end;
 }
 
-/* People is a pushed page in the phone layout, with its own back header.
-   The wide Settings pane and all other groups keep the shared layout. */
+/* The non-routed narrow layout keeps its People-specific header.
+   On the routed phone screen People uses the shared Settings header. */
 [data-look="new"] .mn_SetPeopleHead {
     display: none;
 }
@@ -883,5 +924,147 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_SetPhoneDeveloper .mj_SettingsSheet_switchRow,
     [data-look="new"] .mn_SetGroup[data-group="developer"] .mj_SettingsSheet_switchRow {
         min-height: calc(var(--matron-height-glass) + var(--matron-space-2));
+    }
+}
+
+/* ---------- Routed Settings: fill the main region, not the modal ---------- */
+
+[data-look="new"].mn_SettingsScreen {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetHead {
+    box-shadow: none;
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetNav {
+    padding: var(--matron-space-3);
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetSearch {
+    --mn-search-field-height: var(--matron-height-field);
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetSignOutArea {
+    padding-top: var(--matron-space-4);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetPane {
+    padding: var(--matron-space-4) var(--matron-space-6);
+    padding-inline-start: calc(var(--matron-space-6) - var(--matron-border-hair));
+    --mn-set-row-pad-x: var(--matron-space-6);
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetPane .mj_SettingsSheet_rows {
+    margin-inline: calc(-1 * var(--matron-space-6));
+}
+
+@container settings (max-width: 599.9px) {
+    [data-look="new"].mn_SettingsScreen .mn_SetHead {
+        align-items: center;
+        padding: 0 var(--matron-space-4);
+        min-height: calc(var(--matron-height-field) + 2 * var(--matron-space-3));
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetHead_title {
+        position: relative;
+        z-index: 1;
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetScreenBack {
+        display: inline-flex;
+        align-self: center;
+        min-width: var(--matron-height-glass);
+        min-height: var(--matron-height-glass);
+        color: var(--matron-text-primary);
+    }
+
+    /* Settings' Back had a transparent, borderless glass circle (the
+       shared Back rule wins over the glass tint/rim). Preserve that paint. */
+    [data-look="new"].mn_SettingsScreen .mn_SetScreenBack::before {
+        inset: 0;
+        border: 0;
+        background: transparent;
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetScreenBack svg {
+        width: var(--matron-height-badge);
+        height: var(--matron-height-badge);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetNav {
+        padding: var(--matron-space-7);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetNav_list {
+        flex-shrink: 0;
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetPane {
+        padding-inline: var(--matron-space-7);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_Settings[data-opened] .mn_SetNav,
+    [data-look="new"].mn_SettingsScreen .mn_Settings[data-opened] .mn_SetPane > .mn_SetBack {
+        display: none;
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_Settings[data-opened] .mn_SetGrid {
+        grid-template-rows: minmax(0, 1fr);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetSignOutArea {
+        border-top: 0;
+    }
+
+    [data-look="new"].mn_SettingsScreen .mj_SettingsSheet_select {
+        height: var(--matron-height-glass);
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetSignOut {
+        min-height: var(--matron-height-glass);
+        border: 0;
+        background: var(--matron-surface-card);
+    }
+
+    [data-look="new"].mn_SettingsScreen :is(.mn_SetInlineAccount, .mn_SetInlineChats) {
+        display: flex;
+        flex-direction: column;
+        gap: var(--matron-space-4);
+        margin-block: var(--matron-space-4);
+    }
+
+    [data-look="new"].mn_SettingsScreen :is(.mn_SetInlineAccount, .mn_SetInlineChats) .mj_SettingsSheet_rows,
+    [data-look="new"].mn_SettingsScreen .mn_SetPane .mj_SettingsSheet_rows {
+        margin-inline: 0;
+    }
+
+    [data-look="new"].mn_SettingsScreen :is(.mn_SetInlineAccount, .mn_SetInlineChats) .mj_SettingsSheet_row {
+        min-height: calc(var(--matron-height-glass) + var(--matron-space-3));
+    }
+}
+
+/* The inline Account and New chats scale also applies to pushed groups, Developer,
+   navigation and search results on phones. Keep the wide pane's desktop scale,
+   even when a desktop window has a narrow Settings container. */
+@media (max-width: 599.9px) {
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_row,
+    [data-look="new"] .mn_Settings :is(.mn_SetNav_item, .mn_SetResult, .mn_SetSignOut) {
+        font-size: var(--matron-type-bar);
+        line-height: var(--matron-line-body-ratio);
+    }
+
+    [data-look="new"] .mn_Settings .mn_SetResult {
+        min-height: var(--matron-height-glass);
     }
 }

@@ -730,8 +730,7 @@ Please see LICENSE files in the repository root for full details.
         height: var(--matron-height-glass);
     }
 
-    [data-shell="new"] .mj_TrackerBack,
-    [data-shell="new"] .mj_OpsDisclosure_toggle {
+    [data-shell="new"] .mj_TrackerBack {
         min-width: var(--matron-height-glass);
         min-height: var(--matron-height-glass);
     }
@@ -758,12 +757,12 @@ Please see LICENSE files in the repository root for full details.
 /* A tracker page that opts in (data-head="page") has its own head and the rail around it, so the
    tracker's title, close button and tabs go. The bar itself goes too unless it still carries the
    loading spinner or the installed window's Back and Forward. */
-[data-shell="new"] .mj_TrackerPane[data-head="page"] > .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_title,
-[data-shell="new"] .mj_TrackerPane[data-head="page"] > .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_close,
-[data-shell="new"] .mj_TrackerPane[data-head="page"] > .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerViewSwitch,
+[data-shell="new"] .mj_TrackerPane[data-head="page"] > .mj_TrackerPane_top:not(.mj_BoxesPage_top) .mj_TrackerPane_title,
+[data-shell="new"] .mj_TrackerPane[data-head="page"] > .mj_TrackerPane_top:not(.mj_BoxesPage_top) .mj_TrackerPane_close,
+[data-shell="new"] .mj_TrackerPane[data-head="page"] > .mj_TrackerPane_top:not(.mj_BoxesPage_top) .mj_TrackerViewSwitch,
 [data-shell="new"]
     .mj_TrackerPane[data-head="page"]
-    > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)) {
+    > .mj_TrackerPane_top:not(.mj_BoxesPage_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)) {
     display: none;
 }
 
@@ -782,12 +781,12 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* The tab bar and More replace the tracker's own Projects / For you / Memories switch and its
-       title, so a phone shows one header, not two. The Ops header (box, Updated, Refresh) stays,
+       title, so a phone shows one header, not two. The Boxes navigation header stays,
        as does the loading spinner. The close button goes where the tab bar is the way out; on a
        page without the tab bar it stays, unless the page has its own Back (its detail head). */
-    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerViewSwitch,
-    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_title,
-    [data-shell="new"][data-tabbar="on"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_close,
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_BoxesPage_top) .mj_TrackerViewSwitch,
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_BoxesPage_top) .mj_TrackerPane_title,
+    [data-shell="new"][data-tabbar="on"] .mj_TrackerPane_top:not(.mj_BoxesPage_top) .mj_TrackerPane_close,
     [data-shell="new"] .mj_TrackerPane:has(.mj_TrackerDetail_head) .mj_TrackerPane_close,
     [data-shell="new"] .mj_TrackerPane:has(.mn_MemBar) .mj_TrackerPane_close {
         display: none;
@@ -797,15 +796,15 @@ Please see LICENSE files in the repository root for full details.
        for installed-window history on phones. Its own content handles loading (the
        shared trackerLoading flag may also be set by an unrelated background read).
        Other page headers that own history already claim it from the tracker. */
-    [data-shell="new"] .mj_TrackerPane[data-head="page"]:has(.mn_PxBar) > .mj_TrackerPane_top:not(.mj_OpsPane_top),
+    [data-shell="new"] .mj_TrackerPane[data-head="page"]:has(.mn_PxBar) > .mj_TrackerPane_top:not(.mj_BoxesPage_top),
     [data-shell="new"][data-tabbar="on"]
-        .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)),
+        .mj_TrackerPane_top:not(.mj_BoxesPage_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)),
     [data-shell="new"]
         .mj_TrackerPane:has(.mj_TrackerDetail_head)
-        > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)),
+        > .mj_TrackerPane_top:not(.mj_BoxesPage_top):not(:has(.mj_TrackerPane_spinner)),
     [data-shell="new"]
         .mj_TrackerPane:has(.mn_MemBar)
-        > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)) {
+        > .mj_TrackerPane_top:not(.mj_BoxesPage_top):not(:has(.mj_TrackerPane_spinner)) {
         display: none;
     }
 
@@ -817,12 +816,24 @@ Please see LICENSE files in the repository root for full details.
         box-sizing: border-box;
         align-items: center;
         gap: 0;
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        position: relative;
+        z-index: 0;
+        border: var(--matron-border-hair) solid transparent;
         border-radius: var(--matron-radius-glass);
+    }
+
+    [data-shell="new"] .mj_ConversationListHeaderActions::before {
+        content: "";
+        position: absolute;
+        inset: calc(-1 * var(--matron-border-hair));
+        z-index: -1;
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: inherit;
         background: color-mix(in srgb, var(--matron-surface-card) var(--mn-shell-glass-tint), transparent);
         box-shadow: var(--matron-shadow-glass);
         -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
         backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        pointer-events: none;
     }
 
     [data-shell="new"] .mj_ConversationListHeaderActions > .mj_IconButton {
@@ -850,90 +861,6 @@ Please see LICENSE files in the repository root for full details.
         width: calc(var(--matron-height-glass) - 2 * var(--matron-border-hair));
     }
 
-    /* The Ops header keeps Refresh on screen: the box switch takes a row of its own under the bar
-       and scrolls sideways when the boxes do not fit, and "Updated" gives way first. */
-    [data-shell="new"] .mj_OpsPane_top {
-        flex-wrap: wrap;
-        height: auto;
-        min-height: var(--matron-height-glass);
-        row-gap: var(--matron-space-2);
-        padding-block: var(--matron-space-2);
-    }
-
-    [data-shell="new"] .mj_OpsPane_top > .mj_OpsBoxSwitch {
-        order: 1;
-        flex: 1 0 100%;
-        max-width: 100%;
-        margin-left: 0;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-
-    [data-shell="new"] .mj_OpsPane_top > .mj_OpsPane_updated {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    [data-shell="new"] .mj_OpsPane_top > .mj_OpsPane_refresh {
-        flex: none;
-    }
-
-    /* Boxes in the new look draws the prototype's phone header: a glass back circle on the title's
-       line ("Boxes" and its count come from the screen itself), and nothing else of the Ops bar
-       (no Updated, Refresh, box chips or history arrows). The page's own summary comes after it. */
-    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] {
-        position: relative;
-    }
-
-    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] > .mj_OpsPane_top {
-        position: absolute;
-        z-index: 2;
-        top: var(--matron-space-4);
-        left: var(--matron-space-7);
-        display: block;
-        min-height: 0;
-        padding: 0;
-        pointer-events: none;
-    }
-
-    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] > .mj_OpsPane_top > :not(.mj_TrackerPane_close) {
-        display: none;
-    }
-
-    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mj_TrackerPane_close {
-        display: inline-grid;
-        place-items: center;
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
-        border-radius: 50%;
-        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-shell-glass-tint), transparent);
-        box-shadow: var(--matron-shadow-glass);
-        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-        pointer-events: auto;
-    }
-
-    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mj_TrackerPane_close > svg:not(.mj_OpsPane_backIcon) {
-        display: none;
-    }
-
-    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mj_OpsPane_backIcon {
-        display: block;
-        width: var(--matron-type-page);
-        height: var(--matron-type-page);
-    }
-
-    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mj_OpsPane_column > .mn_BoxesHost {
-        order: -1;
-    }
-
-    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mn_Boxes_title {
-        box-sizing: border-box;
-        min-height: var(--matron-height-glass);
-        align-items: center;
-        padding-left: calc(var(--matron-height-glass) + var(--matron-space-5));
-    }
-
     /* A phone's own Back opens the recent history on hold. Do not add
        buttons or a second row alongside it. Root
        screens without Back retain history inline. */
@@ -945,13 +872,13 @@ Please see LICENSE files in the repository root for full details.
     [data-shell="new"] .mj_ChatTasks_header .mn_ShellHistory,
     [data-shell="new"]
         .mj_TrackerPane[data-head="page"]:has(.mn_PxBar)
-        > .mj_TrackerPane_top:not(.mj_OpsPane_top)
+        > .mj_TrackerPane_top:not(.mj_BoxesPage_top)
         > .mn_ShellHistory {
         display: none;
     }
 
     /* The tracker's switch is hidden here, so the arrows take the bar's end themselves. */
-    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) > .mn_ShellHistory {
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_BoxesPage_top) > .mn_ShellHistory {
         margin-inline-start: auto;
     }
 
@@ -1191,9 +1118,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* In the tracker's and Ops' top bar they sit at its end; the view switch or Updated, where
    shown, already push them there. */
-[data-shell="new"]
-    .mj_TrackerPane_top:not(:has(.mj_TrackerViewSwitch)):not(:has(.mj_OpsPane_updated))
-    > .mn_ShellHistory {
+[data-shell="new"] .mj_TrackerPane_top:not(:has(.mj_TrackerViewSwitch)) > .mn_ShellHistory {
     margin-inline-start: auto;
 }
 

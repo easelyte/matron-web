@@ -367,6 +367,73 @@ for (const width of [1280, 390])
         await page.close();
     }
 
+// With the Chats sidebar open, the gauge can be less than a popover-width from the pane edge.
+const { page: narrowPage } = await openPage(browser, {
+    viewport: { width: 900, height: 700 },
+    now: NOW,
+    theme: "light",
+    url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&boxUsage=1&menu-notifications=1`,
+});
+const narrowHeader = narrowPage.locator(".mj_ChatHeader");
+async function checkClamped(trigger, panel) {
+    const m = await narrowHeader.locator(panel).evaluate((element, trigger) => {
+        const header = element.closest(".mj_ChatHeader");
+        const pane = header.getBoundingClientRect();
+        const bounds = element.getBoundingClientRect();
+        const anchor = header.querySelector(trigger).getBoundingClientRect();
+        const left = Math.max(0, pane.left) + 8;
+        const right = Math.min(innerWidth, pane.right) - 8;
+        return {
+            left: bounds.left,
+            right: bounds.right,
+            top: bounds.top,
+            bottom: bounds.bottom,
+            expectedLeft: Math.max(left, Math.min(anchor.right, right) - bounds.width),
+            visible: element.contains(document.elementFromPoint(bounds.left + 8, bounds.top + 8)),
+            fits: bounds.left >= left - 0.5 && bounds.right <= right + 0.5 && bounds.bottom <= innerHeight,
+            noOverflow: element.scrollWidth <= element.clientWidth,
+        };
+    }, trigger);
+    const label = `narrow header ${trigger}`;
+    near(`${label} clamped to anchor/pane`, m.left, m.expectedLeft);
+    equal(`${label} fits`, m.fits, true);
+    equal(`${label} hit test`, m.visible, true);
+    equal(`${label} no horizontal overflow`, m.noOverflow, true);
+}
+const gauge = '[aria-label="Usage details"]';
+await narrowHeader.locator(gauge).click();
+await checkClamped(gauge, ".mn_UsagePopover");
+equal(
+    "both account meters in the narrow popover",
+    await narrowHeader.locator('[role="progressbar"][aria-label="Codex Weekly"]').count(),
+    1,
+);
+await narrowPage.setViewportSize({ width: 800, height: 700 });
+await narrowPage.waitForFunction(
+    () =>
+        document.querySelector(".mn_UsagePopover")?.getBoundingClientRect().left >=
+        document.querySelector(".mj_ChatHeader").getBoundingClientRect().left,
+);
+await checkClamped(gauge, ".mn_UsagePopover");
+await narrowPage.keyboard.press("Escape");
+await narrowPage.mouse.move(0, 0);
+for (const trigger of [".mj_MissionChip_trigger", '[aria-label="Conversation actions"]']) {
+    await narrowHeader.locator(trigger).click();
+    await checkClamped(trigger, ".mj_HeaderMenu");
+    await narrowPage.keyboard.press("Escape");
+}
+for (const [name, panel] of [
+    ["Rooms · 2", ".mj_RoomsMenu"],
+    ["Notifications", ".mj_NotifyMenu"],
+]) {
+    const more = '[aria-label="Conversation actions"]';
+    await narrowHeader.locator(more).click();
+    await narrowHeader.getByRole("menuitem", { name, exact: true }).click();
+    await checkClamped(more, panel);
+    await narrowPage.keyboard.press("Escape");
+}
+await narrowPage.close();
+
 await browser.close();
 server.close();
 
@@ -375,4 +442,4 @@ if (failures.length > 0) {
     for (const failure of failures) console.error(`  ${failure}`);
     process.exit(1);
 }
-console.log(`chat find and usage: ${checked} checks pass (1280 and 390, light and dark)`);
+console.log(`chat find and usage: ${checked} checks pass (1280 and 390, light and dark; narrow header clamping)`);

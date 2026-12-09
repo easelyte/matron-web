@@ -1,0 +1,117 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+import assert from "node:assert/strict";
+import { chromium } from "@playwright/test";
+import { openPage, serve } from "./lib.mjs";
+
+const { server, base } = await serve();
+try {
+    const browser = await chromium.launch();
+    try {
+        // The 1440 panel and 800 wide sheet expectations were measured on fork/main.
+        for (const width of [390, 800, 1440]) {
+            const phone = width === 390;
+            const sheet = width !== 1440;
+            for (const theme of ["light", "dark"]) {
+                const label = `${width} ${theme}`;
+                const { context, page } = await openPage(browser, {
+                    viewport: { width, height: width === 1440 ? 900 : 844 },
+                    device: phone ? { hasTouch: true } : undefined,
+                    theme,
+                    now: Date.parse("2026-06-10T10:42:00Z"),
+                    url: `${base}/?screen=chats&itemPanel=1&look.chats=new&look.shell=new&theme=${theme}`,
+                });
+                try {
+                    const panel = page.locator(".mn_ItemPreview");
+                    await page.locator('a[href="matron://item/21"]').first().click();
+                    await panel.getByText("Paint the garden gate", { exact: true }).first().waitFor();
+                    await page.evaluate(() => document.fonts.ready);
+                    assert.equal(await panel.getAttribute("data-mode"), sheet ? "sheet" : "squeeze", label);
+                    const style = async (selector, expected, pseudo = null) => {
+                        const elements = panel.locator(selector);
+                        assert.ok((await elements.count()) > 0, `${label} missing ${selector}`);
+                        for (const element of await elements.all()) {
+                            const actual = await element.evaluate(
+                                (e, { keys, pseudo }) =>
+                                    Object.fromEntries(keys.map((key) => [key, getComputedStyle(e, pseudo)[key]])),
+                                { keys: Object.keys(expected), pseudo },
+                            );
+                            assert.deepEqual(actual, expected, `${label} ${selector}${pseudo ?? ""}`);
+                        }
+                    };
+                    const type = (fontSize, lineHeight) => ({ fontSize, lineHeight });
+                    await style(".mn_FilePreview_name", {
+                        ...type(phone ? "17px" : sheet ? "20px" : "13px", phone ? "22px" : sheet ? "26px" : "18.2px"),
+                        fontWeight: "600",
+                        webkitLineClamp: "2",
+                        webkitBoxOrient: "vertical",
+                        overflow: "hidden",
+                    });
+                    for (const selector of [
+                        ".mj_TrackerItemHead_kind",
+                        ".mj_TrackerItemHead_kindWord",
+                        ".mj_TrackerItemHead_age",
+                    ]) {
+                        await style(selector, type("12px", phone ? "16px" : "16.8px"));
+                    }
+                    await style(".mj_TrackerStatusPill", type("12px", "12px"));
+                    await style(".mj_TrackerFields dt", { fontSize: "11px", textTransform: "uppercase" });
+                    assert.deepEqual(await panel.locator(".mj_TrackerFields dt").allTextContents(), [
+                        "Mission",
+                        "Origin",
+                    ]);
+                    for (const selector of [
+                        ".mj_TrackerProse",
+                        ".mj_TrackerAction",
+                        ".mj_TrackerFields dd",
+                        ".mj_TrackerFields_link",
+                    ]) {
+                        await style(selector, type(phone ? "14px" : "12px", phone ? "20px" : "16.8px"));
+                    }
+                    await style(".mj_TrackerComposer_input", type(sheet ? "16px" : "13px", sheet ? "22.4px" : "16px"));
+                    await style(
+                        ".mj_TrackerComposer_input",
+                        {
+                            fontSize: sheet ? "16px" : "13px",
+                            color:
+                                theme === "light"
+                                    ? "rgb(92, 87, 79)"
+                                    : phone
+                                      ? "rgb(173, 182, 195)"
+                                      : "rgb(175, 184, 198)",
+                        },
+                        "::placeholder",
+                    );
+                    const title = panel.locator(".mn_FilePreview_name");
+                    // The meta line's top is its tallest part, the status pill.
+                    const kind = panel.locator(".mj_TrackerStatusPill");
+                    const gap = async () => {
+                        const a = await title.boundingBox();
+                        const b = await kind.boundingBox();
+                        return b.y - a.y - a.height;
+                    };
+                    const expectedGap = phone ? 6 : sheet ? 33 : 29.15625;
+                    assert.ok(Math.abs((await gap()) - expectedGap) < 0.5, `${label} title-to-meta gap`);
+                    if (phone) {
+                        await title.evaluate((e) => {
+                            e.textContent = "A deliberately long item title ".repeat(20);
+                        });
+                        assert.equal((await title.boundingBox()).height, 44, `${label} two-line clamp`);
+                        assert.ok(Math.abs((await gap()) - 6) < 0.5, `${label} two-line title-to-meta gap`);
+                    }
+                    console.log(`${label}: typography passed`);
+                } finally {
+                    await context.close();
+                }
+            }
+        }
+    } finally {
+        await browser.close();
+    }
+} finally {
+    server.close();
+}

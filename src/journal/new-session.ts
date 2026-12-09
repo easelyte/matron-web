@@ -65,25 +65,3 @@ export function readRememberedDefaults(boxId: number | string): RememberedDefaul
         return undefined;
     }
 }
-
-/**
- * Merges a start's choices into the box's stored defaults. A key present in `update` replaces the
- * stored one (undefined clears it, as for a box-default pick); a key left out keeps what is stored,
- * so a Codex start, which picks no model or effort, leaves the Claude ones as they were.
- */
-export function writeRememberedDefaults(boxId: number | string, update: RememberedDefaults): void {
-    try {
-        localStorage.setItem(rememberKey(boxId), JSON.stringify({ ...readRememberedDefaults(boxId), ...update }));
-    } catch {
-        // Storage unavailable: the choice applies to this start only.
-    }
-}
-const REMEMBERED_BOX_KEY = "matron.newSessionBox";
-
-export function writeRememberedBox(boxId: number): void {
-    try {
-        localStorage.setItem(REMEMBERED_BOX_KEY, String(boxId));
-    } catch {
-        // Storage unavailable: the choice applies to this start only.
-    }
-}

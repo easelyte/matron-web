@@ -164,7 +164,9 @@ it("shows the same way out when the server refuses a lower level", async () => {
     list.mockResolvedValue([{ ...grant, level: "contribute" }]);
     const change = jest
         .spyOn(client, "changeMissionShare")
-        .mockRejectedValue(new JournalApiError("Unavailable", 409, "level_unavailable"));
+        .mockRejectedValue(
+            new JournalApiError("Unavailable", 409, "conflict", undefined, { blocked_by: "level_unavailable" }),
+        );
     await render();
     await more();
     await click("Viewer");
@@ -180,4 +182,29 @@ it("refreshes opened lists on both sharing websocket notifications", async () =>
     await act(async () => receive({ kind: "people", event: "changed" }));
     await act(async () => receive({ kind: "shared" }));
     expect(list).toHaveBeenCalledTimes(3);
+});
+
+it("shows a plain error if the journal has no subject sharing route", async () => {
+    list.mockRejectedValue(new JournalApiError("Not found", 404));
+    await render();
+    expect(container.querySelector("[role=alert]")?.textContent).toContain("Unable to load sharing");
+    await click("Share");
+    await act(async () => document.querySelector<HTMLButtonElement>(".mn_SharePerson")!.click());
+    expect(document.querySelector<HTMLButtonElement>(".mn_SharePrimary")!.disabled).toBe(true);
+});
+
+it("shows a plain error if the contact route is unavailable", async () => {
+    jest.spyOn(client, "listContacts").mockRejectedValue(new JournalApiError("Not found", 404));
+    await render("session", "pick");
+    expect(document.querySelector("[role=alert]")?.textContent).toContain("Unable to load contacts");
+    expect(button("Share").disabled).toBe(true);
+});
+
+it("keeps access unchanged when a sharing mutation is unavailable", async () => {
+    jest.spyOn(client, "changeMissionShare").mockRejectedValue(new JournalApiError("Not found", 404));
+    await render();
+    await more();
+    await click("Editor");
+    expect(container.querySelector("[role=alert]")?.textContent).toContain("Unable to update sharing");
+    expect(container.textContent).toContain("Viewer · Active");
 });

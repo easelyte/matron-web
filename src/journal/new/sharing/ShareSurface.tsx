@@ -37,7 +37,7 @@ const contactName = (c: Contact): string => c.display_name || c.peer_user;
 const levelUnavailable = (e: unknown): boolean =>
     e instanceof JournalApiError &&
     e.status === 409 &&
-    (e.code === "level_unavailable" || e.body?.error === "level_unavailable");
+    (e.code === "level_unavailable" || e.body?.blocked_by === "level_unavailable");
 const message = (e: unknown): string =>
     levelUnavailable(e) ? "This access level is unavailable for that contact." : "Unable to update sharing. Try again.";
 const Avatar = ({ name }: { name: string }): React.ReactElement => (
@@ -208,6 +208,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
             if (n === contactSeq.current) {
                 setContacts(next.filter((c) => c.state === "active"));
                 setContactsLoaded(true);
+                setError((current) => (current === "Unable to load contacts. Try again." ? "" : current));
             }
         } catch {
             if (n === contactSeq.current) setError("Unable to load contacts. Try again.");
@@ -407,6 +408,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                                 disabled={
                                     busy ||
                                     !loaded ||
+                                    !!loadError ||
                                     !contactsLoaded ||
                                     !chosen ||
                                     !available.includes(chosen) ||
@@ -446,10 +448,10 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                                 {picked === c.id && <CheckIcon />}
                             </button>
                         ))}
-                        {!contactsLoaded ? (
+                        {!contactsLoaded && !error ? (
                             <p role="status">Loading contacts…</p>
                         ) : (
-                            !available.length && <p>No contacts found</p>
+                            contactsLoaded && !available.length && <p>No contacts found</p>
                         )}
                     </div>
                     {mode === "transfer" ? (
