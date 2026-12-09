@@ -121,7 +121,7 @@ test.each([
     expect(plainNotice(now, kind)).toBe(after);
 });
 
-function slow(tool: string, duration: string, description?: string): JournalEvent {
+function slow(tool: string, duration: string, description?: string, file?: unknown): JournalEvent {
     return {
         seq: 1,
         convo_id: "example",
@@ -129,7 +129,7 @@ function slow(tool: string, duration: string, description?: string): JournalEven
         sender: "agent:alice",
         type: "text",
         payload: {
-            notice: { kind: "slow_tool", summary: `${tool} is STILL running (${duration})`, description },
+            notice: { kind: "slow_tool", summary: `${tool} is STILL running (${duration})`, description, file },
         },
     };
 }
@@ -137,14 +137,14 @@ function slow(tool: string, duration: string, description?: string): JournalEven
 test.each([
     ["Bash", "Running a command"],
     ["exec_command", "Running exec_command"],
-    ["Read", "Reading files"],
+    ["Read", "Reading a file"],
     ["Grep", "Reading files"],
     ["Glob", "Reading files"],
-    ["Edit", "Editing files"],
-    ["Write", "Editing files"],
-    ["MultiEdit", "Running MultiEdit"],
-    ["apply_patch", "Running apply_patch"],
-    ["file_change", "Running file_change"],
+    ["Edit", "Editing a file"],
+    ["Write", "Editing a file"],
+    ["MultiEdit", "Editing a file"],
+    ["apply_patch", "Editing a file"],
+    ["file_change", "Editing a file"],
     ["WebFetch", "Searching the web"],
     ["WebSearch", "Searching the web"],
     ["Task", "Running a subagent"],
@@ -160,6 +160,38 @@ test.each([
 ])("running %s", (tool, label) => {
     expect(runningLabel(slow(tool, "10m"))).toBe(label + " · 10 min");
 });
+test.each([
+    ["Read", "Reading"],
+    ["Edit", "Editing"],
+    ["Write", "Editing"],
+    ["MultiEdit", "Editing"],
+    ["NotebookEdit", "Editing"],
+    ["apply_patch", "Editing"],
+    ["file_change", "Editing"],
+])("running %s with a file", (tool, verb) => {
+    expect(runningLabel(slow(tool, "6m", undefined, "  index.js  "))).toBe(verb + " index.js · 6 min");
+    expect(runningLabel(slow(tool, "6m", "Checking the release", "index.js"))).toBe("Checking the release · 6 min");
+});
+
+test.each(["/example/src/index.js", "C:\\example\\src\\index.js", "example/src\\index.js"])(
+    "running file never displays the path: %s",
+    (file) => expect(runningLabel(slow("Read", "6m", undefined, file))).toBe("Reading index.js · 6 min"),
+);
+
+test.each([undefined, null, 123, {}, "", "  ", "/example/", "example/  "])(
+    "invalid running file %p falls back",
+    (file) => expect(runningLabel(slow("Read", "6m", undefined, file))).toBe("Reading a file · 6 min"),
+);
+
+test("running file is single-line and bounded to 80 characters", () => {
+    expect(runningLabel(slow("Read", "6m", undefined, "some\nfile.js"))).toBe("Reading some file.js · 6 min");
+    expect(runningLabel(slow("Read", "6m", undefined, "x".repeat(90)))).toBe("Reading " + "x".repeat(80) + " · 6 min");
+});
+
+test("non-file tools ignore the file field", () => {
+    expect(runningLabel(slow("Bash", "6m", undefined, "index.js"))).toBe("Running a command · 6 min");
+});
+
 test.each([
     ["45s", "45 s"],
     ["10m", "10 min"],
