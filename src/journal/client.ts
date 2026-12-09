@@ -3318,8 +3318,24 @@ export class MatronJournalClient {
         return this.deviceAdminApi().share(kind, id, body);
     }
 
+    public listSubjectShares(kind: "mission" | "project", id: string): Promise<Grant[]> {
+        return this.deviceAdminApi().subjectShares(kind, id);
+    }
+
+    public changeMissionShare(id: string, grant: string, level: "read" | "contribute"): Promise<Grant> {
+        return this.deviceAdminApi().changeMissionShare(id, grant, level);
+    }
+
+    public removeMissionShare(id: string, grant: string): Promise<void> {
+        return this.deviceAdminApi().removeMissionShare(id, grant);
+    }
+
     public revokeGrant(id: string): Promise<void> {
         return this.deviceAdminApi().revokeGrant(id);
+    }
+
+    public async sessionShareCandidates(): Promise<string[]> {
+        return this.deviceAdminApi().sessionShareCandidates();
     }
 
     public listSessionShares(convoId?: string): Promise<SessionShare[]> {
@@ -3348,8 +3364,8 @@ export class MatronJournalClient {
 
     // ── People: contacts, and contacts on other journals by invite link ─────────────────────
 
-    public async listContacts(): Promise<Contact[]> {
-        return this.deviceAdminApi().contacts();
+    public async listContacts(state?: Contact["state"]): Promise<Contact[]> {
+        return this.deviceAdminApi().contacts(undefined, state);
     }
 
     public contactAction(id: string, action: "remove" | "block" | "unblock" | InviteAskDecision): Promise<Contact> {
@@ -6707,6 +6723,9 @@ export class MatronJournalClient {
     }
 
     private async handleReady(hello?: JournalControlFrame): Promise<void> {
+        // The connection consumes hello_ok rather than routing it through handleFrame.
+        // Listeners reconcile non-replayed notifications after each successful welcome.
+        if (hello) this.emitLive((listener) => listener.frame?.(hello));
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));
         if (hello !== undefined) for (const name of SYNCED_NAMES) void this.applyHelloSynced(name, hello);

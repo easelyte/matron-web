@@ -791,8 +791,43 @@ export class JournalApi {
         ).grant;
     }
 
+    public async subjectShares(kind: "mission" | "project", id: string): Promise<Grant[]> {
+        return (await this.json<{ grants: Grant[] }>(`/${kind}s/${encodeURIComponent(id)}/shares`)).grants;
+    }
+
+    public async changeMissionShare(id: string, grant: string, level: "read" | "contribute"): Promise<Grant> {
+        return (
+            await this.json<{ grant: Grant }>(
+                `/missions/${encodeURIComponent(id)}/shares/${encodeURIComponent(grant)}`,
+                {
+                    method: "PATCH",
+                    body: { level },
+                },
+            )
+        ).grant;
+    }
+
+    public async removeMissionShare(id: string, grant: string): Promise<void> {
+        await this.json(`/missions/${encodeURIComponent(id)}/shares/${encodeURIComponent(grant)}`, {
+            method: "DELETE",
+        });
+    }
+
     public async revokeGrant(id: string): Promise<void> {
         await this.json(`/grants/${encodeURIComponent(id)}`, { method: "DELETE" });
+    }
+
+    /** The journal's own target roster excludes guest-room twins, system rows and children.
+     * Client rosters still include private boxes; only the journal can validate those at share time. */
+    public async sessionShareCandidates(): Promise<string[]> {
+        const { agents, conversations } = await this.json<{
+            agents: { device_id: number }[];
+            conversations: { id: string; agent_device_id?: number | null; kind?: string | null }[];
+        }>("/roster");
+        const boxes = new Set(agents.map((a) => a.device_id));
+        return conversations
+            .filter((c) => c.agent_device_id != null && boxes.has(c.agent_device_id) && !c.kind)
+            .map((c) => c.id);
     }
 
     public async sessionShares(convoId?: string): Promise<SessionShare[]> {
@@ -858,8 +893,10 @@ export class JournalApi {
     // ── Contacts, and contacts on other journals by invite link (client devices only) ──
 
     /** GET /contacts — the live contact rows. */
-    public async contacts(signal?: AbortSignal): Promise<Contact[]> {
-        const response = await this.json<{ contacts?: Contact[] }>("/contacts", { signal });
+    public async contacts(signal?: AbortSignal, state?: Contact["state"]): Promise<Contact[]> {
+        const response = await this.json<{ contacts?: Contact[] }>("/contacts" + (state ? `?state=${state}` : ""), {
+            signal,
+        });
         return Array.isArray(response.contacts) ? response.contacts : [];
     }
 

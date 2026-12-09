@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { ShareSurface, preloadSharing } from "./new/sharing/entry";
 import React, {
     type FormEvent,
     useCallback,
@@ -173,6 +174,7 @@ import {
     ArrowUpCircleIcon,
     ProjectsIcon,
     PromptGlyph,
+    PersonCheckIcon,
 } from "./icons";
 import { ExpiredFile, ExpiredImage, FILE_KIND_ICON } from "./expired-media";
 import { SearchField } from "./search-field";
@@ -3957,12 +3959,6 @@ function HeaderOverflowMenu({
             () => setStatusRequested(false),
         );
     };
-    useLayoutEffect(() => {
-        if (!row || !open || !panelRef.current) return;
-        const rect = panelRef.current.getBoundingClientRect();
-        panelRef.current.style.left = Math.max(8, Math.min(row.left, window.innerWidth - rect.width - 8)) + "px";
-        panelRef.current.style.top = Math.max(8, Math.min(row.top, window.innerHeight - rect.height - 8)) + "px";
-    }, [row, open, targetStatus]);
 
     const id = conversation.id;
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
@@ -3976,6 +3972,38 @@ function HeaderOverflowMenu({
     // A row has no laid-out header to measure; use the same pane-width fallback bands.
     const rowStep = phone ? 6 : newHeaderStep(row?.headerWidth ?? Infinity);
     const [routinesOpen, setRoutinesOpen] = useState(false);
+    const [shareMode, setShareMode] = useState<"pick" | "info" | null>(null);
+    // Both the header and row menus use this gate. The snapshot cannot identify guest twins;
+    // the journal's target roster can. Private eligibility is still checked by the share POST.
+    const shareCandidate =
+        chatsOn &&
+        !coordinator &&
+        !conversation.parent_convo_id &&
+        !conversation.kind &&
+        !conversation.system &&
+        conversation.agent_device_id != null;
+    const [shareEligible, setShareEligible] = useState(false);
+    useEffect(() => {
+        setShareEligible(false);
+        if (!open || !shareCandidate) return;
+        let current = true;
+        void client.sessionShareCandidates().then(
+            (ids) => {
+                if (current) setShareEligible(ids.includes(id));
+            },
+            () => undefined,
+        );
+        return () => {
+            current = false;
+        };
+    }, [client, id, open, shareCandidate]);
+    useLayoutEffect(() => {
+        if (!row || !open || !panelRef.current) return;
+        const rect = panelRef.current.getBoundingClientRect();
+        panelRef.current.style.left = Math.max(8, Math.min(row.left, window.innerWidth - rect.width - 8)) + "px";
+        panelRef.current.style.top = Math.max(8, Math.min(row.top, window.innerHeight - rect.height - 8)) + "px";
+    }, [row, open, targetStatus, shareEligible]);
+
     const [allEvents, setAllEvents] = useCoordinatorEvents();
     useEffect(() => {
         if (
@@ -3988,7 +4016,8 @@ function HeaderOverflowMenu({
             !browserConfirm &&
             !statusRequested &&
             !filesOpen &&
-            !routinesOpen
+            !routinesOpen &&
+            !shareMode
         )
             row.onDone();
     }, [
@@ -4002,6 +4031,7 @@ function HeaderOverflowMenu({
         statusRequested,
         filesOpen,
         routinesOpen,
+        shareMode,
     ]);
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
@@ -4072,6 +4102,19 @@ function HeaderOverflowMenu({
                 >
                     {glyph ?? <KebabIcon aria-hidden />}
                 </button>
+            )}
+            {chatsOn && shareMode && (
+                <ShareSurface
+                    client={client}
+                    kind="session"
+                    id={id}
+                    initial={shareMode}
+                    onClose={() => {
+                        setShareMode(null);
+                        if (row) row.restoreFocus();
+                        else openerRef.current?.focus();
+                    }}
+                />
             )}
             {chatsSkin && browserConfirm && (
                 <chatsSkin.BrowserRestartSheet
@@ -4154,6 +4197,28 @@ function HeaderOverflowMenu({
                         />
                     ) : (
                         <>
+                            {chatsOn &&
+                                shareCandidate &&
+                                shareEligible &&
+                                (["pick", "info"] as const).map((mode) => (
+                                    <button
+                                        key={mode}
+                                        className="mj_ConversationMenu_item"
+                                        type="button"
+                                        role="menuitem"
+                                        title="Sharing is subject to journal eligibility"
+                                        onMouseEnter={preloadSharing}
+                                        onPointerDown={preloadSharing}
+                                        onClick={() => {
+                                            close();
+                                            openerRef.current?.focus();
+                                            setShareMode(mode);
+                                        }}
+                                    >
+                                        {mode === "pick" ? <PersonCheckIcon /> : <chatsSkin.RoomsGlyph />}
+                                        {mode === "pick" ? "Share" : "Shared with"}
+                                    </button>
+                                ))}
                             {chatsSkin &&
                                 (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
                                 workerKind(conversation) !== "codex" && (
@@ -10460,6 +10525,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         />
     );
 
+    const subagentStrip = <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />;
+
     const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
     const dropAllowed = !chatsSkin || (!shellSteps.phone && !childMode && !channelChat);
     const drop = useFileDrop(
@@ -10495,9 +10562,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 ) : (
                     <ChatHeader client={client} state={state} collapse={collapse} />
                 )}
-                {/* The new look puts Find in chat right under the header, above the nudge, the
-                    strip and the summary; the current look keeps it under the summary. */}
+                {/* In the new look Find in chat stays first, then the helper strip directly
+                    above the summary. The compact nudge stays below the summary. */}
                 {chatsSkin && findInChat}
+                {chatsSkin && subagentStrip}
                 {chatsSkin && pinnedSummary}
                 {!childMode && (
                     <CompactNudge
@@ -10506,7 +10574,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         send={(command) => client.sendMessage(command, state.selectedConversationId)}
                     />
                 )}
-                <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />
+                {!chatsSkin && subagentStrip}
                 {!chatsSkin && pinnedSummary}
                 {!chatsSkin && findInChat}
                 {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
