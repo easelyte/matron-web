@@ -7,31 +7,34 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { MissionNotice, MemoryNotice } from "../../tracker/cards";
-import { CoordinatorEventNotice } from "../../coordinator-notices";
-import { FailedIcon, RefreshIcon } from "../../icons";
-import { workerKind, type MatronJournalClient } from "../../client";
-import { bridgeTextKind } from "../../turn-assembly";
+import { coordinatorEventNotice } from "../../coordinator-notices";
+import { FailedIcon } from "../../icons";
+import { type MatronJournalClient } from "../../client";
 import { noticeText } from "../../turn-card";
-import { asNumber, asString, isObject, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
+import { asString, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
 import { unanswerableAgentRequestNotice } from "../../agent-chat";
 import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest } from "./quiet-system";
-import { SystemCard } from "./SystemCards";
-import { routineNotice } from "../../coordinator-notices";
 import { formatClockTime } from "../../date-format";
-import { isSystemNoticeEvent, systemNotice, type SystemNotice } from "../../system-notice";
+import { systemNotice, type SystemNotice } from "../../system-notice";
+
+import { plainNotice, runningLabel } from "./event-labels";
+
+function repeat(event: JournalEvent, text: string): string {
+    return text + (event.payload.quietRepeat ? ` ×${event.payload.quietRepeat}` : "");
+}
 
 import { hasSentReceipt } from "./screen-model";
 
 /** New-look row chrome lives with the lazy skin, not the initial timeline bundle. */
 export function eventRowDecoration(event: JournalEvent, client: MatronJournalClient) {
     const compactCard =
-        event.type === "permission_request" && ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind));
-    const noticeRow = isSystemNoticeEvent(event) || quietSystemEvent(event) || compactCard;
+        event.type === "permission_request" &&
+        ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind)) &&
+        !malformedAgentRequest(event);
+    const notice = systemNotice(event);
+    const noticeRow = !!notice || quietSystemEvent(event) || compactCard;
     const noticeTime =
-        noticeRow &&
-        !compactCard &&
-        !systemNotice(event) &&
-        !(event.type === "routine" && event.payload.action === "fired" && !quietNoticeFailure(event)) ? (
+        noticeRow && !compactCard && !notice ? (
             <time className="mj_SystemRow_time">{formatClockTime(event.ts)}</time>
         ) : null;
     const receipt =
@@ -42,53 +45,36 @@ export function eventRowDecoration(event: JournalEvent, client: MatronJournalCli
     return { noticeRow, noticeTime, receipt };
 }
 
-function hasQuietLine(event: JournalEvent): boolean {
-    return event.type === "spawn_outcome" || (event.type === "text" && quietSystemEvent(event) && !systemNotice(event));
-}
-
-function QuietLine({ event, client }: { event: JournalEvent; client: MatronJournalClient }): React.ReactElement {
-    const spawn = event.type === "spawn_outcome";
-    const body = spawn ? spawnOutcomeSnippet(event.payload) : asString(event.payload.body);
-    const kind = spawnOutcomeKind(event.payload);
-    const failed = spawn ? kind === "failed" : bridgeTextKind(body) === "error";
-    const roomId = asString(event.payload.room_id);
-    const open =
-        spawn && kind === "started" && roomId
-            ? () => void client.selectConversation(roomId, { suppressNotFound: true })
-            : undefined;
-    const text =
-        failed && !spawn
-            ? body
-                  .trim()
-                  .replace(/^⚠️?\s*/u, "")
-                  .replace(/^\[(.*)\]$/, "$1")
-            : noticeText(body);
-    const child =
-        spawn &&
-        client.getSnapshot().conversations.find((c) => c.id === (asString(event.payload.child_convo_id) || roomId));
-    const title = child ? `${body} · Subagent · ${workerKind(child) ?? ""}` : body;
+function quietRow(event: JournalEvent, text: string, detail?: string, open?: () => void): React.ReactElement {
+    const failed = quietNoticeFailure(event);
+    const label = repeat(event, plainNotice(text));
+    const Tag = detail ? "details" : "div";
+    const Head = detail ? "summary" : "span";
     return (
-        <div
-            className={`mj_QuietLine${failed ? " mj_QuietLine_failed" : ""}`}
-            title={title}
+        <Tag
+            className={"mj_QuietLine" + (detail ? " mj_SystemNotice" : "") + (failed ? " mj_QuietLine_failed" : "")}
+            title={text}
             role={failed ? "alert" : undefined}
         >
-            {failed ? <FailedIcon aria-hidden /> : <RefreshIcon aria-hidden />}
-            <span>{text}</span>
+            {!detail && failed && <FailedIcon aria-hidden />}
+            <Head>{detail ? <span className="mj_SystemNotice_summary">{label}</span> : label}</Head>
+            {detail && <div className="mj_SystemNotice_body">{detail}</div>}
             {open && (
                 <button type="button" className="mj_TextButton" onClick={open}>
                     Open
                 </button>
             )}
-        </div>
+        </Tag>
     );
 }
 
 /** Decorations for the shared expandable bridge notice. */
 export function quietNoticePresentation(event: JournalEvent, notice: SystemNotice) {
+    const failed = quietNoticeFailure(event);
     return {
-        className: quietNoticeFailure(event) ? "mj_SystemNotice mj_QuietLine_failed" : "mj_SystemNotice",
-        icon: notice.kind === "restart" ? <RefreshIcon /> : notice.icon,
+        className: "mj_SystemNotice" + (failed ? " mj_QuietLine_failed" : ""),
+        icon: failed ? <FailedIcon /> : " ",
+        summary: repeat(event, runningLabel(event) ?? plainNotice(notice.summary, notice.kind)),
     };
 }
 
@@ -97,11 +83,10 @@ function quietNoticeText(event: JournalEvent, text: string): React.ReactElement 
     if (event.type === "mission") {
         const payload = event.payload;
         const title = asString(payload.title).trim();
-        const handedTo = isObject(payload.handed_over) ? asString(payload.handed_over.to).trim() : "";
         if (payload.action === "updated" && title) text += ` · ${title}`;
-        else if (payload.action === "left" && !handedTo) text = `Left mission #${asNumber(payload.num)}`;
+        else if (payload.action === "left" && !text.includes(" handed to ")) text = "Left " + text.toLowerCase();
     }
-    return <span className="mj_QuietNotice_text">{text}</span>;
+    return <span className="mj_QuietNotice_text">{repeat(event, plainNotice(text))}</span>;
 }
 
 export function quietLine(event: JournalEvent, client: MatronJournalClient): React.ReactElement | undefined {
@@ -112,45 +97,34 @@ export function quietLine(event: JournalEvent, client: MatronJournalClient): Rea
             const text = spawn
                 ? asString(event.payload.topic) || "Agent spawn request"
                 : unanswerableAgentRequestNotice(event.payload);
-            return (
-                <details className="mj_SystemNotice">
-                    <summary>
-                        <span aria-hidden="true" className="mj_SystemNotice_icon">
-                            {spawn ? "↗" : "↔"}
-                        </span>
-                        <span className="mj_SystemNotice_summary">{text}</span>
-                        <time className="mj_SystemNotice_time">{formatClockTime(event.ts)}</time>
-                    </summary>
-                    <div className="mj_SystemNotice_body">{asString(event.payload.task) || text}</div>
-                </details>
-            );
+            return quietRow(event, text, asString(event.payload.task) || text);
         }
         case "mission":
             return <MissionNotice client={client} event={event} label={quietNoticeText} />;
         case "memory":
             return <MemoryNotice client={client} event={event} label={quietNoticeText} />;
-        case "routine": {
-            if (event.payload.action !== "fired" || routineNotice(event.payload)?.glyph === "warning")
-                return <CoordinatorEventNotice event={event} warningClass=" mj_QuietLine_failed" />;
-            const p = event.payload;
-            return (
-                <SystemCard
-                    icon="◷"
-                    title={`Coordinator · ${asString(p.name)}`}
-                    where={
-                        asString(p.target_name) ||
-                        client.getSnapshot().conversations.find((c) => c.id === event.convo_id)?.agent_device_name ||
-                        undefined
-                    }
-                    status={p.outcome === "applied deferred" ? "Queued" : "Done"}
-                    task={asString(p.task) || "Task text not recorded."}
-                />
+        case "routine":
+        case "coordinator":
+        case "consent_decision": {
+            const notice = coordinatorEventNotice(event);
+            if (!notice) return undefined;
+            return quietRow(event, notice.text, asString(event.payload.task));
+        }
+        case "spawn_outcome": {
+            const room = asString(event.payload.room_id);
+            return quietRow(
+                event,
+                noticeText(spawnOutcomeSnippet(event.payload)),
+                undefined,
+                room && spawnOutcomeKind(event.payload) === "started"
+                    ? () => void client.selectConversation(room, { suppressNotFound: true })
+                    : undefined,
             );
         }
-        case "coordinator":
-        case "consent_decision":
-            return <CoordinatorEventNotice event={event} warningClass=" mj_QuietLine_failed" />;
         default:
-            return hasQuietLine(event) ? <QuietLine event={event} client={client} /> : undefined;
+            return !systemNotice(event) &&
+                ((event.type === "text" && quietSystemEvent(event)) || quietNoticeFailure(event))
+                ? quietRow(event, noticeText(asString(event.payload.body)) || event.type)
+                : undefined;
     }
 }

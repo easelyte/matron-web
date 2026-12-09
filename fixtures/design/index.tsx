@@ -965,6 +965,15 @@ function mountChats(): void {
                           : {}),
                       ...(params.has("media") ? { title: "Landscapes", session_state: "idle" as const } : {}),
                       ...(params.has("systemDay") ? { title: "Coordinator", session_state: "idle" as const } : {}),
+                      ...(params.has("eventRows")
+                          ? {
+                                title: "Release checks",
+                                session_state: params.get("eventRows") === "live" ? "running" : "idle",
+                                ...(params.has("eventRoom")
+                                    ? { participants: [11, 12], participant_convos: [selected, "room-bob"] }
+                                    : {}),
+                            }
+                          : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
                       ...(params.has("richTextChips")
                           ? {
@@ -1119,6 +1128,39 @@ function mountChats(): void {
               }
             : {}),
     };
+    if (params.has("eventRows")) {
+        let seq = 0;
+        const event = (type: string, payload: JournalEvent["payload"]): JournalEvent => ({
+            seq: ++seq,
+            ts: CHATS_DEMO_NOW - (20 - seq) * 60_000,
+            convo_id: selected,
+            sender: "agent:alice",
+            type,
+            payload,
+        });
+        const message = (body: string) => event("text", { body, from: "assistant" });
+        const notice = (kind: string, summary: string) => event("text", { body: summary, notice: { kind, summary } });
+        state.events = [
+            message("I’ll run the release checks on box-a."),
+            notice("handoff", "Idle 51 min — asked this session to refresh…"),
+            notice("compact", "Compacted — context now 3.7k/1m"),
+            notice("queue", "Delivered 1 queued message"),
+            message("The checks are back. I’ll review the results next."),
+            event("memory", { action: "saved", name: "Release checklist" }),
+            event("permission_request", { description: "Review the release?", request_id: "review-example" }),
+            event("text", { body: "⚠️ Could not deliver your message" }),
+        ];
+        if (params.get("eventRows") !== "1") {
+            state.events.push(message("I’ll retry the release check."));
+            if (params.get("eventRows") === "live") state.events.push(notice("slow_tool", "Bash still running (2m)"));
+            else state.events.push(notice("error", "Bash failed"));
+            state.events.push(
+                notice("routine", "Routine session-health"),
+                notice("queue", "Delivered 1 queued message"),
+            );
+        }
+        if (params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
+    }
     if (params.has("sidebarSubagents")) {
         const template = state.conversations.find((conversation) => conversation.id === selected)!;
         const rows = [

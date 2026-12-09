@@ -5921,14 +5921,15 @@ function SystemNoticeRow({
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
     const presentation = skin?.quietNoticePresentation(event, notice);
+    const summary = presentation?.summary ?? notice.summary;
     return (
         <details className={presentation?.className ?? "mj_SystemNotice"} data-notice-kind={notice.kind}>
-            <summary title={notice.summary}>
+            <summary title={summary}>
                 <ChevronDownIcon className="mj_SystemNotice_chevron" aria-hidden="true" />
                 <span className="mj_SystemNotice_icon" aria-hidden="true">
                     {presentation?.icon ?? notice.icon}
                 </span>
-                <span className="mj_SystemNotice_summary">{notice.summary}</span>
+                <span className="mj_SystemNotice_summary">{summary}</span>
                 <time className="mj_SystemNotice_time" dateTime={new Date(event.ts).toISOString()}>
                     {formatClockTime(event.ts)}
                 </time>
@@ -7875,7 +7876,7 @@ type TimelineRow =
     // Show the work OFF: one agent tile per operator turn, and a bridge notice as a one-line row.
     | { key: string; kind: "turn"; turn: Turn; header?: JournalEvent | null }
     | { key: string; kind: "notice"; event: JournalEvent }
-    | { key: string; kind: "systemGroup"; events: JournalEvent[] }
+    | { key: string; kind: "systemGroup"; events: JournalEvent[]; live?: string; failed: number; ts: number }
     // Developer view: a helper's card, after the event it started at.
     | { key: string; kind: "helper"; child: Conversation };
 
@@ -8265,8 +8266,10 @@ function Timeline({
         return out;
     }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
     const displayRows = useMemo(
-        () => chatsSkin?.groupTimelineRows(unfoldedRows, visibleEvents, state.events, client) ?? unfoldedRows,
-        [chatsSkin, unfoldedRows, visibleEvents, state.events, client],
+        () =>
+            chatsSkin?.groupTimelineRows(unfoldedRows, visibleEvents, state.events, client, sessionRunning) ??
+            unfoldedRows,
+        [chatsSkin, unfoldedRows, visibleEvents, state.events, client, sessionRunning],
     );
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const cancelPendingScrollFrame = useCallback((): void => {
@@ -8789,7 +8792,9 @@ function Timeline({
                                 <chatsSkin.SystemGroup
                                     key={row.key}
                                     count={row.events.length}
-                                    ts={row.events.at(-1)!.ts}
+                                    ts={row.ts}
+                                    live={row.live}
+                                    failed={row.failed}
                                     expanded={row.events.some(
                                         (event) => findMatches?.has(event.seq) || focusTarget?.seq === event.seq,
                                     )}

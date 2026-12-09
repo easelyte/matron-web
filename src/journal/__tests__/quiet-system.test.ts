@@ -10,6 +10,7 @@ import {
     authorRun,
     quietSystemEvent,
     quietNoticeFailure,
+    needsUser,
     groupSystemRows,
     systemThreadRows,
 } from "../new/chats/quiet-system";
@@ -20,22 +21,13 @@ function event(seq: number, type: string, payload: JournalEvent["payload"]): Jou
     return { seq, type, payload, convo_id: "example", sender: "agent:alice", ts: seq };
 }
 
-test("only the latest rename of each mission survives across messages", () => {
-    const rename = (seq: number, num: number) => event(seq, "mission", { action: "updated", num });
-    const events = [rename(1, 1), rename(2, 1), rename(3, 2), event(4, "text", { body: "Example" }), rename(5, 2)];
-    expect(quietTranscript(events).map((e) => e.seq)).toEqual([2, 4, 5]);
-});
-
-test("keep routine cards and uncertain prompts and failures, hide legacy queue progress", () => {
-    const events = ["applied now", "applied deferred", "missed", "no_coordinator", "failed timeout"].map((outcome, i) =>
-        event(i, "routine", { action: "fired", outcome }),
-    );
-    events.push(
-        event(5, "text", { body: "📬 Sending 2 queued messages:" }),
-        event(6, "prompt", { kind: "queued_release" }),
-        event(7, "text", { body: "[Session ended (exit 1)]" }),
-    );
-    expect(quietTranscript(events).map((e) => e.seq)).toEqual([0, 1, 2, 3, 4, 6, 7]);
+test("transcript keeps events for folding in rendered order", () => {
+    const events = [
+        event(1, "mission", { action: "updated", num: 1 }),
+        event(2, "mission", { action: "updated", num: 1 }),
+        event(3, "text", { body: "📬 Sending 2 queued messages:" }),
+    ];
+    expect(quietTranscript(events)).toEqual(events);
 });
 
 test("only matched notices disappear", () => {
@@ -91,25 +83,7 @@ test("an unpaired tagged failure retains its error tone", () => {
     expect(quietNoticeFailure(event(2, "text", { body: "Example reply: failed" }))).toBe(false);
 });
 
-test("hide health and idle notices, merge warnings, and retain failures", () => {
-    const notice = (seq: number, kind: string, summary: string) =>
-        event(seq, "text", { body: summary, notice: { kind, summary } });
-    const events = [
-        notice(1, "routine", "Routine session-health"),
-        notice(2, "handoff", "Session was idle, auto-resuming"),
-        notice(3, "slow_tool", "Bash still running (5m)"),
-        notice(4, "slow_tool", "Bash is STILL running (10m)"),
-        notice(5, "routine", "Routine session-health failed"),
-        event(6, "text", { body: "Reply" }),
-        notice(7, "slow_tool", "Bash still running (5m)"),
-        event(8, "text", { body: "Session was idle, auto-resuming" }),
-    ];
-    const result = quietTranscript(events);
-    expect(result.map((e) => e.seq)).toEqual([4, 5, 6, 7]);
-    expect(result[0].payload.notice).toMatchObject({ summary: "Bash running · 10m" });
-    expect(result[3].payload.notice).toMatchObject({ summary: "Bash running · 5m" });
-});
-test("consecutive quiet rows fold, but cards, unseen, links, errors, closed missions and messages interrupt", () => {
+test("consecutive quiet rows fold; cards and messages interrupt", () => {
     const notice = (seq: number, kind: string, summary: string) =>
         event(seq, "text", { body: summary, notice: { kind, summary } });
     const events = [
@@ -134,13 +108,13 @@ test("consecutive quiet rows fold, but cards, unseen, links, errors, closed miss
         groupSystemRows(rows, events).map((row) =>
             row.kind === "systemGroup" && "events" in row ? row.events.map((e) => e.seq) : row.key,
         ),
-    ).toEqual([[1, 2], "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", [14, 15]]);
+    ).toEqual([[1, 2, 3, 4], "5", [6, 7, 8, 9, 10, 11, 12], "13", [14, 15]]);
     expect(
         systemThreadRows(assembleTurns(events, quietSystemEvent), false).map((row) => "event" in row && row.event.seq),
     ).toEqual(events.map((e) => e.seq));
 });
 
-test("routine fire markers hide successful health checks and retain a matched routine task", () => {
+test("routine fire markers and distinct injected task text remain available as updates", () => {
     const fire = (seq: number, name: string, outcome: string) =>
         event(seq, "routine", { action: "fired", routine_id: name, name, outcome });
     const task = event(2, "text", {
@@ -153,9 +127,9 @@ test("routine fire markers hide successful health checks and retain a matched ro
         fire(3, "briefing", "applied now"),
         fire(4, "session-health", "failed timeout"),
     ]);
-    expect(rows.map((row) => row.seq)).toEqual([3, 4]);
-    expect(rows[0].payload.task).toBe("Summarize the release");
-    expect(quietNoticeFailure(rows[1])).toBe(true);
+    expect(rows.map((row) => row.seq)).toEqual([1, 2, 3, 4]);
+    expect(rows[1].payload.body).toBe("Summarize the release");
+    expect(quietNoticeFailure(rows[3])).toBe(true);
 });
 
 test("malformed requests are quiet but valid consent requests never fold", () => {
@@ -200,4 +174,84 @@ test("author runs skip cards and steps but break on another message author, own 
     expect(run(text(17, "user:alice"))).toBe(false);
     expect(run(event(18, "tool_output", { command: "Review" }))).toBe(false);
     expect(run(text(19))).toBe(true);
+});
+
+test("fold rendered adjacency, repeated events, latest rename, latest tool and failures", () => {
+    const notice = (seq: number, kind: string, summary: string) => event(seq, "text", { notice: { kind, summary } });
+    const events = [
+        notice(1, "routine", "Routine session-health"),
+        event(2, "tool_output", { command: "check" }),
+        notice(3, "routine", "Routine session-health"),
+        event(4, "mission", { action: "updated", num: 12, title: "Draft" }),
+        event(5, "mission", { action: "updated", num: 12, title: "Review" }),
+        notice(6, "slow_tool", "Bash still running (45s)"),
+        notice(7, "slow_tool", "Bash is STILL running (2m)"),
+        notice(8, "error", "Bash failed"),
+        notice(9, "error", "Could not deliver your message"),
+    ];
+    const rows = events.filter((e) => e.seq !== 2).map((e) => ({ key: String(e.seq), kind: "event", event: e }));
+    const result = groupSystemRows(rows, events);
+    expect(result).toHaveLength(2);
+    expect(result[0]).toMatchObject({
+        kind: "systemGroup",
+        failed: 1,
+        ts: 8,
+        events: [{ seq: 3, payload: { quietRepeat: 2 } }, { seq: 5 }, { seq: 7 }, { seq: 8 }],
+    });
+    expect(result[1]).toMatchObject({ kind: "event", event: { seq: 9 } });
+    const liveRows = rows.slice(0, -2);
+    expect(groupSystemRows(liveRows, events.slice(0, -2), true)[0]).toMatchObject({
+        live: "Running a command · 2 min",
+    });
+    expect(groupSystemRows([rows[0]], events)[0]).toEqual(expect.objectContaining({ kind: "event" }));
+});
+
+test("steps-only turns join adjacent rendered events", () => {
+    const steps = [1, 2, 3, 4].map((seq) => ({
+        ...event(seq, "tool_output", { command: "check", exit_code: 0 }),
+        ts: (seq - 1) * 40_000,
+    }));
+    const turn = assembleTurns(steps)[0];
+    const first = event(5, "memory", { action: "saved", name: "Checklist" });
+    const last = event(6, "memory", { action: "saved", name: "Other" });
+    const rows = [
+        { key: "first", kind: "event", event: first },
+        { key: "turn", kind: "turn", turn },
+        { key: "last", kind: "event", event: last },
+    ];
+    expect(groupSystemRows(rows, [...steps, first, last])).toMatchObject([
+        {
+            kind: "systemGroup",
+            events: [{ seq: 5 }, { payload: { notice: { summary: "Ran 4 steps · 2 min" } } }, { seq: 6 }],
+        },
+    ]);
+});
+
+test.each([
+    ["Could not deliver your message", true],
+    ["Could not deliver your answer", true],
+    ["The session couldn’t resume", true],
+    ["That conversation can no longer be found or resumed", true],
+    ["Could not carry on", false],
+    ["Session ended (exit 1)", false],
+    ["Spawn failed — timeout", false],
+    ["Not delivered — this chat is muted.", false],
+    [
+        "Couldn’t deliver 1 queued message to this chat — it’s still in the room, and the agent can re-read it with agent_chat_read.",
+        false,
+    ],
+])("only actionable failures stand alone: %s", (summary, expected) => {
+    const e = event(1, "text", { notice: { kind: "error", summary } });
+    expect(quietNoticeFailure(e)).toBe(true);
+    expect(needsUser(e)).toBe(expected);
+});
+
+test("failed count counts occurrences, not just distinct expanded lines", () => {
+    const events = [1, 2].map((seq) => event(seq, "text", { notice: { kind: "error", summary: "Bash failed" } }));
+    expect(
+        groupSystemRows(
+            events.map((e) => ({ key: String(e.seq), kind: "event", event: e })),
+            events,
+        ),
+    ).toMatchObject([{ kind: "systemGroup", failed: 2, events: [{ seq: 2, payload: { quietRepeat: 2 } }] }]);
 });

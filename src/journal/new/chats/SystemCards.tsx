@@ -110,19 +110,27 @@ export function SpawnSystemCard({
 export function SystemGroup({
     count,
     ts,
+    live,
+    failed,
     children,
     expanded,
 }: {
     count: number;
     ts: number;
+    live?: string;
+    failed: number;
     children: React.ReactNode;
     expanded?: boolean;
 }): React.ReactElement {
     return (
         <li className="mj_SystemGroupRow">
             <details className="mj_SystemGroup" open={expanded || undefined}>
-                <summary>
-                    <span>{count} updates</span>
+                <summary data-running={live ? "" : undefined}>
+                    <span>
+                        {count} {count === 1 ? "update" : "updates"}
+                        {live && ` · ${live}`}
+                        {!!failed && <span className="mj_QuietLine_failed"> · {failed} failed</span>}
+                    </span>
                     <time>{formatClockTime(ts)}</time>
                 </summary>
                 <ol>{children}</ol>

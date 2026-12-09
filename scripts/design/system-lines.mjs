@@ -60,37 +60,49 @@ try {
                         assert.ok(await list.locator(".mj_PromptCard_spawn").count());
                     } else {
                         assert.doesNotMatch(text, /Routine session-health|auto-resuming|Bash still running|Readiness/);
-                        assert.equal(rows, 12);
-                        for (const seq of [1, 2, 3, 4, 9, 10, 11, 12, 13, 16])
+                        assert.equal(rows, 18);
+                        for (const seq of [1, 9, 10, 13])
                             assert.equal(
                                 await list.locator(`[data-event-id="${seq}"]`).count(),
                                 0,
-                                `hidden event ${seq}`,
+                                `superseded event ${seq}`,
                             );
                         const sequence = await list
                             .locator(":scope > [data-event-id], :scope > .mj_SystemGroupRow")
                             .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-event-id") ?? "group"));
-                        assert.deepEqual(sequence, ["5", "6", "7", "8", "14", "15", "17", "18", "19", "20", "group"]);
-                        assert.equal((text.match(/Mission #12 renamed/g) ?? []).length, 1);
-                        assert.match(text, /Bash running · 10m/);
-                        assert.match(text, /19 important things unseen/);
-                        assert.match(text, /Mission #12 renamed · Release ready/);
-                        assert.match(text, /Mission #12 closed/);
-                        const group = list.locator(".mj_SystemGroup");
-                        assert.equal(await group.count(), 1);
-                        assert.match(await group.locator("summary").first().innerText(), /2 updates/);
-                        assert.equal(await group.locator(":scope > summary time").innerText(), "4:42 PM");
+                        assert.deepEqual(sequence, ["group", "6", "7", "8", "group", "17", "18", "group"]);
+                        const groups = list.locator(".mj_SystemGroup");
+                        assert.equal(await groups.count(), 3);
+                        assert.deepEqual(await groups.locator(":scope > summary > span").allTextContents(), [
+                            "4 updates",
+                            "5 updates",
+                            "4 updates",
+                        ]);
+                        assert.deepEqual(await groups.locator(":scope > summary time").allTextContents(), [
+                            "8:15 AM",
+                            "9:05 AM",
+                            "4:42 PM",
+                        ]);
                         assert.doesNotMatch(text, /Queued messages delivered/);
-                        const summaryHeight = (await group.locator(":scope > summary").boundingBox()).height;
-                        assert.ok(Math.abs(summaryHeight - (width === 390 ? 44 : 28)) <= 1);
-                        const closedHeight = await group.evaluate((el) => el.getBoundingClientRect().height);
-                        await group.locator("summary").first().click();
-                        assert.ok((await group.evaluate((el) => el.getBoundingClientRect().height)) > closedHeight);
-                        assert.match(await group.innerText(), /Queued messages delivered/);
-                        assert.match(await group.innerText(), /Release checklist/);
-                        await group.locator("summary").first().click();
+                        for (const group of await groups.all()) {
+                            const summary = group.locator(":scope > summary");
+                            const summaryHeight = (await summary.boundingBox()).height;
+                            assert.ok(Math.abs(summaryHeight - (width === 390 ? 44 : 28)) <= 1);
+                            const closedHeight = await group.evaluate((el) => el.getBoundingClientRect().height);
+                            await summary.click();
+                            assert.ok((await group.evaluate((el) => el.getBoundingClientRect().height)) > closedHeight);
+                        }
+                        const expanded = await list.innerText();
+                        assert.match(expanded, /Running a command · 10 min/);
+                        assert.match(expanded, /19 important things unseen/);
+                        assert.match(expanded, /Renamed mission #12 · Release ready/);
+                        assert.match(expanded, /Closed mission #12/);
+                        assert.match(expanded, /Queued messages delivered/);
+                        assert.match(expanded, /Release checklist/);
+                        assert.match(expanded, /Ran scheduled task · Daily briefing/);
+                        for (const group of await groups.all()) await group.locator(":scope > summary").click();
                         const cards = list.locator(".mj_SystemCard");
-                        assert.equal(await cards.count(), 4);
+                        assert.equal(await cards.count(), 3);
                         for (const card of await cards.all()) {
                             const metrics = await card.evaluate((el) => ({
                                 height: el.getBoundingClientRect().height,
@@ -107,13 +119,11 @@ try {
                         assert.deepEqual(await cards.locator(".mj_SystemCard_status").allTextContents(), [
                             "Asked",
                             "Started",
-                            "Done",
                             "Asked",
                         ]);
                         assert.deepEqual(await cards.locator(".mj_SystemCard_desc b").allTextContents(), [
                             "alice · Agent chat · Review checklist",
                             "bob · Review release notes",
-                            "Coordinator · Daily briefing",
                             "carol · Agent chat · Review checklist",
                         ]);
                         await page.screenshot({ path: `${shots}/${width}-${theme}.png` });
@@ -153,8 +163,7 @@ try {
             }
         }
     }
-    // Coordinator-specific event cards: keep the existing disclosure content, but give each
-    // standalone event a visible card boundary. Regular chat system lines remain compact.
+    // Coordinator notices now use the same quiet disclosure run as other chats.
     for (const width of [1440, 390]) {
         for (const theme of ["light", "dark"]) {
             const { context, page } = await openPage(browser, {
@@ -165,10 +174,14 @@ try {
             });
             try {
                 const list = page.locator(".mj_ChatView_messageList");
+                const group = list.locator(".mj_SystemGroup");
+                assert.equal(await group.count(), 1);
+                assert.match(await group.locator(":scope > summary").innerText(), /3 updates/);
+                await group.locator(":scope > summary").click();
                 const cards = list.locator(".mj_SystemNotice[data-notice-kind], .mj_TrackerMissionNotice");
                 assert.equal(await cards.count(), 3);
                 assert.equal(await list.locator(".mj_SystemCard").count(), 1);
-                assert.ok(await list.getByText("Build box → an agent chat · #4134").isVisible());
+                assert.ok(await list.getByText("Build box requested an agent chat · #4134").isVisible());
                 for (const card of await cards.all()) {
                     const metrics = await card.evaluate((el) => {
                         const style = getComputedStyle(el);
@@ -179,20 +192,17 @@ try {
                             background: style.backgroundColor,
                         };
                     });
-                    assert.equal(metrics.border, "1px");
-                    assert.ok(
-                        metrics.radius > 0 && metrics.padding >= 8 && metrics.background !== "rgba(0, 0, 0, 0)",
-                        JSON.stringify(metrics),
-                    );
+                    assert.equal(metrics.border, "0px");
+                    assert.equal(metrics.background, "rgba(0, 0, 0, 0)", JSON.stringify(metrics));
                 }
                 await list.getByText("1 important thing unseen").click();
                 assert.ok(await list.getByText("A chat is waiting for your review.").isVisible());
                 assert.equal(await list.locator(".mn_ItemRef").count(), 4);
-                await list.getByText("Build box → an agent chat · #4134").click();
+                await list.getByText("Build box requested an agent chat · #4134").click();
                 await page.screenshot({ path: `${shots}/coordinator-${width}-${theme}.png` });
-                console.log("ok Coordinator event cards", width, theme);
+                console.log("ok Coordinator event rows", width, theme);
             } catch (error) {
-                console.error("Coordinator event cards", width, theme, error.message);
+                console.error("Coordinator event rows", width, theme, error.message);
                 failures++;
             } finally {
                 await context.close();

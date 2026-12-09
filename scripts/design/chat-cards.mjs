@@ -198,13 +198,17 @@ async function checkQuiet(name, platform, viewport, theme) {
             failures++;
         }
     }
-    for (const seq of [14, 15]) {
-        if (!(await page.locator(`[data-event-id="${seq}"] .mj_SystemCard`).count())) {
-            console.log(name, "missing routine card", seq);
+    for (const [seq, label] of [
+        [14, "Ran scheduled task · Daily check"],
+        [15, "Scheduled task waiting · Daily check"],
+    ]) {
+        if (!(await page.locator(`[data-event-id="${seq}"]`).getByText(label, { exact: true }).isVisible())) {
+            console.log(name, "missing scheduled task line", seq);
             failures++;
         }
     }
-    for (const seq of [2, 27, 41]) {
+    if (!(await page.getByText("Sending 2 queued messages", { exact: true }).isVisible())) failures++;
+    for (const seq of [2, 41]) {
         if (await page.locator(`[data-event-id="${seq}"]`).count()) {
             console.log(name, "hidden event visible", seq);
             failures++;

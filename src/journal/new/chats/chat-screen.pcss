@@ -929,23 +929,16 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
-/* Quiet system notes share the prototype's small sunken row. */
-[data-look="new"] .mj_SystemNotice,
-[data-look="new"] .mj_TrackerMissionNotice,
-[data-look="new"] .mj_QuietLine {
+/* All quiet events use one unobtrusive line. The group controls disclosure. */
+[data-look="new"] :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine) {
     display: flex;
     align-items: center;
-    align-self: center;
-    gap: calc(var(--matron-space-5) / 2);
-    width: fit-content;
+    gap: var(--matron-space-4);
     max-width: 100%;
-    margin: 0 auto;
-    padding: var(--matron-border-hair) var(--matron-space-5);
     border: 0;
-    border-radius: var(--matron-radius-row);
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
     font-weight: 400;
     line-height: 1.4;
 }
@@ -955,31 +948,21 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_SystemNotice summary {
-    gap: calc(var(--matron-space-5) / 2);
     padding: 0;
 }
 
-[data-look="new"] .mj_SystemNotice:not([open]) :is(.mj_SystemNotice_chevron, .mj_SystemNotice_time) {
+[data-look="new"] :is(.mj_TrackerMissionNotice_flag, .mj_SystemNotice_icon:not(:has(svg))) {
     display: none;
 }
 
-[data-look="new"] :is(.mj_SystemNotice_icon, .mj_TrackerMissionNotice_flag, .mj_CoordinatorNotice_glyph) {
-    font-size: 11px;
-}
-
 [data-look="new"] :is(.mj_QuietLine, .mj_TrackerMissionNotice, .mj_SystemNotice_icon) svg {
-    width: 11px;
-    height: 11px;
+    width: var(--matron-type-label);
+    height: var(--matron-type-label);
     flex: none;
 }
 
 [data-look="new"] .mj_QuietLine_failed {
     color: var(--matron-status-failed);
-}
-
-[data-look="new"] .mj_CoordinatorNotice_twoLines .mj_CoordinatorNotice_text {
-    display: block;
-    white-space: nowrap;
 }
 
 [data-look="new"] :is(.mj_QuietNotice_text, .mj_QuietLine > span) {
@@ -1912,10 +1895,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
 }
-[data-look="new"] .mj_CoordinatorNotice_text {
-    font-size: var(--matron-type-label);
-    line-height: var(--matron-line-body-ratio);
-}
+
 @media (max-width: 599px) {
     [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input::placeholder {
         line-height: inherit;
@@ -1998,12 +1978,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_EventTile_systemNotice :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine) {
     width: 100%;
     box-sizing: border-box;
-    background: transparent;
-    border-radius: 0;
     margin: 0;
     padding: var(--matron-space-1) var(--matron-space-4);
-    gap: var(--matron-space-4);
-    font-size: var(--matron-type-meta);
     color: var(--matron-text-secondary);
 }
 
@@ -2013,7 +1989,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--matron-space-4);
 }
 
@@ -2041,19 +2017,10 @@ Please see LICENSE files in the repository root for full details.
     padding-right: calc(var(--matron-space-7) * 4);
 }
 
-/* Standalone Coordinator notices share the existing system-card surface, while
-   retaining their native disclosure, navigation and notice semantics. */
-[data-look="new"] .mj_SystemCard,
-[data-look="new"][data-coordinator]
-    .mj_EventTile_systemNotice
-    :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine),
-[data-look="new"][data-coordinator] .mj_ChatView_messageList > .mj_SystemNotice {
+[data-look="new"] .mj_SystemCard {
     border: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-card);
     border-radius: var(--matron-radius-card);
-}
-
-[data-look="new"] .mj_SystemCard {
     padding: var(--matron-space-4) var(--matron-space-6);
     color: var(--matron-text-primary);
     min-width: 0;
@@ -2200,28 +2167,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_CoordinatorAvatar .mn_CoordinatorGlyph_eye {
     fill: var(--matron-surface-selected);
 }
-[data-look="new"][data-coordinator]
-    .mj_EventTile_systemNotice
-    :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine),
-[data-look="new"][data-coordinator] .mj_ChatView_messageList > .mj_SystemNotice {
-    padding-block: var(--matron-space-4);
-}
-[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice_summary {
-    font-weight: 600;
-    color: var(--matron-text-primary);
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice summary:has(.mj_SystemNotice_chevron) {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-}
-[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice summary .mj_SystemNotice_chevron {
-    display: inline;
-}
-[data-look="new"][data-coordinator] .mj_SystemRow_time {
-    top: var(--matron-space-4);
-}
-
 [data-look="new"] .mj_SubagentCard {
     --mj-color-text-primary: var(--matron-text-primary);
     --mj-color-text-secondary: var(--matron-text-secondary);
@@ -2794,4 +2739,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard .mj_TrackerCard_num {
     font-weight: 600;
     color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_SystemGroup > summary[data-running] > span::before {
+    content: "• ";
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary:has(.mj_SystemNotice_icon svg) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
 }

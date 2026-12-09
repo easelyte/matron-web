@@ -18,9 +18,12 @@ import {
     threadRows,
     liveTurnOf,
 } from "../../turn-assembly";
-import { asString, type JournalEvent } from "../../types";
+import { asString, spawnOutcomeKind, type JournalEvent } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { groupMediaRows, mediaMessage } from "./media-groups";
+import { plainDuration, plainNotice, runningLabel, slowTool } from "./event-labels";
+import { formatDuration, stepsOf } from "../../turn-grouping";
+import { noticeText } from "../../turn-card";
 import { messageAgentName } from "./screen-model";
 
 const NON_SYSTEM_TYPES = new Set([
@@ -35,7 +38,7 @@ const NON_SYSTEM_TYPES = new Set([
     "image",
     "file",
 ]);
-const idleResume = /^(?:⏳\s*)?Session was idle, auto-resuming[.!]?$/i;
+const idleResume = /^Session was idle, auto-resuming[.!]?$/i;
 export function malformedAgentRequest(event: JournalEvent): boolean {
     if (event.type !== "permission_request") return false;
     const p = event.payload;
@@ -62,207 +65,67 @@ export function quietNoticeFailure(event: JournalEvent): boolean {
     const body = asString(event.payload.body);
     if (bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type)) return true;
     if (event.type === "routine" && routineNotice(event.payload)?.glyph === "warning") return true;
-    const kind = systemNotice(event)?.kind;
+    if (event.type === "spawn_outcome" && spawnOutcomeKind(event.payload) === "failed") return true;
+    const notice = systemNotice(event);
+    const kind = notice?.kind;
     return (
         kind === "error" ||
         kind === "failure" ||
         (!!kind &&
             /(?:^❌|\b(?:failed|failure|error|could not|cannot|not delivered|missed)\b)/i.test(
-                body + " " + systemNotice(event)?.summary,
+                body + " " + notice?.summary,
             ))
     );
 }
 
 /** Only remove a duplicate when its identity can be established from a visible card. */
 export function quietTranscript(events: readonly JournalEvent[], quietCoordinator = false): JournalEvent[] {
-    const cards = events.filter(
-        (e) =>
-            e.type === "permission_request" ||
-            e.type === "spawn_outcome" ||
-            (e.type === "item" &&
-                (e.payload.action === "created" || e.payload.action === "closed") &&
-                (e.payload.consent === "spawn" || e.payload.consent === "chat")),
-    );
-    const renames = new Map<string, number>();
-    const slow = new Map<string, number>();
-    const slowKeys = new Map<number, string>();
-    let turn = 0;
-    const routineTasks = new Map<number, JournalEvent>();
-    const consumedRoutineTasks = new Set<number>();
-    const routineFires = new Map<string, JournalEvent>();
-    const routineNudges = new Map<string, JournalEvent>();
-    const pairRoutine = (fire: JournalEvent, nudge: JournalEvent): void => {
-        // Only pair the two records of the same delivery, not a different fire of this routine.
-        if (
-            routineTasks.has(fire.seq) ||
-            consumedRoutineTasks.has(nudge.seq) ||
-            Math.abs(fire.ts - nudge.ts) > 60_000 ||
-            quietNoticeFailure(nudge) ||
-            quietNoticeFailure(fire) ||
-            /https?:\/\/|\]\(/.test(asString(nudge.payload.body))
-        )
-            return;
-        routineTasks.set(fire.seq, nudge);
-        consumedRoutineTasks.add(nudge.seq);
+    const keys = new Set<string>();
+    const key = (e: JournalEvent, kind: string, value: unknown) => JSON.stringify([e.convo_id, kind, value]);
+    const add = (e: JournalEvent, kind: string, value: unknown) => {
+        if (value) keys.add(key(e, kind, value));
     };
-    const spawnRequests = new Set<string>();
-    const chatRequests = new Set<string>();
-    for (const event of events) {
-        const p = event.payload;
-        if (event.type === "routine" && p.action === "fired" && typeof p.name === "string") {
-            const key = event.convo_id + ":" + p.name;
-            routineFires.set(key, event);
-            const nudge = routineNudges.get(key);
-            if (nudge) pairRoutine(event, nudge);
-        }
-        const notice = systemNotice(event);
-        const routine = notice?.kind === "routine" && /^Routine ([^:]+):/.exec(notice.summary);
-        if (routine) {
-            const key = event.convo_id + ":" + routine[1];
-            routineNudges.set(key, event);
-            const fire = routineFires.get(key);
-            if (fire) pairRoutine(fire, event);
-        }
-        if (event.type === "permission_request") {
-            if (p.kind === "agent_spawn" && !malformedAgentRequest(event)) spawnRequests.add(asString(p.request_id));
-            const chat = parseAgentChatRequest(p);
-            if (chat) chatRequests.add(agentChatAskId(chat));
-        }
-        if (event.type === "mission" && p.action === "updated" && typeof p.num === "number")
-            renames.set(event.convo_id + ":" + p.num, event.seq);
+    const has = (e: JournalEvent, kind: string, value: unknown) => keys.has(key(e, kind, value));
+    for (const e of events) {
+        const p = e.payload;
         if (
-            isOperatorEvent(event) ||
-            event.type === "tool_output" ||
-            (event.type === "text" && !quietSystemEvent(event))
+            e.type === "item" &&
+            typeof p.num === "number" &&
+            ["created", "closed"].includes(asString(p.action)) &&
+            ["spawn", "chat"].includes(asString(p.consent))
         )
-            turn++;
-        const warning = slowWarning(event);
-        if (warning) {
-            const key = event.convo_id + ":" + turn + ":" + warning.tool;
-            slow.set(key, event.seq);
-            slowKeys.set(event.seq, key);
+            add(e, "item", "#" + p.num);
+        if (e.type !== "permission_request" && e.type !== "spawn_outcome") continue;
+        const spawn = e.type === "spawn_outcome" || p.kind === "agent_spawn";
+        const chat = parseAgentChatRequest(p);
+        for (const kind of ["consent", spawn ? "spawn" : p.kind === "agent_chat" ? "invite" : ""]) {
+            if (!kind) continue;
+            for (const field of ["request_id", "room_id"]) add(e, kind + field, asString(p[field]));
+        }
+        if (e.type === "spawn_outcome") add(e, "spawnbody", p.request_id);
+        else {
+            if (spawn && !malformedAgentRequest(e)) add(e, "spawnask", p.request_id);
+            if (chat) add(e, "chatask", agentChatAskId(chat));
+            if (p.kind === "agent_chat" && p.from_name && p.topic) add(e, "invitebody", [p.from_name, p.topic]);
         }
     }
-    const transcript = events
-        .filter((event) => {
-            const p = event.payload;
-            if (
-                event.type === "mission" &&
-                p.action === "updated" &&
-                typeof p.num === "number" &&
-                renames.get(event.convo_id + ":" + p.num) !== event.seq
-            )
-                return false;
-            if (
-                event.type === "routine" &&
-                p.action === "fired" &&
-                p.name === "session-health" &&
-                !quietNoticeFailure(event)
-            )
-                return false;
-            if (consumedRoutineTasks.has(event.seq)) return false;
-            const key = slowKeys.get(event.seq);
-            if (key && slow.get(key) !== event.seq) return false;
-            if (event.type === "spawn_outcome" && spawnRequests.has(asString(p.request_id))) return false;
-            if (event.type === "consent_decision") {
-                const decision = parseConsentDecision(p);
-                if (decision && (decision.kind === "spawn" ? spawnRequests : chatRequests).has(decision.askId))
-                    return false;
-            }
-            if (event.type !== "text" || isOperatorEvent(event)) return true;
-            const notice = systemNotice(event);
-            const body = asString(p.body);
-            if (
-                /^(?:[⚡📬]\s*)?Sending \d+ queued messages?:/u.test(body.trim()) &&
-                (!notice || notice.kind === "queue")
-            )
-                return false;
-            if (
-                (notice || bridgeTextKind(body) || idleResume.test(body.trim())) &&
-                !quietNoticeFailure(event) &&
-                /(?:Session was idle|auto-resum(?:e|ing)|Routine session-health)/i.test(notice?.summary || body)
-            )
-                return false;
-            if (
-                !notice ||
-                quietNoticeFailure(event) ||
-                /https?:\/\/|\]\(/.test(body) ||
-                !["spawn", "invite", "consent"].includes(notice.kind)
-            )
-                return true;
-            return !cards.some((card) => {
-                if (card.convo_id !== event.convo_id) return false;
-                const c = card.payload;
-                const spawn = card.type === "spawn_outcome" || c.kind === "agent_spawn";
-                const chat = c.kind === "agent_chat";
-                if ((notice.kind === "spawn" && !spawn) || (notice.kind === "invite" && !chat)) return false;
-                if (card.type === "item") {
-                    return (
-                        notice.kind === "consent" &&
-                        typeof c.num === "number" &&
-                        notice.summary.split(" · ").includes(`#${c.num}`)
-                    );
-                }
-                if (notice.kind === "consent" && card.type === "permission_request") {
-                    const from = asString(c.from_name);
-                    const task = asString(c.task);
-                    const topic = asString(c.topic);
-                    const [heading, subject] = notice.summary.split(" · ");
-                    if (
-                        spawn &&
-                        from &&
-                        task &&
-                        c.target_name &&
-                        heading === `${from} → spawn on ${c.target_name}` &&
-                        subject === task
-                    )
-                        return true;
-                    if (
-                        chat &&
-                        from &&
-                        topic &&
-                        c.to_name &&
-                        heading === `${from} → ${c.to_name} chat` &&
-                        subject === topic
-                    )
-                        return true;
-                }
-                if (notice.kind === "spawn" && card.type !== "spawn_outcome" && /\bfailed\b/i.test(body)) return false;
-                const matches = (key: string) => typeof c[key] === "string" && !!c[key] && c[key] === p[key];
-                return (
-                    matches("request_id") ||
-                    (notice.kind === "spawn" &&
-                        card.type === "spawn_outcome" &&
-                        typeof c.request_id === "string" &&
-                        body.includes(`Spawn ${c.request_id}:`)) ||
-                    (notice.kind === "invite" &&
-                        chat &&
-                        typeof c.topic === "string" &&
-                        !!c.topic &&
-                        typeof c.from_name === "string" &&
-                        body.includes(`Agent "${c.from_name}"`) &&
-                        body.includes(`about "${c.topic}"`)) ||
-                    matches("room_id") ||
-                    (typeof c.item_num === "number" && new RegExp(`#${c.item_num}(?!\\d)`).test(notice.summary))
-                );
-            });
-        })
-        .map((event) => {
-            const nudge = routineTasks.get(event.seq);
-            if (nudge) return { ...event, payload: { ...event.payload, task: asString(nudge.payload.body) } };
-            const warning = slowWarning(event);
-            if (!warning) return event;
-            return {
-                ...event,
-                payload: {
-                    ...event.payload,
-                    notice: {
-                        ...systemNotice(event),
-                        summary: warning.tool + " running · " + warning.duration,
-                    },
-                },
-            };
-        });
+    const transcript = events.filter((e) => {
+        const p = e.payload;
+        if (e.type === "spawn_outcome") return !has(e, "spawnask", p.request_id);
+        if (e.type === "consent_decision") {
+            const d = parseConsentDecision(p);
+            return !d || !has(e, d.kind + "ask", d.askId);
+        }
+        const notice = systemNotice(e);
+        if (!notice || isOperatorEvent(e) || quietNoticeFailure(e)) return true;
+        const body = asString(p.body),
+            kind = notice.kind;
+        if (/https?:\/\/|\]\(/.test(body)) return true;
+        if (has(e, kind + "request_id", p.request_id) || has(e, kind + "room_id", p.room_id)) return false;
+        if (kind === "consent") return !notice.summary.split(" · ").some((n) => has(e, "item", n));
+        if (kind === "spawn") return !has(e, "spawnbody", /Spawn (.+?):/.exec(body)?.[1]);
+        return kind !== "invite" || !has(e, "invitebody", /Agent "([^"]+)".*about "([^"]+)"/s.exec(body)?.slice(1));
+    });
     return quietCoordinator
         ? transcript.filter(
               (event) =>
@@ -275,27 +138,14 @@ export function quietTranscript(events: readonly JournalEvent[], quietCoordinato
         : transcript;
 }
 
-function slowWarning(event: JournalEvent): { tool: string; duration: string } | undefined {
-    const notice = systemNotice(event);
-    if (notice?.kind !== "slow_tool") return;
-    const match = /^(.+?) (?:is )?still running \(([^)]+)\)$/i.exec(notice.summary);
-    if (match) return { tool: match[1], duration: match[2] };
-}
-
-/** Important rows and cards interrupt a quiet run. Links in mission/memory rows remain
- * available on expansion; explicit links and unmatched spawn outcomes stay in view. */
-export function groupableSystemEvent(event: JournalEvent): boolean {
-    const notice = systemNotice(event);
-    return (
-        quietSystemEvent(event) &&
-        !(event.type === "mission" && event.payload.action === "closed") &&
-        !(event.type === "routine" && event.payload.action === "fired") &&
-        event.type !== "spawn_outcome" &&
-        notice?.kind !== "unseen" &&
-        notice?.kind !== "link" &&
-        !quietNoticeFailure(event) &&
-        !/https?:\/\/|\]\(/.test(asString(event.payload.body))
-    );
+/** Only delivery and resume failures carry an instruction to the user. Automatic
+ * retries, muted chats, unexpected exits and failed scheduled tasks need no reply. */
+export function needsUser(event: JournalEvent, failed = quietNoticeFailure(event)): boolean {
+    if (!failed) return false;
+    const body = noticeText(asString(event.payload.body));
+    const summary = systemNotice(event)?.summary || "";
+    const actionable = /try again|start a new session|(?:message|answer) not delivered/i;
+    return actionable.test(plainNotice(body)) || actionable.test(plainNotice(summary));
 }
 
 /** A work card can introduce its author, but a card from another source cannot speak for the prose. */
@@ -349,6 +199,15 @@ export function authorRun() {
     };
 }
 
+type SystemGroupRow = {
+    key: string;
+    kind: "systemGroup";
+    events: JournalEvent[];
+    live?: string;
+    failed: number;
+    ts: number;
+};
+
 export function groupSystemRows<
     T extends {
         key: string;
@@ -359,24 +218,66 @@ export function groupSystemRows<
         turn?: Turn;
         header?: JournalEvent | null;
     },
->(
-    rows: readonly T[],
-    events: readonly JournalEvent[],
-): (T | { key: string; kind: "systemGroup"; events: JournalEvent[] })[] {
-    const result: (T | { key: string; kind: "systemGroup"; events: JournalEvent[] })[] = [];
-    const positions = new Map(events.map((event, i) => [event.seq, i]));
-    let run: T[] = [];
+>(rows: readonly T[], events: readonly JournalEvent[], sessionRunning = false): (T | SystemGroupRow)[] {
+    const result: (T | SystemGroupRow)[] = [];
+    let liveSeq: number | undefined;
+    if (sessionRunning) {
+        for (let i = events.length - 1; i >= 0; i--) {
+            const event = events[i];
+            if (slowTool(event)) {
+                liveSeq = event.seq;
+                break;
+            }
+            if (isOperatorEvent(event) || event.type === "tool_output" || !quietSystemEvent(event)) break;
+        }
+    }
+    const entries = new Map<string, JournalEvent>();
+    let first: T | undefined,
+        last: T,
+        ts = 0,
+        failed = 0,
+        live: string | undefined;
     const flush = () => {
-        if (run.length === 1) result.push(run[0]);
-        else if (run.length > 1)
-            result.push({ key: run[0].key + ":group", kind: "systemGroup", events: run.map((row) => row.event!) });
-        run = [];
+        if (!first) return;
+        const events = [...entries.values()];
+        if (events.length === 1 && !events[0].payload.quietRepeat) {
+            result.push(last.event === events[0] ? last : { ...last, event: events[0] });
+        } else result.push({ key: first.key + ":group", kind: "systemGroup", events, ts, failed, live });
+        entries.clear();
+        first = live = undefined;
+        ts = failed = 0;
     };
     const continues = authorRun();
     const sameSection = (a?: JournalEvent, b?: JournalEvent): boolean =>
         !!a && !!b && sameTimelineSection(a, b) && !quietSystemEvent(a) && !quietSystemEvent(b);
     for (let index = 0; index < rows.length; index++) {
         let row = rows[index];
+        if (row.kind === "turn" && row.turn) {
+            const turn = row.turn;
+            const steps = stepsOf(turn.items);
+            if (
+                steps.length &&
+                !turn.answer.length &&
+                !turn.breaks.length &&
+                !turn.replies.length &&
+                !turn.errors.length
+            ) {
+                const last = steps.at(-1)?.source as JournalEvent | undefined;
+                if (last) {
+                    const duration = plainDuration(formatDuration(turn.endTs - turn.startTs)).replace(/ 0 s$/, "");
+                    const summary = `Ran ${steps.length} step${steps.length === 1 ? "" : "s"} · ${duration}`;
+                    row = {
+                        ...row,
+                        kind: "event",
+                        event: {
+                            ...last,
+                            type: "text",
+                            payload: { body: summary, notice: { kind: "steps", summary } },
+                        },
+                    };
+                }
+            }
+        }
         if (row.kind === "divider" || row.kind === "pending") continues();
         if (row.kind === "event" && row.event) {
             const continuation = continues(row.event, sameSection(rows[index - 1]?.event, row.event));
@@ -392,13 +293,39 @@ export function groupSystemRows<
                 row = { ...row, header: continuation ? null : turnHeaderEvent(row.turn) };
             }
         }
-        if (row.kind !== "event" || !row.event || !groupableSystemEvent(row.event)) {
+        const quiet = row.kind === "event" && row.event && quietSystemEvent(row.event);
+        const failedEvent = quiet && quietNoticeFailure(row.event!);
+        if (!quiet || !row.event || needsUser(row.event, !!failedEvent)) {
             flush();
             result.push(row);
             continue;
         }
-        if (run.length && positions.get(row.event.seq) !== (positions.get(run.at(-1)!.event!.seq) ?? -2) + 1) flush();
-        run.push(row);
+        const event = row.event;
+        if (event.seq === liveSeq) live = runningLabel(event);
+        const notice = systemNotice(event);
+        const running = slowTool(event);
+        const rename = event.type === "mission" && event.payload.action === "updated";
+        const identity = running
+            ? "slow:" + running[1]
+            : rename
+              ? "rename:" + event.payload.num
+              : event.type + ":" + (notice ? notice.kind + ":" + notice.summary : JSON.stringify(event.payload));
+        const key = event.convo_id + ":" + identity;
+        const previous = entries.get(key);
+        entries.delete(key);
+        entries.set(
+            key,
+            previous && !running && !rename
+                ? {
+                      ...event,
+                      payload: { ...event.payload, quietRepeat: 1 + Number(previous.payload.quietRepeat ?? 1) },
+                  }
+                : event,
+        );
+        first ??= row;
+        last = row;
+        ts = Math.max(ts, event.ts);
+        if (failedEvent) failed++;
     }
     flush();
     return result;
@@ -410,8 +337,9 @@ export function groupTimelineRows<T extends Parameters<typeof groupSystemRows>[0
     visible: readonly JournalEvent[],
     original: readonly JournalEvent[],
     client: MatronJournalClient,
+    sessionRunning = false,
 ) {
-    return groupMediaRows(groupSystemRows(rows, visible), original, (id) => client.isMediaExpired(id));
+    return groupMediaRows(groupSystemRows(rows, visible, sessionRunning), original, (id) => client.isMediaExpired(id));
 }
 
 /** Without a work card, render the original order rather than promoting all notices below
