@@ -32,27 +32,19 @@ Please see LICENSE files in the repository root for full details.
 .mj_TrackerGlyph {
     flex: none;
 }
-.mj_TrackerGlyph_question {
+.mj_TrackerGlyph_question,
+.mj_TrackerGlyph_milestone_user_input {
     color: var(--mj-needsyou);
 }
-.mj_TrackerGlyph_task {
+.mj_TrackerGlyph_task,
+.mj_TrackerGlyph_mission_open {
     color: var(--mj-color-text-action-accent);
 }
 .mj_TrackerGlyph_decision {
     color: var(--mj-decision);
 }
-.mj_TrackerGlyph_notice {
-    color: var(--mj-color-text-secondary);
-}
-.mj_TrackerGlyph_mission_open {
-    color: var(--mj-color-text-action-accent);
-}
-.mj_TrackerGlyph_mission_closed {
-    color: var(--mj-color-text-secondary);
-}
-.mj_TrackerGlyph_milestone_user_input {
-    color: var(--mj-needsyou);
-}
+.mj_TrackerGlyph_notice,
+.mj_TrackerGlyph_mission_closed,
 .mj_TrackerGlyph_milestone_progress {
     color: var(--mj-color-text-secondary);
 }
@@ -1240,19 +1232,14 @@ button.mj_TrackerCrumb:hover {
 .mj_TrackerComment_author {
     font: var(--mj-font-label);
     color: var(--mj-color-text-primary);
-}
-/* The conversation that wrote an agent's comment is the part of the header that gives way first
-   when the row is narrow; a very long box name truncates after it. The time always shows. */
-.mj_TrackerComment_time {
-    flex: none;
-}
-.mj_TrackerComment_author {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* The conversation that wrote an agent's comment is the part of the header that gives way first
+   when the row is narrow; a very long box name truncates after it. The time always shows. */
 .mj_TrackerComment_convo {
     flex: 0 1000 auto;
     min-width: 0;
@@ -1273,6 +1260,7 @@ button.mj_TrackerCrumb:hover {
     text-decoration: underline;
 }
 .mj_TrackerComment_time {
+    flex: none;
     font: var(--mj-font-meta);
     color: var(--mj-color-text-secondary);
 }
