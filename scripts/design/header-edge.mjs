@@ -8,6 +8,10 @@ Please see LICENSE files in the repository root for full details.
 import { PAGES } from "./phone.mjs";
 
 const click = (selector) => async (page) => page.locator(selector).first().click();
+
+// The mission/project detail lives in a lazy Projects layout. Wait for that layout
+// to commit and measure the phone width, not merely for the tracker pane to exist.
+const phoneDetail = (page, host) => page.locator(`.mn_PxHost[data-layout="phone"] .mn_PxDetail ${host}`);
 const settings = async (page, group) => {
     await PAGES.settings.go(page);
     if (group) await page.locator(`.mn_SetNav_item[data-group="${group}"]`).click();
@@ -45,13 +49,21 @@ export const EDGE_PAGES = {
     "mission-item": {
         ...PAGES.mission,
         params: PAGES.mission.params + "&edge-nav=1",
-        go: click(".mn_NeedRow"),
+        go: async (page) => {
+            const mission = phoneDetail(page, ".mn_MissionHost");
+            await mission.waitFor();
+            await mission.locator(".mn_NeedRow").first().tap();
+        },
         wait: ".mj_TrackerDetail_head",
     },
     "project-item": {
         ...PAGES.project,
         params: PAGES.project.params + "&edge-nav=1&look.tasks=new",
-        go: click(".mn_PjNeedsCard .mn_NeedRow"),
+        go: async (page) => {
+            const project = phoneDetail(page, ".mn_ProjectHost");
+            await project.waitFor();
+            await project.locator(".mn_PjNeedsCard .mn_NeedRow").first().tap();
+        },
         wait: ".mj_TrackerDetail_head",
     },
     "all-projects": {
@@ -183,8 +195,11 @@ export const EDGE_PAGES = {
     "project-filing": {
         ...PAGES.mission,
         go: async (page) => {
-            await page.getByRole("button", { name: "Mission actions" }).click();
-            await page.getByRole("menuitem", { name: "Move to project…", exact: true }).press("Enter");
+            const mission = phoneDetail(page, ".mn_MissionHost");
+            await mission.waitFor();
+            await mission.getByRole("button", { name: "Mission actions", exact: true }).tap();
+            await page.getByRole("menuitem", { name: "Move to project…", exact: true }).tap();
+            await page.getByRole("dialog", { name: "Move to project", exact: true }).waitFor();
         },
         wait: ".mn_Sheet_title",
     },

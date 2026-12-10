@@ -644,10 +644,12 @@ export const NewSearchScreen = deferred<SearchMountProps>(
 /** The opt-in timeline is fetched only when the new Projects look is opened. */
 export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projects/ProjectsMount").ProjectsMount>>(
     () => import("./new/projects/ProjectsMount").then((module) => module.ProjectsMount),
-    // A mission or project page shows on its own while the timeline's code loads (or fails to).
-    (props, failed) =>
-        props.detail != null ? <>{props.detail}</> : <p role="status">{failed ? LOAD_FAILED : "Loading…"}</p>,
+    // The detail belongs to ProjectsScreen's layout. Rendering an interactive copy in
+    // the Suspense fallback unmounts it (and any open menu/sheet) as the chunk arrives.
+    // Wait for the real layout rather than offer controls whose state will be lost.
+    (_props, failed) => <p role={failed ? "alert" : "status"}>{failed ? LOAD_FAILED : "Loading…"}</p>,
     false,
+    true,
 );
 
 /** The New session sheet: fetched when it first opens. */
