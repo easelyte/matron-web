@@ -456,7 +456,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-1);
 }
 
-/* Usage details (the gauge's popover; a bottom sheet on a phone): Context with Compact, each limit
+/* Usage details (the gauge's popover or the portalled Session status sheet): Context with Compact, each limit
    with its reset, then the box's CPU and RAM. Rows are a bold name and a quiet value over an 8px
    bar, 10px apart. */
 [data-look="new"] .mn_UsagePopover {
@@ -596,21 +596,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @media (max-width: 700px) {
-    /* A phone: the same details as a bottom sheet with a handle and a Session status row. */
-    [data-look="new"] .mn_UsagePopover {
-        position: fixed;
-        inset: auto 0 0;
-        width: auto;
-        max-height: 85vh;
-        padding: 0 0 var(--mn-pending-usage-sheet-pad-bottom);
-        border: 0;
-        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
-        box-shadow:
-            0 0 0 100vmax var(--matron-surface-scrim),
-            var(--mn-pending-usage-sheet-shadow);
-    }
-
-    [data-look="new"] .mn_UsagePanel_grab {
+    [data-look="new"] :where(.mn_SessionStatusSheet) .mn_UsagePanel_grab {
         display: block;
         width: var(--mn-pending-usage-grab-w);
         height: var(--mn-pending-usage-grab-h);
@@ -620,7 +606,7 @@ Please see LICENSE files in the repository root for full details.
         background: var(--matron-line-default);
     }
 
-    [data-look="new"] .mn_UsagePanel_sheetHead {
+    [data-look="new"] :where(.mn_SessionStatusSheet) .mn_UsagePanel_sheetHead {
         display: flex;
         min-height: var(--mn-pending-usage-sheet-head-h);
         box-sizing: border-box;
@@ -633,12 +619,12 @@ Please see LICENSE files in the repository root for full details.
         line-height: 1.4;
     }
 
-    [data-look="new"] .mn_UsagePopover .mn_UsagePanel_sheetHead > span {
+    [data-look="new"] .mn_SessionStatusSheet .mn_UsagePanel_sheetHead > span {
         margin-left: var(--matron-space-4);
         color: var(--matron-text-secondary);
     }
 
-    [data-look="new"] .mn_UsagePopover .mn_UsagePanel_close {
+    [data-look="new"] .mn_SessionStatusSheet .mn_UsagePanel_close {
         display: inline-grid;
         width: var(--matron-height-control);
         min-height: 0;
@@ -653,12 +639,12 @@ Please see LICENSE files in the repository root for full details.
         color: var(--matron-text-secondary);
     }
 
-    [data-look="new"] .mn_UsagePanel_close svg {
+    [data-look="new"] :where(.mn_SessionStatusSheet) .mn_UsagePanel_close svg {
         width: var(--matron-type-bar);
         height: var(--matron-type-bar);
     }
 
-    [data-look="new"] .mn_UsagePanel_body {
+    [data-look="new"] :where(.mn_SessionStatusSheet) .mn_UsagePanel_body {
         padding: var(--matron-space-6) var(--mn-pending-usage-sheet-pad-x) var(--matron-space-2);
     }
 }

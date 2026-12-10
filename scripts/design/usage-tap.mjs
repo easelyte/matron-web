@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { chromium, devices, webkit } from "@playwright/test";
 import { serve, ensureDesign, openPage } from "./lib.mjs";
 import { openPhone, SIZES } from "./phone.mjs";
+import { assertStatusSheet } from "./status-sheet-assertions.mjs";
 
 // Real touchscreen input, including the installed-PWA insets, in both engines.
 ensureDesign();
@@ -32,7 +33,7 @@ async function tap(page, locator) {
 }
 
 async function visibleSheet(panel, size) {
-    await panel.waitFor({ timeout: 3000 });
+    await assertStatusSheet(panel);
     const sample = await panel.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -128,13 +129,18 @@ const cases = [
         wait: ".mn_ChatStatusAvatar",
         async run(page, size) {
             const regressions = [];
-            const usage = page.locator('.mn_UsagePopover[aria-label="Usage"]');
-            const status = page.locator(".mn_SessionStatusSheet");
-            // Cold sheet chunk: verify the actual request and a visible result.
-            const [, avatarPoint] = await Promise.all([
+            const usage = page.locator(".mn_SessionStatusSheet");
+            const status = usage;
+            const trigger = page.getByRole("button", { name: "Conversation actions", exact: true });
+            // Cold menu entry: verify the actual shared chunk request and a portalled result.
+            await Promise.all([
                 page.waitForRequest((r) => /session-status-sheet\..*\.js$/.test(r.url())),
-                tap(page, page.getByRole("button", { name: "Session status", exact: true })),
+                overflow(page),
             ]);
+            await visibleSheet(usage, size);
+            await closeSheet(page, usage);
+            assert.ok(await trigger.evaluate((el) => el === document.activeElement), "Usage restores ⋯ focus");
+            const avatarPoint = await tap(page, page.getByRole("button", { name: "Session status", exact: true }));
             await visibleSheet(status, size);
             await stationaryScrolls(page, status);
             await compatMouse(page, avatarPoint, true);
@@ -145,13 +151,15 @@ const cases = [
             for (const kind of ["document", ".mj_App_wrapper", ".mj_ChatView_body", "compat mouse"]) {
                 const point = await overflow(page);
                 await visibleSheet(usage, size);
-                if (kind === "compat mouse") await compatMouse(page, point);
+                if (kind === "compat mouse") await compatMouse(page, point, true);
                 else await scroll(page, kind);
                 if (!(await usage.isVisible())) regressions.push(kind + " dismissed Usage");
-                else await closeSheet(page, usage);
+                else {
+                    await closeSheet(page, usage);
+                    assert.ok(await trigger.evaluate((el) => el === document.activeElement), "Usage restores ⋯ focus");
+                }
             }
             assert.deepEqual(regressions, []);
-            const trigger = page.getByRole("button", { name: "Conversation actions", exact: true });
             await tap(page, trigger);
             await scroll(page, "document");
             await scroll(page, ".mj_ChatView_body");
@@ -189,6 +197,7 @@ const cases = [
             // An outside touch still dismisses the sheet.
             await page.touchscreen.tap(10, 160);
             await usage.waitFor({ state: "detached" });
+            assert.ok(await trigger.evaluate((el) => el === document.activeElement), "scrim restores ⋯ focus");
 
             await overflow(page);
             await page.evaluate(() => {
@@ -196,10 +205,14 @@ const cases = [
                 opener.style.translate = "0 6px";
                 document.dispatchEvent(new Event("scroll"));
             });
-            await usage.waitFor({ state: "detached" });
+            // Unlike an anchored desktop popover, the modal is independent of opener motion.
+            await visibleSheet(usage, size);
             await page.evaluate(() => {
                 document.querySelector(".mj_HeaderOverflowTrigger").style.translate = "";
             });
+            await page.keyboard.press("Escape");
+            await usage.waitFor({ state: "detached" });
+            assert.ok(await trigger.evaluate((el) => el === document.activeElement), "Escape restores ⋯ focus");
         },
     })),
     {
