@@ -301,13 +301,15 @@ try {
                             const tb = box(t),
                                 base = baseline(t);
                             const subtitles = select(sub).map((e) => ({ ...box(e), delta: baseline(e) - base }));
+                            // Session status has a second line (agent · box) under the title:
+                            // Close centres on the whole two-line block, not the first line.
+                            const blockSub = name === "session-status" ? t.parentElement?.querySelector("span") : null;
+                            const blockCentre = blockSub
+                                ? (tb.y + blockSub.getBoundingClientRect().bottom) / 2
+                                : tb.y + parseFloat(getComputedStyle(t).paddingTop) + tb.line / 2;
                             const controls = select(right).map((e) => {
                                 const b = box(e);
-                                return {
-                                    ...b,
-                                    delta:
-                                        b.y + b.h / 2 - tb.y - parseFloat(getComputedStyle(t).paddingTop) - tb.line / 2,
-                                };
+                                return { ...b, delta: b.y + b.h / 2 - blockCentre };
                             });
                             const out = { title: tb, baseline: base, subtitles, controls, head: box(head) };
                             if (name === "settings") {
