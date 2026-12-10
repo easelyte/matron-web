@@ -89,6 +89,7 @@ jobs:
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
             - run: pnpm design:phone-usage-sheet
+            - run: pnpm design:status-sheet-head
             - run: pnpm design:usage-tap
             - run: pnpm design:file-cards
             - run: pnpm design:file-preview
