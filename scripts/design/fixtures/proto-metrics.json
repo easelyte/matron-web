@@ -1,5 +1,5 @@
 {
-    "build_sha256": "e9f37f7a9c3a582cf25d085fcdc04285c7d98c2883e8e4926e2b8b1dd9e4c36d",
+    "build_sha256": "478cbb2f615c66c74bb4d65717fb91d781ec0586d9ee9c9187e3ee84f9a7e4b2",
     "format": 1,
     "screens": {
         "chats": {
@@ -930,6 +930,124 @@
                         "height": 32,
                         "radius": [12, 12, 12, 12],
                         "width": 32
+                    }
+                }
+            }
+        },
+        "fy-csv": {
+            "iphone": {
+                "dark": {
+                    "fy-attachment-alignment": {
+                        "topAligned": true
+                    },
+                    "fy-csv-card": {
+                        "background": {
+                            "rgb": "rgb(28, 36, 49)",
+                            "roles": ["surface.card"]
+                        },
+                        "border": [1, "solid"],
+                        "height": 200,
+                        "radius": [12, 12, 12, 12],
+                        "width": 329
+                    },
+                    "fy-csv-meta": {
+                        "colour": {
+                            "rgb": "rgb(173, 182, 195)",
+                            "roles": ["text.tertiary"]
+                        },
+                        "countWording": true,
+                        "fontSize": 11
+                    },
+                    "fy-csv-table": {
+                        "fontSize": 12,
+                        "lineHeight": 18,
+                        "sampleLimit": true
+                    }
+                },
+                "light": {
+                    "fy-attachment-alignment": {
+                        "topAligned": true
+                    },
+                    "fy-csv-card": {
+                        "background": {
+                            "rgb": "rgb(255, 255, 255)",
+                            "roles": ["surface.card", "surface.raised", "accent.on"]
+                        },
+                        "border": [1, "solid"],
+                        "height": 200,
+                        "radius": [12, 12, 12, 12],
+                        "width": 329
+                    },
+                    "fy-csv-meta": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "countWording": true,
+                        "fontSize": 11
+                    },
+                    "fy-csv-table": {
+                        "fontSize": 12,
+                        "lineHeight": 18,
+                        "sampleLimit": true
+                    }
+                }
+            },
+            "mac": {
+                "dark": {
+                    "fy-attachment-alignment": {
+                        "topAligned": true
+                    },
+                    "fy-csv-card": {
+                        "background": {
+                            "rgb": "rgb(28, 36, 49)",
+                            "roles": ["surface.card"]
+                        },
+                        "border": [1, "solid"],
+                        "height": 190.047,
+                        "radius": [12, 12, 12, 12],
+                        "width": 400
+                    },
+                    "fy-csv-meta": {
+                        "colour": {
+                            "rgb": "rgb(173, 182, 195)",
+                            "roles": ["text.tertiary"]
+                        },
+                        "countWording": true,
+                        "fontSize": 11
+                    },
+                    "fy-csv-table": {
+                        "fontSize": 12,
+                        "lineHeight": 18,
+                        "sampleLimit": true
+                    }
+                },
+                "light": {
+                    "fy-attachment-alignment": {
+                        "topAligned": true
+                    },
+                    "fy-csv-card": {
+                        "background": {
+                            "rgb": "rgb(255, 255, 255)",
+                            "roles": ["surface.card", "surface.raised", "accent.on"]
+                        },
+                        "border": [1, "solid"],
+                        "height": 190.047,
+                        "radius": [12, 12, 12, 12],
+                        "width": 400
+                    },
+                    "fy-csv-meta": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "countWording": true,
+                        "fontSize": 11
+                    },
+                    "fy-csv-table": {
+                        "fontSize": 12,
+                        "lineHeight": 18,
+                        "sampleLimit": true
                     }
                 }
             }

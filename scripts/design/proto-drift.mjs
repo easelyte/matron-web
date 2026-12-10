@@ -124,6 +124,23 @@ const screens = {
             },
         ],
     ],
+    "fy-csv": [
+        [
+            "screen=for-you&state=detail-question&look.for-you=new",
+            {
+                "fy-csv-card": [".mn_FyDetail .mn_FileCard[data-group=table]", ".mn_FileCard"],
+                "fy-csv-table": [".mn_FyDetail .mn_FileCardExcerpt table", ".mn_FileCard"],
+                "fy-csv-meta": [".mn_FyDetail .mn_FileCardInfo small", ".mn_FileCard"],
+                "fy-attachment-alignment": [
+                    ".mn_FyDetail .mj_TrackerAttachments:has(>.mn_FileCard)",
+                    ".mj_TrackerAttachments",
+                ],
+            },
+            async (page) => {
+                await page.locator(".mn_FyDetail .mn_FileCardExcerpt table").waitFor();
+            },
+        ],
+    ],
     files: [
         [
             "screen=chats&parts=filecards",
@@ -298,6 +315,10 @@ const properties = {
     switch: ["height", "radius", "padding", "gap", "fontSize", "fontWeight", "lineHeight", "colour", "background"],
     close: ["x", "width", "height", "colour"],
     panel: ["x", "width", "radius", "padding", "background"],
+    "fy-csv-card": ["width", "height", "radius", "background", "border"],
+    "fy-csv-table": ["fontSize", "lineHeight", "sampleLimit"],
+    "fy-csv-meta": ["fontSize", "colour", "countWording"],
+    "fy-attachment-alignment": ["topAligned"],
     "file-card": ["radius", "background"],
     "file-header": ["padding", "gap"],
     "file-inline-button": ["width", "height", "radius", "border", "directBackground", "colour"],
@@ -472,12 +493,18 @@ function read({ roles, properties }) {
             return n(pill.top - title.bottom);
         };
         output[role] = {
+            topAligned: ["flex-start", "flow-start", "start"].includes(s.alignItems),
+            countWording: / · \d+ rows · \d+ columns$/.test(e.textContent),
             excerptLimit: role === "file-excerpt" ? e.textContent.split("\n").length <= 5 : null,
             sampleLimit:
-                role === "file-csv-cell"
-                    ? [...e.closest("table").rows].length <= 4 &&
-                      [...e.closest("table").rows].every((r) => r.cells.length <= 4)
-                    : null,
+                role === "fy-csv-table"
+                    ? e.rows.length === 4 &&
+                      [...e.rows].every((r) => r.cells.length === 4) &&
+                      e.rows[0].cells[0].tagName === "TH"
+                    : role === "file-csv-cell"
+                      ? [...e.closest("table").rows].length <= 4 &&
+                        [...e.closest("table").rows].every((r) => r.cells.length <= 4)
+                      : null,
             badgeOnly:
                 role === "file-badge-card"
                     ? e.querySelectorAll("button").length === 1 &&
