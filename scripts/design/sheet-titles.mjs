@@ -437,7 +437,15 @@ try {
                         const alignment = () => {
                             if (!close) return null;
                             const rect = close.getBoundingClientRect();
-                            return Math.abs(el.getBoundingClientRect().top + line / 2 - rect.top - rect.height / 2);
+                            const title = el.getBoundingClientRect();
+                            // Session status has a separate account line: centre Close on the
+                            // whole block, rather than on the first line of the title.
+                            const subtitle =
+                                el.closest(".mn_SessionStatusSheet") && el.parentElement.querySelector("span");
+                            const centre = subtitle
+                                ? (title.top + subtitle.getBoundingClientRect().bottom) / 2
+                                : title.top + line / 2;
+                            return Math.abs(centre - rect.top - rect.height / 2);
                         };
                         el.textContent = "Short title";
                         const short = alignment();
