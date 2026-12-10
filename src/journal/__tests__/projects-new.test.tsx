@@ -645,6 +645,21 @@ describe("TrackerPane with look.projects on the dashboard", () => {
         return client;
     }
 
+    it("waits for the cold Projects layout before exposing mission actions, then keeps the sidebar", async () => {
+        setLook("projects", "new");
+        setLook("mission", "new");
+        renderDetail("mission");
+        // First use of the deferred Projects chunk in this suite. The fallback
+        // must not mount a disposable interactive mission while the import is pending.
+        expect(container.querySelector('[aria-label="Mission actions"]')).toBeNull();
+        expect(container.querySelector('[role="status"]')?.textContent).toContain("Loading");
+        await flush();
+        await flush();
+        expect(container.querySelector(".mn_PxHost")!.getAttribute("data-side")).toBe("on");
+        expect(container.querySelector(".mn_PxDetail")).not.toBeNull();
+        expect(container.querySelector('[aria-label="Mission actions"]')).not.toBeNull();
+    });
+
     it("keeps the sidebar beside a project page when look.projects is new, and a tap leaves the page", async () => {
         setLook("projects", "new");
         const client = renderDetail("project");
@@ -657,16 +672,6 @@ describe("TrackerPane with look.projects on the dashboard", () => {
         act(() => buttonByText("Last week", ".mn_PxNav").click());
         await flush();
         expect(open).toHaveBeenCalledWith({ view: "missions", itemId: null, missionId: null, projectId: null });
-    });
-
-    it("keeps the sidebar beside a mission page, marking the mission's project", async () => {
-        setLook("projects", "new");
-        setLook("mission", "new");
-        renderDetail("mission");
-        await flush();
-        await flush();
-        expect(container.querySelector(".mn_PxHost")!.getAttribute("data-side")).toBe("on");
-        expect(container.querySelector(".mn_PxDetail")).not.toBeNull();
     });
 
     it("shows no sidebar beside a new-look mission page while Projects is current", async () => {
