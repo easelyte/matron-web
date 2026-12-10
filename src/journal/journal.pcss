@@ -7076,3 +7076,12 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
 .mj_ChatView_timeline .mj_ImageFrame:not(.mj_ImageFrame_sized) img {
     width: auto;
 }
+
+/* Keep phone conversation menus out of the transcript's composited scroller and
+   the header's clipping/stacking contexts. The status edge uses the same maximum
+   z-index, but is pointer-transparent; this later body child paints above it. */
+.mj_HeaderMenu.mj_HeaderMenu_portal {
+    position: fixed;
+    z-index: 2147483647;
+    transform: translateZ(0);
+}

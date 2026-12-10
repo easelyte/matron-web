@@ -280,7 +280,7 @@ export function NarrowHeaderItems({
     roomCount,
 }: {
     onFiles?: () => void;
-    onRooms?: () => void;
+    onRooms?: (event: React.MouseEvent) => void;
     onCompact?: () => void;
     onUsage?: (event: React.MouseEvent) => void;
     phone: boolean;
@@ -326,6 +326,8 @@ export function NarrowHeaderItems({
                     type="button"
                     role="menuitem"
                     aria-haspopup="menu"
+                    onPointerDown={trackOpeningPointer}
+                    onPointerCancel={trackOpeningPointer}
                     onClick={onRooms}
                 >
                     <RoomsGlyph />
@@ -681,7 +683,11 @@ export function narrowHeaderItems(
 ):
     | ((
           pick: (run: () => void) => void,
-          menu: { dismiss: () => void; openRooms: () => void; openUsage: (event: React.MouseEvent) => void },
+          menu: {
+              dismiss: () => void;
+              openRooms: (event: React.MouseEvent) => void;
+              openUsage: (event: React.MouseEvent) => void;
+          },
       ) => React.ReactNode)
     | undefined {
     const foldRooms = step >= 3 && roomCount > 0;

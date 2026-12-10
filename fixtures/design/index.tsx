@@ -2014,6 +2014,37 @@ function mountChats(): void {
         );
     }
     (client as unknown as { state: ClientState }).state = state;
+    if (params.has("menu-portal")) {
+        const record = (action: string): void => {
+            document.documentElement.dataset.menuAction = action;
+        };
+        client.sendMessage = async (body, id) => {
+            record(body + ":" + (id ?? selected));
+            return true;
+        };
+        client.selectConversation = async (id) => {
+            record("select:" + id);
+        };
+        client.removePin = async (id) => {
+            record("unpin:" + id);
+        };
+        // Simulate the journal's read acknowledgement for a row that already has unread events.
+        const markRead = client.markConversationRead.bind(client);
+        client.markConversationRead = (id) => {
+            const saved = markRead(id);
+            if (saved) {
+                const conversations = client
+                    .getSnapshot()
+                    .conversations.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c));
+                (client as unknown as { patch(p: Partial<ClientState>): void }).patch({ conversations });
+            }
+            return saved;
+        };
+        const notifier = notificationsFor(client);
+        notifier.setConvoLevel = async (_id, level) => record("level:" + level);
+        notifier.muteConvo = async (_id, duration) => record("mute:" + duration);
+        notifier.unmuteConvo = async () => record("unmute");
+    }
     if (params.has("menu-notifications")) {
         const notifier = notificationsFor(client) as unknown as {
             view: unknown;
@@ -2021,7 +2052,14 @@ function mountChats(): void {
             loadSettings(): Promise<void>;
         };
         notifier.loadSettings = async () => {
-            notifier.view = { mode: "all", events: {}, convos: [], device_level: "all" };
+            notifier.view = {
+                mode: "all",
+                events: {},
+                device_level: "all",
+                convos: params.has("menu-muted")
+                    ? [{ convo_id: selected, level: null, mute_until: Date.now() + 3600000 }]
+                    : [],
+            };
             notifier.emitSettings();
         };
     }

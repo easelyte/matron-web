@@ -78,9 +78,10 @@ export function useDismissablePopover(
         openerRef: RefObject<HTMLElement | null>;
         panelRef: RefObject<HTMLElement | null>;
         tapRef?: RefObject<OpeningTap | null>;
+        portal?: boolean;
     },
 ): void {
-    const { openerRef, panelRef, tapRef } = refs;
+    const { openerRef, panelRef, tapRef, portal } = refs;
     useOpeningTapGuard(open, tapRef);
     // Keep the DOM/focus relationship and vertical anchor, but fit the menu inside
     // the clipped chat pane. Observe geometry only while a header menu is open.
@@ -88,6 +89,29 @@ export function useDismissablePopover(
         if (!open) return;
         const panel = panelRef.current;
         const opener = openerRef.current;
+        if (portal && panel && opener) {
+            const place = (): void => {
+                // Notifications retain their bottom-docked presentation on phones.
+                if (panel.classList.contains("mj_NotifyMenu") && innerWidth < 600) {
+                    panel.style.left = panel.style.top = panel.style.right = panel.style.maxHeight = "";
+                    return;
+                }
+                const anchor = opener.getBoundingClientRect();
+                const top = Math.max(8, Math.min(anchor.bottom + 4, innerHeight - panel.offsetHeight - 8));
+                panel.style.maxHeight = `min(60vh, 420px, ${innerHeight - 16}px)`;
+                panel.style.left = Math.max(8, Math.min(anchor.right, innerWidth - 8) - panel.offsetWidth) + "px";
+                panel.style.top = top + "px";
+                panel.style.right = "auto";
+            };
+            place();
+            const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : undefined;
+            observer?.observe(panel);
+            window.addEventListener("resize", place);
+            return () => {
+                observer?.disconnect();
+                window.removeEventListener("resize", place);
+            };
+        }
         const header = opener?.closest<HTMLElement>(".mj_ChatHeader");
         if (!panel || !opener || !header || header.closest("[data-look]")?.getAttribute("data-look") !== "new") return;
         const place = (): void => {
@@ -110,7 +134,7 @@ export function useDismissablePopover(
             observer?.disconnect();
             window.removeEventListener("resize", place);
         };
-    }, [open, openerRef, panelRef]);
+    }, [open, openerRef, panelRef, portal]);
     useLayoutEffect(() => {
         if (!open) return;
         // Snapshot before the caller's focus-on-open layout effect. The transcript,

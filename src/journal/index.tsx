@@ -28,6 +28,14 @@ import { AppErrorBoundary } from "./error-view";
 import { getLook } from "./look";
 import { reportChunkError } from "./chunk-error";
 import { ChunkUpdatePrompt } from "./update-check";
+import { debugTapsEnabled } from "./debug-taps-flag";
+
+if (debugTapsEnabled(location.search)) {
+    void import(/* webpackChunkName: "debug-taps" */ "./debug-taps").then(
+        (m) => m.installDebugTaps(),
+        reportChunkError,
+    );
+}
 
 const container = document.getElementById("matron");
 if (!container) throw new Error("Matron application container is missing");

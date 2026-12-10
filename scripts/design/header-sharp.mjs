@@ -91,6 +91,10 @@ async function worker() {
                 });
                 ({ context } = opened);
                 const { tab, errors } = opened;
+                // The wide SVG's download control starts as a disabled (dimmed) button
+                // until its object URL resolves. Measure the actual loaded header, not a
+                // transient loading state; a missing download still fails this wait.
+                if (name === "viewer-wide") await tab.locator("a.mj_MediaViewer_download[href]").waitFor();
                 assert.equal(await tab.locator(".mj_App_wrapper").getAttribute("data-phone-home-screen"), "");
                 const edge = await checkStatusEdge(tab);
                 console.log(`${key}: sample ${edge.winner}, page ${edge.expected}`);

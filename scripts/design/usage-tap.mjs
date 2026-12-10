@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { chromium, devices, webkit } from "@playwright/test";
 import { serve, ensureDesign, openPage } from "./lib.mjs";
 import { openPhone, SIZES } from "./phone.mjs";
+import { assertHeaderMenu } from "./header-menu-assertions.mjs";
 import { assertStatusSheet } from "./status-sheet-assertions.mjs";
 
 // Real touchscreen input, including the installed-PWA insets, in both engines.
@@ -58,8 +59,9 @@ async function closeSheet(page, panel) {
     await panel.waitFor({ state: "detached" });
 }
 
-async function overflow(page) {
+async function overflow(page, checkPortal = false) {
     await tap(page, page.getByRole("button", { name: "Conversation actions", exact: true }));
+    if (checkPortal) await assertHeaderMenu(page.locator(".mj_ConversationMenu"));
     return tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
 }
 
@@ -114,6 +116,31 @@ async function compatMouse(page, point, click = false) {
     );
 }
 
+// Queue the row opener replay from the actual opening click. A loaded runner
+// can spend most of the 400 ms guard window returning from touchscreen.tap;
+// scheduling the compatibility sequence in the browser avoids that IPC delay.
+async function tapRowWithCompatMouse(page, trigger) {
+    await page.evaluate(() => {
+        document.documentElement.dataset.rowCompatDone = "no";
+        window.addEventListener(
+            "click",
+            (event) => {
+                const { clientX, clientY } = event;
+                setTimeout(() => {
+                    const target = document.elementFromPoint(clientX, clientY);
+                    const init = { bubbles: true, cancelable: true, clientX, clientY, button: 0, detail: 1 };
+                    target.dispatchEvent(new PointerEvent("pointerdown", { ...init, pointerType: "mouse" }));
+                    target.dispatchEvent(new MouseEvent("mousedown", init));
+                    document.documentElement.dataset.rowCompatDone = "yes";
+                }, 250);
+            },
+            { capture: true, once: true },
+        );
+    });
+    await tap(page, trigger);
+    await page.waitForFunction(() => document.documentElement.dataset.rowCompatDone === "yes");
+}
+
 async function stationaryScrolls(page, panel) {
     await panel.waitFor({ timeout: 3000 });
     for (const target of ["document", ".mj_App_wrapper"]) {
@@ -135,7 +162,7 @@ const cases = [
             // Cold menu entry: verify the actual shared chunk request and a portalled result.
             await Promise.all([
                 page.waitForRequest((r) => /session-status-sheet\..*\.js$/.test(r.url())),
-                overflow(page),
+                overflow(page, true),
             ]);
             await visibleSheet(usage, size);
             await closeSheet(page, usage);
@@ -225,10 +252,10 @@ const cases = [
             const row = page.getByRole("button", { name: /^Open chat Desk,/ });
             const trigger = row.locator("..").getByRole("button", { name: "Conversation options" });
             await trigger.focus();
-            const menuPoint = await tap(page, trigger);
-            await compatMouse(page, menuPoint);
+            await tapRowWithCompatMouse(page, trigger);
             const menu = page.getByRole("menu");
             assert.ok(await menu.isVisible(), "compat mouse dismissed the row menu");
+            await assertHeaderMenu(menu);
             await stationaryScrolls(page, menu);
             const point = await tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
             const status = page.locator(".mn_SessionStatusSheet");
