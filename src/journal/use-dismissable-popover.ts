@@ -59,7 +59,18 @@ export function useDismissablePopover(
             openerRef.current?.focus();
         };
         const onScroll = (event: Event): void => {
-            if (!panelRef.current?.contains(event.target as Node)) close();
+            const target = event.target as Node;
+            if (panelRef.current?.contains(target)) return;
+            // A chat's transcript follows the live turn by scrolling itself. It cannot move
+            // the header's anchor, and must not dismiss the menu or Usage sheet while the
+            // operator is tapping/reading it. A user press outside still dismisses normally.
+            if (
+                openerRef.current?.closest(".mj_ChatHeader") &&
+                target instanceof Element &&
+                target.closest(".mj_ChatView_messagePanel")
+            )
+                return;
+            close();
         };
         document.addEventListener("pointerdown", onPointerDown);
         document.addEventListener("keydown", onKeyDown);
