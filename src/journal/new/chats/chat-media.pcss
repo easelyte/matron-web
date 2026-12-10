@@ -299,7 +299,13 @@ Please see LICENSE files in the repository root for full details.
     width: min(100%, max(44px, var(--mn-image-width)));
 }
 
+/* Insets resolve against the capped frame even when WebKit resolves percentage heights
+   against the uncapped aspect-ratio box. Keep the tile and button inside that frame. */
 [data-look="new"] .mn_MediaCard_image .mn_MediaImageButton {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
     display: flex;
     align-items: flex-start;
     justify-content: flex-start;
@@ -307,8 +313,17 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MediaCard_image .mn_MediaTile {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
     background: transparent;
     border: 0;
+}
+
+[data-look="new"] .mn_MediaCard_image .mn_MediaImageButton:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: -2px;
 }
 
 [data-look="new"] .mn_MediaCard_image .mn_MediaTile img {
@@ -338,6 +353,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MediaCard_image .mn_MediaSingle {
+    position: relative;
     aspect-ratio: var(--mn-media-ratio);
     min-height: 44px;
     max-height: var(--mn-media-cap);

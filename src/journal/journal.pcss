@@ -7033,8 +7033,10 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
     max-width: 100%;
 }
 
+/* A definite width contributes to the shrink-to-fit own bubble before decode.
+   The separate max-width above then constrains it to the available lane. */
 .mj_ChatView_timeline .mj_ImageFrame_sized {
-    width: min(100%, max(44px, var(--mj-chat-image-width))) !important;
+    width: max(44px, var(--mj-chat-image-width)) !important;
 }
 
 .mj_ChatView_timeline .mj_Image img {
@@ -7060,6 +7062,15 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
 .mj_ChatView_timeline .mj_ImageFrame {
     min-height: 44px;
     min-width: 44px;
+}
+
+.mj_ChatView_timeline .mj_ImageFrame:not(.mj_ImageFrame_sized) {
+    width: fit-content;
+}
+
+.mj_ChatView_timeline .mj_ImageFrame:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: -2px;
 }
 
 .mj_ChatView_timeline .mj_ImageFrame:not(.mj_ImageFrame_sized) img {

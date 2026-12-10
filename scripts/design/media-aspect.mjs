@@ -73,10 +73,10 @@ try {
                                     ? 160
                                     : Math.min(240, width * 0.6)) &&
                             m.img.height <= (width === 390 ? 240 : 320) + 1 &&
-                            m.img.width <= m.native[0] * 2 + 1 &&
-                            m.img.height <= m.native[1] * 2 + 1 &&
+                            m.img.width <= m.native[0] + 1 &&
+                            m.img.height <= m.native[1] + 1 &&
                             Math.abs(m.img.x - m.cap.x) < 3 &&
-                            (width !== 390 || Math.min(m.tap.width, m.tap.height) >= 43.9) &&
+                            Math.min(m.tap.width, m.tap.height) >= 43.9 &&
                             ((m.img.width >= m.tap.width - 0.1 && m.img.height >= m.tap.height - 0.1) || m.transparent);
                         console.log(
                             width,
