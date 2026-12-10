@@ -236,6 +236,23 @@ describe("useDismissablePopover", () => {
         expect(close).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps header popovers open when the live transcript scrolls", async () => {
+        const close = jest.fn();
+        const { container } = await mountProbe(close);
+        container.classList.add("mj_ChatHeader");
+        const transcript = document.createElement("div");
+        transcript.className = "mj_ChatView_messagePanel";
+        container.after(transcript);
+        try {
+            await act(async () => transcript.dispatchEvent(new Event("scroll")));
+            expect(close).not.toHaveBeenCalled();
+            await act(async () => transcript.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+            expect(close).toHaveBeenCalledTimes(1);
+        } finally {
+            transcript.remove();
+        }
+    });
+
     it("removes all document listeners when closed and unmounted", async () => {
         const removeEventListener = jest.spyOn(document, "removeEventListener");
         const close = jest.fn();
