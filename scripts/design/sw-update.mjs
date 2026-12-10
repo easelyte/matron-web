@@ -5,11 +5,12 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import webpack from "webpack";
-import { chromium } from "@playwright/test";
+import { chromium, webkit } from "@playwright/test";
 
 const dir = await mkdtemp(join(tmpdir(), "matron-sw-update-"));
 const hashes = { A: "aaaa1111", B: "bbbb2222" };
 let build = "A";
+const requests = [];
 let release;
 const installing = new Promise((resolve) => (release = resolve));
 let held = false;
@@ -48,6 +49,7 @@ try {
     const html = (id) => `<!doctype html><div id="root"></div><script src="/assets/main.${hashes[id]}.js"></script>`;
     server = createServer(async (req, res) => {
         const path = new URL(req.url, "http://localhost").pathname;
+        requests.push({ url: req.url, dest: req.headers["sec-fetch-dest"] });
         res.setHeader("Cache-Control", "no-store");
         if (path === "/sw.js") {
             res.setHeader("Content-Type", "application/javascript");
@@ -74,7 +76,7 @@ try {
         }
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    browser = await chromium.launch();
+    browser = await (process.env.SW_UPDATE_BROWSER === "webkit" ? webkit : chromium).launch();
     const page = await browser.newPage();
     page.on("pageerror", (error) => console.error(error));
     page.on("console", (message) => {
@@ -129,6 +131,41 @@ try {
     });
     assert.equal(navigations.length, 1);
     console.log("PASS: one Reload activates B and runs build B in the same page");
+
+    // Another installed app still running A, restored without any navigation or five-minute wait.
+    build = "A";
+    const resumed = await browser.newPage();
+    await resumed.goto(`http://127.0.0.1:${server.address().port}/`);
+    await resumed.waitForFunction(() => navigator.serviceWorker.controller && window.buildId === "A");
+    // Model a suspended resident document, including the preceding pagehide.
+    await resumed.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+    const before = requests.length;
+    build = "B";
+    const resumedNavigations = [];
+    resumed.on("framenavigated", (frame) => {
+        if (frame === resumed.mainFrame()) resumedNavigations.push(frame.url());
+    });
+    await resumed.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await resumed.getByText("New version available").waitFor({ timeout: 10000 });
+    await resumed.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting);
+    const resumeRequests = requests.slice(before);
+    assert(
+        resumeRequests.some((r) => r.url.startsWith("/index.html?") && r.dest !== "document"),
+        "resume checks deployed HTML without navigation",
+    );
+    assert(
+        resumeRequests.some((r) => r.url === "/sw.js"),
+        "resume asks for an updated worker",
+    );
+    // More than the manual iOS fallback interval: detection must neither navigate nor delete A's shell.
+    await new Promise((r) => setTimeout(r, 3200));
+    assert.equal(await resumed.evaluate(() => window.buildId), "A");
+    assert.equal(resumedNavigations.length, 0, "no navigation before Reload");
+    assert(await resumed.evaluate(async () => (await caches.keys()).includes("matron-shell-A")));
+    await resumed.getByRole("button", { name: "Reload" }).click();
+    await resumed.waitForFunction(() => window.buildId === "B", null, { timeout: 10000 });
+    assert.equal(resumedNavigations.length, 1, "one explicit Reload navigates once");
+    console.log("PASS: persisted pageshow without navigation prompts; one Reload reaches B");
 } finally {
     release?.();
     await browser?.close();

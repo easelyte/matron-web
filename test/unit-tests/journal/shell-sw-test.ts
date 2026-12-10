@@ -27,6 +27,7 @@ const get = (url: string, mode = "cors") => ({ url, method: "GET", mode });
 describe("shellRequestKind", () => {
     it("serves app navigations as the page and hashed bundles as assets", () => {
         expect(shellRequestKind(get(scopeUrl, "navigate"), scopeUrl)).toBe("page");
+        expect(shellRequestKind(get(scopeUrl + "index.html?build-check=123", "cors"), scopeUrl)).toBeNull();
         expect(shellRequestKind(get(scopeUrl + "u/someone/12", "navigate"), scopeUrl)).toBe("page");
         expect(shellRequestKind(get(scopeUrl + "assets/main.0123abcd.js"), scopeUrl)).toBe("asset");
         expect(shellRequestKind(get(scopeUrl + "assets/inter-latin-400-normal.eca1e215.woff2"), scopeUrl)).toBe(
