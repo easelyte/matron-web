@@ -429,10 +429,12 @@ function stubClient(client: MatronJournalClient): void {
     const demoUrls = new Map<string, string>();
     const calls = { preview: [] as string[], full: [] as string[] };
     let resumeMedia = false;
+    const pendingMedia: (() => void)[] = [];
     Object.assign(window, {
         fixtureMediaCalls: calls,
         fixtureResumeMedia: () => {
             resumeMedia = true;
+            pendingMedia.splice(0).forEach((resolve) => resolve());
         },
     });
     const fixtureUrl = (blobRef: string, preview = false) => {
@@ -460,6 +462,9 @@ function stubClient(client: MatronJournalClient): void {
                 : null);
         if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
         if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));
+        if (params.get("mediaCases") === "reservation-user" && !resumeMedia) {
+            return new Promise<string>((resolve) => pendingMedia.push(() => resolve(demoUrls.get(blobRef)!)));
+        }
         return Promise.resolve(demoUrls.get(blobRef)!);
     };
     client.mediaUrl = (id: string, preview = false) => {

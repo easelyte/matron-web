@@ -106,6 +106,7 @@ jobs:
             - run: pnpm design:task-list
             - run: pnpm design:rich-text-chips --strict
             - run: pnpm design:chat-media --strict
+            - run: pnpm design:media-aspect
             - run: pnpm design:chat-sender-gap --strict
             - run: pnpm design:chat-audio --strict
             - run: pnpm design:sheet --look current

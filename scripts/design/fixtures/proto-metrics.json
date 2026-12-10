@@ -1,5 +1,5 @@
 {
-    "build_sha256": "e66e74bd24932a9f39b9c4491253412782e7e072ea4912d83f66b53265dee730",
+    "build_sha256": "e9f37f7a9c3a582cf25d085fcdc04285c7d98c2883e8e4926e2b8b1dd9e4c36d",
     "format": 1,
     "screens": {
         "chats": {
@@ -1095,19 +1095,49 @@
         "media": {
             "iphone": {
                 "dark": {
+                    "caption-width": {
+                        "width": 360
+                    },
+                    "media-box": {
+                        "height": 240,
+                        "width": 144
+                    },
                     "phone-tile-rule": {
                         "tileThreshold": [false, true]
                     }
                 },
                 "light": {
+                    "caption-width": {
+                        "width": 360
+                    },
+                    "media-box": {
+                        "height": 240,
+                        "width": 144
+                    },
                     "phone-tile-rule": {
                         "tileThreshold": [false, true]
                     }
                 }
             },
             "mac": {
-                "dark": {},
-                "light": {}
+                "dark": {
+                    "caption-width": {
+                        "width": 858
+                    },
+                    "media-box": {
+                        "height": 320,
+                        "width": 192
+                    }
+                },
+                "light": {
+                    "caption-width": {
+                        "width": 858
+                    },
+                    "media-box": {
+                        "height": 320,
+                        "width": 192
+                    }
+                }
             }
         },
         "milestone": {

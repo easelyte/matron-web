@@ -161,3 +161,18 @@ it("downloads the cached original on click, not render", async () => {
     expect(click).toHaveBeenCalledTimes(1);
     expect(openViewer).not.toHaveBeenCalled();
 });
+
+it.each(["agent:alice", "user:alice"])(
+    "reserves independent caption and capped image geometry for %s",
+    async (sender) => {
+        const media = event();
+        media.sender = sender;
+        media.payload.dims = { width: 120, height: 1600 };
+        media.payload.caption = "A tall image with a readable caption";
+        await render(media);
+        const card = container.querySelector<HTMLElement>(".mn_MediaCard")!;
+        expect(card.classList.contains("mn_MediaCard_image")).toBe(true);
+        expect(card.style.getPropertyValue("--mn-media-height")).toBe("1600px");
+        expect(card.querySelector(".mn_MediaCaption")).not.toBeNull();
+    },
+);

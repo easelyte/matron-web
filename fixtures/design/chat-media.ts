@@ -50,6 +50,39 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
             caption,
         });
     };
+    if (cases === "reservation-user") {
+        for (const caption of [undefined, "A readable caption."]) {
+            for (const [width, height] of [
+                [640, 480],
+                [960, 540],
+                [80, 60],
+            ]) {
+                image(width, height, caption);
+                events.at(-1)!.sender = "user:alice";
+                ts += 180_000;
+            }
+        }
+        return events;
+    }
+    if (cases === "unknown-user") {
+        image(16, 16, "A readable caption.");
+        delete events.at(-1)!.payload.dims;
+        events.at(-1)!.sender = "user:alice";
+        return events;
+    }
+    if (cases?.startsWith("aspect-")) {
+        const sender = cases.endsWith("user") ? "user:alice" : "agent:alice";
+        for (const [width, height] of [
+            [120, 1600],
+            [2400, 200],
+            [16, 16],
+            [40, 24],
+        ]) {
+            image(width, height, "A readable caption for this image.");
+            events.at(-1)!.sender = sender;
+        }
+        return events;
+    }
     const video = (id: number, size: number, caption?: string) =>
         add("file", {
             blob_ref: `fixture-clip-${id}`,

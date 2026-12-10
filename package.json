@@ -60,6 +60,7 @@
         "design:rich-text": "node scripts/design/rich-text.mjs",
         "design:rich-text-chips": "node scripts/design/rich-text-chips.mjs",
         "design:chat-media": "node scripts/design/chat-media.mjs",
+        "design:media-aspect": "node scripts/design/media-aspect.mjs && node scripts/design/media-aspect-review.mjs",
         "design:chat-sender-gap": "node scripts/design/chat-sender-gap.mjs",
         "design:chat-audio": "node scripts/design/chat-audio.mjs",
         "design:chat-header": "node scripts/design/chat-header.mjs",
