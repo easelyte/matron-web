@@ -11,7 +11,7 @@ export function installDebugTaps(): void {
     panel.setAttribute("aria-hidden", "true");
     panel.style.cssText =
         "position:fixed;bottom:env(safe-area-inset-bottom);left:0;right:0;max-height:35vh;overflow:hidden;" +
-        "z-index:2147483647;pointer-events:none;margin:0;padding:4px;background:#000d;color:white;" +
+        "z-index:2147483647;pointer-events:none;margin:0;padding:4px;background:var(--matron-surface-raised);color:var(--matron-text-primary);" +
         "font:9px/1.25 monospace;white-space:pre-wrap;overflow-wrap:anywhere;transform:translateZ(0)";
     document.body.append(panel);
     const taps: string[] = [];

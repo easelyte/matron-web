@@ -57,7 +57,11 @@ try {
             });
             const header = page.locator(".mj_ChatHeader");
             const trigger = header.getByRole("button", { name: "Conversation actions" });
-            const menu = header.locator(".mj_ConversationMenu");
+            // Phone conversation menus are direct body children; desktop menus
+            // remain anchored inside the header. Keep checking the live menu.
+            const menu = phone
+                ? page.locator("body > .mj_ConversationMenu.mj_HeaderMenu_portal")
+                : header.locator(".mj_ConversationMenu");
             // Leave the menu open between widths where possible; at small widths
             // it can dismiss when the focused entry disappears or the shell reflows.
             await trigger.click();
