@@ -15,6 +15,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import * as skin from "../new/chats/skin";
+import { reloadAppVersion } from "../app-worker";
+
+jest.mock("../app-worker", () => ({
+    ...jest.requireActual("../app-worker"),
+    reloadAppVersion: jest.fn(),
+}));
 import { mainBundleHash, runningBundleHash, UPDATE_CHECK_MIN_GAP_MS, UpdatePrompt } from "../update-check";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,6 +33,8 @@ let root: Root;
 let script: HTMLScriptElement;
 let hidden = false;
 let deployed = "aaaa1111";
+let standalone = false;
+const update = jest.fn(async () => undefined);
 const fetchMock = jest.fn(async (_url: string, _init?: RequestInit) => ({
     ok: true,
     text: async () => page(deployed),
@@ -34,12 +42,20 @@ const fetchMock = jest.fn(async (_url: string, _init?: RequestInit) => ({
 
 beforeAll(() => {
     Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    Object.defineProperty(navigator, "standalone", { configurable: true, get: () => standalone });
+    Object.defineProperty(navigator, "serviceWorker", {
+        configurable: true,
+        value: { getRegistration: async () => ({ update }) },
+    });
 });
 
 beforeEach(() => {
     jest.useFakeTimers();
     hidden = false;
     deployed = "aaaa1111";
+    standalone = false;
+    update.mockClear();
+    jest.mocked(reloadAppVersion).mockClear();
     fetchMock.mockClear();
     (globalThis as unknown as { fetch: unknown }).fetch = fetchMock;
     script = document.createElement("script");
@@ -87,24 +103,26 @@ describe("the main bundle's name", () => {
 });
 
 describe("the update prompt", () => {
-    it("asks again on focus once the quiet gap has passed, and says nothing while the build is the same", async () => {
+    it("checks on first focus, coalesces focus bursts, and checks each return to visibility", async () => {
         act(() => root.render(<UpdatePrompt />));
         await focusWindow();
-        // Just loaded: the page is current.
-        expect(fetchMock).not.toHaveBeenCalled();
-        act(() => jest.advanceTimersByTime(UPDATE_CHECK_MIN_GAP_MS));
-        await focusWindow();
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(fetchMock.mock.calls[0][0]).toMatch(/\/index\.html$/);
-        expect(fetchMock.mock.calls[0][1]).toMatchObject({ cache: "no-store" });
+        expect(fetchMock.mock.calls[0][0]).toMatch(/\/index\.html\?build-check=\d+-\d+$/);
+        expect(fetchMock.mock.calls[0][1]).toMatchObject({ cache: "no-store", credentials: "same-origin" });
         expect(host.textContent).toBe("");
         await focusWindow();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
         setHidden(true);
         setHidden(false);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        act(() => jest.advanceTimersByTime(UPDATE_CHECK_MIN_GAP_MS));
+        await focusWindow();
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(fetchMock.mock.calls[2][0]).not.toBe(fetchMock.mock.calls[0][0]);
         act(() => jest.advanceTimersByTime(UPDATE_CHECK_MIN_GAP_MS * 2));
         await settle();
-        expect(fetchMock).toHaveBeenCalledTimes(1); // no polling
+        expect(fetchMock).toHaveBeenCalledTimes(3); // no polling
     });
 
     it("shows a Reload banner once a newer build is deployed", async () => {
@@ -143,6 +161,100 @@ describe("the update prompt", () => {
         await settle();
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(host.querySelector(".mj_UpdateBanner")).not.toBeNull();
+    });
+
+    it("checks persisted pageshow without waiting for the focus gap and auto-reloads an idle installed app", async () => {
+        standalone = true;
+        act(() => root.render(<UpdatePrompt />));
+        await focusWindow();
+        deployed = "bbbb2222";
+        act(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(reloadAppVersion).toHaveBeenCalledTimes(1);
+        expect(host.textContent).toBe("");
+        const [, idle, defer] = jest.mocked(reloadAppVersion).mock.calls[0];
+        expect(idle?.()).toBe(true);
+        const field = document.createElement("textarea");
+        field.value = "typed during install";
+        document.body.append(field);
+        try {
+            expect(idle?.()).toBe(false);
+            act(() => defer?.());
+            expect(host.textContent).toContain("New version available");
+        } finally {
+            field.remove();
+        }
+    });
+
+    it.each(["draft", "focused", "sheet"])("prompts and updates the worker when busy: %s", async (busy) => {
+        standalone = true;
+        const field = document.createElement("textarea");
+        if (busy === "draft") field.value = "unsent";
+        if (busy === "sheet") field.setAttribute("role", "dialog");
+        document.body.append(field);
+        if (busy === "focused") field.focus();
+        try {
+            act(() => root.render(<UpdatePrompt />));
+            deployed = "bbbb2222";
+            await focusWindow();
+            expect(reloadAppVersion).not.toHaveBeenCalled();
+            expect(update).toHaveBeenCalledTimes(1);
+            expect(host.textContent).toContain("New version available");
+            if (busy === "draft") expect(field.value).toBe("unsent");
+        } finally {
+            field.remove();
+        }
+    });
+
+    it("cancels a pre-suspension request and starts a fresh check on becoming visible", async () => {
+        act(() => root.render(<UpdatePrompt />));
+        let finish!: (value: { ok: boolean; text: () => Promise<string> }) => void;
+        fetchMock.mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        await focusWindow();
+        const signal = fetchMock.mock.calls[0][1]!.signal;
+        setHidden(true);
+        expect(signal?.aborted).toBe(true);
+        deployed = "bbbb2222";
+        setHidden(false);
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(host.textContent).toContain("New version available");
+        finish({ ok: true, text: async () => page("aaaa1111") });
+        await settle();
+        expect(host.textContent).toContain("New version available");
+    });
+
+    it("respects Later for that build but auto-reloads a subsequent release", async () => {
+        standalone = true;
+        const field = document.createElement("textarea");
+        field.value = "draft";
+        document.body.append(field);
+        try {
+            act(() => root.render(<UpdatePrompt />));
+            deployed = "bbbb2222";
+            await focusWindow();
+            expect(host.textContent).toContain("New version available");
+            field.value = "";
+            act(() => host.querySelectorAll("button")[1].click());
+            setHidden(true);
+            setHidden(false);
+            await settle();
+            expect(reloadAppVersion).not.toHaveBeenCalled();
+
+            deployed = "cccc3333";
+            setHidden(true);
+            setHidden(false);
+            await settle();
+            expect(reloadAppVersion).toHaveBeenCalledTimes(1);
+        } finally {
+            field.remove();
+        }
     });
 
     it("does nothing where the running bundle is unknown (a dev server, a test page)", async () => {

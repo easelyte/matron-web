@@ -230,6 +230,7 @@ import { MarkdownBody, RichTextContext } from "./markdown";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
+import { setReloadDraftGuard } from "./app-worker";
 import { isChannel } from "./channels";
 import { getLook, useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
@@ -10199,6 +10200,24 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     }, []);
     const drafts = useMemo(() => makeDraftStore(state.session), [state.session]);
     const sendingConvos = useRef<Set<string>>(new Set());
+    useLayoutEffect(
+        () =>
+            setReloadDraftGuard((automatic) => {
+                if (automatic) {
+                    const voice = voiceNoteSessionFor(client).getSnapshot();
+                    if (
+                        sendingConvos.current.size ||
+                        voice.target ||
+                        voice.sending ||
+                        voice.failures.length ||
+                        Object.values(client.getSnapshot().composerAttachments).some((tray) => tray.length)
+                    )
+                        return false;
+                }
+                return drafts.prepareReload();
+            }),
+        [client, drafts],
+    );
     const draftRevisions = useRef<Map<string, number>>(new Map());
     // Sent-message recall is per account, like the drafts; it lives for the page session only.
     const sentHistory = useMemo(() => new SentMessageHistory(), [state.session]); // eslint-disable-line react-hooks/exhaustive-deps

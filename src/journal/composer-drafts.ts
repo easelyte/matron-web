@@ -16,6 +16,7 @@ export interface DraftStore {
     setDraft(convoId: string, text: string): void;
     persist(convoId: string): void;
     clear(convoId: string): void;
+    prepareReload(): boolean;
     durability(convoId: string): "ok" | "non-durable";
 }
 
@@ -25,6 +26,7 @@ const NOOP: DraftStore = {
     persist: () => undefined,
     clear: () => undefined,
     durability: () => "ok",
+    prepareReload: () => true,
 };
 
 function parseMap(raw: string): Record<string, string> | undefined {
@@ -52,11 +54,14 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
     const prefix = `matron:draft:v2:${namespace}:`;
     const perKey = (convoId: string): string => `${prefix}${encodeURIComponent(convoId)}`;
     const mem = new Map<string, string>();
+    const pending = new Set<string>();
     const durabilityByConvo = new Map<string, "ok" | "non-durable">();
     let lastTouched: string | undefined;
 
     const setDurability = (convoId: string, value: "ok" | "non-durable"): void => {
         durabilityByConvo.set(convoId, value);
+        if (value === "ok") pending.delete(convoId);
+        else if (mem.has(convoId)) pending.add(convoId);
     };
 
     const persistedKeyCount = (): number => {
@@ -179,6 +184,7 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
         },
         setDraft(convoId, text) {
             mem.set(convoId, text);
+            pending.add(convoId);
             lastTouched = convoId;
         },
         persist(convoId) {
@@ -206,6 +212,7 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
                     return;
                 }
                 localStorage.setItem(target, text);
+                if (localStorage.getItem(target) !== text) throw new Error("Draft was not saved");
                 setDurability(convoId, "ok");
             } catch {
                 console.warn("matron: draft persist failed (storage full/unavailable)");
@@ -214,6 +221,11 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
         },
         clear(convoId) {
             deleteEverywhere(convoId);
+        },
+        prepareReload() {
+            // Flush edits still in the debounce window and retry failed writes, even off-screen.
+            for (const cid of pending) this.persist(cid);
+            return pending.size === 0;
         },
         durability(convoId) {
             return durabilityByConvo.get(convoId) ?? "ok";

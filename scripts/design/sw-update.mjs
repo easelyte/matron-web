@@ -5,11 +5,12 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import webpack from "webpack";
-import { chromium } from "@playwright/test";
+import { chromium, webkit } from "@playwright/test";
 
 const dir = await mkdtemp(join(tmpdir(), "matron-sw-update-"));
 const hashes = { A: "aaaa1111", B: "bbbb2222" };
 let build = "A";
+const requests = [];
 let release;
 const installing = new Promise((resolve) => (release = resolve));
 let held = false;
@@ -48,6 +49,7 @@ try {
     const html = (id) => `<!doctype html><div id="root"></div><script src="/assets/main.${hashes[id]}.js"></script>`;
     server = createServer(async (req, res) => {
         const path = new URL(req.url, "http://localhost").pathname;
+        requests.push({ url: req.url, dest: req.headers["sec-fetch-dest"] });
         res.setHeader("Cache-Control", "no-store");
         if (path === "/sw.js") {
             res.setHeader("Content-Type", "application/javascript");
@@ -74,7 +76,7 @@ try {
         }
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    browser = await chromium.launch();
+    browser = await (process.env.SW_UPDATE_BROWSER === "webkit" ? webkit : chromium).launch();
     const page = await browser.newPage();
     page.on("pageerror", (error) => console.error(error));
     page.on("console", (message) => {
@@ -100,6 +102,7 @@ try {
         Date.now = () => now() + 6 * 60_000;
     });
     build = "B";
+    await page.getByRole("textbox", { name: "Composer" }).fill("Unsent draft");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.getByText("New version available").waitFor();
     // Delay B's precache until the user has clicked, exposing premature reloads.
@@ -128,7 +131,33 @@ try {
         );
     });
     assert.equal(navigations.length, 1);
+    assert.equal(await page.getByRole("textbox", { name: "Composer" }).inputValue(), "Unsent draft");
     console.log("PASS: one Reload activates B and runs build B in the same page");
+
+    // Another installed app still running A, restored without any navigation or five-minute wait.
+    build = "A";
+    const resumed = await browser.newPage();
+    await resumed.goto(`http://127.0.0.1:${server.address().port}/`);
+    await resumed.waitForFunction(() => navigator.serviceWorker.controller && window.buildId === "A");
+    const before = requests.length;
+    build = "B";
+    const resumedNavigations = [];
+    resumed.on("framenavigated", (frame) => {
+        if (frame === resumed.mainFrame()) resumedNavigations.push(frame.url());
+    });
+    await resumed.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await resumed.waitForFunction(() => window.buildId === "B", null, { timeout: 10000 });
+    const resumeRequests = requests.slice(before);
+    assert(
+        resumeRequests.some((r) => r.url.startsWith("/index.html?") && r.dest !== "document"),
+        "resume checks deployed HTML without navigation",
+    );
+    assert(
+        resumeRequests.some((r) => r.url === "/sw.js"),
+        "resume asks for an updated worker",
+    );
+    assert.equal(resumedNavigations.length, 1, "only the automatic reload navigates");
+    console.log("PASS: persisted pageshow without navigation checks and automatically reloads B");
 } finally {
     release?.();
     await browser?.close();
