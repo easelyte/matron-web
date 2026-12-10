@@ -4080,14 +4080,21 @@ function HeaderOverflowMenu({
     return (
         <div
             className="mj_HeaderOverflow"
+            tabIndex={portal && row ? -1 : undefined}
             onKeyDown={(event) => {
-                if (!portal || row || event.key !== "Tab") return;
+                if (!portal || event.key !== "Tab") return;
                 const panel = panelRef.current ?? notifyPanelRef.current ?? roomsPanelRef.current;
                 if (!panel) return;
                 const items = panel.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR);
                 const active = document.activeElement;
                 const opener = openerRef.current;
-                if (active === opener && !event.shiftKey) {
+                if (row) {
+                    if (active === items[event.shiftKey ? 0 : items.length - 1]) {
+                        // The row menu used to live here at the end of the list panel,
+                        // not next to its opener. Resume native Tab from that position.
+                        event.currentTarget.focus({ preventScroll: true });
+                    }
+                } else if (active === opener && !event.shiftKey) {
                     event.preventDefault();
                     items[0]?.focus();
                 } else if (active === items[0] && event.shiftKey) {
@@ -4108,7 +4115,7 @@ function HeaderOverflowMenu({
                 // Outside presses are handled by the dismiss hook, not this ambiguous blur.
                 const next = event.relatedTarget as Node | null;
                 if (
-                    !row &&
+                    (!row || event.target === event.currentTarget) &&
                     next &&
                     ![
                         event.currentTarget,

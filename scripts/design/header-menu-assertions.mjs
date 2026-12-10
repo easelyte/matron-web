@@ -21,7 +21,7 @@ export async function assertHeaderMenu(menu) {
     assert.equal(geometry.portal, true, "menu is not a direct body child");
     assert.equal(geometry.position, "fixed");
     assert.notEqual(geometry.transform, "none");
-    assert.ok(geometry.z >= 2147483647 && geometry.fits, JSON.stringify(geometry));
+    assert.ok(geometry.z >= 1000 && geometry.z < 1100 && geometry.fits, JSON.stringify(geometry));
     for (const item of await menu.locator('[role="menuitem"],[role="menuitemradio"]').all()) {
         await item.scrollIntoViewIfNeeded();
         const hit = await item.evaluate((el) => {

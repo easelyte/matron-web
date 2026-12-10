@@ -25,9 +25,16 @@ export function installDebugTaps(): void {
         ].join("\n");
     };
     const time = (): string => new Date().toISOString().slice(11, 23);
+    // Markdown can supply IDs (footnotes) and classes (code languages).
+    // Only retain tokens in the app's own namespaces.
+    const safeToken = (token: string): string => (/^(?:mj|mn|mx)_[A-Za-z0-9_-]+$/.test(token) ? token : "…");
     const describe = (target: EventTarget | null): string =>
         target instanceof Element
-            ? [target.localName, target.id && "#" + target.id, ...Array.from(target.classList, (c) => "." + c)]
+            ? [
+                  target.localName,
+                  target.id && "#" + safeToken(target.id),
+                  ...Array.from(target.classList, (c) => "." + safeToken(c)),
+              ]
                   .filter(Boolean)
                   .join("")
             : "-";

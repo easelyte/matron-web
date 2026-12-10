@@ -89,6 +89,27 @@ async function rooms(page, trigger, name) {
         await record(page, "select:r-" + (index + 1));
     }
 }
+async function assertStatusEdgeDoesNotPaint(page, menu) {
+    const edge = page.locator(".mn_ShellStatusEdge");
+    const bounds = await menu.boundingBox();
+    // Exercise overlap even when this particular menu opens below the safe area.
+    // The native status-edge colour sample must not paint over the portalled menu.
+    const clip = { x: Math.ceil(bounds.x), y: Math.ceil(bounds.y), width: Math.floor(bounds.width) - 2, height: 16 };
+    const previousStyle = await edge.getAttribute("style");
+    try {
+        await edge.evaluate((el, height) => (el.style.height = height + "px"), clip.y + clip.height);
+        const withEdge = await page.screenshot({ clip, animations: "disabled" });
+        await edge.evaluate((el) => (el.style.visibility = "hidden"));
+        const withoutEdge = await page.screenshot({ clip, animations: "disabled" });
+        assert.ok(withEdge.equals(withoutEdge), "status edge paints over the menu");
+    } finally {
+        await edge.evaluate((el, style) => {
+            if (style === null) el.removeAttribute("style");
+            else el.setAttribute("style", style);
+        }, previousStyle);
+    }
+}
+
 async function check(page, scenario) {
     const row = scenario === "row";
     const trigger = row
@@ -112,6 +133,7 @@ async function check(page, scenario) {
     if (scenario === "browser")
         await menu.getByRole("menuitem", { name: "Enable browser tools…", exact: true }).waitFor();
     await assertHeaderMenu(menu);
+    if (scenario === "chat") await assertStatusEdgeDoesNotPaint(page, menu);
     const initial = await names(menu);
     assert.ok(
         initial.some((name) => name.startsWith("Notifications")),
@@ -218,12 +240,65 @@ async function check(page, scenario) {
     }
     console.log(scenario + ": " + initial.join(", "));
 }
+// Keep these separate: a failure of the short-viewport hit test must not hide
+// the keyboard regression at normal phone height.
+async function checkUndo(page, keyboard) {
+    const row = page.getByRole("button", { name: /^Open chat Desk,/ });
+    const options = (row) => row.locator("..").getByRole("button", { name: "Conversation options" });
+    await activate(page, options(row), "Archive");
+    const undo = page.locator(".mn_Toast_action", { hasText: "Undo" });
+    await undo.waitFor();
+    await tap(page, page.locator('[data-tab="archived"]'));
+    const archived = page
+        .locator(".mn_ChatRow")
+        .first()
+        .locator("..")
+        .getByRole("button", { name: "Conversation options" });
+    await page.keyboard.press("Tab");
+    await archived.focus();
+    await tap(page, archived);
+    const menu = page.locator(menuSelector);
+    await menu.getByRole("menuitem", { name: "Unarchive", exact: true }).waitFor();
+    if (keyboard) {
+        await menu.getByRole("menuitem").last().focus();
+        await page.keyboard.press("Tab");
+        assert.ok(
+            await undo.evaluate((el) => el === document.activeElement),
+            "Tab from the last row menu item must reach Undo",
+        );
+        await menu.waitFor({ state: "detached" });
+        await page.keyboard.press("Enter");
+    } else {
+        const bounds = await menu.boundingBox();
+        const button = await undo.boundingBox();
+        const x = button.x + button.width / 2;
+        const y = button.y + button.height / 2;
+        assert.ok(
+            x > bounds.x && x < bounds.x + bounds.width && y > bounds.y && y < bounds.y + bounds.height,
+            "fixture must overlap the Undo button with the menu",
+        );
+        await tap(page, undo);
+    }
+    await undo.waitFor({ state: "detached" });
+    // Verify the restored row on returning to Chats.
+    await tap(page, page.locator('[data-tab="all"]'));
+    await row.waitFor();
+}
+
 try {
     for (const type of [webkit, chromium]) {
         const browser = await type.launch();
         try {
-            for (const size of SIZES) {
-                for (const scenario of ["chat", "coordinator", "row", "browser"]) {
+            for (const scenario of [
+                "undo-touch",
+                "undo-tab",
+                ...(process.argv.includes("--review-only") ? [] : ["chat", "coordinator", "row", "browser"]),
+            ]) {
+                for (const size of scenario === "undo-touch"
+                    ? [{ width: 390, height: 600 }]
+                    : scenario === "undo-tab"
+                      ? [SIZES[0]]
+                      : SIZES) {
                     const label = `${type.name()} ${size.width} ${scenario}`;
                     let context;
                     try {
@@ -233,14 +308,17 @@ try {
                             {
                                 params:
                                     params +
-                                    (scenario === "row"
+                                    (scenario === "row" || scenario.startsWith("undo-")
                                         ? "&list=1"
                                         : scenario === "coordinator"
                                           ? "&coordinator=1"
                                           : scenario === "browser"
                                             ? "&browser-confirm=1&menu-muted=1"
                                             : ""),
-                                wait: scenario === "row" ? ".mn_ChatRow" : ".mj_HeaderOverflowTrigger",
+                                wait:
+                                    scenario === "row" || scenario.startsWith("undo-")
+                                        ? ".mn_ChatRow"
+                                        : ".mj_HeaderOverflowTrigger",
                             },
                             {
                                 size,
@@ -253,7 +331,8 @@ try {
                             },
                         );
                         ({ context } = opened);
-                        await check(opened.tab, scenario);
+                        if (scenario.startsWith("undo-")) await checkUndo(opened.tab, scenario === "undo-tab");
+                        else await check(opened.tab, scenario);
                         assert.deepEqual(opened.errors, []);
                         console.log(label + ": pass");
                     } catch (error) {

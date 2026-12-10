@@ -7078,10 +7078,10 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
 }
 
 /* Keep phone conversation menus out of the transcript's composited scroller and
-   the header's clipping/stacking contexts. The status edge uses the same maximum
-   z-index, but is pointer-transparent; this later body child paints above it. */
+   the header's clipping/stacking contexts. Match the normal menu layer (1000),
+   below actionable toasts (1100). The status edge above it has no visible paint. */
 .mj_HeaderMenu.mj_HeaderMenu_portal {
     position: fixed;
-    z-index: 2147483647;
+    z-index: 1000;
     transform: translateZ(0);
 }
