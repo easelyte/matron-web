@@ -61,9 +61,8 @@ export interface FilePreviewRootProps {
 /** Where a chip is not part of the view beside the panel. */
 const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*="scrim"], [class*="Scrim"]';
 
-type Open =
-    | { request: FilePreviewRequest; opener: HTMLElement }
-    | { num: number; opener: HTMLElement; ticket: number; signal: AbortSignal };
+type OpenFile = { request: FilePreviewRequest; opener: HTMLElement };
+type Open = OpenFile | { num: number; opener: HTMLElement; ticket: number; signal: AbortSignal; file?: OpenFile };
 
 export function FilePreviewRoot({
     client,
@@ -103,6 +102,11 @@ export function FilePreviewRoot({
         [releaseItem],
     );
 
+    // Opening a table from an item keeps the item (and its scroll position and draft) mounted.
+    const closeItemFile = useCallback(() => {
+        setOpen((current) => (current && "num" in current ? { ...current, file: undefined } : current));
+    }, []);
+
     const tasksRef = useRef(tasks);
     tasksRef.current = tasks;
 
@@ -114,46 +118,44 @@ export function FilePreviewRoot({
             if (replaying || event.defaultPrevented || event.button !== 0) return;
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             const chip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-file-ref]") : null;
-            // Only a chip in the view beside the panel: one in a sheet, a dialog or under a scrim
-            // (the media browser's rows) keeps its own action.
-            const inView =
-                chip && (host.current?.contains(chip) || (tasksRef.current && chip.closest(".mj_ChatTasks")));
-            if (
-                !chip ||
-                !inView ||
-                chip.closest(OUTSIDE_THE_VIEW) ||
-                (event.target as Element).closest(".mn_MediaDownload")
-            )
-                return;
+            if (!chip || (event.target as Element).closest(".mn_MediaDownload")) return;
             const cardOpen = chip.hasAttribute("data-file-card-open") && chip.dataset.fileType !== "application/pdf";
+            const itemPanel = cardOpen ? chip.closest(".mn_ItemPreview") : null;
+            const outside = chip.closest(OUTSIDE_THE_VIEW);
+            // Only the view, the tasks sidebar, and explicit card previews in the item panel/sheet.
+            // Other dialogs (including ones within the item) keep their own actions.
+            const inView = host.current?.contains(chip) || (tasksRef.current && chip.closest(".mj_ChatTasks"));
+            if ((!inView && !itemPanel) || (outside && outside !== itemPanel)) return;
             if (opensDirectly() && !cardOpen) return;
             event.preventDefault();
             event.stopPropagation();
             const { fileRef = "", fileName, fileType = "", fileSize, fileAction } = chip.dataset;
             const name = fileName || "attachment";
             const download = fileAction === "download";
-            show(
-                {
-                    source: { kind: "blob", blobRef: fileRef, name, mime: fileType, size: Number(fileSize) || 0 },
-                    openLabel: download || cardOpen ? "Download" : undefined,
-                    narrow: cardOpen,
-                    open: () => {
-                        if (download || cardOpen) {
-                            void saveAttachment(client, fileRef, name).catch(() => undefined);
-                            return;
-                        }
-                        const target = chip.isConnected ? chip : chipFor(fileRef);
-                        if (!target) return;
-                        replaying = true;
-                        try {
-                            target.click();
-                        } finally {
-                            replaying = false;
-                        }
-                    },
+            const request: FilePreviewRequest = {
+                source: { kind: "blob", blobRef: fileRef, name, mime: fileType, size: Number(fileSize) || 0 },
+                openLabel: download || cardOpen ? "Download" : undefined,
+                narrow: cardOpen,
+                open: () => {
+                    if (download || cardOpen) {
+                        void saveAttachment(client, fileRef, name).catch(() => undefined);
+                        return;
+                    }
+                    const target = chip.isConnected ? chip : chipFor(fileRef);
+                    if (!target) return;
+                    replaying = true;
+                    try {
+                        target.click();
+                    } finally {
+                        replaying = false;
+                    }
                 },
-                chip,
-            );
+            };
+            if (itemPanel) {
+                setOpen((current) =>
+                    current && "num" in current ? { ...current, file: { request, opener: chip } } : current,
+                );
+            } else show(request, chip);
         };
         document.addEventListener("click", onClick, true);
         return () => document.removeEventListener("click", onClick, true);
@@ -281,16 +283,30 @@ export function FilePreviewRoot({
     if (!open) return null;
     if ("num" in open)
         return (
-            <ItemPreviewPanel
-                key={open.ticket}
-                client={client}
-                num={open.num}
-                signal={open.signal}
-                opener={open.opener}
-                row={row.current}
-                host={host.current}
-                onClose={close}
-            />
+            <>
+                <ItemPreviewPanel
+                    key={open.ticket}
+                    client={client}
+                    num={open.num}
+                    signal={open.signal}
+                    opener={open.opener}
+                    row={row.current}
+                    host={host.current}
+                    onClose={close}
+                    hidden={Boolean(open.file)}
+                />
+                {open.file && (
+                    <Panel
+                        client={client}
+                        request={open.file.request}
+                        opener={open.file.opener}
+                        onClose={closeItemFile}
+                        row={row.current}
+                        host={host.current}
+                        split={split}
+                    />
+                )}
+            </>
         );
     return (
         <Panel

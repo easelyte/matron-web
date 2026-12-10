@@ -37,6 +37,7 @@ export function ItemPreviewPanel({
     host,
     onClose,
     signal,
+    hidden = false,
 }: {
     client: MatronJournalClient;
     num: number;
@@ -45,6 +46,7 @@ export function ItemPreviewPanel({
     host: HTMLElement | null;
     onClose: () => void;
     signal?: AbortSignal;
+    hidden?: boolean;
 }): React.ReactElement {
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
     const [record, setRecord] = useState<NonNullable<ClientState["trackerItem"]>>();
@@ -113,18 +115,18 @@ export function ItemPreviewPanel({
     const title = record?.item.title ?? `Item #${num}`;
     return (
         <>
-            {placement.mode === "sheet" && (
+            {!hidden && placement.mode === "sheet" && (
                 <div className="mn_ItemPreview_scrim" aria-hidden="true" onClick={onClose} />
             )}
             <aside
                 ref={panel}
                 data-look="new"
                 className="mn_FilePreview mn_ItemPreview"
-                data-mode={placement.mode}
-                role={placement.mode === "sheet" ? "dialog" : undefined}
-                aria-modal={placement.mode === "sheet" ? true : undefined}
+                data-mode={hidden ? undefined : placement.mode}
+                role={!hidden && placement.mode === "sheet" ? "dialog" : undefined}
+                aria-modal={!hidden && placement.mode === "sheet" ? true : undefined}
                 aria-label="Item preview"
-                style={{ width: placement.width }}
+                style={{ width: placement.width, display: hidden ? "none" : undefined }}
                 onKeyDown={(event) => {
                     if (event.key === "Escape" && !event.defaultPrevented) {
                         event.preventDefault();

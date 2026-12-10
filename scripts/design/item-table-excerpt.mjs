@@ -37,6 +37,15 @@ try {
                     assert.equal(await table.locator("td").first().textContent(), "build-1");
                     assert.deepEqual(networkProblems(errors, blocked), []);
                     console.log(`PASS For you CSV excerpt at ${width}px`);
+                    const expand = detail.getByRole("button", { name: "Open timings.csv full screen" });
+                    await expand.focus();
+                    await expand.press("Enter");
+                    const file = page.locator('[aria-label="File preview"]');
+                    await file.locator(".mn_FilePreview_table table").waitFor();
+                    await file.getByRole("button", { name: "Close preview" }).click();
+                    await file.waitFor({ state: "detached" });
+                    assert.ok(await expand.evaluate((el) => document.activeElement === el));
+                    console.log(`PASS For you Expand focus restoration at ${width}px`);
                 } catch (error) {
                     failures.push(`${width}px: ${error.message}`);
                 }
@@ -76,6 +85,22 @@ try {
                 ]);
                 assert.deepEqual(networkProblems(panelPage.errors, panelPage.blocked), []);
                 console.log(`PASS item preview TSV excerpt at ${width}px`);
+                const item = panelPage.page.locator(".mn_ItemPreview");
+                const expand = item.getByRole("button", { name: "Open table.tsv full screen" });
+                const downloads = [];
+                panelPage.page.on("download", (download) => downloads.push(download.suggestedFilename()));
+                await expand.click();
+                const file = panelPage.page.locator('[aria-label="File preview"]');
+                const fullTable = file.locator(".mn_FilePreview_table table");
+                await fullTable.waitFor({ timeout: 5000 });
+                assert.deepEqual(await fullTable.locator("th").allTextContents(), ["a", "b", "c", "d", "e"]);
+                assert.deepEqual(downloads, []);
+                assert.equal(await item.isVisible(), false);
+                await file.getByRole("button", { name: "Close preview" }).click();
+                await file.waitFor({ state: "detached" });
+                assert.equal(await item.isVisible(), true);
+                assert.ok(await expand.evaluate((el) => document.activeElement === el));
+                console.log(`PASS item preview Expand and focus restoration at ${width}px`);
             } catch (error) {
                 failures.push(`${width}px item preview: ${error.message}`);
             } finally {

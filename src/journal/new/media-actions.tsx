@@ -18,12 +18,14 @@ export function MediaActionPair({
     item,
     onExpand,
     expandable = true,
+    expandAttrs,
     overlay = false,
 }: {
     client: MatronJournalClient;
     item: MediaItem;
     onExpand?: (opener: HTMLElement) => void;
     expandable?: boolean;
+    expandAttrs?: Record<string, string | undefined>;
     overlay?: boolean;
 }) {
     const viewer = useMediaViewer();
@@ -51,6 +53,7 @@ export function MediaActionPair({
             {expandable && (
                 <button
                     type="button"
+                    {...expandAttrs}
                     className="mn_MediaExpand"
                     aria-label={`Open ${label} full screen`}
                     onClick={(e) => {

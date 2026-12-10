@@ -13,8 +13,9 @@ Please see LICENSE files in the repository root for full details.
  * preview, and other files download.
  */
 
-import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
+import { deferred } from "../lazy";
 import type { MatronJournalClient } from "../client";
 import { MarkdownBody } from "../markdown";
 import { isPreviewableMarkdown, useMarkdownPreview } from "../markdown-preview";
@@ -95,7 +96,20 @@ export function buildTrackerMediaCorpus(item: TrackerItem, comments: readonly Tr
 
 // The current look and non-table attachments keep their chips. Load the chat card (and its
 // preview styles) only for a new-look table, not on the tracker or application's startup path.
-const TableFileCard = lazy(() => import("../new/chats/FileCard").then((module) => ({ default: module.FileCard })));
+const TableFileCard = deferred<{ client: MatronJournalClient; attachment: TrackerAttachment }>(
+    () =>
+        import("../new/chats/FileCard").then(({ FileCard }) => ({ client, attachment }) => (
+            <FileCard
+                client={client}
+                mediaId={attachment.blob_ref}
+                filename={attachment.name || "attachment"}
+                contentType={attachment.mime}
+                size={attachment.size}
+            />
+        )),
+    (props) => <AttachmentNameChip {...props} table />,
+    false,
+);
 
 export function AttachmentChip({
     client,
@@ -105,20 +119,9 @@ export function AttachmentChip({
     attachment: TrackerAttachment;
 }): React.ReactElement {
     const variant = useDetailVariant();
-    const chip = <AttachmentNameChip client={client} attachment={attachment} />;
-    if (variant !== "new" || !client || !isTableFile(attachment.name, attachment.mime)) return chip;
-    return (
-        <Suspense fallback={chip}>
-            <TableFileCard
-                key={attachment.blob_ref}
-                client={client}
-                mediaId={attachment.blob_ref}
-                filename={attachment.name || "attachment"}
-                contentType={attachment.mime}
-                size={attachment.size}
-            />
-        </Suspense>
-    );
+    if (variant !== "new" || !client || !isTableFile(attachment.name, attachment.mime))
+        return <AttachmentNameChip client={client} attachment={attachment} />;
+    return <TableFileCard key={attachment.blob_ref} client={client} attachment={attachment} />;
 }
 
 /**
@@ -132,9 +135,11 @@ export function AttachmentChip({
 function AttachmentNameChip({
     client,
     attachment,
+    table,
 }: {
     client?: MatronJournalClient;
     attachment: TrackerAttachment;
+    table?: boolean;
 }): React.ReactElement {
     const markdownPreview = useMarkdownPreview();
     const viewer = useMediaViewer();
@@ -142,8 +147,10 @@ function AttachmentNameChip({
     const cardAttrs = { "data-look": "new" };
     const cardClass = " mj_TrackerAttachmentChip_card";
     const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
-    const attrs = (download?: boolean): Record<string, string | undefined> =>
-        fileChipAttrs(attachment.blob_ref, attachment.name, attachment.mime, attachment.size, download);
+    const attrs = (download?: boolean): Record<string, string | undefined> => ({
+        ...fileChipAttrs(attachment.blob_ref, attachment.name, attachment.mime, attachment.size, download),
+        "data-file-card-open": table ? "" : undefined,
+    });
     const content = (sizeText: string): React.ReactNode => (
         <>
             <span className="mj_TrackerAttachmentChip_meta">
