@@ -10,15 +10,24 @@ import type { MatronJournalClient } from "../../client";
 import type { ClientState } from "../../types";
 import type { ConversationRoom } from "../../conversation-rooms";
 import { NotifyMenuItems, RoomsMenuItems, onMenuKeyDown } from "../../ChatHeaderRooms";
+import { trackOpeningPointer } from "../../use-dismissable-popover";
 import { AlarmIcon, BellIcon, BellSlashIcon, CodeBracketsIcon, Icon, MarkReadIcon } from "../../icons";
 
-export function NotificationAction({ silenced, onOpen }: { silenced: boolean; onOpen: () => void }) {
+export function NotificationAction({
+    silenced,
+    onOpen,
+}: {
+    silenced: boolean;
+    onOpen: (event: React.MouseEvent) => void;
+}) {
     return (
         <button
             className="mj_ConversationMenu_item"
             type="button"
             role="menuitem"
             aria-haspopup="menu"
+            onPointerDown={trackOpeningPointer}
+            onPointerCancel={trackOpeningPointer}
             onClick={onOpen}
         >
             {silenced ? <BellSlashIcon /> : <BellIcon />}
@@ -57,7 +66,14 @@ export function CoordinatorActions({
 
 export function ModelEffortAction({ onOpen }: { onOpen: (event: React.MouseEvent) => void }) {
     return (
-        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onOpen}>
+        <button
+            className="mj_ConversationMenu_item"
+            type="button"
+            role="menuitem"
+            onPointerDown={trackOpeningPointer}
+            onPointerCancel={trackOpeningPointer}
+            onClick={onOpen}
+        >
             <Icon strokeWidth="1.5">
                 <path d="M12 3.5l1.9 5.4 5.4 1.9-5.4 1.9L12 18.1l-1.9-5.4-5.4-1.9 5.4-1.9z" />
                 <path d="M18.5 15.5v4M16.5 17.5h4" />
@@ -75,7 +91,7 @@ export function NotifyOverflowMenu({
     client,
     id,
     row,
-    phone,
+    portal,
     notifyPanelRef,
     closeNotify,
     openerRef,
@@ -83,7 +99,7 @@ export function NotifyOverflowMenu({
     client: MatronJournalClient;
     id: string;
     row?: RowPosition;
-    phone: boolean;
+    portal: boolean;
     notifyPanelRef: PanelRef;
     closeNotify: () => void;
     openerRef: OpenerRef;
@@ -92,7 +108,7 @@ export function NotifyOverflowMenu({
         <div
             ref={notifyPanelRef}
             style={
-                row && !phone
+                row && !portal
                     ? {
                           position: "fixed",
                           right: "auto",
@@ -101,7 +117,7 @@ export function NotifyOverflowMenu({
                       }
                     : undefined
             }
-            className="mj_HeaderMenu mj_NotifyMenu"
+            className={`mj_HeaderMenu mj_NotifyMenu${portal ? " mj_HeaderMenu_portal" : ""}`}
             data-look="new"
             role="menu"
             aria-label="Notifications"
@@ -127,6 +143,7 @@ export function RoomsOverflowMenu({
     state,
     rooms,
     row,
+    portal,
     roomsPanelRef,
     closeRooms,
     openerRef,
@@ -135,6 +152,7 @@ export function RoomsOverflowMenu({
     state: ClientState;
     rooms: ConversationRoom[];
     row?: RowPosition;
+    portal: boolean;
     roomsPanelRef: PanelRef;
     closeRooms: () => void;
     openerRef: OpenerRef;
@@ -143,7 +161,7 @@ export function RoomsOverflowMenu({
         <div
             ref={roomsPanelRef}
             style={
-                row
+                row && !portal
                     ? {
                           position: "fixed",
                           left: Math.max(8, Math.min(row.left, window.innerWidth - 280)),
@@ -151,7 +169,8 @@ export function RoomsOverflowMenu({
                       }
                     : undefined
             }
-            className="mj_HeaderMenu mj_RoomsMenu mn_OverflowRoomsMenu"
+            className={`mj_HeaderMenu mj_RoomsMenu mn_OverflowRoomsMenu${portal ? " mj_HeaderMenu_portal" : ""}`}
+            data-look={portal ? "new" : undefined}
             role="menu"
             aria-label="Agent chat rooms"
             onKeyDown={(event) => onMenuKeyDown(event, closeRooms, openerRef)}

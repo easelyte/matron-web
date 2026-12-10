@@ -450,7 +450,8 @@ Please see LICENSE files in the repository root for full details.
     content: "";
 }
 
-[data-look="new"] .mj_HeaderOverflow .mn_OverflowRoomsMenu {
+[data-look="new"] .mj_HeaderOverflow .mn_OverflowRoomsMenu,
+[data-look="new"].mn_OverflowRoomsMenu.mj_HeaderMenu_portal {
     --mn-pending-rooms-menu-width: 340px;
     width: min(var(--mn-pending-rooms-menu-width), calc(100vw - 2 * var(--matron-space-7)));
     gap: var(--matron-space-1);

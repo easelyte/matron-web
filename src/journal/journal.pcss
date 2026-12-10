@@ -7076,3 +7076,12 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
 .mj_ChatView_timeline .mj_ImageFrame:not(.mj_ImageFrame_sized) img {
     width: auto;
 }
+
+/* Keep phone conversation menus out of the transcript's composited scroller and
+   the header's clipping/stacking contexts. Match the normal menu layer (1000),
+   below actionable toasts (1100). The status edge above it has no visible paint. */
+.mj_HeaderMenu.mj_HeaderMenu_portal {
+    position: fixed;
+    z-index: 1000;
+    transform: translateZ(0);
+}

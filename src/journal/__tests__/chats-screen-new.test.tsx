@@ -864,7 +864,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () =>
             container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
         );
-        return [...container.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
+        return [...document.body.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
             (item) => item.textContent ?? "",
         );
     };
@@ -905,7 +905,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                     new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
                 ),
             );
-            const rowItems = [...container.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
+            const rowItems = [...document.body.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
                 (item) => item.textContent,
             );
             expect(rowItems.length).toBeGreaterThan(0);
@@ -926,13 +926,14 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
 
         const items = await openMenu();
         expect(items.slice(0, 3)).toEqual(["Media", "Usage", "Compact context"]);
-        expect(container.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
-        expect(container.querySelector(".mj_ConversationMenu > .mj_OverflowSection_separator")).toBeNull();
+        expect(document.body.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
+        expect(document.body.querySelector(".mj_ConversationMenu")?.parentElement).toBe(document.body);
+        expect(document.body.querySelector(".mj_ConversationMenu > .mj_OverflowSection_separator")).toBeNull();
 
         // Compact sends the same command as the button.
         const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
         const item = (name: string): HTMLButtonElement =>
-            [...container.querySelectorAll<HTMLButtonElement>('.mj_ConversationMenu [role="menuitem"]')].find(
+            [...document.body.querySelectorAll<HTMLButtonElement>('.mj_ConversationMenu [role="menuitem"]')].find(
                 (button) => button.textContent === name,
             )!;
         await act(async () => item("Compact context").click());
@@ -984,7 +985,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         );
         expect(body().textContent).not.toContain("Daily routine");
         await act(async () =>
-            [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+            [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
                 .find((item) => item.textContent === "Show all events")!
                 .click(),
         );
@@ -992,7 +993,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(localStorage.getItem("matron.coordinatorAllEvents")).toBe("true");
         await openMenu();
         await act(async () =>
-            [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+            [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
                 .find((item) => item.textContent === "Hide routine events")!
                 .click(),
         );
@@ -1127,17 +1128,17 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(items).toContain("Notifications");
         expect(items.filter((item) => item === "Rooms · 1")).toHaveLength(1);
         await act(async () => {
-            Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+            Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
                 .find((item) => item.textContent?.trim() === "Rooms · 1")!
                 .click();
         });
-        expect(container.querySelector(".mj_ConversationMenu")).toBeNull();
+        expect(document.body.querySelector(".mj_ConversationMenu")).toBeNull();
         expect(container.querySelector('.mj_RoomsMenu[aria-label="Agent chat rooms"]')?.textContent).toContain(
             "Planning room",
         );
         await openMenu();
         await act(async () =>
-            [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+            [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
                 .find((item) => item.textContent === "Notifications")!
                 .click(),
         );
@@ -1173,13 +1174,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             "Archive",
         ]);
         await act(async () =>
-            [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+            [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
                 .find((x) => x.textContent === "Notifications · off")!
                 .click(),
         );
-        const unmute = container.querySelector('[data-mute="unmute"]');
+        const unmute = document.body.querySelector('[data-mute="unmute"]');
         expect(unmute?.querySelector("svg")).not.toBeNull();
-        expect(container.querySelector('[role="menu"][aria-label="Notifications"]')).not.toBeNull();
+        expect(document.body.querySelector('[role="menu"][aria-label="Notifications"]')).not.toBeNull();
     });
 
     it("shows Rooms as an icon button with its count, and never a Rooms · n pill, in the new look", async () => {
