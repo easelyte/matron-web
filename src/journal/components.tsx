@@ -189,7 +189,13 @@ import {
 } from "./room-sender";
 import { convoNotifyState, notificationsFor, unreadTotal as countUnread } from "./notifications";
 import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationRooms } from "./ChatHeaderRooms";
-import { openingTap, type OpeningTap, useDismissablePopover, useOpeningTapGuard } from "./use-dismissable-popover";
+import {
+    openingTap,
+    type OpeningTap,
+    trackOpeningPointer,
+    useDismissablePopover,
+    useOpeningTapGuard,
+} from "./use-dismissable-popover";
 import { reportChunkError } from "./chunk-error";
 import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
@@ -1705,6 +1711,8 @@ const ConversationRow = React.memo(function ConversationRow({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label="Conversation options"
+                onPointerDown={trackOpeningPointer}
+                onPointerCancel={trackOpeningPointer}
                 onClick={(event) => actions.menuButton(conversation.id, event)}
             >
                 <KebabIcon />
@@ -3911,7 +3919,8 @@ function HeaderOverflowMenu({
         if (usageOpen) usagePanelRef.current?.focus({ preventScroll: true });
     }, [usageOpen]);
     const toggle = usePressToggle(open, (next, event) => {
-        tapRef.current = next ? openingTap(event) : null;
+        const tap = openingTap(event);
+        tapRef.current = next ? tap : null;
         setOpen(next);
         if (next) {
             setUsageOpen(false);
@@ -4116,7 +4125,11 @@ function HeaderOverflowMenu({
                     aria-label="Conversation actions"
                     aria-haspopup="menu"
                     aria-expanded={open}
-                    onPointerDown={toggle.onPointerDown}
+                    onPointerDown={(event) => {
+                        trackOpeningPointer(event);
+                        toggle.onPointerDown();
+                    }}
+                    onPointerCancel={trackOpeningPointer}
                     onKeyDown={toggle.onKeyDown}
                     onClick={toggle.onClick}
                 >

@@ -18,6 +18,7 @@ import { splitTitle } from "../../boxes";
 import { dateTimeFormat } from "../../date-format";
 import { workerKind } from "../../client";
 import type { ConversationRowActions } from "../../components";
+import { trackOpeningPointer } from "../../use-dismissable-popover";
 import {
     BranchIcon,
     ChevronLeftIcon,
@@ -262,6 +263,8 @@ export function ChatRow({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label="Conversation options"
+                onPointerDown={trackOpeningPointer}
+                onPointerCancel={trackOpeningPointer}
                 onClick={(event) => actions.menuButton(conversation.id, event)}
             >
                 <KebabIcon />

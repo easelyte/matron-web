@@ -5,7 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { type MouseEvent as ReactMouseEvent, type RefObject, useLayoutEffect } from "react";
+import {
+    type MouseEvent as ReactMouseEvent,
+    type PointerEvent as ReactPointerEvent,
+    type RefObject,
+    useLayoutEffect,
+} from "react";
 
 export interface OpeningTap {
     x: number;
@@ -13,9 +18,22 @@ export interface OpeningTap {
     at: number;
 }
 
-/** Keyboard activation has no tap point. Safari may expose the touch click as a MouseEvent. */
+// Associate the opening click with its own button's press, not the click's pointerType:
+// Safari may expose a touch click as a MouseEvent with no pointerType at all.
+const openingPointers = new WeakMap<Element, string>();
+
+export function trackOpeningPointer(event: ReactPointerEvent): void {
+    if (event.type === "pointerdown") openingPointers.set(event.currentTarget, event.pointerType);
+    else openingPointers.delete(event.currentTarget);
+}
+
+/** Only touch/pen presses can produce the delayed mouse sequence. Keyboard clicks have no tap point. */
 export function openingTap(event: ReactMouseEvent): OpeningTap | null {
-    return event.detail > 0 ? { x: event.clientX, y: event.clientY, at: performance.now() } : null;
+    const pointerType = openingPointers.get(event.currentTarget);
+    openingPointers.delete(event.currentTarget);
+    return event.detail > 0 && (pointerType === "touch" || pointerType === "pen")
+        ? { x: event.clientX, y: event.clientY, at: performance.now() }
+        : null;
 }
 
 /** A delayed compatibility mouse sequence can hit a different element after the menu swaps

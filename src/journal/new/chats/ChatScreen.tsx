@@ -37,7 +37,7 @@ import {
 import { isWeekLine, weeklyForBox } from "../boxes/model";
 import type { BoxStatus, SessionStatus } from "../../types";
 import { reportChunkError } from "../../chunk-error";
-import { openingTap, type OpeningTap, useOpeningTapGuard } from "../../use-dismissable-popover";
+import { openingTap, type OpeningTap, trackOpeningPointer, useOpeningTapGuard } from "../../use-dismissable-popover";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
 import { CoordinatorIcon } from "../shell/rail-icons";
 import { boxInitial, boxSlot } from "./model";
@@ -87,6 +87,8 @@ export function PhoneStatusAvatar({
                 aria-label="Session status"
                 aria-haspopup="dialog"
                 aria-expanded={open}
+                onPointerDown={trackOpeningPointer}
+                onPointerCancel={trackOpeningPointer}
                 onClick={(event) => {
                     // Safari does not focus buttons on tap. The sheet's focus trap must know its opener.
                     tapRef.current = openingTap(event);
@@ -324,6 +326,8 @@ export function NarrowHeaderItems({
             type="button"
             role="menuitem"
             aria-haspopup="dialog"
+            onPointerDown={trackOpeningPointer}
+            onPointerCancel={trackOpeningPointer}
             onClick={onUsage}
         >
             <RingIcon />

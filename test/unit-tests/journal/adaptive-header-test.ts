@@ -5,12 +5,17 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { act, useRef } from "react";
+import React, { act, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../../../src/journal/client";
 import { HeaderShell, MatronApp, useAdaptiveHeader } from "../../../src/journal/components";
-import { type OpeningTap, useDismissablePopover } from "../../../src/journal/use-dismissable-popover";
+import {
+    openingTap,
+    type OpeningTap,
+    trackOpeningPointer,
+    useDismissablePopover,
+} from "../../../src/journal/use-dismissable-popover";
 import type { ClientState, Conversation, Session } from "../../../src/journal/types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -109,22 +114,35 @@ function Probe({
     const openerRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
     const tapRef = useRef(tap);
-    useDismissablePopover(open, close, { openerRef, panelRef, tapRef });
+    const [clickedOpen, setClickedOpen] = useState(false);
+    useDismissablePopover(open || clickedOpen, close, { openerRef, panelRef, tapRef });
     return React.createElement(
         React.Fragment,
         null,
-        React.createElement("button", { ref: openerRef }, "Open"),
+        React.createElement(
+            "button",
+            {
+                ref: openerRef,
+                onPointerDown: trackOpeningPointer,
+                onPointerCancel: trackOpeningPointer,
+                onClick: (event: React.MouseEvent) => {
+                    tapRef.current = openingTap(event);
+                    setClickedOpen(true);
+                },
+            },
+            "Open",
+        ),
         React.createElement("div", { ref: panelRef }, "Panel", React.createElement("span", null, "Panel child")),
     );
 }
 
-async function mountProbe(close = jest.fn(), tap?: OpeningTap): Promise<MountedProbe> {
+async function mountProbe(close = jest.fn(), tap?: OpeningTap, open = true): Promise<MountedProbe> {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
     const mounted = { container, root };
     mountedProbes.push(mounted);
-    await act(async () => root.render(React.createElement(Probe, { close, tap })));
+    await act(async () => root.render(React.createElement(Probe, { close, tap, open })));
     return mounted;
 }
 
@@ -272,6 +290,34 @@ describe("useDismissablePopover", () => {
         Object.defineProperty(event, "pointerType", { value: pointerType });
         return event;
     };
+
+    it.each(["mouse", "touch", "pen"])("scopes the compatibility guard to a %s opening press", async (pointerType) => {
+        const now = jest.spyOn(performance, "now").mockReturnValue(10);
+        const close = jest.fn();
+        const { container } = await mountProbe(close, undefined, false);
+        const opener = container.querySelector("button")!;
+        await act(async () => {
+            opener.dispatchEvent(mouse("pointerdown", 100, 200, pointerType));
+            // Safari's opening click need not carry pointerType, even after touch/pen input.
+            opener.dispatchEvent(
+                new MouseEvent("click", {
+                    bubbles: true,
+                    cancelable: true,
+                    detail: 1,
+                    clientX: 100,
+                    clientY: 200,
+                }),
+            );
+        });
+
+        now.mockReturnValue(110);
+        for (const type of ["pointerdown", "mousedown", "click"]) {
+            const event = mouse(type, 100, 200);
+            await act(async () => document.body.dispatchEvent(event));
+            expect(event.defaultPrevented).toBe(pointerType !== "mouse");
+        }
+        expect(close).toHaveBeenCalledTimes(pointerType === "mouse" ? 1 : 0);
+    });
 
     it("cancels delayed compatibility mouse events at the opening tap before focus or click", async () => {
         const now = jest.spyOn(performance, "now").mockReturnValue(10);

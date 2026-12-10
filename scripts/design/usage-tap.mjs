@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import assert from "node:assert/strict";
 import { chromium, devices, webkit } from "@playwright/test";
-import { serve, ensureDesign } from "./lib.mjs";
+import { serve, ensureDesign, openPage } from "./lib.mjs";
 import { openPhone, SIZES } from "./phone.mjs";
 
 // Real touchscreen input, including the installed-PWA insets, in both engines.
@@ -60,6 +60,35 @@ async function closeSheet(page, panel) {
 async function overflow(page) {
     await tap(page, page.getByRole("button", { name: "Conversation actions", exact: true }));
     return tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
+}
+
+async function rapidMouseToggle(browser, size) {
+    const { page, context, errors, blocked } = await openPage(browser, {
+        viewport: size,
+        theme: "light",
+        now: Date.parse("2026-06-10T10:42:00Z"),
+        url: `${base}/?${chat}&look.chats=new&look.shell=new&theme=light`,
+    });
+    try {
+        const trigger = page.getByRole("button", { name: "Conversation actions", exact: true });
+        await trigger.waitFor();
+        const rect = await trigger.boundingBox();
+        const x = rect.x + rect.width / 2;
+        const y = rect.y + rect.height / 2;
+        await page.mouse.click(x, y);
+        assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+        // Real mouse input at the identical coordinates, well inside the ghost-click window.
+        await page.waitForTimeout(100);
+        await page.mouse.click(x, y);
+        assert.equal(await trigger.getAttribute("aria-expanded"), "false", "rapid second mouse click did not close ⋯");
+        assert.deepEqual(errors, []);
+        assert.deepEqual(
+            blocked.filter((request) => !/^GET https:\/\/journal\.example\/(notify|coordinator)$/.test(request)),
+            [],
+        );
+    } finally {
+        await context.close();
+    }
 }
 
 // Model the events missing from desktop WebKit's touch emulation.
@@ -219,6 +248,15 @@ try {
     for (const type of [webkit, chromium]) {
         const browser = await type.launch();
         try {
+            for (const size of [{ width: 1280, height: 844 }, SIZES[0]]) {
+                const label = `${type.name()} ${size.width}x${size.height} rapid mouse toggle`;
+                try {
+                    await rapidMouseToggle(browser, size);
+                    console.log(label + ": pass");
+                } catch (error) {
+                    failures.push(`${label}: ${error.message}`);
+                }
+            }
             for (const size of SIZES) {
                 for (const theme of ["light", "dark"]) {
                     for (const scenario of cases) {
