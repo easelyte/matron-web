@@ -44,12 +44,27 @@ try {
                             const img = el.querySelector("img"),
                                 cap = el.querySelector(".mn_MediaCaption,figcaption");
                             const rect = (e) => e.getBoundingClientRect().toJSON();
+                            const tap = el.querySelector(".mn_MediaImageButton, .mj_ImageFrame");
+                            const boxes = [tap, tap.closest(".mn_MediaTile"), tap.closest(".mn_MediaSingle")].filter(
+                                Boolean,
+                            );
+                            const transparent = boxes.every((box) => {
+                                const style = getComputedStyle(box);
+                                return (
+                                    style.backgroundColor === "rgba(0, 0, 0, 0)" &&
+                                    style.backgroundImage === "none" &&
+                                    ["Top", "Right", "Bottom", "Left"].every(
+                                        (side) => parseFloat(style["border" + side + "Width"]) === 0,
+                                    )
+                                );
+                            });
                             return {
                                 img: rect(img),
                                 cap: rect(cap),
                                 card: rect(el),
                                 native: [img.naturalWidth, img.naturalHeight],
-                                tap: rect(el.querySelector(".mn_MediaImageButton, .mj_ImageFrame")),
+                                tap: rect(tap),
+                                transparent,
                             };
                         });
                         const ok =
@@ -61,8 +76,20 @@ try {
                             m.img.width <= m.native[0] * 2 + 1 &&
                             m.img.height <= m.native[1] * 2 + 1 &&
                             Math.abs(m.img.x - m.cap.x) < 3 &&
-                            (width !== 390 || Math.min(m.tap.width, m.tap.height) >= 43.9);
-                        console.log(width, role, look, i, ok ? "PASS" : "FAIL", m.cap.width, m.img.width, m.img.height);
+                            (width !== 390 || Math.min(m.tap.width, m.tap.height) >= 43.9) &&
+                            ((m.img.width >= m.tap.width - 0.1 && m.img.height >= m.tap.height - 0.1) || m.transparent);
+                        console.log(
+                            width,
+                            role,
+                            look,
+                            i,
+                            ok ? "PASS" : "FAIL",
+                            m.cap.width,
+                            m.img.width,
+                            m.img.height,
+                            "transparent:",
+                            m.transparent,
+                        );
                         if (!ok) failures++;
                         await card.screenshot({ path: out + "/" + width + "-" + role + "-" + look + "-" + i + ".png" });
                     }

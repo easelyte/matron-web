@@ -306,7 +306,13 @@ Please see LICENSE files in the repository root for full details.
     min-height: 44px;
 }
 
+[data-look="new"] .mn_MediaCard_image .mn_MediaTile {
+    background: transparent;
+    border: 0;
+}
+
 [data-look="new"] .mn_MediaCard_image .mn_MediaTile img {
+    border-radius: var(--matron-radius-card);
     width: min(100%, var(--mn-image-width));
     height: auto;
     aspect-ratio: var(--mn-media-ratio);
