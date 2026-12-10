@@ -144,6 +144,9 @@ async function main() {
             });
             try {
                 await drive(page, st);
+                // The question's CSV excerpt arrives through a lazy card and a blob read.
+                if (look === "new" && screen === "for-you" && f.state === "detail-question")
+                    await page.locator(".mn_FyDetail .mn_FileCardExcerpt table").waitFor();
                 const name = path.basename(key);
                 await page.screenshot({ path: path.join(dir, name), animations: "disabled", caret: "hide" });
                 // The current look shows the list or one item, never both, so its detail states

@@ -423,8 +423,8 @@ function stubClient(client: MatronJournalClient): void {
     }
     // The Sent fixture's first two messages were sent from this page; the rest came from elsewhere.
     if (params.get("parts") === "sent") client.sentThisSession = (id) => id === "sent-one" || id === "sent-two";
-    // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
-    // on every run, so the detail's preview has something to draw.
+    // The fixtures carry no file bytes: use deterministic stand-ins so the detail previews
+    // have something to draw, including the question's timings table.
     const realMediaUrl = client.mediaUrl.bind(client);
     const demoUrls = new Map<string, string>();
     const calls = { preview: [] as string[], full: [] as string[] };
@@ -457,6 +457,16 @@ function stubClient(client: MatronJournalClient): void {
         const bytes =
             chatMediaBlob(blobRef) ??
             demoFile(blobRef) ??
+            (blobRef.endsWith("-timings.csv")
+                ? new Blob(["box,run,requests,failed\nbuild-1,1,50,0\nbuild-1,2,50,0\ndev1,1,50,0\ndev1,2,50,0"], {
+                      type: "text/csv",
+                  })
+                : null) ??
+            (blobRef === "fixture-item-table.tsv"
+                ? new Blob(["a\tb\tc\td\te\n1\t2\t3\t4\t5\n6\t7\t8\t9\t10\n11\t12\t13\t14\t15\n16\t17\t18\t19\t20"], {
+                      type: "text/tab-separated-values",
+                  })
+                : null) ??
             (blobRef.endsWith(".csv")
                 ? new Blob(["a,b,c,d\n1,2,3,4\n5,6,7,8\n9,10,11,12"], { type: "text/csv" })
                 : null);
@@ -1714,7 +1724,16 @@ function mountChats(): void {
                           width: 360,
                           height: 320,
                       }))
-                    : [],
+                    : mode === "tables"
+                      ? [
+                            {
+                                blob_ref: "fixture-item-table.tsv",
+                                name: "table.tsv",
+                                mime: "text/tab-separated-values",
+                                size: 100,
+                            },
+                        ]
+                      : [],
             created_at: CHATS_DEMO_NOW,
             actions: ["Approve", "Wait"],
             chosen_action: mode === "answered" ? "Approve" : null,

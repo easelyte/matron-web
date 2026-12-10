@@ -65,6 +65,12 @@ export function clampWidth(width: number): number {
 const MARKDOWN = new Set(["md", "markdown", "mdx"]);
 const TABLES = new Set(["csv", "tsv"]);
 
+/** CSV and TSV share the same table excerpt on chat and item attachments. */
+export function isTableFile(name: string, mime = ""): boolean {
+    const type = mime.toLowerCase().split(";")[0].trim();
+    return TABLES.has(extensionOf(name)) || /^(text\/csv|text\/tab-separated-values)$/.test(type);
+}
+
 /** The kind word in the header's "kind · size" line. */
 export function fileKindLabel(name: string, mime: string): string {
     const extension = extensionOf(name);

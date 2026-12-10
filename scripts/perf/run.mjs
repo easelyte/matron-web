@@ -151,6 +151,7 @@ function bundleSizes() {
     for (const module of [
         "/src/journal/tracker/ItemDetail.tsx",
         "/src/journal/tracker/ItemAttachments.tsx",
+        "/src/journal/new/chats/FileCard.tsx",
         "/src/journal/tracker/ApprovalKeySheet.tsx",
         "/src/journal/tracker/ItemSkin.tsx",
         "/src/journal/new/file-preview/place.ts",
@@ -191,6 +192,7 @@ function bundleSizes() {
         "/src/journal/new/people/people.pcss",
         "/src/journal/new/file-preview/preview-chrome.pcss",
         "/src/journal/new/file-preview/file-card.pcss",
+        "/src/journal/new/chats/file-card.pcss",
         "/src/journal/new/chats/boxes.pcss",
         "/src/journal/new/primitives/empty-state.pcss",
         "/src/journal/new/primitives/screen-empty.pcss",

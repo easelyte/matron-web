@@ -14,9 +14,10 @@ import { asString, fileKindFromMime, mediaFileName, type JournalEvent } from "..
 import { formatMediaSize, mediaRenderKind, useMediaViewer } from "../../media-viewer";
 import { MediaActionPair } from "../media-actions";
 import { fileChipAttrs } from "../file-preview/open";
-import { extensionOf, fileBadge, isTextName, parseTable, saveAttachment } from "../file-preview/place";
+import { extensionOf, fileBadge, isTableFile, isTextName, parseTable, saveAttachment } from "../file-preview/place";
 import { AUTO_VIDEO_MAX_BYTES, isMediaPhone, useNear } from "./ChatMedia";
 import type { LoadedPdf } from "../../pdf-render";
+import "./file-card.pcss";
 
 // The journal serves whole files, so a preview costs the whole download. Text and table excerpts
 // load on their own only for small files: 256 KB on a laptop, 64 KB on a phone. A PDF's first page
@@ -29,7 +30,7 @@ export function fileCardGroup(name: string, mime = "") {
     const ext = extensionOf(name);
     const type = mime.toLowerCase().split(";")[0].trim();
     if (ext === "pdf" || type === "application/pdf") return "pdf";
-    if (/^(csv|tsv)$/.test(ext) || /^(text\/csv|text\/tab-separated-values)$/.test(type)) return "table";
+    if (isTableFile(name, type)) return "table";
     if (
         /^(docx?|xlsx?|pptx?|odt|ods|odp|odg|odf|ott|ots|otp)$/.test(ext) ||
         /officedocument|opendocument|msword|ms-excel|ms-powerpoint/.test(type)

@@ -94,6 +94,7 @@ jobs:
             - run: pnpm design:file-cards
             - run: pnpm design:file-preview
             - run: pnpm design:item-panel --strict
+            - run: pnpm design:item-table-excerpt
             - run: pnpm design:item-sheet-type
             - run: pnpm design:preview-narrow
             - run: pnpm design:toasts

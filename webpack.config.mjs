@@ -211,6 +211,15 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
+                    // The chat file card is also lazy-loaded by item details. Share its media
+                    // styles between those paths rather than shipping a second copy.
+                    chatMediaStyles: {
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/]new[\\/](?:media-actions|chats[\\/](?:audio-card|file-card))\.pcss$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
                     // Share the new look's drawings, primitive styles, variant context and
                     // colour variables across lazy screens. Keep the imports at the look
                     // boundaries; putting the small modules here avoids extra chunk metadata.

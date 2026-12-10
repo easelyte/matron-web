@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  * preview, and other files download.
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { MarkdownBody } from "../markdown";
@@ -30,7 +30,8 @@ import {
     type TrackerLinkHandler,
 } from "../types";
 import { fileChipAttrs } from "../new/file-preview/open";
-import { fileBadge } from "../new/file-preview/place";
+import { fileBadge, isTableFile } from "../new/file-preview/place";
+import { useDetailVariant } from "./detail-variant";
 import { humanizeSize, splitFilenameForMiddleTruncation } from "./format";
 import { splitInlineAttachments } from "./inline-attachments";
 
@@ -92,6 +93,34 @@ export function buildTrackerMediaCorpus(item: TrackerItem, comments: readonly Tr
     return corpus;
 }
 
+// The current look and non-table attachments keep their chips. Load the chat card (and its
+// preview styles) only for a new-look table, not on the tracker or application's startup path.
+const TableFileCard = lazy(() => import("../new/chats/FileCard").then((module) => ({ default: module.FileCard })));
+
+export function AttachmentChip({
+    client,
+    attachment,
+}: {
+    client?: MatronJournalClient;
+    attachment: TrackerAttachment;
+}): React.ReactElement {
+    const variant = useDetailVariant();
+    const chip = <AttachmentNameChip client={client} attachment={attachment} />;
+    if (variant !== "new" || !client || !isTableFile(attachment.name, attachment.mime)) return chip;
+    return (
+        <Suspense fallback={chip}>
+            <TableFileCard
+                key={attachment.blob_ref}
+                client={client}
+                mediaId={attachment.blob_ref}
+                filename={attachment.name || "attachment"}
+                contentType={attachment.mime}
+                size={attachment.size}
+            />
+        </Suspense>
+    );
+}
+
 /**
  * The name-and-size chip a non-image attachment renders as. A markdown file up to 2 MB is a button
  * that opens the side preview panel (where it can also be downloaded) when the app provides one.
@@ -100,7 +129,7 @@ export function buildTrackerMediaCorpus(item: TrackerItem, comments: readonly Tr
  * Every chip carries the file's data attributes, which the file preview reads to open the file in
  * its panel first. The chip is a card: the type badge and the size over the name.
  */
-export function AttachmentChip({
+function AttachmentNameChip({
     client,
     attachment,
 }: {
