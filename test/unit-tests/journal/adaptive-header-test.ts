@@ -10,7 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../../../src/journal/client";
 import { HeaderShell, MatronApp, useAdaptiveHeader } from "../../../src/journal/components";
-import { useDismissablePopover } from "../../../src/journal/use-dismissable-popover";
+import { type OpeningTap, useDismissablePopover } from "../../../src/journal/use-dismissable-popover";
 import type { ClientState, Conversation, Session } from "../../../src/journal/types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -97,10 +97,19 @@ function signedInClient(): MatronJournalClient {
     return client;
 }
 
-function Probe({ close, open = true }: { close: () => void; open?: boolean }): React.ReactElement {
+function Probe({
+    close,
+    open = true,
+    tap = null,
+}: {
+    close: () => void;
+    open?: boolean;
+    tap?: OpeningTap | null;
+}): React.ReactElement {
     const openerRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
-    useDismissablePopover(open, close, { openerRef, panelRef });
+    const tapRef = useRef(tap);
+    useDismissablePopover(open, close, { openerRef, panelRef, tapRef });
     return React.createElement(
         React.Fragment,
         null,
@@ -109,13 +118,13 @@ function Probe({ close, open = true }: { close: () => void; open?: boolean }): R
     );
 }
 
-async function mountProbe(close = jest.fn()): Promise<MountedProbe> {
+async function mountProbe(close = jest.fn(), tap?: OpeningTap): Promise<MountedProbe> {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
     const mounted = { container, root };
     mountedProbes.push(mounted);
-    await act(async () => root.render(React.createElement(Probe, { close })));
+    await act(async () => root.render(React.createElement(Probe, { close, tap })));
     return mounted;
 }
 
@@ -216,23 +225,77 @@ describe("useDismissablePopover", () => {
         const close = jest.fn();
         const { container } = await mountProbe(close);
         const opener = container.querySelector("button")!;
+        const focus = jest.spyOn(opener, "focus");
         container.querySelector<HTMLElement>("div")!.focus();
 
         await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })));
 
         expect(close).toHaveBeenCalledTimes(1);
         expect(document.activeElement).toBe(opener);
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     });
 
-    it("closes on outside scroll but not scroll inside the panel", async () => {
+    it("ignores stationary document, ancestor and internal scrolls but closes when the anchor moves", async () => {
+        let x = 20;
+        let y = 40;
+        jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({
+            x,
+            y,
+            left: x,
+            top: y,
+            right: x + 30,
+            bottom: y + 20,
+            width: 30,
+            height: 20,
+            toJSON: () => ({}),
+        }));
         const close = jest.fn();
         const { container } = await mountProbe(close);
         const panelChild = container.querySelector("span")!;
 
-        await act(async () => panelChild.dispatchEvent(new Event("scroll")));
+        await act(async () => document.dispatchEvent(new Event("scroll")));
+        await act(async () => container.dispatchEvent(new Event("scroll")));
+        y += 2;
+        await act(async () => document.body.dispatchEvent(new Event("scroll")));
         expect(close).not.toHaveBeenCalled();
 
+        // A scroll inside the panel should never dismiss it, even after a layout change.
+        x += 3;
+        await act(async () => panelChild.dispatchEvent(new Event("scroll")));
+        expect(close).not.toHaveBeenCalled();
         await act(async () => document.body.dispatchEvent(new Event("scroll")));
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    const mouse = (type: string, x: number, y: number, pointerType = "mouse"): MouseEvent => {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y });
+        Object.defineProperty(event, "pointerType", { value: pointerType });
+        return event;
+    };
+
+    it("cancels delayed compatibility mouse events at the opening tap before focus or click", async () => {
+        const now = jest.spyOn(performance, "now").mockReturnValue(10);
+        const close = jest.fn();
+        await mountProbe(close, { x: 100, y: 200, at: 10 });
+        now.mockReturnValue(310);
+        for (const type of ["pointerdown", "mousedown", "click"]) {
+            const event = mouse(type, 102, 199);
+            await act(async () => document.body.dispatchEvent(event));
+            expect(event.defaultPrevented).toBe(true);
+        }
+        expect(close).not.toHaveBeenCalled();
+        await act(async () => document.body.dispatchEvent(mouse("pointerdown", 20, 20)));
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["touch", "pen", "mouse"])("permits a real %s press at the same point", async (pointerType) => {
+        const now = jest.spyOn(performance, "now").mockReturnValue(10);
+        const close = jest.fn();
+        await mountProbe(close, { x: 100, y: 200, at: 10 });
+        now.mockReturnValue(pointerType === "mouse" ? 411 : 100);
+        const event = mouse("pointerdown", 100, 200, pointerType);
+        await act(async () => document.body.dispatchEvent(event));
+        expect(event.defaultPrevented).toBe(false);
         expect(close).toHaveBeenCalledTimes(1);
     });
 
@@ -261,6 +324,9 @@ describe("useDismissablePopover", () => {
         await act(async () => root.render(React.createElement(Probe, { close, open: false })));
 
         expect(removeEventListener).toHaveBeenCalledWith("pointerdown", expect.any(Function));
+        for (const type of ["pointerdown", "mousedown", "click"]) {
+            expect(removeEventListener).toHaveBeenCalledWith(type, expect.any(Function), true);
+        }
         expect(removeEventListener).toHaveBeenCalledWith("keydown", expect.any(Function));
         expect(removeEventListener).toHaveBeenCalledWith("scroll", expect.any(Function), true);
 

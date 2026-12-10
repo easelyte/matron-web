@@ -5,19 +5,65 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { type RefObject, useEffect, useLayoutEffect } from "react";
+import { type MouseEvent as ReactMouseEvent, type RefObject, useLayoutEffect } from "react";
+
+export interface OpeningTap {
+    x: number;
+    y: number;
+    at: number;
+}
+
+/** Keyboard activation has no tap point. Safari may expose the touch click as a MouseEvent. */
+export function openingTap(event: ReactMouseEvent): OpeningTap | null {
+    return event.detail > 0 ? { x: event.clientX, y: event.clientY, at: performance.now() } : null;
+}
+
+/** A delayed compatibility mouse sequence can hit a different element after the menu swaps
+ * to a sheet. Cancel it before it transfers focus or activates the underlying control.
+ * A new touch/pen press (even at the same point), or a press elsewhere, is a real interaction. */
+export function useOpeningTapGuard(open: boolean, tapRef?: RefObject<OpeningTap | null>): void {
+    useLayoutEffect(() => {
+        if (!open || !tapRef) return;
+        const guard = (event: MouseEvent): void => {
+            const tap = tapRef.current;
+            if (
+                !tap ||
+                performance.now() - tap.at > 400 ||
+                Math.abs(event.clientX - tap.x) > 8 ||
+                Math.abs(event.clientY - tap.y) > 8 ||
+                (event.type === "pointerdown" && ["touch", "pen"].includes((event as PointerEvent).pointerType)) ||
+                (event.type === "click" && event.detail === 0)
+            ) {
+                tapRef.current = null;
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+        };
+        const types = ["pointerdown", "mousedown", "click"] as const;
+        for (const type of types) document.addEventListener(type, guard, true);
+        return () => {
+            for (const type of types) document.removeEventListener(type, guard, true);
+        };
+    }, [open, tapRef]);
+}
 
 /**
  * Closes an open popover on a pointer press outside its opener and panel, on Escape (focus
- * goes back to the opener) and on a scroll outside the panel. Its own module so the header
+ * goes back to the opener) and on a scroll that moves its anchor. Its own module so the header
  * controls in other files can use it without importing components.tsx.
  */
 export function useDismissablePopover(
     open: boolean,
     close: () => void,
-    refs: { openerRef: RefObject<HTMLElement | null>; panelRef: RefObject<HTMLElement | null> },
+    refs: {
+        openerRef: RefObject<HTMLElement | null>;
+        panelRef: RefObject<HTMLElement | null>;
+        tapRef?: RefObject<OpeningTap | null>;
+    },
 ): void {
-    const { openerRef, panelRef } = refs;
+    const { openerRef, panelRef, tapRef } = refs;
+    useOpeningTapGuard(open, tapRef);
     // Keep the DOM/focus relationship and vertical anchor, but fit the menu inside
     // the clipped chat pane. Observe geometry only while a header menu is open.
     useLayoutEffect(() => {
@@ -47,8 +93,11 @@ export function useDismissablePopover(
             window.removeEventListener("resize", place);
         };
     }, [open, openerRef, panelRef]);
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!open) return;
+        // Snapshot before the caller's focus-on-open layout effect. The transcript,
+        // document and other scrollers can all emit scrolls without moving this anchor.
+        const anchor = openerRef.current?.getBoundingClientRect();
         const onPointerDown = (event: PointerEvent): void => {
             const target = event.target as Node;
             if (!openerRef.current?.contains(target) && !panelRef.current?.contains(target)) close();
@@ -56,20 +105,22 @@ export function useDismissablePopover(
         const onKeyDown = (event: KeyboardEvent): void => {
             if (event.key !== "Escape") return;
             close();
-            openerRef.current?.focus();
+            openerRef.current?.focus({ preventScroll: true });
         };
         const onScroll = (event: Event): void => {
             const target = event.target as Node;
             if (panelRef.current?.contains(target)) return;
-            // A chat's transcript follows the live turn by scrolling itself. It cannot move
-            // the header's anchor, and must not dismiss the menu or Usage sheet while the
-            // operator is tapping/reading it. A user press outside still dismisses normally.
-            if (
-                openerRef.current?.closest(".mj_ChatHeader") &&
-                target instanceof Element &&
-                target.closest(".mj_ChatView_messagePanel")
-            )
-                return;
+            const opener = openerRef.current;
+            if (anchor && opener?.isConnected) {
+                const current = opener.getBoundingClientRect();
+                if (
+                    Math.abs(current.left - anchor.left) <= 2 &&
+                    Math.abs(current.top - anchor.top) <= 2 &&
+                    Math.abs(current.right - anchor.right) <= 2 &&
+                    Math.abs(current.bottom - anchor.bottom) <= 2
+                )
+                    return;
+            }
             close();
         };
         document.addEventListener("pointerdown", onPointerDown);

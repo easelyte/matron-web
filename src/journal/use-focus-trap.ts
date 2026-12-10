@@ -27,10 +27,10 @@ export function useFocusTrap(rootRef: RefObject<HTMLElement | null>): void {
         if (root && !root.contains(document.activeElement)) {
             const first = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].find((el) => el.tabIndex >= 0);
             if (first) {
-                first.focus();
+                first.focus({ preventScroll: true });
             } else {
                 if (!root.hasAttribute("tabindex")) root.setAttribute("tabindex", "-1");
-                root.focus();
+                root.focus({ preventScroll: true });
             }
         }
 
@@ -65,7 +65,7 @@ export function useFocusTrap(rootRef: RefObject<HTMLElement | null>): void {
         document.addEventListener("keydown", onKey);
         return () => {
             document.removeEventListener("keydown", onKey);
-            if (opener && opener !== document.body && opener.isConnected) opener.focus();
+            if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
         };
     }, [rootRef, opener]);
 }
