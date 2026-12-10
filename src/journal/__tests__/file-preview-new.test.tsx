@@ -33,6 +33,7 @@ import {
     placePreview,
     previewRoom,
 } from "../new/file-preview/place";
+import { FileCard } from "../new/chats/FileCard";
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
 import { AttachmentChip } from "../tracker/ItemAttachments";
@@ -271,6 +272,18 @@ describe("a file chip with the new file preview", () => {
             },
         };
     }
+
+    it("restores focus to the file card Expand button when its preview closes", async () => {
+        await scene(jest.fn(), "view", {}, (client) => (
+            <FileCard client={client} mediaId="table" filename="table.csv" size={100} />
+        ));
+        const expand = document.querySelector<HTMLButtonElement>(".mn_MediaExpand")!;
+        expand.focus();
+        await act(async () => expand.click());
+        expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
+        await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close preview"]')!.click());
+        expect(document.activeElement).toBe(expand);
+    });
 
     it("takes only a chip in the view beside it, never one in a sheet or a dialog", async () => {
         for (const where of ["outside", "dialog"] as const) {
@@ -743,6 +756,59 @@ describe("the file preview panel follows the page", () => {
 });
 
 describe("chat item previews", () => {
+    it.each([1440, 390])(
+        "opens a table from the item panel at %ipx and returns to its Expand button",
+        async (width) => {
+            windowWide(width);
+            globalThis.fetch = jest.fn(async () => ({ ok: true, text: async () => "a,b\n1,2" }) as Response);
+            const client = new MatronJournalClient();
+            jest.spyOn(client, "mediaUrl").mockResolvedValue("blob:table");
+            jest.spyOn(client, "readItem").mockResolvedValue({
+                item: trackerItem({
+                    num: 21,
+                    attachments: [{ blob_ref: "table", name: "table.csv", mime: "text/csv", size: 100 }],
+                }),
+                comments: [],
+            });
+            const download = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+            const row = React.createRef<HTMLDivElement>();
+            const host = React.createRef<HTMLDivElement>();
+            const view = await mount(
+                <div ref={row}>
+                    <div ref={host}>
+                        <a href="matron://item/21">Item</a>
+                    </div>
+                    <FilePreviewRoot
+                        client={client}
+                        row={row}
+                        host={host}
+                        split={false}
+                        intercept={{ current: undefined }}
+                        items
+                        othersOpen={false}
+                        closeOthers={() => undefined}
+                        viewKey="chat"
+                    />
+                </div>,
+            );
+            await act(async () =>
+                view
+                    .querySelector<HTMLAnchorElement>("a")!
+                    .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+            );
+            const expand = view.querySelector<HTMLButtonElement>(".mn_ItemPreview .mn_MediaExpand")!;
+            expect(expand).not.toBeNull();
+            expect(view.querySelector(".mn_ItemPreview")?.getAttribute("role")).toBe(width === 390 ? "dialog" : null);
+            expand.focus();
+            await act(async () => expand.click());
+            expect(download).not.toHaveBeenCalled();
+            expect(view.querySelector('[aria-label="File preview"] .mn_FilePreview_table')).not.toBeNull();
+            await act(async () => view.querySelector<HTMLButtonElement>('[aria-label="Close preview"]')!.click());
+            expect(view.querySelector('[aria-label="File preview"]')).toBeNull();
+            expect(document.activeElement).toBe(expand);
+        },
+    );
+
     it.each([1440, 1050, 390])("routes chat item links at %ipx, swaps and closes", async (width) => {
         windowWide(width);
         const client = new MatronJournalClient();

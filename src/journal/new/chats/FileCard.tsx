@@ -14,9 +14,10 @@ import { asString, fileKindFromMime, mediaFileName, type JournalEvent } from "..
 import { formatMediaSize, mediaRenderKind, useMediaViewer } from "../../media-viewer";
 import { MediaActionPair } from "../media-actions";
 import { fileChipAttrs } from "../file-preview/open";
-import { extensionOf, fileBadge, isTextName, parseTable, saveAttachment } from "../file-preview/place";
+import { extensionOf, fileBadge, isTableFile, isTextName, parseTable, saveAttachment } from "../file-preview/place";
 import { AUTO_VIDEO_MAX_BYTES, isMediaPhone, useNear } from "./ChatMedia";
 import type { LoadedPdf } from "../../pdf-render";
+import "./file-card.pcss";
 
 // The journal serves whole files, so a preview costs the whole download. Text and table excerpts
 // load on their own only for small files: 256 KB on a laptop, 64 KB on a phone. A PDF's first page
@@ -29,7 +30,7 @@ export function fileCardGroup(name: string, mime = "") {
     const ext = extensionOf(name);
     const type = mime.toLowerCase().split(";")[0].trim();
     if (ext === "pdf" || type === "application/pdf") return "pdf";
-    if (/^(csv|tsv)$/.test(ext) || /^(text\/csv|text\/tab-separated-values)$/.test(type)) return "table";
+    if (isTableFile(name, type)) return "table";
     if (
         /^(docx?|xlsx?|pptx?|odt|ods|odp|odg|odf|ott|ots|otp)$/.test(ext) ||
         /officedocument|opendocument|msword|ms-excel|ms-powerpoint/.test(type)
@@ -81,13 +82,13 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
             ? !phone && size <= AUTO_PDF_MAX_BYTES
             : size <= (phone ? PHONE_AUTO_FILE_MAX_BYTES : AUTO_FILE_MAX_BYTES));
     const { ref, near } = useNear(!previewable || !automatic);
-    const [requested, setRequested] = useState(false);
+    const [requested, setRequested] = useState(0);
     const [preview, setPreview] = useState<Preview>();
     const [failed, setFailed] = useState(false);
     const [expired, setExpired] = useState(false);
     const viewer = useMediaViewer();
     const markdown = useMarkdownPreview();
-    const enabled = previewable && (requested || (automatic && near));
+    const enabled = previewable && (requested > 0 || (automatic && near));
     useEffect(() => {
         if (!enabled || client.isMediaExpired(mediaId)) return;
         let active = true;
@@ -151,13 +152,12 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
             active = false;
             pdf?.destroy();
         };
-    }, [client, mediaId, enabled, group, filename, contentType]);
+    }, [client, mediaId, enabled, group, filename, contentType, requested]);
 
     if (expired || client.isMediaExpired(mediaId)) return <ExpiredFile filename={filename} contentType={contentType} />;
     const download = () => {
         void saveAttachment(client, mediaId, filename).catch((error) => {
             if (isMediaExpiredError(error)) setExpired(true);
-            else setFailed(true);
         });
     };
     const open = (opener: HTMLElement) => {
@@ -184,9 +184,11 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
                     </b>
                     <small>{[formatMediaSize(size), preview?.meta].filter(Boolean).join(" · ")}</small>
                 </div>
-                {/* The pair's wrapper carries the file's data so the preview can take Expand;
-                    Download keeps its own action. */}
-                <span className="mn_FileCardActions" {...attrs} data-file-card-open={cardOpen}>
+                <span
+                    className="mn_FileCardActions"
+                    {...(!previewable ? attrs : undefined)}
+                    data-file-card-open={!previewable ? cardOpen : undefined}
+                >
                     <MediaActionPair
                         client={client}
                         item={{
@@ -198,16 +200,23 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
                             filename,
                             size,
                         }}
-                        expandable={previewable && !failed}
+                        expandable={previewable}
+                        expandAttrs={{ ...attrs, "data-file-card-open": cardOpen }}
                         onExpand={open}
                     />
                 </span>
             </header>
             {previewable &&
-                !failed &&
-                (!automatic && !requested ? (
-                    <button type="button" className="mn_FileCardTap" onClick={() => setRequested(true)}>
-                        Preview
+                (failed || (!automatic && !requested) ? (
+                    <button
+                        type="button"
+                        className="mn_FileCardTap"
+                        onClick={() => {
+                            setFailed(false);
+                            setRequested((n) => n + 1);
+                        }}
+                    >
+                        {failed ? "Preview — try again" : "Preview"}
                     </button>
                 ) : (
                     <div

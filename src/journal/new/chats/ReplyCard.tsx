@@ -20,6 +20,7 @@ import {
 } from "../../types";
 import { formatClockTime } from "../../date-format";
 import { buildTrackerMediaCorpus, InlineBody } from "../../tracker/ItemAttachments";
+import { DetailVariantContext } from "../../tracker/detail-variant";
 import { useMediaViewerState, MediaViewerContext } from "../../media-viewer";
 import { closedStatusLabel, needsApprovalKey, newestActionSet } from "../../tracker/format";
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
@@ -325,13 +326,15 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                     )}
                     {hasBody && (
                         <div ref={content} className={`mj_ReplyCard_body${expanded ? " mj_ReplyCard_expanded" : ""}`}>
-                            <InlineBody
-                                client={client}
-                                body={body}
-                                attachments={attachments ?? []}
-                                label={`reply-${event.seq}`}
-                                onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
-                            />
+                            <DetailVariantContext.Provider value="new">
+                                <InlineBody
+                                    client={client}
+                                    body={body}
+                                    attachments={attachments ?? []}
+                                    label={`reply-${event.seq}`}
+                                    onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
+                                />
+                            </DetailVariantContext.Provider>
                         </div>
                     )}
                     {!hasBody && payload.action === "reopened" && <span>Reopened</span>}

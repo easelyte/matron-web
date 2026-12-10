@@ -68,7 +68,7 @@ try {
                 });
                 let cardMaterial;
                 try {
-                    const card = forYou.page.locator(".mn_FyDetail .mj_TrackerAttachmentChip_download");
+                    const card = forYou.page.locator(".mn_FyDetail .mn_FileCard[data-group=table]");
                     await card.waitFor({ state: "visible" });
                     cardMaterial = await card.evaluate((n, properties) => {
                         const style = getComputedStyle(n);

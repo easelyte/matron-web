@@ -177,13 +177,17 @@ it("requires a tap for unknown size", async () => {
     expect(client.mediaUrl).not.toHaveBeenCalled();
 });
 
-it("falls back to a badge and Download when the preview fails", async () => {
+it.each(["budget.csv", "notes.md", "report.pdf"])("keeps Expand and retries a failed %s excerpt", async (name) => {
     jest.mocked(globalThis.fetch).mockRejectedValueOnce(new Error("Unavailable"));
-    await mount("notes.md");
+    await mount(name);
     await near();
-    expect(container.querySelectorAll("button")).toHaveLength(1);
     expect(container.querySelector(".mn_FileCardExcerpt")).toBeNull();
-    expect(container.querySelector('[aria-label="Download notes.md"]')).not.toBeNull();
+    expect(container.querySelector(`[aria-label="Download ${name}"]`)).not.toBeNull();
+    expect(container.querySelector(`[aria-label="Open ${name} full screen"]`)).not.toBeNull();
+    expect(tap().textContent).toContain("Preview");
+    await act(async () => tap().click());
+    expect(client.mediaUrl).toHaveBeenCalledTimes(2);
+    expect(container.querySelector(".mn_FileCardExcerpt")).not.toBeNull();
 });
 
 it("renders the existing expired placeholder after a reaped blob", async () => {
@@ -194,8 +198,7 @@ it("renders the existing expired placeholder after a reaped blob", async () => {
 });
 
 it("leaves PDF and Markdown Expand to their own viewers and sends other text to the preview panel", async () => {
-    const expand = (name: string) =>
-        container.querySelector(`[aria-label="Open ${name} full screen"]`)!.closest(".mn_FileCardActions")!;
+    const expand = (name: string) => container.querySelector(`[aria-label="Open ${name} full screen"]`)!;
     await mount("notes.md");
     expect(expand("notes.md").hasAttribute("data-file-card-open")).toBe(false);
     await mount("report.pdf");
