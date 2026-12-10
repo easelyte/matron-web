@@ -16,10 +16,9 @@ Please see LICENSE files in the repository root for full details.
  *     colours), the bar, the Compact link and the box vitals block.
  *
  * Each number below is measured from the design (the Chats screen with a chat open; the gauge's
- * popover and the Session status sheet), in both themes. The design's popover also has an account
- * line and Edit pin / See all boxes rows, and its sheet Model and Effort rows; the app has no
- * data or destination for those, so the check measures the first row from the box's top edge
- * minus them (the design's offsets with those lines taken out) and does not check the height.
+ * popover and the Session status sheet), in both themes. The app omits the desktop popover's
+ * account line and Edit pin / See all boxes rows. The phone uses the existing Session status
+ * sheet, including its account subtitle and Model and Effort rows (see status-sheet-head.mjs).
  *
  *   node scripts/design/chat-find-usage.mjs        (after `pnpm build:design`)
  *
@@ -93,11 +92,12 @@ const DESIGN = {
         shadowColor: [0, 0, 0, 0.4],
         padding: "0px 0px 34px",
         grab: { x: 177, y: 6, w: 36, h: 5, radius: "3px" },
-        head: { y: 15, h: 52 },
+        head: { y: 15, h: 56.8 },
         title: { x: 16 },
         close: { rightInset: 16, size: 32 },
-        // First row under the head: the design's 100 minus its Model and Effort rows (88).
-        firstRowFromHead: 12,
+        // Two model/effort rows and their bottom border, then the meter body's inset.
+        modelEffortHeight: 89,
+        firstRowFromModelEffort: 12,
         rowX: 18,
         compactRight: 18,
     },
@@ -198,6 +198,7 @@ function measureUsage(phone) {
                   head: rel(sheetHead),
                   title: rel(sheetHead.querySelector("b")),
                   close: rel(sheetHead.querySelector("button")),
+                  modelEffort: rel(root.querySelector(".mn_SessionStatusRows")),
               }
             : null,
     };
@@ -236,7 +237,7 @@ function checkUsage(label, m, theme, phone) {
         colour(`${label} grab colour`, p.grab.background, c.line);
         near(`${label} head y`, p.head.y, d.head.y);
         near(`${label} head height`, p.head.h, d.head.h);
-        colour(`${label} head background`, p.head.background, c.sunken);
+        colour(`${label} head background`, p.head.background, c.surface);
         near(`${label} head title x`, p.title.x, d.title.x);
         equal(`${label} head title weight`, p.title.fontWeight, "600");
         // The phone sheet title follows the shared sheet-title style (design:sheet-titles), not the row size.
@@ -247,7 +248,13 @@ function checkUsage(label, m, theme, phone) {
         equal(`${label} close radius`, p.close.radius, "50%");
         colour(`${label} close colour`, p.close.color, c.quiet);
         colour(`${label} close background`, p.close.background, c.sunken);
-        near(`${label} first row below head`, m.rows[0].row.y - (p.head.y + p.head.h), d.firstRowFromHead);
+        near(`${label} Model and Effort directly below head`, p.modelEffort.y, p.head.y + p.head.h);
+        near(`${label} Model and Effort height`, p.modelEffort.h, d.modelEffortHeight);
+        near(
+            `${label} first row below Model and Effort`,
+            m.rows[0].row.y - (p.modelEffort.y + p.modelEffort.h),
+            d.firstRowFromModelEffort,
+        );
     } else {
         near(`${label} box border`, m.box.border, d.border);
         near(`${label} right edge against gauge`, m.boxEdges.right - m.gauge.right, d.rightOfGauge);

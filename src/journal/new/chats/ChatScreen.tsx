@@ -36,8 +36,8 @@ import {
 } from "../../status";
 import { isWeekLine, weeklyForBox } from "../boxes/model";
 import type { BoxStatus, SessionStatus } from "../../types";
-import { reportChunkError } from "../../chunk-error";
-import { openingTap, type OpeningTap, trackOpeningPointer, useOpeningTapGuard } from "../../use-dismissable-popover";
+import { type OpeningTap, trackOpeningPointer } from "../../use-dismissable-popover";
+import { useSessionStatusSheet } from "./use-session-status-sheet";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
 import { CoordinatorIcon } from "../shell/rail-icons";
 import { boxInitial, boxSlot } from "./model";
@@ -75,10 +75,8 @@ export function PhoneStatusAvatar({
     avatar,
     ...props
 }: Omit<SessionStatusSheetProps, "onClose"> & { avatar: React.ReactNode }): React.ReactElement {
-    const [Sheet, setSheet] = useState<React.ComponentType<SessionStatusSheetProps>>();
-    const [open, setOpen] = useState(false);
     const tapRef = useRef<OpeningTap | null>(null);
-    useOpeningTapGuard(open, tapRef);
+    const { Sheet, open, show, close } = useSessionStatusSheet(tapRef);
     return (
         <>
             <button
@@ -89,25 +87,11 @@ export function PhoneStatusAvatar({
                 aria-expanded={open}
                 onPointerDown={trackOpeningPointer}
                 onPointerCancel={trackOpeningPointer}
-                onClick={(event) => {
-                    // Safari does not focus buttons on tap. The sheet's focus trap must know its opener.
-                    tapRef.current = openingTap(event);
-                    event.currentTarget.focus({ preventScroll: true });
-                    setOpen(true);
-                    if (!Sheet) {
-                        void import(/* webpackChunkName: "session-status-sheet" */ "./SessionStatusSheet").then(
-                            (module) => setSheet(() => module.SessionStatusSheet),
-                            (error) => {
-                                setOpen(false);
-                                reportChunkError(error);
-                            },
-                        );
-                    }
-                }}
+                onClick={(event) => show(event, event.currentTarget)}
             >
                 {avatar}
             </button>
-            {open && Sheet && <Sheet {...props} onClose={() => setOpen(false)} />}
+            {open && Sheet && <Sheet {...props} onClose={close} />}
         </>
     );
 }

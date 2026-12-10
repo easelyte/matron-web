@@ -189,14 +189,8 @@ import {
 } from "./room-sender";
 import { convoNotifyState, notificationsFor, unreadTotal as countUnread } from "./notifications";
 import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationRooms } from "./ChatHeaderRooms";
-import {
-    openingTap,
-    type OpeningTap,
-    trackOpeningPointer,
-    useDismissablePopover,
-    useOpeningTapGuard,
-} from "./use-dismissable-popover";
-import { reportChunkError } from "./chunk-error";
+import { openingTap, type OpeningTap, trackOpeningPointer, useDismissablePopover } from "./use-dismissable-popover";
+import { useSessionStatusSheet } from "./new/chats/use-session-status-sheet";
 import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
@@ -3854,7 +3848,6 @@ function HeaderOverflowMenu({
     conversation,
     state: suppliedState,
     extras,
-    usage,
     glyph,
     row,
 }: {
@@ -3874,11 +3867,8 @@ function HeaderOverflowMenu({
     glyph?: React.ReactNode;
     /** Sections shown above the actions (the folded Rooms and bell); `pick` closes the menu,
      *  runs the choice and gives focus back to the ⋯ button. `menu.dismiss` closes it and leaves
-     *  focus to what the choice opens; `menu.openUsage` opens the usage popover. */
+     *  focus to what the choice opens; `menu.openUsage` opens Session status. */
     extras?: (pick: (run: () => void) => void, menu: OverflowMenuControls) => React.ReactNode;
-    /** The usage popover under the ⋯ button (`menu.openUsage`), when the header has no room to
-     *  show the meters itself; given a way to close it. */
-    usage?: (close: () => void) => React.ReactNode;
 }): React.ReactElement {
     // The list deliberately ignores transient status/events when memoizing rows. Read a
     // live snapshot while its menu is open so the selected/cached target never sees stale offers.
@@ -3911,19 +3901,11 @@ function HeaderOverflowMenu({
         if (roomsOpen)
             roomsPanelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus({ preventScroll: true });
     }, [roomsOpen]);
-    const [usageOpen, setUsageOpen] = useState(false);
-    const usagePanelRef = useRef<HTMLDivElement>(null);
-    const closeUsage = useCallback(() => setUsageOpen(false), []);
-    useDismissablePopover(usageOpen && Boolean(usage), closeUsage, { openerRef, panelRef: usagePanelRef, tapRef });
-    useLayoutEffect(() => {
-        if (usageOpen) usagePanelRef.current?.focus({ preventScroll: true });
-    }, [usageOpen]);
     const toggle = usePressToggle(open, (next, event) => {
         const tap = openingTap(event);
         tapRef.current = next ? tap : null;
         setOpen(next);
         if (next) {
-            setUsageOpen(false);
             closeRooms();
             closeNotify();
         } else openerRef.current?.focus({ preventScroll: true });
@@ -3944,11 +3926,12 @@ function HeaderOverflowMenu({
 
     const [pinDialog, setPinDialog] = useState<PinDialogTarget>();
     const [browserConfirm, setBrowserConfirm] = useState(false);
-    const [statusSheet, setStatusSheet] =
-        useState<React.ComponentType<import("./new/chats/SessionStatusSheet").SessionStatusSheetProps>>();
-    const [statusRequested, setStatusRequested] = useState(false);
-    // Guard the handoff even while the status sheet's lazy chunk is loading.
-    useOpeningTapGuard(statusRequested, tapRef);
+    const {
+        Sheet: statusSheet,
+        open: statusRequested,
+        show: openStatus,
+        close: closeStatus,
+    } = useSessionStatusSheet(tapRef);
     const [filesOpen, setFilesOpen] = useState(false);
     const [targetEvents, setTargetEvents] = useState<ClientState["events"]>([]);
     const targetSelected = state.selectedConversationId === conversation.id;
@@ -3973,17 +3956,8 @@ function HeaderOverflowMenu({
         boxVitalsOf(state, conversation),
     );
     const showStatus = (event: React.MouseEvent): void => {
-        tapRef.current = openingTap(event);
-        openerRef.current?.focus({ preventScroll: true });
+        openStatus(event, openerRef.current);
         close();
-        setStatusRequested(true);
-        void import(/* webpackChunkName: "session-status-sheet" */ "./new/chats/SessionStatusSheet").then(
-            (module) => setStatusSheet(() => module.SessionStatusSheet),
-            (error) => {
-                setStatusRequested(false);
-                reportChunkError(error);
-            },
-        );
     };
 
     const id = conversation.id;
@@ -4037,7 +4011,6 @@ function HeaderOverflowMenu({
             !open &&
             !notifyOpen &&
             !roomsOpen &&
-            !usageOpen &&
             !pinDialog &&
             !browserConfirm &&
             !statusRequested &&
@@ -4051,7 +4024,6 @@ function HeaderOverflowMenu({
         open,
         notifyOpen,
         roomsOpen,
-        usageOpen,
         pinDialog,
         browserConfirm,
         statusRequested,
@@ -4111,7 +4083,6 @@ function HeaderOverflowMenu({
                 // Outside presses are handled by the dismiss hook, not this ambiguous blur.
                 if (!row && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) {
                     close();
-                    if (usage) closeUsage();
                     closeRooms();
                     closeNotify();
                 }
@@ -4210,11 +4181,7 @@ function HeaderOverflowMenu({
                             close();
                             setRoomsOpen(true);
                         },
-                        openUsage: (event) => {
-                            tapRef.current = openingTap(event);
-                            close();
-                            setUsageOpen(true);
-                        },
+                        openUsage: showStatus,
                     })}
                     {(!coordinator || phone) && notificationRow}
                     {coordinator && chatsSkin ? (
@@ -4394,17 +4361,6 @@ function HeaderOverflowMenu({
             {chatsSkin && roomsOpen && rooms.length > 0 && (
                 <chatsSkin.RoomsOverflowMenu {...{ client, state, rooms, row, roomsPanelRef, closeRooms, openerRef }} />
             )}
-            {usage && usageOpen && (
-                <div
-                    ref={usagePanelRef}
-                    className="mj_HeaderMenu mj_UsagePopover mn_UsagePopover"
-                    role="dialog"
-                    aria-label="Usage"
-                    tabIndex={-1}
-                >
-                    {usage(closeUsage)}
-                </div>
-            )}
             {filesOpen && <MediaBrowserPortal client={client} convoId={id} onClose={() => setFilesOpen(false)} />}
             {statusRequested &&
                 statusSheet &&
@@ -4415,9 +4371,10 @@ function HeaderOverflowMenu({
                     boxStatus: state.boxStatuses[conversation.agent_device_id ?? -1],
                     boxStatuses: state.boxStatuses,
                     boxName: chatsSkin?.headerBoxName(state, conversation),
-                    meters,
+                    meters: row ? meters : (chatsSkin?.newHeaderMeters(meters) ?? meters),
                     now: Date.now(),
-                    onClose: () => setStatusRequested(false),
+                    onCompact: row ? undefined : chatsSkin?.headerUsageCompact(client, !!targetStatus?.context),
+                    onClose: closeStatus,
                 })}
             {routinesOpen && <RoutinesSheet client={client} onClose={() => setRoutinesOpen(false)} />}
             {pinDialog && (
@@ -5112,23 +5069,6 @@ function ChatHeader({
                                         />
                                     )
                                   : undefined
-                        }
-                        usage={
-                            narrow && skin
-                                ? (closeUsage) => (
-                                      <skin.UsagePanel
-                                          boxStatus={boxStatus}
-                                          boxStatuses={state.boxStatuses}
-                                          boxId={conversation.agent_device_id ?? -1}
-                                          agentKind={conversation.agent_kind}
-                                          meters={meters}
-                                          boxName={boxName}
-                                          now={usageNow}
-                                          onCompact={usageCompact}
-                                          onClose={closeUsage}
-                                      />
-                                  )
-                                : undefined
                         }
                         glyph={skin && <skin.MoreGlyph />}
                     />,

@@ -938,17 +938,20 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => item("Compact context").click());
         expect(send).toHaveBeenCalledWith("/snap-compact", "c1");
 
-        // Usage opens the usage popover with every meter.
+        // Usage opens the same body-portalled modal as the avatar.
         await openMenu();
         await act(async () => item("Usage").click());
-        const popover = container.querySelector('[role="dialog"][aria-label="Usage"]')!;
-        expect(popover).not.toBeNull();
-        expect(popover.querySelector(".mn_UsagePanel")).not.toBeNull();
+        const dialog = document.body.querySelector('[role="dialog"][aria-label="Session status"]')!;
+        expect(dialog.parentElement).toBe(document.body);
+        expect(dialog.querySelector(".mn_SessionStatusSheet .mn_UsagePanel")).not.toBeNull();
+        expect(container.querySelector(".mn_SessionStatusSheet")).toBeNull();
+        await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+        expect(document.activeElement).toBe(header().querySelector(".mj_HeaderOverflowTrigger"));
 
         // Files opens the media browser.
         await openMenu();
         await act(async () => item("Media").click());
-        expect(container.querySelector('[role="dialog"][aria-label="Usage"]')).toBeNull();
+        expect(document.body.querySelector(".mn_SessionStatusSheet")).toBeNull();
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
     });
 
