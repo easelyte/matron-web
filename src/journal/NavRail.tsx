@@ -113,7 +113,7 @@ export function NavRail({
     icons?: Partial<Record<NavKey | "coordinator", NavIcon>>;
     /** Optional entries to show (Channels). */
     extra?: ReadonlyArray<NavKey>;
-    /** The new frame's destination shortcuts, added to the tooltips; the accessible names stay as they are. */
+    /** The new frame's destination shortcuts, added to count-aware tooltips; the accessible names stay as they are. */
     shortcuts?: Partial<Record<NavKey | "coordinator", NavRailShortcut>>;
     /** The new frame's pinned chats, under the Coordinator. */
     pins?: React.ReactNode;
@@ -138,7 +138,12 @@ export function NavRail({
             <span className={`mj_NavRail_status mj_NavRail_status_${connection}`} aria-hidden="true" />
         </button>
     );
-    const coordinatorHint = entryHint("Coordinator", shortcuts?.coordinator);
+    const coordinatorName =
+        coordinator?.accessibleName ??
+        (coordinator?.unread ? `Coordinator, ${coordinator.unread} unread` : "Coordinator");
+    // The new rail can hide its labels. Its hints must explain the counts as well as
+    // identify the destination, even for entries without a digit shortcut.
+    const coordinatorHint = entryHint(shortcuts ? coordinatorName : "Coordinator", shortcuts?.coordinator);
     const CoordinatorGlyph = icons?.coordinator ?? PersonCheckIcon;
     const SearchGlyph = icons?.search ?? SearchIcon;
     return (
@@ -149,10 +154,7 @@ export function NavRail({
                     className="mj_NavRail_entry"
                     data-nav="coordinator"
                     aria-current={coordinator.selected ? "page" : undefined}
-                    aria-label={
-                        coordinator.accessibleName ??
-                        (coordinator.unread ? `Coordinator, ${coordinator.unread} unread` : "Coordinator")
-                    }
+                    aria-label={coordinatorName}
                     {...coordinatorHint.button}
                     onClick={coordinator.onOpen}
                 >
@@ -176,7 +178,8 @@ export function NavRail({
                     const count = counts[key] ?? 0;
                     // The Coordinator's conversation is under Conversations, but its own entry is current.
                     const selected = key === active && !(key === "conversations" && coordinator?.selected);
-                    const hint = entryHint(label, shortcuts?.[key]);
+                    const name = count > 0 ? `${label}, ${count} ${countNoun}` : label;
+                    const hint = entryHint(shortcuts ? name : label, shortcuts?.[key]);
                     const Glyph = icons?.[key] ?? Icon;
                     return (
                         <button
@@ -185,7 +188,7 @@ export function NavRail({
                             className="mj_NavRail_entry"
                             data-nav={key}
                             aria-current={selected ? "page" : undefined}
-                            aria-label={count > 0 ? `${label}, ${count} ${countNoun}` : label}
+                            aria-label={name}
                             {...hint.button}
                             onClick={() => onSelect(key)}
                         >

@@ -10656,7 +10656,15 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) || addressNotFound ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
                         >
                             {addressNotFound ? (
-                                <AddressNotFound onHome={() => client.openTrackerView({ view: "inbox" })} />
+                                <AddressNotFound
+                                    onHome={() => client.openTrackerView({ view: "inbox" })}
+                                    reason={shellHistory.unresolved?.reason}
+                                    num={
+                                        shellHistory.unresolved?.route.kind === "number"
+                                            ? shellHistory.unresolved.route.num
+                                            : undefined
+                                    }
+                                />
                             ) : state.trackerView?.open && state.trackerView.view === "settings" ? (
                                 <div
                                     ref={setSettingsHost}

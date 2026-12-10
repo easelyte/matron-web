@@ -658,7 +658,7 @@ describe("the rail's shortcut tooltips", () => {
         expect(tip("coordinator")).toBe("Coordinator (Alt+1)");
         expect(tip("projects")).toBe("Projects (Alt+2)");
         expect(tip("decisions")).toBe("For you (Alt+3)");
-        expect(tip("conversations")).toBe("Chats (Alt+4)");
+        expect(tip("conversations")).toBe("Chats, 2 unread (Alt+4)");
         expect(tip("memories")).toBe("Memories (Alt+5)");
         // The Ops page's boxes, named Boxes on the rail, with the box glyph.
         expect(tip("ops")).toBe("Boxes (Alt+6)");
@@ -675,6 +675,23 @@ describe("the rail's shortcut tooltips", () => {
         expect(railEntry("search").title).toBe("Search (Ctrl+K)");
         // The browser keeps Ctrl+, in a tab.
         expect(settings().title).toBe("Settings · connected");
+    });
+
+    it("explains a capped badge and counts on a destination without a digit shortcut", async () => {
+        platform("Linux x86_64");
+        setLook("shell", "new");
+        setLook("channels", "new");
+        await render(
+            signedInClient([
+                convo("c1", { kind: "agent", unread_count: 123 }),
+                convo("ch1", { kind: "channel", unread_count: 47 }),
+            ]),
+        );
+        expect(railEntry("conversations").querySelector(".mj_NavRail_badge")?.textContent).toBe("99+");
+        expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 123 unread");
+        expect(tip("conversations")).toBe("Chats, 123 unread (Alt+4)");
+        expect(railEntry("channels").getAttribute("aria-label")).toBe("Channels, 47 unread");
+        expect(railEntry("channels").title).toBe("Channels, 47 unread");
     });
 
     it("shows Option digits in a browser tab on a Mac", async () => {

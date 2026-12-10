@@ -261,7 +261,7 @@ export function RailPins({
                     data-pin={pin.id}
                     data-open={pin.id === openId ? "true" : undefined}
                     aria-label={pinName(pin)}
-                    title={pin.label}
+                    title={pinName(pin)}
                     onContextMenu={(event) => openPinMenu(pin, event)}
                     onClick={(event) => (pin.unavailable ? openPinMenu(pin, event) : open(pin.id))}
                 >
@@ -279,6 +279,7 @@ export function RailPins({
                         className="mj_NavRail_entry mn_RailPin mn_RailPins_more"
                         data-open={folded.some((pin) => pin.id === openId) ? "true" : undefined}
                         aria-label={`${folded.length} more pinned`}
+                        title={`${folded.length} more pinned`}
                         aria-haspopup="menu"
                         aria-expanded={popover !== null}
                         onClick={(event) => {

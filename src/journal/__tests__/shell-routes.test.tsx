@@ -6,6 +6,9 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { act } from "react";
+import { trackerItem } from "./tracker-fixtures";
+import { JournalApiError } from "../api";
+import { MatronJournalClient } from "../client";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -23,7 +26,7 @@ import {
     type ShellClient,
     type ShellHistoryControls,
 } from "../new/shell/routes";
-import type { ClientState, Conversation, NumberLookupOutcome, TrackerViewState } from "../types";
+import type { ClientState, Conversation, NumberLinkOpenOutcome, NumberLookupOutcome, TrackerViewState } from "../types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,7 +61,23 @@ class FakeClient {
     public lookupNumber = jest.fn(async (num: number): Promise<NumberLookupOutcome> =>
         num === 12 ? { status: "found", hit: { kind: "item", id: "i-12", num: 12 } } : { status: "none" },
     );
-    public openPathLink = jest.fn(async (): Promise<void> => undefined);
+    public cancelLinkedNumber = jest.fn();
+    public async openLinkedNumber(
+        num: number,
+        current: () => boolean,
+        opened?: () => void,
+    ): Promise<NumberLinkOpenOutcome | undefined> {
+        const outcome = await this.lookupNumber(num);
+        if (!current()) return;
+        if (outcome.status === "found" && this.openNumberHit(outcome.hit, num)) {
+            opened?.();
+            return "opened";
+        }
+        return outcome.status === "failed" ? (outcome.server ? "server" : "failed") : "none";
+    }
+    public openPathLink = jest.fn(
+        async (_current?: () => boolean, _opened?: () => void): Promise<NumberLinkOpenOutcome | undefined> => undefined,
+    );
     public hasPendingPathLink = jest.fn((): boolean => true);
     public selectConversation = jest.fn(async (id: string): Promise<void> => {
         this.patch({ selectedConversationId: id, trackerView: undefined, opsView: undefined });
@@ -235,7 +254,7 @@ describe("addresses", () => {
     it("reads addresses under a sub-path, and rejects others", () => {
         expect(parseRoute("/journal/app/ops/", "alice")).toEqual({ kind: "screen", screen: "ops" });
         expect(parseRoute("/u/Bob/9", "alice")).toEqual({ kind: "number", user: "Bob", num: 9, own: false });
-        expect(parseRoute("/u/ALICE/9", "alice")).toMatchObject({ own: true });
+        expect(parseRoute("/u/ALICE/9", "alice")).toMatchObject({ own: false });
         expect(parseRoute("/app/", "alice")).toBeNull();
         expect(parseRoute("/app/reset-password", "alice")).toBeNull();
         expect(parseRoute("/app/chats/x/y", "alice")).toBeNull();
@@ -363,6 +382,7 @@ describe("ShellHistory", () => {
         const client = new FakeClient();
         client.openPathLink.mockImplementation(async () => {
             client.openTrackerItem(12);
+            return "opened";
         });
         const stop = new ShellHistory(client.shell).start();
         await settle();
@@ -373,11 +393,172 @@ describe("ShellHistory", () => {
         stop();
     });
 
+    it.each([
+        ["milestone", "selectedMissionId", 7],
+        ["project", "selectedProjectId", 20],
+    ])("canonicalizes an initial %s and Back/Forward without pushing aliases", async (kind, field, target) => {
+        goTo("/u/alice/12");
+        const client = new MatronJournalClient();
+        const internals = client as unknown as { state: ClientState };
+        internals.state = { ...client.getSnapshot(), phase: "signed-in", session: new FakeClient().state.session };
+        jest.spyOn(client, "readItem").mockRejectedValue(new JournalApiError("not_found", 404, "not_found"));
+        jest.spyOn(client, "lookupNumber").mockResolvedValue(
+            kind === "milestone"
+                ? {
+                      status: "found",
+                      hit: { kind: "milestone", id: "milestone", num: 12, mission: { id: "mission", num: 7 } },
+                  }
+                : { status: "found", hit: { kind: "project", id: "survivor", num: 20 } },
+        );
+        const history = new ShellHistory(client);
+        const stop = history.start();
+        await settle();
+        expect(client.getSnapshot().trackerView).toMatchObject({ [field]: target });
+        expect(window.location.pathname).toBe(`/u/alice/${target}`);
+        expect(window.history.state.shellIndex).toBe(0);
+        expect(history.getSnapshot()).toMatchObject({ unresolved: null, canBack: false, canForward: false });
+        client.openTrackerMission(99);
+        expect(window.history.state.shellIndex).toBe(1);
+        // An untyped alias reached via history must also replace.
+        popTo("/u/alice/12", { shellIndex: 0 });
+        await settle();
+        expect(window.location.pathname).toBe(`/u/alice/${target}`);
+        expect(window.history.state.shellIndex).toBe(0);
+        expect(history.getSnapshot()).toMatchObject({ canBack: false, canForward: true });
+        popTo("/u/alice/99", { shellIndex: 1, numberKind: "mission" });
+        await settle();
+        expect(client.getSnapshot().trackerView?.selectedMissionId).toBe(99);
+        expect(history.getSnapshot()).toMatchObject({ canBack: true, canForward: false });
+        stop();
+    });
+
+    it("Back cancels an earlier delayed generic link", async () => {
+        goTo("/app/for-you");
+        const client = new MatronJournalClient();
+        (client as unknown as { state: ClientState }).state = {
+            ...client.getSnapshot(),
+            phase: "signed-in",
+            session: new FakeClient().state.session,
+        };
+        const history = new ShellHistory(client);
+        const stop = history.start();
+        await settle();
+        client.openTrackerMission(99);
+        let finish!: (detail: NonNullable<ClientState["trackerItem"]>) => void;
+        jest.spyOn(client, "readItem").mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        const slow = client.openLinkedNumber(12);
+        popTo("/app/for-you", { shellIndex: 0 });
+        await settle();
+        finish({ item: trackerItem({ num: 12 }), comments: [] });
+        expect(await slow).toBeUndefined();
+        expect(window.location.pathname).toBe("/app/for-you");
+        expect(history.getSnapshot()).toMatchObject({ canBack: false, canForward: true });
+        stop();
+    });
+
+    it("does not show an error when a pending initial address is superseded by the current Chats screen", async () => {
+        goTo("/u/alice/12");
+        const client = new MatronJournalClient();
+        (client as unknown as { state: ClientState }).state = {
+            ...client.getSnapshot(),
+            phase: "signed-in",
+            session: new FakeClient().state.session,
+        };
+        let finish!: (detail: NonNullable<ClientState["trackerItem"]>) => void;
+        jest.spyOn(client, "readItem").mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        const history = new ShellHistory(client);
+        const stop = history.start();
+        await settle();
+        client.showChats(true);
+        // The abandoned URL must be gone before the transport settles.
+        await settle();
+        expect(window.location.pathname).toBe("/app/chats");
+        expect(history.getSnapshot().unresolved).toBeNull();
+        finish({ item: trackerItem({ num: 12 }), comments: [] });
+        await settle();
+        expect(window.location.pathname).toBe("/app/chats");
+        expect(history.getSnapshot().unresolved).toBeNull();
+        stop();
+    });
+
+    it.each(["back", "forward"] as const)(
+        "does not write a cancellation step before %s popstate",
+        async (direction) => {
+            goTo("/u/alice/12", { shellIndex: 1 });
+            window.sessionStorage.setItem("matron.shell.historyMax", "2");
+            const client = new MatronJournalClient();
+            (client as unknown as { state: ClientState }).state = {
+                ...client.getSnapshot(),
+                phase: "signed-in",
+                session: new FakeClient().state.session,
+            };
+            let finish!: (detail: NonNullable<ClientState["trackerItem"]>) => void;
+            jest.spyOn(client, "readItem").mockImplementation(
+                () =>
+                    new Promise((resolve) => {
+                        finish = resolve;
+                    }),
+            );
+            const history = new ShellHistory(client);
+            const stop = history.start();
+            await settle();
+            // The browser's popstate is asynchronous. The canceled read and an unrelated
+            // client update must not push or replace the current entry while waiting for it.
+            const traversal = jest.spyOn(window.history, direction).mockImplementation(() => undefined);
+            try {
+                history[direction]();
+                expect(traversal).toHaveBeenCalledTimes(1);
+                await settle();
+                client.openGoToNumber();
+                await settle();
+                expect(window.location.pathname).toBe("/u/alice/12");
+                expect(window.history.state.shellIndex).toBe(1);
+                const index = direction === "back" ? 0 : 2;
+                popTo("/app/chats", { shellIndex: index });
+                await settle();
+                finish({ item: trackerItem({ num: 12 }), comments: [] });
+                await settle();
+                expect(window.location.pathname).toBe("/app/chats");
+                expect(window.history.state.shellIndex).toBe(index);
+                expect(history.getSnapshot()).toMatchObject({
+                    unresolved: null,
+                    canBack: index > 0,
+                    canForward: index < 2,
+                });
+            } finally {
+                traversal.mockRestore();
+                stop();
+            }
+        },
+    );
+
+    it("keeps a failed direct lookup distinct from a missing number", async () => {
+        goTo("/u/alice/12");
+        const client = new FakeClient();
+        client.openPathLink.mockResolvedValue("failed");
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        expect(history.getSnapshot().unresolved).toMatchObject({ reason: "failed" });
+        stop();
+    });
+
     it("keeps a not-found /u/ address and reports it", async () => {
         goTo("/u/bob/5");
         const client = new FakeClient();
         client.openPathLink.mockImplementation(async () => {
             client.patch({ controlError: "#5 is on bob's tracker." });
+            return "others";
         });
         const history = new ShellHistory(client.shell);
         const stop = history.start();

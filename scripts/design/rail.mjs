@@ -21,6 +21,9 @@ Please see LICENSE files in the repository root for full details.
  * a hash of its drawing (viewBox, element names and geometry, whitespace normalised). The
  * reference holds only these numbers and hashes, so it can be committed; the prototype is not
  * needed to compare. Checks emoji and letter pin font sizes at 1440 and 1000.
+ * Checks responsive rail roles at the two window zoom matrices and the 900/600 boundaries,
+ * in both themes and display modes: visibility, accessible names, count-aware hints and
+ * keyboard help in the prototype's icons-only range.
  * Checks browser and installed rail fit at 1440 and 900, both themes, with and without pins:
  * equal destination label steps, pin and separator pitches, Coordinator avatar size and centre
  * relative to the list header, label overflow in both normal and wider fallback faces, and
@@ -569,6 +572,75 @@ function fitProblems(measured, installed, pins) {
     return problems;
 }
 
+// The prototype's SH-15 width contract, including CSS widths of 1440 and 1280 windows
+// at 125%, 150%, 175% and 200% zoom. Include each side of its actual transitions.
+const RESPONSIVE_WIDTHS = [1152, 1024, 960, 900, 899, 853, 823, 778, 777, 731, 720, 640, 600, 599, 390];
+
+async function responsiveRail(browser, base, width, theme, installed, outDir) {
+    const phone = width < 600;
+    const labelled = width >= 900;
+    const step = `responsive-${installed ? "standalone" : "browser"}-${width}-${theme}`;
+    const { context, page } = await openPage(browser, {
+        viewport: { width, height: HEIGHT },
+        now: NOW,
+        theme,
+        installed,
+        url: `${base}/?screen=chats&${phone ? "list=1" : "chat=c-desk"}&theme=${theme}&platform=web&${LOOKS}&railProjectBadge=1`,
+    });
+    try {
+        const rail = page.getByTestId("nav-rail");
+        const tabBar = page.getByTestId("shell-tab-bar");
+        const problems = [];
+        const railShown = await rail.isVisible();
+        const tabShown = await tabBar.isVisible();
+        if (railShown !== !phone || tabShown !== phone)
+            problems.push(`rail visible=${railShown}, tab bar visible=${tabShown}`);
+        if (phone || !railShown) return problems;
+        const railWidth = (await rail.boundingBox()).width;
+        if (Math.abs(railWidth - 82) > 1) problems.push(`rail width ${railWidth} (want 82)`);
+        const tiles = await rail.locator(".mj_NavRail_entry").evaluateAll((entries) =>
+            entries.map((entry) => ({
+                name: entry.getAttribute("aria-label"),
+                label: entry.querySelector(".mj_NavRail_label").textContent.trim(),
+                labelShown: entry.querySelector(".mj_NavRail_label").getBoundingClientRect().width > 0,
+                hint: entry.querySelector(".mj_NavRail_tip")?.title || entry.title,
+                badges: [...entry.querySelectorAll(".mj_NavRail_badge, .mn_ShellBadge")].map((badge) =>
+                    badge.textContent.trim(),
+                ),
+            })),
+        );
+        // The synthetic fixture includes both badge kinds and the Coordinator's dual badge.
+        for (const name of [
+            "Coordinator, 2 need you, 1 unread",
+            "Desk, 1 needs you, 2 unread",
+            "Ops, 4 unread, working",
+            "Projects, 1 need you",
+            "For you, 4 need you",
+            "Chats, 10 unread",
+        ]) {
+            if (!tiles.some((tile) => tile.name === name && tile.badges.length))
+                problems.push(`missing badge role: ${name}`);
+        }
+        for (const tile of tiles) {
+            if (tile.labelShown !== labelled) problems.push(`${tile.label}: label visibility`);
+            if (!tile.name || !(await rail.getByRole("button", { name: tile.name, exact: true }).count()))
+                problems.push(`${tile.label}: no accessible name`);
+            if (!tile.hint.includes(tile.label) || (tile.badges.length && !tile.hint.startsWith(tile.name)))
+                problems.push(`${tile.label}: incomplete tooltip "${tile.hint}" (want ${tile.name})`);
+        }
+        if (!labelled) {
+            const forYou = rail.getByRole("button", { name: "For you, 4 need you" });
+            await forYou.focus();
+            const hint = await forYou.evaluate((entry) => getComputedStyle(entry, "::after").content);
+            if (hint !== '"For you, 4 need you"') problems.push(`keyboard tooltip: ${hint}`);
+        }
+        fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify({ railWidth, tiles }, null, 2));
+        return problems;
+    } finally {
+        await context.close();
+    }
+}
+
 // The installed window shares one pair of arrows across these three headers. The prototype's
 // Coordinator does not render a pair, so it uses the same size reference as Chats.
 const HISTORY_SCREENS = {
@@ -750,6 +822,18 @@ async function main() {
                 }
             }
             fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify(measured.out, null, 2));
+        }
+        for (const width of RESPONSIVE_WIDTHS) {
+            for (const theme of ["light", "dark"]) {
+                for (const installed of [false, true]) {
+                    const problems = await responsiveRail(browser, base, width, theme, installed, outDir);
+                    fitFailures += problems.length;
+                    console.log(
+                        `${problems.length ? "off " : "ok  "} responsive ${width} ${theme} installed=${installed}`,
+                    );
+                    for (const problem of problems) console.log(`  ${problem}`);
+                }
+            }
         }
         for (const width of [1440, 900]) {
             for (const theme of ["light", "dark"]) {

@@ -11,7 +11,15 @@ import { reportChunkError } from "./chunk-error";
 import { dismissBootSplash } from "./boot-splash";
 import "./error-view.pcss";
 
-export function ErrorView({ page = false, retry }: { page?: boolean; retry: () => void }): React.ReactElement {
+export function ErrorView({
+    page = false,
+    retry,
+    connection = true,
+}: {
+    page?: boolean;
+    retry: () => void;
+    connection?: boolean;
+}): React.ReactElement {
     useLayoutEffect(() => {
         if (page) dismissBootSplash();
     }, [page]);
@@ -20,7 +28,9 @@ export function ErrorView({ page = false, retry }: { page?: boolean; retry: () =
             <div className="mn_ErrorContent" role="alert">
                 <RefreshIcon width={28} height={28} aria-hidden="true" />
                 <strong>{page ? "Something went wrong" : "Couldn't load this part"}</strong>
-                <span>{page ? "Reload to try again." : "Check your connection and try again."}</span>
+                <span>
+                    {page ? "Reload to try again." : connection ? "Check your connection and try again." : "Try again."}
+                </span>
                 <button className="mn_ErrorButton" type="button" onClick={retry}>
                     {page ? "Reload" : "Retry"}
                 </button>

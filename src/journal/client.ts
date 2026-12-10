@@ -13,6 +13,7 @@ import {
     JournalApi,
     JournalApiError,
     isMediaExpiredError,
+    isTrackerNotFound,
     knownErrorMessage,
     loadMatronConfig,
     parseBoxDefaultsState,
@@ -116,6 +117,7 @@ import {
     isSubChat,
     type MatronLinkKind,
     type Mission,
+    type NumberLinkOpenOutcome,
     type NumberLookup,
     type NumberLookupKind,
     type NumberLookupOutcome,
@@ -274,6 +276,23 @@ function sanitizeNumberLookup(raw: unknown): NumberLookup | null {
         }
     }
     return hit;
+}
+
+function numberLinkError(num: number, outcome: NumberLookupOutcome): string {
+    return outcome.status === "failed"
+        ? `Couldn't open #${num}. ${outcome.server ? "Try again." : "Check your connection and try again."}`
+        : `Not found: #${num} isn't an item, mission or project you can see.`;
+}
+
+function trackerReadFailure(error: unknown): { message: string; notFound?: true; server?: true } {
+    return {
+        message: errorMessage(error),
+        ...(isTrackerNotFound(error)
+            ? { notFound: true }
+            : error instanceof JournalApiError && error.status !== 0
+              ? { server: true }
+              : {}),
+    };
 }
 
 /**
@@ -675,6 +694,27 @@ function abortPromise(signal: AbortSignal): Promise<never> {
     });
 }
 
+/** A number read must settle even on a bridge that ignores abort. */
+async function numberReadWithin<T>(read: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) throw new Error("Number read interrupted");
+    const controller = new AbortController();
+    let cancel!: () => void;
+    const interrupted = new Promise<never>((_resolve, reject) => {
+        cancel = () => {
+            reject(new Error("Number read interrupted"));
+            controller.abort();
+        };
+    });
+    const timer = setTimeout(cancel, NUMBER_LOOKUP_TIMEOUT_MS);
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+        return await Promise.race([read(controller.signal), interrupted]);
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", cancel);
+    }
+}
+
 /** A recorded voice note as a file: `voice-note.<ext>`, the extension following the recorder's mime. */
 export function voiceNoteFile(blob: Blob): File {
     const type = blob.type || "audio/webm";
@@ -722,6 +762,7 @@ export class MatronJournalClient {
     private readonly liveListeners = new Set<LiveListener>();
     private api?: JournalApi;
     private readonly trackerItemRevisions = new Map<number, number>();
+    private linkedNumber?: AbortController;
     // What tracker links point at, per session generation (trackerLinkInfo).
     private readonly trackerLinkCache = new Map<string, { outcome: Promise<NumberLookupOutcome>; until: number }>();
     // Monotonic guard so only the latest message-search request writes its results — an earlier
@@ -1167,7 +1208,9 @@ export class MatronJournalClient {
 
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
+        this.cancelLinkedNumber();
         this.trackerItemRevisions.clear();
+        this.trackerLinkCache.clear();
         for (const controller of this.inFlightUploads.values()) controller.abort();
         this.inFlightUploads.clear();
         this.uploadConvos.clear();
@@ -1641,6 +1684,7 @@ export class MatronJournalClient {
         conversationId: string,
         opts?: { clearUnread?: boolean; fromRpcCreate?: boolean; suppressNotFound?: boolean },
     ): Promise<void> {
+        this.cancelLinkedNumber();
         if (!this.database || !this.state.session) return;
         // fromRpcCreate is for a room created milliseconds ago by this client's own RPC: it arms
         // the sync watchdog (frames must follow shortly) AND tolerates a young room's 404 on
@@ -1745,6 +1789,7 @@ export class MatronJournalClient {
      * or the list alone.
      */
     public showChats(listAlone: boolean): void {
+        this.cancelLinkedNumber();
         this.closeTrackerView();
         this.closeOpsView();
         this.closeChannelsView();
@@ -1766,6 +1811,7 @@ export class MatronJournalClient {
     }
 
     public clearSelection(): void {
+        this.cancelLinkedNumber();
         // Find in chat belongs to the conversation being left: a search still in flight must not
         // reopen it, nor answer a bar opened there later.
         this.endChatSearch();
@@ -3125,6 +3171,7 @@ export class MatronJournalClient {
             briefing?: boolean;
         } = {},
     ): void {
+        this.cancelLinkedNumber();
         const prev = this.state.trackerView;
         const view = opts.view ?? prev?.view ?? "inbox";
         // An open briefing survives only an update in the same view that touches no other
@@ -3156,7 +3203,13 @@ export class MatronJournalClient {
         // not yet landed is withdrawn, or returning to the conversation would flash a jump the
         // user has since left.
         this.focusToken += 1;
-        this.patch({ trackerView: next, ...(this.state.focusTarget ? { focusTarget: undefined } : {}) });
+        const itemChanged = next.selectedItemId !== prev?.selectedItemId;
+        if (itemChanged) this.trackerItemGen++;
+        this.patch({
+            trackerView: next,
+            ...(itemChanged ? { trackerItem: null } : {}),
+            ...(this.state.focusTarget ? { focusTarget: undefined } : {}),
+        });
         // Close the others after opening this one, so the address goes straight here and does
         // not stop at the chat list on the way (Ops and Channels outrank the tracker until then).
         this.closeOpsView();
@@ -3181,6 +3234,7 @@ export class MatronJournalClient {
     // markers are not followed while the pane is closed, so a record kept across a close could reopen
     // showing a status, and live actions, that another client has since changed.
     public closeTrackerView(): void {
+        this.cancelLinkedNumber();
         if (!this.state.trackerView) return;
         this.trackerItemGen += 1;
         this.trackerMissionGen += 1;
@@ -3194,6 +3248,7 @@ export class MatronJournalClient {
     // own roster and usage; only live `box_status` reports land in the store.
 
     public openOpsView(): void {
+        this.cancelLinkedNumber();
         // Open first, close the rest after: Ops outranks the other views in the address, so the
         // address goes straight to /app/ops instead of stopping at the chat list on the way.
         if (!this.state.opsView?.open) this.patch({ opsView: { open: true } });
@@ -3202,6 +3257,7 @@ export class MatronJournalClient {
     }
 
     public closeOpsView(): void {
+        this.cancelLinkedNumber();
         if (!this.state.opsView) return;
         this.patch({ opsView: undefined });
     }
@@ -3212,6 +3268,7 @@ export class MatronJournalClient {
     // conversations already in the store, so nothing is fetched.
 
     public openChannelsView(): void {
+        this.cancelLinkedNumber();
         // Open first, close the rest after, so the address does not stop at the chat list.
         if (!this.state.channelsView?.open) this.patch({ channelsView: { open: true } });
         this.closeTrackerView();
@@ -3219,6 +3276,7 @@ export class MatronJournalClient {
     }
 
     public closeChannelsView(): void {
+        this.cancelLinkedNumber();
         if (!this.state.channelsView) return;
         this.patch({ channelsView: undefined });
     }
@@ -3442,12 +3500,13 @@ export class MatronJournalClient {
     // call site so a valid link is always activatable (F6) — never rendered inert or stripped.
     // A project link opens that project's page (openTrackerProject).
     public openTrackerLink(kind: MatronLinkKind, target: number | string): void {
+        this.cancelLinkedNumber();
         if (kind === "link") {
             if (typeof target !== "string") return;
             const link = parseOwnTrackerUrl(target);
             const user = this.state.session?.username;
             // Another user's number would open the wrong row here, so it opens as a web page.
-            if (link && user && link.user.toLowerCase() === user.toLowerCase()) void this.openLinkedNumber(link.num);
+            if (link && user && link.user === user) void this.openLinkedNumber(link.num);
             else window.open(target, "_blank", "noopener,noreferrer");
             return;
         }
@@ -3461,7 +3520,7 @@ export class MatronJournalClient {
         }
         const num = typeof target === "number" ? target : Number(target);
         if (!Number.isSafeInteger(num) || num <= 0) return;
-        if (kind === "item") this.openTrackerItem(num);
+        if (kind === "item") void this.openLinkedNumber(num);
         else if (kind === "mission") this.openTrackerMission(num);
         else this.openTrackerProject(num);
     }
@@ -3571,13 +3630,14 @@ export class MatronJournalClient {
     /**
      * What a tracker link points at, for the title shown beside it (tracker-link-title.tsx).
      * `user` is the name in a `/u/<name>/<n>` link, or null for an own-number link
-     * (`matron://item/<n>`). Answers are kept for a few minutes per session, so a chat full of
-     * links to the same number asks once; anything but a found answer is not kept, so the next
+     * (`matron://item/<n>`). Titles are refreshed after a few minutes; navigation does not use
+     * this cache. A chat full of links to the same number asks once; anything but a found answer is not kept, so the next
      * render asks again.
      */
     public trackerLinkInfo(user: string | null, num: number): Promise<NumberLookupOutcome> {
         if (!Number.isSafeInteger(num) || num <= 0) return Promise.resolve({ status: "failed" });
-        const owner = user ?? this.state.session?.username ?? "";
+        const own = this.state.session?.username;
+        const owner = user ?? own ?? "";
         const key = `${this.sessionGeneration}:${owner}/${num}`;
         const now = Date.now();
         const cached = this.trackerLinkCache.get(key);
@@ -3590,13 +3650,20 @@ export class MatronJournalClient {
         this.trackerLinkCache.set(key, { outcome, until: now + TRACKER_LINK_CACHE_MS });
         // Only a found answer is kept: a missing number may be made a moment later.
         void outcome.then((result) => {
-            if (result.status !== "found") this.trackerLinkCache.delete(key);
+            if (result.status !== "found" && this.trackerLinkCache.get(key)?.outcome === outcome) {
+                this.trackerLinkCache.delete(key);
+            }
         });
         return outcome;
     }
 
+    /** A previously resolved number may have gone away or become inaccessible. */
+    public forgetTrackerLink(num: number): void {
+        this.trackerLinkCache.delete(`${this.sessionGeneration}:${this.state.session?.username ?? ""}/${num}`);
+    }
+
     /**
-     * Asks the journal what the signed-in user's number `num` is. Never throws: a 404 is `none`
+     * Asks the journal what the signed-in user's number `num` is. Never throws: a journal not_found is `none`
      * (no such number), anything else that goes wrong is `failed`. The payload is checked field
      * by field, since the journal is a separate service that may be older or newer than this app.
      */
@@ -3604,22 +3671,17 @@ export class MatronJournalClient {
         const api = this.api;
         const user = owner ?? this.state.session?.username;
         if (!api || !user || !Number.isSafeInteger(num) || num <= 0) return { status: "failed" };
-        // Bounded like searchMessages: a transport that ignores the abort signal must not leave
-        // the field waiting for ever.
-        const call = api.lookup(user, num, signal);
-        void call.catch(() => undefined);
-        let timer: ReturnType<typeof setTimeout>;
-        const timeout = new Promise<never>((_resolve, reject) => {
-            timer = setTimeout(() => reject(new Error("timeout")), NUMBER_LOOKUP_TIMEOUT_MS);
-        });
         try {
-            const hit = sanitizeNumberLookup(await Promise.race([call, timeout]));
-            return hit ? { status: "found", hit } : { status: "failed" };
+            const hit = sanitizeNumberLookup(
+                await numberReadWithin((request) => api.lookup(user, num, request), signal),
+            );
+            return hit ? { status: "found", hit } : { status: "failed", server: true };
         } catch (error) {
-            if (error instanceof JournalApiError && error.status === 404) return { status: "none" };
-            return { status: "failed" };
-        } finally {
-            clearTimeout(timer!);
+            if (error instanceof JournalApiError && error.status === 404 && error.code === "not_found")
+                return { status: "none" };
+            return error instanceof JournalApiError && error.status !== 0
+                ? { status: "failed", server: true }
+                : { status: "failed" };
         }
     }
 
@@ -3998,6 +4060,7 @@ export class MatronJournalClient {
      * when there is none, so the caller can offer the chooser.
      */
     public async openCoordinator(): Promise<boolean> {
+        this.cancelLinkedNumber();
         const id = await this.coordinatorConversationId();
         if (!id) return false;
         this.closeTrackerView();
@@ -4857,7 +4920,8 @@ export class MatronJournalClient {
             });
         } catch (error) {
             if (this.api !== api || this.trackerProjectGen !== gen) return;
-            this.patch({ projectLoadError: { id: key, message: errorMessage(error) } });
+            if (isTrackerNotFound(error)) this.forgetTrackerLink(Number(key));
+            this.patch({ projectLoadError: { id: key, ...trackerReadFailure(error) } });
         }
     }
 
@@ -5044,20 +5108,21 @@ export class MatronJournalClient {
             this.patch({ trackerItem: detail, trackerLoading: false, itemLoadError: undefined });
         } catch (error) {
             if (this.api !== api || this.trackerItemGen !== gen) return;
+            if (isTrackerNotFound(error)) this.forgetTrackerLink(Number(String(id).replace(/^#/, "")));
             const message = errorMessage(error);
             this.patch({
                 trackerError: message,
                 // Keyed in the same "#"-free form isSelectedTrackerItem compares on, so a "#7"
                 // refetch still matches a numeric selection of 7.
-                itemLoadError: { id: String(id).replace(/^#/, ""), message },
+                itemLoadError: { id: String(id).replace(/^#/, ""), ...trackerReadFailure(error) },
                 trackerLoading: false,
             });
         }
     }
 
     /** One item and its thread, for a view that keeps its own copy (the chat's task sidebar). */
-    public async readItem(num: number): Promise<NonNullable<ClientState["trackerItem"]> | null> {
-        return this.api ? this.api.item(num) : null;
+    public async readItem(num: number, signal?: AbortSignal): Promise<NonNullable<ClientState["trackerItem"]> | null> {
+        return this.api ? this.api.item(num, signal) : null;
     }
 
     public async loadMission(id: number | string): Promise<void> {
@@ -5073,11 +5138,12 @@ export class MatronJournalClient {
             this.patch({ trackerMission: detail, trackerLoading: false, missionLoadError: undefined });
         } catch (error) {
             if (this.api !== api || this.trackerMissionGen !== gen) return;
+            if (isTrackerNotFound(error)) this.forgetTrackerLink(Number(String(id).replace(/^#/, "")));
             const message = errorMessage(error);
             this.patch({
                 trackerError: message,
                 // Keyed "#"-free so a "#5" refetch still matches a numeric selection of 5.
-                missionLoadError: { id: String(id).replace(/^#/, ""), message },
+                missionLoadError: { id: String(id).replace(/^#/, ""), ...trackerReadFailure(error) },
                 trackerLoading: false,
             });
         }
@@ -6075,7 +6141,9 @@ export class MatronJournalClient {
 
     private async startSession(session: Session): Promise<void> {
         this.sessionGen += 1;
+        this.cancelLinkedNumber();
         this.trackerItemRevisions.clear();
+        this.trackerLinkCache.clear();
         this.pinImportStarted = false;
         this.stagedPins = null;
         for (const name of SYNCED_NAMES) this.onJournal[name] = readSince(name, session) !== undefined;
@@ -6258,7 +6326,8 @@ export class MatronJournalClient {
         void expiringDatabase.expireToolLogs().catch((error) => {
             if (this.database === expiringDatabase) console.warn("matron: tool-log expiry deferred", error);
         });
-        void this.openPathLink();
+        // The new shell owns initial addresses and their canonical history entries.
+        if (getLook("shell") !== "new") void this.openPathLink();
         void this.backfillRoomMembership();
     }
 
@@ -6315,28 +6384,109 @@ export class MatronJournalClient {
         return this.pathLink !== null;
     }
 
-    public async openPathLink(): Promise<void> {
+    public async openPathLink(
+        current = (): boolean => true,
+        opened?: () => void,
+    ): Promise<NumberLinkOpenOutcome | undefined> {
         const link = this.pathLink;
         const user = this.state.session?.username;
         if (!link || !user) return;
         this.pathLink = null;
-        if (link.user.toLowerCase() !== user.toLowerCase()) {
-            this.patch({ controlError: othersLinkMessage(link) });
-            return;
+        if (link.user !== user) {
+            // The web tracker's detail actions are own-number based. Resolve under the linked
+            // owner, but never open a foreign hit as one of our own rows.
+            const { signal } = this.beginLinkedNumber();
+            const outcome = await this.lookupNumber(link.num, signal, link.user);
+            if (signal.aborted || !current()) return;
+            this.patch({
+                controlError: outcome.status === "found" ? othersLinkMessage(link) : numberLinkError(link.num, outcome),
+            });
+            return outcome.status === "found"
+                ? "others"
+                : outcome.status === "failed" && outcome.server
+                  ? "server"
+                  : outcome.status;
         }
-        await this.openLinkedNumber(link.num);
+        return this.openLinkedNumber(link.num, current, opened);
     }
 
-    /** Looks the signed-in user's number up and opens it; a number that names nothing says so. */
-    private async openLinkedNumber(num: number): Promise<void> {
-        const user = this.state.session?.username;
-        const outcome = await this.lookupNumber(num);
-        if (this.state.session?.username !== user) return;
-        if (outcome.status === "found" && this.openNumberHit(outcome.hit, num)) return;
-        this.patch({
-            controlError:
-                outcome.status === "none" ? `Nothing numbered #${num} is visible to you.` : `Couldn't open #${num}.`,
-        });
+    /** Any newer navigation intent supersedes a pending generic link, even to the same view. */
+    public cancelLinkedNumber(): void {
+        const intent = this.linkedNumber;
+        this.linkedNumber = undefined;
+        intent?.abort();
+    }
+
+    public beginLinkedNumber(): AbortController {
+        this.cancelLinkedNumber();
+        return (this.linkedNumber = new AbortController());
+    }
+
+    /** The item endpoint is the fast path. Only a 404 asks which other kind owns the number. */
+    public async resolveLinkedItem(
+        num: number,
+        current = (): boolean => true,
+        signal?: AbortSignal,
+    ): Promise<NumberLookupOutcome | { status: "item"; detail: NonNullable<ClientState["trackerItem"]> }> {
+        try {
+            const detail = await numberReadWithin((request) => this.readItem(num, request), signal);
+            return detail?.item.num === num ? { status: "item", detail } : { status: "failed", server: true };
+        } catch (error) {
+            if (error instanceof JournalApiError && error.status === 404) {
+                if (!current() || signal?.aborted) return { status: "failed" };
+                const outcome = await this.lookupNumber(num, signal);
+                // A failed item read contradicted by lookup is retryable, not missing.
+                return outcome.status === "found" && outcome.hit.kind === "item"
+                    ? { status: "failed", server: true }
+                    : outcome;
+            }
+            if (isTrackerNotFound(error)) return { status: "none" };
+            return error instanceof JournalApiError && error.status !== 0
+                ? { status: "failed", server: true }
+                : { status: "failed" };
+        }
+    }
+
+    /** Opens an own-number link; notify the shell synchronously of the canonical destination. */
+    public async openLinkedNumber(
+        num: number,
+        current = (): boolean => true,
+        opened?: () => void,
+    ): Promise<NumberLinkOpenOutcome | undefined> {
+        const { signal } = this.beginLinkedNumber();
+        const itemGen = this.trackerItemGen;
+        const revision = this.trackerItemRevision(num);
+        const outcome = await this.resolveLinkedItem(num, current, signal);
+        if (signal.aborted || !current()) return;
+        if (outcome.status === "item") {
+            const sameItem = this.state.trackerView?.selectedItemId === num;
+            const newerLoad = sameItem && this.trackerItemGen !== itemGen;
+            this.openTrackerItem(num);
+            // A selected-item refresh that started after the link owns the detail, even if
+            // still in flight. A marker without a refresh also makes the preload stale.
+            if (!newerLoad) {
+                if (revision !== this.trackerItemRevision(num)) {
+                    // A changed selection loads through TrackerPane's selection effect.
+                    if (sameItem) void this.loadItem(num);
+                } else {
+                    this.trackerItemGen++;
+                    this.patch({
+                        trackerItem: outcome.detail,
+                        trackerLoading: false,
+                        itemLoadError: undefined,
+                        trackerError: undefined,
+                    });
+                }
+            }
+            opened?.();
+            return "opened";
+        }
+        if (outcome.status === "found" && this.openNumberHit(outcome.hit, num)) {
+            opened?.();
+            return "opened";
+        }
+        this.patch({ controlError: numberLinkError(num, outcome) });
+        return outcome.status === "failed" ? (outcome.server ? "server" : "failed") : "none";
     }
 
     private setArchived(conversationId: string, archived: boolean): void {
