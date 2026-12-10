@@ -85,45 +85,12 @@ export async function unregisterAppWorker(
 /** A reload is a page-wide operation, shared by the normal and chunk-error prompts. */
 const reloading = new WeakSet<Window>();
 
-// The signed-in app supplies a synchronous draft flush, including inactive conversations.
-let prepareDrafts = (_automatic: boolean): boolean => true;
-export function setReloadDraftGuard(guard: (automatic: boolean) => boolean): () => void {
-    prepareDrafts = guard;
-    return () => {
-        prepareDrafts = () => true;
-    };
-}
-
-export function requestWorkerUpdate(win: Window = window): void {
-    void win.navigator.serviceWorker
-        ?.getRegistration()
-        .then((reg) => reg?.update())
-        .catch(() => undefined);
-}
-
-export async function reloadAppVersion(
-    win: Window = window,
-    idle?: () => boolean,
-    onDeferred?: () => void,
-): Promise<void> {
+export async function reloadAppVersion(win: Window = window): Promise<void> {
     if (reloading.has(win)) return;
-    const permitted = (): boolean => {
-        if (idle && !idle()) return false;
-        if (prepareDrafts(Boolean(idle))) return true;
-        if (!idle) win.alert("Reload postponed: a draft could not be saved. Send or copy it before reloading.");
-        return false;
-    };
-    if (!permitted()) {
-        onDeferred?.();
-        // Still ask for the worker if the automatic reload was blocked by an unsaved draft.
-        if (idle) requestWorkerUpdate(win);
-        return;
-    }
     reloading.add(win);
     const workers = win.navigator.serviceWorker;
     const previous = workers?.controller;
     if (!previous) {
-        if (idle) requestWorkerUpdate(win);
         win.location.reload();
         return;
     }
@@ -141,19 +108,8 @@ export async function reloadAppVersion(
         installing?.removeEventListener("statechange", advance);
         registration?.removeEventListener("updatefound", advance);
     };
-    const defer = (): void => {
-        finished = true;
-        cleanup();
-        reloading.delete(win);
-        onDeferred?.();
-    };
     const reload = (): void => {
         if (finished) return;
-        // The user may have started typing while the new worker was installing.
-        if (!permitted()) {
-            defer();
-            return;
-        }
         finished = true;
         cleanup();
         win.location.reload();
@@ -169,14 +125,11 @@ export async function reloadAppVersion(
             !registration.installing &&
             timer === undefined
         ) {
-            defer();
+            cleanup();
+            reloading.delete(win);
             return;
         }
         if (registration.waiting) {
-            if (idle && !permitted()) {
-                defer();
-                return;
-            }
             registration.waiting.postMessage({ type: "SKIP_WAITING" });
         } else if (registration.installing !== installing) {
             installing?.removeEventListener("statechange", advance);
@@ -190,10 +143,6 @@ export async function reloadAppVersion(
     // before reloading; retain the registration (and its push subscription).
     if ((win.navigator as Navigator & { standalone?: boolean }).standalone === true) {
         timer = win.setTimeout(async () => {
-            if (!permitted()) {
-                defer();
-                return;
-            }
             try {
                 if (win.caches && registration && mainFile) {
                     const names = await win.caches.keys();
@@ -221,11 +170,6 @@ export async function reloadAppVersion(
             return;
         }
         registration.addEventListener("updatefound", advance);
-        // The automatic path must ask for the current deployment even if another worker
-        // is already waiting/installing. Manual reloads keep their existing single-click flow.
-        if (idle && (registration.waiting || registration.installing)) {
-            void registration.update().catch(() => undefined);
-        }
         advance();
         // A waiting worker is already the update we need. Otherwise check for a deployment,
         // including one whose index changed before the browser noticed sw.js.
@@ -246,6 +190,9 @@ export async function reloadAppVersion(
         }
     } catch {
         // A transient network error should allow the user to retry.
-        if (!finished && timer === undefined) defer();
+        if (!finished && timer === undefined) {
+            cleanup();
+            reloading.delete(win);
+        }
     }
 }

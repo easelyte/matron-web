@@ -288,36 +288,3 @@ test("clear does not throw when removeItem fails and flips durability non-durabl
     expect(s.read("c1").text).toBe("");
     spy.mockRestore();
 });
-
-test("reload flushes debounced drafts across conversations without rewriting durable ones", () => {
-    const s = makeDraftStore(SESSION);
-    s.setDraft("a", "already stored");
-    s.persist("a");
-    s.setDraft("b", "debounced");
-    s.setDraft("c", "also debounced");
-    const writes = jest.spyOn(Storage.prototype, "setItem");
-    try {
-        expect(s.prepareReload()).toBe(true);
-        expect(writes).toHaveBeenCalledTimes(2);
-        expect(makeDraftStore(SESSION).read("b").text).toBe("debounced");
-        expect(makeDraftStore(SESSION).read("c").text).toBe("also debounced");
-    } finally {
-        writes.mockRestore();
-    }
-});
-
-test("reload refuses to lose an off-screen non-durable draft and can retry when storage recovers", () => {
-    const s = makeDraftStore(SESSION);
-    s.setDraft("a", "must survive");
-    const writes = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-        throw new DOMException("quota", "QuotaExceededError");
-    });
-    try {
-        expect(s.prepareReload()).toBe(false);
-        expect(s.read("a").text).toBe("must survive");
-    } finally {
-        writes.mockRestore();
-    }
-    expect(s.prepareReload()).toBe(true);
-    expect(makeDraftStore(SESSION).read("a").text).toBe("must survive");
-});

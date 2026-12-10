@@ -9,7 +9,6 @@ import manifest from "../../../res/manifest.json";
 import {
     registerAppWorker,
     reloadAppVersion,
-    setReloadDraftGuard,
     runsInstalled,
     unregisterAppWorker,
 } from "../../../src/journal/app-worker";
@@ -394,7 +393,6 @@ describe("reloadAppVersion", () => {
             delete: jest.fn(async () => true),
         };
         const win = {
-            alert: jest.fn(),
             navigator: { serviceWorker: workers, standalone },
             location: { reload },
             document: { scripts: [{ src: scopeUrl + "assets/main.0123abcd.js" }] },
@@ -402,7 +400,7 @@ describe("reloadAppVersion", () => {
             setTimeout: window.setTimeout.bind(window),
             clearTimeout: window.clearTimeout.bind(window),
         } as unknown as Window;
-        return { win, workers, waiting, reload, caches, registration };
+        return { win, workers, waiting, reload, caches };
     }
 
     it("messages the waiting worker and reloads once only when the controller changes", async () => {
@@ -417,68 +415,6 @@ describe("reloadAppVersion", () => {
         workers.dispatchEvent(new Event("controllerchange"));
         workers.dispatchEvent(new Event("controllerchange"));
         expect(reload).toHaveBeenCalledTimes(1);
-    });
-
-    it("does not reload over a draft typed while the new worker activates", async () => {
-        const { win, workers, reload } = page();
-        let idle = true;
-        const deferred = jest.fn();
-        await reloadAppVersion(win, () => idle, deferred);
-        idle = false;
-        workers.controller = {};
-        workers.dispatchEvent(new Event("controllerchange"));
-        expect(reload).not.toHaveBeenCalled();
-        expect(deferred).toHaveBeenCalledTimes(1);
-        // The user can retry explicitly.
-        await reloadAppVersion(win);
-        workers.controller = {};
-        workers.dispatchEvent(new Event("controllerchange"));
-        expect(reload).toHaveBeenCalledTimes(1);
-    });
-
-    it("defers an automatic reload when draft persistence fails but still updates the worker", async () => {
-        const { win, waiting, reload, registration } = page();
-        const clear = setReloadDraftGuard(() => false);
-        const deferred = jest.fn();
-        try {
-            await reloadAppVersion(win, () => true, deferred);
-            expect(registration.update).toHaveBeenCalledTimes(1);
-            expect(waiting.postMessage).not.toHaveBeenCalled();
-            expect(reload).not.toHaveBeenCalled();
-            expect(deferred).toHaveBeenCalledTimes(1);
-        } finally {
-            clear();
-        }
-    });
-
-    it("does not delete shell caches or reload if an editor opens before the iOS fallback", async () => {
-        jest.useFakeTimers();
-        try {
-            const { win, reload, caches } = page(true);
-            const deferred = jest.fn();
-            let idle = true;
-            await reloadAppVersion(win, () => idle, deferred);
-            idle = false;
-            await jest.advanceTimersByTimeAsync(3000);
-            expect(caches.delete).not.toHaveBeenCalled();
-            expect(reload).not.toHaveBeenCalled();
-            expect(deferred).toHaveBeenCalledTimes(1);
-        } finally {
-            jest.useRealTimers();
-        }
-    });
-
-    it("blocks manual Reload as well if a draft cannot be persisted", async () => {
-        const { win, reload, waiting } = page();
-        const clear = setReloadDraftGuard(() => false);
-        try {
-            await reloadAppVersion(win);
-            expect(win.alert).toHaveBeenCalledTimes(1);
-            expect(waiting.postMessage).not.toHaveBeenCalled();
-            expect(reload).not.toHaveBeenCalled();
-        } finally {
-            clear();
-        }
     });
 
     it("falls back on iOS after three seconds, deleting the old shell only", async () => {

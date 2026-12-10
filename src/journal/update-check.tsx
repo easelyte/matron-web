@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /*
  * The update prompt. A window left open (the installed app most of all) keeps running the build
  * it loaded. It reads index.html now and then and compares the main bundle it names with the one
- * this page runs; when they differ it reloads an idle installed app or offers a reload. It asks on resume and
+ * this page runs; when they differ it offers a reload. It asks on resume and
  * never while hidden.
  */
 
@@ -18,10 +18,10 @@ import { useChunkError, dismissErrorSplash } from "./chunk-error";
 import { UpdateToast } from "./new/chats/UpdateToast";
 import { getLook } from "./look";
 import type { ChatsSkin } from "./chats-look";
-import { reloadAppVersion, requestWorkerUpdate, runsInstalled } from "./app-worker";
+import { reloadAppVersion } from "./app-worker";
 import { appBase } from "./new/shell/routes";
 
-/** Coalesce a burst of focus events, not separate visits to the foreground. */
+/** Coalesce a burst of resume events, not separate visits to the foreground. */
 export const UPDATE_CHECK_MIN_GAP_MS = 1000;
 
 /** The content hash in a main bundle's name ("/assets/main.1a2b3c4d.js"), in a URL or a page. */
@@ -40,36 +40,35 @@ export function runningBundleHash(doc: Document = document): string | undefined 
     return undefined;
 }
 
-/** A draft, focused editor (including an empty field/IME), or open sheet owns the page. */
-export function idleForUpdate(): boolean {
-    return (
-        !document.hidden &&
-        !document.activeElement?.matches("input, textarea, [contenteditable]") &&
-        !document.querySelector('[role="dialog"], [aria-modal="true"]') &&
-        !Array.from(document.querySelectorAll("textarea")).some((field) => field.value !== "")
-    );
-}
-
 /** The newer main bundle's hash once one is deployed, else undefined. */
-export function useNewVersion(dismissed?: string): string | undefined {
+export function useNewVersion(): string | undefined {
     const [latest, setLatest] = useState<string>();
     useEffect(() => {
         const running = runningBundleHash();
         if (!running || typeof fetch !== "function") return undefined;
         let lastAt = -Infinity;
         let active: AbortController | undefined;
+        let timer: number | undefined;
         let checkCount = 0;
-        let stopped = false;
-        const check = (resume = false): void => {
-            if (document.hidden || active || (!resume && Date.now() - lastAt < UPDATE_CHECK_MIN_GAP_MS)) return;
+        // A worker's script URL does not identify its build. Ask once per detected hash,
+        // even if an older worker is installing/waiting; Later must not restart this check.
+        const requested = new Set<string>();
+        const cancel = (): void => {
+            window.clearTimeout(timer);
+            active?.abort();
+            active = undefined;
+        };
+        const check = (): void => {
+            if (document.hidden || active || Date.now() - lastAt < UPDATE_CHECK_MIN_GAP_MS) return;
             lastAt = Date.now();
             const controller = (active = new AbortController());
+            timer = window.setTimeout(cancel, 15000);
             // A non-navigation HTML request is outside the shell worker's cache routes.
             // no-store plus a fresh URL also avoids browser/intermediary cached HTML.
             fetch(`${appBase(window.location.pathname)}index.html?build-check=${lastAt}-${++checkCount}`, {
                 cache: "no-store",
                 credentials: "same-origin",
-                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+                signal: controller.signal,
             })
                 .then((response) => (response.ok ? response.text() : ""))
                 .then((text) => {
@@ -79,61 +78,53 @@ export function useNewVersion(dismissed?: string): string | undefined {
                         setLatest(undefined);
                         return;
                     }
-                    if (deployed === dismissed) {
-                        requestWorkerUpdate();
-                        return;
-                    }
-                    const prompt = (): void => {
-                        if (!stopped) setLatest(deployed);
-                    };
-                    // Download the worker even when the user must decide when to activate it.
-                    // reloadAppVersion handles update/activation itself on the idle path.
-                    if (runsInstalled(window) && idleForUpdate()) {
-                        setLatest(undefined);
-                        void reloadAppVersion(window, idleForUpdate, prompt);
-                    } else {
-                        prompt();
-                        requestWorkerUpdate();
-                    }
+                    setLatest(deployed);
+                    if (requested.has(deployed)) return;
+                    requested.add(deployed);
+                    // Prefetch the worker only. Activation and navigation are user-initiated.
+                    void navigator.serviceWorker
+                        ?.getRegistration()
+                        .then((registration) => registration?.update())
+                        .catch(() => undefined);
                 })
                 .catch(() => undefined)
                 .finally(() => {
-                    if (active === controller) active = undefined;
+                    if (active === controller) {
+                        window.clearTimeout(timer);
+                        active = undefined;
+                    }
                 });
         };
-        const onFocus = (): void => check();
         // A request started before suspension may not settle until long after resume.
-        const cancel = (): void => {
-            active?.abort();
-            active = undefined;
+        // Forget the gap on hide/pagehide, so even a short trip away gets a fresh check.
+        const onHide = (): void => {
+            cancel();
             lastAt = -Infinity;
         };
         const onVisibility = (): void => {
-            if (document.hidden) cancel();
-            else check(true);
+            if (document.hidden) onHide();
+            else check();
         };
-        const onPageShow = (event: PageTransitionEvent): void => check(event.persisted);
         document.addEventListener("visibilitychange", onVisibility);
-        window.addEventListener("focus", onFocus);
-        window.addEventListener("pageshow", onPageShow);
-        window.addEventListener("pagehide", cancel);
+        window.addEventListener("focus", check);
+        window.addEventListener("pageshow", check);
+        window.addEventListener("pagehide", onHide);
         return () => {
-            stopped = true;
             cancel();
             document.removeEventListener("visibilitychange", onVisibility);
-            window.removeEventListener("focus", onFocus);
-            window.removeEventListener("pageshow", onPageShow);
-            window.removeEventListener("pagehide", cancel);
+            window.removeEventListener("focus", check);
+            window.removeEventListener("pageshow", check);
+            window.removeEventListener("pagehide", onHide);
         };
-    }, [dismissed]);
+    }, []);
     return latest;
 }
 
 /** "New version available · Reload": the new Chats look's toast when its skin is given, else a thin banner. */
 export function UpdatePrompt({ skin }: { skin?: ChatsSkin }): React.ReactElement | null {
-    const [dismissed, setDismissed] = useState<string>();
-    const latest = useNewVersion(dismissed);
+    const latest = useNewVersion();
     const chunkFailed = useChunkError();
+    const [dismissed, setDismissed] = useState<string>();
     if ((chunkFailed && getLook("shell") === "new") || !latest || latest === dismissed) return null;
     const reload = (): void => void reloadAppVersion();
     const dismiss = (): void => setDismissed(latest);
