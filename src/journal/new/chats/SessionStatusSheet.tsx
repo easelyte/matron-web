@@ -61,7 +61,7 @@ export function SessionStatusSheet({
         : "Not reported";
     const effort = status?.effort ?? "Not reported";
     useLayoutEffect(() => {
-        scrim.current?.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.focus();
+        scrim.current?.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.focus({ preventScroll: true });
     }, [picking]);
     const row = (label: string, value: string): React.ReactElement => (
         <button

@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import assert from "node:assert/strict";
 import { chromium, devices, webkit } from "@playwright/test";
-import { serve, ensureDesign } from "./lib.mjs";
+import { serve, ensureDesign, openPage } from "./lib.mjs";
 import { openPhone, SIZES } from "./phone.mjs";
 
 // Real touchscreen input, including the installed-PWA insets, in both engines.
@@ -28,6 +28,7 @@ async function tap(page, locator) {
     });
     assert.ok(point.ok, `tap at ${point.x},${point.y} hits ${point.hit}`);
     await page.touchscreen.tap(point.x, point.y);
+    return { x: point.x, y: point.y, at: await page.evaluate(() => performance.now()) };
 }
 
 async function visibleSheet(panel, size) {
@@ -58,7 +59,66 @@ async function closeSheet(page, panel) {
 
 async function overflow(page) {
     await tap(page, page.getByRole("button", { name: "Conversation actions", exact: true }));
-    await tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
+    return tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
+}
+
+async function rapidMouseToggle(browser, size) {
+    const { page, context, errors, blocked } = await openPage(browser, {
+        viewport: size,
+        theme: "light",
+        now: Date.parse("2026-06-10T10:42:00Z"),
+        url: `${base}/?${chat}&look.chats=new&look.shell=new&theme=light`,
+    });
+    try {
+        const trigger = page.getByRole("button", { name: "Conversation actions", exact: true });
+        await trigger.waitFor();
+        const rect = await trigger.boundingBox();
+        const x = rect.x + rect.width / 2;
+        const y = rect.y + rect.height / 2;
+        await page.mouse.click(x, y);
+        assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+        // Real mouse input at the identical coordinates, well inside the ghost-click window.
+        await page.waitForTimeout(100);
+        await page.mouse.click(x, y);
+        assert.equal(await trigger.getAttribute("aria-expanded"), "false", "rapid second mouse click did not close ⋯");
+        assert.deepEqual(errors, []);
+        assert.deepEqual(
+            blocked.filter((request) => !/^GET https:\/\/journal\.example\/(notify|coordinator)$/.test(request)),
+            [],
+        );
+    } finally {
+        await context.close();
+    }
+}
+
+// Model the events missing from desktop WebKit's touch emulation.
+async function scroll(page, target) {
+    await page.evaluate((target) => {
+        (target === "document" ? document : document.querySelector(target)).dispatchEvent(new Event("scroll"));
+    }, target);
+}
+
+async function compatMouse(page, point, click = false) {
+    await page.evaluate(
+        async ({ x, y, at, click }) => {
+            // Delay relative to the tap, not the preceding geometry/scroll assertions.
+            await new Promise((resolve) => setTimeout(resolve, Math.max(0, 250 - (performance.now() - at))));
+            const target = document.elementFromPoint(x, y);
+            const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, detail: 1 };
+            target.dispatchEvent(new PointerEvent("pointerdown", { ...init, pointerType: "mouse" }));
+            target.dispatchEvent(new MouseEvent("mousedown", init));
+            if (click) target.dispatchEvent(new MouseEvent("click", init));
+        },
+        { ...point, click },
+    );
+}
+
+async function stationaryScrolls(page, panel) {
+    await panel.waitFor({ timeout: 3000 });
+    for (const target of ["document", ".mj_App_wrapper"]) {
+        await scroll(page, target);
+        assert.ok(await panel.isVisible(), target + " scroll dismissed the sheet");
+    }
 }
 
 const cases = [
@@ -67,17 +127,36 @@ const cases = [
         params: chat + "&stream=1" + (coordinator ? "&coordinator=1" : ""),
         wait: ".mn_ChatStatusAvatar",
         async run(page, size) {
+            const regressions = [];
             const usage = page.locator('.mn_UsagePopover[aria-label="Usage"]');
             const status = page.locator(".mn_SessionStatusSheet");
             // Cold sheet chunk: verify the actual request and a visible result.
-            await Promise.all([
+            const [, avatarPoint] = await Promise.all([
                 page.waitForRequest((r) => /session-status-sheet\..*\.js$/.test(r.url())),
                 tap(page, page.getByRole("button", { name: "Session status", exact: true })),
             ]);
             await visibleSheet(status, size);
-            await closeSheet(page, status);
+            await stationaryScrolls(page, status);
+            await compatMouse(page, avatarPoint, true);
+            if (!(await status.isVisible())) regressions.push("compat mouse dismissed avatar Session status");
+            else await closeSheet(page, status);
 
-            await overflow(page);
+            // Run independently so the baseline reports every event that can dismiss Usage.
+            for (const kind of ["document", ".mj_App_wrapper", ".mj_ChatView_body", "compat mouse"]) {
+                const point = await overflow(page);
+                await visibleSheet(usage, size);
+                if (kind === "compat mouse") await compatMouse(page, point);
+                else await scroll(page, kind);
+                if (!(await usage.isVisible())) regressions.push(kind + " dismissed Usage");
+                else await closeSheet(page, usage);
+            }
+            assert.deepEqual(regressions, []);
+            const trigger = page.getByRole("button", { name: "Conversation actions", exact: true });
+            await tap(page, trigger);
+            await scroll(page, "document");
+            await scroll(page, ".mj_ChatView_body");
+            await page.evaluate(() => document.activeElement.blur());
+            await tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
             await visibleSheet(usage, size);
             // Begin real fixture streaming, not synthetic scroll dispatch or DOM clicks.
             // The normal chat component follows the tail and generates native scroll events.
@@ -110,6 +189,17 @@ const cases = [
             // An outside touch still dismisses the sheet.
             await page.touchscreen.tap(10, 160);
             await usage.waitFor({ state: "detached" });
+
+            await overflow(page);
+            await page.evaluate(() => {
+                const opener = document.querySelector(".mj_HeaderOverflowTrigger");
+                opener.style.translate = "0 6px";
+                document.dispatchEvent(new Event("scroll"));
+            });
+            await usage.waitFor({ state: "detached" });
+            await page.evaluate(() => {
+                document.querySelector(".mj_HeaderOverflowTrigger").style.translate = "";
+            });
         },
     })),
     {
@@ -122,11 +212,20 @@ const cases = [
             const row = page.getByRole("button", { name: /^Open chat Desk,/ });
             const trigger = row.locator("..").getByRole("button", { name: "Conversation options" });
             await trigger.focus();
-            await tap(page, trigger);
-            await tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
+            const menuPoint = await tap(page, trigger);
+            await compatMouse(page, menuPoint);
+            const menu = page.getByRole("menu");
+            assert.ok(await menu.isVisible(), "compat mouse dismissed the row menu");
+            await stationaryScrolls(page, menu);
+            const point = await tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
             const status = page.locator(".mn_SessionStatusSheet");
             await visibleSheet(status, size);
-            await closeSheet(page, status);
+            await stationaryScrolls(page, status);
+            await compatMouse(page, point, true);
+            await visibleSheet(status, size);
+            // The row's actual Usage surface also retains keyboard dismissal.
+            await page.keyboard.press("Escape");
+            await status.waitFor({ state: "detached" });
         },
     },
     {
@@ -149,6 +248,15 @@ try {
     for (const type of [webkit, chromium]) {
         const browser = await type.launch();
         try {
+            for (const size of [{ width: 1280, height: 844 }, SIZES[0]]) {
+                const label = `${type.name()} ${size.width}x${size.height} rapid mouse toggle`;
+                try {
+                    await rapidMouseToggle(browser, size);
+                    console.log(label + ": pass");
+                } catch (error) {
+                    failures.push(`${label}: ${error.message}`);
+                }
+            }
             for (const size of SIZES) {
                 for (const theme of ["light", "dark"]) {
                     for (const scenario of cases) {

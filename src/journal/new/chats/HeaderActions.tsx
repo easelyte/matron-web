@@ -55,7 +55,7 @@ export function CoordinatorActions({
     );
 }
 
-export function ModelEffortAction({ onOpen }: { onOpen: () => void }) {
+export function ModelEffortAction({ onOpen }: { onOpen: (event: React.MouseEvent) => void }) {
     return (
         <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onOpen}>
             <Icon strokeWidth="1.5">

@@ -189,7 +189,14 @@ import {
 } from "./room-sender";
 import { convoNotifyState, notificationsFor, unreadTotal as countUnread } from "./notifications";
 import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationRooms } from "./ChatHeaderRooms";
-import { useDismissablePopover } from "./use-dismissable-popover";
+import {
+    openingTap,
+    type OpeningTap,
+    trackOpeningPointer,
+    useDismissablePopover,
+    useOpeningTapGuard,
+} from "./use-dismissable-popover";
+import { reportChunkError } from "./chunk-error";
 import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
@@ -1704,6 +1711,8 @@ const ConversationRow = React.memo(function ConversationRow({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label="Conversation options"
+                onPointerDown={trackOpeningPointer}
+                onPointerCancel={trackOpeningPointer}
                 onClick={(event) => actions.menuButton(conversation.id, event)}
             >
                 <KebabIcon />
@@ -1776,7 +1785,12 @@ function ConversationListView({
     const coordinatorSheetRef = useRef(coordinatorSheet);
     coordinatorSheetRef.current = coordinatorSheet;
     const [pinDialog, setPinDialog] = useState<PinDialogTarget>();
-    const [conversationMenu, setConversationMenu] = useState<{ conversationId: string; left: number; top: number }>();
+    const [conversationMenu, setConversationMenu] = useState<{
+        conversationId: string;
+        left: number;
+        top: number;
+        tap?: OpeningTap | null;
+    }>();
     const conversationMenuRef = useRef(conversationMenu);
     const conversationMenuElementRef = useRef<HTMLDivElement>(null);
     const conversationMenuOpenerRef = useRef<HTMLElement | null>(null);
@@ -1787,7 +1801,7 @@ function ConversationListView({
     const longPressFiredRef = useRef(false);
     const longPressScrollCleanupRef = useRef<() => void>(() => undefined);
     const openConversationMenuRef = useRef<
-        (conversationId: string, left: number, top: number, opener: HTMLElement) => void
+        (conversationId: string, left: number, top: number, opener: HTMLElement, tap?: OpeningTap | null) => void
     >(() => undefined);
     const longPressControllerRef = useRef<LongPressController | undefined>(undefined);
     // The effect below records the first snapshot without announcing it. No need to
@@ -1840,11 +1854,11 @@ function ConversationListView({
     }, [query, client]);
 
     conversationMenuRef.current = conversationMenu;
-    openConversationMenuRef.current = (conversationId, left, top, opener): void => {
+    openConversationMenuRef.current = (conversationId, left, top, opener, tap): void => {
         setAccountOpen(false);
         setNewSessionOpen(false);
         conversationMenuOpenerRef.current = opener;
-        setConversationMenu({ conversationId, left, top });
+        setConversationMenu({ conversationId, left, top, tap });
     };
     if (!longPressControllerRef.current) {
         longPressControllerRef.current = createLongPressController({
@@ -2127,9 +2141,9 @@ function ConversationListView({
     }, [conversationMenu, menuConversation, closeConversationMenu]);
 
     const openAtElement = useCallback(
-        (conversationId: string, anchor: HTMLElement, opener: HTMLElement = anchor): void => {
+        (conversationId: string, anchor: HTMLElement, opener: HTMLElement = anchor, tap?: OpeningTap | null): void => {
             const rect = anchor.getBoundingClientRect();
-            openConversationMenuRef.current(conversationId, rect.right, rect.bottom, opener);
+            openConversationMenuRef.current(conversationId, rect.right, rect.bottom, opener, tap);
         },
         [],
     );
@@ -2186,7 +2200,7 @@ function ConversationListView({
             },
             menuButton(conversationId, event) {
                 event.stopPropagation();
-                openAtElement(conversationId, event.currentTarget);
+                openAtElement(conversationId, event.currentTarget, event.currentTarget, openingTap(event));
             },
             openSubagents(id) {
                 const children = childrenOf(client.getSnapshot().conversations, id);
@@ -3121,11 +3135,11 @@ function ConversationListView({
  */
 export function usePressToggle(
     open: boolean,
-    setOpen: (next: boolean) => void,
+    setOpen: (next: boolean, event: React.MouseEvent) => void,
 ): {
     onPointerDown: () => void;
     onKeyDown: () => void;
-    onClick: () => void;
+    onClick: (event: React.MouseEvent) => void;
 } {
     const openAtPress = useRef<boolean | null>(null);
     return {
@@ -3135,10 +3149,10 @@ export function usePressToggle(
         onKeyDown: () => {
             openAtPress.current = null;
         },
-        onClick: () => {
+        onClick: (event) => {
             const wasOpen = openAtPress.current ?? open;
             openAtPress.current = null;
-            setOpen(!wasOpen);
+            setOpen(!wasOpen, event);
         },
     };
 }
@@ -3537,7 +3551,7 @@ export function HeaderDisclosure({
     };
     // Move focus into the panel ONLY for click/keyboard activation — never on hover.
     useLayoutEffect(() => {
-        if (pinned) panelRef.current?.focus();
+        if (pinned) panelRef.current?.focus({ preventScroll: true });
     }, [pinned]);
     // If this disclosure unmounts (its band exited) while pinned — focus is inside
     // it — restore focus to the stable header before the browser drops it to <body>.
@@ -3798,7 +3812,7 @@ const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
 
 interface OverflowMenuControls {
     dismiss: () => void;
-    openUsage: () => void;
+    openUsage: (event: React.MouseEvent) => void;
     openRooms: () => void;
 }
 
@@ -3848,6 +3862,7 @@ function HeaderOverflowMenu({
         left: number;
         top: number;
         opener: HTMLElement | null;
+        tap?: OpeningTap | null;
         onDone: () => void;
         restoreFocus: () => void;
         headerWidth: number;
@@ -3874,7 +3889,8 @@ function HeaderOverflowMenu({
     const panelRef = useRef<HTMLDivElement>(null);
     const restoreFrameRef = useRef<number | undefined>(undefined);
     const close = useCallback(() => setOpen(false), []);
-    useDismissablePopover(open, close, { openerRef, panelRef });
+    const tapRef = useRef<OpeningTap | null>(row?.tap ?? null);
+    useDismissablePopover(open, close, { openerRef, panelRef, tapRef });
     const notifier = notificationsFor(client);
     const settings = useSyncExternalStore(notifier.subscribeSettings, notifier.getSettingsSnapshot);
     const silenced = settings.view && convoNotifyState(settings.view, conversation.id, settings.now).silenced;
@@ -3883,7 +3899,8 @@ function HeaderOverflowMenu({
     const closeNotify = useCallback(() => setNotifyOpen(false), []);
     useDismissablePopover(notifyOpen, closeNotify, { openerRef, panelRef: notifyPanelRef });
     useLayoutEffect(() => {
-        if (notifyOpen) notifyPanelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
+        if (notifyOpen)
+            notifyPanelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus({ preventScroll: true });
     }, [notifyOpen]);
     const rooms = useConversationRooms(state, conversation.id);
     const [roomsOpen, setRoomsOpen] = useState(false);
@@ -3891,25 +3908,28 @@ function HeaderOverflowMenu({
     const closeRooms = useCallback(() => setRoomsOpen(false), []);
     useDismissablePopover(roomsOpen, closeRooms, { openerRef, panelRef: roomsPanelRef });
     useLayoutEffect(() => {
-        if (roomsOpen) roomsPanelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
+        if (roomsOpen)
+            roomsPanelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus({ preventScroll: true });
     }, [roomsOpen]);
     const [usageOpen, setUsageOpen] = useState(false);
     const usagePanelRef = useRef<HTMLDivElement>(null);
     const closeUsage = useCallback(() => setUsageOpen(false), []);
-    useDismissablePopover(usageOpen && Boolean(usage), closeUsage, { openerRef, panelRef: usagePanelRef });
+    useDismissablePopover(usageOpen && Boolean(usage), closeUsage, { openerRef, panelRef: usagePanelRef, tapRef });
     useLayoutEffect(() => {
-        if (usageOpen) usagePanelRef.current?.focus();
+        if (usageOpen) usagePanelRef.current?.focus({ preventScroll: true });
     }, [usageOpen]);
-    const toggle = usePressToggle(open, (next) => {
+    const toggle = usePressToggle(open, (next, event) => {
+        const tap = openingTap(event);
+        tapRef.current = next ? tap : null;
         setOpen(next);
         if (next) {
             setUsageOpen(false);
             closeRooms();
             closeNotify();
-        } else openerRef.current?.focus();
+        } else openerRef.current?.focus({ preventScroll: true });
     });
     useLayoutEffect(() => {
-        if (open) panelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
+        if (open) panelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus({ preventScroll: true });
     }, [open]);
     // Cancel any pending focus-restore frame on unmount so a leaked callback
     // can't fire after this menu is gone and steal focus (upstream's guard,
@@ -3927,6 +3947,8 @@ function HeaderOverflowMenu({
     const [statusSheet, setStatusSheet] =
         useState<React.ComponentType<import("./new/chats/SessionStatusSheet").SessionStatusSheetProps>>();
     const [statusRequested, setStatusRequested] = useState(false);
+    // Guard the handoff even while the status sheet's lazy chunk is loading.
+    useOpeningTapGuard(statusRequested, tapRef);
     const [filesOpen, setFilesOpen] = useState(false);
     const [targetEvents, setTargetEvents] = useState<ClientState["events"]>([]);
     const targetSelected = state.selectedConversationId === conversation.id;
@@ -3950,13 +3972,17 @@ function HeaderOverflowMenu({
         targetStatus?.limits?.filter((limit) => limit.label.trim()),
         boxVitalsOf(state, conversation),
     );
-    const showStatus = (): void => {
-        openerRef.current?.focus();
+    const showStatus = (event: React.MouseEvent): void => {
+        tapRef.current = openingTap(event);
+        openerRef.current?.focus({ preventScroll: true });
         close();
         setStatusRequested(true);
         void import(/* webpackChunkName: "session-status-sheet" */ "./new/chats/SessionStatusSheet").then(
             (module) => setStatusSheet(() => module.SessionStatusSheet),
-            () => setStatusRequested(false),
+            (error) => {
+                setStatusRequested(false);
+                reportChunkError(error);
+            },
         );
     };
 
@@ -4080,7 +4106,10 @@ function HeaderOverflowMenu({
             className="mj_HeaderOverflow"
             onBlur={(event) => {
                 // Tab / Shift+Tab out of the menu closes it (focus left the whole control).
-                if (!row && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                // Safari does not focus tapped buttons; a null relatedTarget can occur
+                // before the menu item's click, or during the menu-to-sheet handoff.
+                // Outside presses are handled by the dismiss hook, not this ambiguous blur.
+                if (!row && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) {
                     close();
                     if (usage) closeUsage();
                     closeRooms();
@@ -4096,7 +4125,11 @@ function HeaderOverflowMenu({
                     aria-label="Conversation actions"
                     aria-haspopup="menu"
                     aria-expanded={open}
-                    onPointerDown={toggle.onPointerDown}
+                    onPointerDown={(event) => {
+                        trackOpeningPointer(event);
+                        toggle.onPointerDown();
+                    }}
+                    onPointerCancel={trackOpeningPointer}
                     onKeyDown={toggle.onKeyDown}
                     onClick={toggle.onClick}
                 >
@@ -4148,7 +4181,7 @@ function HeaderOverflowMenu({
                             event.preventDefault();
                             event.stopPropagation();
                             close();
-                            openerRef.current?.focus();
+                            openerRef.current?.focus({ preventScroll: true });
                         }
                     }}
                 >
@@ -4177,7 +4210,8 @@ function HeaderOverflowMenu({
                             close();
                             setRoomsOpen(true);
                         },
-                        openUsage: () => {
+                        openUsage: (event) => {
+                            tapRef.current = openingTap(event);
                             close();
                             setUsageOpen(true);
                         },
@@ -4190,7 +4224,7 @@ function HeaderOverflowMenu({
                             allEvents={allEvents}
                             onRoutines={() => {
                                 close();
-                                openerRef.current?.focus();
+                                openerRef.current?.focus({ preventScroll: true });
                                 setRoutinesOpen(true);
                             }}
                             onAllEvents={() => act(() => setAllEvents(!allEvents))}
@@ -4211,7 +4245,7 @@ function HeaderOverflowMenu({
                                         onPointerDown={preloadSharing}
                                         onClick={() => {
                                             close();
-                                            openerRef.current?.focus();
+                                            openerRef.current?.focus({ preventScroll: true });
                                             setShareMode(mode);
                                         }}
                                     >
@@ -4233,7 +4267,7 @@ function HeaderOverflowMenu({
                                     chatsOn
                                         ? () => {
                                               close();
-                                              openerRef.current?.focus();
+                                              openerRef.current?.focus({ preventScroll: true });
                                               setBrowserConfirm(true);
                                           }
                                         : undefined

@@ -37,6 +37,7 @@ import {
 import { isWeekLine, weeklyForBox } from "../boxes/model";
 import type { BoxStatus, SessionStatus } from "../../types";
 import { reportChunkError } from "../../chunk-error";
+import { openingTap, type OpeningTap, trackOpeningPointer, useOpeningTapGuard } from "../../use-dismissable-popover";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
 import { CoordinatorIcon } from "../shell/rail-icons";
 import { boxInitial, boxSlot } from "./model";
@@ -76,6 +77,8 @@ export function PhoneStatusAvatar({
 }: Omit<SessionStatusSheetProps, "onClose"> & { avatar: React.ReactNode }): React.ReactElement {
     const [Sheet, setSheet] = useState<React.ComponentType<SessionStatusSheetProps>>();
     const [open, setOpen] = useState(false);
+    const tapRef = useRef<OpeningTap | null>(null);
+    useOpeningTapGuard(open, tapRef);
     return (
         <>
             <button
@@ -84,9 +87,12 @@ export function PhoneStatusAvatar({
                 aria-label="Session status"
                 aria-haspopup="dialog"
                 aria-expanded={open}
+                onPointerDown={trackOpeningPointer}
+                onPointerCancel={trackOpeningPointer}
                 onClick={(event) => {
                     // Safari does not focus buttons on tap. The sheet's focus trap must know its opener.
-                    event.currentTarget.focus();
+                    tapRef.current = openingTap(event);
+                    event.currentTarget.focus({ preventScroll: true });
                     setOpen(true);
                     if (!Sheet) {
                         void import(/* webpackChunkName: "session-status-sheet" */ "./SessionStatusSheet").then(
@@ -292,7 +298,7 @@ export function NarrowHeaderItems({
     onFiles?: () => void;
     onRooms?: () => void;
     onCompact?: () => void;
-    onUsage?: () => void;
+    onUsage?: (event: React.MouseEvent) => void;
     phone: boolean;
     roomCount: number;
 }): React.ReactElement {
@@ -320,6 +326,8 @@ export function NarrowHeaderItems({
             type="button"
             role="menuitem"
             aria-haspopup="dialog"
+            onPointerDown={trackOpeningPointer}
+            onPointerCancel={trackOpeningPointer}
             onClick={onUsage}
         >
             <RingIcon />
@@ -689,7 +697,7 @@ export function narrowHeaderItems(
 ):
     | ((
           pick: (run: () => void) => void,
-          menu: { dismiss: () => void; openRooms: () => void; openUsage: () => void },
+          menu: { dismiss: () => void; openRooms: () => void; openUsage: (event: React.MouseEvent) => void },
       ) => React.ReactNode)
     | undefined {
     const foldRooms = step >= 3 && roomCount > 0;
