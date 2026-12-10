@@ -592,10 +592,16 @@ describe("TrackerPane with look.projects", () => {
         expect(container.querySelector(".mj_ProjectPage")).not.toBeNull();
     });
 
-    it("shows the new project page when look.projects is new, and back when set to current", () => {
+    it("shows the new project page when look.projects is new, and back when set to current", async () => {
         setLook("projects", "new");
         renderPane();
         expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
+        // The new Projects layout is a deferred chunk; its loading fallback has no live detail.
+        for (let i = 0; i < 20 && !container.querySelector(".mn_PageTitle"); i++) {
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+        }
         expect(container.querySelector(".mn_PageTitle")!.textContent).toBe("App reliability");
         act(() => setLook("projects", "current"));
         expect(container.querySelector(".mn_ProjectHost")).toBeNull();
