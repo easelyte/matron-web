@@ -26,11 +26,42 @@ Please see LICENSE files in the repository root for full details.
     position: sticky;
     top: 0;
     z-index: 1;
+    background: var(--matron-surface-card);
+}
+
+/* Keep the account line in the title column, with the close button spanning
+   both lines. The single-title model/effort picker keeps its shared layout. */
+@media (max-width: 700px) {
+    [data-look="new"] .mn_SessionStatusSheet .mn_UsagePanel_sheetHead:has(> span) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        row-gap: var(--matron-space-1);
+    }
+
+    [data-look="new"].mn_SessionStatusScrim
+        .mn_SessionStatusSheet
+        .mn_UsagePanel_sheetHead:has(> span)
+        > b:first-child {
+        grid-column: 1;
+        margin-block-start: 0;
+    }
+
+    [data-look="new"] .mn_SessionStatusSheet .mn_UsagePanel_sheetHead:has(> span) > .mn_UsagePanel_close {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        margin-block-start: 0;
+    }
 }
 
 [data-look="new"] .mn_SessionStatusSheet .mn_UsagePanel_sheetHead > span {
+    grid-column: 1;
+    grid-row: 2;
     margin-left: 0;
     min-width: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
