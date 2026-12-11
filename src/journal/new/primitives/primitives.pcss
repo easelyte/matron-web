@@ -14,31 +14,17 @@ Please see LICENSE files in the repository root for full details.
    replace the line with it. Rule bodies below use tokens and these properties only. */
 
 [data-look="new"] {
-    --mn-pending-glyph: 18px;
     --mn-header-line-meta: 16px;
     --mn-header-line-title: 18px;
     --mn-header-line-label: 20px;
     --mn-header-line-sheet: 24px;
     --mn-header-line-page: 26px;
-    --mn-pending-radius-button: 8px;
-    --mn-pending-radius-field: 11px;
-    --mn-pending-badge-header-width: 27px;
-    --mn-pending-badge-header-height: 22px;
-    --mn-pending-dot: 6px;
-    --mn-pending-status-glyph: 12px;
     --mn-pending-status-tint: 16%;
-    --mn-pending-weight-medium: 500;
-    --mn-pending-weight-semibold: 600;
-    --mn-pending-weight-bold: 700;
-    --mn-pending-sheet-width: 480px;
+
     --mn-pending-confirm-width: 520px;
     --mn-pending-confirm-row: 34px;
     --mn-pending-confirm-phone-row: 52px;
     --mn-pending-confirm-scrim: rgba(0, 0, 0, 0.4);
-    --mn-pending-menu-width: 156px;
-    --mn-pending-layer-menu: 1000;
-    --mn-pending-layer-sheet: 900;
-    --mn-pending-disabled-opacity: 0.45;
 
     /* Menu geometry and tint, not yet represented by design tokens. */
     --mn-menu-width: 230px;
@@ -88,14 +74,14 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     border-radius: var(--matron-radius-glass);
     font-variant-numeric: tabular-nums;
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     line-height: 1;
     white-space: nowrap;
 }
 
 [data-look="new"] .mn_CountBadge_header {
-    min-width: var(--mn-pending-badge-header-width);
-    height: var(--mn-pending-badge-header-height);
+    min-width: var(--matron-badge-header-width);
+    height: var(--matron-badge-header-height);
     padding: 0 var(--matron-badge-pad-x);
     font-size: var(--matron-type-meta);
 }
@@ -129,9 +115,9 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     padding: 0 var(--matron-space-5);
     border: var(--matron-border-hair) solid transparent;
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     line-height: var(--matron-line-meta);
     white-space: nowrap;
     cursor: pointer;
@@ -150,7 +136,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PillButton:disabled {
     cursor: default;
-    opacity: var(--mn-pending-disabled-opacity);
+    opacity: var(--matron-opacity-disabled-ratio);
 }
 
 [data-look="new"] .mn_StatusPill {
@@ -166,7 +152,7 @@ Please see LICENSE files in the repository root for full details.
     background: color-mix(in srgb, var(--mn-status) var(--mn-pending-status-tint), var(--matron-surface-card));
     color: var(--mn-status);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     white-space: nowrap;
 }
 
@@ -186,15 +172,15 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_KindGlyph {
     flex: none;
-    width: var(--mn-pending-glyph);
-    height: var(--mn-pending-glyph);
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
     color: var(--matron-text-tertiary);
 }
 
 [data-look="new"] .mn_StatusGlyph {
     flex: none;
-    width: var(--mn-pending-status-glyph);
-    height: var(--mn-pending-status-glyph);
+    width: var(--matron-size-status-glyph);
+    height: var(--matron-size-status-glyph);
     color: var(--matron-status-working);
 }
 
@@ -220,8 +206,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BoxChip_dot {
-    width: var(--mn-pending-dot);
-    height: var(--mn-pending-dot);
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
     border-radius: 50%;
     background: var(--matron-status-working);
 }
@@ -263,7 +249,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
     /* A screen whose spec asks for a taller field sets --mn-search-field-height (For you: 40). */
     height: var(--mn-search-field-height, var(--matron-height-control));
-    border-radius: var(--mn-pending-radius-field);
+    border-radius: var(--matron-radius-field);
     background: var(--matron-surface-sunken);
 }
 
@@ -382,7 +368,7 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     color: var(--matron-accent-fill);
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     cursor: pointer;
 }
 
@@ -395,7 +381,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_Sheet_scrim {
     position: fixed;
     inset: 0;
-    z-index: var(--mn-pending-layer-sheet);
+    z-index: var(--matron-layer-sheet);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -407,7 +393,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: min(100%, var(--mn-pending-sheet-width));
+    width: min(100%, var(--matron-width-sheet));
     max-height: 100%;
     overflow: hidden;
     border: var(--matron-border-hair) solid var(--matron-line-default);
@@ -474,7 +460,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_Menu {
     position: fixed;
-    z-index: var(--mn-pending-layer-menu);
+    z-index: var(--matron-layer-menu);
 }
 
 [data-look="new"].mn_Menu.mn_Menu_wide {
@@ -482,7 +468,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mn_Menu.mn_Menu_glass {
-    width: var(--mn-pending-menu-width);
+    width: var(--matron-width-menu);
     --mn-menu-hover: var(--mn-menu-glass-hover);
     padding: var(--matron-space-2);
     border-radius: var(--matron-radius-sheet);
@@ -511,7 +497,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     padding: var(--mn-menu-row-pad) var(--matron-space-5);
     border: 0;
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: transparent;
     color: var(--matron-text-primary);
     font-family: inherit;
@@ -829,7 +815,7 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
     margin: 0;
     font-size: var(--mn-sheet-title-size);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--mn-sheet-title-line);
     display: -webkit-box;
     -webkit-box-orient: vertical;

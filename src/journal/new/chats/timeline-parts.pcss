@@ -57,7 +57,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_DiffCard_filename {
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mj_ToolCard_args,
@@ -242,7 +242,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetail_label {
     flex-basis: var(--mn-pending-consent-label-width);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mj_PromptCard_spawn .mj_SpawnTask {
@@ -308,7 +308,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-chip);
     background: var(--matron-surface-card);
     color: var(--matron-status-needs-you);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 /* Actionable conversation embeds. Keep the same controls and state machines in both looks. */
@@ -660,11 +660,10 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_PromptCard_spawn .mn_ChatMeta_box {
     --mn-pending-head-dot: 7px;
     --mn-pending-head-dot-gap: 5px;
-    --mn-pending-weight-medium: 500;
 }
 [data-look="new"] :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_PromptOptions button {
     line-height: var(--matron-line-body-ratio);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 @media (max-width: 599px) {
     [data-look="new"] :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_PromptOptions button {

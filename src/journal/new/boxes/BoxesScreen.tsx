@@ -276,7 +276,7 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
 
 /** The box's own colour (boxSlot, the same in every screen) for its chip's dot. */
 function hue(name: string): React.CSSProperties {
-    return { "--mn-bx-hue": `var(--mn-pending-box-${boxSlot(name)})` } as React.CSSProperties;
+    return { "--mn-bx-hue": `var(--matron-box-${boxSlot(name)})` } as React.CSSProperties;
 }
 
 function BoxLink({ row, onOpen }: { row: BoxRow; onOpen: (id: number) => void }): React.ReactElement {

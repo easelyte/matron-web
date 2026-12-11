@@ -144,11 +144,11 @@ it("colours each box's dot with the box's own colour, whatever its state", () =>
     for (const row of rows) {
         const link = table().querySelector<HTMLElement>(`[data-box='${row.id}']`)!;
         expect(link.className).toContain("mn_BxHue");
-        expect(link.style.getPropertyValue("--mn-bx-hue")).toBe(`var(--mn-pending-box-${boxSlot(row.name)})`);
+        expect(link.style.getPropertyValue("--mn-bx-hue")).toBe(`var(--matron-box-${boxSlot(row.name)})`);
     }
     act(() => table().querySelector<HTMLButtonElement>("[data-box='2']")!.click());
     const name = container.querySelector<HTMLElement>(".mn_BxDetail_name")!;
-    expect(name.style.getPropertyValue("--mn-bx-hue")).toBe(`var(--mn-pending-box-${boxSlot("box-b")})`);
+    expect(name.style.getPropertyValue("--mn-bx-hue")).toBe(`var(--matron-box-${boxSlot("box-b")})`);
 });
 
 it("puts the tabs in their own bar over the table", () => {

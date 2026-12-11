@@ -134,7 +134,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     padding: var(--matron-space-2) var(--matron-space-4);
     border: 0;
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: transparent;
     color: var(--matron-text-secondary);
     cursor: pointer;
@@ -149,7 +149,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_SetNav_item[aria-current="page"] {
     background: var(--matron-surface-selected);
     color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_SetNav_item:focus-visible,
@@ -167,8 +167,8 @@ Please see LICENSE files in the repository root for full details.
 /* The chevron only shows on the narrow list, where a row opens a page. */
 [data-look="new"] .mn_SetNav_chevron {
     display: none;
-    width: var(--mn-pending-status-glyph);
-    height: var(--mn-pending-status-glyph);
+    width: var(--matron-size-status-glyph);
+    height: var(--matron-size-status-glyph);
     color: var(--matron-text-tertiary);
 }
 
@@ -196,8 +196,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_SetBack svg {
-    width: var(--mn-pending-status-glyph);
-    height: var(--mn-pending-status-glyph);
+    width: var(--matron-size-status-glyph);
+    height: var(--matron-size-status-glyph);
 }
 
 /* A group with nothing to show on this server says so instead of an empty pane. */
@@ -222,7 +222,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     letter-spacing: var(--mn-set-label-tracking);
     text-transform: uppercase;
 }
@@ -233,12 +233,12 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-button);
     padding: 0 var(--matron-space-6);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     cursor: pointer;
     font: inherit;
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_SetDone {
@@ -271,7 +271,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_SetConfirm_question {
     margin: 0;
     color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_SetConfirm_actions {
@@ -485,7 +485,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Settings .mj_SettingsSheet_switch:disabled,
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton:disabled {
     cursor: default;
-    opacity: var(--mn-pending-disabled-opacity);
+    opacity: var(--matron-opacity-disabled-ratio);
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton,
@@ -494,7 +494,7 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     padding: 0 var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
@@ -506,7 +506,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Settings .mj_TrackerSegment {
     background: var(--matron-surface-sunken);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
 }
 
 /* The theme-choice buttons carry data-theme themselves, so they must not pick up the
@@ -566,8 +566,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_SetResult_chevron {
-    width: var(--mn-pending-status-glyph);
-    height: var(--mn-pending-status-glyph);
+    width: var(--matron-size-status-glyph);
+    height: var(--matron-size-status-glyph);
     color: var(--matron-text-tertiary);
 }
 
@@ -583,7 +583,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton {
     flex: none;
     cursor: pointer;
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     line-height: var(--matron-line-meta);
     white-space: nowrap;
 }
@@ -663,7 +663,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_name {
     gap: var(--matron-space-3);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_self {
@@ -673,7 +673,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-family: inherit;
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     line-height: var(--matron-line-meta);
 }
 
@@ -740,25 +740,25 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Settings .mn_SetSegments label:first-child .mj_SettingsSheet_switchText > :first-child {
-    border-start-start-radius: var(--mn-pending-radius-button);
-    border-end-start-radius: var(--mn-pending-radius-button);
+    border-start-start-radius: var(--matron-radius-button);
+    border-end-start-radius: var(--matron-radius-button);
 }
 
 [data-look="new"] .mn_Settings .mn_SetSegments label:last-child .mj_SettingsSheet_switchText > :first-child {
-    border-start-end-radius: var(--mn-pending-radius-button);
-    border-end-end-radius: var(--mn-pending-radius-button);
+    border-start-end-radius: var(--matron-radius-button);
+    border-end-end-radius: var(--matron-radius-button);
 }
 
 [data-look="new"] .mn_Settings .mn_SetSegments input:checked + .mj_SettingsSheet_switchText > :first-child {
     color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_Settings .mn_SetSegments input:checked + .mj_SettingsSheet_switchText > :first-child::before {
     position: absolute;
     z-index: -1;
     inset: var(--matron-space-1);
-    border-radius: calc(var(--mn-pending-radius-button) - var(--matron-space-1));
+    border-radius: calc(var(--matron-radius-button) - var(--matron-space-1));
     background: var(--matron-surface-card);
     box-shadow: 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     content: "";
@@ -892,7 +892,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_SetPeopleHead h2 {
         margin: 0;
         font-size: var(--matron-type-bar);
-        font-weight: var(--mn-pending-weight-semibold);
+        font-weight: var(--matron-weight-semibold);
     }
 
     [data-look="new"] .mn_Settings[data-page="group"][data-people-page] .mn_SetGrid {

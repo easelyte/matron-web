@@ -13,15 +13,12 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-mem-row-pad-x: 18px;
     --mn-pending-mem-pill-height: 22px;
     --mn-pending-mem-pill-radius: 11px;
-    --mn-pending-mem-tab-height: 37.2px;
-    --mn-pending-mem-tab-underline: 2px;
     --mn-pending-mem-letter-caps: 0.05em;
     --mn-pending-mem-tint: 9%;
     --mn-pending-mem-accent-tint: 13%;
     --mn-pending-mem-confirm-tint: 8%;
     --mn-pending-mem-hover-mix: 50%;
     --mn-pending-mem-facts-label: 76px;
-    --mn-pending-mem-empty-top: 48px;
     --mn-pending-mem-notes-height: 180px;
     --mn-pending-mem-narrow-title: 26px;
 }
@@ -105,7 +102,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemHeader_title {
     margin: 0;
     font-size: var(--matron-type-page);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_MemHeader_count {
@@ -143,7 +140,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MemBarCapsule_button:disabled {
-    opacity: var(--mn-pending-disabled-opacity);
+    opacity: var(--matron-opacity-disabled-ratio);
     cursor: default;
 }
 
@@ -173,29 +170,29 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     align-items: center;
     gap: var(--matron-space-2);
-    height: var(--mn-pending-mem-tab-height);
+    height: var(--matron-height-list-tab);
     margin: 0;
     padding: 0 var(--matron-space-4);
     border: 0;
-    border-bottom: var(--mn-pending-mem-tab-underline) solid transparent;
+    border-bottom: var(--matron-border-tab-underline) solid transparent;
     background: transparent;
     color: var(--matron-text-tertiary);
     font-family: inherit;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     cursor: pointer;
 }
 
 [data-look="new"] .mn_MemTab_selected {
     border-bottom-color: var(--matron-accent-fill);
     color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_MemTab_count {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     font-variant-numeric: tabular-nums;
 }
 
@@ -240,7 +237,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemType_on {
     background: var(--matron-text-primary);
     color: var(--matron-surface-page);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 /* ---------- Sections and rows ---------- */
@@ -252,7 +249,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     padding: var(--matron-space-7) var(--matron-space-7) var(--matron-space-3);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_MemSection_label {
@@ -263,7 +260,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_MemSection_count {
     color: var(--matron-text-tertiary);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     font-variant-numeric: tabular-nums;
 }
 
@@ -304,7 +301,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     white-space: nowrap;
     text-overflow: ellipsis;
 }
@@ -348,7 +345,7 @@ Please see LICENSE files in the repository root for full details.
     background: color-mix(in srgb, var(--matron-text-tertiary) var(--mn-pending-mem-tint), transparent);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     white-space: nowrap;
 }
 
@@ -368,12 +365,12 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-button);
     padding: 0 var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     font-family: inherit;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     white-space: nowrap;
     cursor: pointer;
 }
@@ -381,7 +378,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemButton:disabled,
 [data-look="new"] .mn_MemButton[aria-disabled="true"],
 [data-look="new"] .mn_MemBarCapsule_button[aria-disabled="true"] {
-    opacity: var(--mn-pending-disabled-opacity);
+    opacity: var(--matron-opacity-disabled-ratio);
     cursor: default;
 }
 
@@ -412,7 +409,7 @@ Please see LICENSE files in the repository root for full details.
     background: none;
     color: var(--matron-accent-fill);
     font: inherit;
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     cursor: pointer;
 }
 
@@ -423,13 +420,13 @@ Please see LICENSE files in the repository root for full details.
     flex-direction: column;
     align-items: center;
     gap: var(--matron-space-2);
-    padding: var(--mn-pending-mem-empty-top) var(--matron-space-7) var(--matron-space-7);
+    padding: var(--matron-space-empty-top) var(--matron-space-7) var(--matron-space-7);
     text-align: center;
 }
 
 [data-look="new"] .mn_MemEmpty_title {
     margin: 0;
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_MemNotice_inline {
@@ -472,7 +469,7 @@ Please see LICENSE files in the repository root for full details.
     flex: 1;
     min-width: 0;
     font-size: var(--matron-type-page);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_MemView,
@@ -504,7 +501,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemView_title {
     margin: var(--matron-space-6) 0 var(--matron-space-2);
     font-size: var(--matron-type-page);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-item-title);
 }
 
@@ -538,7 +535,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemFacts dt {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     letter-spacing: var(--mn-pending-mem-letter-caps);
     text-transform: uppercase;
     white-space: nowrap;
@@ -563,7 +560,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemConfirm_text {
     flex: 1;
     margin: 0;
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_MemConfirm_actions {
@@ -576,7 +573,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemEditor_title {
     margin: 0 0 var(--matron-space-6);
     font-size: var(--matron-type-page);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     overflow-wrap: anywhere;
 }
 
@@ -597,7 +594,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemField_label {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     letter-spacing: var(--mn-pending-mem-letter-caps);
     text-transform: uppercase;
 }
@@ -618,7 +615,7 @@ Please see LICENSE files in the repository root for full details.
     min-height: var(--matron-height-control);
     padding: var(--matron-space-3) var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
     font-family: inherit;
@@ -645,7 +642,7 @@ Please see LICENSE files in the repository root for full details.
     min-height: var(--mn-pending-mem-notes-height);
     padding: var(--matron-space-3) var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
 }
 
 [data-look="new"] .mn_MemSegment {
@@ -654,7 +651,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-1);
     align-self: flex-start;
     padding: var(--matron-space-1);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-sunken);
 }
 
@@ -667,7 +664,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-family: inherit;
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     cursor: pointer;
 }
 
@@ -675,14 +672,14 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemSegment button[aria-checked="true"] {
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     box-shadow: var(--matron-shadow-glass);
 }
 
 [data-look="new"] .mn_MemSegment button:disabled,
 [data-look="new"] .mn_MemSegment button[aria-disabled="true"],
 [data-look="new"] .mn_MemInput[aria-disabled="true"] {
-    opacity: var(--mn-pending-disabled-opacity);
+    opacity: var(--matron-opacity-disabled-ratio);
     cursor: default;
 }
 
@@ -767,7 +764,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_MemHeader_title {
         font-size: var(--mn-pending-mem-narrow-title);
-        font-weight: var(--mn-pending-weight-bold);
+        font-weight: var(--matron-weight-bold);
     }
 
     [data-look="new"] .mn_MemBarCapsule,
@@ -786,7 +783,7 @@ Please see LICENSE files in the repository root for full details.
         background: none;
         color: var(--matron-accent-fill);
         font-size: var(--matron-type-body);
-        font-weight: var(--mn-pending-weight-semibold);
+        font-weight: var(--matron-weight-semibold);
     }
 
     [data-look="new"] .mn_MemTab {
@@ -816,8 +813,8 @@ Please see LICENSE files in the repository root for full details.
    editor's fields are 44 high and a chip or segment at least 44 wide. */
 @container mem (max-width: 700px) {
     [data-look="new"] .mn_MemTabs {
-        padding-top: calc(var(--matron-height-glass) - var(--mn-pending-mem-tab-height));
-        margin-top: calc(var(--mn-pending-mem-tab-height) - var(--matron-height-glass));
+        padding-top: calc(var(--matron-height-glass) - var(--matron-height-list-tab));
+        margin-top: calc(var(--matron-height-list-tab) - var(--matron-height-glass));
     }
 
     [data-look="new"] .mn_MemTypes {

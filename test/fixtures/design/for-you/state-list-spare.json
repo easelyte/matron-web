@@ -1,6 +1,6 @@
 {
  "kind": "for-you-state",
- "spec_rev": 1,
+ "spec_rev": 2,
  "state": "list-spare",
  "clock": {
   "now": "2026-12-03T09:41:00Z",
@@ -34,6 +34,7 @@
      "Open",
      "dev1"
     ],
+    "mission": "Compare two test runners",
     "button": null,
     "button_filled": null
    },
@@ -47,6 +48,7 @@
      "Open",
      "desktop"
     ],
+    "mission": null,
     "button": null,
     "button_filled": null
    },
@@ -60,6 +62,7 @@
      "Open",
      "build-1"
     ],
+    "mission": "Ship release 0.14",
     "button": null,
     "button_filled": null
    },
@@ -73,6 +76,7 @@
      "Open",
      "desktop"
     ],
+    "mission": "Dark theme tokens",
     "button": null,
     "button_filled": null
    }

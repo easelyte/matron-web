@@ -2,8 +2,6 @@
     --mn-pending-toast-radius: 18px;
     --mn-pending-toast-origin: 0px;
     --mn-pending-toast-glow: 10px;
-    --mn-pending-layer-toast: 1100;
-    --mn-pending-weight-semibold: 600;
     --mn-glass-tint: var(--matron-glass-tint-light);
 }
 :root[data-theme="dark"] [data-look="new"] {
@@ -107,7 +105,7 @@
     top: calc(var(--mn-toast-top, var(--mn-pending-toast-origin)) + var(--matron-space-4));
     right: var(--mn-toast-right, var(--mn-pending-toast-origin));
     left: var(--mn-toast-left, var(--mn-pending-toast-origin));
-    z-index: var(--mn-pending-layer-toast);
+    z-index: var(--matron-layer-toast);
     display: flex;
     justify-content: flex-end;
     padding: 0 var(--matron-space-4);
@@ -151,7 +149,7 @@
 [data-look="new"] .mn_Toast_action {
     margin-left: auto;
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     color: var(--matron-accent-fill);
 }
 

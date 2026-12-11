@@ -34,7 +34,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_NsScrim {
     position: fixed;
     inset: 0;
-    z-index: var(--mn-pending-layer-sheet);
+    z-index: var(--matron-layer-sheet);
     background: var(--matron-surface-scrim);
     container: ns / inline-size;
 }
@@ -118,7 +118,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Ns_close:disabled {
     cursor: default;
-    opacity: var(--mn-pending-disabled-opacity);
+    opacity: var(--matron-opacity-disabled-ratio);
 }
 
 [data-look="new"] .mn_Ns_foot .mn_PillButton {
@@ -148,7 +148,7 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-3);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     letter-spacing: var(--mn-pending-ns-sec-tracking);
     text-transform: uppercase;
 }
@@ -245,7 +245,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Ns_boxName {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_Ns_state {
@@ -258,8 +258,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Ns_state::before {
     content: "";
-    width: var(--mn-pending-dot);
-    height: var(--mn-pending-dot);
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
     border-radius: 50%;
     background: var(--matron-text-tertiary);
 }
@@ -279,7 +279,7 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--matron-space-2);
     border-radius: var(--matron-radius-chip);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     white-space: nowrap;
 }
 
@@ -357,7 +357,7 @@ Please see LICENSE files in the repository root for full details.
     flex-wrap: wrap;
     padding: var(--matron-space-1);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-sunken);
 }
 
@@ -366,7 +366,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     padding: 0 var(--matron-space-4);
     border: 0;
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: transparent;
     color: var(--matron-text-secondary);
     font: inherit;
@@ -378,7 +378,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
     box-shadow: var(--matron-shadow-float);
     color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_Ns [aria-disabled="true"] {
@@ -389,7 +389,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Ns_model:disabled,
 [data-look="new"] .mn_Ns_switch:disabled {
     cursor: default;
-    opacity: var(--mn-pending-disabled-opacity);
+    opacity: var(--matron-opacity-disabled-ratio);
 }
 
 [data-look="new"] .mn_Ns_input {
@@ -397,7 +397,7 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-control);
     padding: 0 var(--matron-space-4);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     font: inherit;
@@ -416,12 +416,12 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--mn-pending-ns-model-pad);
     border: var(--matron-border-hair) solid
         color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-ns-model-line), transparent);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-raised);
     color: var(--matron-text-primary);
     font: inherit;
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     white-space: nowrap;
     cursor: pointer;
 }
@@ -523,7 +523,7 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     color: var(--matron-accent-fill);
     font: inherit;
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     cursor: pointer;
 }
 

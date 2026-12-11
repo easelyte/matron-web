@@ -4,9 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 */
 [data-look="new"] .mn_SharingCard {
     --mn-sharing-label-width: 84px;
-    --mn-sharing-weight: 600;
     --mn-sharing-button-height: 26px;
-    --mn-sharing-button-radius: 8px;
+
     --mn-sharing-inline-pad: 9px;
     --mn-sharing-button-font: var(--matron-type-meta);
     --mn-sharing-header-icon: 13px;
@@ -50,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 [data-look="new"] .mn_SharingHeadline {
     margin: 0;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-sharing-weight);
+    font-weight: var(--matron-weight-semibold);
 }
 [data-look="new"] .mn_SharingFields {
     display: grid;
@@ -98,7 +97,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 }
 [data-look="new"] .mn_SharingCard button {
     min-height: var(--mn-sharing-button-height);
-    border-radius: var(--mn-sharing-button-radius);
+    border-radius: var(--matron-radius-button);
     padding: 0 var(--mn-sharing-inline-pad);
     font-size: var(--mn-sharing-button-font);
     font-weight: 500;

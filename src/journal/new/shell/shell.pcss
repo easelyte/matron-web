@@ -18,12 +18,10 @@ Please see LICENSE files in the repository root for full details.
      under 600    the phone tab bar, no rail     list and detail stacked                  */
 
 [data-shell="new"] {
-    --mn-pending-reply-button-radius: 8px;
     --mn-pending-more-icon: 18px;
     --mn-pending-more-row-height: 66px;
     --mn-pending-more-chevron: 14px;
     --mn-pending-more-title-tracking: -0.02em;
-    --mn-pending-more-label-weight: 500;
     --mn-pending-pin-emoji: 15px;
     --mn-pending-history-glyph: 19px;
     --mn-pending-history-stroke: 1.5px;
@@ -1064,7 +1062,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_label {
     flex: 1 1 auto;
-    font-weight: var(--mn-pending-more-label-weight);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_title {
@@ -1076,7 +1074,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     padding: var(--matron-space-4) var(--matron-space-7) 0;
     font-size: var(--matron-type-root-title);
-    font-weight: var(--mn-pending-weight-bold);
+    font-weight: var(--matron-weight-bold);
     letter-spacing: var(--mn-pending-more-title-tracking);
     color: var(--matron-text-primary);
 }
