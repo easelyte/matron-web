@@ -348,6 +348,13 @@ Please see LICENSE files in the repository root for full details.
         padding-bottom: calc(var(--matron-space-7) + env(safe-area-inset-bottom));
     }
 
+    /* Match the other phone fields; iOS zooms on focus below 16px. */
+    [data-look="new"] .mn_DeviceSheet input:is([type="text"], [type="password"], [type="email"]),
+    [data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_box input {
+        font-size: var(--matron-type-bar);
+        line-height: var(--matron-line-body-ratio);
+    }
+
     [data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes_list {
         overflow-wrap: anywhere;
     }

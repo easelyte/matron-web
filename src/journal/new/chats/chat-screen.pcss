@@ -2815,10 +2815,30 @@ Please see LICENSE files in the repository root for full details.
     transform: none;
 }
 
-/* History is a quiet control above the timeline, not a legacy raised surface. */
+/* History is a quiet pill above the timeline, with the same type as other secondary actions. */
 [data-look="new"] .mj_LoadHistory {
+    min-height: var(--matron-height-button);
+    padding: var(--matron-space-2) var(--matron-space-6);
+    border-radius: var(--matron-radius-chip);
+    font: var(--mn-pending-weight-medium) var(--matron-type-meta) / var(--matron-line-meta) var(--mj-font-family-ui);
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
+}
+
+@media (max-width: 700px) {
+    [data-look="new"] .mj_LoadHistory {
+        min-height: var(--matron-height-glass);
+    }
+}
+
+/* Non-card attachment links use the body role, like inline audio, rather than inheriting
+   the old app's button size. Their size label is secondary meta, not message prose. */
+[data-look="new"] .mj_ChatView_timeline .mj_File:not(.mj_File_expired, [aria-label^="Play "]) .mj_FileName {
+    font: 400 var(--matron-type-body) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_File + .mj_FileSize {
+    font: 400 var(--matron-type-meta) / var(--matron-line-meta) var(--mj-font-family-ui);
 }
 
 /* A milestone card's title reads like an item card's: body size, medium weight, at most two

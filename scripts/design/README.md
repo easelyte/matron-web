@@ -22,6 +22,7 @@ pnpm design:ios-tap        # WebKit + iPhone touch profile; install WebKit with 
 pnpm design:usage-tap      # standalone phone Usage entry points, including a streaming conversation
 pnpm design:header-sharp   # installed phone headers, including native status-edge selection across sheets and portals
 pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
+pnpm design:timeline-type   # history pill, attachment and Settings field typography, both themes at 390 and 1440
 pnpm design:chat-lane --strict # full-width lane, prose measure and narrow-layout regression
 pnpm design:rail           # the new frame's rail vs the prototype's numbers; --strict fails on any
 pnpm design:icons         # every mapped icon on the new look's screens vs the prototype's drawing (needs build:design, the design checkout and --proto <proposal.html>)
