@@ -4760,15 +4760,15 @@ describe("box status", () => {
         expect((await client.listAgents()).map((device) => device.device_id)).toEqual([6, 3, 4]);
     });
 
-    it("recognizes retained sessions, but not send-only channels or bridge controls", async () => {
+    it("uses retained sessions as box evidence and excludes script posts and bridge controls", async () => {
         const client = boxClient([6, 7, 8, 9].map((device_id) => ({ ...AGENT, device_id, connected: false })));
         internals(client).state.conversations = [
             { ...CONVERSATIONS[0], id: "fixture-session", kind: null, agent_device_id: 6 },
             { ...CONVERSATIONS[0], id: "fixture-channel", kind: "channel", agent_device_id: 7 },
-            { ...CONVERSATIONS[0], id: "fixture-script", agent_kind: null, kind: undefined, agent_device_id: 8 },
+            { ...CONVERSATIONS[0], id: "unmarked-session", agent_kind: null, kind: undefined, agent_device_id: 8 },
             { ...CONVERSATIONS[0], id: "bridge-control", agent_device_id: 9 },
         ];
-        expect((await client.listAgents()).map((device) => device.device_id)).toEqual([6]);
+        expect((await client.listAgents()).map((device) => device.device_id)).toEqual([6, 8]);
     });
 
     it("seeds boxStatuses from the roster's status field, keyed by device id", async () => {

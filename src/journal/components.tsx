@@ -112,9 +112,6 @@ import {
     ShellTabBar,
     RailPins,
     NewNavRail,
-    ChannelsMount,
-    ChannelChatHeader,
-    ChannelEmptyPosts,
     NewSessionSheetNew,
     NewSignInScreen,
     NewWelcomeScreen,
@@ -230,14 +227,12 @@ import { MarkdownBody, RichTextContext } from "./markdown";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
-import { isChannel } from "./channels";
 import { getLook, useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
 import {
     SHELL_PHONE_MAX,
     SHELL_RAIL_WIDTH,
     SHELL_STACKED_MAX,
-    channelOnScreen,
     isPhoneHomeScreen,
     shellChatListShown,
     shellTab,
@@ -1715,12 +1710,6 @@ const ConversationRow = React.memo(function ConversationRow({
     );
 });
 
-/** No conversation ids (Channels' unread count ignores the archive). */
-const NO_IDS: ReadonlySet<string> = new Set();
-
-/** The rail's optional entries with Channels on. */
-const CHANNELS_ENTRY: ReadonlyArray<NavKey> = ["channels"];
-
 function ConversationListView({
     client,
     state,
@@ -1762,8 +1751,6 @@ function ConversationListView({
     const inviteSheetLook = accountOpen || routedSettings ? settingsLook : chatsLook;
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     const shellLook = useLook("shell");
-    // Channels is its own destination only in the new frame with its own look on.
-    const channelsOn = useLook("channels") === "new" && shellLook === "new";
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
     const moreNavigation = useContext(MoreNavigationContext);
     const listPanelRef = useRef<HTMLElement>(null);
@@ -2016,19 +2003,11 @@ function ConversationListView({
     );
     const childRowsOf = (parentId: string): Conversation[] => childIndex.get(parentId) ?? [];
     const isTopLevelRow = (conversation: Conversation): boolean => rendersAsTopLevelRow(conversation, sidebarIndex);
-    // With Channels on, channels live there alone: every part of Chats (rows, pins, tabs, counts,
-    // Archived, the rail's pins) asks this one question.
     const coordinatorId = state.coordinatorConvoId;
-    const inChats = useCallback(
-        (conversation: Conversation | undefined): boolean =>
-            !channelsOn || !conversation || !isChannel(conversation, coordinatorId),
-        [channelsOn, coordinatorId],
-    );
     const conversations = useMemo(() => {
         const normalized = query.trim().toLocaleLowerCase();
         return state.conversations
             .filter((conversation) => isTopLevelRow(conversation))
-            .filter(inChats)
             .filter(
                 (conversation) =>
                     !normalized ||
@@ -2036,7 +2015,7 @@ function ConversationListView({
                         .toLocaleLowerCase()
                         .includes(normalized),
             );
-    }, [query, sidebarIndex, state.conversations, inChats]);
+    }, [query, sidebarIndex, state.conversations]);
     // Journal pins (when this journal has them) replace the browser-local pinned set outright.
     const journalPins = state.journalPins;
     const journalPinnedIds = new Set(journalPins?.map((pin) => pin.convo_id) ?? []);
@@ -2054,7 +2033,7 @@ function ConversationListView({
     const archived = useMemo(() => {
         const normalized = query.trim().toLocaleLowerCase();
         return state.conversations
-            .filter((conversation) => state.archivedIds.has(conversation.id) && inChats(conversation))
+            .filter((conversation) => state.archivedIds.has(conversation.id))
             .filter(
                 (conversation) =>
                     !normalized ||
@@ -2062,11 +2041,9 @@ function ConversationListView({
                         .toLocaleLowerCase()
                         .includes(normalized),
             );
-    }, [query, state.archivedIds, state.conversations, inChats]);
+    }, [query, state.archivedIds, state.conversations]);
     function archivedTotalCount(): number {
-        return state.conversations.filter(
-            (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
-        ).length;
+        return state.conversations.filter((conversation) => state.archivedIds.has(conversation.id)).length;
     }
     const chatAgents = useMemo(
         () => chatsSkin?.chatAgentRoster(state.agentDevices, state.agents) ?? state.agents,
@@ -2094,20 +2071,17 @@ function ConversationListView({
         state.conversations,
         state.archivedIds,
         inBox,
-        inChats,
         isTopLevelRow,
         chatNeedsYouCounts,
     );
     const hasAnyActive = state.conversations.some(
-        (conversation) =>
-            !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation) && inChats(conversation),
+        (conversation) => !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation),
     );
     const hasAnyFavorite = state.conversations.some(
         (conversation) =>
             state.favoriteIds.has(conversation.id) &&
             !state.archivedIds.has(conversation.id) &&
-            isTopLevelRow(conversation) &&
-            inChats(conversation),
+            isTopLevelRow(conversation),
     );
     // Count every archived conversation (parents AND archived children of active parents) so
     // the tab badge matches the flat Archived list they render into.
@@ -2216,23 +2190,8 @@ function ConversationListView({
         ? NAV_KEY_FOR_VIEW[state.trackerView.view ?? "inbox"]
         : state.opsView?.open
           ? "ops"
-          : channelsOn && state.channelsView?.open
-            ? "channels"
-            : "conversations";
-    // With Channels on, its rows count on its own entry rather than on Chats. Channels lists every
-    // channel, archived or not (archiving is a Chats action), so its count does too.
-    const unreadTotal = countUnread(
-        channelsOn ? state.conversations.filter(inChats) : state.conversations,
-        state.archivedIds,
-        state.unreadOverrideIds,
-    );
-    const channelsUnreadTotal = channelsOn
-        ? countUnread(
-              state.conversations.filter((conversation) => !inChats(conversation)),
-              NO_IDS,
-              state.unreadOverrideIds,
-          )
-        : 0;
+          : "conversations";
+    const unreadTotal = countUnread(state.conversations, state.archivedIds, state.unreadOverrideIds);
     // The For you badge: open items awaiting the user, the inbox's own "Needs you" filter.
     const needsYouTotal = (state.inboxItems ?? []).filter(needsUser).length;
     // The Projects badge: what needs the user across the missions (the Mac's Missions total).
@@ -2287,7 +2246,6 @@ function ConversationListView({
                   }))
                   // New look: pins follow the box filter too (a missing pin only shows unfiltered).
                   .filter(({ conversation }) => !chatsOn || activeBox === null || inBox(conversation))
-                  .filter(({ conversation }) => inChats(conversation))
                   .filter(({ pin, conversation }) => {
                       const normalized = query.trim().toLocaleLowerCase();
                       if (!normalized) return true;
@@ -2441,15 +2399,9 @@ function ConversationListView({
             else {
                 client.closeTrackerView();
                 client.closeOpsView();
-                client.closeChannelsView();
             }
         } else if (key === "ops") {
             if (!state.opsView?.open) client.openOpsView();
-        } else if (key === "channels") {
-            client.openChannelsView();
-            // As Chats does: where list and channel stack, the tap lands on the list.
-            if (channelOnScreen(state) && (fromTabBar || windowAtMost(SHELL_STACKED_MAX, false)))
-                client.clearSelection();
         }
         // A rail tap always lands on the section's home, not a page left open inside it.
         else
@@ -2475,7 +2427,6 @@ function ConversationListView({
         projects: projectsNeedsYouTotal,
         conversations: unreadTotal,
         decisions: needsYouTotal,
-        channels: channelsUnreadTotal,
     };
     const Rail = shellLook === "new" ? NewNavRail : NavRail;
     const settingsPanel = (accountOpen || (routedSettings && !coordinatorSheet && !moreNavigation?.more)) && (
@@ -2495,13 +2446,11 @@ function ConversationListView({
             <Rail
                 active={navActive}
                 counts={navCounts}
-                extra={channelsOn ? CHANNELS_ENTRY : undefined}
                 pins={
                     shellLook === "new" ? (
                         <RailPins
                             state={state}
                             shownPins={shownPins}
-                            inChats={inChats}
                             needsYouCounts={needsYouCounts}
                             onPinAction={(id, action) => {
                                 if (action === "remove") {
@@ -2523,7 +2472,6 @@ function ConversationListView({
                 coordinator={{
                     selected:
                         !state.trackerView?.open &&
-                        !(channelsOn && state.channelsView?.open) &&
                         !!state.coordinatorConvoId &&
                         state.selectedConversationId === state.coordinatorConvoId,
                     unread: coordinatorConversation?.unread_count ?? 0,
@@ -2546,7 +2494,6 @@ function ConversationListView({
                     counts={navCounts}
                     coordinatorUnread={coordinatorConversation?.unread_count ?? 0}
                     coordinator
-                    channels={channelsOn}
                     onCoordinator={openCoordinatorNav}
                     onSelect={(key) => selectNav(key, true)}
                     onMore={() => setAccountOpen(false)}
@@ -6867,9 +6814,8 @@ export function EventContent({
             if (asString(event.payload.kind) === "agent_spawn") {
                 const requestId = asString(event.payload.request_id);
                 // A malformed agent_spawn payload (no request_id/task) can never be resolved:
-                // the generic PromptCard's Allow/Deny post through sendPromptReply, a channel the
-                // bridge doesn't listen on for spawns — the buttons would be dead. Render the
-                // spawn card read-only instead so the request is visible but not tappable.
+                // The bridge handles spawn replies separately from generic PromptCard replies.
+                // Render the spawn card read-only so the request is visible.
                 const answerable = isAnswerableAgentSpawn(event.payload);
                 return (
                     <AgentSpawnCard
@@ -10199,7 +10145,6 @@ const DeferredFeedbackToast = deferred(
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
     const [feedback, showFeedback] = useState<Feedback>();
     const shellLook = useLook("shell");
-    const channelsLook = useLook("channels");
     const chatsLook = useLook("chats");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
     const installedWindow = useInstalledWindow();
@@ -10398,10 +10343,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         state.selectedConversationId &&
         !state.trackerView?.open &&
         !childMode &&
-        (!chatsSkin ||
-            (!addressNotFound &&
-                !state.opsView?.open &&
-                (!(shellLook === "new" && channelsLook === "new") || !state.channelsView?.open)))
+        (!chatsSkin || (!addressNotFound && !state.opsView?.open))
             ? state.selectedConversationId
             : null;
     useEffect(() => setPaletteOpen(false), [composerConvo]);
@@ -10496,7 +10438,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const historyActive = newShell && shellSteps.phone;
     const location = historyActive ? routeFromState(state, state.session?.username ?? "") : undefined;
     const route = location?.route;
-    const visitId = route?.kind === "chat" || route?.kind === "channel" ? route.conversationId : undefined;
+    const visitId = route?.kind === "chat" ? route.conversationId : undefined;
     const visitNum = route?.kind === "number" && route.numberKind === "item" ? route.num : undefined;
     const current = visitId !== undefined || visitNum !== undefined ? location?.path : undefined;
     const item = state.trackerItem?.item;
@@ -10548,9 +10490,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         [shellLook, installedWindow, canBack, canForward, back, forward, slot, shellSteps.phone],
     );
 
-    // Channels in the new frame (its own look on): its list, with the open channel's chat beside it.
-    const channelsOn = shellLook === "new" && channelsLook === "new";
-    const channelChat = channelsOn && channelOnScreen(state);
     const findInChat =
         state.chatSearch && state.chatSearch.conversationId === state.selectedConversationId ? (
             <FindInChatBar client={client} search={state.chatSearch} skin={chatsSkin} />
@@ -10571,8 +10510,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     const subagentStrip = <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />;
 
-    const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
-    const dropAllowed = !chatsSkin || (!shellSteps.phone && !childMode && !channelChat);
+    const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound);
+    const dropAllowed = !chatsSkin || (!shellSteps.phone && !childMode);
     const drop = useFileDrop(
         dropAllowed,
         (files) => {
@@ -10581,10 +10520,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         state.selectedConversationId,
     );
     const chatView = state.selectedConversationId ? (
-        <div
-            className={`mj_ChatView${drop.active ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
-            {...drop.handlers}
-        >
+        <div className={`mj_ChatView${drop.active ? " mj_ChatView_dragActive" : ""}`} {...drop.handlers}>
             {drop.active && (
                 <div className="mj_DragOverlay" {...(chatsSkin ? lookAttribute("new") : {})} aria-hidden="true">
                     Drop files to attach
@@ -10599,9 +10535,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     : {})}
                 {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
             >
-                {channelChat ? (
-                    <ChannelChatHeader client={client} state={state} />
-                ) : childMode ? (
+                {childMode ? (
                     <SubChatHeader client={client} state={state} collapse={collapse} />
                 ) : (
                     <ChatHeader client={client} state={state} collapse={collapse} />
@@ -10623,14 +10557,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 {!chatsSkin && findInChat}
                 {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                 <RichTextContext.Provider value={Boolean(chatsSkin)}>
-                    {channelChat && state.events.length === 0 && !state.hasOlderHistory && !state.loadingHistory ? (
-                        <ChannelEmptyPosts />
-                    ) : (
-                        <Timeline client={client} state={state} isReadOnly={childMode} />
-                    )}
+                    <Timeline client={client} state={state} isReadOnly={childMode} />
                 </RichTextContext.Provider>
-                {/* Channels are read-only in the new look: no message bar under them. */}
-                {channelChat ? null : childMode ? (
+                {childMode ? (
                     <ReadOnlyHint />
                 ) : (
                     <Composer
@@ -10711,8 +10640,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 <TrackerPane client={client} state={state} />
                             ) : state.opsView?.open ? (
                                 <BoxesPage client={client} state={state} />
-                            ) : channelsOn && state.channelsView?.open ? (
-                                <ChannelsMount client={client} state={state} detail={channelChat ? chatView : null} />
                             ) : state.selectedConversationId ? (
                                 chatView
                             ) : (

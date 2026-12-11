@@ -34,7 +34,6 @@ import {
     resetSessionStops,
     spawnConsentRowsIn,
 } from "./coordinator-consent";
-import { channelsDestination, isChannel } from "./channels";
 import { isBoxDevice } from "./devices";
 import { getLook } from "./look";
 import { JournalDatabase } from "./database";
@@ -1286,7 +1285,7 @@ export class MatronJournalClient {
             this.state.conversations.flatMap((conversation) =>
                 conversation.agent_device_id != null &&
                 !conversation.id.startsWith("bridge-") &&
-                !isChannel(conversation, this.state.coordinatorConvoId)
+                conversation.kind !== "channel"
                     ? [conversation.agent_device_id]
                     : [],
             ),
@@ -1716,8 +1715,6 @@ export class MatronJournalClient {
             // Selecting a conversation closes Tracker and Ops so the chosen room becomes visible.
             trackerView: undefined,
             opsView: undefined,
-            // A channel opens under Channels, any other conversation under Chats.
-            channelsView: this.opensUnderChannels(conversationId) ? { open: true } : undefined,
             ...(this.state.trackerView ? { trackerItem: null, trackerMission: null, trackerProject: null } : {}),
             events: [],
             pendingMessages: [],
@@ -1768,34 +1765,29 @@ export class MatronJournalClient {
 
     /**
      * The chat the new frame's Chats returns to: the one this window opened last that is still
-     * listed and belongs under Chats (not the Coordinator, not a channel). Undefined for none.
+     * listed in Chats. Undefined for none.
      */
     public lastChat(): string | undefined {
         const { session, conversations, coordinatorConvoId } = this.state;
         if (!session) return undefined;
         return storedRecentChats(session).find(
-            (id) =>
-                id !== coordinatorConvoId &&
-                !this.opensUnderChannels(id) &&
-                conversations.some((conversation) => conversation.id === id),
+            (id) => id !== coordinatorConvoId && conversations.some((conversation) => conversation.id === id),
         );
     }
 
     /**
      * The new frame's Chats destination (the rail, the tab bar, its key): the chat list, never the
      * Coordinator. `listAlone` (stacked widths, the tab bar) lands on the list with nothing open.
-     * Side by side, an open chat stays beside the list; a channel closes, as it belongs to
-     * Channels; the Coordinator, which takes the full width, gives way to the last chat (lastChat)
-     * or the list alone.
+     * Side by side, an open chat stays beside the list. The Coordinator gives way to the last
+     * chat (lastChat) or the list alone.
      */
     public showChats(listAlone: boolean): void {
         this.cancelLinkedNumber();
         this.closeTrackerView();
         this.closeOpsView();
-        this.closeChannelsView();
         const selected = this.state.selectedConversationId;
         if (!selected) return;
-        if (listAlone || this.opensUnderChannels(selected)) {
+        if (listAlone) {
             this.clearSelection();
             return;
         }
@@ -3211,9 +3203,8 @@ export class MatronJournalClient {
             ...(this.state.focusTarget ? { focusTarget: undefined } : {}),
         });
         // Close the others after opening this one, so the address goes straight here and does
-        // not stop at the chat list on the way (Ops and Channels outrank the tracker until then).
+        // not stop at the chat list on the way (Ops outranks the tracker until then).
         this.closeOpsView();
-        this.closeChannelsView();
         this.sendViewing();
     }
 
@@ -3253,38 +3244,12 @@ export class MatronJournalClient {
         // address goes straight to /app/ops instead of stopping at the chat list on the way.
         if (!this.state.opsView?.open) this.patch({ opsView: { open: true } });
         this.closeTrackerView();
-        this.closeChannelsView();
     }
 
     public closeOpsView(): void {
         this.cancelLinkedNumber();
         if (!this.state.opsView) return;
         this.patch({ opsView: undefined });
-    }
-
-    // ── Channels ───────────────────────────────────────────────
-    // The new frame's Channels destination: its list, with the selected conversation beside it
-    // when that is a channel. Same one-surface-at-a-time rule as Ops; the list is read from the
-    // conversations already in the store, so nothing is fetched.
-
-    public openChannelsView(): void {
-        this.cancelLinkedNumber();
-        // Open first, close the rest after, so the address does not stop at the chat list.
-        if (!this.state.channelsView?.open) this.patch({ channelsView: { open: true } });
-        this.closeTrackerView();
-        this.closeOpsView();
-    }
-
-    public closeChannelsView(): void {
-        this.cancelLinkedNumber();
-        if (!this.state.channelsView) return;
-        this.patch({ channelsView: undefined });
-    }
-
-    private opensUnderChannels(conversationId: string): boolean {
-        if (!channelsDestination()) return false;
-        const conversation = this.state.conversations.find((candidate) => candidate.id === conversationId);
-        return conversation ? isChannel(conversation, this.state.coordinatorConvoId) : false;
     }
 
     /** GET /usage/history, unparsed (the Boxes screen parses and caches it). Throws when signed out. */

@@ -42,16 +42,6 @@ export function InboxTrayIcon(props: IconProps): React.ReactElement {
     );
 }
 
-/** The new frame's Channels: three lines and a dot, the design prototype's mark. */
-export function ChannelLinesIcon(props: IconProps): React.ReactElement {
-    return (
-        <Icon viewBox="0 0.8 24 24" {...props}>
-            <path d="M4 7h16M4 12h16M4 17h10" />
-            <circle cx="18" cy="17" r="1.6" fill="currentColor" stroke="none" />
-        </Icon>
-    );
-}
-
 /** The new frame's Memories: two halves of a brain, the design prototype's mark. */
 export function MemoryMarkIcon(props: IconProps): React.ReactElement {
     return (

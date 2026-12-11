@@ -253,7 +253,7 @@ export interface Conversation {
     /** "channel" for a conversation a script posts into (alerts, digests); null for any other.
      *  Set once by the journal at creation. Absent from journals without the field. */
     kind?: string | null;
-    /** Journal-created conversation (e.g. People), not a script channel. */
+    /** Journal-created conversation (e.g. People). */
     system?: string | null;
     /** The number of the conversation's current mission (null when none, or one this device may
      *  not see), for a link. From /snapshot; a journal retitle's convo_meta refreshes it. */
@@ -864,9 +864,6 @@ export interface ClientState {
     // discriminant, one surface at a time with Files and the tracker. The pane owns its fetched
     // data; the store only carries the open flag (live box reports live in `boxStatuses`).
     opsView?: { open: true };
-    /** Channels (the new frame): its list is on screen, with the selected channel beside it when
-     *  the selected conversation is one. Another main-region discriminant, like Ops. */
-    channelsView?: { open: true };
     /** The Search page's text and results; kept when the page is left, so returning shows them. */
     /** Bumped each time Search is opened, so an open page focuses its field again. */
     globalSearchFocus?: number;

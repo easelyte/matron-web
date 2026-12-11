@@ -127,14 +127,6 @@ class FakeClient {
     public closeOpsView(): void {
         if (this.state.opsView) this.patch({ opsView: undefined });
     }
-    public openChannelsView(): void {
-        this.closeTrackerView();
-        this.closeOpsView();
-        this.patch({ channelsView: { open: true } });
-    }
-    public closeChannelsView(): void {
-        if (this.state.channelsView) this.patch({ channelsView: undefined });
-    }
     public openTrackerItem(num: number): void {
         this.openTrackerView({ view: "inbox", itemId: num, missionId: null, projectId: null });
     }
@@ -260,6 +252,13 @@ describe("addresses", () => {
         expect(parseRoute("/app/chats/x/y", "alice")).toBeNull();
         expect(parseRoute("/app/memories/%E0%A4%A", "alice")).toBeNull();
         expect(parseRoute("/elsewhere", "alice")).toBeNull();
+    });
+
+    it("opens Chats for bookmarks to the retired screen", () => {
+        const retiredScreen = "channels";
+        const chats = { kind: "screen", screen: "chats" };
+        expect(parseRoute(`/app/${retiredScreen}`, "alice")).toEqual(chats);
+        expect(parseRoute(`/journal/app/${retiredScreen}/old%2Fchat?tab=archived`, "alice")).toEqual(chats);
     });
 
     it("finds the app's base", () => {

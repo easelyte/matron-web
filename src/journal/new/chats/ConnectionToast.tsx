@@ -10,18 +10,9 @@ import React from "react";
 import type { ClientState } from "../../types";
 
 /** Place the warning inside the chat only when that chat is the main surface. */
-export function connectionInChat(
-    state: ClientState,
-    addressNotFound: boolean,
-    channelsOn: boolean,
-    channelChat: boolean,
-): boolean {
+export function connectionInChat(state: ClientState, addressNotFound: boolean): boolean {
     return Boolean(
-        state.selectedConversationId &&
-        !addressNotFound &&
-        !state.trackerView?.open &&
-        !state.opsView?.open &&
-        (!(channelsOn && state.channelsView?.open) || channelChat),
+        state.selectedConversationId && !addressNotFound && !state.trackerView?.open && !state.opsView?.open,
     );
 }
 

@@ -32,7 +32,6 @@ const MAPPING = [
         ["projects", "projects"],
         ["memories", "memories"],
         ["boxes", "ops"],
-        ["channels", "channels"],
         ["gear", "settings"],
         ["search", "search"],
     ].map(([icon, nav]) => [
@@ -52,7 +51,6 @@ const MAPPING = [
         'button[aria-label="Compact conversation"] svg',
     ],
     ["chat header", "chats&status=1&title=short", "convos", "tasks", 'button[aria-label^="Tasks and decisions"] svg'],
-    ["channels", "channels", "channels", "bell", ".mn_ChList .mn_ChIcon >> nth=0 >> svg"],
     // The list mission name is plain text (checked by chat-row-missions.mjs); only the header has an icon.
     ["chips", "chats&status=1", "convos", "projects", ".mj_MissionChip_trigger .mj_MissionChip_flag"],
     ["list rows", "for-you&state=list&view=list", "foryou", ".k0", ".mn_KindGlyph_question"],
@@ -141,7 +139,6 @@ const looks = [
     "chats",
     "memories",
     "search",
-    "channels",
     "projects",
     "settings",
     "tasks",

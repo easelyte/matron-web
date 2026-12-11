@@ -100,9 +100,13 @@ describe("per-screen look switch", () => {
         expect(freshModule().getLook("for-you")).toBe("new");
     });
 
-    it("ignores an unknown saved value", () => {
+    it("ignores an unknown saved value and a retired screen preference", () => {
         window.localStorage.setItem("matron-look.for-you", "shiny");
-        expect(freshModule().getLook("for-you")).toBe("current");
+        window.localStorage.setItem("matron-look.channels", "new");
+        const look = freshModule();
+        expect(look.LOOK_SCREENS).not.toContain("channels");
+        expect(look.getLook("for-you")).toBe("current");
+        expect(look.getLook("chats")).toBe(look.DEFAULT_LOOK);
     });
 
     it("saves the new look and clears storage when set back to current", () => {

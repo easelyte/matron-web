@@ -191,10 +191,6 @@
         "drawing": "viewBox(-0.004 -0.5 24 24)path(d=M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4h-.5A2.5 2.5 0 0 1 5 12.5z)"
       },
       {
-        "label": "Channels",
-        "drawing": "viewBox(0 0.8 24 24)path(d=M4 7h16M4 12h16M4 17h10)circle(cx=18;cy=17;r=1.6)"
-      },
-      {
         "label": "Memories",
         "drawing": "viewBox(0 0.169 24 24)path(d=M9 5a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.3A3.2 3.2 0 0 0 9 18.5V5zM15 5a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.3 3.2 3.2 0 0 1-4.5 5.2V5z)path(d=M9 11h2M15 11h-2)"
       },
@@ -407,10 +403,6 @@
       {
         "label": "Chats",
         "drawing": "viewBox(-0.004 -0.5 24 24)path(d=M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4h-.5A2.5 2.5 0 0 1 5 12.5z)"
-      },
-      {
-        "label": "Channels",
-        "drawing": "viewBox(0 0.8 24 24)path(d=M4 7h16M4 12h16M4 17h10)circle(cx=18;cy=17;r=1.6)"
       },
       {
         "label": "Memories",
@@ -627,10 +619,6 @@
         "drawing": "viewBox(-0.004 -0.5 24 24)path(d=M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4h-.5A2.5 2.5 0 0 1 5 12.5z)"
       },
       {
-        "label": "Channels",
-        "drawing": "viewBox(0 0.8 24 24)path(d=M4 7h16M4 12h16M4 17h10)circle(cx=18;cy=17;r=1.6)"
-      },
-      {
         "label": "Memories",
         "drawing": "viewBox(0 0.169 24 24)path(d=M9 5a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.3A3.2 3.2 0 0 0 9 18.5V5zM15 5a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.3 3.2 3.2 0 0 1-4.5 5.2V5z)path(d=M9 11h2M15 11h-2)"
       },
@@ -845,10 +833,6 @@
         "drawing": "viewBox(-0.004 -0.5 24 24)path(d=M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4h-.5A2.5 2.5 0 0 1 5 12.5z)"
       },
       {
-        "label": "Channels",
-        "drawing": "viewBox(0 0.8 24 24)path(d=M4 7h16M4 12h16M4 17h10)circle(cx=18;cy=17;r=1.6)"
-      },
-      {
         "label": "Memories",
         "drawing": "viewBox(0 0.169 24 24)path(d=M9 5a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.3A3.2 3.2 0 0 0 9 18.5V5zM15 5a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.3 3.2 3.2 0 0 1-4.5 5.2V5z)path(d=M9 11h2M15 11h-2)"
       },
@@ -1039,10 +1023,6 @@
         "drawing": "viewBox(-0.004 -0.5 24 24)path(d=M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4h-.5A2.5 2.5 0 0 1 5 12.5z)"
       },
       {
-        "label": "Channels",
-        "drawing": "viewBox(0 0.8 24 24)path(d=M4 7h16M4 12h16M4 17h10)circle(cx=18;cy=17;r=1.6)"
-      },
-      {
         "label": "Memories",
         "drawing": "viewBox(0 0.169 24 24)path(d=M9 5a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.3A3.2 3.2 0 0 0 9 18.5V5zM15 5a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.3 3.2 3.2 0 0 1-4.5 5.2V5z)path(d=M9 11h2M15 11h-2)"
       },
@@ -1231,10 +1211,6 @@
       {
         "label": "Chats",
         "drawing": "viewBox(-0.004 -0.5 24 24)path(d=M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4h-.5A2.5 2.5 0 0 1 5 12.5z)"
-      },
-      {
-        "label": "Channels",
-        "drawing": "viewBox(0 0.8 24 24)path(d=M4 7h16M4 12h16M4 17h10)circle(cx=18;cy=17;r=1.6)"
       },
       {
         "label": "Memories",
@@ -1552,7 +1528,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1570,7 +1545,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1585,7 +1559,6 @@
     "coordinatorToFirst": 56,
     "coordinatorToProjects": 56,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1611,7 +1584,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1631,7 +1603,6 @@
     ],
     "lastPinToProjects": 73,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1657,7 +1628,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1672,7 +1642,6 @@
     "coordinatorToFirst": 56,
     "coordinatorToProjects": 56,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1693,7 +1662,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1708,7 +1676,6 @@
     "coordinatorToFirst": 56,
     "coordinatorToProjects": 56,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1734,7 +1701,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1754,7 +1720,6 @@
     ],
     "lastPinToProjects": 73,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1780,7 +1745,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1795,7 +1759,6 @@
     "coordinatorToFirst": 56,
     "coordinatorToProjects": 56,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1816,7 +1779,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1831,7 +1793,6 @@
     "coordinatorToFirst": 56,
     "coordinatorToProjects": 56,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1857,7 +1818,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1877,7 +1837,6 @@
     ],
     "lastPinToProjects": 73,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1903,7 +1862,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1918,7 +1876,6 @@
     "coordinatorToFirst": 56,
     "coordinatorToProjects": 56,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1939,7 +1896,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -1954,7 +1910,6 @@
     "coordinatorToFirst": 56,
     "coordinatorToProjects": 56,
     "destinationPitch": [
-      55,
       55,
       55,
       55,
@@ -1980,7 +1935,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -2003,7 +1957,6 @@
       55,
       55,
       55,
-      55,
       55
     ],
     "footPitch": 55,
@@ -2023,7 +1976,6 @@
     ],
     "lastPinToProjects": 73,
     "destinationPitch": [
-      55,
       55,
       55,
       55,

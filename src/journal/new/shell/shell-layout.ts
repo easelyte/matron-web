@@ -17,7 +17,6 @@ Please see LICENSE files in the repository root for full details.
 
 import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { channelsShown, isChannel } from "../../channels";
 import { getLook } from "../../look";
 import type { ClientState } from "../../types";
 import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN } from "./split";
@@ -113,7 +112,6 @@ function coordinatorOnScreen(state: ClientState): boolean {
     return (
         !state.trackerView?.open &&
         !state.opsView?.open &&
-        !channelsShown(state) &&
         !!state.coordinatorConvoId &&
         state.selectedConversationId === state.coordinatorConvoId
     );
@@ -126,7 +124,7 @@ export function shellTab(state: ClientState): ShellTab {
         if (state.trackerView.view === "inbox") return "for-you";
         return state.trackerView.view === "search" ? "search" : "more";
     }
-    if (state.opsView?.open || channelsShown(state)) return "more";
+    if (state.opsView?.open) return "more";
     return "chats";
 }
 
@@ -147,8 +145,6 @@ export function shellTabBarVisible(state: ClientState): boolean {
         return tracker.view !== "settings" && !tracker.selectedItemId && tracker.selectedMemoryName === undefined;
     }
     if (state.opsView?.open) return true;
-    // Channels shows the bar on its list; an open channel is a pushed page, like a chat.
-    if (channelsShown(state)) return !channelOnScreen(state);
     return !state.selectedConversationId;
 }
 
@@ -158,16 +154,7 @@ export function shellTabBarVisible(state: ClientState): boolean {
  * destination does, which brings its own list or none; the rail stays.
  */
 export function shellChatListShown(state: ClientState): boolean {
-    return !state.trackerView?.open && !state.opsView?.open && !channelsShown(state) && !coordinatorOnScreen(state);
-}
-
-/** Whether Channels has a channel open beside its list: the selected conversation is one. */
-export function channelOnScreen(
-    state: Pick<ClientState, "channelsView" | "selectedConversationId" | "conversations" | "coordinatorConvoId">,
-): boolean {
-    if (!channelsShown(state) || !state.selectedConversationId) return false;
-    const selected = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
-    return selected ? isChannel(selected, state.coordinatorConvoId) : false;
+    return !state.trackerView?.open && !state.opsView?.open && !coordinatorOnScreen(state);
 }
 
 /** A page's heading: an h1, or the chat header's title (the Coordinator's) marked as one. */

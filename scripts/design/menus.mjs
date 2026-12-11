@@ -24,7 +24,7 @@ const proto = args.includes("--proto") ? args[args.indexOf("--proto") + 1] : nul
 const write = args.includes("--write");
 if (write && !proto) throw new Error("--write requires --proto");
 const looks =
-    "for-you shell settings boxes memories search mission projects newsession chats files channels signin tasks"
+    "for-you shell settings boxes memories search mission projects newsession chats files signin tasks"
         .split(" ")
         .map((k) => "look." + k + "=new")
         .join("&");
@@ -33,7 +33,6 @@ const cases = [
     ["chat-dots", "chats&list=1", ".mj_ConversationMenu_trigger", "keyboard", "rowctx"],
     ["header", "chats", ".mj_HeaderOverflowTrigger", "click", "rowctx"],
     ["coordinator", "chats&coordinator=1", ".mj_HeaderOverflowTrigger", "click", "coordmenu"],
-    ["notify", "channels", ".mj_NotifyBell_trigger", "click", "notify"],
     ["for-you", "for-you", ".mn_FyRow", "right", "fyrow"],
     ["for-you-closable", "for-you", ".mn_FyRow", "right-second", "fyrow-closable"],
     ["project", "project", '[aria-label="Project actions"]', "click", "projmenu"],
@@ -150,29 +149,6 @@ async function read(page, prototype) {
 if (!write) ensureDesign();
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const { server, base } = await serve();
-const fixtureBrowser = {
-    newContext: async (options) => {
-        const context = await browser.newContext(options);
-        await context.addInitScript(() => {
-            const fetchOriginal = window.fetch;
-            window.fetch = function (input, init) {
-                const url = new URL(typeof input === "string" ? input : (input.url ?? String(input)), location.href);
-                if (
-                    url.hostname === "journal.example" &&
-                    url.pathname.endsWith("/notify") &&
-                    (!init?.method || init.method === "GET")
-                )
-                    return Promise.resolve(
-                        new Response(JSON.stringify({ mode: "all", events: {}, convos: [], device_level: "all" }), {
-                            headers: { "content-type": "application/json" },
-                        }),
-                    );
-                return fetchOriginal.call(this, input, init);
-            };
-        });
-        return context;
-    },
-};
 const reference = write ? {} : JSON.parse(fs.readFileSync(referenceFile, "utf8"));
 let failures = 0;
 try {
@@ -189,7 +165,6 @@ try {
                     ["fyrow-closable", "foryou"],
                     ["projmenu", "project"],
                     ["missmenu", "mission"],
-                    ["notify", "channels"],
                 ]) {
                     const page = await browser.newPage({ viewport, colorScheme: theme });
                     try {
@@ -239,7 +214,7 @@ try {
             for (const [name, screen, trigger, action, variant] of cases) {
                 let context;
                 try {
-                    const opened = await openPage(fixtureBrowser, {
+                    const opened = await openPage(browser, {
                         viewport,
                         theme,
                         now: "2026-06-10T10:42:00Z",

@@ -18,7 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * the centred elastic frame, retaining at least a 14px gutter.
  * The reference holds those gutters per view and width; the app's bar must be the app's own column less the same gutters, to within 1px,
  * and centred. Views: an ordinary chat, the Coordinator, an agent room, a For you item thread and an
- * item opened in a chat's Tasks sidebar. Channels have no bar. Writes
+ * item opened in a chat's Tasks sidebar. Writes
  * .design-out/composer-width/results.json.
  */
 
@@ -43,7 +43,6 @@ const LOOKS = [
     "mission",
     "projects",
     "chats",
-    "channels",
     "tasks",
 ]
     .map((screen) => `look.${screen}=new`)

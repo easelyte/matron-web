@@ -589,33 +589,10 @@ export const RailPins = deferred<ComponentProps<typeof import("./new/shell/RailP
     false,
 );
 
-/**
- * Channels in the new look (the new frame's Channels destination) and its channel header. One
- * chunk, loaded only when the look is on: the frame's preload below, or the first visit.
- */
-type ChannelsModule = typeof import("./new/channels/ChannelsMount");
-export const ChannelsMount = deferred<ComponentProps<ChannelsModule["ChannelsMount"]>>(
-    () => import("./new/channels/ChannelsMount").then((module) => module.ChannelsMount),
-    (_props, failed) => <p role="status">{failed ? LOAD_FAILED : "Loading…"}</p>,
-    false,
-);
-export const ChannelChatHeader = deferred<ComponentProps<ChannelsModule["ChannelChatHeader"]>>(
-    () => import("./new/channels/ChannelsMount").then((module) => module.ChannelChatHeader),
-    () => null,
-    false,
-);
-
-export const ChannelEmptyPosts = deferred<Record<string, never>>(
-    () => import("./new/channels/ChannelsMount").then((module) => module.ChannelEmptyPosts),
-    () => null,
-    false,
-);
-
 /** With the new frame on, its rail pins and tab bar load at once: both show on the first screen. */
 export function preloadShellChunks(): Promise<void> {
     if (getLook("shell") !== "new") return Promise.resolve();
-    const channels = getLook("channels") === "new" ? [ChannelsMount.preload(), ChannelChatHeader.preload()] : [];
-    return Promise.all([ShellTabBar.preload(), RailPins.preload(), NewNavRail.preload(), ...channels]).then(
+    return Promise.all([ShellTabBar.preload(), RailPins.preload(), NewNavRail.preload()]).then(
         () => undefined,
         () => undefined,
     );

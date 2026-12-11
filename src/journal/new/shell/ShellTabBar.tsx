@@ -19,7 +19,6 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, use
 
 import type { NavKey } from "../../NavRail";
 import {
-    ChannelLinesIcon,
     CoordinatorIcon,
     ChatBubbleIcon,
     InboxTrayIcon,
@@ -47,8 +46,6 @@ export interface ShellTabBarProps {
     coordinatorUnread: number;
     /** Whether the Coordinator tab is offered (the rail's rule: only with a Coordinator chat or chooser). */
     coordinator: boolean;
-    /** Whether More offers Channels (the Channels screen in the new look). */
-    channels?: boolean;
     onCoordinator: () => void;
     onSelect: (key: NavKey) => void;
     onSettings: () => void;
@@ -69,15 +66,6 @@ function named(label: string, count: number, noun: string): string {
 }
 
 type MoreRow = { key: NavKey; label: string; Icon: IconComponent; noun: string; tone: "needs-you" | "unread" };
-
-/** Channels' row, after Memories: its badge counts unread posts, which More's own badge leaves out. */
-const CHANNELS_ROW: MoreRow = {
-    key: "channels",
-    label: "Channels",
-    Icon: ChannelLinesIcon,
-    noun: "unread",
-    tone: "unread",
-};
 
 const MORE_ROWS: ReadonlyArray<MoreRow> = [
     { key: "projects", label: "Projects", Icon: LayersIcon, noun: "need you", tone: "needs-you" },
@@ -132,13 +120,11 @@ export function ShellTabBar({
     counts,
     coordinatorUnread,
     coordinator,
-    channels = false,
     onCoordinator,
     onSelect,
     onSettings,
     onMore,
 }: ShellTabBarProps): React.ReactElement {
-    const rows = channels ? [...MORE_ROWS.slice(0, 2), CHANNELS_ROW, ...MORE_ROWS.slice(2)] : MORE_ROWS;
     const navigation = useContext(MoreNavigationContext);
     const [localMoreOpen, setLocalMoreOpen] = useState(false);
     const moreOpen = navigation?.more ?? localMoreOpen;
@@ -147,14 +133,7 @@ export function ShellTabBar({
     const moreButton = useRef<HTMLButtonElement>(null);
     const restoreFocus = useCallback(() => moreButton.current?.focus(), []);
     const moreCount = MORE_ROWS.reduce((sum, row) => sum + (counts[row.key] ?? 0), 0);
-    // Channels' unread posts badge More too, or an alert would show nowhere on a phone. What needs
-    // you wins the badge; unread channel posts show when nothing does. The name says both.
-    const moreUnread = channels ? (counts.channels ?? 0) : 0;
-    const moreLabel = [
-        "More",
-        ...(moreCount > 0 ? [`${moreCount} need you`] : []),
-        ...(moreUnread > 0 ? [`${moreUnread} unread`] : []),
-    ].join(", ");
+    const moreLabel = named("More", moreCount, "need you");
 
     // A hidden bar (a wider window, or a page without it) takes its page with it.
     useEffect(() => {
@@ -224,7 +203,7 @@ export function ShellTabBar({
         <>
             {pageOpen && (
                 <MorePage restoreFocus={restoreFocus}>
-                    {rows.map(({ key, label, Icon, noun, tone }) => {
+                    {MORE_ROWS.map(({ key, label, Icon, noun, tone }) => {
                         const count = counts[key] ?? 0;
                         return (
                             <button
@@ -245,7 +224,6 @@ export function ShellTabBar({
                                 <span className="mn_ShellMore_label">
                                     {label}
                                     {key === "projects" && <small>Weeks view and project pages</small>}
-                                    {key === "channels" && <small>Alerts and Digests</small>}
                                 </span>
                                 <PrototypeIcon name="chevR" className="mn_ShellMore_chevron" />
                             </button>
@@ -309,11 +287,7 @@ export function ShellTabBar({
                     >
                         <span className="mn_ShellTab_icon" aria-hidden="true">
                             <PrototypeIcon name="more" />
-                            {moreCount > 0 ? (
-                                <Badge count={moreCount} tone="needs-you" />
-                            ) : (
-                                <Badge count={moreUnread} tone="unread" />
-                            )}
+                            <Badge count={moreCount} tone="needs-you" />
                         </span>
                         <span className="mn_ShellTab_label" aria-hidden="true">
                             More

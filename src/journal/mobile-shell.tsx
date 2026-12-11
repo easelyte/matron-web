@@ -13,7 +13,6 @@ Please see LICENSE files in the repository root for full details.
  *     that appears ONLY when the connection is down (silent disconnects are worse than noise).
  */
 
-import { channelsShown } from "./channels";
 import React, { useEffect, useState } from "react";
 
 import type { MatronJournalClient } from "./client";
@@ -27,9 +26,7 @@ import type { ClientState, ConnectionState } from "./types";
  * conversation alone is what made the tracker open to a zero-width pane from the list.
  */
 export function mainSurfaceOpen(state: ClientState): boolean {
-    return Boolean(
-        state.trackerView?.open || state.opsView?.open || channelsShown(state) || state.selectedConversationId,
-    );
+    return Boolean(state.trackerView?.open || state.opsView?.open || state.selectedConversationId);
 }
 
 export function connectionLabel(connection: ConnectionState): string {

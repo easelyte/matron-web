@@ -16,10 +16,6 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
  *   ?screen=project&look.projects=new                      the project page, likewise
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
- *   ?screen=channels&look.shell=new&look.channels=new      Channels with the Alerts channel open,
- *                                                          from its own fixture (&view=list: none
- *                                                          open); in the current look, Alerts as a chat
- *                                                          fixture (no design frames yet)
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
  *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
@@ -98,7 +94,6 @@ import {
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
 import { projectFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
-import { channelPostsFixture, channelsFixture } from "../../src/journal/new/channels/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
@@ -2295,36 +2290,6 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
     return {};
 }
 
-/**
- * Channels from its own fixture: with the screen's look on, its list with the Alerts channel open
- * (none with `view=list`); in the current look, Alerts open as an ordinary chat.
- */
-function mountChannels(): void {
-    const now = Date.now();
-    const { conversations, agents } = channelsFixture(now);
-    const client = new MatronJournalClient();
-    stubClient(client);
-    const empty = params.get("empty");
-    const open = view !== "list" && empty !== "channels-no-channels" && empty !== "channels-nothing-selected";
-    const state: ClientState = {
-        ...client.getSnapshot(),
-        phase: "signed-in",
-        session: SESSION,
-        conversations: empty === "channels-no-channels" ? [] : conversations,
-        agents,
-        events: open && empty !== "channels-no-posts" ? channelPostsFixture(now) : [],
-        pendingMessages: [],
-        connection: "online",
-        hasOlderHistory: false,
-        ...(open ? { selectedConversationId: "box-a-alerts" } : {}),
-        ...(getLook("shell") === "new" && getLook("channels") === "new" ? { channelsView: { open: true } } : {}),
-    };
-    (client as unknown as { state: ClientState }).state = state;
-    const container = document.getElementById("matron");
-    if (!container) throw new Error("design container missing");
-    createRoot(container).render(<MatronApp client={client} />);
-}
-
 function mountMemories(): void {
     const now = Date.now();
     const empty = params.get("empty");
@@ -2357,7 +2322,6 @@ async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
     if (screen === "chats") return mountChats();
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
-    if (screen === "channels") return mountChannels();
     if (screen === "memories") return mountMemories();
     const stateName = params.get("state") ?? "list";
     const [data, st] = await Promise.all([
@@ -2795,11 +2759,6 @@ function readySelector(): string {
         return params.get("look.chats") === "new"
             ? '.mj_ConversationListPanel[data-look="new"]'
             : ".mj_ConversationListPanel";
-    }
-    // Channels: its list in the new look; in the current one the open chat, or the Chats list.
-    if (screen === "channels") {
-        if (getLook("shell") === "new" && getLook("channels") === "new") return ".mn_ChList";
-        return view === "list" ? ".mj_ConversationListPanel" : ".mj_ChatView_body";
     }
     return view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body";
 }

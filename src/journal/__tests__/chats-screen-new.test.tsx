@@ -875,7 +875,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         ["child", { parent_convo_id: "parent" }, true, false, false],
         ["People", { system: "people", agent_device_id: null }, false, false, false],
         ["system", { system: "control" }, false, false, false],
-        ["channel", { kind: "channel" }, false, false, false],
+        ["script post", { kind: "channel" }, false, false, false],
         ["agentless", { agent_device_id: null }, false, false, false],
         ["guest twin", {}, false, false, false],
     ] as const)(
