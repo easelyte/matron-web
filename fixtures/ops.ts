@@ -20,9 +20,10 @@ Please see LICENSE files in the repository root for full details.
  *                most weekly allowance to spare), box-c asleep; with a usage history.
  *   usage-data — the fleet with the newer usage fields: per-provider read times (box-a's Codex
  *                meters are three hours old next to fresh Claude ones), two Codex logins (box-a
- *                and box-c share one), bob's 5-hour window spent (so his roomy week is not Most
- *                spare), and a dated usage history with an unknown week, a missing week, an
- *                uncertain week and a per-model week that is not counted as waste.
+ *                and box-c share one), bob's Claude 5-hour window spent (so his roomy week is not
+ *                Most spare), his weekly-only Codex Pro account, and a dated history with an
+ *                unknown week, a missing week, an uncertain week and a per-model week that is
+ *                not counted as waste.
  *   usage-window — two boxes on one account during an early weekly reset, with dated history.
  *   loading    — the roster never answers.
  *   empty      — no agent boxes at all.
@@ -177,6 +178,7 @@ function usageDataStatus(o: {
     codexId: string;
     codexEmail?: string;
     codexPlan: string;
+    codexSession?: number;
     codexWeek: number;
     codexAge: number;
 }): Record<string, unknown> {
@@ -194,7 +196,16 @@ function usageDataStatus(o: {
                 { id: "session", label: "Session", percent: o.session, resets_at: iso(NOW + 2 * H) },
                 { id: "week_all", label: "Week (all models)", percent: o.week, resets_at: iso(NOW + 4 * D) },
                 { id: "week_fable", label: "Week (Fable)", percent: o.fable, resets_at: iso(NOW + 4 * D) },
-                { id: "codex:codex:primary", label: "Codex · 5-hour", percent: 8, resets_at: iso(NOW + 3 * H) },
+                ...(o.codexSession === undefined
+                    ? []
+                    : [
+                          {
+                              id: "codex:codex:primary",
+                              label: "Codex · 5-hour",
+                              percent: o.codexSession,
+                              resets_at: iso(NOW + 3 * H),
+                          },
+                      ]),
                 {
                     id: "codex:codex:secondary",
                     label: "Codex · Weekly",
@@ -227,6 +238,7 @@ function usageDataDevices(): unknown[] {
                 claudeAge: 2 * M,
                 codexId: "acct-1",
                 codexPlan: "plus",
+                codexSession: 8,
                 codexWeek: 70,
                 codexAge: 3 * H,
             }),
@@ -264,6 +276,7 @@ function usageDataDevices(): unknown[] {
                 claudeAge: 1 * M,
                 codexId: "acct-1",
                 codexPlan: "plus",
+                codexSession: 8,
                 codexWeek: 25,
                 codexAge: 1 * M,
             }),

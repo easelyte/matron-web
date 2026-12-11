@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The Boxes screen in the new look: a table of the account's agent boxes (state, sessions, default
- * for new sessions, CPU / RAM / Disk, weekly usage per account) and, on a box's name, its detail
+ * for new sessions, CPU / RAM / Disk, usage windows per account) and, on a box's name, its detail
  * with three ring gauges. Presentational: rows come from model.ts, the mount (BoxesMount) feeds
  * them. Wide containers get the table; under 960px Sessions and Default fold into the Box cell;
  * under 560px (measured with a ResizeObserver, so only one layout is in the DOM) two-line rows
@@ -175,16 +175,19 @@ interface MeterProps {
     reset?: string;
     /** An old reading, and how old ("sampled 2h ago"): muted, and said with the value. */
     stale?: string | null;
+    /** A window's own read age when it differs from the account note. */
+    ageNote?: string | null;
 }
 
 /** One label / bar / percent row inside a meter grid (Vitals and Usage share the columns). */
-function MeterRow({ label, name, percent, stale, reset }: MeterProps): React.ReactElement {
+function MeterRow({ label, name, percent, stale, reset, ageNote }: MeterProps): React.ReactElement {
     return (
         <div className={`mn_BxMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
             <span className="mn_BxMeter_label">{label}</span>
             <Bar name={name} percent={percent} stale={stale} />
             <span className="mn_BxMeter_pct">{percentText(percent)}</span>
             {reset && <span className="mn_BxMeters_note">resets {reset}</span>}
+            {ageNote && <span className="mn_BxMeters_note">{ageNote}</span>}
         </div>
     );
 }
@@ -228,7 +231,7 @@ function VitalsMeters({ row }: { row: BoxRow }): React.ReactElement {
     );
 }
 
-/** "Codex read 3h ago": why an account's usage bars are muted (each provider by its account's newest read time). */
+/** "Codex read 3h ago": why an account's usage bars are muted. */
 function usageNotes(groups: UsageGroup[]): string[] {
     return groups.flatMap((group) => (group.stale ? [`${group.label} ${group.stale}`] : []));
 }
@@ -260,7 +263,8 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                                 name={meter.name}
                                 percent={meter.percent}
                                 reset={meter.reset}
-                                stale={group.stale}
+                                stale={meter.stale === undefined ? group.stale : meter.stale}
+                                ageNote={meter.stale}
                             />
                         ))}
                         {group.stale ? <span className="mn_BxMeters_note">{group.stale}</span> : null}
@@ -449,7 +453,7 @@ function BoxesTable({ rows, onOpen, wakeProps }: ListProps): React.ReactElement 
 
 /* ---------- List: narrow rows ---------- */
 
-function Cell({ label, name, percent, stale, reset }: MeterProps): React.ReactElement {
+function Cell({ label, name, percent, stale, reset, ageNote }: MeterProps): React.ReactElement {
     return (
         <div className={`mn_BxCellMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
             <div className="mn_BxCellMeter_head">
@@ -458,7 +462,36 @@ function Cell({ label, name, percent, stale, reset }: MeterProps): React.ReactEl
             </div>
             <Bar name={name} percent={percent} stale={stale} />
             {reset && <span className="mn_BxMeters_note">resets {reset}</span>}
+            {ageNote && <span className="mn_BxMeters_note">{ageNote}</span>}
         </div>
+    );
+}
+
+function PhoneUsageGroup({ group }: { group: UsageGroup }): React.ReactElement {
+    const headingMeter =
+        group.meters.find((meter) => meter.label === "Week") ?? group.meters.find((meter) => meter.weekly);
+    return (
+        <>
+            {group.meters.length > 0 && (
+                <>
+                    <span className="mn_BxGrid_key">{group.label}</span>
+                    <div className="mn_BxGrid_meters">
+                        {group.meters.map((meter) => (
+                            <Cell
+                                key={meter.key}
+                                label={meter.label}
+                                name={meter.name}
+                                percent={meter.percent}
+                                reset={meter.reset ?? (meter === headingMeter ? group.reset : undefined)}
+                                stale={meter.stale === undefined ? group.stale : meter.stale}
+                                ageNote={meter.stale}
+                            />
+                        ))}
+                    </div>
+                </>
+            )}
+            <LoginLine group={group} />
+        </>
     );
 }
 
@@ -483,27 +516,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
             {row.reported ? (
                 <div className="mn_BxGrid">
                     {row.usage.map((group) => (
-                        <React.Fragment key={group.account}>
-                            {group.meters.length ? <span className="mn_BxGrid_key">{group.label}</span> : null}
-                            {(group.meters.length ? [0, 1, 2] : []).map((i) => {
-                                const meter = group.meters[i];
-                                return meter ? (
-                                    <Cell
-                                        key={meter.key}
-                                        label={meter.label}
-                                        name={meter.name}
-                                        percent={meter.percent}
-                                        // No room beside the key on a phone: the account's
-                                        // reset sits under its first meter.
-                                        reset={meter.reset ?? (i === 0 ? group.reset : undefined)}
-                                        stale={group.stale}
-                                    />
-                                ) : (
-                                    <span key={i} />
-                                );
-                            })}
-                            <LoginLine group={group} />
-                        </React.Fragment>
+                        <PhoneUsageGroup key={group.account} group={group} />
                     ))}
                     <span className="mn_BxGrid_key">Box</span>
                     {up ? (

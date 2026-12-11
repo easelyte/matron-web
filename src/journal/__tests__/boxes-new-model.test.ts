@@ -44,10 +44,15 @@ const status = (over: Partial<BoxStatus> = {}): BoxStatus => ({
     limits: {
         as_of: NOW,
         lines: [
-            { id: "session", label: "Session", percent: 40 },
+            { id: "session", label: "Session", percent: 40, resets_at: new Date(NOW + H).toISOString() },
             { id: "week_all", label: "Week (all models)", percent: 62 },
             { id: "week_fable", label: "Week (Fable)", percent: 18 },
-            { id: "codex:codex:primary", label: "Codex · 5-hour", percent: 90 },
+            {
+                id: "codex:codex:primary",
+                label: "Codex · 5-hour",
+                percent: 90,
+                resets_at: new Date(NOW + 2 * H).toISOString(),
+            },
             { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 6 },
         ],
     },
@@ -76,7 +81,7 @@ describe("thresholds", () => {
 });
 
 describe("boxRow", () => {
-    it("maps an online box with vitals, disk, defaults and weekly usage", () => {
+    it("maps an online box and puts Claude Session and Codex 5-hour before their weekly meters", () => {
         const row = boxRow(device(), status(), { agent: "claude", model: "opus", effort: null }, NOW);
         expect(row.state).toBe("online");
         expect(row.stateText).toBe("Online · as of 1m ago");
@@ -91,17 +96,35 @@ describe("boxRow", () => {
                 account: "claude",
                 label: "Claude",
                 meters: [
-                    { key: "week_all", label: "Week", name: "Claude Week", percent: 62 },
-                    { key: "week_fable", label: "Fable", name: "Claude Fable", percent: 18 },
+                    {
+                        key: "session",
+                        label: "5-hour",
+                        name: "Claude 5-hour",
+                        percent: 40,
+                        weekly: false,
+                        reset: "1h00",
+                    },
+                    { key: "week_all", label: "Week", name: "Claude Week", percent: 62, weekly: true },
+                    { key: "week_fable", label: "Fable", name: "Claude Fable", percent: 18, weekly: true },
                 ],
             },
             {
                 account: "codex",
                 label: "Codex",
-                meters: [{ key: "codex:codex:secondary", label: "Weekly", name: "Codex Weekly", percent: 6 }],
+                meters: [
+                    {
+                        key: "codex:5-hour",
+                        label: "5-hour",
+                        name: "Codex 5-hour",
+                        percent: 90,
+                        weekly: false,
+                        reset: "2h00",
+                    },
+                    { key: "codex:codex:secondary", label: "Weekly", name: "Codex Weekly", percent: 6, weekly: true },
+                ],
             },
         ]);
-        // The Codex 5-hour line is at 90%, but the row shows weekly lines only: not near limit.
+        // The pill rates weekly usage so this 90% 5-hour reading keeps the same Most spare eligibility.
         expect(row.nearLimit).toBeNull();
         expect(row.vitalsStale).toBe(false);
         expect(row.vitalsAge).toBeNull();
@@ -110,6 +133,123 @@ describe("boxRow", () => {
         expect(gaugeSub("cpu", row)).toBe("busy now");
         expect(gaugeSub("ram", row)).toBe("in use");
         expect(gaugeSub("disk", row)).toBe("42 GiB free");
+    });
+
+    it.each(["primary", "secondary"])("shows only Weekly for a Codex account with a weekly %s slot", (slot) => {
+        const report = status({
+            codex_account: { id: "pro", plan: "pro" },
+            limits: {
+                as_of: NOW,
+                lines: [{ id: `codex:codex:${slot}`, label: "Codex · Weekly", percent: 22, resets: "Tue 3pm" }],
+            },
+        });
+        expect(boxRow(device(), report, undefined, NOW).usage).toEqual([
+            {
+                account: "codex",
+                label: "Codex",
+                reset: "Tue 3pm",
+                meters: [
+                    { key: `codex:codex:${slot}`, label: "Weekly", name: "Codex Weekly", percent: 22, weekly: true },
+                ],
+            },
+        ]);
+    });
+
+    it("omits 5-hour windows at and after reset, and excludes context and host lines", () => {
+        const report = status();
+        report.limits!.lines.push(
+            { id: "context", label: "Context", percent: 50 },
+            { id: "host_cpu", label: "CPU", percent: 10 },
+        );
+        const labelsAt = (now: number) =>
+            boxRow(device(), report, undefined, now).usage.map((g) => g.meters.map((m) => m.label));
+        expect(labelsAt(NOW + H - 1)).toEqual([
+            ["5-hour", "Week", "Fable"],
+            ["5-hour", "Weekly"],
+        ]);
+        expect(labelsAt(NOW + H)).toEqual([
+            ["Week", "Fable"],
+            ["5-hour", "Weekly"],
+        ]);
+        expect(labelsAt(NOW + 2 * H + 1)).toEqual([["Week", "Fable"], ["Weekly"]]);
+    });
+
+    it("shows additional account windows with their own labels and resets", () => {
+        const report = status({
+            limits: {
+                as_of: NOW,
+                lines: [
+                    { id: "day", label: "Day", percent: 32, resets: "11pm" },
+                    { id: "codex:codex:primary", label: "Codex · Weekly", percent: 22, resets: "Tue 3pm" },
+                    { id: "codex:codex:secondary", label: "Codex · 5-hour", percent: 17, resets: "3h" },
+                    { id: "codex:special:secondary", label: "Special · 30-minute", percent: 5, resets: "20m" },
+                ],
+            },
+        });
+        const [claude, codex] = boxRow(device(), report, undefined, NOW).usage;
+        expect(claude.meters[0]).toMatchObject({ label: "Day", percent: 32, reset: "11pm" });
+        expect(codex.reset).toBe("Tue 3pm");
+        expect(codex.meters.map(({ label, reset }) => [label, reset])).toEqual([
+            ["5-hour", "3h"],
+            ["Weekly", undefined],
+            ["Special · 30-minute", "20m"],
+        ]);
+    });
+
+    it("takes the freshest 5-hour reading for the same login across slot changes", () => {
+        const report = (id: string, slot: string, percent: number, asOf: number): BoxStatus =>
+            status({
+                codex_account: { id },
+                limits: {
+                    as_of: NOW - 2 * H,
+                    codex: { as_of: asOf },
+                    lines: [
+                        {
+                            id: `codex:codex:${slot}`,
+                            label: "Codex · 5-hour",
+                            percent,
+                            resets_at: new Date(NOW + H).toISOString(),
+                        },
+                    ],
+                },
+            });
+        const reports = [
+            report("shared", "primary", 80, NOW - H),
+            report("shared", "secondary", 40, NOW - 1),
+            report("other", "primary", 10, NOW),
+        ];
+        const devices = reports.map((status, i) => device({ device_id: i + 1, status }));
+        const rows = boxRows(
+            devices,
+            (d) => d.status,
+            () => undefined,
+            NOW,
+        );
+        expect(rows.map((row) => row.usage[0].meters.map((m) => m.percent))).toEqual([[40], [40], [10]]);
+    });
+
+    it("keeps a stale 5-hour reading from muting a fresh week", () => {
+        const account = { email: "same@example.com" };
+        const old = status({
+            account,
+            limits: { as_of: NOW - 2 * H, lines: [{ id: "session", label: "Session", percent: 90 }] },
+        });
+        const fresh = status({
+            account,
+            limits: { as_of: NOW, lines: [{ id: "week_all", label: "Week", percent: 85 }] },
+        });
+        const devices = [old, fresh].map((status, i) => device({ device_id: i + 1, status }));
+        const rows = boxRows(
+            devices,
+            (d) => d.status,
+            () => undefined,
+            NOW,
+        );
+        for (const row of rows) {
+            expect(row.usage[0].stale).toBeUndefined();
+            expect(row.usage[0].meters.map((m) => m.stale)).toEqual(["read 2h ago", undefined]);
+            expect(row.nearLimit?.text).toBe("Week 85%");
+        }
     });
 
     it("leaves CPU and RAM empty for a box that does not report vitals", () => {
@@ -231,7 +371,7 @@ describe("near limit", () => {
         expect(row.nearLimit).toEqual({ text: "Fable 92%", title: "Claude Fable at 92%" });
     });
 
-    it("ignores 5-hour and session lines, which the row does not show", () => {
+    it("keeps the Near limit pill based on weekly usage", () => {
         const row = boxRow(
             device(),
             withLines([
@@ -250,7 +390,7 @@ describe("near limit", () => {
             {
                 account: "claude" as const,
                 label: "Claude",
-                meters: [{ key: "w", label: "Week", name: "Claude Week", percent }],
+                meters: [{ key: "w", label: "Week", name: "Claude Week", percent, weekly: true }],
             },
         ];
         expect(nearLimitOf(group(79))).toBeNull();
