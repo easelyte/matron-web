@@ -10,8 +10,8 @@ Please see LICENSE files in the repository root for full details.
  * look switch (`?look.shell=new`) and the new For you, shoots light and dark, and checks the
  * layout facts each step promises:
  *
- *   1280  full rail (82 wide) with labels          850  icons-only rail
- *    700  icons-only rail; an opened item hides the For you list beside it
+ *   1280 and 850  82px rail with labels and a split layout
+ *    700  rail with labels; an opened item hides the For you list beside it
  *    390  no rail; the phone tab bar on list pages, not on an opened item
  *
  * and, at every width, the Chats list column on the Chats screen and nowhere else. It does so
@@ -32,7 +32,7 @@ import { chromium } from "@playwright/test";
 import { DESIGN, OUT, ensureDesign, openPage, readJson, serve } from "./lib.mjs";
 import { drive } from "./shoot.mjs";
 
-export const WIDTHS = [1280, 850, 778, 777, 700, 390];
+export const WIDTHS = [1280, 850, 778, 777, 700, 600, 599, 390];
 const HEIGHT = 800;
 const THEMES = ["light", "dark"];
 const RAIL_WIDTH = 82;
@@ -122,16 +122,12 @@ export function layoutProblems(pageName, width, f) {
         if (!f.rail) p.push(`no rail at ${width}`);
         else if (f.rail.width !== RAIL_WIDTH) p.push(`rail ${f.rail.width} wide, want ${RAIL_WIDTH}`);
         if (f.tabBar) p.push(`tab bar shown at ${width}`);
+        if (f.navLabels.total === 0 || f.navLabels.shown !== f.navLabels.total)
+            p.push(`${f.navLabels.shown} of ${f.navLabels.total} rail labels shown at ${width}, want all`);
     } else {
         if (f.rail) p.push(`rail shown at ${width}`);
         if (page.opened && f.tabBar) p.push(`tab bar shown on an opened item at ${width}`);
         if (!page.opened && !f.tabBar) p.push(`no tab bar on a list page at ${width}`);
-    }
-    if (width >= 900) {
-        if (f.navLabels.total === 0 || f.navLabels.shown !== f.navLabels.total)
-            p.push(`${f.navLabels.shown} of ${f.navLabels.total} rail labels shown at ${width}, want all`);
-    } else if (width >= 600 && f.navLabels.shown > 0) {
-        p.push(`${f.navLabels.shown} rail labels shown at ${width}, want none`);
     }
     if (!f.content) p.push(`page content (${page.content}) not shown`);
     // The chat list column belongs to the Chats screen alone, at every width.
