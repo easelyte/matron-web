@@ -36,7 +36,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-section-pad-top: 14px;
     --mn-pending-section-pad-bottom: 3px;
     --mn-pending-search-inset-end: 15px;
-    --mn-pending-weight-regular: 400;
     --mn-pending-title-tracking: -0.3px;
     --mn-pending-title-tracking-large: -0.56px;
     --mn-pending-button-line-tint: 18%;
@@ -52,7 +51,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-focus-ring: 1.5px;
     --mn-pending-tabs-gap-above: 3px;
     --mn-pending-tab-gap: 5px;
-    --mn-pending-tab-count: 12px;
     --mn-pending-tab-overlap: -1px;
     --mn-pending-avatar-nudge: 1px;
     --mn-pending-avatar-initial: 11px;
@@ -182,7 +180,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ChatTabs_count {
     color: var(--matron-text-tertiary);
-    font-size: var(--mn-pending-tab-count);
+    font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-medium);
 }
 
@@ -348,7 +346,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--mn-box, var(--matron-text-secondary));
     font-size: var(--mn-pending-avatar-initial);
     font-weight: var(--matron-weight-semibold);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
 }
 
 [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar svg {
@@ -406,7 +404,7 @@ Please see LICENSE files in the repository root for full details.
     grid-column: 1;
     overflow-wrap: anywhere;
     font-weight: var(--matron-weight-semibold);
-    line-height: 1.3;
+    line-height: var(--mn-line-compact-ratio);
 }
 
 [data-look="new"] .mn_ChatRow_meta {
@@ -422,7 +420,7 @@ Please see LICENSE files in the repository root for full details.
     min-height: calc(var(--matron-type-meta) * 1.3);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
-    line-height: 1.3;
+    line-height: var(--mn-line-compact-ratio);
 }
 
 /* Keep the state and box ahead of the backend and mission. Allow an exceptionally
@@ -542,7 +540,7 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
     background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-needs-tint), var(--matron-surface-card));
     color: var(--matron-status-needs-you);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
 }
 
 [data-look="new"] .mn_ChatRow_unreadCount {
@@ -725,7 +723,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-regular);
-    line-height: 1.3;
+    line-height: var(--mn-line-compact-ratio);
 }
 
 [data-look="new"] .mn_ChatRow_mission_link {

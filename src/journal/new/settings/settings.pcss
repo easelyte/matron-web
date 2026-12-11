@@ -74,12 +74,15 @@ Please see LICENSE files in the repository root for full details.
 /* Desktop Settings uses the page heading, with header controls centred on its first line. */
 @container settings (min-width: 600px) {
     [data-look="new"] .mn_Settings > .mn_SetHead {
-        --mn-sheet-title-size: var(--matron-type-page);
         --mn-sheet-title-line: calc(var(--matron-type-page) * var(--matron-line-body-ratio));
 
         align-items: baseline;
         padding: calc(var(--matron-space-7) - var(--matron-space-1)) calc(var(--matron-space-7) + var(--matron-space-1))
             var(--matron-space-5);
+    }
+
+    [data-look="new"] .mn_Settings > .mn_SetHead .mn_SetHead_title {
+        font-size: var(--matron-type-page);
     }
 
     [data-look="new"] .mn_SetHead > .mn_SetHead_sub {

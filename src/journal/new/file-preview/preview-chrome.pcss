@@ -14,7 +14,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-preview-button: 26px;
     --mn-pending-preview-button-pad: 9px;
     --mn-pending-preview-badge-radius: 5px;
-    --mn-pending-preview-badge-type: 10px;
     --mn-pending-preview-badge-pad: 1px;
     --mn-pending-preview-badge-track: 0.04em;
     --mn-pending-preview-ring: color-mix(in srgb, var(--matron-text-primary) 18%, transparent);
@@ -51,8 +50,8 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     margin-block-start: calc(
         (
-                var(--mn-sheet-title-control) - var(--mn-pending-preview-badge-type) * var(--matron-line-body-ratio) -
-                    2 * var(--mn-pending-preview-badge-pad)
+                var(--mn-sheet-title-control) - var(--matron-type-label) * var(--matron-line-body-ratio) - 2 *
+                    var(--mn-pending-preview-badge-pad)
             ) /
             2
     );
@@ -60,7 +59,7 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--mn-pending-preview-badge-pad) var(--matron-space-3);
     background: var(--mn-pending-preview-badge-bg);
     color: var(--matron-accent-fill);
-    font-size: var(--mn-pending-preview-badge-type);
+    font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
     letter-spacing: var(--mn-pending-preview-badge-track);
 }
@@ -116,7 +115,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     color: var(--matron-text-tertiary);
     font-family: inherit;
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
     line-height: var(--matron-line-body-ratio);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -185,7 +184,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-secondary);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
     cursor: pointer;
 }
 
@@ -224,7 +223,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-family: var(--mj-font-family-ui);
     font-size: var(--matron-type-body);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
     line-height: var(--matron-line-body-ratio);
     text-align: center;
 }

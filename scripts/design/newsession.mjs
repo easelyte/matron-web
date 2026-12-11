@@ -202,6 +202,15 @@ try {
                 reading.dots.forEach((count, index) => check("row " + index + " dots", count, want.dots));
                 for (const field of ["outsideDots", "capacity", "near", "label"])
                     check(field, reading[field], want[field]);
+                // The approved scale snap keeps the desktop meta role and moves
+                // the phone model chooser from 13.5 to the 13px body role.
+                const model = await page.locator(".mn_Ns_model").evaluate((el) => {
+                    const style = getComputedStyle(el);
+                    return { size: style.fontSize, weight: style.fontWeight, line: style.lineHeight };
+                });
+                check("model size", model.size, phone ? "13px" : "12px");
+                check("model weight", model.weight, "500");
+                check("model leading", model.line, phone ? "18.2px" : "16.8px");
                 if (phone) {
                     // Verify the actual hit region, including the invisible extension and any
                     // clipping or overlap. Sample every pixel centre in the 44px square.

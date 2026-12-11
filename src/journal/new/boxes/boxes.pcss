@@ -29,9 +29,7 @@ Please see LICENSE files in the repository root for full details.
     /* Box name: dot, dot-to-name gap, line box. */
     --mn-pending-bx-dot: 7px;
     --mn-pending-bx-chip-gap: 5px;
-    --mn-pending-bx-chip-line: 15px;
     /* Near limit / Most spare badge. */
-    --mn-pending-bx-badge-line: 16px;
     --mn-pending-bx-badge-tint: 14%;
     --mn-pending-bx-account-tracking: 0.04em;
     --mn-pending-bx-section-tracking: 0.07em;
@@ -80,7 +78,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Boxes_count {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-body);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
     letter-spacing: normal;
 }
 
@@ -92,7 +90,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxNote {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
 }
 
 [data-look="new"] .mn_BxNote {
@@ -134,7 +132,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-medium);
-    line-height: var(--mn-pending-bx-chip-line);
+    line-height: var(--mn-line-box-chip);
 }
 
 /* The dot is the box's own colour (the same in every screen); the state is said in words. */
@@ -193,7 +191,7 @@ Please see LICENSE files in the repository root for full details.
 /* Usage percents are quieter than the vitals ones. */
 [data-look="new"] .mn_BxUsage .mn_BxMeter_pct {
     color: var(--matron-text-secondary);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
 }
 
 [data-look="new"] .mn_BxUsage .mn_BxBar {
@@ -206,7 +204,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxLevel_stale .mn_BxCellMeter_head b,
 [data-look="new"] .mn_BxGauge.mn_BxLevel_stale .mn_BxGauge_ring b {
     color: var(--matron-text-tertiary);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
 }
 
 /* Under a meter grid: why its muted bars are muted ("CPU and RAM sampled 2h ago"). */
@@ -263,7 +261,7 @@ Please see LICENSE files in the repository root for full details.
     background: color-mix(in srgb, var(--mn-status) var(--mn-pending-bx-badge-tint), var(--matron-surface-card));
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-pending-bx-badge-line);
+    line-height: var(--mn-line-box-badge);
     white-space: nowrap;
 }
 
@@ -367,7 +365,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BxTable tbody th {
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
 }
 
 [data-look="new"] .mn_BxCell_head {
@@ -477,7 +475,7 @@ Please see LICENSE files in the repository root for full details.
 /* "· resets Sat 4am" on the provider heading: the heading's size, in plain case and weight. */
 [data-look="new"] .mn_BxAccount_reset {
     color: var(--matron-text-tertiary);
-    font-weight: 400;
+    font-weight: var(--mn-pending-weight-regular);
     letter-spacing: normal;
     text-transform: none;
 }
@@ -746,8 +744,8 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font: inherit;
     font-size: var(--matron-type-body);
-    font-weight: normal;
-    line-height: 1;
+    font-weight: var(--mn-pending-weight-regular);
+    line-height: var(--mn-line-tight-ratio);
     white-space: nowrap;
     cursor: pointer;
 }

@@ -12,7 +12,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-rich-code-pad-block: 5px;
     --mn-rich-code-pad-inline: 9px;
     --mn-rich-mono: ui-monospace, Menlo, monospace;
-    --mn-rich-label-line: 1.42;
 
     min-width: 0;
 }
@@ -29,8 +28,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(h1, h2, h3, h4, h5, h6) {
     margin-top: var(--matron-space-5);
-    font-weight: 600;
-    line-height: 1.25;
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--mn-line-dense-ratio);
     color: var(--matron-text-primary);
 }
 
@@ -233,7 +232,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-space-2);
     font-family: var(--mn-rich-mono);
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-rich-label-line);
+    line-height: var(--mn-line-chat-ratio);
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock {
@@ -243,14 +242,14 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     white-space: pre;
     font-size: var(--matron-type-label);
-    line-height: 1.5;
+    line-height: var(--mn-line-relaxed-ratio);
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_header {
     background: transparent;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     padding: var(--matron-space-1) var(--matron-space-4);
-    font: 400 var(--matron-type-label)/var(--mn-rich-label-line) var(--mj-font-family-ui);
+    font: var(--mn-pending-weight-regular) var(--matron-type-label)/var(--mn-line-chat-ratio) var(--mj-font-family-ui);
     /* The prototype's small header label uses i3, including in dark mode. */
     color: var(--matron-text-tertiary);
     align-items: stretch;
@@ -265,7 +264,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_copy {
     display: flex;
     align-items: center;
-    font: 500 var(--matron-type-meta)/var(--mn-rich-label-line) var(--mj-font-family-ui);
+    font: var(--matron-weight-medium) var(--matron-type-meta)/var(--mn-line-chat-ratio) var(--mj-font-family-ui);
     color: var(--matron-accent-fill);
     background: transparent;
     padding: var(--matron-border-hair) var(--matron-space-3);
@@ -315,7 +314,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_MarkdownTable th {
     font: inherit;
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
     color: inherit;
     background: var(--matron-surface-sunken);
 }

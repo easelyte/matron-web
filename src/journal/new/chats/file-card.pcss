@@ -28,7 +28,7 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"] .mn_FileCardBadge {
     font-size: var(--matron-type-label);
-    font-weight: 700;
+    font-weight: var(--matron-weight-bold);
     padding: var(--matron-space-3);
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-sunken);
@@ -57,8 +57,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FileCardInfo b {
     display: flex;
     font-size: var(--matron-type-body);
-    font-weight: 600;
-    line-height: 1.35;
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--mn-line-card-ratio);
     white-space: nowrap;
 }
 [data-look="new"] .mn_FileCardInfo b span:first-child {
@@ -90,7 +90,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     font-family: var(--mj-font-family-mono, monospace);
     font-size: var(--matron-type-meta);
-    line-height: 1.5;
+    line-height: var(--mn-line-relaxed-ratio);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: pre;

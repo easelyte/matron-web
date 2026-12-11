@@ -30,6 +30,7 @@
         "design:chat-row-missions": "node scripts/design/chat-row-missions.mjs",
         "design:menus": "node scripts/design/menus.mjs",
         "design:composer-type": "node scripts/design/composer-type.mjs",
+        "design:type-tokens": "node scripts/design/type-tokens.mjs",
         "design:timeline-type": "node scripts/design/timeline-type.mjs",
         "design:composer-width": "node scripts/design/composer-width.mjs",
         "design:chat-lane": "node scripts/design/chat-lane.mjs",

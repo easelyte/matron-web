@@ -57,8 +57,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-rail-shape-w: 40px;
     --mn-pending-rail-shape-h: 32px;
     --mn-pending-rail-glyph-stroke: 1.5px;
-    --mn-pending-rail-label-line: 1.15;
-    --mn-pending-tab-label-line: 13px;
     --mn-pending-rail-rule: 30px;
     --mn-pending-hairline: 1px;
     --mn-pending-rail-fade: 0.12s;
@@ -293,8 +291,8 @@ Please see LICENSE files in the repository root for full details.
     padding: 0;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
-    font-weight: 500;
-    line-height: var(--mn-pending-rail-label-line);
+    font-weight: var(--matron-weight-medium);
+    line-height: var(--mn-line-rail-ratio);
     letter-spacing: var(--mn-pending-rail-label-tracking);
 }
 
@@ -332,7 +330,7 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: 0 0 0 var(--matron-badge-ring) var(--mn-rail-bg, var(--matron-surface-page));
     color: var(--matron-surface-page);
     font-size: var(--matron-type-label);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-height-badge);
     text-align: center;
     white-space: nowrap;
@@ -418,8 +416,8 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: inset 0 0 0 var(--mn-pending-hairline) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    font-weight: 600;
-    line-height: 1;
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--mn-line-tight-ratio);
 }
 
 [data-shell="new"] .mn_RailPin_avatar.em {
@@ -463,7 +461,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: 400;
+    font-weight: var(--mn-pending-weight-regular);
 }
 
 [data-shell="new"] .mn_RailPin:hover .mn_RailPin_avatar {
@@ -1009,8 +1007,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] .mn_ShellTab_label {
     font-size: var(--matron-type-label);
-    font-weight: 400;
-    line-height: var(--mn-pending-tab-label-line);
+    font-weight: var(--mn-pending-weight-regular);
+    line-height: var(--mn-line-tab-label);
 }
 
 /* ---------- More page ---------- */
@@ -1199,7 +1197,7 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mn_ShellNotFound_title {
     margin: 0;
     font-size: var(--matron-type-page);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-shell="new"] .mn_ShellNotFound_text {
@@ -1216,12 +1214,12 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);
     font-size: var(--matron-type-body);
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
     cursor: pointer;
 }
 
 [data-shell="new"] .mn_ShellTab[aria-current="page"] .mn_ShellTab_label {
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 
 /* Detail back holds are native-like: no selection or iOS link/image callout. */

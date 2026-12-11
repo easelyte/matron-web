@@ -24,11 +24,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-page-pill-tint: 14%;
     --mn-page-section-tracking: 0.07em;
     --mn-page-section-top: 14px;
-    --mn-page-age-size: 10px;
-    --mn-page-title-size: 23px;
     --mn-page-title-tracking: -0.02em;
-    --mn-page-title-phone-leading: var(--mn-header-line-page);
-    --mn-page-head-leading: 1.3;
     --mn-page-inset: 18px;
     --mn-page-head-button: 26px;
     --mn-page-head-radius: 6px;
@@ -216,7 +212,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
-    line-height: 1.3;
+    line-height: var(--mn-line-compact-ratio);
     overflow-wrap: anywhere;
 }
 
@@ -486,7 +482,7 @@ Please see LICENSE files in the repository root for full details.
     display: -webkit-box;
     overflow: hidden;
     font-size: var(--matron-type-body);
-    line-height: 1.35;
+    line-height: var(--mn-line-card-ratio);
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
 }
@@ -692,7 +688,7 @@ Please see LICENSE files in the repository root for full details.
     height: var(--mn-page-pill-height);
     padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
     background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-page-pill-tint), var(--matron-surface-card));
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
 }
 
 [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Section {
@@ -705,7 +701,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_NeedRow_age {
-    font-size: var(--mn-page-age-size);
+    font-size: var(--matron-type-label);
 }
 
 [data-look="new"] .mn_PillButton_ghost {
@@ -762,7 +758,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
     letter-spacing: -0.01em;
-    line-height: var(--mn-page-head-leading);
+    line-height: var(--mn-line-compact-ratio);
 }
 
 /* Wide: the design's inset, and the smaller head buttons. */
@@ -885,10 +881,10 @@ Please see LICENSE files in the repository root for full details.
         z-index: 1;
         order: 2;
         flex: 1 1 0;
-        padding: calc((var(--matron-height-glass) - var(--mn-page-title-phone-leading)) / 2) 0 0;
-        font-size: var(--mn-page-title-size);
+        padding: calc((var(--matron-height-glass) - var(--mn-line-header-page)) / 2) 0 0;
+        font-size: var(--matron-type-page);
         letter-spacing: var(--mn-page-title-tracking);
-        line-height: var(--mn-page-title-phone-leading);
+        line-height: var(--mn-line-header-page);
     }
 }
 

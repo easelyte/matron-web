@@ -18,7 +18,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-usage-sheet-shadow: 0 16px 50px rgba(0, 0, 0, 0.4);
     --mn-pending-usage-sheet-pad-x: 18px;
     --mn-pending-usage-sheet-pad-bottom: 34px;
-    --mn-pending-usage-line: 18px;
     --mn-pending-usage-grab-w: 36px;
     --mn-pending-usage-grab-h: 5px;
     --mn-pending-usage-grab-radius: 3px;
@@ -43,7 +42,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bubble-radius: 14px;
     --mn-pending-bubble-pad-y: 5px;
     --mn-pending-bubble-pad-x: 10px;
-    --mn-pending-bubble-line: 1.42;
     --mn-pending-bubble-max: 86%;
     --mn-pending-steps-radius: 7px;
     --mn-pending-steps-pad-y: 3px;
@@ -54,11 +52,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-stop-ring: 2px;
     --mn-pending-bar-control: 26px;
     --mn-pending-bar-control-phone: 30px;
-    --mn-pending-field-line: 16px;
-    --mn-pending-field-line-phone: 20px;
+    --mn-pending-field-line-phone: var(--mn-line-composer-phone);
     --mn-pending-pill-pad-left: 9px;
     --mn-pending-pill-pad-right: 11px;
-    --mn-pending-pill-type: var(--matron-type-label);
     --mn-pending-pill-inset: 11px;
     --mn-pending-pill-inset-phone: 13px;
     --mn-pending-card-head-tint: 45%;
@@ -113,16 +109,13 @@ Please see LICENSE files in the repository root for full details.
     /* The header's own values (prototype .chx at a 1280 window): 18px between avatar, text
        and controls; a 15px title over a 12px line, 4px apart; 6px button corners. */
     --mn-pending-head-col-gap: 18px;
-    --mn-pending-head-title-lh: 16.5px;
-    --mn-pending-head-meta-lh: 15px;
+    --mn-pending-head-meta-lh: var(--mn-line-chat-meta);
     --mn-pending-head-dot: 7px;
     --mn-pending-head-dot-gap: 5px;
     --mn-pending-head-flag: 10px;
     --mn-pending-head-button-radius: 6px;
     --mn-pending-head-badge-x: 20.5px;
     --mn-pending-head-badge-y: -5px;
-    --mn-pending-head-phone-title-lh: var(--mn-header-line-title);
-    --mn-pending-head-phone-meta-lh: var(--mn-header-line-meta);
 
     grid-template-columns: auto minmax(0, 1fr) auto;
     min-height: 0;
@@ -185,7 +178,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-pending-head-title-lh);
+    line-height: var(--mn-line-chat-title);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_ChatHeader_truncated {
@@ -213,7 +206,7 @@ Please see LICENSE files in the repository root for full details.
     margin-top: 0;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-pending-head-meta-lh);
+    line-height: var(--mn-line-chat-meta);
     white-space: nowrap;
 }
 
@@ -311,7 +304,7 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
     line-height: var(--mn-pending-head-meta-lh, var(--matron-line-meta));
 }
 
@@ -388,7 +381,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_UsageLabel {
     color: var(--matron-text-secondary);
     text-align: left;
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
     font-family: inherit;
     font-size: var(--matron-type-meta);
 }
@@ -497,10 +490,10 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
     gap: var(--matron-space-4);
-    min-height: var(--mn-pending-usage-line);
+    min-height: var(--mn-line-usage);
     margin-bottom: var(--matron-space-2);
     font-size: var(--matron-type-body);
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_UsageDetail_head > b {
@@ -508,7 +501,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-2);
     color: var(--matron-text-primary);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 
 /* The context ring sits beside the label at the label's height. */
@@ -530,9 +523,9 @@ Please see LICENSE files in the repository root for full details.
     min-height: 0;
     align-items: center;
     align-self: center;
-    height: var(--mn-pending-usage-line);
+    height: var(--mn-line-usage);
     gap: var(--matron-space-2);
-    line-height: var(--mn-pending-usage-line);
+    line-height: var(--mn-line-usage);
     margin-left: var(--matron-space-1);
     padding: 0;
     border: 0;
@@ -541,7 +534,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-fill);
     font: inherit;
     font-size: var(--matron-type-meta);
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
     cursor: pointer;
 }
 
@@ -590,9 +583,9 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_UsagePanel_vitalsTitle {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
     letter-spacing: var(--mn-pending-usage-label-ls);
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
     text-transform: uppercase;
 }
 
@@ -617,7 +610,7 @@ Please see LICENSE files in the repository root for full details.
         padding: var(--matron-space-3) var(--matron-space-7);
         background: var(--matron-surface-sunken);
         font-size: var(--matron-type-body);
-        line-height: 1.4;
+        line-height: var(--matron-line-body-ratio);
     }
 
     [data-look="new"] .mn_SessionStatusSheet .mn_UsagePanel_sheetHead > span {
@@ -769,7 +762,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0 0 var(--mn-sender-gap);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: 400;
+    font-weight: var(--mn-pending-weight-regular);
     line-height: var(--matron-line-body-ratio);
 }
 
@@ -845,7 +838,7 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: none;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: var(--mn-pending-bubble-line);
+    line-height: var(--mn-line-chat-ratio);
 }
 
 /* Only message Markdown gets the For you card material. Cards and tool rows
@@ -880,7 +873,7 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: none;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: var(--mn-pending-bubble-line);
+    line-height: var(--mn-line-chat-ratio);
 }
 
 [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line > a {
@@ -893,7 +886,7 @@ Please see LICENSE files in the repository root for full details.
     margin-top: var(--matron-border-hair);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: 400;
+    font-weight: var(--mn-pending-weight-regular);
     line-height: var(--matron-line-body-ratio);
     text-align: right;
 }
@@ -912,7 +905,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_DateDivider_label {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: 400;
+    font-weight: var(--mn-pending-weight-regular);
     line-height: var(--matron-line-body-ratio);
 }
 
@@ -925,7 +918,8 @@ Please see LICENSE files in the repository root for full details.
     border: 0;
     background: transparent;
     color: var(--matron-text-secondary);
-    font: 400 var(--matron-type-meta) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
+    font: var(--mn-pending-weight-regular) var(--matron-type-meta) / var(--matron-line-body-ratio)
+        var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mj_SystemNotice {
@@ -1192,7 +1186,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-secondary);
-    font-size: var(--mn-pending-pill-type);
+    font-size: var(--matron-type-label);
 }
 
 [data-look="new"] .mj_TypingIndicator.mj_Activity > span:first-child {
@@ -1213,7 +1207,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-2);
     white-space: nowrap;
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
     transform: translateY(0.75px);
 }
 
@@ -1316,15 +1310,15 @@ Please see LICENSE files in the repository root for full details.
     max-height: min(
         var(--mn-pending-field-share),
         calc(
-            var(--mn-pending-field-lines) * var(--mn-pending-field-line) + var(--matron-height-glass) -
-                var(--mn-pending-field-line)
+            var(--mn-pending-field-lines) * var(--mn-line-composer) + var(--matron-height-glass) -
+                var(--mn-line-composer)
         )
     );
     box-sizing: border-box;
-    padding: calc((var(--matron-height-glass) - var(--mn-pending-field-line)) / 2) var(--matron-space-6);
+    padding: calc((var(--matron-height-glass) - var(--mn-line-composer)) / 2) var(--matron-space-6);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: var(--mn-pending-field-line);
+    line-height: var(--mn-line-composer);
 }
 
 [data-look="new"] .mj_ComposerInput_input::placeholder {
@@ -1461,7 +1455,7 @@ Please see LICENSE files in the repository root for full details.
         position: relative;
         z-index: 1;
         font-size: var(--matron-type-bar);
-        line-height: var(--mn-pending-head-phone-title-lh);
+        line-height: var(--mn-line-header-title);
     }
 
     /* The mission chip joins the meta line, as its number alone, and the folder gives way. */
@@ -1503,7 +1497,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
         gap: var(--matron-space-3);
         font-size: var(--matron-type-label);
-        line-height: var(--mn-pending-head-phone-meta-lh);
+        line-height: var(--mn-line-header-meta);
     }
 
     [data-look="new"] .mj_ChatHeader .mj_MissionChip_trigger {
@@ -1560,7 +1554,7 @@ Please see LICENSE files in the repository root for full details.
     /* The installed iPhone page uses a 60px message bar and a 24px line
        centred in its 44px field. */
     [data-shell="new"][data-phone-home-screen] [data-look="new"].mj_ChatView_body {
-        --mn-pending-field-line-phone: 24px;
+        --mn-pending-field-line-phone: var(--mn-line-composer-installed);
     }
 
     [data-shell="new"][data-phone-home-screen] [data-look="new"] .mj_Composer_wrapper {
@@ -1758,7 +1752,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--mn-pending-find-control-radius);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
 }
 
 [data-look="new"] .mj_FindInChat_button svg {
@@ -1860,7 +1854,7 @@ Please see LICENSE files in the repository root for full details.
         padding: 0 var(--matron-space-2);
         border-radius: 0;
         color: var(--matron-accent-fill);
-        font-weight: 600;
+        font-weight: var(--matron-weight-semibold);
         line-height: var(--matron-line-meta);
     }
 
@@ -1918,10 +1912,10 @@ Please see LICENSE files in the repository root for full details.
         > .mj_Markdown,
     [data-look="new"] .mj_EventTile .mj_Markdown {
         font-size: var(--matron-type-row-title);
-        line-height: 1.42;
+        line-height: var(--mn-line-chat-ratio);
     }
     [data-look="new"] .mj_ChatHeader .mj_HeaderModelShort {
-        line-height: 15px;
+        line-height: var(--mn-line-chat-meta);
         color: var(--matron-text-secondary);
     }
 }
@@ -2049,7 +2043,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] :is(.mj_SystemRow_time, .mj_SystemGroup time, .mj_SystemNotice_time) {
     font-size: var(--matron-type-label);
     color: var(--matron-text-tertiary);
-    font-weight: 400;
+    font-weight: var(--mn-pending-weight-regular);
     line-height: var(--matron-line-body-ratio);
     white-space: nowrap;
     flex: none;
@@ -2086,7 +2080,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_SystemCard_desc b {
     font-size: var(--matron-type-body);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-body-ratio);
     overflow-wrap: anywhere;
 }
@@ -2498,7 +2492,7 @@ Please see LICENSE files in the repository root for full details.
     display: inline-flex;
     align-items: center;
     gap: var(--matron-space-3);
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
 }
 [data-look="new"] .mj_SubagentStripLabel svg {
     width: 13px;
@@ -2514,7 +2508,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 [data-look="new"] .mj_SubagentPill_name {
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
     max-width: 120px;
 }
 [data-look="new"] .mn_HelperMeta {
@@ -2834,23 +2828,24 @@ Please see LICENSE files in the repository root for full details.
 /* Non-card attachment links use the body role, like inline audio, rather than inheriting
    the old app's button size. Their size label is secondary meta, not message prose. */
 [data-look="new"] .mj_ChatView_timeline .mj_File:not(.mj_File_expired, [aria-label^="Play "]) .mj_FileName {
-    font: 400 var(--matron-type-body) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
+    font: var(--mn-pending-weight-regular) var(--matron-type-body) / var(--matron-line-body-ratio)
+        var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_File + .mj_FileSize {
-    font: 400 var(--matron-type-meta) / var(--matron-line-meta) var(--mj-font-family-ui);
+    font: var(--mn-pending-weight-regular) var(--matron-type-meta) / var(--matron-line-meta) var(--mj-font-family-ui);
 }
 
 /* A milestone card's title reads like an item card's: body size, medium weight, at most two
    lines, with the number in the item cards' style. */
 [data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard .mj_TrackerCard_title {
-    font: 500 var(--matron-type-body) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
+    font: var(--matron-weight-medium) var(--matron-type-body) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
     -webkit-line-clamp: 2;
     line-clamp: 2;
 }
 
 [data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard .mj_TrackerCard_num {
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
     color: var(--matron-text-primary);
 }
 
@@ -2878,7 +2873,7 @@ Please see LICENSE files in the repository root for full details.
     display: inline;
     color: var(--matron-status-failed);
     font-size: var(--matron-type-meta);
-    font-weight: 700;
+    font-weight: var(--matron-weight-bold);
 }
 
 [data-look="new"] .mj_SystemGroup :is(.mj_QuietLine_failed > span, .mj_QuietLine_failed > summary) {
@@ -2888,5 +2883,5 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SystemGroup :is(div.mj_QuietLine_failed, .mj_QuietLine.mj_QuietLine_failed > summary)::before {
     content: "!";
     color: var(--matron-status-failed);
-    font-weight: 700;
+    font-weight: var(--matron-weight-bold);
 }

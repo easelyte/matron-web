@@ -11,12 +11,12 @@ Please see LICENSE files in the repository root for full details.
 
 /* Inter 700 under its own family name: an @font-face cannot be scoped, and a plain "Inter" 700 face
    would also turn the current look's bold text from a synthesized 600 into true 700. Only rules
-   below that ask for the bold weight name this family. */
+   below that ask for the bold weight name this family. Leave the descriptor at its default
+   weight to preserve how the browser matches the face. */
 @font-face {
     font-family: "Matron Inter Bold";
     font-style: normal;
     font-display: swap;
-    font-weight: 700;
     src:
         url("~@fontsource/inter/files/inter-latin-700-normal.woff2") format("woff2"),
         url("~@fontsource/inter/files/inter-latin-700-normal.woff") format("woff");
@@ -25,9 +25,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_ForYouHost {
     --mn-bold-family: "Matron Inter Bold", var(--mj-font-family-ui);
     --mn-pending-row-title-tracking: -0.003em;
-    --mn-pending-mission-line: 15px;
     --mn-pending-root-title-tracking: -0.02em;
-    --mn-pending-page-title-line: 28px;
     --mn-pending-page-title-tracking: -0.3px;
     --mn-pending-meta-glyph: 10px;
     --mn-pending-box-dot: 7px;
@@ -115,7 +113,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-pending-page-title-line);
+    line-height: var(--mn-line-page-title);
     letter-spacing: var(--mn-pending-page-title-tracking);
 }
 
@@ -344,7 +342,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: var(--matron-type-label);
-    line-height: var(--mn-pending-mission-line);
+    line-height: var(--mn-line-mission-label);
 }
 
 /* FY-10: reserve the action column on lines two and three, leaving the title and time full-width.

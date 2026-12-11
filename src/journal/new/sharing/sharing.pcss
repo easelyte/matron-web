@@ -5,9 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 [data-look="new"] .mn_SharingCard {
     --mn-sharing-label-width: 84px;
     --mn-sharing-button-height: 26px;
-
     --mn-sharing-inline-pad: 9px;
-    --mn-sharing-button-font: var(--matron-type-meta);
     --mn-sharing-header-icon: 13px;
     box-sizing: border-box;
     display: flex;
@@ -86,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     background: var(--matron-accent-fill);
     border-color: var(--matron-accent-fill);
     color: var(--matron-accent-on);
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
 }
 [data-look="new"] .mn_SharingCard button:disabled {
     opacity: 0.5;
@@ -99,8 +97,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     min-height: var(--mn-sharing-button-height);
     border-radius: var(--matron-radius-button);
     padding: 0 var(--mn-sharing-inline-pad);
-    font-size: var(--mn-sharing-button-font);
-    font-weight: 500;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
 }
 [data-look="new"] .mn_SharingCard .mj_HandoverOptions {
     margin: 0;
@@ -163,7 +161,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 [data-look="new"] .mn_SharingAccess [data-selected="true"] {
     color: var(--matron-accent-on);
     background: var(--matron-accent-fill);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 [data-look="new"] .mn_SharingOutcome::before {
     content: "✓";
@@ -185,7 +183,9 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 @media (max-width: 700px) {
     [data-look="new"] .mn_SharingCard {
         --mn-sharing-button-height: var(--matron-height-glass);
-        --mn-sharing-button-font: 13.5px;
+    }
+    [data-look="new"] .mn_SharingCard button {
+        font-size: var(--matron-type-body);
     }
     [data-look="new"] .mn_SharingActions,
     [data-look="new"] .mn_SharingCard .mj_HandoverOptions {
@@ -236,7 +236,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     color: var(--matron-status-needs-you);
     background: color-mix(in srgb, var(--matron-status-needs-you) 12%, var(--matron-surface-card));
     font-size: var(--matron-type-label);
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
 }
 [data-look="new"] .mn_SharingNeed + time {
     margin-left: 0;

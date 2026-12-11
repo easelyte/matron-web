@@ -233,10 +233,26 @@ describe("new-look styles", () => {
             .replace(/@container[^{]*\{/g, "@container {")
             .replace(/@media[^{]*\{/g, "@media {");
 
+    // The rail lives on data-shell, while screens and portals have data-look.
+    // Only the shared typography custom properties may be declared on both.
+    const typeBlock = /\[data-shell="new"\],\s*\[data-look="new"\]\s*\{([^}]+)\}/;
+    it("shares only typography tokens with the new frame", () => {
+        const block = css(SHEETS[0]).match(typeBlock);
+        expect(block).not.toBeNull();
+        for (const declaration of block![1]
+            .split(";")
+            .map((s) => s.trim())
+            .filter(Boolean)) {
+            expect(declaration).toMatch(/^--(?:mn-pending-weight-regular|mn-line-[\w-]+):/);
+        }
+    });
+
     it("scope every rule under the new look", () => {
         for (const path of SHEETS) {
             // An @font-face cannot be scoped; it declares a family only new-look rules name.
-            const rules = css(path).replace(/@font-face\s*\{[^}]*\}/g, "");
+            const rules = css(path)
+                .replace(typeBlock, "")
+                .replace(/@font-face\s*\{[^}]*\}/g, "");
             for (const rule of rules.matchAll(/([^{}@]+)\{[^{}]*\}/g)) {
                 for (const selector of rule[1].split(/,(?![^()]*\))/))
                     expect(`${path}: ${selector.trim()}`).toContain('[data-look="new"]');
@@ -262,7 +278,9 @@ describe("new-look styles", () => {
 
     it("use tokens only: no literal lengths or colours outside the pending-token block", () => {
         for (const path of SHEETS) {
-            const body = css(path).replace(/^\[data-look="new"\][^{]*\{[^}]*--mn-pending-[^}]*\}/m, "");
+            const body = css(path)
+                .replace(typeBlock, "")
+                .replace(/^\[data-look="new"\][^{]*\{[^}]*--mn-pending-[^}]*\}/m, "");
             expect(body).not.toMatch(/(?<![\w-])\d*\.?\d+(?:px|rem|em|ms|s)\b/);
             expect(body).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/);
         }

@@ -28,11 +28,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-file-preview: 104px;
     --mn-pending-head-glyph: 14px;
     --mn-pending-head-glyph-status: 11px;
-    --mn-pending-page-line: 26px;
-    --mn-pending-box-line: 15px;
-    --mn-pending-composer-line: 16px;
-    --mn-pending-composer-line-phone: 20px;
-    --mn-pending-composer-line-installed: 24px;
     --mn-pending-phone-title-tracking: -0.01em;
     --mn-pending-page-tracking: -0.2px;
     --mn-pending-fact-tracking: 0.05em;
@@ -121,7 +116,7 @@ Please see LICENSE files in the repository root for full details.
     display: inline-flex;
     color: var(--matron-kind-question);
     font-size: var(--mn-pending-head-glyph);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_glyph svg {
@@ -162,7 +157,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--mn-fy-pill);
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-semibold);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerStatusPill .mn_StatusGlyph {
@@ -199,7 +194,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0 0 calc(var(--matron-space-5) - var(--matron-space-4));
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-pending-page-line);
+    line-height: var(--mn-line-header-page);
     letter-spacing: var(--mn-pending-page-tracking);
 }
 
@@ -282,7 +277,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     text-decoration: underline;
     text-decoration-color: var(--matron-text-tertiary);
-    line-height: var(--mn-pending-box-line);
+    line-height: var(--mn-line-box-label);
     font-weight: var(--matron-weight-medium);
 }
 
@@ -406,12 +401,12 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: 1.42;
+    line-height: var(--mn-line-chat-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerThread .mj_TrackerProse {
     font-size: var(--matron-type-body);
-    line-height: 1.42;
+    line-height: var(--mn-line-chat-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment,
@@ -555,7 +550,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerImageName_size {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
 }
 
 /* ---------- Answers: the recommended option filled, the others outlined ---------- */
@@ -801,7 +796,7 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     box-shadow: none;
     color: var(--matron-text-primary);
-    font: 400 var(--matron-type-body)/var(--mn-pending-composer-line) var(--mj-font-family-ui);
+    font: var(--mn-pending-weight-regular) var(--matron-type-body)/var(--mn-line-composer) var(--mj-font-family-ui);
     letter-spacing: normal;
 }
 
@@ -1001,15 +996,15 @@ Please see LICENSE files in the repository root for full details.
     }
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kind,
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_age {
-        line-height: 1;
+        line-height: var(--mn-line-tight-ratio);
     }
     /* Match the chat composer on phones (not narrow desktop panes): iOS must not zoom on focus. */
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
         font-size: var(--matron-type-bar);
-        line-height: var(--mn-pending-composer-line-phone);
+        line-height: var(--mn-line-composer-phone);
     }
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input:where([data-phone-home-screen] *) {
-        line-height: var(--mn-pending-composer-line-installed);
+        line-height: var(--mn-line-composer-installed);
     }
 }
 

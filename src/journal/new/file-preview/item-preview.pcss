@@ -42,8 +42,8 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"].mn_ItemPreview .mn_FilePreview_name {
     font-size: var(--matron-type-body);
-    font-weight: 600;
-    line-height: 1.4;
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -119,7 +119,7 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_name {
     font-size: var(--matron-type-page);
-    line-height: 26px;
+    line-height: var(--mn-line-header-page);
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"] :is(.mn_FilePreview_open, .mn_FilePreview_close) {
     width: var(--matron-height-glass);
@@ -176,12 +176,12 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 12px;
     min-height: var(--matron-height-glass);
     padding: calc(var(--matron-space-6) + var(--matron-space-1)) var(--matron-space-6);
-    line-height: 16px;
+    line-height: var(--mn-line-composer);
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerComposer_input {
     font-size: var(--matron-type-bar);
     padding: var(--matron-space-5) var(--matron-space-6);
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"]
     :is(.mj_TrackerItemHead_kind, .mj_TrackerStatusPill, .mj_TrackerItemHead_age) {
@@ -201,7 +201,7 @@ Please see LICENSE files in the repository root for full details.
     display: inline;
 }
 [data-look="new"].mn_ItemPreview .mj_TrackerFields dd {
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
 }
 [data-look="new"].mn_ItemPreview .mj_TrackerComposer_row {
     border: 0;
@@ -268,7 +268,7 @@ Please see LICENSE files in the repository root for full details.
     > .mj_TrackerComment_head
     .mj_TrackerComment_author {
     font-size: var(--matron-type-meta);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
     color: var(--matron-text-primary);
 }
 [data-look="new"].mn_ItemPreview .mj_TrackerComment_agent:has(> .mj_TrackerActions) > .mj_TrackerProse {
@@ -281,7 +281,7 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     box-shadow: none;
     font-size: var(--matron-type-meta);
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
 }
 [data-look="new"].mn_ItemPreview .mj_TrackerComment_agent:has(> .mj_TrackerActions) > .mj_TrackerActions {
     margin: 0;
@@ -340,7 +340,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_name {
-        font: var(--mj-font-heading);
+        font: var(--matron-weight-semibold) var(--matron-type-bar)/var(--mn-line-sheet-title) var(--mj-font-family-ui);
     }
 
     /* Six between the title and the top of the meta line (its pill); the row stays centred so
@@ -359,7 +359,7 @@ Please see LICENSE files in the repository root for full details.
         > .mj_TrackerAction,
     [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerFields dd {
         font-size: var(--matron-type-title);
-        line-height: var(--matron-type-page);
+        line-height: calc(var(--matron-type-title) * 10 / 7);
     }
 
     [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerComposer_input::placeholder {

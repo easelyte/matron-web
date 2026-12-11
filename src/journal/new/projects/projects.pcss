@@ -23,7 +23,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-projects-row-pad: 7px;
     --mn-projects-row-y: 14px;
     --mn-projects-seg-radius: 7px;
-    --mn-projects-bar-title: 23px;
     --mn-projects-bar-height: 54px;
     --mn-projects-foot-row: 48px;
     --mn-projects-glass-tint: 50%;
@@ -104,7 +103,7 @@ Please see LICENSE files in the repository root for full details.
     margin: var(--mn-projects-title-top) var(--matron-space-6) var(--matron-space-6);
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_PxWeek_row {
@@ -210,14 +209,14 @@ Please see LICENSE files in the repository root for full details.
     margin-left: auto;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
     font-variant-numeric: tabular-nums;
 }
 
 [data-look="new"] .mn_PxNav_more {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
 }
 
 [data-look="new"] .mn_PxNav_more svg,
@@ -238,7 +237,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxSideProject {
     padding-left: calc(var(--matron-height-button) + 2 * var(--matron-space-6));
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
 }
 
 [data-look="new"] .mn_PxSideProject_title {
@@ -257,7 +256,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxSide .mn_PxSide_caption,
 [data-look="new"] .mn_PxFoot .mn_PxSide_caption {
     padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-2);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
     letter-spacing: 0.06em;
     line-height: var(--matron-line-body-ratio);
 }
@@ -277,7 +276,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxHead .mn_PageTitle {
     flex: none;
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_PxHead_range {
@@ -298,7 +297,7 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-border-hair) var(--matron-space-5);
     border-radius: calc(var(--mn-projects-seg-radius) - var(--matron-space-1));
     font-size: var(--matron-type-meta);
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
     text-align: center;
 }
 
@@ -398,7 +397,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxCard_title {
     font-size: var(--matron-type-row-title);
     font-weight: var(--matron-weight-semibold);
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_PxCard:hover .mn_PxCard_title,
@@ -641,11 +640,11 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     min-width: 0;
     margin: 0;
-    margin-block-start: calc((var(--mn-projects-bar-height) - var(--mn-page-title-phone-leading)) / 2);
-    font-size: var(--mn-projects-bar-title);
+    margin-block-start: calc((var(--mn-projects-bar-height) - var(--mn-line-header-page)) / 2);
+    font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
     letter-spacing: -0.02em;
-    line-height: var(--mn-page-title-phone-leading);
+    line-height: var(--mn-line-header-page);
     white-space: nowrap;
 }
 
@@ -653,7 +652,7 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-title);
-    line-height: var(--mn-header-line-page);
+    line-height: var(--mn-line-header-page);
 }
 
 [data-look="new"] .mn_PxBar_pick {
@@ -665,7 +664,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-row-title);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-header-line-label);
+    line-height: var(--mn-line-header-label);
 }
 
 [data-look="new"] .mn_PxBar_pick svg {
@@ -868,7 +867,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxSheet .mn_PxSide_caption {
     padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-2);
-    font-weight: normal;
+    font-weight: var(--mn-pending-weight-regular);
     letter-spacing: 0.06em;
 }
 

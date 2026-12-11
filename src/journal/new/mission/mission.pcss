@@ -70,7 +70,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_PageTitle {
         margin-block-start: calc(
-            (var(--mn-page-head-button) - var(--matron-type-row-title) * var(--mn-page-head-leading)) / 2
+            (var(--mn-page-head-button) - var(--matron-type-row-title) * var(--mn-line-compact-ratio)) / 2
         );
     }
 
@@ -96,7 +96,7 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-1) var(--matron-space-5);
     border-radius: calc(var(--mn-mission-seg-radius) - var(--matron-space-1));
     font-size: var(--matron-type-meta);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
 }
 
 [data-look="new"] .mn_MissionHost .mn_IconButton {
