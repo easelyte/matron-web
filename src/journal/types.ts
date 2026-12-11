@@ -948,6 +948,8 @@ export interface ClientState {
     autoArchiveError?: string;
     /** The last failed save of the Coordinator spawn auto-approval setting. */
     spawnApprovalError?: string;
+    coordinatorAvatarSaving?: boolean;
+    coordinatorAvatarError?: string;
     /** Settings → Coordinator: whether the Coordinator may answer chat and spawn asks (`consent`
      *  on GET /coordinator). `enabled` undefined = not known yet, or a journal without the switch. */
     coordinatorConsent?: { enabled?: boolean; error?: string };
@@ -1039,6 +1041,8 @@ export interface UserSettings {
     /** Start sessions the Coordinator requests on the user's own online boxes without a consent card
      *  (off by default); absent on a journal without the setting. */
     auto_approve_coordinator_spawns?: boolean;
+    /** Media blob id, null for the default picture, absent on older journals. */
+    coordinator_avatar?: string | null;
 }
 
 /**

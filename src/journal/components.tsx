@@ -87,6 +87,7 @@ import {
 } from "./coordinator-consent";
 import { CompactNudge } from "./compact-nudge";
 import { CoordinatorEventNotice, isUnrenderableNoticeEvent } from "./coordinator-notices";
+import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import {
     isSystemNoticeEvent,
     sameTimelineSection as sameSection,
@@ -1509,6 +1510,7 @@ interface ConversationRowProps {
     collapsedUnread: boolean;
     agents: ClientState["agents"];
     coordinator?: boolean;
+    coordinatorClient?: MatronJournalClient;
     actions: ConversationRowActions;
 }
 
@@ -1537,6 +1539,7 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedUnread,
     agents,
     coordinator,
+    coordinatorClient,
     actions,
 }: ConversationRowProps): React.ReactElement {
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
@@ -1569,6 +1572,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 preview={preview}
                 agents={agents}
                 coordinator={coordinator}
+                client={coordinatorClient}
                 actions={actions}
             />
         );
@@ -2343,6 +2347,7 @@ function ConversationListView({
                 developerView={developerView}
                 agents={chatAgents}
                 coordinator={conversation.id === coordinatorId}
+                coordinatorClient={conversation.id === coordinatorId ? client : undefined}
                 actions={rowActions}
             />
         );
@@ -2470,6 +2475,7 @@ function ConversationListView({
                 }
                 onSelect={(key) => selectNav(key)}
                 coordinator={{
+                    client,
                     selected:
                         !state.trackerView?.open &&
                         !!state.coordinatorConvoId &&
@@ -2489,6 +2495,7 @@ function ConversationListView({
             />
             {shellLook === "new" && (
                 <ShellTabBar
+                    client={client}
                     tab={shellTab(state)}
                     visible={phoneWide && (moreNavigation?.more || shellTabBarVisible(state))}
                     counts={navCounts}
@@ -4903,6 +4910,7 @@ function ChatHeader({
     );
     const avatar = skin && (
         <skin.ChatAvatar
+            client={client}
             boxName={boxName}
             room={room}
             coordinator={!!convoId && convoId === state.coordinatorConvoId}
@@ -7592,16 +7600,21 @@ function SenderHeader({
     const skin = useContext(ChatsLookContext);
     const coordinatorId = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConvoId);
     const coordinator =
-        !!skin && event.convo_id === coordinatorId && (event.sender === "agent" || event.sender.startsWith("agent:"));
-    const name = coordinator
-        ? "Coordinator"
-        : label
-          ? label.name
-          : (skin?.messageAgentName(event) ?? displaySender(event.sender));
+        event.convo_id === coordinatorId && (event.sender === "agent" || event.sender.startsWith("agent:"));
+    const name =
+        coordinator && skin
+            ? "Coordinator"
+            : label
+              ? label.name
+              : (skin?.messageAgentName(event) ?? displaySender(event.sender));
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
             {label?.side !== "system" &&
-                (skin ? <skin.SenderInitial name={name} coordinator={coordinator} /> : <MsgAvatar />)}
+                (skin ? (
+                    <skin.SenderInitial client={client} name={name} coordinator={coordinator} />
+                ) : (
+                    <MsgAvatar coordinatorClient={coordinator ? client : undefined} />
+                ))}
             <span className="mj_SenderName_displayName">{name}</span>
             {label?.detail && <span className="mj_SenderName_detail">{label.detail}</span>}
             {sideText && <span className="mj_SenderName_side">{sideText}</span>}
@@ -7620,8 +7633,14 @@ function SenderHeader({
     );
 }
 
-function MsgAvatar(): React.ReactElement {
+function MsgAvatar({ coordinatorClient }: { coordinatorClient?: MatronJournalClient }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
+    if (coordinatorClient)
+        return (
+            <span className="mj_CoordinatorSender" aria-hidden="true">
+                <CoordinatorAvatar client={coordinatorClient} fallback={PersonCheckIcon} />
+            </span>
+        );
     if (skin) return <span className="mj_MsgAvatar mn_BrandMark" aria-hidden />;
     const mask = `url("${matronLogo}")`;
 
@@ -8002,10 +8021,9 @@ function Timeline({
     );
     // The new look names a streaming reply as its agent's last message was named, so the name
     // does not change when the reply lands; "agent" before the agent has written anything.
-    const coordinatorStream =
-        !!chatsSkin && !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
+    const coordinatorStream = !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
     const streamName = useMemo(
-        () => (coordinatorStream ? "Coordinator" : (chatsSkin?.streamAgentName(state.events) ?? "agent")),
+        () => (coordinatorStream && chatsSkin ? "Coordinator" : (chatsSkin?.streamAgentName(state.events) ?? "agent")),
         [coordinatorStream, chatsSkin, state.events],
     );
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -8938,9 +8956,13 @@ function Timeline({
                         >
                             <span className="mj_SenderName">
                                 {chatsSkin ? (
-                                    <chatsSkin.SenderInitial name={streamName} coordinator={coordinatorStream} />
+                                    <chatsSkin.SenderInitial
+                                        client={client}
+                                        name={streamName}
+                                        coordinator={coordinatorStream}
+                                    />
                                 ) : (
-                                    <MsgAvatar />
+                                    <MsgAvatar coordinatorClient={coordinatorStream ? client : undefined} />
                                 )}
                                 <span className="mj_SenderName_displayName">{streamName}</span>
                             </span>

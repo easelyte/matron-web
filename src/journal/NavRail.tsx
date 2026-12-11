@@ -16,6 +16,8 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
+import type { MatronJournalClient } from "./client";
+import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import { shortcutLabel } from "./shortcuts";
 import {
     ConversationsIcon,
@@ -57,6 +59,7 @@ export interface NavRailShortcut {
 
 /** The Coordinator entry: whether its conversation is on screen, its counts, and the tap. */
 export interface NavRailCoordinator {
+    client?: MatronJournalClient;
     selected: boolean;
     unread: number;
     /** Open items in the Coordinator's chat waiting on the user (the new frame shows them). */
@@ -151,7 +154,7 @@ export function NavRail({
                     onClick={coordinator.onOpen}
                 >
                     <span className="mj_NavRail_icon" aria-hidden="true">
-                        <CoordinatorGlyph />
+                        <CoordinatorAvatar client={coordinator.client} fallback={CoordinatorGlyph} />
                         {coordinator.needsBadge}
                         {coordinator.unread > 0 && (
                             <span className="mj_NavRail_badge">{badgeCount(coordinator.unread)}</span>

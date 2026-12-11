@@ -399,6 +399,11 @@ button {
     height: 22px;
 }
 
+.mj_NavRail_icon > .mj_CoordinatorImage {
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
+}
+
 .mj_NavRail_label {
     overflow: hidden;
     max-width: 70px;
@@ -1052,6 +1057,17 @@ button {
     mask-repeat: no-repeat;
     -webkit-mask-size: contain;
     mask-size: contain;
+}
+
+.mj_CoordinatorSender {
+    display: flex;
+    flex-shrink: 0;
+    font-size: var(--mj-icon-md);
+}
+
+.mj_CoordinatorSender > svg {
+    width: 1em;
+    height: 1em;
 }
 
 .mj_EventTile_line {
@@ -1773,6 +1789,22 @@ label.mj_SettingsSheet_row {
 
 .mj_SettingsSheet_switchRow {
     align-items: center;
+}
+
+.mj_SettingsSheet_coordinatorPicture {
+    display: flex;
+    flex-shrink: 0;
+    color: var(--matron-accent-fill);
+    font-size: var(--matron-height-button);
+}
+
+.mj_SettingsSheet_coordinatorPicture > svg {
+    width: 1em;
+    height: 1em;
+}
+
+.mj_SettingsSheet_coordinatorPicture .mn_CoordinatorGlyph_eye {
+    fill: var(--matron-surface-card);
 }
 
 .mj_SettingsSheet_switchText {

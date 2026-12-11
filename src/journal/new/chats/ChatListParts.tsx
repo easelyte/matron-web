@@ -31,6 +31,8 @@ import {
 import { pinGlyph } from "../../pins";
 import { displayRawTitle, displayTitle } from "../../SessionTag";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
+import type { MatronJournalClient } from "../../client";
+import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import {
     boxInitial,
     boxSlot,
@@ -64,6 +66,7 @@ export interface ChatRowProps {
     preview: string;
     agents: ClientState["agents"];
     coordinator?: boolean;
+    client?: MatronJournalClient;
     actions: ConversationRowActions;
 }
 
@@ -88,6 +91,7 @@ export function ChatRow({
     preview,
     agents,
     coordinator,
+    client,
     actions,
 }: ChatRowProps): React.ReactElement {
     const room = isRoomConversation(conversation);
@@ -143,13 +147,23 @@ export function ChatRow({
                 onPointerCancel={actions.pointerCancel}
             >
                 <span
-                    className={`mn_ChatAvatar${pin || pinned ? " mn_ChatAvatar_pin" : room ? " mn_ChatAvatar_room" : ""}${
+                    className={`mn_ChatAvatar${coordinator ? " mn_CoordinatorAvatar" : pin || pinned ? " mn_ChatAvatar_pin" : room ? " mn_ChatAvatar_room" : ""}${
                         state === "running" ? " mn_ChatAvatar_running" : ""
                     }`}
                     data-box={boxName && !room && !pin && !pinned ? slot : undefined}
                     aria-hidden="true"
                 >
-                    {pin ? pinGlyph(pin) : pinned ? <PinIcon /> : room ? <ConversationsIcon /> : boxInitial(boxName)}
+                    {coordinator ? (
+                        <CoordinatorAvatar client={client} />
+                    ) : pin ? (
+                        pinGlyph(pin)
+                    ) : pinned ? (
+                        <PinIcon />
+                    ) : room ? (
+                        <ConversationsIcon />
+                    ) : (
+                        boxInitial(boxName)
+                    )}
                 </span>
                 <span className={`mn_ChatRow_text${unread ? " mn_ChatRow_unread" : ""}`}>
                     {/* The avatar carries the box, so the title goes without the box tag. */}

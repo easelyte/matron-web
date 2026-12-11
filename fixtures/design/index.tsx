@@ -25,6 +25,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=chats&pins=0                                    Chats demo without rail pins
  *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
+ *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
  *   &voiceReview=1|0                                      enable/disable the new chat recorder's review step
  *
@@ -928,6 +929,21 @@ function mountChats(): void {
                     .map((event) => ({ convo_id: event.convo_id, seq: event.seq })),
             }),
         };
+    const coordinatorPicture = params.get("coordinator-picture") === "1";
+    const pictureId = "fixture-coordinator-picture";
+    if (coordinatorPicture) {
+        const picture = new URL("./coordinator-picture.webp", import.meta.url);
+        stub.api = {
+            ...(stub.api as object | undefined),
+            media: async (id: string, preview: boolean, signal: AbortSignal) => {
+                if (id !== pictureId || !preview) throw new JournalApiError("Media not found", 404);
+                const response = await fetch(picture, { signal });
+                return response.blob();
+            },
+        };
+        stub.loadApprovalKeys = async () => undefined;
+        stub.loadCoordinatorConsent = async () => undefined;
+    }
     // The Media, files and links sheet reads the open chat's events.
     stub.conversationEvents = async () => client.getSnapshot().events;
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
@@ -1206,6 +1222,14 @@ function mountChats(): void {
               }
             : {}),
         coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
+        ...(coordinatorPicture
+            ? {
+                  userSettings: { notices: false, coordinator_avatar: pictureId },
+                  approvalKeyLock: false,
+                  coordinatorConsent: { enabled: false },
+                  coordinatorTransferConsent: { enabled: false },
+              }
+            : {}),
         ...chatsPartsState(params.get("parts"), selected),
         ...(params.get("browser-confirm") === "1" ? { sessionStatus: { extras: [] } } : {}),
         ...(params.get("tasks") === "1" || params.get("taskList") === "1"

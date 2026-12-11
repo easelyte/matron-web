@@ -5197,6 +5197,34 @@ describe("new-chat defaults", () => {
     });
 });
 
+describe("Coordinator avatar settings", () => {
+    it("reads hello and live settings, keeping the picture on an absent or invalid field", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        state.state = signedInState(client);
+        state.database = fakeDatabase();
+        state.connection = { send: jest.fn().mockReturnValue(true) };
+        await state.handleReady({
+            kind: "control",
+            op: "hello_ok",
+            settings: { notices: true, coordinator_avatar: "picture-1" },
+        });
+        expect(client.getSnapshot().userSettings).toEqual({ notices: true, coordinator_avatar: "picture-1" });
+
+        const push = (settings: unknown): Promise<void> =>
+            state.handleFrame({ kind: "control", op: "settings", settings });
+        await push({ notices: false });
+        await push({ notices: false, coordinator_avatar: 17 });
+        await push({ notices: false, coordinator_avatar: " " });
+        expect(client.getSnapshot().userSettings).toEqual({ notices: false, coordinator_avatar: "picture-1" });
+
+        await push({ notices: false, coordinator_avatar: "picture-2" });
+        expect(client.getSnapshot().userSettings?.coordinator_avatar).toBe("picture-2");
+        await push({ notices: false, coordinator_avatar: null });
+        expect(client.getSnapshot().userSettings?.coordinator_avatar).toBeNull();
+    });
+});
+
 // Per-box defaults (GET /devices `defaults`, PUT /devices/:id/defaults, the live `box_defaults`
 // frame). The Boxes group's own rendering is covered in settings-sheet.test.tsx.
 describe("box defaults", () => {

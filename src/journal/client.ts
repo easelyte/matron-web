@@ -22,6 +22,7 @@ import {
 } from "./api";
 import type { Contact, ContactInvite, InviteAskAnswer, InviteAskDecision, InviteOpened } from "./contacts";
 import { shareableInviteLink } from "./contact-link";
+import { prepareCoordinatorPicture } from "./coordinator-avatar-image";
 import { JournalConnection } from "./connection";
 import { FilesApi } from "./files/filesApi";
 import { viewingConvoId, watchTabFocus } from "./viewing";
@@ -727,6 +728,13 @@ export interface LiveListener {
     journalEvent?(event: JournalEvent, previous: Conversation | undefined): void;
 }
 
+interface CoordinatorAvatarPreview {
+    users: number;
+    controller: AbortController;
+    ready: Promise<string | undefined>;
+    url?: string;
+}
+
 /**
  * The freshly read conversation list, keeping the previous object for every conversation whose
  * fields are all unchanged (and the previous array when nothing changed at all), so the sidebar's
@@ -798,6 +806,7 @@ export class MatronJournalClient {
     private readonly mediaUrlRequests = new Map<string, Promise<string>>();
     private readonly mediaPreviewUrls = new Map<string, string>();
     private readonly mediaPreviewRequests = new Map<string, Promise<string>>();
+    private readonly coordinatorAvatarPreviews = new Map<string, CoordinatorAvatarPreview>();
     // File previews: one FilesApi bound to the current session, built lazily on first use
     // and torn down (blob URLs revoked) on sign-out. Mirrors the mediaUrls ownership model.
     private filesApiInstance?: FilesApi;
@@ -1207,6 +1216,7 @@ export class MatronJournalClient {
 
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
+        this.clearCoordinatorAvatarPreviews();
         this.cancelLinkedNumber();
         this.trackerItemRevisions.clear();
         this.trackerLinkCache.clear();
@@ -3131,6 +3141,49 @@ export class MatronJournalClient {
         return this.expiredMedia.has(mediaId);
     }
 
+    /** Visible Coordinator avatars share an authenticated preview until its last user leaves. */
+    public acquireCoordinatorAvatar(mediaId: string): { ready: Promise<string | undefined>; release: () => void } {
+        const previews = this.coordinatorAvatarPreviews;
+        let preview = previews.get(mediaId);
+        if (!preview) {
+            const controller = new AbortController();
+            const created: CoordinatorAvatarPreview = {
+                users: 0,
+                controller,
+                ready: Promise.resolve()
+                    .then(() => {
+                        if (!controller.signal.aborted) return this.api?.media(mediaId, true, controller.signal);
+                    })
+                    .then((blob) => {
+                        if (blob && !controller.signal.aborted) {
+                            created.url = URL.createObjectURL(blob);
+                            return created.url;
+                        }
+                    }),
+            };
+            previews.set(mediaId, created);
+            preview = created;
+        }
+        ++preview.users;
+        return {
+            ready: preview.ready,
+            release: () => {
+                if (--preview.users > 0 || previews.get(mediaId) !== preview) return;
+                preview.controller.abort();
+                if (preview.url) URL.revokeObjectURL(preview.url);
+                previews.delete(mediaId);
+            },
+        };
+    }
+
+    private clearCoordinatorAvatarPreviews(): void {
+        for (const { controller, url } of this.coordinatorAvatarPreviews.values()) {
+            controller.abort();
+            if (url) URL.revokeObjectURL(url);
+        }
+        this.coordinatorAvatarPreviews.clear();
+    }
+
     public selectedConversation(): Conversation | undefined {
         return this.state.conversations.find((conversation) => conversation.id === this.state.selectedConversationId);
     }
@@ -3735,11 +3788,43 @@ export class MatronJournalClient {
         return this.patchUserSettings({ auto_archive_days: days });
     }
 
+    public async setCoordinatorAvatar(file: File | null): Promise<void> {
+        const api = this.api;
+        const gen = this.sessionGen;
+        if (!api || this.state.userSettings?.coordinator_avatar === undefined || this.state.coordinatorAvatarSaving)
+            return;
+
+        const current = (): boolean => this.api === api && this.sessionGen === gen;
+        this.patch({ coordinatorAvatarSaving: true, coordinatorAvatarError: undefined });
+        try {
+            let mediaId: string | null = null;
+            if (file) {
+                const picture = await prepareCoordinatorPicture(file);
+                const bytes = await picture.arrayBuffer();
+                if (!current()) return;
+                const controller = new AbortController();
+                const timer = window.setTimeout(() => controller.abort(), uploadTimeoutMsFor(picture.size));
+                try {
+                    ({ media_id: mediaId } = await api.uploadMedia(bytes, picture.type, controller.signal));
+                } finally {
+                    window.clearTimeout(timer);
+                }
+            }
+            if (current()) await this.patchUserSettings({ coordinator_avatar: mediaId });
+        } catch (error) {
+            if (current()) this.patch({ coordinatorAvatarError: errorMessage(error) });
+        } finally {
+            if (current()) this.patch({ coordinatorAvatarSaving: false });
+        }
+    }
+
     /** PATCH /settings with any subset of the settings, optimistically (rolled back if it fails). */
     public async patchUserSettings(change: Partial<UserSettings>): Promise<boolean> {
         const api = this.api;
         const previous = this.state.userSettings;
         if (!api || !previous) return false;
+        const gen = this.sessionGen;
+        const current = (): boolean => this.api === api && this.sessionGen === gen;
         ++this.settingsGen;
         const keys = Object.keys(change) as (keyof UserSettings)[];
         const picked = keys.map((key) => ++this.settingsKeyGen[key]);
@@ -3748,10 +3833,13 @@ export class MatronJournalClient {
                 ? "autoArchiveError"
                 : "auto_approve_coordinator_spawns" in change
                   ? "spawnApprovalError"
-                  : "userSettingsError";
+                  : "coordinator_avatar" in change
+                    ? "coordinatorAvatarError"
+                    : "userSettingsError";
         this.patch({ userSettings: { ...previous, ...change }, [errorKey]: undefined });
         let heard = { ...this.settingsHeardGen };
         const write = this.settingsWrites.then(() => {
+            if (!current()) return;
             heard = { ...this.settingsHeardGen };
             return api.patchSettings(change);
         });
@@ -3759,7 +3847,7 @@ export class MatronJournalClient {
         const ours = (key: keyof UserSettings, i: number): boolean => this.settingsKeyGen[key] === picked[i];
         try {
             const settings = parseUserSettings(await write);
-            if (this.api === api && settings) {
+            if (current() && settings) {
                 // Confirmed unless the journal has said something newer since this was sent; shown
                 // only for the keys this pick still owns.
                 const confirmed = { ...this.settingsConfirmed } as Partial<UserSettings>;
@@ -3775,10 +3863,14 @@ export class MatronJournalClient {
             return true;
         } catch (error) {
             const back = keys.filter(ours).map((key) => [key, (this.settingsConfirmed ?? previous)[key]] as const);
-            if (this.api === api && back.length && this.state.userSettings) {
+            if (current() && back.length && this.state.userSettings) {
+                const detail = errorMessage(error);
                 this.patch({
                     userSettings: { ...this.state.userSettings, ...Object.fromEntries(back) },
-                    [errorKey]: errorMessage(error),
+                    [errorKey]:
+                        errorKey === "coordinatorAvatarError"
+                            ? `Couldn't ${change.coordinator_avatar === null ? "remove" : "save"} the picture. ${detail}`
+                            : detail,
                 });
             }
             return false;
@@ -6106,6 +6198,7 @@ export class MatronJournalClient {
 
     private async startSession(session: Session): Promise<void> {
         this.sessionGen += 1;
+        this.clearCoordinatorAvatarPreviews();
         this.cancelLinkedNumber();
         this.trackerItemRevisions.clear();
         this.trackerLinkCache.clear();
@@ -7798,26 +7891,26 @@ const zeroSettingGens = (): Record<keyof UserSettings, number> => ({
     notices: 0,
     auto_archive_days: 0,
     auto_approve_coordinator_spawns: 0,
+    coordinator_avatar: 0,
 });
 
 /** The label of a notice's one-tap answer; the journal closes the notice when it is tapped. */
 const SEEN_ACTION = "Seen";
 
-/** `{notices, auto_archive_days?, auto_approve_coordinator_spawns?}` from GET/PATCH /settings or a
- *  settings frame, or null when it does not carry a boolean `notices` (a malformed or future shape
- *  must not flip the switch). The spawn setting is read only when it is a boolean, so a journal
- *  without it leaves the switch hidden. */
+/** Settings views carry a boolean `notices`; optional fields are read when present and valid. */
 function parseUserSettings(raw: unknown): UserSettings | null {
     if (typeof raw !== "object" || raw === null) return null;
     const {
         notices,
         auto_archive_days: days,
         auto_approve_coordinator_spawns: spawns,
-    } = raw as { notices?: unknown; auto_archive_days?: unknown; auto_approve_coordinator_spawns?: unknown };
+        coordinator_avatar: avatar,
+    } = raw as Partial<Record<keyof UserSettings, unknown>>;
     if (typeof notices !== "boolean") return null;
     return {
         notices,
         ...(typeof spawns === "boolean" ? { auto_approve_coordinator_spawns: spawns } : {}),
         ...(typeof days === "number" && Number.isInteger(days) && days >= 0 ? { auto_archive_days: days } : {}),
+        ...(avatar === null || (typeof avatar === "string" && avatar.trim()) ? { coordinator_avatar: avatar } : {}),
     };
 }
