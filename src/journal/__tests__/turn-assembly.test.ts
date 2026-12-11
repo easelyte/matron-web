@@ -373,6 +373,8 @@ describe("bridgeTextKind", () => {
         "Claude session restarted.\nSession: 1234abcd...\nWorkdir: /repo\nExtras: browser",
         "Waiting for turn to finish before restarting. Send again with --force to restart immediately.",
         "[Session ended (exit 0)]",
+        "🧭 This chat is now the Coordinator — restarting the session to apply it (history preserved).",
+        "🧭 This chat is no longer the Coordinator — restarting the session to lift its restrictions (history preserved).",
     ])("recognises the notice %#", (body) => {
         expect(bridgeTextKind(body)).toBe("notice");
     });
@@ -382,6 +384,7 @@ describe("bridgeTextKind", () => {
         "[Session ended (exit 137)]",
         "⚠️ That conversation can no longer be found or resumed.",
         "The session couldn’t resume. Send a message to start fresh.",
+        "⚠️ thread 0199-abcd already has an active writer",
     ])("recognises the turn-ending error %#", (body) => {
         expect(bridgeTextKind(body)).toBe("error");
     });
@@ -389,6 +392,8 @@ describe("bridgeTextKind", () => {
     it("leaves agent prose alone", () => {
         expect(bridgeTextKind("Restarting the dev server now.")).toBeNull();
         expect(bridgeTextKind("The session couldn't be simpler.")).toBeNull();
+        expect(bridgeTextKind("This chat is now the Coordinator of the release.")).toBeNull();
+        expect(bridgeTextKind("The thread already has an active writer in the pool.")).toBeNull();
         expect(bridgeTextKind("")).toBeNull();
     });
 });

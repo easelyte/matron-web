@@ -45,6 +45,7 @@ const NOTICE_PATTERNS: readonly RegExp[] = [
     /^\[Session ended \(exit 0\)\]$/,
     /^👋\s*Logged out\b/u,
     /^✅\s*(Allowed once|Always allowing)\b/u,
+    /^🧭\s*This chat is (now|no longer) the Coordinator\b/u,
 ];
 
 /** Turn-ending errors the bridge reports as text. */
@@ -52,6 +53,7 @@ const ERROR_PATTERNS: readonly RegExp[] = [
     /^\[Session ended \(exit (?!0\))-?\d+\)\]$/,
     /^⚠️?\s*(That conversation can no longer be found or resumed|Could not carry on|Could not deliver your (message|answer))/u,
     /^The session couldn[’']t resume\b/,
+    /^⚠️?\s*thread\s+\S+\s+already has an active writer\b/u,
 ];
 
 /** Agent text events routed to the notices rail since page load (ghost-reply diagnostics). */
