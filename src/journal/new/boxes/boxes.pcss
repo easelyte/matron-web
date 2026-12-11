@@ -488,6 +488,13 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-meta);
 }
 
+[data-look="new"] .mn_BxGrid_meters {
+    display: grid;
+    grid-column: 2 / -1;
+    grid-template-columns: subgrid;
+    row-gap: inherit;
+}
+
 [data-look="new"] .mn_BxCellMeter {
     display: flex;
     flex-direction: column;

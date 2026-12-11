@@ -42,12 +42,15 @@ export type BoxState = "online" | "asleep" | "offline";
 
 export interface Meter {
     key: string;
-    /** Short label in its account group: "Week", "Fable", "Weekly". */
+    /** Short label in its account group: "5-hour", "Week", "Fable", "Weekly". */
     label: string;
     /** Unambiguous on its own, for screen readers and the Near limit pill's title: "Claude Week". */
     name: string;
     percent: number | null;
+    weekly: boolean;
     reset?: string;
+    /** Overrides the group's read age when this window came from a different report. */
+    stale?: string | null;
 }
 
 /** The meter that makes a box "Near limit": the fullest shown weekly line at or over NEAR_LIMIT. */
@@ -69,8 +72,8 @@ export interface UsageGroup {
      */
     reset?: string;
     /**
-     * The group's lines were read longer ago than USAGE_STALE_MS (by this provider's own read
-     * time, refreshed with newer readings on the same account): "read 2h ago", and its meters show muted. Absent when fresh.
+     * The group's weekly lines (or its other windows if there is no week) were read longer ago
+     * than USAGE_STALE_MS: "read 2h ago". Absent when fresh.
      */
     stale?: string | null;
 }
@@ -148,10 +151,17 @@ export function defaultLabel(defaults: BoxDefaults | undefined): string | null {
     return [agent, model].filter(Boolean).join(" ");
 }
 
-/** Weekly allowance lines only: a box view has no 5-hour or context row. */
+/** Weekly allowance lines. Codex labels an explicit duration independently of the slot ID. */
 export function isWeekLine(line: { id?: string; label: string }): boolean {
-    const id = (line.id ?? "").replace(/^codex:(codex:)?/, "");
+    const rawId = line.id ?? "";
+    if (rawId === "session" || !isAccountLimit(rawId)) return false;
+    if (rawId.startsWith("codex:") && /· \d+-(?:hour|minute)$/.test(line.label)) return false;
+    const id = rawId.replace(/^codex:(codex:)?/, "");
     return id.startsWith("week") || /week/i.test(line.label) || id === "secondary";
+}
+
+function isAccountLimit(id: string): boolean {
+    return id !== "context" && !id.startsWith("host_");
 }
 
 /** "Week" for the all-models week, the model name for a per-model week, "Weekly" for Codex. */
@@ -260,38 +270,55 @@ function loginLine(account: UsageGroup["account"], logins: BoxStatus["logins"], 
     return { text: `${label} login: ${state}${clock ? ` since ${date}${clock}` : ""}`, broken: true };
 }
 
-function usageGroups(readings: WeeklyReading[], now: number, logins: BoxStatus["logins"]): UsageGroup[] {
+function usageGroups(readings: LimitReading[], now: number, logins: BoxStatus["logins"]): UsageGroup[] {
     const groups: UsageGroup[] = [];
     for (const account of ["claude", "codex"] as const) {
         const list = readings.filter((r) => r.provider === account);
         const login = loginLine(account, logins, now);
         if (!list.length && !login) continue;
         const label = AGENT_LABEL[account];
-        const meters = list.map(({ line }) => {
-            const name = weekLabel(line);
-            const reset = resetDisplay(line.resets_at, line.resets, now);
-            return { key: line.id, label: name, name: `${label} ${name}`, percent: percentOf(line.percent), reset };
+        const codex = account === "codex";
+        list.sort((a, b) => Number(isFiveHour(b.line, codex)) - Number(isFiveHour(a.line, codex)));
+        const weekly = list.filter(({ line }) => isWeekLine(line));
+        const heading = weekly.find(({ line }) => line.id === "week_all") ?? weekly[0];
+        const reset = heading ? resetDisplay(heading.line.resets_at, heading.line.resets, now) : "";
+        const groupReadings = weekly.length ? weekly : list;
+        const stale = groupReadings.length
+            ? usageAge(Math.min(...groupReadings.map((r) => r.asOf ?? 0)) || null, now)
+            : null;
+        const meters = list.map(({ line, asOf }) => {
+            const week = isWeekLine(line);
+            const name = isFiveHour(line, codex) ? "5-hour" : week ? weekLabel(line) : limitLabel(line.id, line.label);
+            const ownAge = week ? stale : usageAge(asOf, now);
+            const ownReset = resetDisplay(line.resets_at, line.resets, now);
+            return {
+                key: limitReadingKey(line),
+                label: name,
+                name: `${label} ${name}`,
+                percent: percentOf(line.percent),
+                weekly: week,
+                ...(ownReset && (!week || ownReset !== reset) ? { reset: ownReset } : {}),
+                ...(ownAge !== stale ? { stale: ownAge } : {}),
+            };
         });
-        const reset = (meters.find((meter) => meter.label === "Week") ?? meters[0])?.reset;
-        const stale = list.length ? usageAge(Math.min(...list.map((r) => r.asOf ?? 0)) || null, now) : null;
         groups.push({
             account,
             label,
             ...(login ? { login } : {}),
             ...(reset ? { reset } : {}),
             ...(stale ? { stale } : {}),
-            meters: meters.map(({ reset: own, ...meter }) => (own && own !== reset ? { ...meter, reset: own } : meter)),
+            meters,
         });
     }
     return groups;
 }
 
-/** Fresh weekly meters only: expired windows are removed when constructing the groups. */
+/** Fresh weekly meters for Near limit and the box picker's capacity summary. */
 export function freshUsageMeters(groups: UsageGroup[]): Meter[] {
-    return groups.flatMap((group) => (group.stale ? [] : group.meters));
+    return groups.flatMap((group) => (group.stale ? [] : group.meters.filter((meter) => meter.weekly)));
 }
 
-/** Near limit from the fresh meters the row shows, naming the fullest one; null when none is near. */
+/** Near limit from the fresh weekly meters, naming the fullest one; null when none is near. */
 export function nearLimitOf(groups: UsageGroup[]): NearLimit | null {
     let top: Meter | null = null;
     for (const meter of freshUsageMeters(groups))
@@ -328,7 +355,7 @@ export function boxRow(
     status: BoxStatus | undefined,
     defaults: BoxDefaults | undefined,
     now: number,
-    readings = weeklyForBox(device.device_id, { [device.device_id]: status }, now),
+    readings = limitReadingsForBox(device.device_id, { [device.device_id]: status }, now),
 ): BoxRow {
     const state: BoxState = device.connected ? "online" : status ? "asleep" : "offline";
     const asOf = reportedAt(status);
@@ -520,7 +547,7 @@ function accountKey(deviceId: number, status: BoxStatus | undefined, provider: U
 }
 
 type Reports = Record<number, BoxStatus | undefined>;
-type WeeklyReading = {
+type LimitReading = {
     line: BoxLimitLine;
     provider: UsageGroup["account"];
     asOf: number | null;
@@ -528,23 +555,30 @@ type WeeklyReading = {
     status: BoxStatus;
 };
 
+function limitReadingKey(line: BoxLimitLine): string {
+    if (!line.id.startsWith("codex:") || isWeekLine(line)) return line.id;
+    // Codex can report the same general 5-hour window in either slot.
+    return isFiveHour(line, true) ? "codex:5-hour" : `${line.id} ${line.label}`;
+}
+
 /** Select each stable meter of a known account independently. Anchor the two-hour tolerance
  * to the latest future reset (not a chain of drifting readings); undated legacy lines only
  * compete if no dated window is known. */
-export function weeklyForBox(id: number, reports: Reports, now: number): WeeklyReading[] {
-    const candidates = new Map<string, WeeklyReading[]>();
+function limitReadingsForBox(id: number, reports: Reports, now: number, weeklyOnly = false): LimitReading[] {
+    const candidates = new Map<string, LimitReading[]>();
     for (const [key, status] of Object.entries(reports)) {
         if (!status) continue;
         for (const line of status.limits?.lines ?? []) {
-            if (!isWeekLine(line)) continue;
+            if (!isAccountLimit(line.id) || (weeklyOnly && !isWeekLine(line))) continue;
             const provider = line.id.startsWith("codex:") ? "codex" : "claude";
             if (accountKey(Number(key), status, provider) !== accountKey(id, reports[id], provider)) continue;
             const reset = Date.parse(line.resets_at ?? "");
             if (reset <= now) continue;
-            const reading: WeeklyReading = { line, provider, asOf: providerAsOf(status, provider), reset, status };
-            const list = candidates.get(line.id) ?? [];
+            const reading: LimitReading = { line, provider, asOf: providerAsOf(status, provider), reset, status };
+            const meter = limitReadingKey(line);
+            const list = candidates.get(meter) ?? [];
             list.push(reading);
-            candidates.set(line.id, list);
+            candidates.set(meter, list);
         }
     }
     return [...candidates.values()].map((list) => {
@@ -553,6 +587,10 @@ export function weeklyForBox(id: number, reports: Reports, now: number): WeeklyR
             .filter((r) => !latest || r.reset >= latest - 2 * 3_600_000)
             .reduce((a, b) => ((b.asOf ?? 0) > (a.asOf ?? 0) ? b : a));
     });
+}
+
+export function weeklyForBox(id: number, reports: Reports, now: number): LimitReading[] {
+    return limitReadingsForBox(id, reports, now, true);
 }
 
 /** Keep only the newest reading for each account. */
@@ -710,8 +748,20 @@ export function boxRowsInRosterOrder(
         const id = device.device_id;
         const status = statuses[id];
         const defaults = defaultsOf(id) ?? device.defaults;
-        const readings = device.connected ? weeklyForBox(id, statuses, now) : [];
-        if (device.connected) spares.set(id, spareOf(id, status, now, defaults, statuses, readings));
+        const readings = device.connected ? limitReadingsForBox(id, statuses, now) : [];
+        if (device.connected) {
+            spares.set(
+                id,
+                spareOf(
+                    id,
+                    status,
+                    now,
+                    defaults,
+                    statuses,
+                    readings.filter(({ line }) => isWeekLine(line)),
+                ),
+            );
+        }
         return boxRow(device, status, defaults, now, readings);
     });
     return withMostSpare(rows, spares);
