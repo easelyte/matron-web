@@ -22,8 +22,8 @@ Please see LICENSE files in the repository root for full details.
  * reference holds only these numbers and hashes, so it can be committed; the prototype is not
  * needed to compare. Checks emoji and letter pin font sizes at 1440 and 1000.
  * Checks responsive rail roles at the two window zoom matrices and the 900/600 boundaries,
- * in both themes and display modes: visibility, accessible names, count-aware hints and
- * keyboard help in the prototype's icons-only range.
+ * in both themes and display modes: label fit, accessible names and count-aware hints.
+ * Checks that the rail's footer stays reachable in short windows.
  * Checks browser and installed rail fit at 1440 and 900, both themes, with and without pins:
  * equal destination label steps, pin and separator pitches, Coordinator avatar size and centre
  * relative to the list header, label overflow in both normal and wider fallback faces, and
@@ -48,15 +48,15 @@ const REFERENCE = path.join("design", "rail-reference.json");
 const NOW = Date.parse("2026-06-10T10:42:00Z");
 const HEIGHT = 900;
 
-/** The window widths measured: labels from 900 up, icons only under it, no rail under 600. */
+/** The narrow widths use the same labelled rail geometry as 900px. */
 export const STEPS = {
     "web-1440": { width: 1440, theme: "light" },
     "web-1440-dark": { width: 1440, theme: "dark", colours: true },
     // Only the new pin glyph-size assertion is required at this additional width.
     "web-1000": { width: 1000, theme: "light", glyphSizesOnly: true },
     "web-900": { width: 900, theme: "light" },
-    "web-778": { width: 778, theme: "light" },
-    "web-700": { width: 700, theme: "light" },
+    "web-778": { width: 778, theme: "light", referenceStep: "web-900" },
+    "web-700": { width: 700, theme: "light", referenceStep: "web-900" },
     "web-390": { width: 390, theme: "light" },
 };
 
@@ -365,7 +365,7 @@ async function measureApp(browser, base, step) {
     await page.addStyleTag({ content: STILL });
     await page.waitForTimeout(200);
     if (out.pin?.running) out.pin.runningMotion = (await page.evaluate(readRail, s)).pin.running;
-    if (width >= 900) {
+    if (out.rail.shown) {
         const clearances = await page
             .locator('.mn_RailPin_running, .mn_RailPin[data-open="true"] .mn_RailPin_avatar')
             .evaluateAll((avatars) =>
@@ -572,13 +572,12 @@ function fitProblems(measured, installed, pins) {
     return problems;
 }
 
-// The prototype's SH-15 width contract, including CSS widths of 1440 and 1280 windows
-// at 125%, 150%, 175% and 200% zoom. Include each side of its actual transitions.
+// Include the CSS widths of 1440 and 1280 windows at 125%, 150%, 175% and 200% zoom
+// and both sides of the layout transitions.
 const RESPONSIVE_WIDTHS = [1152, 1024, 960, 900, 899, 853, 823, 778, 777, 731, 720, 640, 600, 599, 390];
 
 async function responsiveRail(browser, base, width, theme, installed, outDir) {
     const phone = width < 600;
-    const labelled = width >= 900;
     const step = `responsive-${installed ? "standalone" : "browser"}-${width}-${theme}`;
     const { context, page } = await openPage(browser, {
         viewport: { width, height: HEIGHT },
@@ -599,15 +598,18 @@ async function responsiveRail(browser, base, width, theme, installed, outDir) {
         const railWidth = (await rail.boundingBox()).width;
         if (Math.abs(railWidth - 82) > 1) problems.push(`rail width ${railWidth} (want 82)`);
         const tiles = await rail.locator(".mj_NavRail_entry").evaluateAll((entries) =>
-            entries.map((entry) => ({
-                name: entry.getAttribute("aria-label"),
-                label: entry.querySelector(".mj_NavRail_label").textContent.trim(),
-                labelShown: entry.querySelector(".mj_NavRail_label").getBoundingClientRect().width > 0,
-                hint: entry.querySelector(".mj_NavRail_tip")?.title || entry.title,
-                badges: [...entry.querySelectorAll(".mj_NavRail_badge, .mn_ShellBadge")].map((badge) =>
-                    badge.textContent.trim(),
-                ),
-            })),
+            entries.map((entry) => {
+                const label = entry.querySelector(".mj_NavRail_label");
+                return {
+                    name: entry.getAttribute("aria-label"),
+                    label: label.textContent.trim(),
+                    labelFits: label.clientWidth > 0 && label.scrollWidth <= label.clientWidth,
+                    hint: entry.querySelector(".mj_NavRail_tip")?.title || entry.title,
+                    badges: [...entry.querySelectorAll(".mj_NavRail_badge, .mn_ShellBadge")].map((badge) =>
+                        badge.textContent.trim(),
+                    ),
+                };
+            }),
         );
         // The synthetic fixture includes both badge kinds and the Coordinator's dual badge.
         for (const name of [
@@ -622,20 +624,48 @@ async function responsiveRail(browser, base, width, theme, installed, outDir) {
                 problems.push(`missing badge role: ${name}`);
         }
         for (const tile of tiles) {
-            if (tile.labelShown !== labelled) problems.push(`${tile.label}: label visibility`);
+            if (!tile.labelFits) problems.push(`${tile.label}: label hidden or clipped`);
             if (!tile.name || !(await rail.getByRole("button", { name: tile.name, exact: true }).count()))
                 problems.push(`${tile.label}: no accessible name`);
             if (!tile.hint.includes(tile.label) || (tile.badges.length && !tile.hint.startsWith(tile.name)))
                 problems.push(`${tile.label}: incomplete tooltip "${tile.hint}" (want ${tile.name})`);
         }
-        if (!labelled) {
-            const forYou = rail.getByRole("button", { name: "For you, 4 need you" });
-            await forYou.focus();
-            const hint = await forYou.evaluate((entry) => getComputedStyle(entry, "::after").content);
-            if (hint !== '"For you, 4 need you"') problems.push(`keyboard tooltip: ${hint}`);
-        }
         fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify({ railWidth, tiles }, null, 2));
         return problems;
+    } finally {
+        await context.close();
+    }
+}
+
+async function shortRail(browser, base) {
+    const width = 700;
+    const { context, page, errors } = await openPage(browser, {
+        viewport: { width, height: 600 },
+        now: NOW,
+        theme: "light",
+        url: `${base}/?screen=chats&chat=c-desk&theme=light&platform=web&${LOOKS}`,
+    });
+    const rail = page.getByTestId("nav-rail");
+    const problems = [];
+    try {
+        for (const height of [600, 440]) {
+            await page.setViewportSize({ width, height });
+            await rail.locator(".mn_RailPins_more").waitFor();
+            const result = await rail.evaluate((node) => {
+                const overflow = node.scrollHeight - node.clientHeight;
+                node.scrollTop = node.scrollHeight;
+                const footer = node.querySelector(".mj_NavRail_settings").getBoundingClientRect();
+                const bottom = Math.min(node.getBoundingClientRect().bottom, window.innerHeight);
+                const overflowY = getComputedStyle(node).overflowY;
+                return { overflow, overflowY, scrollTop: node.scrollTop, footerBottom: footer.bottom, bottom };
+            });
+            if (height === 440 && result.overflow <= 0) problems.push("700x440: rail did not overflow");
+            if (result.overflow > 0 && (result.scrollTop === 0 || !["auto", "scroll"].includes(result.overflowY)))
+                problems.push(`700x${height}: overflowing rail did not scroll`);
+            if (result.footerBottom > result.bottom)
+                problems.push(`700x${height}: Settings tile is clipped at the bottom of the rail`);
+        }
+        return [...problems, ...errors];
     } finally {
         await context.close();
     }
@@ -813,7 +843,7 @@ async function main() {
         for (const step of Object.keys(STEPS)) {
             const measured = await measureApp(browser, base, step);
             app[step] = measured.out;
-            if (PROTO) {
+            if (PROTO && !STEPS[step].referenceStep) {
                 const proto = await measureProto(browser, step);
                 if (proto.out.glyphs && measured.out.glyphs) {
                     const labels = new Set(measured.out.glyphs.map(({ label }) => label));
@@ -839,6 +869,10 @@ async function main() {
                 }
             }
         }
+        const shortProblems = await shortRail(browser, base);
+        fitFailures += shortProblems.length;
+        console.log(`${shortProblems.length ? "off " : "ok  "} short rail at 700x600 and 700x440`);
+        for (const problem of shortProblems) console.log(`  ${problem}`);
         for (const width of [1440, 900]) {
             for (const theme of ["light", "dark"]) {
                 for (const pins of [false, true]) {
@@ -947,10 +981,11 @@ async function main() {
     }
     let problems = 0;
     for (const step of [...Object.keys(STEPS), ...historySteps]) {
-        const want = flatten(STEPS[step]?.glyphSizesOnly ? {} : (reference[step] ?? {}));
+        const referenceStep = STEPS[step]?.referenceStep ?? step;
+        const want = flatten(STEPS[step]?.glyphSizesOnly ? {} : (reference[referenceStep] ?? {}));
         const got = flatten(app[step] ?? {});
         // Reserve one additional 6px gap below each avatar; the prototype ring otherwise overlaps its label.
-        if (STEPS[step]?.width >= 900) {
+        if (want["pin.label.shown"]) {
             for (const key of ["pin.height", "pin.pitch", "pin.label.top"]) if (key in want) want[key] += 6;
         }
         const lines = [];
@@ -959,7 +994,7 @@ async function main() {
             want["pin.emojiFontSize"] = 15;
             want["pin.letterFontSize"] = 13;
         }
-        if (historySteps.includes(step) && !reference[step]) lines.push("  missing history reference");
+        if (!STEPS[step]?.glyphSizesOnly && !reference[referenceStep]) lines.push("  missing reference");
         for (const [key, w] of Object.entries(want)) {
             // The dark step checks colours only; the layout is the light step's.
             if (STEPS[step]?.colours && !isColour(w)) continue;

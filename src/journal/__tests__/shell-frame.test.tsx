@@ -22,7 +22,6 @@ import { setLook } from "../look";
 import {
     chatOverlayQuery,
     openShellMore,
-    SHELL_RAIL_ICONS_WIDTH,
     SHELL_RAIL_WIDTH,
     SHELL_STACKED_MAX,
     shellChatListShown,
@@ -795,13 +794,12 @@ describe("the frame's stylesheet", () => {
         expect(row).toContain("min-height: var(--mn-pending-more-row-height)");
     });
 
-    it("has the four width steps on the app's own width", () => {
+    it("stacks the app at 777px and switches to tabs at 599px of its own width", () => {
         const steps = [...raw.matchAll(/@container shell \(max-width: (\d+)px\)/g)].map((m) => Number(m[1]));
-        expect(steps).toEqual([899, SHELL_STACKED_MAX, 599]);
+        expect(steps).toEqual([SHELL_STACKED_MAX, 599]);
         expect(SHELL_STACKED_MAX).toBe(777);
-        // The rail's widths in the stylesheet are the ones the steps are worked out from.
+        // The stacking step depends on the rail's width.
         expect(raw).toContain(`--mn-pending-rail: ${SHELL_RAIL_WIDTH}px;`);
-        expect(raw).toContain(`--mn-pending-rail-icons: ${SHELL_RAIL_ICONS_WIDTH}px;`);
     });
 
     const selectorsHiding = (): string[] =>
