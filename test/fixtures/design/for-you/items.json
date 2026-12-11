@@ -1,6 +1,6 @@
 {
  "kind": "for-you-items",
- "spec_rev": 1,
+ "spec_rev": 2,
  "clock": {
   "now": "2026-12-03T09:41:00Z",
   "locale": "en-US",
@@ -69,7 +69,7 @@
     "folder": "work/web-app",
     "agent": "Agent A",
     "asker": "Coordinator",
-    "why": "It needs a box that is asleep right now, so waking desktop is part of the request.",
+    "why": "It needs a box that is asleep right now, so waking the desktop is part of the request.",
     "content": "Open the web app in a background tab and leave it for 30 minutes with the profiler recording.\nThen:\n\n1. List every timer, request and animation that still runs while the tab is in the background.\n2. Rank them by wakeups per minute.\n3. Write the ranking to notes/load-trace.md.\n4. Compare it with the same trace on main.\n5. Do not change any code."
    }
   },

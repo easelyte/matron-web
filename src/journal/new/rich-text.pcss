@@ -162,7 +162,6 @@ Please see LICENSE files in the repository root for full details.
 
 /* Atomic inline references: the title can shrink, but the number stays with it. */
 [data-look="new"] .mn_ItemRef {
-    --mn-item-ref-weight: 500;
     display: inline-flex;
     align-items: baseline;
     vertical-align: baseline;
@@ -176,7 +175,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-item-ref-weight);
+    font-weight: var(--matron-weight-medium);
     line-height: calc(var(--matron-line-meta) - var(--matron-border-hair));
     white-space: nowrap;
 }

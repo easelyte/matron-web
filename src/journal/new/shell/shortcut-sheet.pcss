@@ -10,15 +10,12 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_ShortcutSheet_scrim {
     --mn-pending-shortcut-sheet-width: 600px;
-    --mn-pending-shortcut-layer: 900;
-    --mn-pending-shortcut-weight: 600;
-    --mn-pending-shortcut-kbd-weight: 500;
 }
 
 [data-look="new"].mn_ShortcutSheet_scrim {
     position: fixed;
     inset: 0;
-    z-index: var(--mn-pending-shortcut-layer);
+    z-index: var(--matron-layer-sheet);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -101,7 +98,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_ShortcutSheet_table thead th {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-shortcut-weight);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_ShortcutSheet_table tbody th {
@@ -117,7 +114,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-family: inherit;
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-shortcut-kbd-weight);
+    font-weight: var(--matron-weight-medium);
     white-space: nowrap;
 }
 

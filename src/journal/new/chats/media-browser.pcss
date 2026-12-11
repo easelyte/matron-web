@@ -13,7 +13,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-mb-chip-pad-x: 10px;
     --mn-pending-mb-done-height: 26px;
     --mn-pending-mb-done-pad-x: 9px;
-    --mn-pending-mb-done-radius: 8px;
     --mn-pending-mb-ring-tint: 18%;
     --mn-pending-mb-head-pad-top: 14px;
     --mn-pending-mb-head-pad-x: 18px;
@@ -23,8 +22,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-mb-file-pad-y: 8px;
     --mn-pending-mb-link-gap: 2px;
     --mn-pending-mb-context-size: 11.5px;
-    --mn-pending-mb-weight-medium: 500;
-    --mn-pending-mb-weight-semibold: 600;
     --mn-pending-mb-width: 640px;
     --mn-pending-mb-height: 520px;
     --mn-pending-mb-margin: 32px;
@@ -84,7 +81,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font: inherit;
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-mb-weight-medium);
+    font-weight: var(--matron-weight-medium);
     line-height: 1;
     cursor: pointer;
 }
@@ -97,7 +94,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-text-primary);
     box-shadow: none;
     color: var(--matron-surface-page);
-    font-weight: var(--mn-pending-mb-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 /* ---------- Done ---------- */
@@ -109,14 +106,14 @@ Please see LICENSE files in the repository root for full details.
     right: auto;
     padding: 0 var(--mn-pending-mb-done-pad-x);
     border: 0;
-    border-radius: var(--mn-pending-mb-done-radius);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-card);
     box-shadow: inset 0 0 0 var(--matron-border-hair)
         color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-mb-ring-tint), transparent);
     color: var(--matron-text-primary);
     font: inherit;
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-mb-weight-medium);
+    font-weight: var(--matron-weight-medium);
     line-height: 1;
     cursor: pointer;
 }
@@ -197,7 +194,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font: inherit;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-mb-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mj_MediaBrowser_linkContext {

@@ -80,6 +80,7 @@ describe("new For you against the design fixtures", () => {
                     latest_message: row.latestMessage,
                     time: row.time,
                     meta: [String(row.num), ...row.meta],
+                    mission: row.mission ?? null,
                     button: row.button?.label ?? null,
                     button_filled: row.button ? row.button.filled : null,
                 }).toEqual(expected);

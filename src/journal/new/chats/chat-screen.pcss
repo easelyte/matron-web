@@ -159,7 +159,7 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--mn-box, var(--matron-text-secondary));
     font-size: var(--matron-type-title);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"].mj_ChatView_body .mn_ChatAvatar_room {
@@ -170,8 +170,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_ChatView_body .mn_ChatAvatar_room svg {
-    width: var(--mn-pending-glyph);
-    height: var(--mn-pending-glyph);
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
 }
 
 /* The text block: the title (and the mission chip beside it) over the meta line, 4px apart, as
@@ -184,7 +184,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--mn-pending-head-title-lh);
 }
 
@@ -227,13 +227,13 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--mn-pending-head-dot-gap, var(--matron-space-2));
     color: var(--matron-text-secondary);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_ChatMeta_dot {
     flex: none;
-    width: var(--mn-pending-head-dot, var(--mn-pending-dot));
-    height: var(--mn-pending-head-dot, var(--mn-pending-dot));
+    width: var(--mn-pending-head-dot, var(--matron-size-dot));
+    height: var(--mn-pending-head-dot, var(--matron-size-dot));
     border-radius: 50%;
     background: var(--mn-box, var(--matron-text-tertiary));
 }
@@ -307,7 +307,7 @@ Please see LICENSE files in the repository root for full details.
     max-width: 100%;
     height: auto;
     padding: 0;
-    border-radius: var(--mn-pending-head-button-radius, var(--mn-pending-radius-button));
+    border-radius: var(--mn-pending-head-button-radius, var(--matron-radius-button));
     background: transparent;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
@@ -416,7 +416,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_UsagePercent {
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     font-variant-numeric: tabular-nums;
 }
 
@@ -702,7 +702,7 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: 0 0 0 var(--matron-badge-ring) var(--matron-surface-card);
     color: var(--matron-surface-page);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-height-badge);
     pointer-events: none;
 }
@@ -800,7 +800,7 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_EventTile_line {
@@ -1028,7 +1028,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_TurnCard_countLabel {
     color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
 }
@@ -1196,8 +1196,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_TypingIndicator.mj_Activity > span:first-child {
-    width: var(--mn-pending-dot);
-    height: var(--mn-pending-dot);
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
     margin: 0;
     background: var(--matron-status-working);
     flex: none;
@@ -1339,12 +1339,12 @@ Please see LICENSE files in the repository root for full details.
     margin-bottom: calc((var(--matron-height-glass) - var(--mn-pending-bar-control)) / 2);
     border-radius: 50%;
     color: var(--matron-text-secondary);
-    font-size: var(--mn-pending-glyph);
+    font-size: var(--matron-size-glyph);
 }
 
 [data-look="new"].mj_ChatView_body .mj_ComposerControl .mn_BarGlyph {
-    width: var(--mn-pending-glyph);
-    height: var(--mn-pending-glyph);
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
 }
 
 /* Send: a 36px accent circle, always in place; dimmed while there is nothing to send. */
@@ -1366,8 +1366,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_ChatView_body .mj_ComposerSend .mn_SendGlyph {
-    width: var(--mn-pending-glyph);
-    height: var(--mn-pending-glyph);
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
 }
 
 /* ---------- Rooms ---------- */
@@ -1381,7 +1381,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SenderName_room .mj_SenderName_displayName,
 [data-look="new"] .mj_SenderName_theirs .mj_SenderName_displayName {
     color: var(--matron-text-secondary);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mj_SenderName_side {
@@ -1540,8 +1540,8 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton svg {
-        width: var(--mn-pending-glyph);
-        height: var(--mn-pending-glyph);
+        width: var(--matron-size-glyph);
+        height: var(--matron-size-glyph);
     }
 }
 
@@ -2820,7 +2820,7 @@ Please see LICENSE files in the repository root for full details.
     min-height: var(--matron-height-button);
     padding: var(--matron-space-2) var(--matron-space-6);
     border-radius: var(--matron-radius-chip);
-    font: var(--mn-pending-weight-medium) var(--matron-type-meta) / var(--matron-line-meta) var(--mj-font-family-ui);
+    font: var(--matron-weight-medium) var(--matron-type-meta) / var(--matron-line-meta) var(--mj-font-family-ui);
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
 }

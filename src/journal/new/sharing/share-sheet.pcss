@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 [data-look="new"].mn_ShareScrim {
     position: fixed;
     inset: 0;
-    z-index: var(--mn-pending-layer-sheet);
+    z-index: var(--matron-layer-sheet);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -187,7 +187,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     color: var(--matron-status-failed);
 }
 [data-look="new"] .mn_ShareButton:disabled {
-    opacity: 0.45;
+    opacity: var(--matron-opacity-disabled-ratio);
 }
 [data-look="new"] .mn_ShareIcon {
     display: grid;

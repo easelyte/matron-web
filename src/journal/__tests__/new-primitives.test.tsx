@@ -253,7 +253,8 @@ describe("new-look styles", () => {
     });
 
     it("dim disabled controls below full opacity", () => {
-        const match = css(SHEETS[0]).match(/--mn-pending-disabled-opacity\s*:\s*([^;]+);/);
+        const match = css("src/design/matron-tokens.css").match(/--matron-opacity-disabled-ratio\s*:\s*([^;]+);/);
+        expect(css(SHEETS[0])).toMatch(/opacity:\s*var\(--matron-opacity-disabled-ratio\);/);
         const opacity = Number(match?.[1].trim());
         expect(opacity).toBeGreaterThan(0);
         expect(opacity).toBeLessThan(1);

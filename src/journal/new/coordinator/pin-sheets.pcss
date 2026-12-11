@@ -10,7 +10,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pin-hair: 1px;
     --mn-pin-grabber: 36px;
     --mn-pin-radius-full: 999px;
-    --mn-pin-weight-medium: 500;
 }
 
 [data-look="new"] .mn_PinSheet_preview {
@@ -78,7 +77,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 0;
     color: var(--matron-text-primary);
     font: inherit;
-    font-weight: var(--mn-pin-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_PinSheet .mn_PinSheet_row:first-child {
@@ -128,7 +127,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PinSheet .mn_Cs_chipCount {
     color: inherit;
-    opacity: var(--mn-sheet-disabled-opacity);
+    opacity: var(--matron-opacity-disabled-ratio);
 }
 
 [data-look="new"] .mn_PinSheet .mn_SearchCapsule_box {
@@ -139,7 +138,7 @@ Please see LICENSE files in the repository root for full details.
 @media (max-width: 599px) {
     [data-look="new"][data-look="new"] .mn_PinSheet .mn_SearchCapsule_field .mn_SearchCapsule_box {
         border: 0;
-        border-radius: var(--mn-pending-radius-field);
+        border-radius: var(--matron-radius-field);
         background: var(--matron-surface-sunken);
         box-shadow: none;
         -webkit-backdrop-filter: none;
@@ -157,15 +156,15 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-button);
     padding: 0 var(--matron-space-6);
     border: var(--matron-border-hair) solid var(--matron-accent-fill);
-    border-radius: var(--mn-sheet-radius-button);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);
     font: inherit;
-    font-weight: var(--mn-sheet-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_PinSheet .mn_PinSheet_save:disabled {
-    opacity: var(--mn-sheet-disabled-opacity);
+    opacity: var(--matron-opacity-disabled-ratio);
 }
 
 [data-look="new"] .mn_PinSheet .mn_PinSheet_save:focus-visible {

@@ -24,15 +24,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_ForYouHost {
     --mn-bold-family: "Matron Inter Bold", var(--mj-font-family-ui);
-    --mn-pending-row-title-line: 19.5px;
     --mn-pending-row-title-tracking: -0.003em;
     --mn-pending-mission-line: 15px;
     --mn-pending-root-title-tracking: -0.02em;
-    --mn-pending-tab-height: 37.2px;
-    --mn-pending-tab-underline: 2px;
-    --mn-pending-tab-height-narrow: 40px;
-    --mn-pending-empty-top: 48px;
-    --mn-pending-meta-height: 18px;
     --mn-pending-page-title-line: 28px;
     --mn-pending-page-title-tracking: -0.3px;
     --mn-pending-meta-glyph: 10px;
@@ -120,7 +114,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyHeader_title {
     margin: 0;
     font-size: var(--matron-type-page);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--mn-pending-page-title-line);
     letter-spacing: var(--mn-pending-page-title-tracking);
 }
@@ -157,16 +151,16 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     align-items: center;
     gap: calc(var(--matron-space-2) + var(--matron-space-1) / 2);
-    height: var(--mn-pending-tab-height);
+    height: var(--matron-height-list-tab);
     margin: 0;
     padding: 0 var(--matron-space-4);
     border: 0;
-    border-bottom: var(--mn-pending-tab-underline) solid transparent;
+    border-bottom: var(--matron-border-tab-underline) solid transparent;
     background: transparent;
     color: var(--matron-text-tertiary);
     font-family: inherit;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     cursor: pointer;
     line-height: var(--matron-line-body-ratio);
 }
@@ -174,13 +168,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyTab_selected {
     border-bottom-color: var(--matron-accent-fill);
     color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_FyTab_count {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     font-variant-numeric: tabular-nums;
     line-height: var(--matron-line-meta);
 }
@@ -217,7 +211,7 @@ Please see LICENSE files in the repository root for full details.
         "glyph head"
         "glyph summary"
         "glyph meta";
-    grid-template-columns: var(--mn-pending-glyph) minmax(0, 1fr);
+    grid-template-columns: var(--matron-size-glyph) minmax(0, 1fr);
     column-gap: var(--matron-space-5);
     row-gap: var(--matron-space-1);
     box-sizing: border-box;
@@ -252,8 +246,8 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
     font-family: var(--mn-bold-family);
-    font-weight: var(--mn-pending-weight-bold);
-    line-height: var(--mn-pending-row-title-line);
+    font-weight: var(--matron-weight-bold);
+    line-height: var(--matron-line-row-title);
     white-space: nowrap;
     text-overflow: ellipsis;
     letter-spacing: var(--mn-pending-row-title-tracking);
@@ -264,7 +258,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     white-space: nowrap;
-    line-height: var(--mn-pending-meta-height);
+    line-height: var(--matron-height-meta);
 }
 
 [data-look="new"] .mn_FyRow_summary {
@@ -279,7 +273,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyRow_meta {
     display: flex;
-    min-height: var(--mn-pending-meta-height);
+    min-height: var(--matron-height-meta);
     grid-area: meta;
     align-items: center;
     gap: var(--matron-space-5);
@@ -296,7 +290,7 @@ Please see LICENSE files in the repository root for full details.
     display: inline-flex;
     align-items: center;
     font-size: var(--matron-type-meta);
-    min-height: var(--mn-pending-meta-height);
+    min-height: var(--matron-height-meta);
 }
 
 [data-look="new"] .mn_FyRow_num {
@@ -314,7 +308,7 @@ Please see LICENSE files in the repository root for full details.
 /* The box chip: a 7 dot and the name at medium weight, 5 apart. */
 [data-look="new"] .mn_FyRow_box {
     gap: calc(var(--matron-space-2) + var(--matron-space-1) / 2);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_FyRow_comments svg,
@@ -364,7 +358,7 @@ Please see LICENSE files in the repository root for full details.
         "glyph head head"
         "glyph summary button"
         "glyph meta button";
-    grid-template-columns: var(--mn-pending-glyph) minmax(0, 1fr) auto;
+    grid-template-columns: var(--matron-size-glyph) minmax(0, 1fr) auto;
 }
 
 [data-look="new"] .mn_FyRow_meta {
@@ -382,10 +376,7 @@ Please see LICENSE files in the repository root for full details.
     right: var(--matron-space-6);
     bottom: calc(
         var(--matron-space-3) +
-            (
-                var(--matron-line-meta) + var(--matron-space-1) + var(--mn-pending-meta-height) -
-                    var(--matron-height-pill)
-            ) /
+            (var(--matron-line-meta) + var(--matron-space-1) + var(--matron-height-meta) - var(--matron-height-pill)) /
             2
     );
 }
@@ -403,7 +394,7 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--matron-space-5);
     border: var(--matron-border-hair) solid transparent;
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--matron-weight-medium);
     white-space: nowrap;
     overflow: hidden;
     visibility: hidden;
@@ -421,7 +412,7 @@ Please see LICENSE files in the repository root for full details.
     flex-direction: column;
     align-items: center;
     gap: var(--matron-space-2);
-    padding: var(--mn-pending-empty-top) var(--matron-space-7) var(--matron-space-7);
+    padding: var(--matron-space-empty-top) var(--matron-space-7) var(--matron-space-7);
     font-size: var(--matron-type-body);
     text-align: center;
 }
@@ -429,7 +420,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyEmpty_title {
     margin: 0;
     color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 /* Wide layout with nothing opened. */
@@ -445,7 +436,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyRow_status {
     color: var(--matron-text-secondary);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
 }
 
 /* The header's search button is the narrow layout's way into search. */
@@ -485,7 +476,7 @@ Please see LICENSE files in the repository root for full details.
     background: none;
     color: var(--matron-accent-fill);
     font: inherit;
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--matron-weight-semibold);
     cursor: pointer;
 }
 
@@ -507,7 +498,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_FyHeader_title {
         font-size: var(--matron-type-root-title);
         font-family: var(--mn-bold-family);
-        font-weight: var(--mn-pending-weight-bold);
+        font-weight: var(--matron-weight-bold);
     }
 
     /* FY-3 on a phone: a glass search button; the field (the shared capsule, glass under 600) opens
@@ -528,7 +519,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_FySearch .mn_SearchCapsule_cancel {
         display: inline-flex;
         font-size: var(--matron-type-body);
-        font-weight: var(--mn-pending-weight-semibold);
+        font-weight: var(--matron-weight-semibold);
     }
 
     /* FY-2 on a phone: three tabs (All open stays on wide screens unless it is the one open),
@@ -543,13 +534,13 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_FyTab {
-        height: var(--mn-pending-tab-height-narrow);
+        height: var(--matron-height-list-tab-phone);
         font-size: var(--matron-type-row-title);
     }
 
     /* FY-6 and OP-3 on a phone: a 600 title and the secondary colour for the latest message. */
     [data-look="new"] .mn_FyRow_title {
-        font-weight: var(--mn-pending-weight-semibold);
+        font-weight: var(--matron-weight-semibold);
     }
 
     [data-look="new"] .mn_FyRow_summary {
@@ -564,8 +555,8 @@ Please see LICENSE files in the repository root for full details.
    so nothing moves. */
 @container fy (max-width: 700px) {
     [data-look="new"] .mn_FyTabs {
-        padding-top: calc(var(--matron-height-glass) - var(--mn-pending-tab-height-narrow));
-        margin-top: calc(var(--mn-pending-tab-height-narrow) - var(--matron-height-glass));
+        padding-top: calc(var(--matron-height-glass) - var(--matron-height-list-tab-phone));
+        margin-top: calc(var(--matron-height-list-tab-phone) - var(--matron-height-glass));
     }
 
     /* The row's button is positioned already (FY-10), so its square sits around it as is. */

@@ -6,59 +6,26 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /* Box colours for the new Chats look, shared by the list and the chat screen. An element with
-   data-box="1".."7" (boxSlot in model.ts) gets --mn-box. The design has no box tokens in this
-   build yet, so the values are declared here once, per theme. */
-
-[data-look="new"] {
-    --mn-pending-box-1: #196436;
-    --mn-pending-box-2: #774f00;
-    --mn-pending-box-3: #09615d;
-    --mn-pending-box-4: #6a459a;
-    --mn-pending-box-5: #215895;
-    --mn-pending-box-6: #9c2a54;
-    --mn-pending-box-7: #4f5863;
-}
-
-:root[data-theme="dark"] [data-look="new"] {
-    --mn-pending-box-1: #75dc9d;
-    --mn-pending-box-2: #ffc452;
-    --mn-pending-box-3: #5ff1eb;
-    --mn-pending-box-4: #c1aedb;
-    --mn-pending-box-5: #90bae7;
-    --mn-pending-box-6: #e5a1ba;
-    --mn-pending-box-7: #afb6c0;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) [data-look="new"] {
-        --mn-pending-box-1: #75dc9d;
-        --mn-pending-box-2: #ffc452;
-        --mn-pending-box-3: #5ff1eb;
-        --mn-pending-box-4: #c1aedb;
-        --mn-pending-box-5: #90bae7;
-        --mn-pending-box-6: #e5a1ba;
-        --mn-pending-box-7: #afb6c0;
-    }
-}
+   data-box="1".."7" (boxSlot in model.ts) gets --mn-box from the design palette. */
 
 [data-look="new"] [data-box="1"] {
-    --mn-box: var(--mn-pending-box-1);
+    --mn-box: var(--matron-box-1);
 }
 [data-look="new"] [data-box="2"] {
-    --mn-box: var(--mn-pending-box-2);
+    --mn-box: var(--matron-box-2);
 }
 [data-look="new"] [data-box="3"] {
-    --mn-box: var(--mn-pending-box-3);
+    --mn-box: var(--matron-box-3);
 }
 [data-look="new"] [data-box="4"] {
-    --mn-box: var(--mn-pending-box-4);
+    --mn-box: var(--matron-box-4);
 }
 [data-look="new"] [data-box="5"] {
-    --mn-box: var(--mn-pending-box-5);
+    --mn-box: var(--matron-box-5);
 }
 [data-look="new"] [data-box="6"] {
-    --mn-box: var(--mn-pending-box-6);
+    --mn-box: var(--matron-box-6);
 }
 [data-look="new"] [data-box="7"] {
-    --mn-box: var(--mn-pending-box-7);
+    --mn-box: var(--matron-box-7);
 }
