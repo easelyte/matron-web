@@ -394,3 +394,14 @@ test("fallback matches within 90 seconds but leaves later same-tool calls distin
         ),
     ).toMatchObject([{ kind: "systemGroup", events: [{ seq: 2 }, { seq: 3 }] }]);
 });
+
+test("the coordinator switch notice and a writer-conflict error are quiet system lines", () => {
+    const coord = event(1, "text", {
+        body: "🧭 This chat is now the Coordinator — restarting the session to apply it (history preserved).",
+    });
+    const writer = event(2, "text", { body: "⚠️ thread 0199-abcd already has an active writer" });
+    expect(quietSystemEvent(coord)).toBe(true);
+    expect(quietNoticeFailure(coord)).toBe(false);
+    expect(quietSystemEvent(writer)).toBe(true);
+    expect(quietNoticeFailure(writer)).toBe(true);
+});
