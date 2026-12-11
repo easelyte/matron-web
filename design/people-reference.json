@@ -932,8 +932,8 @@
     "390-light": {
         "contact": {
             "h": 70,
-            "font": "17px",
-            "line": "21.25px",
+            "font": "16px",
+            "line": "20px",
             "color": "rgb(27, 24, 21)",
             "pad": "8px 16px",
             "gap": "12px",
@@ -1015,13 +1015,13 @@
         "more": {
             "w": 30,
             "h": 30,
-            "font": "17px",
+            "font": "16px",
             "color": "rgb(92, 87, 79)",
             "rad": "6px"
         },
         "invite": {
             "h": 53.546875,
-            "font": "17px",
+            "font": "16px",
             "color": "rgb(27, 24, 21)",
             "pad": "8px 16px",
             "gap": "12px"
@@ -1029,7 +1029,7 @@
         "linkIcon": {
             "w": 32,
             "h": 32,
-            "font": "17px",
+            "font": "16px",
             "color": "rgb(92, 87, 79)",
             "bg": "rgb(230, 228, 222)",
             "rad": "50%"
@@ -1045,8 +1045,8 @@
             "rad": "8px"
         },
         "add": {
-            "font": "17px",
-            "line": "21.25px",
+            "font": "16px",
+            "line": "20px",
             "color": "rgb(27, 24, 21)",
             "pad": "8px 16px",
             "gap": "12px"
@@ -1098,7 +1098,7 @@
         },
         "retry": {
             "h": 30,
-            "font": "13.5px",
+            "font": "13px",
             "weight": "500",
             "color": "rgb(27, 24, 21)",
             "bg": "rgb(255, 255, 255)",
@@ -1118,7 +1118,7 @@
         },
         "sheetButton": {
             "h": 30,
-            "font": "13.5px",
+            "font": "13px",
             "weight": "500",
             "color": "rgb(27, 24, 21)",
             "bg": "rgb(255, 255, 255)",
@@ -1188,8 +1188,8 @@
     "390-dark": {
         "contact": {
             "h": 70,
-            "font": "17px",
-            "line": "21.25px",
+            "font": "16px",
+            "line": "20px",
             "color": "rgb(230, 234, 241)",
             "pad": "8px 16px",
             "gap": "12px",
@@ -1271,13 +1271,13 @@
         "more": {
             "w": 30,
             "h": 30,
-            "font": "17px",
+            "font": "16px",
             "color": "rgb(175, 184, 198)",
             "rad": "6px"
         },
         "invite": {
             "h": 53.546875,
-            "font": "17px",
+            "font": "16px",
             "color": "rgb(230, 234, 241)",
             "pad": "8px 16px",
             "gap": "12px"
@@ -1285,7 +1285,7 @@
         "linkIcon": {
             "w": 32,
             "h": 32,
-            "font": "17px",
+            "font": "16px",
             "color": "rgb(175, 184, 198)",
             "bg": "rgb(15, 20, 28)",
             "rad": "50%"
@@ -1301,8 +1301,8 @@
             "rad": "8px"
         },
         "add": {
-            "font": "17px",
-            "line": "21.25px",
+            "font": "16px",
+            "line": "20px",
             "color": "rgb(230, 234, 241)",
             "pad": "8px 16px",
             "gap": "12px"
@@ -1354,7 +1354,7 @@
         },
         "retry": {
             "h": 30,
-            "font": "13.5px",
+            "font": "13px",
             "weight": "500",
             "color": "rgb(230, 234, 241)",
             "bg": "rgb(38, 49, 67)",
@@ -1374,7 +1374,7 @@
         },
         "sheetButton": {
             "h": 30,
-            "font": "13.5px",
+            "font": "13px",
             "weight": "500",
             "color": "rgb(230, 234, 241)",
             "bg": "rgb(38, 49, 67)",

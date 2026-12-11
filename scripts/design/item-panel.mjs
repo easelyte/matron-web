@@ -81,7 +81,7 @@ try {
                     await style(".mj_TrackerDetail_head", "paddingTop", phone ? "0px" : "14px");
                     await style(".mj_TrackerDetail_head", "paddingBottom", "0px");
                     await style(".mj_TrackerMenu_button", "height", phone ? "44px" : "26px");
-                    await style(".mn_FilePreview_name", "fontSize", phone ? "17px" : "13px");
+                    await style(".mn_FilePreview_name", "fontSize", phone ? "16px" : "13px");
                     await style(".mn_FilePreview_name", "fontWeight", "600");
                     await style(".mn_FilePreview_name", "webkitLineClamp", "2");
                     check(

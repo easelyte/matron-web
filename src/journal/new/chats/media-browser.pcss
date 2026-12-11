@@ -21,7 +21,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-mb-tile-min: 110px;
     --mn-pending-mb-file-pad-y: 8px;
     --mn-pending-mb-link-gap: 2px;
-    --mn-pending-mb-context-size: 11.5px;
     --mn-pending-mb-width: 640px;
     --mn-pending-mb-height: 520px;
     --mn-pending-mb-margin: 32px;
@@ -82,7 +81,7 @@ Please see LICENSE files in the repository root for full details.
     font: inherit;
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-medium);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
     cursor: pointer;
 }
 
@@ -114,7 +113,7 @@ Please see LICENSE files in the repository root for full details.
     font: inherit;
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-medium);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
     cursor: pointer;
 }
 
@@ -200,7 +199,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_MediaBrowser_linkContext {
     color: var(--matron-text-secondary);
     font: inherit;
-    font-size: var(--mn-pending-mb-context-size);
+    font-size: var(--matron-type-label);
 }
 
 [data-look="new"] .mj_MediaBrowser_linkTime {

@@ -28,8 +28,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     box-shadow: var(--matron-shadow-popover);
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
 }
 [data-look="new"] .mn_ShareHead,
 [data-look="new"] .mn_ShareFoot {
@@ -46,9 +46,9 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 [data-look="new"] .mn_ShareHead h2 {
     flex: 1;
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 22px;
+    font-size: var(--matron-type-bar);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--mn-line-sheet-title);
 }
 [data-look="new"] .mn_ShareContent {
     display: flex;
@@ -123,8 +123,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     border-radius: 50%;
     background: var(--matron-surface-selected);
     color: var(--matron-accent-fill);
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--matron-type-title);
+    font-weight: var(--matron-weight-semibold);
 }
 [data-look="new"] .mn_SharePersonText {
     min-width: 0;
@@ -132,13 +132,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     display: flex;
     flex-direction: column;
     overflow-wrap: anywhere;
-    line-height: 1.4;
+    line-height: var(--matron-line-body-ratio);
 }
 [data-look="new"] .mn_SharePersonText b {
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 [data-look="new"] .mn_SharePersonText small {
-    font-size: 0.833333em;
+    font-size: var(--matron-type-label);
     color: var(--matron-text-secondary);
 }
 [data-look="new"] .mn_ShareSegment {
@@ -156,8 +156,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     border-radius: 5px;
     background: transparent;
     color: inherit;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-semibold);
 }
 [data-look="new"] .mn_ShareSegment button[aria-pressed="true"],
 [data-look="new"] .mn_SharePrimary {
@@ -175,8 +175,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     border-radius: 8px;
     background: transparent;
     color: var(--matron-text-secondary);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
 }
 [data-look="new"] .mn_ShareButton.mn_SharePrimary {
     border-color: transparent;
@@ -211,8 +211,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     border-radius: 9px;
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
 }
 [data-look="new"] .mn_SharedList header {
     display: flex;
@@ -222,8 +222,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 }
 [data-look="new"] .mn_SharedList h4 {
     margin: 0;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: var(--matron-type-label);
+    font-weight: var(--matron-weight-semibold);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--matron-text-secondary);
@@ -249,7 +249,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     [data-look="new"] .mn_ShareSheet {
         border-radius: 16px 16px 0 0;
         padding-bottom: env(safe-area-inset-bottom);
-        font-size: 15px;
+        font-size: var(--matron-type-row-title);
     }
     [data-look="new"] .mn_ShareHead {
         position: relative;
@@ -264,9 +264,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     [data-look="new"] .mn_ShareContent {
         padding: var(--matron-space-7) var(--matron-space-7) var(--matron-space-4);
     }
+    [data-look="new"] .mn_SharePersonText small {
+        font-size: var(--matron-type-meta);
+    }
     [data-look="new"] .mn_ShareContent input {
         min-height: 44px;
-        font-size: 16px;
+        font-size: var(--matron-type-bar);
     }
     [data-look="new"] .mn_SharePerson,
     [data-look="new"] .mn_ShareRow {
@@ -281,7 +284,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     [data-look="new"] .mn_ShareSegment button {
         min-height: 44px;
         border-radius: 22px;
-        font-size: 12px;
+        font-size: var(--matron-type-meta);
     }
     [data-look="new"] .mn_ShareFoot {
         flex-direction: column;
@@ -290,28 +293,28 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     }
     [data-look="new"] .mn_ShareButton {
         min-height: 44px;
-        font-size: 13px;
+        font-size: var(--matron-type-body);
     }
     [data-look="new"] .mn_ShareIcon {
         width: 44px;
         height: 44px;
     }
     [data-look="new"] .mn_SharedList {
-        font-size: 15px;
+        font-size: var(--matron-type-row-title);
     }
 }
 
 [data-look="new"] .mn_ShareRow {
     padding: var(--matron-space-3) var(--matron-space-6);
     min-height: 48.578px;
-    font-size: 13px;
+    font-size: var(--matron-type-body);
 }
 [data-look="new"] .mn_ShareRow small {
-    font-size: 11px;
+    font-size: var(--matron-type-label);
 }
 [data-look="new"] .mn_ShareSessionLine {
-    font-size: 13px;
-    line-height: 16.8px;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-meta);
 }
 @media (max-width: 600px) {
     [data-look="new"] .mn_ShareRow {

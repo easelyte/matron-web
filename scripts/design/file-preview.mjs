@@ -137,10 +137,10 @@ async function toolbar(page, panel, phone, c, state) {
     });
     if (panel) {
         await measure(page, tile, {
-            height: 16,
-            fontSize: "10px",
+            height: 17.4,
+            fontSize: "11px",
             fontWeight: "600",
-            letterSpacing: "0.4px",
+            letterSpacing: "0.44px",
             padding: "1px 6px",
             borderRadius: "5px",
             color: c.accent,

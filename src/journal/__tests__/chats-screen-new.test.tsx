@@ -1876,9 +1876,9 @@ describe("new chat screen: message bar styles", () => {
 
     it("centres the text in the field with even gaps above and below as it grows", () => {
         expect(css).toMatch(
-            /padding: calc\(\(var\(--matron-height-glass\) - var\(--mn-pending-field-line\)\) \/ 2\) var\(--matron-space-6\);/,
+            /padding: calc\(\(var\(--matron-height-glass\) - var\(--mn-line-composer\)\) \/ 2\) var\(--matron-space-6\);/,
         );
-        expect(css).toMatch(/line-height: var\(--mn-pending-field-line\);/);
+        expect(css).toMatch(/line-height: var\(--mn-line-composer\);/);
     });
 
     it("keeps the default composer gutters and shares the wide frame", () => {

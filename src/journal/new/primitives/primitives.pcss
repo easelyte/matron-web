@@ -5,22 +5,44 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* New-look primitives (primitives.tsx). Every rule is scoped under [data-look="new"], so none of
-   it can reach the current look. Values come from the design tokens in
-   src/design/matron-tokens.css.
+/* New-look primitives use design tokens from src/design/matron-tokens.css. The frame,
+   screens and portals share these local roles where the design has no matching token. */
+[data-shell="new"],
+[data-look="new"] {
+    --mn-pending-weight-regular: 400;
 
-   The design has no token yet for the values in the next block (the For you spec lists them as an
-   open point). They live here, once, as --mn-pending-* properties; when the design adds a token,
-   replace the line with it. Rule bodies below use tokens and these properties only. */
+    /* Ratios preserve measured leading. Fixed text lines derive from the size scale. */
+    --mn-line-tight-ratio: 1;
+    --mn-line-rail-ratio: 1.15;
+    --mn-line-snug-ratio: 1.2;
+    --mn-line-dense-ratio: 1.25;
+    --mn-line-compact-ratio: 1.3;
+    --mn-line-card-ratio: 1.35;
+    --mn-line-chat-ratio: 1.42;
+    --mn-line-relaxed-ratio: 1.5;
+    --mn-line-header-meta: calc(var(--matron-type-row-title) * 16 / 15);
+    --mn-line-header-title: calc(var(--matron-type-bar) * 1.125);
+    --mn-line-header-label: calc(var(--matron-type-row-title) * 4 / 3);
+    --mn-line-header-sheet: calc(var(--matron-type-page) * var(--mn-line-snug-ratio));
+    --mn-line-header-page: calc(var(--matron-type-page) * var(--mn-line-compact-ratio));
+    --mn-line-sheet-title: calc(var(--matron-type-bar) * 1.375);
+    --mn-line-page-title: calc(var(--matron-type-page) * var(--matron-line-body-ratio));
+    --mn-line-row-meta: calc(var(--matron-type-meta) * var(--mn-line-relaxed-ratio));
+    --mn-line-mission-label: calc(var(--matron-type-label) * 15 / 11);
+    --mn-line-box-label: calc(var(--matron-type-meta) * var(--mn-line-dense-ratio));
+    --mn-line-box-chip: calc(var(--matron-type-meta) * var(--mn-line-dense-ratio));
+    --mn-line-box-badge: calc(var(--matron-type-label) * 16 / 11);
+    --mn-line-usage: var(--mn-line-row-meta);
+    --mn-line-chat-title: calc(var(--matron-type-row-title) * 1.1);
+    --mn-line-chat-meta: calc(var(--matron-type-meta) * var(--mn-line-dense-ratio));
+    --mn-line-composer: calc(var(--matron-type-body) * 16 / 13);
+    --mn-line-composer-phone: calc(var(--matron-type-bar) * var(--mn-line-dense-ratio));
+    --mn-line-composer-installed: calc(var(--matron-type-bar) * var(--mn-line-relaxed-ratio));
+    --mn-line-tab-label: calc(var(--matron-type-label) * 13 / 11);
+}
 
 [data-look="new"] {
-    --mn-header-line-meta: 16px;
-    --mn-header-line-title: 18px;
-    --mn-header-line-label: 20px;
-    --mn-header-line-sheet: 24px;
-    --mn-header-line-page: 26px;
     --mn-pending-status-tint: 16%;
-
     --mn-pending-confirm-width: 520px;
     --mn-pending-confirm-row: 34px;
     --mn-pending-confirm-phone-row: 52px;
@@ -31,7 +53,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-menu-wide: 244px;
     --mn-menu-phone-width: 270px;
     --mn-menu-row-pad: 7px;
-    --mn-menu-weight: 400;
     --mn-menu-gap: 9px;
     --mn-menu-separator-margin: 5px;
     --mn-menu-hover: 12%;
@@ -75,7 +96,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-glass);
     font-variant-numeric: tabular-nums;
     font-weight: var(--matron-weight-semibold);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
     white-space: nowrap;
 }
 
@@ -502,7 +523,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-family: inherit;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-menu-weight);
+    font-weight: var(--mn-pending-weight-regular);
     line-height: var(--matron-line-body-ratio);
     text-align: start;
     cursor: pointer;
@@ -753,17 +774,15 @@ Please see LICENSE files in the repository root for full details.
 /* Shared title treatment, including the new-look portals outside the shell. */
 [data-look="new"] {
     --mn-sheet-title-control: var(--matron-height-control);
-    --mn-sheet-title-size: var(--matron-type-bar);
-    --mn-sheet-title-line: calc(var(--matron-type-bar) + var(--matron-space-3));
+    --mn-sheet-title-line: var(--mn-line-sheet-title);
 }
 
 @media (width < 600px) {
     [data-look="new"] {
-        --mn-sheet-title-size: var(--matron-type-page);
-        --mn-sheet-title-line: var(--mn-header-line-page);
+        --mn-sheet-title-line: var(--mn-line-header-page);
     }
     [data-look="new"] .mn_MemBar_title {
-        line-height: var(--mn-header-line-sheet);
+        line-height: var(--mn-line-header-sheet);
     }
 }
 
@@ -814,7 +833,7 @@ Please see LICENSE files in the repository root for full details.
     ) {
     min-width: 0;
     margin: 0;
-    font-size: var(--mn-sheet-title-size);
+    font-size: var(--matron-type-bar);
     font-weight: var(--matron-weight-semibold);
     line-height: var(--mn-sheet-title-line);
     display: -webkit-box;
@@ -824,6 +843,27 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
     text-overflow: ellipsis;
     white-space: normal;
+}
+
+@media (width < 600px) {
+    [data-look="new"]
+        :is(
+            .mn_Sheet_title,
+            .mn_ShortcutSheet_title,
+            .mn_Ns_title,
+            .mn_Cs_title,
+            .mn_DeviceSheet .mj_UploadConfirm_title,
+            .mj_ProjectSheet .mj_UploadConfirm_title,
+            .mn_SetHead_title,
+            .mn_BlockedLinkDialog > b,
+            .mn_PxSheet .mn_PxSide_title,
+            .mn_ApprovalSheet h2,
+            .mn_UsagePanel_sheetHead > b,
+            .mn_FilePreview_name,
+            .mj_MediaViewer_name
+        ) {
+        font-size: var(--matron-type-page);
+    }
 }
 
 /* Centre the first line rather than the entire two-line block. */

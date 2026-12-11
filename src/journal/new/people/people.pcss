@@ -80,7 +80,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-people-sheet-head: 45px;
     --mn-people-sheet-foot: 39px;
     --mn-people-sheet-button: 26px;
-    --mn-people-sheet-button-font: var(--matron-type-meta);
     width: min(100%, var(--mn-people-sheet-width));
     gap: var(--matron-space-5);
     padding: 0 var(--mn-people-sheet-pad);
@@ -109,7 +108,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_UploadConfirm_actions button {
     height: var(--mn-people-sheet-button);
     padding-inline: var(--matron-radius-chip);
-    font-size: var(--mn-people-sheet-button-font);
+    font-size: var(--matron-type-meta);
 }
 
 [data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_UploadConfirm_actions button:not(.mj_UploadConfirm_send) {
@@ -141,7 +140,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PeopleSheet .mn_People_expiry {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_PeopleSheet .mn_People_who {
@@ -159,7 +158,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 50%;
     background: color-mix(in srgb, var(--matron-kind-decision) 22%, var(--matron-surface-card));
     font-size: var(--matron-type-title);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_details {
@@ -186,10 +185,13 @@ Please see LICENSE files in the repository root for full details.
         --mn-people-sheet-foot: 52px;
         --mn-people-sheet-button: 30px;
         --mn-people-sheet-touch: 46px;
-        --mn-people-sheet-button-font: 13.5px;
         width: 100%;
         padding-bottom: env(safe-area-inset-bottom, 0);
         border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+    }
+
+    [data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_UploadConfirm_actions button {
+        font-size: var(--matron-type-body);
     }
 
     [data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_NewSessionSheet_close {

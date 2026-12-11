@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-4);
     padding: var(--matron-space-2) var(--matron-space-6);
-    font: 400 var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+    font: var(--mn-pending-weight-regular) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
     color: var(--mn-connection-tone);
     background: color-mix(in srgb, var(--mn-connection-tone) 14%, var(--matron-surface-page));
 }
@@ -22,7 +22,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mn_ConnectionStrip b {
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"].mn_ConnectionStrip svg {
@@ -43,7 +43,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_BlockedLinkScrim {
     --mn-pending-blocked-width: 337px;
-
     position: fixed;
     inset: 0;
     z-index: var(--matron-layer-sheet);
@@ -67,7 +66,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-row);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
-    font: 400 var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+    font: var(--mn-pending-weight-regular) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mn_BlockedLinkUrl {
@@ -95,7 +94,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-raised);
     color: var(--matron-text-primary);
     font: inherit;
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_BlockedLinkActions button:first-child {

@@ -45,7 +45,7 @@ try {
                     };
                     const type = (fontSize, lineHeight) => ({ fontSize, lineHeight });
                     await style(".mn_FilePreview_name", {
-                        ...type(phone ? "17px" : sheet ? "20px" : "13px", phone ? "22px" : sheet ? "26px" : "18.2px"),
+                        ...type(phone ? "16px" : sheet ? "20px" : "13px", phone ? "22px" : sheet ? "26px" : "18.2px"),
                         fontWeight: "600",
                         webkitLineClamp: "2",
                         webkitBoxOrient: "vertical",

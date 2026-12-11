@@ -16,12 +16,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-people-more: 26px;
     --mn-people-heading-top: 14px;
     --mn-people-heading-bottom: 3px;
-    --mn-people-body-line: 1.4;
-    --mn-people-name-size: var(--matron-type-body);
-    --mn-people-address-size: var(--matron-type-meta);
-    --mn-people-way-size: var(--matron-type-body);
-    --mn-people-way-note: var(--matron-type-label);
-    --mn-people-button-size: var(--matron-type-body);
     --mn-people-button-height: var(--matron-height-button);
     --mn-people-button-radius: var(--matron-radius-row);
     --mn-people-button-pad: var(--matron-space-6);
@@ -29,7 +23,7 @@ Please see LICENSE files in the repository root for full details.
     margin-inline: calc(-1 * var(--matron-space-7));
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: var(--mn-people-body-line);
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_People_heading {
@@ -37,7 +31,7 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--mn-people-heading-top) var(--mn-people-row-pad) var(--mn-people-heading-bottom);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
     letter-spacing: 0.06em;
     text-transform: uppercase;
 }
@@ -72,7 +66,7 @@ Please see LICENSE files in the repository root for full details.
         var(--matron-surface-card)
     );
     font-size: var(--matron-type-title);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_People_contact[data-tone="pending"] .mn_People_avatar {
@@ -95,7 +89,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     background: var(--matron-surface-sunken);
     font-size: inherit;
-    font-weight: 400;
+    font-weight: var(--mn-pending-weight-regular);
 }
 
 [data-look="new"] .mn_People_linkIcon svg {
@@ -120,13 +114,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_People_name {
     color: var(--matron-text-primary);
-    font-size: var(--mn-people-name-size);
-    font-weight: 500;
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_People_address {
     color: var(--matron-text-secondary);
-    font-size: var(--mn-people-address-size);
+    font-size: var(--matron-type-meta);
 }
 
 [data-look="new"] .mn_People_note,
@@ -163,7 +157,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--mn-people-tone);
     background: color-mix(in srgb, var(--mn-people-tone) var(--mn-people-status-tint), var(--matron-surface-card));
     font-size: var(--matron-type-meta);
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_People_statusLine {
@@ -172,7 +166,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-2);
     color: var(--mn-people-tone);
     font-size: var(--matron-type-meta);
-    font-weight: 500;
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_People_statusLine i {
@@ -201,7 +195,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-space-3);
     background: transparent;
     color: var(--matron-text-secondary);
-    line-height: 1;
+    line-height: var(--mn-line-tight-ratio);
 }
 
 [data-look="new"] .mn_People_button {
@@ -214,8 +208,8 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     justify-content: center;
     gap: var(--matron-space-2);
-    font-size: var(--mn-people-button-size);
-    font-weight: 500;
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_People_button:hover,
@@ -228,7 +222,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_People_way {
-    font-size: var(--mn-people-way-size);
+    font-size: var(--matron-type-body);
 }
 
 [data-look="new"] .mn_People_way .mn_People_text {
@@ -237,7 +231,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_People_way small {
     color: var(--matron-text-tertiary);
-    font-size: var(--mn-people-way-note);
+    font-size: var(--matron-type-label);
 }
 
 [data-look="new"] .mn_People_empty {
@@ -253,12 +247,11 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_People_empty strong {
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"] .mn_People_error {
     --mn-people-error-button: 26px;
-    --mn-people-error-font: var(--matron-type-meta);
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -271,7 +264,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_People_error .mn_People_button {
     height: var(--mn-people-error-button);
-    font-size: var(--mn-people-error-font);
+    font-size: var(--matron-type-meta);
     padding-inline: var(--matron-radius-chip);
     border-radius: var(--matron-space-4);
 }
@@ -290,11 +283,6 @@ Please see LICENSE files in the repository root for full details.
         --mn-people-row-pad: var(--matron-space-7);
         --mn-people-row-y: var(--matron-space-4);
         --mn-people-gap: var(--matron-space-6);
-        --mn-people-name-size: var(--matron-type-row-title);
-        --mn-people-address-size: var(--matron-type-body);
-        --mn-people-way-size: 17px;
-        --mn-people-way-note: var(--matron-type-body);
-        --mn-people-button-size: var(--matron-type-row-title);
         --mn-people-button-height: 30px;
         --mn-people-button-radius: var(--matron-space-4);
         --mn-people-button-pad: var(--matron-radius-chip);
@@ -302,14 +290,25 @@ Please see LICENSE files in the repository root for full details.
         --mn-people-touch: 46px;
         --mn-people-phone-head-top: 18px;
         --mn-people-phone-head-bottom: 7px;
-        --mn-people-body-line: 1.25;
+        line-height: var(--mn-line-dense-ratio);
         margin-inline: 0;
     }
 
     [data-look="new"] .mn_People_error {
         --mn-people-error-button: 30px;
-        --mn-people-error-font: 13.5px;
         margin: var(--matron-space-4) var(--matron-space-7);
+    }
+
+    [data-look="new"] :is(.mn_People_name, .mn_People_button) {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] :is(.mn_People_address, .mn_People_way small, .mn_People_error .mn_People_button) {
+        font-size: var(--matron-type-body);
+    }
+
+    [data-look="new"] .mn_People_way {
+        font-size: var(--matron-type-bar);
     }
 
     [data-look="new"] .mn_People_heading {
@@ -334,11 +333,11 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_People_contact {
         min-height: 70px;
-        font-size: var(--mn-people-way-size);
+        font-size: var(--matron-type-bar);
     }
 
     [data-look="new"] .mn_People_invite {
-        font-size: var(--mn-people-way-size);
+        font-size: var(--matron-type-bar);
     }
 
     [data-look="new"] .mn_People_contact :is(.mn_People_note, .mn_People_review, .mn_People_status) {

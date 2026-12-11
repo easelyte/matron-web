@@ -143,9 +143,9 @@ export function observeHeaderFit(
             const font = getComputedStyle(meta);
             let contextWidth = 0;
             if (canvas && contextPercent !== undefined) {
-                canvas.font = `400 ${font.fontSize} ${font.fontFamily}`;
+                canvas.font = `${font.getPropertyValue("--mn-pending-weight-regular").trim()} ${font.fontSize} ${font.fontFamily}`;
                 const label = canvas.measureText("Context").width;
-                canvas.font = `500 ${font.fontSize} ${font.fontFamily}`;
+                canvas.font = `${font.getPropertyValue("--matron-weight-medium").trim()} ${font.fontSize} ${font.fontFamily}`;
                 // The visible figure uses tabular numbers; Canvas has no
                 // font-variant-numeric setting. The font's zero has that
                 // advance (unlike the narrower proportional 1).

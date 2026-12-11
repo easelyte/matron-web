@@ -89,6 +89,9 @@ try {
                     if (["mission", "session", "project", "sent"].includes(state)) {
                         const contact = sheet.locator(".mn_SharePerson").first();
                         await contact.waitFor();
+                        // The address previously used .833333em (10.8333px web,
+                        // 12.5px phone); the approved snap puts it on label/meta.
+                        await geometry(page, ".mn_SharePersonText small", { font: phone ? "12px" : "11px" });
                         assert.equal(await sheet.locator(".mn_SharePrimary").isDisabled(), true);
                         await contact.click();
                         assert.equal(await sheet.locator(".mn_SharePrimary").isDisabled(), state === "project");

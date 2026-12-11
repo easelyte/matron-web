@@ -721,8 +721,19 @@ try {
                                 continue;
                             }
                             checks++;
-                            const want = expected[role],
-                                got = actual[role];
+                            // The item sheet's native prototype heading is 17px;
+                            // the approved typography snap uses the 16px bar token.
+                            // Keep the exported prototype measurements intact, but
+                            // require the new exact size rather than widen a tolerance.
+                            const measured = expected[role];
+                            const want =
+                                screen === "item" &&
+                                platform === "iphone" &&
+                                (role === "title" || role === "sheet-title") &&
+                                measured?.fontSize === 17
+                                    ? { ...measured, fontSize: 16 }
+                                    : measured;
+                            const got = actual[role];
                             if (!want || !got) {
                                 failures.push({
                                     screen: label,

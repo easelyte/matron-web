@@ -72,7 +72,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
     font-weight: var(--matron-weight-bold);
-    line-height: 1.3;
+    line-height: var(--mn-line-compact-ratio);
     letter-spacing: -0.003em;
 }
 
@@ -85,7 +85,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
-    font-weight: 400;
+    font-weight: var(--mn-pending-weight-regular);
     letter-spacing: normal;
 }
 
@@ -551,7 +551,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks .mn_TaskEmpty b {
     color: var(--matron-text-primary);
-    font-weight: 600;
+    font-weight: var(--matron-weight-semibold);
 }
 
 [data-look="new"].mj_ChatTasks .mn_TaskEmpty svg {
@@ -565,8 +565,8 @@ Please see LICENSE files in the repository root for full details.
 }
 @media (max-width: 599px) {
     [data-look="new"].mj_ChatTasks .mj_ChatTasks_title {
-        line-height: var(--mn-header-line-label);
-        font-weight: 400;
+        line-height: var(--mn-line-header-label);
+        font-weight: var(--mn-pending-weight-regular);
     }
     [data-look="new"] .mj_TrackerItemRow_title {
         font-weight: var(--matron-weight-semibold);

@@ -49,7 +49,9 @@ const PALETTE: Record<number, string> = {
 function spanStyle(state: SgrState): CSSProperties {
     const style: CSSProperties = {};
     if (state.fg) style.color = state.fg;
-    if (state.bold) style.fontWeight = 600;
+    // ANSI emphasis follows the new-look semibold token; the legacy terminal
+    // retains its original weight when the token is not in scope.
+    if (state.bold) style.fontWeight = "var(--matron-weight-semibold, 600)";
     return style;
 }
 

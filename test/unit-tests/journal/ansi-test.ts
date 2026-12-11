@@ -53,7 +53,7 @@ describe("parseAnsi", () => {
 
         expect(styledElement(result.nodes[0]).props).toMatchObject({
             children: "bold",
-            style: { fontWeight: 600 },
+            style: { fontWeight: "var(--matron-weight-semibold, 600)" },
         });
         expect(result.nodes[1]).toBe("normal");
         expect(result.state.bold).toBe(false);
@@ -86,7 +86,7 @@ describe("parseAnsi", () => {
 
         expect(styledElement(result.nodes[0]).props).toMatchObject({
             children: "error",
-            style: { color: "#e06c75", fontWeight: 600 },
+            style: { color: "#e06c75", fontWeight: "var(--matron-weight-semibold, 600)" },
         });
     });
 
@@ -130,7 +130,7 @@ describe("parseAnsi", () => {
 
         expect(styledElement(result.nodes[0]).props).toMatchObject({
             children: "X",
-            style: { color: "#98c379", fontWeight: 600 },
+            style: { color: "#98c379", fontWeight: "var(--matron-weight-semibold, 600)" },
         });
         expect(result.state).toEqual(previous);
     });
