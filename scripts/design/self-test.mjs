@@ -130,7 +130,7 @@ const frame = (width, extra = {}) => ({
     viewport: { width, height: 800 },
     scrollWidth: width,
     rail: width >= 600 ? { width: 82 } : null,
-    navLabels: { total: 6, shown: width >= 900 ? 6 : 0 },
+    navLabels: { total: 6, shown: width >= 600 ? 6 : 0 },
     tabBar: null,
     chatList: false,
     list: false,
@@ -166,7 +166,7 @@ const frameFails = (name, page, width, extra, word) => {
 };
 frameFails("a rail 72 wide", "item", 1280, { rail: { width: 72 } }, "rail 72 wide");
 frameFails("labels hidden at 1280", "item", 1280, { navLabels: { total: 6, shown: 0 } }, "want all");
-frameFails("labels shown at 850", "item", 850, { navLabels: { total: 6, shown: 6 } }, "want none");
+frameFails("labels hidden at 850", "item", 850, { navLabels: { total: 6, shown: 0 } }, "want all");
 frameFails("the chat list beside an opened item at 700", "item", 700, { chatList: true }, "shown beside item");
 frameFails("the chat list beside an opened item at 1280", "item", 1280, { chatList: true }, "shown beside item");
 frameFails("the chat list beside For you at 1280", "for-you", 1280, { chatList: true }, "shown beside for-you");

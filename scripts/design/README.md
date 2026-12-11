@@ -53,10 +53,10 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   the fixture's expected rows (reported; `MATRON_DESIGN_STRICT_ROWS=1` makes it fatal).
 - **App frame.** `design:shell` opens the harness with the frame's own switch
   (`?look.shell=new`) and the new For you, and shoots three pages (For you with nothing open,
-  the Chats list, one opened item) at 1280, 850, 778, 777, 700 and 390 wide, 800 tall, light and dark.
-  Each shot is checked against its width step: at 900 and up an 82-wide rail with every label;
-  under 900 the rail without labels; under 778 an opened item hides the For you list and the
-  rail stays; under 600 no rail, and the phone tab bar on list pages but not on an opened item.
+  the Chats list, one opened item) at 1280, 850, 778, 777, 700, 600, 599 and 390 wide,
+  800 tall, in light and dark. At 600px and up, every rail label shows in the 82px column.
+  Below 778px, an opened item takes the For you list's place. Below 600px, list pages use
+  the phone tab bar, and an opened item uses its own Back button.
   At every width the Chats list column shows on the Chats screen only, never beside For you or
   an opened item. No
   shot may overflow the window's width, raise a page error or send a request past the local
@@ -73,7 +73,9 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   centre, size, colours); the open pin's ring and the running ring (with motion reduced, and
   turning, held at its start); the hairlines around the pins; the destinations' tiles, shapes,
   glyph size and stroke, labels and badge; Search and Settings at the foot; the hover and active
-  colours; and each glyph's drawing, hashed. Lengths are relative to the part they belong to, so
+  colours; and each glyph's drawing, hashed. The 778px and 700px cases use the 900px
+  reference. The short-window check verifies that Settings stays reachable at 700x600
+  and 700x440. Lengths are relative to the part they belong to, so
   the fixture need not hold the prototype's pins. `--proto <file> --write` rewrites the reference
   from the prototype page and saves both rails side by side under `.design-out/rail/`; `--strict`
   exits non-zero on any measure off by more than 1px (font sizes, weights, strokes and counts

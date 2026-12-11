@@ -9,9 +9,8 @@ Please see LICENSE files in the repository root for full details.
  * The new app frame's layout rules that need state rather than CSS (design shell spec, SH-5 and
  * SH-15). The width steps themselves are container queries in shell.pcss:
  *
- *   900 and up   full rail with labels          list and detail side by side
- *   778 to 899   icons-only rail                list and detail side by side
- *   600 to 777   icons-only rail                list and detail stacked
+ *   778 and up   rail with labels             list and detail side by side
+ *   600 to 777   rail with labels             list and detail stacked
  *   under 600    the phone tab bar, no rail     list and detail stacked
  */
 
@@ -25,16 +24,10 @@ import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN } from "./split";
 export const SHELL_RAIL_WIDTH = 82;
 
 /**
- * The icons-only rail's width, under 900 (shell.pcss --mn-pending-rail-icons). The same 82 as the
- * full rail, as the prototype draws it.
- */
-export const SHELL_RAIL_ICONS_WIDTH = 82;
-
-/**
  * The widest window on which the list and the opened page stack (shell.pcss, the 777 step): the
  * narrowest where the rail, the list and the detail all fit at their minimums (split.ts), less one.
  */
-export const SHELL_STACKED_MAX = SHELL_RAIL_ICONS_WIDTH + SPLIT_LIST_MIN + SPLIT_DETAIL_MIN - 1;
+export const SHELL_STACKED_MAX = SHELL_RAIL_WIDTH + SPLIT_LIST_MIN + SPLIT_DETAIL_MIN - 1;
 /** The widest window on which the phone tab bar replaces the rail (shell.pcss, the 599 step). */
 export const SHELL_PHONE_MAX = 599;
 /** The current frame's phone line (mobile.pcss and friends). */
