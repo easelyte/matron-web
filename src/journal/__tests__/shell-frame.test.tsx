@@ -677,10 +677,9 @@ describe("the rail's shortcut tooltips", () => {
         expect(settings().title).toBe("Settings · connected");
     });
 
-    it("explains a capped badge and counts on a destination without a digit shortcut", async () => {
+    it("includes script posts in the capped Chats unread badge", async () => {
         platform("Linux x86_64");
         setLook("shell", "new");
-        setLook("channels", "new");
         await render(
             signedInClient([
                 convo("c1", { kind: "agent", unread_count: 123 }),
@@ -688,10 +687,8 @@ describe("the rail's shortcut tooltips", () => {
             ]),
         );
         expect(railEntry("conversations").querySelector(".mj_NavRail_badge")?.textContent).toBe("99+");
-        expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 123 unread");
-        expect(tip("conversations")).toBe("Chats, 123 unread (Alt+4)");
-        expect(railEntry("channels").getAttribute("aria-label")).toBe("Channels, 47 unread");
-        expect(railEntry("channels").title).toBe("Channels, 47 unread");
+        expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 170 unread");
+        expect(tip("conversations")).toBe("Chats, 170 unread (Alt+4)");
     });
 
     it("shows Option digits in a browser tab on a Mac", async () => {

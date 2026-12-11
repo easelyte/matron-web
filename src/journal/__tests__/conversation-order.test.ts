@@ -100,7 +100,7 @@ describe("conversation list ordering by last message time", () => {
                 convo_id: "box-a-alerts",
                 ts: 1000,
                 type: "convo_meta",
-                payload: { title: "Alerts", kind: "channel" },
+                payload: { title: "Script updates", kind: "channel" },
             }),
         );
         expect((await db.conversations())[0].kind).toBe("channel");

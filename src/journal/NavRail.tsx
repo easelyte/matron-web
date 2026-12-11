@@ -18,7 +18,6 @@ import React from "react";
 
 import { shortcutLabel } from "./shortcuts";
 import {
-    BellIcon,
     ConversationsIcon,
     DecisionsIcon,
     MemoriesIcon,
@@ -29,7 +28,7 @@ import {
     SettingsIcon,
 } from "./icons";
 
-export type NavKey = "search" | "projects" | "decisions" | "conversations" | "channels" | "memories" | "ops";
+export type NavKey = "search" | "projects" | "decisions" | "conversations" | "memories" | "ops";
 
 /** Width of the rail in CSS px; the list panel's resizer subtracts it. */
 export const NAV_RAIL_WIDTH = 72;
@@ -40,15 +39,11 @@ const ENTRIES: ReadonlyArray<{
     Icon: (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
     /** Noun for the badge in the accessible name: "3 unread" / "3 need you". */
     countNoun: string;
-    /** Shown only when the parent offers it (`extra`). */
-    optional?: true;
 }> = [
     { key: "projects", label: "Projects", Icon: ProjectsIcon, countNoun: "need you" },
     // "For you" (was "Decisions"): questions, things to read and secret requests. The key stays.
     { key: "decisions", label: "For you", Icon: DecisionsIcon, countNoun: "need you" },
     { key: "conversations", label: "Conversations", Icon: ConversationsIcon, countNoun: "unread" },
-    // The new frame's Channels: alerts and digests that scripts post (only with its look on).
-    { key: "channels", label: "Channels", Icon: BellIcon, countNoun: "unread", optional: true },
     { key: "memories", label: "Memories", Icon: MemoriesIcon, countNoun: "need you" },
     // Host health and usage.
     { key: "ops", label: "Ops", Icon: PulseIcon, countNoun: "" },
@@ -102,7 +97,6 @@ export function NavRail({
     labels,
     pins,
     shortcuts,
-    extra,
     icons,
     connection,
     onSettings,
@@ -111,8 +105,6 @@ export function NavRail({
     onSettings?: () => void;
     /** Per-entry glyph overrides (the new frame's Coordinator avatar and Boxes). */
     icons?: Partial<Record<NavKey | "coordinator", NavIcon>>;
-    /** Optional entries to show (Channels). */
-    extra?: ReadonlyArray<NavKey>;
     /** The new frame's destination shortcuts, added to count-aware tooltips; the accessible names stay as they are. */
     shortcuts?: Partial<Record<NavKey | "coordinator", NavRailShortcut>>;
     /** The new frame's pinned chats, under the Coordinator. */
@@ -172,38 +164,36 @@ export function NavRail({
                 </button>
             )}
             {pins}
-            {ENTRIES.filter((entry) => !entry.optional || extra?.includes(entry.key)).map(
-                ({ key, label: defaultLabel, Icon, countNoun }) => {
-                    const label = labels?.[key] ?? defaultLabel;
-                    const count = counts[key] ?? 0;
-                    // The Coordinator's conversation is under Conversations, but its own entry is current.
-                    const selected = key === active && !(key === "conversations" && coordinator?.selected);
-                    const name = count > 0 ? `${label}, ${count} ${countNoun}` : label;
-                    const hint = entryHint(shortcuts ? name : label, shortcuts?.[key]);
-                    const Glyph = icons?.[key] ?? Icon;
-                    return (
-                        <button
-                            key={key}
-                            type="button"
-                            className="mj_NavRail_entry"
-                            data-nav={key}
-                            aria-current={selected ? "page" : undefined}
-                            aria-label={name}
-                            {...hint.button}
-                            onClick={() => onSelect(key)}
-                        >
-                            <span className="mj_NavRail_icon" aria-hidden="true">
-                                <Glyph />
-                                {count > 0 && <span className="mj_NavRail_badge">{badgeCount(count)}</span>}
-                            </span>
-                            <span className="mj_NavRail_label" aria-hidden="true">
-                                {label}
-                            </span>
-                            {hint.tip}
-                        </button>
-                    );
-                },
-            )}
+            {ENTRIES.map(({ key, label: defaultLabel, Icon, countNoun }) => {
+                const label = labels?.[key] ?? defaultLabel;
+                const count = counts[key] ?? 0;
+                // The Coordinator's conversation is under Conversations, but its own entry is current.
+                const selected = key === active && !(key === "conversations" && coordinator?.selected);
+                const name = count > 0 ? `${label}, ${count} ${countNoun}` : label;
+                const hint = entryHint(shortcuts ? name : label, shortcuts?.[key]);
+                const Glyph = icons?.[key] ?? Icon;
+                return (
+                    <button
+                        key={key}
+                        type="button"
+                        className="mj_NavRail_entry"
+                        data-nav={key}
+                        aria-current={selected ? "page" : undefined}
+                        aria-label={name}
+                        {...hint.button}
+                        onClick={() => onSelect(key)}
+                    >
+                        <span className="mj_NavRail_icon" aria-hidden="true">
+                            <Glyph />
+                            {count > 0 && <span className="mj_NavRail_badge">{badgeCount(count)}</span>}
+                        </span>
+                        <span className="mj_NavRail_label" aria-hidden="true">
+                            {label}
+                        </span>
+                        {hint.tip}
+                    </button>
+                );
+            })}
             <div className="mj_NavRail_spacer" />
             {/* Search sits at the foot, where the Mac had "Go to": it reaches every section and every number. */}
             <button

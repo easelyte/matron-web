@@ -60,7 +60,7 @@ export const STEPS = {
     "web-390": { width: 390, theme: "light" },
 };
 
-const LOOKS = ["for-you", "shell", "chats", "memories", "search", "channels", "projects", "settings"]
+const LOOKS = ["for-you", "shell", "chats", "memories", "search", "projects", "settings"]
     .map((look) => `look.${look}=new`)
     .join("&");
 
@@ -80,12 +80,12 @@ const SELECTORS = {
         glyph: ".mj_NavRail_icon > svg",
         label: ".mj_NavRail_label",
         badge: ".mj_NavRail_badge, .mn_ShellBadge",
-        // Amber: an entry's needs-you count (every entry's but Chats', Channels' and the
+        // Amber: an entry's needs-you count (every entry's but Chats' and the
         // Coordinator's unread), and an avatar's top-left count.
         needs: [
             ".mj_NavRail_badge_needs",
             ".mn_RailPin_needs",
-            '.mj_NavRail_entry:not([data-nav="conversations"]):not([data-nav="channels"]):not([data-nav="coordinator"]) > .mj_NavRail_icon > .mj_NavRail_badge',
+            '.mj_NavRail_entry:not([data-nav="conversations"]):not([data-nav="coordinator"]) > .mj_NavRail_icon > .mj_NavRail_badge',
         ].join(", "),
         open: '.mn_RailPin[data-open="true"]',
         running: ".mn_RailPin_running",
@@ -815,6 +815,10 @@ async function main() {
             app[step] = measured.out;
             if (PROTO) {
                 const proto = await measureProto(browser, step);
+                if (proto.out.glyphs && measured.out.glyphs) {
+                    const labels = new Set(measured.out.glyphs.map(({ label }) => label));
+                    proto.out.glyphs = proto.out.glyphs.filter(({ label }) => labels.has(label));
+                }
                 reference[step] = proto.out;
                 if (proto.shot && measured.shot) {
                     fs.writeFileSync(path.join(outDir, `${step}--prototype.png`), proto.shot);

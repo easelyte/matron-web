@@ -24,9 +24,6 @@ const states = [
     "mission-completed",
     "projects-no-projects",
     "projects-filtered-out",
-    "channels-no-channels",
-    "channels-nothing-selected",
-    "channels-no-posts",
     "memories-first-use",
     "memories-unavailable",
     "memories-empty-preview",
@@ -92,7 +89,7 @@ try {
                 viewport,
                 now: Date.parse("2026-06-10T10:42:00Z"),
                 theme: "light",
-                url: `${base}/?screen=${screen}&platform=${platform}&empty=${state}&look.shell=new&look.chats=new&look.tasks=new&look.projects=new&look.mission=new&look.channels=new&look.memories=new`,
+                url: `${base}/?screen=${screen}&platform=${platform}&empty=${state}&look.shell=new&look.chats=new&look.tasks=new&look.projects=new&look.mission=new&look.memories=new`,
             });
             try {
                 if (screen === "projects") {

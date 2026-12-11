@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * sheet, Settings, Search, Memories (list, a memory, the new-memory form), Chats (the list, an
  * open chat, the New Chat sheet, the chat's tasks sheet and a task in it), the full file viewer,
  * the mission page, Projects (this week as tiles and as a list, its page picker, a project) and
- * Boxes on Ops (fleet, history, a box), Coordinator, rooms and Channels.
+ * Boxes on Ops (fleet, history, a box), Coordinator and rooms.
  * Each page is opened at 390x844 and 430x932, light and dark, with iPhone safe-area insets emulated (Chromium's own override, and
  * viewport-fit=cover as the app's index.html sets), and checked for:
  *
@@ -40,7 +40,7 @@ const THEMES = ["light", "dark"];
 /** An iPhone's portrait insets: the status bar with the Dynamic Island, and the home indicator. */
 export const INSETS = { top: 59, bottom: 34, left: 0, right: 0 };
 const TAP = 44;
-const LOOKS = ["for-you", "shell", "settings", "search", "memories", "chats", "mission", "projects", "channels"]
+const LOOKS = ["for-you", "shell", "settings", "search", "memories", "chats", "mission", "projects"]
     .map((k) => `look.${k}=new`)
     .join("&");
 const MEMORIES_NOW = "list";
@@ -160,7 +160,6 @@ export const PAGES = {
     chat: { params: "screen=chats", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
     coordinator: { params: "screen=chats&coordinator=1", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
     room: { params: "screen=chats&chat=r-1", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
-    channels: { params: "screen=channels&view=list", wait: ".mn_ChList", tabBar: true },
     mission: { params: "screen=mission", wait: ".mj_TrackerPane_body .mn_ConvoRow", tabBar: true },
     // Wait on the loaded screens, not the pane: the pane holds a "Loading…" placeholder until the
     // lazy Projects chunk and its data land, and Projects takes its phone layout once measured.

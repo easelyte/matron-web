@@ -75,10 +75,6 @@ export const EDGE_PAGES = {
         },
         wait: '.mn_PxMain[aria-label="All projects"]',
     },
-    "channel-detail": {
-        params: "screen=channels",
-        wait: ".mn_ChHeader",
-    },
     subagent: {
         params: "screen=chats&helperCard=1&subagents=1&mixedHelpers=1",
         go: click(".mj_SubagentPill"),

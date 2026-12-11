@@ -8,7 +8,6 @@ Please see LICENSE files in the repository root for full details.
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ChannelsScreen } from "../../../src/journal/new/channels/ChannelsScreen";
 import { ProjectsScreen } from "../../../src/journal/new/projects/ProjectsScreen";
 import { SettingsLayout } from "../../../src/journal/new/settings/SettingsLayout";
 import type { SettingsGroupKey } from "../../../src/journal/new/settings/groups";
@@ -53,21 +52,6 @@ describe("new look persisted list splits", () => {
         });
 
     const cases = [
-        {
-            name: "channels",
-            screen: () =>
-                React.createElement(ChannelsScreen, {
-                    rows: [],
-                    selectedId: null,
-                    now: 0,
-                    onOpen: jest.fn(),
-                    detail: null,
-                }),
-            grid: ".mn_Ch",
-            width: "--mn-channels-list",
-            initial: 435,
-            narrowRoom: 696,
-        },
         {
             name: "projects",
             screen: () => projects(),

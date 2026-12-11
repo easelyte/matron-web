@@ -10,7 +10,6 @@ import React, { useMemo, type ComponentProps } from "react";
 import { NavRail, type NavKey } from "../../NavRail";
 import {
     BoxesIcon,
-    ChannelLinesIcon,
     ChatBubbleIcon,
     InboxTrayIcon,
     LensIcon,
@@ -43,7 +42,6 @@ const icons = {
     decisions: InboxTrayIcon,
     conversations: ChatBubbleIcon,
     search: LensIcon,
-    channels: ChannelLinesIcon,
     memories: MemoryMarkIcon,
     ops: BoxesIcon,
 };

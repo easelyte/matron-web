@@ -72,7 +72,6 @@ export function chatTabCounts(
     conversations: readonly Conversation[],
     archivedIds: ReadonlySet<string>,
     inBox: (conversation: Conversation) => boolean,
-    inChats: (conversation: Conversation) => boolean,
     isTopLevelRow: (conversation: Conversation) => boolean,
     needsYouCounts: ReadonlyMap<string, number>,
 ): Record<ChatTab, number | null> {
@@ -80,7 +79,7 @@ export function chatTabCounts(
     let rooms = 0;
     let archived = 0;
     for (const conversation of conversations) {
-        if (!inBox(conversation) || !inChats(conversation)) continue;
+        if (!inBox(conversation)) continue;
         if (archivedIds.has(conversation.id)) {
             archived++;
             continue;

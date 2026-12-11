@@ -26,7 +26,6 @@ const looks = [
     "for-you",
     "tasks",
     "mission",
-    "channels",
     "memories",
     "search",
     "signin",

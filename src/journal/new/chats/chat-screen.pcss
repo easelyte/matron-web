@@ -849,13 +849,12 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* Only message Markdown gets the For you card material. Cards and tool rows
-   are siblings of this renderer, not children of the bubble. Channels share
-   the timeline renderer but keep their own layout. */
-[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) {
+   are siblings of this renderer. */
+[data-look="new"].mj_ChatView_body {
     --mn-agent-bubble-max: min(100%, 76ch);
 }
 
-[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+[data-look="new"].mj_ChatView_body
     .mj_EventTile[data-self="false"]
     :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
     > .mj_Markdown {
@@ -1799,7 +1798,7 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--mn-find-ring);
 }
 
-[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+[data-look="new"].mj_ChatView_body
     .mj_EventTile[data-self="false"]
     .mj_AgentTurn_blocks
     > .mj_TurnBlock[data-find-match]
@@ -2257,7 +2256,7 @@ Please see LICENSE files in the repository root for full details.
     max-width: 76ch;
 }
 
-[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+[data-look="new"].mj_ChatView_body
     .mj_EventTile[data-self="false"]
     :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
     > .mj_Markdown
@@ -2265,7 +2264,7 @@ Please see LICENSE files in the repository root for full details.
     max-width: 100%;
 }
 
-[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+[data-look="new"].mj_ChatView_body
     .mj_EventTile[data-self="false"]
     :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
     > .mj_Markdown
@@ -2398,7 +2397,7 @@ Please see LICENSE files in the repository root for full details.
 /* Centre the elastic frame inside the existing pane container. Only the
    list padding changes: the scroll panel itself remains at the pane edge. */
 @container mj-chat (width > 700px) {
-    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) > * {
+    [data-look="new"].mj_ChatView_body > * {
         --mn-pending-own-width: min(640px, 86%);
         --mn-frame-width: clamp(860px, 78cqw, 1120px);
         --mn-frame-gutter: max(var(--mn-pending-lane-gutter), (100cqw - var(--mn-frame-width)) / 2);
@@ -2412,12 +2411,12 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* The summary bar spans the whole chat, not the centred message frame. */
-    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) .mj_CompactNudge {
+    [data-look="new"].mj_ChatView_body .mj_CompactNudge {
         margin-inline: var(--mn-frame-gutter);
     }
 
-    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) .mj_EventTile[data-self="true"] .mj_EventTile_line,
-    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+    [data-look="new"].mj_ChatView_body .mj_EventTile[data-self="true"] .mj_EventTile_line,
+    [data-look="new"].mj_ChatView_body
         .mj_EventTile[data-self="true"]
         .mj_EventTile_line.mj_EventTile_line_dated {
         max-width: var(--mn-pending-own-width);
@@ -2425,17 +2424,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @container mj-chat (width > 880px) {
-    [data-look="new"].mj_ChatView_body:where(.mn_ChannelChat *) :is(.mj_PinnedSummary, .mj_CompactNudge) {
-        margin-inline: var(--mn-pending-lane-gutter);
-    }
-
-    [data-look="new"].mj_ChatView_body:where(.mn_ChannelChat *) .mj_EventTile[data-self="true"] .mj_EventTile_line,
-    [data-look="new"].mj_ChatView_body:where(.mn_ChannelChat *)
-        .mj_EventTile[data-self="true"]
-        .mj_EventTile_line.mj_EventTile_line_dated {
-        max-width: var(--mn-pending-own-width);
-    }
-
     [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable {
         width: fit-content;
     }

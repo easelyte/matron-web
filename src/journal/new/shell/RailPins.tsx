@@ -20,7 +20,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { CloseIcon, FileEditIcon, SwapIcon } from "../../icons";
 import { PopoverMenu } from "../primitives/primitives";
-import type { ClientState, Conversation, ConvoPin } from "../../types";
+import type { ClientState, ConvoPin } from "../../types";
 
 export interface RailPin {
     id: string;
@@ -367,7 +367,6 @@ export function RailPins({
 export function ConversationRailPins({
     state,
     shownPins,
-    inChats,
     needsYouCounts,
     onOpen,
     onPinAction,
@@ -375,7 +374,6 @@ export function ConversationRailPins({
     onPinAction?: (id: string, action: "edit" | "move" | "remove") => void;
     state: ClientState;
     shownPins: ConvoPin[];
-    inChats: (conversation: Conversation) => boolean;
     needsYouCounts: ReadonlyMap<string, number>;
     onOpen: (id: string) => void;
 }): React.ReactElement | null {
@@ -399,7 +397,7 @@ export function ConversationRailPins({
                   });
         return pins.flatMap((pin) => {
             const conversation = byId.get(pin.id);
-            return conversation && !pin.unavailable && inChats(conversation)
+            return conversation && !pin.unavailable
                 ? [
                       {
                           ...pin,
@@ -408,11 +406,11 @@ export function ConversationRailPins({
                           running: conversation.session_state === "running",
                       },
                   ]
-                : journalPins && (!conversation || pin.unavailable)
+                : journalPins
                   ? [{ ...pin, unavailable: true, unread: 0, needsYou: 0, running: false }]
                   : [];
         });
-    }, [journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds, inChats, needsYouCounts]);
+    }, [journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds, needsYouCounts]);
     // Settings covers the chat without closing it, but Tracker and Ops cover the destination.
     const openId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
     return pins.length ? (

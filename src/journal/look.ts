@@ -31,7 +31,6 @@ export const LOOK_SCREENS = [
     "mission",
     "projects",
     "chats",
-    "channels",
     "signin",
     "tasks",
 ] as const;
