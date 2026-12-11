@@ -10520,10 +10520,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         state.selectedConversationId,
     );
     const chatView = state.selectedConversationId ? (
-        <div
-            className={`mj_ChatView${drop.active ? " mj_ChatView_dragActive" : ""}`}
-            {...drop.handlers}
-        >
+        <div className={`mj_ChatView${drop.active ? " mj_ChatView_dragActive" : ""}`} {...drop.handlers}>
             {drop.active && (
                 <div className="mj_DragOverlay" {...(chatsSkin ? lookAttribute("new") : {})} aria-hidden="true">
                     Drop files to attach

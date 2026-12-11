@@ -26,9 +26,7 @@ import type { ClientState, ConnectionState } from "./types";
  * conversation alone is what made the tracker open to a zero-width pane from the list.
  */
 export function mainSurfaceOpen(state: ClientState): boolean {
-    return Boolean(
-        state.trackerView?.open || state.opsView?.open || state.selectedConversationId,
-    );
+    return Boolean(state.trackerView?.open || state.opsView?.open || state.selectedConversationId);
 }
 
 export function connectionLabel(connection: ConnectionState): string {
