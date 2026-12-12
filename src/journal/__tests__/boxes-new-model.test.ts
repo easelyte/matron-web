@@ -135,7 +135,7 @@ describe("boxRow", () => {
         expect(gaugeSub("disk", row)).toBe("42 GiB free");
     });
 
-    it.each(["primary", "secondary"])("shows only Weekly for a Codex account with a weekly %s slot", (slot) => {
+    it.each(["primary", "secondary"])("flags a Codex weekly-only %s slot as having no 5-hour limit", (slot) => {
         const report = status({
             codex_account: { id: "pro", plan: "pro" },
             limits: {
@@ -147,9 +147,16 @@ describe("boxRow", () => {
             {
                 account: "codex",
                 label: "Codex",
+                noFiveHour: true,
                 reset: "Tue 3pm",
                 meters: [
-                    { key: `codex:codex:${slot}`, label: "Weekly", name: "Codex Weekly", percent: 22, weekly: true },
+                    {
+                        key: `codex:codex:${slot}`,
+                        label: "Weekly",
+                        name: "Codex Weekly",
+                        percent: 22,
+                        weekly: true,
+                    },
                 ],
             },
         ]);
@@ -172,6 +179,7 @@ describe("boxRow", () => {
             ["5-hour", "Weekly"],
         ]);
         expect(labelsAt(NOW + 2 * H + 1)).toEqual([["Week", "Fable"], ["Weekly"]]);
+        expect(boxRow(device(), report, undefined, NOW + 2 * H + 1).usage[1].noFiveHour).toBeUndefined();
     });
 
     it("shows additional account windows with their own labels and resets", () => {

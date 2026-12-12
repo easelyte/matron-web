@@ -66,6 +66,7 @@ export interface UsageGroup {
     label: string;
     meters: Meter[];
     login?: { text: string; broken: boolean };
+    noFiveHour?: boolean;
     /**
      * When the account's week resets ("Sat 4am"), shown once on the provider heading. A meter
      * keeps its own reset only when it differs from this one.
@@ -158,6 +159,12 @@ export function isWeekLine(line: { id?: string; label: string }): boolean {
     if (rawId.startsWith("codex:") && /· \d+-(?:hour|minute)$/.test(line.label)) return false;
     const id = rawId.replace(/^codex:(codex:)?/, "");
     return id.startsWith("week") || /week/i.test(line.label) || id === "secondary";
+}
+
+export const NO_FIVE_HOUR_LIMIT = "5-hour: No 5-hour limit on this plan";
+
+export function isCodexFiveHour(line: { id?: string; label: string }): boolean {
+    return !!line.id?.startsWith("codex:") && /· 5-hour$/.test(line.label);
 }
 
 function isAccountLimit(id: string): boolean {
@@ -270,11 +277,11 @@ function loginLine(account: UsageGroup["account"], logins: BoxStatus["logins"], 
     return { text: `${label} login: ${state}${clock ? ` since ${date}${clock}` : ""}`, broken: true };
 }
 
-function usageGroups(readings: LimitReading[], now: number, logins: BoxStatus["logins"]): UsageGroup[] {
+function usageGroups(readings: LimitReading[], now: number, status: BoxStatus | undefined): UsageGroup[] {
     const groups: UsageGroup[] = [];
     for (const account of ["claude", "codex"] as const) {
         const list = readings.filter((r) => r.provider === account);
-        const login = loginLine(account, logins, now);
+        const login = loginLine(account, status?.logins, now);
         if (!list.length && !login) continue;
         const label = AGENT_LABEL[account];
         const codex = account === "codex";
@@ -286,6 +293,11 @@ function usageGroups(readings: LimitReading[], now: number, logins: BoxStatus["l
         const stale = groupReadings.length
             ? usageAge(Math.min(...groupReadings.map((r) => r.asOf ?? 0)) || null, now)
             : null;
+        const noFiveHour =
+            codex &&
+            list.length > 0 &&
+            !status?.limits?.lines.some(isCodexFiveHour) &&
+            !list.some(({ line }) => isCodexFiveHour(line));
         const meters = list.map(({ line, asOf }) => {
             const week = isWeekLine(line);
             const name = isFiveHour(line, codex) ? "5-hour" : week ? weekLabel(line) : limitLabel(line.id, line.label);
@@ -305,6 +317,7 @@ function usageGroups(readings: LimitReading[], now: number, logins: BoxStatus["l
             account,
             label,
             ...(login ? { login } : {}),
+            ...(noFiveHour ? { noFiveHour } : {}),
             ...(reset ? { reset } : {}),
             ...(stale ? { stale } : {}),
             meters,
@@ -377,7 +390,7 @@ export function boxRow(
               : "Offline";
     const live = state === "online" && status?.activity ? Math.max(0, Math.round(status.activity.live_sessions)) : null;
     const up = state === "online";
-    const usage = up ? usageGroups(readings, now, status?.logins) : [];
+    const usage = up ? usageGroups(readings, now, status) : [];
     // CPU and RAM age by their own sample time, not the report's: an idle box re-sends an old
     // reading.
     const sampledAt = status?.vitals?.sampled_at_ms;
@@ -508,7 +521,7 @@ function limitsAsOf(status: BoxStatus | undefined, provider: "claude" | "codex")
 /** The 5-hour window: Claude's `session` line, Codex's general bucket's "· 5-hour" line. */
 function isFiveHour(line: BoxLimitLine, codex: boolean): boolean {
     if (!codex) return line.id === "session";
-    return line.id.startsWith("codex:codex:") && /· 5-hour$/.test(line.label);
+    return line.id.startsWith("codex:codex:") && isCodexFiveHour(line);
 }
 
 /** Claude's per-model weekly meters: `week_<model>` ids other than the all-models `week_all`. */

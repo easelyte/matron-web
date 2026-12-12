@@ -1374,6 +1374,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(panel.textContent).not.toContain("not reported");
         expect(panel.textContent).toContain("25% · 50k/200k");
         expect(panel.textContent).toContain("18% · 18/100 · resets 4d");
+        expect(panel.textContent).not.toContain("No 5-hour limit on this plan");
     });
 
     it.each(["claude", "codex"])(
@@ -1411,8 +1412,29 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(panel.textContent).toContain("63% · resets in 2 d");
             expect(panel.textContent).toContain("41% · resets in 3 d");
             expect(panel.textContent).not.toContain("not reported");
+            const [note] = panel.querySelectorAll(".mn_UsageDetail_note");
+            expect(panel.querySelectorAll(".mn_UsageDetail_note")).toHaveLength(1);
+            expect(note.textContent).toBe("Codex 5-hour: No 5-hour limit on this plan");
+            expect(note.querySelector("[role='progressbar']")).toBeNull();
+            expect(note.nextElementSibling?.querySelector("b")?.textContent).toBe("Codex Weekly");
         },
     );
+
+    it("leaves off the agent prefix when only Codex usage is shown", async () => {
+        setPane(500);
+        const weekly = { id: "codex:codex:primary", label: "Codex · Weekly", percent: 41 };
+        await render({
+            conversations: [{ ...CONVERSATION, agent_kind: "codex" }],
+            sessionStatus: { ...STATUS, limits: [weekly] },
+            boxStatuses: { 7: { reported_at: T, limits: { as_of: T, lines: [weekly] } } },
+        });
+        await lookOn();
+        await settle();
+        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        expect(header().querySelector(".mn_UsageDetail_note")?.textContent).toBe(
+            "5-hour: No 5-hour limit on this plan",
+        );
+    });
 
     it("reconciles the popover's weekly quota with the active account window, not the newest report", async () => {
         setPane(500);
@@ -1445,6 +1467,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const panel = header().querySelector(".mn_UsagePanel")!;
         expect(panel.querySelector('[aria-label="Weekly"]')?.getAttribute("aria-valuenow")).toBe("0");
         expect(panel.querySelector('[aria-label="Codex · 5-hour"]')?.getAttribute("aria-valuenow")).toBe("12");
+        expect(panel.textContent).not.toContain("No 5-hour limit on this plan");
         expect(panel.textContent).not.toContain("96%");
     });
 
