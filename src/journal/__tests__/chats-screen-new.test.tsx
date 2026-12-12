@@ -1854,6 +1854,10 @@ describe("new chat screen: timeline styles", () => {
         );
     });
 
+    it("lets agent bubbles containing a Markdown table use the full column width", () => {
+        expect(css).toMatch(/\.mj_Markdown:has\(\.mn_MarkdownTable\) \{\s*max-width: 100%;/);
+    });
+
     it("sizes agent bubbles to their content using card material, retaining the reader bubble fill", () => {
         expect(css).toMatch(
             /width: fit-content;\s*max-width: var\(--mn-agent-bubble-max\);[^}]*background: var\(--matron-surface-card\);[^}]*box-shadow: var\(--matron-shadow-glass\);/,
