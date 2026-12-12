@@ -59,6 +59,7 @@ import {
     type TimelineWeek,
     type TimelineWeekSummary,
     type UserDefaults,
+    type UserSettings,
     type JournalUser,
 } from "./types";
 import type { Contact, ContactInvite, InviteAskAnswer, InviteAskDecision, InviteOpened } from "./contacts";
@@ -1465,17 +1466,13 @@ export class JournalApi {
     // ── User settings (journal /settings; 404 on a journal without them) ──
 
     /** GET /settings — the user's journal settings. */
-    public settings(): Promise<{ notices?: unknown; auto_approve_coordinator_spawns?: unknown }> {
-        return this.json<{ notices?: unknown; auto_approve_coordinator_spawns?: unknown }>("/settings");
+    public settings(): Promise<Partial<Record<keyof UserSettings, unknown>>> {
+        return this.json("/settings");
     }
 
     /** PATCH /settings — change any subset; the whole settings object comes back. */
-    public patchSettings(body: {
-        notices?: boolean;
-        auto_archive_days?: number;
-        auto_approve_coordinator_spawns?: boolean;
-    }): Promise<{ notices?: unknown; auto_approve_coordinator_spawns?: unknown }> {
-        return this.json<{ notices?: unknown; auto_approve_coordinator_spawns?: unknown }>("/settings", {
+    public patchSettings(body: Partial<UserSettings>): Promise<Partial<Record<keyof UserSettings, unknown>>> {
+        return this.json("/settings", {
             method: "PATCH",
             body,
         });
@@ -1588,11 +1585,13 @@ export class JournalApi {
         return this.json<NumberLookup>(`/lookup?${params.toString()}`, { signal });
     }
 
-    public async media(mediaId: string, preview = false): Promise<Blob> {
+    public async media(mediaId: string, preview = false, signal?: AbortSignal): Promise<Blob> {
         // encodeURIComponent leaves "." and ".." intact, and as a whole path segment those would
         // resolve to a different journal path than /media/<id>. No real media id looks like that.
         if (mediaId === "" || mediaId === "." || mediaId === "..") throw new JournalApiError("Media not found", 404);
-        const response = await this.request(`/media/${encodeURIComponent(mediaId)}${preview ? "/preview" : ""}`);
+        const response = await this.request(`/media/${encodeURIComponent(mediaId)}${preview ? "/preview" : ""}`, {
+            signal,
+        });
         return new Blob([response.body], { type: inertMediaType(response.headers.get("content-type")) });
     }
 

@@ -18,14 +18,16 @@ import { PrototypeIcon } from "../prototype-icon";
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { NavKey } from "../../NavRail";
+import type { MatronJournalClient } from "../../client";
+import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import {
-    CoordinatorIcon,
     ChatBubbleIcon,
     InboxTrayIcon,
     LensIcon,
     LayersIcon,
     MemoryMarkIcon,
     BoxesIcon,
+    CoordinatorIcon,
 } from "./rail-icons";
 import { registerMorePage, type ShellTab } from "./shell-layout";
 import { MoreNavigationContext } from "./routes";
@@ -39,6 +41,7 @@ import "./shell-phone.pcss";
 type IconComponent = (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
 
 export interface ShellTabBarProps {
+    client?: MatronJournalClient;
     tab: ShellTab;
     /** Whether the bar is on screen: its page shows it and the window is phone-wide. */
     visible: boolean;
@@ -115,6 +118,7 @@ function MorePage({
 }
 
 export function ShellTabBar({
+    client,
     tab,
     visible,
     counts,
@@ -172,7 +176,7 @@ export function ShellTabBar({
     const tabButton = (
         key: ShellTab,
         label: string,
-        Icon: IconComponent,
+        icon: React.ReactNode,
         count: number,
         noun: string,
         tone: "needs-you" | "unread",
@@ -190,7 +194,7 @@ export function ShellTabBar({
             }}
         >
             <span className="mn_ShellTab_icon" aria-hidden="true">
-                <Icon />
+                {icon}
                 <Badge count={count} tone={tone} />
             </span>
             <span className="mn_ShellTab_label" aria-hidden="true">
@@ -255,7 +259,7 @@ export function ShellTabBar({
                         tabButton(
                             "coordinator",
                             "Coordinator",
-                            CoordinatorIcon,
+                            <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />,
                             coordinatorUnread,
                             "unread",
                             "unread",
@@ -264,14 +268,20 @@ export function ShellTabBar({
                     {tabButton(
                         "for-you",
                         "For you",
-                        InboxTrayIcon,
+                        <InboxTrayIcon />,
                         counts.decisions ?? 0,
                         "need you",
                         "needs-you",
                         () => choose(() => onSelect("decisions")),
                     )}
-                    {tabButton("chats", "Chats", ChatBubbleIcon, counts.conversations ?? 0, "unread", "unread", () =>
-                        choose(() => onSelect("conversations")),
+                    {tabButton(
+                        "chats",
+                        "Chats",
+                        <ChatBubbleIcon />,
+                        counts.conversations ?? 0,
+                        "unread",
+                        "unread",
+                        () => choose(() => onSelect("conversations")),
                     )}
                     <button
                         ref={moreButton}

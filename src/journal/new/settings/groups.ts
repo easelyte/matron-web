@@ -48,7 +48,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
         key: "coordinator",
         label: "Coordinator",
         keywords:
-            "coordinator conversation pick choose change clear approve chats spawns file transfers auto-approve routines approval key",
+            "coordinator conversation picture avatar pick choose change clear approve chats spawns file transfers auto-approve routines approval key",
     },
     {
         key: "notifications",

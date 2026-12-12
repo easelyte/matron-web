@@ -54,10 +54,14 @@ import {
     type NotifyMode,
 } from "./notifications";
 import { COORDINATOR_LOCKED } from "./coordinator-consent";
+import { CoordinatorAvatar } from "./CoordinatorAvatar";
+import { COORDINATOR_PICTURE_TYPES, prepareCoordinatorPicture } from "./coordinator-avatar-image";
+import { PersonCheckIcon } from "./icons";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
 import { lookAttribute, useLook, useNewSettings } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
+import { CoordinatorIcon } from "./new/shell/rail-icons";
 import { SHELL_PHONE_MAX, shellTabBarVisible, useWindowAtMost } from "./new/shell/shell-layout";
 import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
@@ -422,10 +426,9 @@ function CoordinatorSettings({
     const transferState = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorTransferConsent);
     const convoId = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConvoId);
     const conversations = useSyncExternalStore(client.subscribe, () => client.getSnapshot().conversations);
-    const autoSpawns = useSyncExternalStore(
-        client.subscribe,
-        () => client.getSnapshot().userSettings,
-    )?.auto_approve_coordinator_spawns;
+    const userSettings = useSyncExternalStore(client.subscribe, () => client.getSnapshot().userSettings);
+    const autoSpawns = userSettings?.auto_approve_coordinator_spawns;
+    const picture = userSettings?.coordinator_avatar;
     const autoSpawnsError = useSyncExternalStore(client.subscribe, () => client.getSnapshot().spawnApprovalError);
     // The Coordinator and its approval switches stay disabled until the approval-key state is
     // known to be open: a change sent unsigned to an account with a key is refused anyway.
@@ -454,7 +457,7 @@ function CoordinatorSettings({
     const enabled = state?.enabled;
     const transfers = transferState?.enabled;
     const known = convoId !== undefined;
-    if (enabled === undefined && transfers === undefined && !known) return null;
+    if (enabled === undefined && transfers === undefined && !known && picture === undefined) return null;
     const conversation = convoId ? conversations.find((candidate) => candidate.id === convoId) : undefined;
     const title = convoId ? (conversation ? displayTitle(conversation) : convoId) : undefined;
     const clear = async (): Promise<void> => {
@@ -523,6 +526,7 @@ function CoordinatorSettings({
                         )}
                     </div>
                 )}
+                {picture !== undefined && <CoordinatorPictureSetting client={client} picture={picture} fresh={fresh} />}
                 {enabled !== undefined && (
                     <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
                         <span className="mj_SettingsSheet_switchText">
@@ -639,6 +643,72 @@ function CoordinatorSettings({
                 </p>
             ) : null}
         </section>
+    );
+}
+
+function CoordinatorPictureSetting({
+    client,
+    picture,
+    fresh,
+}: {
+    client: MatronJournalClient;
+    picture: string | null;
+    fresh: boolean;
+}): React.ReactElement {
+    const input = useRef<HTMLInputElement>(null);
+    const saving = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorAvatarSaving);
+    const error = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorAvatarError);
+    return (
+        <div
+            className="mj_SettingsSheet_row mj_SettingsSheet_coordinatorRow"
+            data-setting="coordinator-picture"
+            aria-busy={saving}
+        >
+            <span className="mj_SettingsSheet_switchText">
+                <span>Picture</span>
+                {error && (
+                    <span className="mj_SettingsSheet_error" role="alert">
+                        {error}
+                    </span>
+                )}
+            </span>
+            <span className="mj_SettingsSheet_rowActions">
+                <span className="mj_SettingsSheet_coordinatorPicture">
+                    <CoordinatorAvatar client={client} fallback={fresh ? CoordinatorIcon : PersonCheckIcon} />
+                </span>
+                <input
+                    ref={input}
+                    type="file"
+                    accept={COORDINATOR_PICTURE_TYPES}
+                    aria-label="Coordinator picture"
+                    hidden
+                    disabled={saving}
+                    onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (file) void client.setCoordinatorAvatar(() => prepareCoordinatorPicture(file));
+                    }}
+                />
+                <button
+                    type="button"
+                    className="mj_SettingsSheet_rowButton"
+                    disabled={saving}
+                    onClick={() => input.current?.click()}
+                >
+                    Choose…
+                </button>
+                {picture !== null && (
+                    <button
+                        type="button"
+                        className="mj_SettingsSheet_rowButton mj_SettingsSheet_rowButton_critical"
+                        disabled={saving}
+                        onClick={() => void client.setCoordinatorAvatar(null)}
+                    >
+                        Remove
+                    </button>
+                )}
+            </span>
+        </div>
     );
 }
 

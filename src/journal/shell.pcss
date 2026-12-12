@@ -394,7 +394,8 @@ button {
     align-items: center;
 }
 
-.mj_NavRail_icon svg {
+.mj_NavRail_icon svg,
+.mj_NavRail_icon > .mj_CoordinatorImage {
     width: 22px;
     height: 22px;
 }
@@ -1052,6 +1053,17 @@ button {
     mask-repeat: no-repeat;
     -webkit-mask-size: contain;
     mask-size: contain;
+}
+
+.mj_CoordinatorSender {
+    display: flex;
+    flex-shrink: 0;
+    font-size: var(--mj-icon-md);
+}
+
+.mj_CoordinatorSender > svg {
+    width: 1em;
+    height: 1em;
 }
 
 .mj_EventTile_line {
@@ -1773,6 +1785,18 @@ label.mj_SettingsSheet_row {
 
 .mj_SettingsSheet_switchRow {
     align-items: center;
+}
+
+.mj_SettingsSheet_coordinatorPicture {
+    display: flex;
+    flex-shrink: 0;
+    color: var(--mj-color-text-action-accent);
+    font-size: 28px;
+}
+
+.mj_SettingsSheet_coordinatorPicture > svg {
+    width: 1em;
+    height: 1em;
 }
 
 .mj_SettingsSheet_switchText {

@@ -60,6 +60,7 @@ import { type ClientState, type Conversation, conversationTitle } from "../../ty
 import { useFocusTrap } from "../../use-focus-trap";
 import type { Feedback } from "../../feedback";
 import { FeedbackToast, PillButton, SearchCapsule } from "../primitives/primitives";
+import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import { CoordinatorIcon } from "../shell/rail-icons";
 import "./coordinator-sheets.pcss";
 
@@ -276,7 +277,7 @@ export function CoordinatorChooserSheetNew({
                 {!current && (
                     <>
                         <div className="mn_Cs_chooserIcon">
-                            <CoordinatorIcon />
+                            <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
                         </div>
                         <h3>No Coordinator yet</h3>
                     </>

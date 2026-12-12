@@ -251,6 +251,11 @@ Please see LICENSE files in the repository root for full details.
     overflow: visible;
 }
 
+[data-shell="new"] .mj_NavRail_icon > .mj_CoordinatorImage {
+    width: 100%;
+    height: 100%;
+}
+
 [data-shell="new"] .mn_CoordinatorGlyph_eye {
     fill: var(--matron-surface-card);
 }
@@ -895,7 +900,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"] .mn_ShellSearch svg,
-[data-shell="new"] .mn_ShellTab_icon svg {
+[data-shell="new"] .mn_ShellTab_icon svg,
+[data-shell="new"] .mn_ShellTab_icon > .mj_CoordinatorImage {
     width: var(--matron-height-tab-icon);
     height: var(--matron-height-tab-icon);
 }
