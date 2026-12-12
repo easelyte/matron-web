@@ -62,6 +62,7 @@ import type { Feedback } from "../../feedback";
 import { FeedbackToast, PillButton, SearchCapsule } from "../primitives/primitives";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import { CoordinatorIcon } from "../shell/rail-icons";
+import { isSingleEmoji, PIN_EMOJI_GROUPS } from "./pin-emoji";
 import "./coordinator-sheets.pcss";
 
 // ── Frame ─────────────────────────────────────────────────────────────────────────────────────
@@ -1057,32 +1058,49 @@ function PinEditSheetNew({
     );
 }
 
-const PIN_EMOJI = [
-    ["🛟", "lifebuoy help support"],
-    ["🚀", "rocket release launch"],
-    ["🔧", "wrench tools fix"],
-    ["📦", "package box ship"],
-    ["🧪", "test lab experiment"],
-    ["🔒", "lock security"],
-    ["📊", "chart analytics"],
-    ["🧠", "brain research"],
-    ["🎨", "design art palette"],
-    ["💬", "chat speech"],
-    ["📚", "docs books"],
-    ["🛠", "tools build"],
-    ["🌐", "web globe"],
-    ["🐞", "bug"],
-    ["⚙️", "settings gear"],
-    ["🔔", "bell"],
-    ["⭐", "star"],
-    ["🔥", "fire urgent"],
-    ["🌱", "sprout new"],
-    ["🧭", "compass"],
-    ["🏁", "finish flag"],
-    ["📌", "pin"],
-    ["🧹", "cleanup broom"],
-    ["💡", "idea"],
-];
+const FIRST_LETTER = ["", "Use first letter"] as const;
+const PIN_EMOJI = PIN_EMOJI_GROUPS.flatMap((group) => group.emoji);
+const PIN_EMOJI_BROWSE_GROUPS = PIN_EMOJI_GROUPS.map((group, index) =>
+    index === 0 ? { ...group, emoji: [FIRST_LETTER, ...group.emoji] } : group,
+);
+
+function pinEmojiKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
+    const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+    const button = event.target as HTMLButtonElement;
+    const index = buttons.indexOf(button);
+    if (index < 0) return;
+
+    switch (event.key) {
+        case "Enter":
+            event.preventDefault();
+            button.click();
+            break;
+        case "ArrowLeft":
+        case "ArrowRight":
+            event.preventDefault();
+            buttons[index + (event.key === "ArrowLeft" ? -1 : 1)]?.focus();
+            break;
+        case "ArrowUp":
+        case "ArrowDown": {
+            event.preventDefault();
+            const up = event.key === "ArrowUp";
+            const candidates = buttons.filter((tile) =>
+                up ? tile.offsetTop < button.offsetTop : tile.offsetTop > button.offsetTop,
+            );
+            const rowTop = (up ? candidates.at(-1) : candidates[0])?.offsetTop;
+            const row = candidates.filter((tile) => tile.offsetTop === rowTop);
+            // A heading can leave a short row. Stay as close to the same column as possible.
+            row.reduce(
+                (nearest, tile) =>
+                    Math.abs(tile.offsetLeft - button.offsetLeft) < Math.abs(nearest.offsetLeft - button.offsetLeft)
+                        ? tile
+                        : nearest,
+                row[0],
+            )?.focus();
+            break;
+        }
+    }
+}
 
 function PinEmojiPicker({
     emoji,
@@ -1095,14 +1113,21 @@ function PinEmojiPicker({
 }): React.ReactElement {
     const [open, setOpen] = useState(true);
     const [query, setQuery] = useState("");
-    const [active, setActive] = useState(0);
+    const [active, setActive] = useState("");
     const trigger = useRef<HTMLButtonElement>(null);
-    // The first-letter tile is the design's reset; it hides while a search is typed.
-    const searching = query.trim() !== "";
-    const options = [
-        ...(searching ? [] : [["", "Use first letter"]]),
-        ...PIN_EMOJI.filter(([glyph, name]) => !searching || (glyph + " " + name).includes(query.trim().toLowerCase())),
-    ];
+    const grid = useRef<HTMLDivElement>(null);
+    const trimmed = query.trim();
+    const needle = trimmed.toLowerCase().replaceAll("\uFE0F", "");
+    const matches = trimmed
+        ? PIN_EMOJI.filter(([glyph, name]) => needle && (glyph.replaceAll("\uFE0F", "") + " " + name).includes(needle))
+        : [];
+    if (isSingleEmoji(trimmed) && !matches.some(([glyph]) => glyph.replaceAll("\uFE0F", "") === needle)) {
+        matches.unshift([trimmed, trimmed]);
+    }
+    const groups = trimmed ? [{ label: "", emoji: matches }] : PIN_EMOJI_BROWSE_GROUPS;
+    const tabStop = groups.some((group) => group.emoji.some(([glyph]) => glyph === active))
+        ? active
+        : groups[0].emoji[0]?.[0];
     return (
         <div
             className="mn_PinPicker"
@@ -1125,6 +1150,11 @@ function PinEmojiPicker({
                         className="mn_PinPicker_search"
                         onKeyDown={(event) => {
                             if (event.key === "Enter") event.preventDefault();
+                            if (event.key !== "ArrowDown") return;
+                            const first = grid.current?.querySelector("button");
+                            if (!first) return;
+                            event.preventDefault();
+                            first.focus();
                         }}
                     >
                         <SearchCapsule
@@ -1133,7 +1163,8 @@ function PinEmojiPicker({
                             value={query}
                             onChange={(value) => {
                                 setQuery(value);
-                                setActive(0);
+                                setActive("");
+                                if (grid.current) grid.current.scrollTop = 0;
                             }}
                         />
                     </div>
@@ -1142,45 +1173,33 @@ function PinEmojiPicker({
             {open && (
                 <div
                     className="mn_PinPicker_grid"
+                    ref={grid}
                     role="group"
                     aria-label="Emoji picker"
-                    onKeyDown={(event) => {
-                        const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
-                        const index = buttons.indexOf(event.target as HTMLButtonElement);
-                        if (index < 0) return;
-                        const columns =
-                            getComputedStyle(event.currentTarget).gridTemplateColumns.split(" ").length || 1;
-                        const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[
-                            event.key
-                        ];
-                        if (event.key === "Enter") {
-                            event.preventDefault();
-                            buttons[index].click();
-                        } else if (delta !== undefined) {
-                            event.preventDefault();
-                            const next = Math.max(0, Math.min(buttons.length - 1, index + delta));
-                            setActive(next);
-                            buttons[next].focus();
-                        }
-                    }}
+                    onKeyDown={pinEmojiKeyDown}
                 >
-                    {options.map(([glyph, name], index) => (
-                        <button
-                            key={name}
-                            type="button"
-                            aria-label={name}
-                            title={name}
-                            aria-pressed={emoji === glyph}
-                            tabIndex={index === active ? 0 : -1}
-                            onFocus={() => setActive(index)}
-                            onClick={() => onPick(glyph)}
-                        >
-                            {glyph || letter}
-                        </button>
+                    {groups.map((group) => (
+                        <React.Fragment key={group.label}>
+                            {group.label && <h3 className="mn_PinPicker_heading">{group.label}</h3>}
+                            {group.emoji.map(([glyph, name]) => (
+                                <button
+                                    key={glyph}
+                                    type="button"
+                                    aria-label={name}
+                                    title={name}
+                                    aria-pressed={emoji === glyph}
+                                    tabIndex={glyph === tabStop ? 0 : -1}
+                                    onFocus={() => setActive(glyph)}
+                                    onClick={() => onPick(glyph)}
+                                >
+                                    {glyph || letter}
+                                </button>
+                            ))}
+                        </React.Fragment>
                     ))}
-                    {options.length === 0 && (
+                    {trimmed && matches.length === 0 && (
                         <p className="mn_PinPicker_none" role="status">
-                            Nothing matches “{query.trim()}”.
+                            Nothing matches “{trimmed}”.
                         </p>
                     )}
                 </div>

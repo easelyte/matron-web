@@ -537,11 +537,11 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         await type(sheet.querySelector("#mj-pin-label"), "Review");
         await type(sheet.querySelector('[aria-label="Search emoji"]'), "zzzz");
         expect(sheet.querySelector(".mn_PinPicker_none")!.textContent).toBe("Nothing matches “zzzz”.");
-        await type(sheet.querySelector('[aria-label="Search emoji"]'), "pin");
+        await type(sheet.querySelector('[aria-label="Search emoji"]'), "📌");
         // A search hides the first-letter tile and leaves the matches only.
         expect(sheet.querySelector('[aria-label="Use first letter"]')).toBeNull();
         const pin = sheet.querySelector<HTMLButtonElement>('[aria-label="pin"]')!;
-        pin.focus();
+        await act(async () => pin.focus());
         await act(async () => pin.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
         expect(document.activeElement).toBe(pin);
         await act(async () => pin.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
@@ -558,6 +558,78 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         expect(sheet.querySelector('[role="alert"]')!.textContent).toBe("Couldn't pin: the journal is unreachable.");
         expect(onClose).not.toHaveBeenCalled();
         await click(button(sheet, "Pin"));
+        expect(onClose).toHaveBeenCalled();
+    });
+
+    it("groups browse options and searches across groups", async () => {
+        const client = signedInClient({}, { journalPins: [] });
+        await render(
+            <PinDialog
+                client={client}
+                state={client.getSnapshot()}
+                target={{ kind: "edit", convoId: "c2" }}
+                onClose={jest.fn()}
+            />,
+        );
+        const sheet = pinDialog()!;
+        const picker = sheet.querySelector('[aria-label="Emoji picker"]')!;
+        const search = sheet.querySelector('[aria-label="Search emoji"]');
+        expect(Array.from(picker.querySelectorAll("h3"), (heading) => heading.textContent)).toEqual([
+            "Work",
+            "People & faces",
+            "Animals & nature",
+            "Food",
+            "Places & travel",
+            "Objects",
+            "Symbols",
+        ]);
+        expect(picker.querySelector("button")?.getAttribute("aria-label")).toBe("Use first letter");
+        const lastWork = picker.querySelector<HTMLButtonElement>('[aria-label="idea"]')!;
+        await act(async () => lastWork.focus());
+        await act(async () =>
+            lastWork.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+        );
+        expect(document.activeElement?.textContent).toBe("😀");
+
+        await type(search, " COMPUTER ");
+        expect(picker.querySelectorAll("h3")).toHaveLength(0);
+        expect(Array.from(picker.querySelectorAll("button"), (tile) => tile.textContent)).toEqual(["👩‍💻", "💻"]);
+        await type(search, "");
+        expect(picker.querySelector("h3")?.textContent).toBe("Work");
+        expect(picker.querySelector("button")?.tabIndex).toBe(0);
+    });
+
+    it("offers a pasted emoji, rejects arbitrary text, and saves the full glyph", async () => {
+        const custom = "👩🏿‍❤️‍💋‍👨🏻";
+        const putPin = jest.fn().mockResolvedValue({ pins: [{ ...PIN, emoji: custom }], limit: 5 });
+        const client = signedInClient({ putPin }, { journalPins: [PIN] });
+        const onClose = jest.fn();
+        await render(
+            <PinDialog
+                client={client}
+                state={client.getSnapshot()}
+                target={{ kind: "edit", convoId: "c1" }}
+                onClose={onClose}
+            />,
+        );
+        const sheet = pinDialog()!;
+        const picker = sheet.querySelector('[aria-label="Emoji picker"]')!;
+        const search = sheet.querySelector('[aria-label="Search emoji"]');
+        for (const invalid of ["arbitrary text", "7", "🐬 text", "🐬🐬", "🐬‍"]) {
+            await type(search, invalid);
+            expect(picker.querySelector("button")).toBeNull();
+        }
+        await type(search, "👩");
+        expect(Array.from(picker.querySelectorAll("button"), (tile) => tile.textContent)).toEqual(["👩", "👩‍💻"]);
+        for (const glyph of ["🇨🇦", "7️⃣", "👍🏽", "🏽", custom]) {
+            await type(search, glyph);
+            expect(picker.querySelector("button")?.textContent).toBe(glyph);
+        }
+        await click(picker.querySelector("button"));
+        expect(sheet.querySelector(".mn_PinSheet_glyph")?.textContent).toBe(custom);
+        await click(button(sheet, "Save"));
+        expect(putPin).toHaveBeenCalledWith("c1", { label: "Release", emoji: custom });
+        expect(client.getSnapshot().journalPins?.[0].emoji).toBe(custom);
         expect(onClose).toHaveBeenCalled();
     });
 
