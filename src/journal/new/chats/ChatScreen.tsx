@@ -40,6 +40,7 @@ import { type OpeningTap, trackOpeningPointer } from "../../use-dismissable-popo
 import { useSessionStatusSheet } from "./use-session-status-sheet";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
+import { CoordinatorIcon } from "../shell/rail-icons";
 import { boxInitial, boxSlot } from "./model";
 import { modelEffortLine } from "./screen-model";
 
@@ -67,7 +68,13 @@ export function ChatAvatar({
             data-box={room || coordinator ? undefined : slot}
             aria-hidden="true"
         >
-            {coordinator ? <CoordinatorAvatar client={client} /> : room ? <ConversationsIcon /> : boxInitial(boxName)}
+            {coordinator ? (
+                <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
+            ) : room ? (
+                <ConversationsIcon />
+            ) : (
+                boxInitial(boxName)
+            )}
         </span>
     );
 }
@@ -266,7 +273,7 @@ export function SenderInitial({
 }): React.ReactElement {
     return (
         <span className={`mn_SenderInitial${coordinator ? " mn_CoordinatorAvatar" : ""}`} aria-hidden="true">
-            {coordinator ? <CoordinatorAvatar client={client} /> : boxInitial(name)}
+            {coordinator ? <CoordinatorAvatar client={client} fallback={CoordinatorIcon} /> : boxInitial(name)}
         </span>
     );
 }

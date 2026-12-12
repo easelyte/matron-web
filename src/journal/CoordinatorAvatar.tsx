@@ -8,7 +8,6 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "./client";
-import { CoordinatorIcon } from "./new/shell/rail-icons";
 
 import "./CoordinatorAvatar.pcss";
 
@@ -17,10 +16,10 @@ const noSubscription = (): (() => void) => () => undefined;
 /** Decorative wherever the surrounding control or sender line already names the Coordinator. */
 export function CoordinatorAvatar({
     client,
-    fallback: Glyph = CoordinatorIcon,
+    fallback: Glyph,
 }: {
     client?: MatronJournalClient;
-    fallback?: (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
+    fallback: (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
 }): React.ReactElement {
     const mediaId = useSyncExternalStore(
         client?.subscribe ?? noSubscription,

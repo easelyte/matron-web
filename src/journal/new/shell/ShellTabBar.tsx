@@ -20,7 +20,15 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, use
 import type { NavKey } from "../../NavRail";
 import type { MatronJournalClient } from "../../client";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
-import { ChatBubbleIcon, InboxTrayIcon, LensIcon, LayersIcon, MemoryMarkIcon, BoxesIcon } from "./rail-icons";
+import {
+    ChatBubbleIcon,
+    InboxTrayIcon,
+    LensIcon,
+    LayersIcon,
+    MemoryMarkIcon,
+    BoxesIcon,
+    CoordinatorIcon,
+} from "./rail-icons";
 import { registerMorePage, type ShellTab } from "./shell-layout";
 import { MoreNavigationContext } from "./routes";
 
@@ -251,7 +259,7 @@ export function ShellTabBar({
                         tabButton(
                             "coordinator",
                             "Coordinator",
-                            <CoordinatorAvatar client={client} />,
+                            <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />,
                             coordinatorUnread,
                             "unread",
                             "unread",

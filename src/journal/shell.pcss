@@ -394,14 +394,10 @@ button {
     align-items: center;
 }
 
-.mj_NavRail_icon svg {
+.mj_NavRail_icon svg,
+.mj_NavRail_icon > .mj_CoordinatorImage {
     width: 22px;
     height: 22px;
-}
-
-.mj_NavRail_icon > .mj_CoordinatorImage {
-    width: var(--matron-height-tab-icon);
-    height: var(--matron-height-tab-icon);
 }
 
 .mj_NavRail_label {
@@ -1794,17 +1790,13 @@ label.mj_SettingsSheet_row {
 .mj_SettingsSheet_coordinatorPicture {
     display: flex;
     flex-shrink: 0;
-    color: var(--matron-accent-fill);
-    font-size: var(--matron-height-button);
+    color: var(--mj-color-text-action-accent);
+    font-size: 28px;
 }
 
 .mj_SettingsSheet_coordinatorPicture > svg {
     width: 1em;
     height: 1em;
-}
-
-.mj_SettingsSheet_coordinatorPicture .mn_CoordinatorGlyph_eye {
-    fill: var(--matron-surface-card);
 }
 
 .mj_SettingsSheet_switchText {

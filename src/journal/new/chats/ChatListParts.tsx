@@ -33,6 +33,7 @@ import { displayRawTitle, displayTitle } from "../../SessionTag";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
+import { CoordinatorIcon } from "../shell/rail-icons";
 import {
     boxInitial,
     boxSlot,
@@ -154,7 +155,7 @@ export function ChatRow({
                     aria-hidden="true"
                 >
                     {coordinator ? (
-                        <CoordinatorAvatar client={client} />
+                        <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
                     ) : pin ? (
                         pinGlyph(pin)
                     ) : pinned ? (

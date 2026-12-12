@@ -55,12 +55,13 @@ import {
 } from "./notifications";
 import { COORDINATOR_LOCKED } from "./coordinator-consent";
 import { CoordinatorAvatar } from "./CoordinatorAvatar";
-import { COORDINATOR_PICTURE_TYPES } from "./coordinator-avatar-image";
+import { COORDINATOR_PICTURE_TYPES, prepareCoordinatorPicture } from "./coordinator-avatar-image";
 import { PersonCheckIcon } from "./icons";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
 import { lookAttribute, useLook, useNewSettings } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
+import { CoordinatorIcon } from "./new/shell/rail-icons";
 import { SHELL_PHONE_MAX, shellTabBarVisible, useWindowAtMost } from "./new/shell/shell-layout";
 import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
@@ -673,7 +674,7 @@ function CoordinatorPictureSetting({
             </span>
             <span className="mj_SettingsSheet_rowActions">
                 <span className="mj_SettingsSheet_coordinatorPicture">
-                    <CoordinatorAvatar client={client} fallback={fresh ? undefined : PersonCheckIcon} />
+                    <CoordinatorAvatar client={client} fallback={fresh ? CoordinatorIcon : PersonCheckIcon} />
                 </span>
                 <input
                     ref={input}
@@ -685,7 +686,7 @@ function CoordinatorPictureSetting({
                     onChange={(event) => {
                         const file = event.currentTarget.files?.[0];
                         event.currentTarget.value = "";
-                        if (file) void client.setCoordinatorAvatar(file);
+                        if (file) void client.setCoordinatorAvatar(() => prepareCoordinatorPicture(file));
                     }}
                 />
                 <button

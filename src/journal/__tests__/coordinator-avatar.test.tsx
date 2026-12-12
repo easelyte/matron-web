@@ -13,6 +13,7 @@ import { MatronJournalClient } from "../client";
 import { CoordinatorAvatar } from "../CoordinatorAvatar";
 import { reloadLooks } from "../look";
 import { resetSettingsGroup } from "../new/settings/SettingsLayout";
+import { CoordinatorIcon } from "../new/shell/rail-icons";
 import { SettingsSheet } from "../SettingsSheet";
 import type { ClientState, UserSettings } from "../types";
 
@@ -77,7 +78,9 @@ describe("Coordinator picture", () => {
     });
 
     it("renders the robot without fetching when the picture is null", async () => {
-        await act(async () => root.render(<CoordinatorAvatar client={clientWithPicture(null)} />));
+        await act(async () =>
+            root.render(<CoordinatorAvatar client={clientWithPicture(null)} fallback={CoordinatorIcon} />),
+        );
         expect(container.querySelector(".mn_CoordinatorGlyph")).not.toBeNull();
         expect(container.querySelector("img")).toBeNull();
         expect(fetchMock).not.toHaveBeenCalled();
@@ -85,7 +88,9 @@ describe("Coordinator picture", () => {
 
     it("falls back to the robot if fetching the preview fails", async () => {
         fetchMock.mockResolvedValue(reply({ error: "Media not found" }, 404));
-        await act(async () => root.render(<CoordinatorAvatar client={clientWithPicture(PICTURE)} />));
+        await act(async () =>
+            root.render(<CoordinatorAvatar client={clientWithPicture(PICTURE)} fallback={CoordinatorIcon} />),
+        );
         expect(container.querySelector(".mn_CoordinatorGlyph")).not.toBeNull();
         expect(container.querySelector("img")).toBeNull();
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -100,8 +105,8 @@ describe("Coordinator picture", () => {
         await act(async () =>
             root.render(
                 <>
-                    <CoordinatorAvatar client={client} />
-                    <CoordinatorAvatar client={client} />
+                    <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
+                    <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
                 </>,
             ),
         );
@@ -163,6 +168,9 @@ describe("Coordinator picture", () => {
             );
         }
         const row = container.querySelector<HTMLElement>('[data-setting="coordinator-picture"]')!;
+        const glyph = row.querySelector(".mj_SettingsSheet_coordinatorPicture > svg");
+        expect(glyph?.getAttribute("aria-hidden")).toBe("true");
+        expect(glyph?.classList.contains("mn_CoordinatorGlyph")).toBe(look === "new");
         const button = (label: string): HTMLButtonElement | undefined =>
             [...row.querySelectorAll("button")].find((item) => item.textContent === label);
         const input = row.querySelector<HTMLInputElement>('input[type="file"]')!;

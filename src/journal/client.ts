@@ -22,7 +22,6 @@ import {
 } from "./api";
 import type { Contact, ContactInvite, InviteAskAnswer, InviteAskDecision, InviteOpened } from "./contacts";
 import { shareableInviteLink } from "./contact-link";
-import { prepareCoordinatorPicture } from "./coordinator-avatar-image";
 import { JournalConnection } from "./connection";
 import { FilesApi } from "./files/filesApi";
 import { viewingConvoId, watchTabFocus } from "./viewing";
@@ -3788,7 +3787,7 @@ export class MatronJournalClient {
         return this.patchUserSettings({ auto_archive_days: days });
     }
 
-    public async setCoordinatorAvatar(file: File | null): Promise<void> {
+    public async setCoordinatorAvatar(preparePicture: (() => Promise<Blob>) | null): Promise<void> {
         const api = this.api;
         const gen = this.sessionGen;
         if (!api || this.state.userSettings?.coordinator_avatar === undefined || this.state.coordinatorAvatarSaving)
@@ -3798,8 +3797,8 @@ export class MatronJournalClient {
         this.patch({ coordinatorAvatarSaving: true, coordinatorAvatarError: undefined });
         try {
             let mediaId: string | null = null;
-            if (file) {
-                const picture = await prepareCoordinatorPicture(file);
+            if (preparePicture) {
+                const picture = await preparePicture();
                 const bytes = await picture.arrayBuffer();
                 if (!current()) return;
                 const controller = new AbortController();
