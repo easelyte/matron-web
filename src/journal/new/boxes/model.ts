@@ -161,7 +161,7 @@ export function isWeekLine(line: { id?: string; label: string }): boolean {
     return id.startsWith("week") || /week/i.test(line.label) || id === "secondary";
 }
 
-export const NO_FIVE_HOUR_LIMIT = "5-hour: No 5-hour limit on this plan";
+export const NO_FIVE_HOUR_LIMIT = "No 5-hour limit on this plan";
 
 export function isCodexFiveHour(line: { id?: string; label: string }): boolean {
     return !!line.id?.startsWith("codex:") && /· 5-hour$/.test(line.label);

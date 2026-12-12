@@ -576,7 +576,7 @@ export function UsagePanel({
                     <React.Fragment key={`${line.agent}:${line.meter.id ?? index}`}>
                         {line === noteBefore && (
                             <div className="mn_UsageDetail_note">
-                                {both ? "Codex " : ""}
+                                {both ? "Codex: " : ""}
                                 {NO_FIVE_HOUR_LIMIT}
                             </div>
                         )}

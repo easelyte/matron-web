@@ -436,7 +436,7 @@ describe("usage freshness per provider", () => {
             act(() => root.render(<BoxesScreen rows={rowsFor(report({ lines: [...lines] }))} />));
             const note = container.querySelector(".mn_BxNoFiveHour");
             if (showNote) {
-                expect(note?.textContent).toBe("5-hour: No 5-hour limit on this plan");
+                expect(note?.textContent).toBe("No 5-hour limit on this plan");
                 expect(note?.nextElementSibling?.querySelector("[role='meter']")?.getAttribute("aria-label")).toBe(
                     "Codex Weekly",
                 );

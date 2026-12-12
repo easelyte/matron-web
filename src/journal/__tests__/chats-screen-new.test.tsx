@@ -1414,7 +1414,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(panel.textContent).not.toContain("not reported");
             const [note] = panel.querySelectorAll(".mn_UsageDetail_note");
             expect(panel.querySelectorAll(".mn_UsageDetail_note")).toHaveLength(1);
-            expect(note.textContent).toBe("Codex 5-hour: No 5-hour limit on this plan");
+            expect(note.textContent).toBe("Codex: No 5-hour limit on this plan");
             expect(note.querySelector("[role='progressbar']")).toBeNull();
             expect(note.nextElementSibling?.querySelector("b")?.textContent).toBe("Codex Weekly");
         },
@@ -1431,9 +1431,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await lookOn();
         await settle();
         await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
-        expect(header().querySelector(".mn_UsageDetail_note")?.textContent).toBe(
-            "5-hour: No 5-hour limit on this plan",
-        );
+        expect(header().querySelector(".mn_UsageDetail_note")?.textContent).toBe("No 5-hour limit on this plan");
     });
 
     it("reconciles the popover's weekly quota with the active account window, not the newest report", async () => {
