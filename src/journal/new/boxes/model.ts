@@ -66,7 +66,6 @@ export interface UsageGroup {
     label: string;
     meters: Meter[];
     login?: { text: string; broken: boolean };
-    noFiveHour?: boolean;
     /**
      * When the account's week resets ("Sat 4am"), shown once on the provider heading. A meter
      * keeps its own reset only when it differs from this one.
@@ -160,8 +159,6 @@ export function isWeekLine(line: { id?: string; label: string }): boolean {
     const id = rawId.replace(/^codex:(codex:)?/, "");
     return id.startsWith("week") || /week/i.test(line.label) || id === "secondary";
 }
-
-export const NO_FIVE_HOUR_LIMIT = "No 5-hour limit on this plan";
 
 export function isCodexFiveHour(line: { id?: string; label: string }): boolean {
     return !!line.id?.startsWith("codex:") && /· 5-hour$/.test(line.label);
@@ -293,11 +290,6 @@ function usageGroups(readings: LimitReading[], now: number, status: BoxStatus | 
         const stale = groupReadings.length
             ? usageAge(Math.min(...groupReadings.map((r) => r.asOf ?? 0)) || null, now)
             : null;
-        const noFiveHour =
-            codex &&
-            list.length > 0 &&
-            !status?.limits?.lines.some(isCodexFiveHour) &&
-            !list.some(({ line }) => isCodexFiveHour(line));
         const meters = list.map(({ line, asOf }) => {
             const week = isWeekLine(line);
             const name = isFiveHour(line, codex) ? "5-hour" : week ? weekLabel(line) : limitLabel(line.id, line.label);
@@ -317,7 +309,6 @@ function usageGroups(readings: LimitReading[], now: number, status: BoxStatus | 
             account,
             label,
             ...(login ? { login } : {}),
-            ...(noFiveHour ? { noFiveHour } : {}),
             ...(reset ? { reset } : {}),
             ...(stale ? { stale } : {}),
             meters,

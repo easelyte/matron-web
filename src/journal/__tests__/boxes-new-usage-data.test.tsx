@@ -429,20 +429,13 @@ describe("usage freshness per provider", () => {
         });
 
         it.each([
-            ["weekly-only Codex", [LINES[1], LINES[3]], true],
-            ["Codex with a 5-hour window", LINES, false],
-            ["Claude only", LINES.slice(0, 2), false],
-        ] as const)("shows the 5-hour plan note only for weekly-only Codex (%s)", (_name, lines, showNote) => {
+            ["weekly-only Codex", [LINES[1], LINES[3]]],
+            ["Codex with a 5-hour window", LINES],
+        ] as const)("shows a Codex 5-hour row only when the plan reports one (%s)", (_name, lines) => {
             act(() => root.render(<BoxesScreen rows={rowsFor(report({ lines: [...lines] }))} />));
-            const note = container.querySelector(".mn_BxNoFiveHour");
-            if (showNote) {
-                expect(note?.textContent).toBe("No 5-hour limit on this plan");
-                expect(note?.nextElementSibling?.querySelector("[role='meter']")?.getAttribute("aria-label")).toBe(
-                    "Codex Weekly",
-                );
-            } else {
-                expect(note).toBeNull();
-            }
+            const hasWindow = lines.some((line) => /5-hour/.test(line.label));
+            expect(container.querySelector("[aria-label='Codex 5-hour']") !== null).toBe(hasWindow);
+            expect(container.textContent).not.toContain("No 5-hour limit");
         });
 
         it("mutes the stale provider's bars and says how old they are", () => {

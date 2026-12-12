@@ -147,7 +147,6 @@ describe("boxRow", () => {
             {
                 account: "codex",
                 label: "Codex",
-                noFiveHour: true,
                 reset: "Tue 3pm",
                 meters: [
                     {
@@ -179,7 +178,6 @@ describe("boxRow", () => {
             ["5-hour", "Weekly"],
         ]);
         expect(labelsAt(NOW + 2 * H + 1)).toEqual([["Week", "Fable"], ["Weekly"]]);
-        expect(boxRow(device(), report, undefined, NOW + 2 * H + 1).usage[1].noFiveHour).toBeUndefined();
     });
 
     it("shows additional account windows with their own labels and resets", () => {
