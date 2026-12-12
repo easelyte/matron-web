@@ -1587,10 +1587,21 @@ export function ItemDetail({
         updateJump();
         const node = scrollRef.current;
         if (!node || typeof ResizeObserver === "undefined") return;
-        const observer = new ResizeObserver(updateJump);
+        let frame: number | undefined;
+        const observer = new ResizeObserver(() => {
+            // Reading scrollHeight can lay out an attachment preview that is still settling.
+            // Measure after resize delivery so WebKit can deliver that change in the next frame.
+            frame ??= requestAnimationFrame(() => {
+                frame = undefined;
+                updateJump();
+            });
+        });
         observer.observe(node);
         for (const child of node.children) observer.observe(child);
-        return () => observer.disconnect();
+        return () => {
+            observer.disconnect();
+            if (frame !== undefined) cancelAnimationFrame(frame);
+        };
     }, [variant, item, thread, working]);
     const showsWorking = working !== null;
     const shownFor = useRef<{ id: string; shown: boolean } | null>(null);

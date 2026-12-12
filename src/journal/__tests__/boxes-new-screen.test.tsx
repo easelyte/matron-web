@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import type { MatronJournalClient } from "../client";
+import { MatronJournalClient } from "../client";
 import { reloadLooks } from "../look";
 import { BoxesScreen, WAKE_GIVE_UP_MS, WAKE_STORAGE_PREFIX } from "../new/boxes/BoxesScreen";
 import { BoxesMount } from "../new/boxes/BoxesMount";
@@ -584,6 +584,46 @@ it("does not re-render a row whose content is unchanged on a clock tick", () => 
     act(() => root.render(<BoxesScreen rows={later} />));
     expect(renders.mock.calls.map(([row]) => row.id).sort()).toEqual([1, 3]);
     renders.mockRestore();
+});
+
+it("shows a box picture in the list and details and removes it from the picker", async () => {
+    const client = new MatronJournalClient();
+    const update = (boxAvatars: ClientState["boxAvatars"]): void =>
+        (client as unknown as { patch(update: Partial<ClientState>): void }).patch({ boxAvatars });
+    update({ 1: "picture-1", 2: null });
+    jest.spyOn(client, "avatarPreviewStore").mockReturnValue({
+        acquire: () => ({ ready: Promise.resolve("blob:picture-1"), release: jest.fn() }),
+        clear: jest.fn(),
+    });
+    const setPicture = jest.spyOn(client, "setBoxAvatar").mockImplementation(async () => update({ 1: null, 2: null }));
+    await act(async () =>
+        root.render(
+            <BoxesMount
+                client={client}
+                devices={[boxA, boxB, boxC]}
+                state={{ boxStatuses: {} }}
+                error={null}
+                now={NOW}
+            />,
+        ),
+    );
+    expect(table().querySelector<HTMLImageElement>('[data-box="1"] img')?.src).toBe("blob:picture-1");
+    expect(table().querySelector('[data-box="2"] img')).toBeNull();
+    expect(table().querySelector('[data-box="2"] .mn_BoxChip')?.textContent).toBe("box-b");
+    await act(async () => table().querySelector<HTMLButtonElement>('[data-box="3"]')!.click());
+    expect(container.querySelector('[aria-label="Picture"]')).toBeNull();
+
+    await act(async () => container.querySelector<HTMLButtonElement>(".mn_BxBack")!.click());
+    await act(async () => table().querySelector<HTMLButtonElement>('[data-box="1"]')!.click());
+    expect(container.querySelector<HTMLImageElement>(".mn_BxDetail_name img")?.src).toBe("blob:picture-1");
+    const picker = container.querySelector('[aria-label="Picture"]')!;
+    const buttons = () => [...picker.querySelectorAll("button")];
+    expect(buttons().map((button) => button.textContent)).toEqual(["Choose…", "Remove"]);
+    expect(picker.querySelector("input")?.accept).toBe("image/png,image/jpeg,image/webp");
+    await act(async () => buttons()[1].click());
+    expect(setPicture).toHaveBeenCalledWith(1, null);
+    expect(container.querySelector(".mn_BxDetail_name img")).toBeNull();
+    expect(buttons().map((button) => button.textContent)).toEqual(["Choose…"]);
 });
 
 describe("on the Ops page", () => {

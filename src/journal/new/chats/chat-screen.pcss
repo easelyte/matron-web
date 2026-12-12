@@ -2885,3 +2885,9 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-status-failed);
     font-weight: var(--matron-weight-bold);
 }
+
+[data-look="new"].mj_ChatView_body .mn_ChatAvatar:has(> .mj_AvatarImage),
+[data-look="new"] .mn_SenderInitial:has(> .mj_AvatarImage) {
+    background: transparent;
+    box-shadow: none;
+}

@@ -128,7 +128,9 @@ export default (_environment, arguments_) => {
     return {
         mode: development ? "development" : "production",
         bail: true,
-        devtool: development ? "inline-source-map" : "source-map",
+        // Keep production maps for diagnostics and the bundle checks without adding a map URL
+        // to each asset the browser downloads.
+        devtool: development ? "inline-source-map" : "hidden-source-map",
         entry: {
             main: "./src/journal/index.tsx",
             sw: { import: "./src/journal/sw.ts", filename: "sw.js" },
@@ -161,12 +163,12 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 10,
                     },
-                    // Item previews introduce another path to the tracker and preview helpers.
+                    // Item previews and picture pickers add paths to shared UI and media helpers.
                     // Extract even small shared modules rather than duplicating them in each
                     // lazy screen. Keep numeric IDs and separate chunks for different consumers.
                     previewShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,

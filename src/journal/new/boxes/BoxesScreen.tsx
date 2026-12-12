@@ -37,6 +37,7 @@ import {
     VITAL_LABEL,
     vitalStale,
 } from "./model";
+import { BoxPicture, BoxPicturePicker } from "./BoxPicture";
 import type { UsageHistory as UsageHistoryData } from "./history";
 import { type HistoryRead, UsageOverview } from "./UsageOverview";
 import "../legacy-palette.pcss";
@@ -303,6 +304,7 @@ function BoxLink({ row, onOpen }: { row: BoxRow; onOpen: (id: number) => void })
             onClick={() => onOpen(row.id)}
             data-box={row.id}
         >
+            <BoxPicture id={row.id} />
             <BoxChip name={row.name} tone={row.state === "online" ? "done" : "working"} />
         </button>
     );
@@ -636,9 +638,11 @@ function BoxDetail({
                     <span className="mn_BxBack_label">Boxes</span>
                 </DetailBack>
                 <h3 className="mn_BxDetail_name mn_BxHue" style={hue(row.name)}>
+                    <BoxPicture id={row.id} />
                     <BoxChip name={row.name} tone={row.state === "online" ? "done" : "working"} />
                 </h3>
             </div>
+            <BoxPicturePicker id={row.id} />
             <BoxLogins groups={row.usage} />
 
             <section className="mn_BxSection" aria-label="Vitals">

@@ -159,6 +159,7 @@ export interface DeviceDTO {
     is_self: boolean;
     /** The journal-held tag character shown before an agent box's chat titles; null = automatic. */
     tag_char?: string | null;
+    avatar?: string | null;
     /** Enrolment time (ms); the Devices list sorts newest first within apps and agent boxes. */
     created_at?: number;
     /** How many events the device's cursor trails the user's head. */
@@ -284,6 +285,7 @@ export interface AgentRosterEntry {
     device_id: number;
     name: string;
     tag_char?: string | null;
+    avatar?: string | null;
 }
 
 export interface SnapshotResponse {
@@ -458,6 +460,8 @@ export interface JournalControlFrame {
     detail?: string;
     ref?: string;
     request_id?: string;
+    /** hello_ok: the account’s agent roster, when supplied. */
+    agents?: AgentRosterEntry[];
     /** hello_ok: the user's journal pins; absent on a journal that predates them. */
     pins?: unknown;
     /** `hello_ok` and the `settings` op carry the user's journal settings (unvalidated JSON). */
@@ -540,6 +544,17 @@ export interface JournalDeviceMetaFrame {
     device_id: number;
     name: string;
     tag_char?: string | null;
+    avatar?: string | null;
+}
+
+export interface JournalBoxAvatarFrame {
+    kind: "box_avatar";
+    device_id: number;
+    avatar: string | null;
+}
+
+export function parseBoxAvatar(value: unknown): string | null | undefined {
+    return value === null || (typeof value === "string" && value.trim()) ? value : undefined;
 }
 
 // Coordinator briefing fan-out (client sockets only, never replayed; journal protocol.md
@@ -591,6 +606,7 @@ export type ServerFrame =
     | JournalRpcFrame
     | JournalBoxStatusFrame
     | JournalDeviceMetaFrame
+    | JournalBoxAvatarFrame
     | JournalBriefingFrame
     | JournalDefaultsFrame
     | JournalBoxDefaultsFrame
@@ -837,6 +853,8 @@ export interface ClientState {
     agents: AgentRosterEntry[];
     /** Account device names from GET /devices, including disconnected boxes. */
     agentDevices?: AgentRosterEntry[];
+    /** Latest picture per box, with null for a box that supports pictures and has none. */
+    boxAvatars?: Record<number, string | null>;
     textStreams: Record<string, string>;
     toolStreams: Record<string, ToolStreamState>;
     dragActive: boolean;

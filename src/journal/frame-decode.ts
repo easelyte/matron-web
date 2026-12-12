@@ -199,6 +199,7 @@ export function decodeServerFrame(raw: unknown): FrameDecodeResult {
         // Fan-out frames for client sockets (never sequenced, never replayed): each consumer
         // validates its own payload.
         case "device_meta":
+        case "box_avatar":
         case "briefing":
         case "defaults":
         case "box_defaults":
