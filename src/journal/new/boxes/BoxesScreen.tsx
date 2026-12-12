@@ -32,7 +32,6 @@ import {
     gaugeLabel,
     gaugeSub,
     levelOf,
-    NO_FIVE_HOUR_LIMIT,
     rowSignature,
     VITAL_LABEL,
     vitalStale,
@@ -252,10 +251,6 @@ function BoxLogins({ groups }: { groups: UsageGroup[] }): React.ReactElement | n
     return <div className="mn_BxLogins">{logins}</div>;
 }
 
-function NoFiveHourNote(): React.ReactElement {
-    return <span className="mn_BxMeters_note mn_BxNoFiveHour">{NO_FIVE_HOUR_LIMIT}</span>;
-}
-
 function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
     const reported = groups.filter((group) => group.meters.length);
     if (!reported.length) return <NotReported />;
@@ -268,7 +263,6 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                         {group.reset ? <span className="mn_BxAccount_reset"> · resets {group.reset}</span> : null}
                     </div>
                     <div className="mn_BxMeters">
-                        {group.noFiveHour && <NoFiveHourNote />}
                         {group.meters.map((meter) => (
                             <MeterRow
                                 key={meter.key}
@@ -489,7 +483,6 @@ function PhoneUsageGroup({ group }: { group: UsageGroup }): React.ReactElement |
         <>
             <span className="mn_BxGrid_key">{group.label}</span>
             <div className="mn_BxGrid_meters">
-                {group.noFiveHour && <NoFiveHourNote />}
                 {group.meters.map((meter) => (
                     <Cell
                         key={meter.key}
