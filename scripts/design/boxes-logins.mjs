@@ -59,13 +59,11 @@ try {
                 assert.equal(await boxA.locator(".mn_BxLogin").textContent(), "Claude login: last OK 3h ago");
                 assert.equal(await boxB.locator(".mn_BxLogin").textContent(), "Codex login: expired since 14:02");
                 if (width === 390) {
-                    assert.equal(await lines.last().evaluate((el) => getComputedStyle(el).gridColumn), "1 / -1");
+                    assert.equal(await page.locator(".mn_BxPhoneRow_line + .mn_BxLogins .mn_BxLogin").count(), 2);
                     assert.equal(await boxB.locator(".mn_BxGrid_key").filter({ hasText: "Codex" }).count(), 0);
                 } else {
-                    assert.equal(
-                        await boxB.locator(".mn_BxAccount").filter({ has: lines.last() }).locator(".mn_BxBar").count(),
-                        0,
-                    );
+                    assert.equal(await page.locator("tbody th:first-child .mn_BxLogin").count(), 2);
+                    assert.equal(await boxB.getByRole("meter", { name: /^Codex/ }).count(), 0);
                 }
                 assert.equal(colors[0].color, colors[0].muted);
                 assert.equal(colors[1].color, colors[1].danger);

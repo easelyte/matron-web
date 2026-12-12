@@ -505,6 +505,33 @@ describe("layout by width", () => {
         resize(0);
         expect(table()).not.toBeNull();
     });
+
+    it.each([1440, 390])("shows each login status once with the box name at %ipx", (width) => {
+        const status: BoxStatus = {
+            ...reportA,
+            logins: {
+                claude: { state: "ok", checked_at: NOW },
+                codex: { state: "expired", checked_at: NOW },
+            },
+        };
+        act(() => root.render(<BoxesScreen rows={[boxRow(boxA, status, undefined, NOW)]} />));
+        resize(width);
+
+        const logins = [...container.querySelectorAll(".mn_BxLogin")];
+        expect(logins.map((login) => login.textContent)).toEqual(["Claude login: OK", "Codex login: expired"]);
+        expect(logins[0].classList.contains("mn_BxLogin_broken")).toBe(false);
+        expect(logins[1].classList.contains("mn_BxLogin_broken")).toBe(true);
+        const name = container.querySelector("[data-box='1']")!;
+        if (width >= 560) {
+            const firstCell = table().tBodies[0].rows[0].cells[0];
+            expect(firstCell.contains(name)).toBe(true);
+            expect(logins.every((login) => firstCell.contains(login))).toBe(true);
+        } else {
+            const header = name.closest(".mn_BxPhoneRow_line")!;
+            expect(logins.every((login) => header.nextElementSibling?.contains(login))).toBe(true);
+            expect(header.nextElementSibling?.nextElementSibling?.className).toBe("mn_BxGrid");
+        }
+    });
 });
 
 describe("narrow Most spare banner", () => {

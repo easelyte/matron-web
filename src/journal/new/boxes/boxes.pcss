@@ -210,8 +210,23 @@ Please see LICENSE files in the repository root for full details.
 /* Under a meter grid: why its muted bars are muted ("CPU and RAM sampled 2h ago"). */
 [data-look="new"] .mn_BxMeters_note {
     grid-column: 1 / -1;
+}
+
+[data-look="new"] .mn_BxMeters_note,
+[data-look="new"] .mn_BxLogin {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_BxLogins {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_BxNoFiveHour,
+[data-look="new"] .mn_BxLogin {
+    white-space: normal;
 }
 
 [data-look="new"] .mn_BxLogin_broken {

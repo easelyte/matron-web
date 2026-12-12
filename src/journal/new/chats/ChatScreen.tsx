@@ -34,7 +34,7 @@ import {
     sampleAgeMs,
     usageLevel,
 } from "../../status";
-import { isWeekLine, weeklyForBox } from "../boxes/model";
+import { isCodexFiveHour, isWeekLine, NO_FIVE_HOUR_LIMIT, weeklyForBox } from "../boxes/model";
 import type { BoxStatus, SessionStatus } from "../../types";
 import { type OpeningTap, trackOpeningPointer } from "../../use-dismissable-popover";
 import { useSessionStatusSheet } from "./use-session-status-sheet";
@@ -556,6 +556,10 @@ export function UsagePanel({
     const vitals = meters.filter(isHost);
     // Name the agent on each meter only when the box reports both; one agent needs no prefix.
     const both = ["Claude", "Codex"].every((agent) => limits.some((line) => line.agent === agent));
+    const codex = limits.filter(({ meter }) => meter.id?.startsWith("codex:"));
+    const noteBefore = codex.some(({ meter }) => isCodexFiveHour(meter))
+        ? undefined
+        : (codex.find(({ meter }) => isWeekLine(meter)) ?? codex[0]);
     return (
         <div className="mn_UsagePanel" role="group" aria-label="Usage limits">
             <div className="mn_UsagePanel_grab" aria-hidden="true" />
@@ -568,14 +572,21 @@ export function UsagePanel({
             </div>
             {before}
             <div className="mn_UsagePanel_body">
-                {limits.map(({ meter, agent }, index) => (
-                    <UsageDetailRow
-                        key={`${agent}:${meter.id ?? index}`}
-                        meter={meter}
-                        now={now}
-                        agent={both ? agent : undefined}
-                        onCompact={onCompact}
-                    />
+                {limits.map((line, index) => (
+                    <React.Fragment key={`${line.agent}:${line.meter.id ?? index}`}>
+                        {line === noteBefore && (
+                            <div className="mn_UsageDetail_note">
+                                {both ? "Codex: " : ""}
+                                {NO_FIVE_HOUR_LIMIT}
+                            </div>
+                        )}
+                        <UsageDetailRow
+                            meter={line.meter}
+                            now={now}
+                            agent={both ? line.agent : undefined}
+                            onCompact={onCompact}
+                        />
+                    </React.Fragment>
                 ))}
                 {vitals.length > 0 && (
                     <div className="mn_UsagePanel_vitals">

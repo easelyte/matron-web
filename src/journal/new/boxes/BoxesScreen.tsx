@@ -32,6 +32,7 @@ import {
     gaugeLabel,
     gaugeSub,
     levelOf,
+    NO_FIVE_HOUR_LIMIT,
     rowSignature,
     VITAL_LABEL,
     vitalStale,
@@ -236,26 +237,37 @@ function usageNotes(groups: UsageGroup[]): string[] {
     return groups.flatMap((group) => (group.stale ? [`${group.label} ${group.stale}`] : []));
 }
 
-function LoginLine({ group }: { group: UsageGroup }): React.ReactElement | null {
-    if (!group.login) return null;
-    return (
-        <span className={`mn_BxMeters_note mn_BxLogin${group.login.broken ? " mn_BxLogin_broken" : ""}`}>
-            {group.login.text}
-        </span>
+function BoxLogins({ groups }: { groups: UsageGroup[] }): React.ReactElement | null {
+    const logins = groups.flatMap(({ account, login }) =>
+        login ? (
+            <span key={account} className={`mn_BxLogin${login.broken ? " mn_BxLogin_broken" : ""}`}>
+                {login.text}
+            </span>
+        ) : (
+            []
+        ),
     );
+    if (!logins.length) return null;
+    return <div className="mn_BxLogins">{logins}</div>;
+}
+
+function NoFiveHourNote(): React.ReactElement {
+    return <span className="mn_BxMeters_note mn_BxNoFiveHour">{NO_FIVE_HOUR_LIMIT}</span>;
 }
 
 function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
-    if (!groups.length) return <NotReported />;
+    const reported = groups.filter((group) => group.meters.length);
+    if (!reported.length) return <NotReported />;
     return (
         <div className="mn_BxUsage">
-            {groups.map((group) => (
+            {reported.map((group) => (
                 <div key={group.account} className="mn_BxAccount">
                     <div className="mn_BxAccount_label">
                         {group.label}
                         {group.reset ? <span className="mn_BxAccount_reset"> · resets {group.reset}</span> : null}
                     </div>
                     <div className="mn_BxMeters">
+                        {group.noFiveHour && <NoFiveHourNote />}
                         {group.meters.map((meter) => (
                             <MeterRow
                                 key={meter.key}
@@ -268,7 +280,6 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                             />
                         ))}
                         {group.stale ? <span className="mn_BxMeters_note">{group.stale}</span> : null}
-                        <LoginLine group={group} />
                     </div>
                 </div>
             ))}
@@ -401,6 +412,7 @@ const TableRow = React.memo(function TableRow({ row, onOpen, onWake, wake }: Row
                     <BoxLink row={row} onOpen={onOpen} />
                     <NearLimit row={row} />
                 </div>
+                <BoxLogins groups={row.usage} />
                 <div className="mn_BxSub">{stateLine(row)}</div>
                 {fold ? <div className="mn_BxSub mn_BxFold">{fold}</div> : null}
             </th>
@@ -467,30 +479,27 @@ function Cell({ label, name, percent, stale, reset, ageNote }: MeterProps): Reac
     );
 }
 
-function PhoneUsageGroup({ group }: { group: UsageGroup }): React.ReactElement {
+function PhoneUsageGroup({ group }: { group: UsageGroup }): React.ReactElement | null {
+    if (!group.meters.length) return null;
     const headingMeter =
         group.meters.find((meter) => meter.label === "Week") ?? group.meters.find((meter) => meter.weekly);
     return (
         <>
-            {group.meters.length > 0 && (
-                <>
-                    <span className="mn_BxGrid_key">{group.label}</span>
-                    <div className="mn_BxGrid_meters">
-                        {group.meters.map((meter) => (
-                            <Cell
-                                key={meter.key}
-                                label={meter.label}
-                                name={meter.name}
-                                percent={meter.percent}
-                                reset={meter.reset ?? (meter === headingMeter ? group.reset : undefined)}
-                                stale={meter.stale === undefined ? group.stale : meter.stale}
-                                ageNote={meter.stale}
-                            />
-                        ))}
-                    </div>
-                </>
-            )}
-            <LoginLine group={group} />
+            <span className="mn_BxGrid_key">{group.label}</span>
+            <div className="mn_BxGrid_meters">
+                {group.noFiveHour && <NoFiveHourNote />}
+                {group.meters.map((meter) => (
+                    <Cell
+                        key={meter.key}
+                        label={meter.label}
+                        name={meter.name}
+                        percent={meter.percent}
+                        reset={meter.reset ?? (meter === headingMeter ? group.reset : undefined)}
+                        stale={meter.stale === undefined ? group.stale : meter.stale}
+                        ageNote={meter.stale}
+                    />
+                ))}
+            </div>
         </>
     );
 }
@@ -513,6 +522,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
                 {right ? <span className="mn_BxSub">{right}</span> : null}
                 {onWake ? <WakeControl row={row} phase={wake ?? null} onWake={onWake} /> : null}
             </div>
+            <BoxLogins groups={row.usage} />
             {row.reported ? (
                 <div className="mn_BxGrid">
                     {row.usage.map((group) => (
@@ -629,6 +639,7 @@ function BoxDetail({
                     <BoxChip name={row.name} tone={row.state === "online" ? "done" : "working"} />
                 </h3>
             </div>
+            <BoxLogins groups={row.usage} />
 
             <section className="mn_BxSection" aria-label="Vitals">
                 <h4 className="mn_BxSection_title">Vitals</h4>
