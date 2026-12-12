@@ -170,12 +170,17 @@ try {
                     }));
                     check(label + " panel border", panelStyle.border === (phone ? "0px" : "1px"));
                     if (phone) {
-                        check(
-                            label + " partial sheet",
-                            Math.abs(frame.y - 315) < 1 && Math.abs(frame.height - 529) < 1,
-                        );
+                        check(label + " tall sheet", Math.abs(frame.y - 56) < 1 && Math.abs(frame.height - 788) < 1);
                         check(label + " sheet corner", panelStyle.radius === "16px 16px 0px 0px");
                         check(label + " grabber", panelStyle.grab === "36px" && panelStyle.grabHeight === "5px");
+                        const reply = panel.getByPlaceholder("Reply to box-a…", { exact: true });
+                        check(
+                            label + " reply placeholder ellipsis",
+                            await reply.evaluate((e) => {
+                                const hint = getComputedStyle(e, "::placeholder");
+                                return hint.whiteSpace === "nowrap" && hint.textOverflow === "ellipsis";
+                            }),
+                        );
                         const scrim = page.locator(".mn_ItemPreview_scrim");
                         check(
                             label + " dim",
@@ -184,7 +189,7 @@ try {
                         check(
                             label + " chat remains behind scrim",
                             await page.evaluate(() =>
-                                document.elementFromPoint(195, 150)?.classList.contains("mn_ItemPreview_scrim"),
+                                document.elementFromPoint(195, 28)?.classList.contains("mn_ItemPreview_scrim"),
                             ),
                         );
                         for (const name of ["Open in For you", "Close item preview"]) {
@@ -195,7 +200,7 @@ try {
                     if (width !== 1050) await page.screenshot({ path: `${shots}/${width}-${theme}.png` });
                     if (phone) {
                         // Dismiss via the backdrop, then reopen with a long fixture title.
-                        await page.locator(".mn_ItemPreview_scrim").click({ position: { x: 195, y: 150 } });
+                        await page.locator(".mn_ItemPreview_scrim").tap({ position: { x: 195, y: 28 } });
                         await panel.waitFor({ state: "detached" });
                         await page.locator('a[href="matron://item/22"]').first().click();
                         await panel.getByText("Choose a new colour", { exact: false }).first().waitFor();
