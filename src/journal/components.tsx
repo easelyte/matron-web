@@ -1510,7 +1510,8 @@ interface ConversationRowProps {
     collapsedUnread: boolean;
     agents: ClientState["agents"];
     coordinator?: boolean;
-    coordinatorClient?: MatronJournalClient;
+    client?: MatronJournalClient;
+    boxAvatar?: string | null;
     actions: ConversationRowActions;
 }
 
@@ -1539,7 +1540,8 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedUnread,
     agents,
     coordinator,
-    coordinatorClient,
+    client,
+    boxAvatar,
     actions,
 }: ConversationRowProps): React.ReactElement {
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
@@ -1572,7 +1574,8 @@ const ConversationRow = React.memo(function ConversationRow({
                 preview={preview}
                 agents={agents}
                 coordinator={coordinator}
-                client={coordinatorClient}
+                client={client}
+                boxAvatar={boxAvatar}
                 actions={actions}
             />
         );
@@ -2347,7 +2350,10 @@ function ConversationListView({
                 developerView={developerView}
                 agents={chatAgents}
                 coordinator={conversation.id === coordinatorId}
-                coordinatorClient={conversation.id === coordinatorId ? client : undefined}
+                client={client}
+                boxAvatar={
+                    conversation.agent_device_id == null ? undefined : state.boxAvatars?.[conversation.agent_device_id]
+                }
                 actions={rowActions}
             />
         );
@@ -4912,6 +4918,9 @@ function ChatHeader({
         <skin.ChatAvatar
             client={client}
             boxName={boxName}
+            boxAvatar={
+                conversation?.agent_device_id == null ? undefined : state.boxAvatars?.[conversation.agent_device_id]
+            }
             room={room}
             coordinator={!!convoId && convoId === state.coordinatorConvoId}
             running={runState === "running"}
@@ -7611,7 +7620,13 @@ function SenderHeader({
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
             {label?.side !== "system" &&
                 (skin ? (
-                    <skin.SenderInitial client={client} name={name} coordinator={coordinator} />
+                    <skin.SenderInitial
+                        client={client}
+                        name={name}
+                        coordinator={coordinator}
+                        event={event}
+                        roomWithPerson={inRoom}
+                    />
                 ) : (
                     <MsgAvatar coordinatorClient={coordinator ? client : undefined} />
                 ))}
@@ -8960,6 +8975,7 @@ function Timeline({
                                         client={client}
                                         name={streamName}
                                         coordinator={coordinatorStream}
+                                        streamConversationId={state.selectedConversationId}
                                     />
                                 ) : (
                                     <MsgAvatar coordinatorClient={coordinatorStream ? client : undefined} />

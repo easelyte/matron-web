@@ -8,6 +8,8 @@ Please see LICENSE files in the repository root for full details.
 import {
     asString,
     isObject,
+    parseBoxAvatar,
+    type AgentRosterEntry,
     type AccountEmail,
     type BoxDefaults,
     type BoxDefaultsPatch,
@@ -430,6 +432,7 @@ function parseDevice(raw: unknown): DeviceParseResult {
     const status = parseBoxStatus(device.status);
     // Likewise `defaults`: absent on an old journal, dropped when malformed.
     const defaults = parseBoxDefaults(device.defaults);
+    const avatar = device.kind === "agent" ? parseBoxAvatar(device.avatar) : undefined;
     return {
         device: {
             device_id: device.device_id,
@@ -438,6 +441,7 @@ function parseDevice(raw: unknown): DeviceParseResult {
             last_seen_at: device.last_seen_at ?? undefined,
             connected: device.connected,
             is_self: device.is_self,
+            ...(avatar !== undefined ? { avatar } : {}),
             ...(device.wakeable === true ? { wakeable: true } : {}),
             ...(typeof device.tag_char === "string" || device.tag_char === null ? { tag_char: device.tag_char } : {}),
             ...(typeof device.created_at === "number" ? { created_at: device.created_at } : {}),
@@ -852,11 +856,12 @@ export class JournalApi {
 
     /** The journal's own target roster excludes guest-room twins, system rows and children.
      * Client rosters still include private boxes; only the journal can validate those at share time. */
-    public async sessionShareCandidates(): Promise<string[]> {
+    public async sessionShareCandidates(onAgents?: (agents: AgentRosterEntry[]) => void): Promise<string[]> {
         const { agents, conversations } = await this.json<{
-            agents: { device_id: number }[];
+            agents: AgentRosterEntry[];
             conversations: { id: string; agent_device_id?: number | null; kind?: string | null }[];
         }>("/roster");
+        onAgents?.(agents);
         const boxes = new Set(agents.map((a) => a.device_id));
         return conversations
             .filter((c) => c.agent_device_id != null && boxes.has(c.agent_device_id) && !c.kind)
@@ -1359,6 +1364,13 @@ export class JournalApi {
         await this.json<unknown>(`/devices/${encodeURIComponent(String(deviceId))}/tag`, {
             method: "POST",
             body: { tag_char: tagChar },
+        });
+    }
+
+    public async setBoxAvatar(deviceId: number, avatar: string | null): Promise<void> {
+        await this.json<unknown>(`/devices/${encodeURIComponent(String(deviceId))}/avatar`, {
+            method: "PUT",
+            body: { avatar },
         });
     }
 

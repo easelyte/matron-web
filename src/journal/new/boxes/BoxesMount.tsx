@@ -17,16 +17,19 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useMemo } from "react";
 
+import type { MatronJournalClient } from "../../client";
 import { JournalApiError } from "../../api";
 import { effectiveStatus } from "../../ops/model";
 import type { BoxDefaults, ClientState, DeviceDTO } from "../../types";
 import { parseUsageHistory, readUsageHistory, type UsageHistory } from "./history";
 import { boxRows } from "./model";
+import { BoxPictureClient } from "./BoxPicture";
 import { BoxesScreen, type WakeOutcome } from "./BoxesScreen";
 
 const noSession = (): number => 0;
 
 export function BoxesMount({
+    client,
     devices,
     error,
     state,
@@ -38,6 +41,7 @@ export function BoxesMount({
     onUsageVisible,
     session,
 }: {
+    client?: MatronJournalClient;
     /** null while the first load is in flight. */
     devices: DeviceDTO[] | null;
     error: string | null;
@@ -105,15 +109,17 @@ export function BoxesMount({
     );
 
     return (
-        <BoxesScreen
-            rows={rows}
-            notice={notice}
-            now={now}
-            onWake={probe ? wake : undefined}
-            onRefresh={reload ? refresh : undefined}
-            loadHistory={usageHistory ? loadHistory : undefined}
-            loadTokens={usageTokens}
-            onUsageVisible={onUsageVisible}
-        />
+        <BoxPictureClient.Provider value={client}>
+            <BoxesScreen
+                rows={rows}
+                notice={notice}
+                now={now}
+                onWake={probe ? wake : undefined}
+                onRefresh={reload ? refresh : undefined}
+                loadHistory={usageHistory ? loadHistory : undefined}
+                loadTokens={usageTokens}
+                onUsageVisible={onUsageVisible}
+            />
+        </BoxPictureClient.Provider>
     );
 }

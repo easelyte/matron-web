@@ -55,7 +55,7 @@ import {
 } from "./notifications";
 import { COORDINATOR_LOCKED } from "./coordinator-consent";
 import { CoordinatorAvatar } from "./CoordinatorAvatar";
-import { COORDINATOR_PICTURE_TYPES, prepareCoordinatorPicture } from "./coordinator-avatar-image";
+import { AVATAR_PICTURE_TYPES, prepareAvatarPicture } from "./avatar-image";
 import { PersonCheckIcon } from "./icons";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
@@ -679,14 +679,14 @@ function CoordinatorPictureSetting({
                 <input
                     ref={input}
                     type="file"
-                    accept={COORDINATOR_PICTURE_TYPES}
+                    accept={AVATAR_PICTURE_TYPES}
                     aria-label="Coordinator picture"
                     hidden
                     disabled={saving}
                     onChange={(event) => {
                         const file = event.currentTarget.files?.[0];
                         event.currentTarget.value = "";
-                        if (file) void client.setCoordinatorAvatar(() => prepareCoordinatorPicture(file));
+                        if (file) void client.setCoordinatorAvatar(() => prepareAvatarPicture(file));
                     }}
                 />
                 <button

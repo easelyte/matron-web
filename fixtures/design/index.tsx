@@ -25,6 +25,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=chats&pins=0                                    Chats demo without rail pins
  *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
+ *   &box-picture=1                                         give a fixture box a picture
  *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
  *   &voiceReview=1|0                                      enable/disable the new chat recorder's review step
@@ -340,6 +341,8 @@ function stubSpawnRequests(client: MatronJournalClient, data: DesignItems): void
     };
 }
 
+const BOX_PICTURE = "fixture-box-picture";
+
 function stubClient(client: MatronJournalClient): void {
     // Sharing uses only fixture contacts/grants. The default is an empty list in other checks.
     const contacts: Contact[] = ["alice", "bob", "carol"].map((name, i) => ({
@@ -494,6 +497,18 @@ function stubClient(client: MatronJournalClient): void {
         "loadConversationMissions",
     ]) {
         stub[name] = async () => undefined;
+    }
+    if (params.get("box-picture") === "1") {
+        const picture = new URL("./box-picture.webp", import.meta.url);
+        const notifier = notificationsFor(client) as unknown as { loadSettings(): Promise<void> };
+        notifier.loadSettings = async () => undefined;
+        stub.api = {
+            ...(stub.api as object | undefined),
+            media: async (id: string, preview: boolean, signal: AbortSignal) => {
+                if (id !== BOX_PICTURE || !preview) throw new JournalApiError("Media not found", 404);
+                return (await fetch(picture, { signal })).blob();
+            },
+        };
     }
     // `ops=<mode>`: the Ops page and its Boxes from the fixtures app's made-up fleet (fixtures/ops.ts),
     // parsed as GET /devices is; a Wake finds the box booting.
@@ -1142,6 +1157,7 @@ function mountChats(): void {
                   ? { ...agent, name: "box-blue" }
                   : agent,
         ),
+        ...(params.get("box-picture") === "1" ? { boxAvatars: { 11: BOX_PICTURE } } : {}),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17).map((agent) =>
             agent.device_id === 11 && params.get("parts") === "steps" ? { ...agent, name: "box-a" } : agent,
         ),
@@ -2427,6 +2443,7 @@ async function mountScreen(): Promise<void> {
         events: [],
         pendingMessages: [],
         connection: "online",
+        ...(params.get("box-picture") === "1" ? { boxAvatars: { 31: BOX_PICTURE, 32: null, 33: null } } : {}),
     };
     const pins = fixturePins(ctx.conversations, now);
     // `memories=demo`: made-up memories for the Memories screen (screens-demo.ts).

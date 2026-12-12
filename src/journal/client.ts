@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
 import type { SessionOptions } from "./new-session";
 import {
     JOURNAL_ATTACHMENTS_MAX,
@@ -34,7 +35,7 @@ import {
     resetSessionStops,
     spawnConsentRowsIn,
 } from "./coordinator-consent";
-import { isBoxDevice } from "./devices";
+import { isBoxDevice } from "./boxes";
 import { getLook } from "./look";
 import { JournalDatabase } from "./database";
 import { mergeSessionStatus } from "./status";
@@ -110,6 +111,9 @@ import {
     type DefaultsState,
     type ConvoPin,
     type DeviceDTO,
+    type DevicesResponse,
+    type AgentRosterEntry,
+    parseBoxAvatar,
     type LinkStart,
     type LinkStatus,
     type PairPreview,
@@ -727,13 +731,6 @@ export interface LiveListener {
     journalEvent?(event: JournalEvent, previous: Conversation | undefined): void;
 }
 
-interface CoordinatorAvatarPreview {
-    users: number;
-    controller: AbortController;
-    ready: Promise<string | undefined>;
-    url?: string;
-}
-
 /**
  * The freshly read conversation list, keeping the previous object for every conversation whose
  * fields are all unchanged (and the previous array when nothing changed at all), so the sidebar's
@@ -805,7 +802,11 @@ export class MatronJournalClient {
     private readonly mediaUrlRequests = new Map<string, Promise<string>>();
     private readonly mediaPreviewUrls = new Map<string, string>();
     private readonly mediaPreviewRequests = new Map<string, Promise<string>>();
-    private readonly coordinatorAvatarPreviews = new Map<string, CoordinatorAvatarPreview>();
+    private boxAvatarClock = 0;
+    private devicesRead?: { sentAt: number };
+    private readonly boxAvatarStamps = new Map<number, number>();
+    private readonly boxAvatarSaves = new Set<number>();
+    private avatarPreviews?: AvatarPreviewStore;
     // File previews: one FilesApi bound to the current session, built lazily on first use
     // and torn down (blob URLs revoked) on sign-out. Mirrors the mediaUrls ownership model.
     private filesApiInstance?: FilesApi;
@@ -1215,7 +1216,10 @@ export class MatronJournalClient {
 
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
-        this.clearCoordinatorAvatarPreviews();
+        this.avatarPreviews?.clear();
+        this.devicesRead = undefined;
+        this.boxAvatarStamps.clear();
+        this.boxAvatarSaves.clear();
         this.cancelLinkedNumber();
         this.trackerItemRevisions.clear();
         this.trackerLinkCache.clear();
@@ -1287,8 +1291,8 @@ export class MatronJournalClient {
     }
 
     public async listAgents(): Promise<DeviceDTO[]> {
-        const response = await this.api?.devices();
-        if (!response) throw new Error("Not signed in.");
+        if (!this.api) throw new Error("Not signed in.");
+        const response = await this.readDevices(this.api);
         this.rememberBoxStatuses(response.devices);
         const sessionBoxes = new Set(
             this.state.conversations.flatMap((conversation) =>
@@ -1317,7 +1321,7 @@ export class MatronJournalClient {
         if (!api || !this.hasUnknownBox()) return;
         const statusBefore = this.state.boxStatuses;
         try {
-            const { devices } = await api.devices();
+            const { devices } = await this.readDevices(api);
             if (!ownsReplay() || this.api !== api) return;
             // Vitals-only socket reports can keep the old full report's reported_at.
             // Do not let an in-flight roster load overwrite such a newer sample.
@@ -3140,47 +3144,8 @@ export class MatronJournalClient {
         return this.expiredMedia.has(mediaId);
     }
 
-    /** Visible Coordinator avatars share an authenticated preview until its last user leaves. */
-    public acquireCoordinatorAvatar(mediaId: string): { ready: Promise<string | undefined>; release: () => void } {
-        const previews = this.coordinatorAvatarPreviews;
-        let preview = previews.get(mediaId);
-        if (!preview) {
-            const controller = new AbortController();
-            const created: CoordinatorAvatarPreview = {
-                users: 0,
-                controller,
-                ready: Promise.resolve()
-                    .then(() => {
-                        if (!controller.signal.aborted) return this.api?.media(mediaId, true, controller.signal);
-                    })
-                    .then((blob) => {
-                        if (blob && !controller.signal.aborted) {
-                            created.url = URL.createObjectURL(blob);
-                            return created.url;
-                        }
-                    }),
-            };
-            previews.set(mediaId, created);
-            preview = created;
-        }
-        ++preview.users;
-        return {
-            ready: preview.ready,
-            release: () => {
-                if (--preview.users > 0 || previews.get(mediaId) !== preview) return;
-                preview.controller.abort();
-                if (preview.url) URL.revokeObjectURL(preview.url);
-                previews.delete(mediaId);
-            },
-        };
-    }
-
-    private clearCoordinatorAvatarPreviews(): void {
-        for (const { controller, url } of this.coordinatorAvatarPreviews.values()) {
-            controller.abort();
-            if (url) URL.revokeObjectURL(url);
-        }
-        this.coordinatorAvatarPreviews.clear();
+    public avatarPreviewStore(create: (load: LoadAvatarPreview) => AvatarPreviewStore): AvatarPreviewStore {
+        return (this.avatarPreviews ??= create((id, signal) => this.api?.media(id, true, signal)));
     }
 
     public selectedConversation(): Conversation | undefined {
@@ -3410,7 +3375,12 @@ export class MatronJournalClient {
     }
 
     public async sessionShareCandidates(): Promise<string[]> {
-        return this.deviceAdminApi().sessionShareCandidates();
+        const api = this.deviceAdminApi();
+        const gen = this.sessionGen;
+        const sentAt = this.boxAvatarClock;
+        return api.sessionShareCandidates((agents) => {
+            if (this.api === api && this.sessionGen === gen) this.rememberBoxAvatars(agents, sentAt);
+        });
     }
 
     public listSessionShares(convoId?: string): Promise<SessionShare[]> {
@@ -3796,19 +3766,9 @@ export class MatronJournalClient {
         const current = (): boolean => this.api === api && this.sessionGen === gen;
         this.patch({ coordinatorAvatarSaving: true, coordinatorAvatarError: undefined });
         try {
-            let mediaId: string | null = null;
-            if (preparePicture) {
-                const picture = await preparePicture();
-                const bytes = await picture.arrayBuffer();
-                if (!current()) return;
-                const controller = new AbortController();
-                const timer = window.setTimeout(() => controller.abort(), uploadTimeoutMsFor(picture.size));
-                try {
-                    ({ media_id: mediaId } = await api.uploadMedia(bytes, picture.type, controller.signal));
-                } finally {
-                    window.clearTimeout(timer);
-                }
-            }
+            const { uploadAvatar } = await import("./avatar-image");
+            const mediaId = preparePicture ? await uploadAvatar(api, preparePicture, current) : null;
+            if (mediaId === undefined) return;
             if (current()) await this.patchUserSettings({ coordinator_avatar: mediaId });
         } catch (error) {
             if (current()) this.patch({ coordinatorAvatarError: errorMessage(error) });
@@ -4664,7 +4624,77 @@ export class MatronJournalClient {
 
     /** GET /devices: every device on the account, this one included. */
     public async listDevices(): Promise<DeviceDTO[]> {
-        return (await this.deviceAdminApi().devices()).devices;
+        return (await this.readDevices(this.deviceAdminApi())).devices;
+    }
+
+    private async readDevices(api: JournalApi): Promise<DevicesResponse> {
+        // JournalApi shares the underlying GET between callers. Use its first caller's clock.
+        const read = (this.devicesRead ??= { sentAt: this.boxAvatarClock });
+        const gen = this.sessionGen;
+        try {
+            const result = await api.devices();
+            if (this.api === api && this.sessionGen === gen) {
+                this.rememberBoxAvatars(
+                    result.devices.filter((device) => device.kind === "agent"),
+                    read.sentAt,
+                );
+            }
+            return result;
+        } finally {
+            if (this.devicesRead === read) this.devicesRead = undefined;
+        }
+    }
+
+    private mergeBoxAvatars(
+        agents: readonly Pick<AgentRosterEntry, "device_id" | "avatar">[],
+        sentAt?: number,
+    ): ClientState["boxAvatars"] {
+        const current = this.state.boxAvatars;
+        let next: NonNullable<ClientState["boxAvatars"]> | undefined;
+        for (const agent of agents) {
+            if (!agent || !Number.isSafeInteger(agent.device_id)) continue;
+            const id = agent.device_id;
+            const avatar = parseBoxAvatar(agent.avatar);
+            if (avatar === undefined) continue;
+            if (sentAt === undefined) this.boxAvatarStamps.set(id, ++this.boxAvatarClock);
+            else if ((this.boxAvatarStamps.get(id) ?? 0) > sentAt) continue;
+            if ((next ?? current)?.[id] === avatar) continue;
+            next ??= { ...current };
+            next[id] = avatar;
+        }
+        return next ?? current;
+    }
+
+    private rememberBoxAvatars(
+        agents: readonly Pick<AgentRosterEntry, "device_id" | "avatar">[],
+        sentAt?: number,
+    ): void {
+        const boxAvatars = this.mergeBoxAvatars(agents, sentAt);
+        if (boxAvatars !== this.state.boxAvatars) this.patch({ boxAvatars });
+    }
+
+    public async setBoxAvatar(deviceId: number, preparePicture: (() => Promise<Blob>) | null): Promise<void> {
+        const api = this.deviceAdminApi();
+        const gen = this.sessionGen;
+        const current = (): boolean => this.api === api && this.sessionGen === gen;
+        if (this.boxAvatarSaves.has(deviceId)) throw new Error("A picture change is already in progress.");
+        this.boxAvatarSaves.add(deviceId);
+        try {
+            const { boxAvatarError, uploadAvatar } = await import("./avatar-image");
+            try {
+                const avatar = preparePicture ? await uploadAvatar(api, preparePicture, current) : null;
+                if (avatar === undefined || !current()) return;
+                const sentAt = this.boxAvatarClock;
+                await api.setBoxAvatar(deviceId, avatar);
+                if (current() && (this.boxAvatarStamps.get(deviceId) ?? 0) <= sentAt) {
+                    this.rememberBoxAvatars([{ device_id: deviceId, avatar }]);
+                }
+            } catch (error) {
+                throw boxAvatarError(error, preparePicture === null);
+            }
+        } finally {
+            if (current()) this.boxAvatarSaves.delete(deviceId);
+        }
     }
 
     /** Rename a device; the Boxes group re-reads its names. */
@@ -4746,7 +4776,7 @@ export class MatronJournalClient {
         const sentAt = this.boxDefaultsClock;
         this.patchBoxDefaults({ loading: true });
         try {
-            const { devices } = await api.devices();
+            const { devices } = await this.readDevices(api);
             if (this.api !== api || this.boxDefaultsLoadGen !== gen) return;
             this.rememberBoxStatuses(devices);
             const agents = devices.filter((device) => device.kind === "agent");
@@ -6197,7 +6227,10 @@ export class MatronJournalClient {
 
     private async startSession(session: Session): Promise<void> {
         this.sessionGen += 1;
-        this.clearCoordinatorAvatarPreviews();
+        this.avatarPreviews?.clear();
+        this.devicesRead = undefined;
+        this.boxAvatarStamps.clear();
+        this.boxAvatarSaves.clear();
         this.cancelLinkedNumber();
         this.trackerItemRevisions.clear();
         this.trackerLinkCache.clear();
@@ -6290,13 +6323,14 @@ export class MatronJournalClient {
             collapsedSubagentParentIds,
             opensFirstChat(),
         );
+        const agents = initialSnapshot?.agents ?? (await this.database.snapshotAgents?.()) ?? [];
         this.state = {
             ...blankState(),
             phase: "signed-in",
             config: this.state.config,
             session,
             conversations,
-            agents: initialSnapshot?.agents ?? (await this.database.snapshotAgents?.()) ?? [],
+            agents,
             ...sets,
             preferencesUnavailable: bootstrapReadFailed,
             selectedConversationId: selectedConversation?.id,
@@ -6304,6 +6338,7 @@ export class MatronJournalClient {
             // browser-local pins still await their carry-over (they show until it lands).
             journalPins: pinnedIds.size > 0 && !pinImportDone(session) ? null : readCachedPins(session),
         };
+        this.state.boxAvatars = this.mergeBoxAvatars(agents);
         if (this.storageListener) window.removeEventListener("storage", this.storageListener);
         this.storageListener = (event: StorageEvent): void => {
             const currentSession = this.state.session;
@@ -6872,6 +6907,7 @@ export class MatronJournalClient {
             textStreams: {},
             toolStreams: {},
         });
+        const avatarsSince = this.boxAvatarClock;
         const snapshot = await this.snapshotWithin(api, RESYNC_SNAPSHOT_TIMEOUT_MS, "snapshot timeout");
         if (!owns()) return;
         // The replace below wipes stored events: a history load still in flight (one that began before
@@ -6896,6 +6932,7 @@ export class MatronJournalClient {
         this.applyJournalPins(pinsFromContainer(snapshot));
         this.patch({
             agents: snapshot.agents ?? this.state.agents,
+            boxAvatars: this.mergeBoxAvatars(snapshot.agents ?? [], avatarsSince),
             conversations,
             ...sets,
             selectedConversationId: selectedConversation?.id,
@@ -6935,6 +6972,12 @@ export class MatronJournalClient {
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));
+        if (Array.isArray(hello?.agents)) {
+            const agents = hello.agents.filter(
+                (agent) => agent && Number.isSafeInteger(agent.device_id) && typeof agent.name === "string",
+            );
+            this.patch({ agents, boxAvatars: this.mergeBoxAvatars(agents) });
+        }
         if (hello !== undefined) for (const name of SYNCED_NAMES) void this.applyHelloSynced(name, hello);
         const gen = this.sessionGen;
         const db = this.database;
@@ -7032,9 +7075,23 @@ export class MatronJournalClient {
             return;
         }
         if (frame.kind === "device_meta") {
-            const entry = { device_id: frame.device_id, name: frame.name, tag_char: frame.tag_char ?? null };
+            if (!Number.isSafeInteger(frame.device_id) || typeof frame.name !== "string") return;
+            const avatar = parseBoxAvatar(frame.avatar);
+            const entry = {
+                device_id: frame.device_id,
+                name: frame.name,
+                tag_char: frame.tag_char ?? null,
+                ...(avatar !== undefined ? { avatar } : {}),
+            };
             const others = this.state.agents.filter((agent) => agent.device_id !== frame.device_id);
-            this.patch({ agents: [...others, entry].sort((a, b) => a.device_id - b.device_id) });
+            this.patch({
+                agents: [...others, entry].sort((a, b) => a.device_id - b.device_id),
+                boxAvatars: this.mergeBoxAvatars([entry]),
+            });
+            return;
+        }
+        if (frame.kind === "box_avatar") {
+            this.rememberBoxAvatars([frame]);
             return;
         }
         if (frame.kind === "briefing") {

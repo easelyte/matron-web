@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * the Chats look is on; with the look off none of this is loaded.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PrototypeIcon } from "../prototype-icon";
 
 import type { MatronJournalClient } from "../../client";
@@ -35,13 +35,14 @@ import {
     usageLevel,
 } from "../../status";
 import { isCodexFiveHour, isWeekLine, NO_FIVE_HOUR_LIMIT, weeklyForBox } from "../boxes/model";
-import type { BoxStatus, SessionStatus } from "../../types";
+import type { BoxStatus, ClientState, JournalEvent, SessionStatus } from "../../types";
 import { type OpeningTap, trackOpeningPointer } from "../../use-dismissable-popover";
 import { useSessionStatusSheet } from "./use-session-status-sheet";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
+import { Avatar } from "../../Avatar";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import { CoordinatorIcon } from "../shell/rail-icons";
-import { boxInitial, boxSlot } from "./model";
+import { boxInitial, boxSlot, isRoomConversation } from "./model";
 import { modelEffortLine } from "./screen-model";
 
 /**
@@ -51,12 +52,14 @@ import { modelEffortLine } from "./screen-model";
 export function ChatAvatar({
     client,
     boxName,
+    boxAvatar,
     room = false,
     coordinator = false,
     running = false,
 }: {
     client?: MatronJournalClient;
     boxName?: string;
+    boxAvatar?: string | null;
     room?: boolean;
     coordinator?: boolean;
     running?: boolean;
@@ -73,7 +76,7 @@ export function ChatAvatar({
             ) : room ? (
                 <ConversationsIcon />
             ) : (
-                boxInitial(boxName)
+                <Avatar client={client} mediaId={boxAvatar} fallback={boxInitial(boxName)} />
             )}
         </span>
     );
@@ -261,19 +264,55 @@ export function StopGlyph(): React.ReactElement {
     );
 }
 
-/** The 22px initial circle beside an agent's message. */
+/** Local room messages carry the box name in the sender, not the room owner's device ID. */
+function senderBoxAvatar(
+    state: ClientState,
+    event: JournalEvent | undefined,
+    streamConversationId: string | undefined,
+    roomWithPerson: boolean,
+): string | null | undefined {
+    if (!state.boxAvatars || (event && event.sender !== "agent" && !event.sender.startsWith("agent:"))) return;
+    const convoId = event?.convo_id ?? streamConversationId;
+    const conversation = state.conversations.find((row) => row.id === convoId);
+    if (!roomWithPerson && conversation && !isRoomConversation(conversation) && conversation.agent_device_id != null) {
+        return state.boxAvatars[conversation.agent_device_id];
+    }
+
+    // Streaming room frames carry no box identity. Render the existing stream initial.
+    if (!event) return;
+    const name = event.sender.slice("agent:".length);
+    if (!name) return;
+    const match = (agent: ClientState["agents"][number]): boolean => agent.name === name;
+    const box = state.agents.find(match) ?? state.agentDevices?.find(match);
+    return box && state.boxAvatars[box.device_id];
+}
+
+/** The 22px avatar beside an agent's message. */
 export function SenderInitial({
     client,
     name,
+    event,
+    streamConversationId,
+    roomWithPerson = false,
     coordinator = false,
 }: {
-    client?: MatronJournalClient;
+    client: MatronJournalClient;
     name: string;
+    event?: JournalEvent;
+    streamConversationId?: string;
+    roomWithPerson?: boolean;
     coordinator?: boolean;
 }): React.ReactElement {
+    const boxAvatar = useSyncExternalStore(client.subscribe, () =>
+        coordinator ? undefined : senderBoxAvatar(client.getSnapshot(), event, streamConversationId, roomWithPerson),
+    );
     return (
         <span className={`mn_SenderInitial${coordinator ? " mn_CoordinatorAvatar" : ""}`} aria-hidden="true">
-            {coordinator ? <CoordinatorAvatar client={client} fallback={CoordinatorIcon} /> : boxInitial(name)}
+            {coordinator ? (
+                <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
+            ) : (
+                <Avatar client={client} mediaId={boxAvatar} fallback={boxInitial(name)} />
+            )}
         </span>
     );
 }

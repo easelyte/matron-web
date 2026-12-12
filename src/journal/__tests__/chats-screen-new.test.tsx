@@ -126,6 +126,72 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("uses the box picture for agent messages, streaming replies, and the Chats row", async () => {
+        await lookOn();
+        const client = await render({ textStreams: { draft: "Working on it." } });
+        const preview = jest.spyOn(client, "avatarPreviewStore").mockReturnValue({
+            acquire: (id) => ({ ready: Promise.resolve(`blob:${id}`), release: jest.fn() }),
+            clear: jest.fn(),
+        });
+        const senders = () => body().querySelectorAll(".mn_SenderInitial");
+        const row = () => container.querySelector(".mn_ChatRow .mn_ChatAvatar")!;
+        expect([...senders()].map((sender) => sender.textContent)).toEqual(["O", "O"]);
+        expect(row().textContent).toBe("B");
+
+        await act(async () => patchState(client, { boxAvatars: { 7: "picture-1" } }));
+        expect([...senders()].map((sender) => sender.querySelector("img")?.src)).toEqual([
+            "blob:picture-1",
+            "blob:picture-1",
+        ]);
+        expect(row().querySelector("img")?.src).toBe("blob:picture-1");
+        expect(body().querySelector(".mn_ChatAvatar img")).not.toBeNull();
+
+        await act(async () => patchState(client, { boxAvatars: { 7: null } }));
+        expect(container.querySelector(".mj_AvatarImage")).toBeNull();
+        expect([...senders()].map((sender) => sender.textContent)).toEqual(["O", "O"]);
+        expect(row().textContent).toBe("B");
+        preview.mockRestore();
+    });
+
+    it("uses each room member's picture and keeps the existing initial for other senders", async () => {
+        await lookOn();
+        const client = await render({
+            conversations: [{ ...CONVERSATION, title: "box-a ↔ box-b", participants: [7, 8, 9] }],
+            agents: [
+                { device_id: 7, name: "box-a" },
+                { device_id: 8, name: "box-b" },
+                { device_id: 9, name: "box-c" },
+            ],
+            events: ["box-a", "box-b", "box-c"].map((name, index) => ({
+                seq: index + 1,
+                convo_id: "c1",
+                ts: T + index * 1000,
+                sender: `agent:${name}`,
+                type: "text",
+                payload: { body: `Message from ${name}.` },
+            })),
+        });
+        const preview = jest.spyOn(client, "avatarPreviewStore").mockReturnValue({
+            acquire: (id) => ({ ready: Promise.resolve(`blob:${id}`), release: jest.fn() }),
+            clear: jest.fn(),
+        });
+        const senders = () => [...body().querySelectorAll(".mn_SenderInitial")];
+        const initials = senders().map((sender) => sender.textContent);
+        expect(initials).toHaveLength(3);
+
+        await act(async () => patchState(client, { boxAvatars: { 7: "picture-1", 8: "picture-2" } }));
+        expect(senders().map((sender) => sender.querySelector("img")?.src ?? sender.textContent)).toEqual([
+            "blob:picture-1",
+            "blob:picture-2",
+            initials[2],
+        ]);
+        expect(body().querySelector(".mn_ChatAvatar img")).toBeNull();
+
+        await act(async () => setLook("chats", "current"));
+        expect(container.querySelector(".mj_AvatarImage")).toBeNull();
+        preview.mockRestore();
+    });
+
     it("recognises only the reader's server-confirmed composer echoes from this page", () => {
         const sent = (id: string): boolean => id === "local-one";
         const event = { ...EVENTS[0], payload: { body: "Fixture", local_id: "local-one" } };

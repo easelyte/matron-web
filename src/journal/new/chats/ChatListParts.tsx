@@ -32,6 +32,7 @@ import { pinGlyph } from "../../pins";
 import { displayRawTitle, displayTitle } from "../../SessionTag";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
 import type { MatronJournalClient } from "../../client";
+import { Avatar } from "../../Avatar";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import { CoordinatorIcon } from "../shell/rail-icons";
 import {
@@ -67,6 +68,7 @@ export interface ChatRowProps {
     preview: string;
     agents: ClientState["agents"];
     coordinator?: boolean;
+    boxAvatar?: string | null;
     client?: MatronJournalClient;
     actions: ConversationRowActions;
 }
@@ -92,6 +94,7 @@ export function ChatRow({
     preview,
     agents,
     coordinator,
+    boxAvatar,
     client,
     actions,
 }: ChatRowProps): React.ReactElement {
@@ -156,14 +159,22 @@ export function ChatRow({
                 >
                     {coordinator ? (
                         <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
-                    ) : pin ? (
-                        pinGlyph(pin)
-                    ) : pinned ? (
-                        <PinIcon />
-                    ) : room ? (
-                        <ConversationsIcon />
                     ) : (
-                        boxInitial(boxName)
+                        <Avatar
+                            client={client}
+                            mediaId={room ? undefined : boxAvatar}
+                            fallback={
+                                pin ? (
+                                    pinGlyph(pin)
+                                ) : pinned ? (
+                                    <PinIcon />
+                                ) : room ? (
+                                    <ConversationsIcon />
+                                ) : (
+                                    boxInitial(boxName)
+                                )
+                            }
+                        />
                     )}
                 </span>
                 <span className={`mn_ChatRow_text${unread ? " mn_ChatRow_unread" : ""}`}>

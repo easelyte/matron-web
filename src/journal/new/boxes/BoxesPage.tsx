@@ -58,7 +58,8 @@ export function BoxesPage({ client, state }: { client: MatronJournalClient; stat
     const session = useCallback(() => client.sessionGeneration, [client]);
 
     // The new frame names this page Boxes, as its rail and tab bar do.
-    const opsTitle = useLook("shell") === "new" ? "Boxes" : "Ops";
+    const newLook = useLook("shell") === "new";
+    const opsTitle = newLook ? "Boxes" : "Ops";
     return (
         <div className="mj_BoxesPage" data-spec="boxes.page" data-look="new">
             <div className="mj_TrackerPane_top mj_BoxesPage_top">
@@ -76,6 +77,7 @@ export function BoxesPage({ client, state }: { client: MatronJournalClient; stat
             <div className="mj_BoxesPage_body">
                 <div className="mj_BoxesPage_column">
                     <BoxesMount
+                        client={newLook && state.session ? client : undefined}
                         devices={devices}
                         error={devicesError}
                         state={state}

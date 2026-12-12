@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * Same hash, same palette, same mixing, so a box is the same colour on both clients.
  */
 
-import type { AgentRosterEntry, Conversation } from "./types";
+import type { AgentRosterEntry, BoxStatus, Conversation, DeviceDTO } from "./types";
 
 /** Apple's documented light sRGB for .blue … .mint, in the order BoxChip.swift freezes. */
 const PALETTE: Array<[number, number, number]> = [
@@ -139,4 +139,29 @@ export function sessionTagForBox(
     const entry = roster.find((candidate) => candidate.name === box);
     if (!entry) return undefined;
     return { letter: boxLetter(entry), name: entry.name, short: splitTitle(title).short };
+}
+
+/** Boxes and box pickers show only agents with evidence of running a box: connected now
+ * (a newly enrolled box shows as soon as its bridge connects), vitals, or sessions.
+ * The device report has recent activity, not a lifetime session count; the conversation
+ * roster supplies evidence of older sessions when available.
+ */
+export function isBoxDevice(
+    device: DeviceDTO,
+    live?: Record<number, BoxStatus>,
+    sessionBoxes?: ReadonlySet<number>,
+): boolean {
+    if (device.kind !== "agent") return false;
+    const hasReport = (status: BoxStatus | undefined): boolean =>
+        Boolean(
+            status?.vitals ||
+            (status?.activity?.live_sessions ?? 0) > 0 ||
+            status?.activity?.last_hour.some((entry) => entry.sessions > 0),
+        );
+    return (
+        device.connected ||
+        hasReport(device.status) ||
+        hasReport(live?.[device.device_id]) ||
+        Boolean(sessionBoxes?.has(device.device_id))
+    );
 }
