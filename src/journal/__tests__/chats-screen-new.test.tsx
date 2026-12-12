@@ -934,6 +934,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             (item) => item.textContent ?? "",
         );
     };
+    const pickMenuItem = async (name: string): Promise<void> => {
+        await act(async () =>
+            [...document.body.querySelectorAll<HTMLButtonElement>('.mj_ConversationMenu [role="menuitem"]')]
+                .find((item) => item.textContent === name)!
+                .click(),
+        );
+    };
 
     it.each([
         ["ordinary", {}, true, false, true],
@@ -1022,52 +1029,85 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
     });
 
-    it.each([390, 1440])("Coordinator own menu and event filter at %s", async (width) => {
-        setPane(width, width);
-        const client = await render({
+    it.each([390, 1440])(
+        "shows the Coordinator actions first and includes relevant chat actions at %s",
+        async (width) => {
+            setPane(width, width);
+            const client = await render({
+                coordinatorConvoId: CONVERSATION.id,
+                sessionStatus: { ...STATUS, extras: ["fixture"] },
+                events: [
+                    ...EVENTS,
+                    {
+                        seq: 3,
+                        convo_id: CONVERSATION.id,
+                        ts: T + 2000,
+                        sender: "agent:claude",
+                        type: "routine",
+                        payload: { routine_id: "r", name: "Daily routine", action: "fired" },
+                    },
+                ],
+            });
+            const notifier = notificationsFor(client) as unknown as { view: unknown; emitSettings(): void };
+            notifier.view = { mode: "all", events: {}, convos: [], device_level: "all" };
+            await act(async () => notifier.emitSettings());
+            await lookOn();
+            await settle();
+            expect(header().querySelector('[aria-label="Search in chat"]')).not.toBeNull();
+            expect(await openMenu()).toEqual([
+                "Routines",
+                "Show all events",
+                ...(width === 390 ? ["Media", "Usage", "Compact context"] : []),
+                "Notifications",
+                "Model and effort…",
+                "Enable browser tools…",
+                "Mark as unread",
+            ]);
+            expect(body().textContent).not.toContain("Daily routine");
+            await pickMenuItem("Show all events");
+            expect(body().textContent).toContain("Daily routine");
+            expect(localStorage.getItem("matron.coordinatorAllEvents")).toBe("true");
+            await openMenu();
+            await pickMenuItem("Hide routine events");
+            expect(body().textContent).not.toContain("Daily routine");
+
+            await openMenu();
+            await pickMenuItem("Mark as unread");
+            expect(client.getSnapshot().unreadOverrideIds.has(CONVERSATION.id)).toBe(true);
+            expect(container.querySelector('.mj_NavRail [data-nav="coordinator"]')?.getAttribute("aria-label")).toBe(
+                "Coordinator, 1 unread",
+            );
+            expect(await openMenu()).toContain("Mark as read");
+            await pickMenuItem("Mark as read");
+            expect(client.getSnapshot().unreadOverrideIds.has(CONVERSATION.id)).toBe(false);
+
+            const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
+            await openMenu();
+            await pickMenuItem("Enable browser tools…");
+            expect(send).not.toHaveBeenCalled();
+            const restart = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+                (button) => button.textContent === "Restart and enable",
+            )!;
+            await act(async () => restart.click());
+            expect(send).toHaveBeenCalledWith("/restart --browser --fixture", CONVERSATION.id);
+        },
+    );
+
+    it("hides Model and effort for a Codex Coordinator", async () => {
+        await render({
             coordinatorConvoId: CONVERSATION.id,
-            sessionStatus: STATUS,
-            events: [
-                ...EVENTS,
-                {
-                    seq: 3,
-                    convo_id: CONVERSATION.id,
-                    ts: T + 2000,
-                    sender: "agent:claude",
-                    type: "routine",
-                    payload: { routine_id: "r", name: "Daily routine", action: "fired" },
-                },
-            ],
+            conversations: [{ ...CONVERSATION, agent_kind: "codex" }],
         });
-        const notifier = notificationsFor(client) as unknown as { view: unknown; emitSettings(): void };
-        notifier.view = { mode: "all", events: {}, convos: [], device_level: "all" };
-        await act(async () => notifier.emitSettings());
         await lookOn();
-        await settle();
-        expect(await openMenu()).toEqual(
-            width === 390
-                ? ["Media", "Usage", "Compact context", "Notifications", "Routines", "Show all events"]
-                : ["Routines", "Show all events", "Notifications"],
-        );
-        expect(body().textContent).not.toContain("Daily routine");
-        await act(async () =>
-            [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-                .find((item) => item.textContent === "Show all events")!
-                .click(),
-        );
-        expect(body().textContent).toContain("Daily routine");
-        expect(localStorage.getItem("matron.coordinatorAllEvents")).toBe("true");
-        await openMenu();
-        await act(async () =>
-            [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-                .find((item) => item.textContent === "Hide routine events")!
-                .click(),
-        );
-        expect(body().textContent).not.toContain("Daily routine");
+        expect(await openMenu()).not.toContain("Model and effort…");
     });
 
-    it.each([false, true])("opens session status from the phone avatar (Coordinator: %s)", async (coordinator) => {
-        setPane(390, 390);
+    it.each([
+        ["phone avatar", 390, false],
+        ["Coordinator phone avatar", 390, true],
+        ["Coordinator desktop menu", 1440, true],
+    ])("opens session status from the %s", async (_name, width, coordinator) => {
+        setPane(width, width);
         const client = await render({
             coordinatorConvoId: coordinator ? CONVERSATION.id : undefined,
             boxStatuses: {
@@ -1091,9 +1131,18 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         await lookOn();
         await settle();
-        const avatar = header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!;
-        expect(avatar).not.toBeNull();
-        await act(async () => avatar.click());
+        const opener = header().querySelector<HTMLButtonElement>(
+            width === 390 ? 'button[aria-label="Session status"]' : ".mj_HeaderOverflowTrigger",
+        )!;
+        const openStatus = async (): Promise<void> => {
+            if (width === 390) await act(async () => opener.click());
+            else {
+                await openMenu();
+                await pickMenuItem("Model and effort…");
+            }
+        };
+        expect(opener).not.toBeNull();
+        await openStatus();
         const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Session status"]')!;
         expect(dialog).not.toBeNull();
         expect(dialog.contains(document.activeElement)).toBe(true);
@@ -1102,8 +1151,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         }
         await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
         expect(dialog.isConnected).toBe(false);
-        expect(document.activeElement).toBe(avatar);
-        await act(async () => avatar.click());
+        expect(document.activeElement).toBe(opener);
+        await openStatus();
         const model = document.body.querySelector<HTMLButtonElement>('[aria-label^="Model:"]')!;
         await act(async () => model.click());
         const picker = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Model and effort"]')!;
@@ -1115,9 +1164,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const apply = [...picker.querySelectorAll("button")].find((button) => button.textContent === "Apply")!;
         await act(async () => apply.click());
         expect(send).toHaveBeenCalledWith("/model sonnet", CONVERSATION.id);
-        expect(document.activeElement).toBe(avatar);
+        expect(document.activeElement).toBe(opener);
 
-        await act(async () => avatar.click());
+        await openStatus();
         const effort = document.body.querySelector<HTMLButtonElement>('[aria-label^="Effort:"]')!;
         await act(async () => effort.click());
         const effortPicker = document.body.querySelector<HTMLElement>(
@@ -1129,15 +1178,15 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             [...effortPicker.querySelectorAll("button")].find((button) => button.textContent === "Apply")!.click(),
         );
         expect(send).toHaveBeenCalledWith("/effort low", CONVERSATION.id);
-        expect(document.activeElement).toBe(avatar);
+        expect(document.activeElement).toBe(opener);
 
-        await act(async () => avatar.click());
+        await openStatus();
         const compact = document.body.querySelector<HTMLButtonElement>(
             ".mn_SessionStatusSheet .mn_UsageDetail_compact",
         )!;
         await act(async () => compact.click());
         expect(send).toHaveBeenCalledWith("/snap-compact");
-        expect(document.activeElement).toBe(avatar);
+        expect(document.activeElement).toBe(opener);
     });
 
     it("does not add a status avatar to the current look or a desktop header", async () => {
