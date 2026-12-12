@@ -37,31 +37,23 @@ function AvatarPicture({
     mediaId: string;
     fallback: React.ReactNode;
 }): React.ReactNode {
-    const [url, setUrl] = useState<string>();
-    const [failed, setFailed] = useState(false);
+    const [url, setUrl] = useState<string | null>();
+    const failed = url === null;
     useEffect(() => {
         if (failed) return;
         const { ready, release } = client.avatarPreviewStore(createAvatarPreviews).acquire(mediaId);
         let active = true;
-        void ready.then(
-            (src) => {
-                if (active) setUrl(src);
-            },
-            () => {
-                if (active) setFailed(true);
-            },
-        );
+        const show = (src?: string | null): void => {
+            if (active) setUrl(src);
+        };
+        void ready.then(show, () => show(null));
         return () => {
             active = false;
             release();
         };
     }, [client, mediaId, failed]);
 
-    return url && !failed ? (
-        <img className="mj_AvatarImage" src={url} alt="" onError={() => setFailed(true)} />
-    ) : (
-        fallback
-    );
+    return url ? <img className="mj_AvatarImage" src={url} alt="" onError={() => setUrl(null)} /> : fallback;
 }
 
 interface AvatarPreview {
@@ -80,6 +72,10 @@ export interface AvatarPreviewStore {
 /** Visible avatars share an authenticated preview until its last user leaves. */
 function createAvatarPreviews(load: LoadAvatarPreview): AvatarPreviewStore {
     const previews = new Map<string, AvatarPreview>();
+    const dispose = ({ controller, url }: AvatarPreview): void => {
+        controller.abort();
+        if (url) URL.revokeObjectURL(url);
+    };
     return {
         acquire(mediaId) {
             let preview = previews.get(mediaId);
@@ -107,17 +103,13 @@ function createAvatarPreviews(load: LoadAvatarPreview): AvatarPreviewStore {
                 ready: preview.ready,
                 release: () => {
                     if (--preview.users > 0 || previews.get(mediaId) !== preview) return;
-                    preview.controller.abort();
-                    if (preview.url) URL.revokeObjectURL(preview.url);
+                    dispose(preview);
                     previews.delete(mediaId);
                 },
             };
         },
         clear() {
-            for (const { controller, url } of previews.values()) {
-                controller.abort();
-                if (url) URL.revokeObjectURL(url);
-            }
+            for (const preview of previews.values()) dispose(preview);
             previews.clear();
         },
     };

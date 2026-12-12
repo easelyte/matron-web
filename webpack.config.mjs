@@ -128,7 +128,9 @@ export default (_environment, arguments_) => {
     return {
         mode: development ? "development" : "production",
         bail: true,
-        devtool: development ? "inline-source-map" : "source-map",
+        // Keep production maps for diagnostics and the bundle checks without adding a map URL
+        // to each asset the browser downloads.
+        devtool: development ? "inline-source-map" : "hidden-source-map",
         entry: {
             main: "./src/journal/index.tsx",
             sw: { import: "./src/journal/sw.ts", filename: "sw.js" },

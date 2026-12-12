@@ -114,6 +114,60 @@ describe("item thread jump to latest", () => {
         await move(800);
         expect(jump()).toBeNull();
     });
+
+    it("reads the item scroll height after resize delivery", async () => {
+        const original = globalThis.ResizeObserver;
+        let deliver: (() => void) | undefined;
+        const disconnect = jest.fn();
+        globalThis.ResizeObserver = class {
+            public constructor(callback: ResizeObserverCallback) {
+                deliver = () => callback([], this as unknown as ResizeObserver);
+            }
+            public observe(): void {}
+            public disconnect = disconnect;
+        } as unknown as typeof ResizeObserver;
+
+        let nextFrame: FrameRequestCallback | undefined;
+        const request = jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+            nextFrame = callback;
+            return 1;
+        });
+        const cancel = jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+        try {
+            const element = await mount(
+                within(
+                    "new",
+                    <ItemSkin>
+                        <ItemDetail item={trackerItem()} comments={[]} client={client()} onBack={() => undefined} />
+                    </ItemSkin>,
+                ),
+            );
+            const scroll = element.querySelector<HTMLDivElement>(".mj_TrackerDetail_scroll")!;
+            const height = jest.fn(() => 1200);
+            Object.defineProperty(scroll, "scrollHeight", { get: height });
+            request.mockClear();
+            await act(async () => {
+                deliver!();
+                deliver!();
+            });
+            expect(height).not.toHaveBeenCalled();
+            expect(request).toHaveBeenCalledTimes(1);
+
+            await act(async () => nextFrame!(0));
+            expect(height).toHaveBeenCalledTimes(1);
+            expect(element.querySelector(".mj_JumpToBottom")).not.toBeNull();
+
+            deliver!();
+            await act(async () => root?.unmount());
+            root = undefined;
+            expect(disconnect).toHaveBeenCalled();
+            expect(cancel).toHaveBeenCalledWith(1);
+        } finally {
+            globalThis.ResizeObserver = original;
+            request.mockRestore();
+            cancel.mockRestore();
+        }
+    });
 });
 
 describe("rows and cards in the new tasks look", () => {
