@@ -4,7 +4,7 @@ Copyright 2026 Matron Contributors.
 SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
-/* Values not yet in the shared token set: the item sheet detent and viewer scrim. */
+/* Values not yet in the shared token set: the wider sheet height, home gap and viewer scrim. */
 .mn_ItemPreview,
 .mn_ItemPreview_scrim {
     --mn-pending-item-scrim: rgb(0 0 0 / 40%);
@@ -94,6 +94,23 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     box-shadow: 0 16px 50px var(--mn-pending-item-scrim);
     padding-bottom: env(safe-area-inset-bottom, 0);
+}
+@media (max-width: 599px) {
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] {
+        /* Leave a strip of the chat and its dismissible backdrop below the status area. */
+        height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--matron-height-tab));
+    }
+
+    /* Chromium takes text-overflow from the field, while WebKit takes it from ::placeholder. */
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerComposer_input:placeholder-shown {
+        text-overflow: ellipsis;
+    }
+
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerComposer_input::placeholder {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"]::before {
     content: "";

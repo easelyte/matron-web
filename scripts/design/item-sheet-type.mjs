@@ -86,6 +86,9 @@ try {
                         },
                         "::placeholder",
                     );
+                    if (sheet && !phone) {
+                        assert.equal((await panel.boundingBox()).height, 529, `${label} wide sheet height`);
+                    }
                     const title = panel.locator(".mn_FilePreview_name");
                     // The meta line's top is its tallest part, the status pill.
                     const kind = panel.locator(".mj_TrackerStatusPill");
@@ -97,6 +100,25 @@ try {
                     const expectedGap = phone ? 6 : sheet ? 33 : 29.15625;
                     assert.ok(Math.abs((await gap()) - expectedGap) < 0.5, `${label} title-to-meta gap`);
                     if (phone) {
+                        await style(
+                            ".mj_TrackerComposer_input",
+                            { whiteSpace: "nowrap", overflow: "hidden" },
+                            "::placeholder",
+                        );
+                        await style(".mj_TrackerComposer_input", { textOverflow: "ellipsis" });
+                        const reply = panel.getByPlaceholder("Reply to box-a…", { exact: true });
+                        const height = (await reply.boundingBox()).height;
+                        const longHint = "Reply to the example garden planning and review assistant…";
+                        await reply.evaluate((e, hint) => (e.placeholder = hint), longHint);
+                        const longReply = panel.getByPlaceholder(longHint, { exact: true });
+                        assert.equal(
+                            (await longReply.boundingBox()).height,
+                            height,
+                            `${label} long hint fits one line`,
+                        );
+                        await longReply.fill("First line\nSecond line\nThird line");
+                        assert.ok((await longReply.boundingBox()).height > height, `${label} draft can grow`);
+
                         await title.evaluate((e) => {
                             e.textContent = "A deliberately long item title ".repeat(20);
                         });
