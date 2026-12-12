@@ -221,14 +221,15 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PinPicker {
-    --mn-pending-picker-height: 210px;
     display: flex;
     flex-direction: column;
+    min-height: 0;
     gap: var(--matron-space-4);
 }
 
 [data-look="new"] .mn_PinPicker_tools {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: var(--matron-space-6);
 }
@@ -240,10 +241,20 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PinPicker_grid {
     display: grid;
-    max-height: var(--mn-pending-picker-height);
+    max-height: min(40dvh, calc(4 * (var(--matron-height-glass) + var(--matron-space-3)) + var(--matron-space-6)));
     overflow: auto;
+    overscroll-behavior-y: contain;
+    align-content: start;
     gap: var(--matron-space-3);
     grid-template-columns: repeat(auto-fill, minmax(var(--matron-height-glass), 1fr));
+}
+
+[data-look="new"] .mn_PinPicker_heading {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: var(--matron-type-label);
+    font-weight: var(--matron-weight-medium);
+    color: var(--matron-text-secondary);
 }
 
 [data-look="new"] .mn_PinPicker_grid button,
