@@ -2220,6 +2220,12 @@ function ConversationListView({
     const coordinatorConversation = state.coordinatorConvoId
         ? state.conversations.find((conversation) => conversation.id === state.coordinatorConvoId)
         : undefined;
+    const coordinatorUnread = coordinatorConversation
+        ? Math.max(
+              coordinatorConversation.unread_count,
+              state.unreadOverrideIds.has(coordinatorConversation.id) ? 1 : 0,
+          )
+        : 0;
     const renderNow = Date.now();
     const pinnedRows = journalPins ? [] : visibleRows.filter((conversation) => state.pinnedIds.has(conversation.id));
     const unpinnedRows = journalPins
@@ -2486,7 +2492,7 @@ function ConversationListView({
                         !state.trackerView?.open &&
                         !!state.coordinatorConvoId &&
                         state.selectedConversationId === state.coordinatorConvoId,
-                    unread: coordinatorConversation?.unread_count ?? 0,
+                    unread: coordinatorUnread,
                     needsYou:
                         shellLook === "new" && state.coordinatorConvoId
                             ? (needsYouCounts.get(state.coordinatorConvoId) ?? 0)
@@ -2505,7 +2511,7 @@ function ConversationListView({
                     tab={shellTab(state)}
                     visible={phoneWide && (moreNavigation?.more || shellTabBarVisible(state))}
                     counts={navCounts}
-                    coordinatorUnread={coordinatorConversation?.unread_count ?? 0}
+                    coordinatorUnread={coordinatorUnread}
                     coordinator
                     onCoordinator={openCoordinatorNav}
                     onSelect={(key) => selectNav(key, true)}
@@ -4166,6 +4172,17 @@ function HeaderOverflowMenu({
                             }
                         }}
                     >
+                        {coordinator && chatsSkin && (
+                            <chatsSkin.CoordinatorActions
+                                allEvents={allEvents}
+                                onRoutines={() => {
+                                    close();
+                                    openerRef.current?.focus({ preventScroll: true });
+                                    setRoutinesOpen(true);
+                                }}
+                                onAllEvents={() => act(() => setAllEvents(!allEvents))}
+                            />
+                        )}
                         {row &&
                             chatsSkin &&
                             chatsSkin.narrowHeaderItems(
@@ -4195,154 +4212,139 @@ function HeaderOverflowMenu({
                             },
                             openUsage: showStatus,
                         })}
-                        {(!coordinator || phone) && notificationRow}
-                        {coordinator && chatsSkin ? (
-                            <chatsSkin.CoordinatorActions
-                                phone={phone}
-                                notificationRow={notificationRow}
-                                allEvents={allEvents}
-                                onRoutines={() => {
-                                    close();
-                                    openerRef.current?.focus({ preventScroll: true });
-                                    setRoutinesOpen(true);
-                                }}
-                                onAllEvents={() => act(() => setAllEvents(!allEvents))}
-                            />
-                        ) : (
-                            <>
-                                {chatsOn &&
-                                    shareCandidate &&
-                                    shareEligible &&
-                                    (["pick", "info"] as const).map((mode) => (
-                                        <button
-                                            key={mode}
-                                            className="mj_ConversationMenu_item"
-                                            type="button"
-                                            role="menuitem"
-                                            title="Sharing is subject to journal eligibility"
-                                            onMouseEnter={preloadSharing}
-                                            onPointerDown={preloadSharing}
-                                            onClick={() => {
-                                                close();
-                                                openerRef.current?.focus({ preventScroll: true });
-                                                setShareMode(mode);
-                                            }}
-                                        >
-                                            {mode === "pick" ? <PersonCheckIcon /> : <chatsSkin.RoomsGlyph />}
-                                            {mode === "pick" ? "Share" : "Shared with"}
-                                        </button>
-                                    ))}
-                                {chatsSkin &&
-                                    (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
-                                    workerKind(conversation) !== "codex" && (
-                                        <chatsSkin.ModelEffortAction onOpen={showStatus} />
-                                    )}
-                                <BrowserToolsMenuRow
-                                    client={client}
-                                    state={targetState}
-                                    conversation={conversation}
-                                    act={act}
-                                    onConfirm={
-                                        chatsOn
-                                            ? () => {
-                                                  close();
-                                                  openerRef.current?.focus({ preventScroll: true });
-                                                  setBrowserConfirm(true);
-                                              }
-                                            : undefined
-                                    }
-                                />
-                                {state.journalPins ? (
-                                    journalPinned ? (
-                                        <>
-                                            <button
-                                                className="mj_ConversationMenu_item"
-                                                type="button"
-                                                role="menuitem"
-                                                onClick={() => openPinDialog({ kind: "edit", convoId: id })}
-                                            >
-                                                <FileEditIcon aria-hidden />
-                                                {chatsOn ? "Edit Pin…" : "Edit pin…"}
-                                            </button>
-                                            <button
-                                                className="mj_ConversationMenu_item"
-                                                type="button"
-                                                role="menuitem"
-                                                onClick={() => openPinDialog({ kind: "move", convoId: id })}
-                                            >
-                                                {chatsOn ? <SwapIcon /> : <PinIcon aria-hidden />}
-                                                {chatsOn ? "Move Pin…" : "Move pin…"}
-                                            </button>
-                                            <button
-                                                className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
-                                                type="button"
-                                                role="menuitem"
-                                                onClick={() => act(() => void client.removePin(id))}
-                                            >
-                                                {chatsOn ? <CloseIcon /> : <PinIcon aria-hidden />}
-                                                Unpin
-                                            </button>
-                                        </>
-                                    ) : (
+                        {notificationRow}
+                        {chatsOn &&
+                            shareCandidate &&
+                            shareEligible &&
+                            (["pick", "info"] as const).map((mode) => (
+                                <button
+                                    key={mode}
+                                    className="mj_ConversationMenu_item"
+                                    type="button"
+                                    role="menuitem"
+                                    title="Sharing is subject to journal eligibility"
+                                    onMouseEnter={preloadSharing}
+                                    onPointerDown={preloadSharing}
+                                    onClick={() => {
+                                        close();
+                                        openerRef.current?.focus({ preventScroll: true });
+                                        setShareMode(mode);
+                                    }}
+                                >
+                                    {mode === "pick" ? <PersonCheckIcon /> : <chatsSkin.RoomsGlyph />}
+                                    {mode === "pick" ? "Share" : "Shared with"}
+                                </button>
+                            ))}
+                        {chatsSkin &&
+                            (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
+                            workerKind(conversation) !== "codex" && <chatsSkin.ModelEffortAction onOpen={showStatus} />}
+                        <BrowserToolsMenuRow
+                            client={client}
+                            state={targetState}
+                            conversation={conversation}
+                            act={act}
+                            onConfirm={
+                                chatsOn
+                                    ? () => {
+                                          close();
+                                          openerRef.current?.focus({ preventScroll: true });
+                                          setBrowserConfirm(true);
+                                      }
+                                    : undefined
+                            }
+                        />
+                        {!coordinator &&
+                            (state.journalPins ? (
+                                journalPinned ? (
+                                    <>
                                         <button
                                             className="mj_ConversationMenu_item"
                                             type="button"
                                             role="menuitem"
                                             onClick={() => openPinDialog({ kind: "edit", convoId: id })}
                                         >
-                                            <PinIcon aria-hidden />
-                                            {chatsOn ? "Pin to Sidebar…" : "Pin to sidebar…"}
+                                            <FileEditIcon aria-hidden />
+                                            {chatsOn ? "Edit Pin…" : "Edit pin…"}
                                         </button>
-                                    )
+                                        <button
+                                            className="mj_ConversationMenu_item"
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => openPinDialog({ kind: "move", convoId: id })}
+                                        >
+                                            {chatsOn ? <SwapIcon /> : <PinIcon aria-hidden />}
+                                            {chatsOn ? "Move Pin…" : "Move pin…"}
+                                        </button>
+                                        <button
+                                            className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => act(() => void client.removePin(id))}
+                                        >
+                                            {chatsOn ? <CloseIcon /> : <PinIcon aria-hidden />}
+                                            Unpin
+                                        </button>
+                                    </>
                                 ) : (
                                     <button
-                                        className={`mj_ConversationMenu_item${chatsOn && isPinned ? " mn_Menu_item_destructive" : ""}`}
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() =>
-                                            act(() =>
-                                                isPinned ? client.unpinConversation(id) : client.pinConversation(id),
-                                            )
-                                        }
-                                    >
-                                        {chatsOn && isPinned ? <CloseIcon /> : <PinIcon aria-hidden />}
-                                        {isPinned ? "Unpin" : "Pin"}
-                                    </button>
-                                )}
-                                {chatsOn ? null : (
-                                    <button
                                         className="mj_ConversationMenu_item"
                                         type="button"
                                         role="menuitem"
-                                        onClick={() =>
-                                            act(() =>
-                                                isFavorite
-                                                    ? client.unfavoriteConversation(id)
-                                                    : client.favoriteConversation(id),
-                                            )
-                                        }
+                                        onClick={() => openPinDialog({ kind: "edit", convoId: id })}
                                     >
-                                        {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
-                                        {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+                                        <PinIcon aria-hidden />
+                                        {chatsOn ? "Pin to Sidebar…" : "Pin to sidebar…"}
                                     </button>
-                                )}
-                                {!isArchived && (
-                                    <button
-                                        className="mj_ConversationMenu_item"
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() =>
-                                            act(() =>
-                                                isUnread
-                                                    ? client.markConversationRead(id)
-                                                    : client.markConversationUnread(id),
-                                            )
-                                        }
-                                    >
-                                        {isUnread ? <MarkReadIcon aria-hidden /> : <MarkUnreadIcon aria-hidden />}
-                                        {isUnread ? "Mark as read" : "Mark as unread"}
-                                    </button>
-                                )}
+                                )
+                            ) : (
+                                <button
+                                    className={`mj_ConversationMenu_item${chatsOn && isPinned ? " mn_Menu_item_destructive" : ""}`}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() =>
+                                        act(() =>
+                                            isPinned ? client.unpinConversation(id) : client.pinConversation(id),
+                                        )
+                                    }
+                                >
+                                    {chatsOn && isPinned ? <CloseIcon /> : <PinIcon aria-hidden />}
+                                    {isPinned ? "Unpin" : "Pin"}
+                                </button>
+                            ))}
+                        {chatsOn ? null : (
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() =>
+                                    act(() =>
+                                        isFavorite
+                                            ? client.unfavoriteConversation(id)
+                                            : client.favoriteConversation(id),
+                                    )
+                                }
+                            >
+                                {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
+                                {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+                            </button>
+                        )}
+                        {!isArchived && (
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() =>
+                                    act(() =>
+                                        isUnread ? client.markConversationRead(id) : client.markConversationUnread(id),
+                                    )
+                                }
+                            >
+                                {isUnread ? <MarkReadIcon aria-hidden /> : <MarkUnreadIcon aria-hidden />}
+                                {isUnread ? "Mark as read" : "Mark as unread"}
+                            </button>
+                        )}
+                        {!coordinator && (
+                            <>
                                 {chatsOn && <MenuSeparator />}
                                 <button
                                     className="mj_ConversationMenu_item"

@@ -37,14 +37,10 @@ export function NotificationAction({
 }
 
 export function CoordinatorActions({
-    phone,
-    notificationRow,
     allEvents,
     onRoutines,
     onAllEvents,
 }: {
-    phone: boolean;
-    notificationRow: React.ReactNode;
     allEvents: boolean;
     onRoutines: () => void;
     onAllEvents: () => void;
@@ -59,7 +55,6 @@ export function CoordinatorActions({
                 {allEvents ? <MarkReadIcon /> : <CodeBracketsIcon />}
                 {allEvents ? "Hide routine events" : "Show all events"}
             </button>
-            {!phone && notificationRow}
         </>
     );
 }
