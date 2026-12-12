@@ -860,6 +860,15 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--matron-shadow-glass);
 }
 
+/* A message holding a Markdown table may use the full chat column instead of
+   the readable prose cap, so wide tables stop wrapping their cells. */
+[data-look="new"].mj_ChatView_body
+    .mj_EventTile[data-self="false"]
+    :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown:has(.mn_MarkdownTable) {
+    max-width: 100%;
+}
+
 /* Own: right-aligned, own-bubble fill, no avatar and no time inside the bubble. */
 [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
 [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
