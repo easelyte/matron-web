@@ -116,7 +116,7 @@ export function ItemPreviewPanel({
     return (
         <>
             {!hidden && placement.mode === "sheet" && (
-                <div className="mn_ItemPreview_scrim" aria-hidden="true" onClick={onClose} />
+                <div data-look="new" className="mn_ItemPreview_scrim" aria-hidden="true" onClick={onClose} />
             )}
             <aside
                 ref={panel}

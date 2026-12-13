@@ -4694,7 +4694,7 @@ export function MissionChip({
         if (!open || !panel) return;
         if (newLook) {
             const { left, right } = panel.getBoundingClientRect();
-            const margin = Number.parseFloat(getComputedStyle(panel).getPropertyValue("--mn-menu-margin")) || 0;
+            const margin = Number.parseFloat(getComputedStyle(panel).getPropertyValue("--matron-space-4")) || 0;
             const shift = Math.max(margin - left, 0) - Math.max(right - window.innerWidth + margin, 0);
             if (shift) panel.style.left = `${panel.offsetLeft + shift}px`;
         }

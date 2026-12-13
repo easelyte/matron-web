@@ -9,48 +9,31 @@ Please see LICENSE files in the repository root for full details.
    design tokens, and the few the design has no token for yet are in the next block. */
 
 [data-look="new"].mn_BoxesHost {
-    --mn-pending-bx-meter-label: 44px;
-    --mn-pending-bx-meter-pct: 34px;
-    --mn-pending-bx-bar-height: 5px;
-    --mn-pending-bx-gauge: 88px;
-    --mn-pending-bx-row-label: 44px;
-    --mn-pending-bx-letter-spacing: 0.05em;
-    --mn-pending-bx-track-mix: 12%;
     --mn-pending-bx-sr-only: 1px;
-    --mn-pending-bx-stale-mix: 55%;
     /* Fluid table sizes: tight at the 960px fold, roomier on wide containers. */
-    --mn-pending-bx-col-gap: clamp(24px, calc(24px + (100cqw - 960px) * 0.12), 88px);
-    --mn-pending-bx-col-gap-tight: clamp(24px, calc(24px + (100cqw - 960px) * 0.02), 32px);
-    --mn-pending-bx-meter-bar: clamp(84px, calc(84px + (100cqw - 960px) * 0.155), 160px);
+    --mn-pending-bx-col-gap: clamp(
+        var(--matron-space-section-inset),
+        calc(var(--matron-space-section-inset) + (100cqw - 960px) * 0.12),
+        var(--matron-space-box-column-max)
+    );
+    --mn-pending-bx-col-gap-tight: clamp(
+        var(--matron-space-section-inset),
+        calc(var(--matron-space-section-inset) + (100cqw - 960px) * 0.02),
+        var(--matron-space-box-column-tight-max)
+    );
+    --mn-pending-bx-meter-bar: clamp(
+        var(--matron-width-box-meter-min),
+        calc(var(--matron-width-box-meter-min) + (100cqw - 960px) * 0.155),
+        var(--matron-width-box-meter-max)
+    );
     /* Page head: the title's tracking, and the room under it (to the tabs row). */
-    --mn-pending-bx-title-tracking: -0.015em;
-    --mn-pending-bx-head-gap: 28px;
-    --mn-pending-bx-tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
     /* Box name: dot, dot-to-name gap, line box. */
     --mn-pending-bx-dot: 7px;
-    --mn-pending-bx-chip-gap: 5px;
     /* Near limit / Most spare badge. */
     --mn-pending-bx-badge-tint: 14%;
-    --mn-pending-bx-account-tracking: 0.04em;
-    --mn-pending-bx-section-tracking: 0.07em;
-    --mn-pending-bx-section-pad-bottom: 3px;
-    --mn-pending-bx-usage-bar-radius: 3px;
     /* Buttons (Wake, back): height, side padding, quiet ring, the filled one's shadow. */
-    --mn-pending-bx-button-height: 26px;
-    --mn-pending-bx-button-pad: 9px;
-    --mn-pending-bx-button-ring: 18%;
-    --mn-pending-bx-button-hover: 7%;
-    --mn-pending-bx-button-shadow: 0 1px 1px rgba(20, 40, 20, 0.12);
-    --mn-pending-bx-back-icon: 12px;
-    --mn-pending-bx-back-icon-trim-start: -4.5px;
-    --mn-pending-bx-back-icon-trim-end: -3.5px;
     /* Box detail: row height, usage meters (label / bar / percent), the state dot's gap. */
-    --mn-pending-bx-detail-row: 34px;
-    --mn-pending-bx-detail-bar: 60px;
-    --mn-pending-bx-detail-pct: 26px;
     /* Narrow rows: vertical padding, and the Most spare banner's tint. */
-    --mn-pending-bx-phone-row-pad: 9px;
-    --mn-pending-bx-spare-tint: 8%;
 }
 
 [data-look="new"].mn_BoxesHost {
@@ -69,16 +52,16 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: baseline;
     gap: var(--matron-space-4);
-    margin: 0 0 var(--mn-pending-bx-head-gap);
+    margin: 0 0 var(--matron-space-roomy-inset);
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-pending-bx-title-tracking);
+    letter-spacing: var(--matron-tracking-page-title-em);
 }
 
 [data-look="new"] .mn_Boxes_count {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     letter-spacing: normal;
 }
 
@@ -90,7 +73,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxNote {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 [data-look="new"] .mn_BxNote {
@@ -128,11 +111,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BxHue .mn_BoxChip {
-    gap: var(--mn-pending-bx-chip-gap);
+    gap: var(--matron-space-small-gap);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-medium);
-    line-height: var(--mn-line-box-chip);
+    line-height: var(--matron-line-compact-meta);
 }
 
 /* The dot is the box's own colour (the same in every screen); the state is said in words. */
@@ -163,8 +146,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxMeters {
     display: grid;
     grid-template-columns:
-        var(--mn-pending-bx-meter-label) var(--mn-pending-bx-meter-bar)
-        var(--mn-pending-bx-meter-pct);
+        var(--matron-width-box-meter-label) var(--mn-pending-bx-meter-bar)
+        var(--matron-width-box-meter-percent);
     column-gap: var(--matron-space-4);
     row-gap: var(--matron-space-1);
     align-items: center;
@@ -191,11 +174,11 @@ Please see LICENSE files in the repository root for full details.
 /* Usage percents are quieter than the vitals ones. */
 [data-look="new"] .mn_BxUsage .mn_BxMeter_pct {
     color: var(--matron-text-secondary);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 [data-look="new"] .mn_BxUsage .mn_BxBar {
-    border-radius: var(--mn-pending-bx-usage-bar-radius);
+    border-radius: var(--matron-radius-progress);
 }
 
 [data-look="new"] .mn_BxLevel_na .mn_BxMeter_pct,
@@ -204,7 +187,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxLevel_stale .mn_BxCellMeter_head b,
 [data-look="new"] .mn_BxGauge.mn_BxLevel_stale .mn_BxGauge_ring b {
     color: var(--matron-text-tertiary);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 /* Under a meter grid: why its muted bars are muted ("CPU and RAM sampled 2h ago"). */
@@ -235,7 +218,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxBar {
     display: block;
     overflow: hidden;
-    height: var(--mn-pending-bx-bar-height);
+    height: var(--matron-height-usage-bar);
     border-radius: var(--matron-space-1);
     background: var(--matron-usage-track);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-usage-ring);
@@ -261,7 +244,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* An old reading: its value, without the threshold colour that would make it look live. */
 [data-look="new"] .mn_BxLevel_stale {
-    --mn-bx-level: color-mix(in srgb, var(--matron-text-tertiary) var(--mn-pending-bx-stale-mix), transparent);
+    --mn-bx-level: color-mix(in srgb, var(--matron-text-tertiary) var(--matron-tint-usage-stale), transparent);
 }
 
 [data-look="new"] .mn_BxNearLimit {
@@ -275,7 +258,7 @@ Please see LICENSE files in the repository root for full details.
     background: color-mix(in srgb, var(--mn-status) var(--mn-pending-bx-badge-tint), var(--matron-surface-card));
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-box-badge);
+    line-height: var(--matron-line-box-badge);
     white-space: nowrap;
 }
 
@@ -290,7 +273,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-pending-bx-account-tracking);
+    letter-spacing: var(--matron-tracking-code-em);
     text-transform: uppercase;
 }
 
@@ -309,15 +292,15 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxWake .mn_PillButton,
 [data-look="new"] .mn_BxBack {
     gap: var(--matron-space-2);
-    height: var(--mn-pending-bx-button-height);
-    padding: 0 var(--mn-pending-bx-button-pad);
+    height: var(--matron-height-compact-button);
+    padding: 0 var(--matron-space-compact-inline);
     line-height: var(--matron-line-meta);
 }
 
 [data-look="new"] .mn_BxWake .mn_PillButton_outline,
 [data-look="new"] .mn_BxBack {
     border: var(--matron-border-hair) solid
-        color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-bx-button-ring), transparent);
+        color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-button-ring), transparent);
     background: var(--matron-surface-raised);
     color: var(--matron-text-primary);
     font-weight: var(--matron-weight-medium);
@@ -328,14 +311,14 @@ Please see LICENSE files in the repository root for full details.
     border-color: var(--matron-text-primary);
     background: color-mix(
         in srgb,
-        var(--matron-text-primary) var(--mn-pending-bx-button-hover),
+        var(--matron-text-primary) var(--matron-tint-button-hover),
         var(--matron-surface-raised)
     );
 }
 
 [data-look="new"] .mn_BxWake .mn_PillButton_filled {
     border-color: var(--matron-accent-fill);
-    box-shadow: var(--mn-pending-bx-button-shadow);
+    box-shadow: var(--matron-shadow-button);
 }
 
 /* ---------- Table ---------- */
@@ -374,12 +357,12 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-pending-bx-letter-spacing);
+    letter-spacing: var(--matron-tracking-label-em);
     text-transform: uppercase;
 }
 
 [data-look="new"] .mn_BxTable tbody th {
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 [data-look="new"] .mn_BxCell_head {
@@ -416,11 +399,11 @@ Please see LICENSE files in the repository root for full details.
 
 /* "Boxes", over the narrow rows. */
 [data-look="new"] .mn_BxListLabel {
-    padding: calc(var(--matron-space-6) + var(--matron-space-1)) 0 var(--mn-pending-bx-section-pad-bottom);
+    padding: calc(var(--matron-space-6) + var(--matron-space-1)) 0 var(--matron-space-tight-inset);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-pending-bx-section-tracking);
+    letter-spacing: var(--matron-tracking-section-em);
     text-transform: uppercase;
 }
 
@@ -428,11 +411,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxSpare {
     padding: var(--matron-space-5) var(--matron-space-6);
     border-radius: var(--matron-radius-row);
-    background: color-mix(
-        in srgb,
-        var(--matron-status-done) var(--mn-pending-bx-spare-tint),
-        var(--matron-surface-page)
-    );
+    background: color-mix(in srgb, var(--matron-status-done) var(--matron-tint-box-spare), var(--matron-surface-page));
 }
 
 [data-look="new"] .mn_BxSpare_title {
@@ -453,7 +432,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     gap: var(--matron-space-1);
-    padding: var(--mn-pending-bx-phone-row-pad) 0;
+    padding: var(--matron-space-compact-inline) 0;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
@@ -474,7 +453,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxGrid {
     display: grid;
-    grid-template-columns: var(--mn-pending-bx-row-label) repeat(3, minmax(0, 1fr));
+    grid-template-columns: var(--matron-width-box-meter-label) repeat(3, minmax(0, 1fr));
     column-gap: var(--matron-space-5);
     row-gap: var(--matron-space-4);
     align-items: start;
@@ -489,7 +468,7 @@ Please see LICENSE files in the repository root for full details.
 /* "· resets Sat 4am" on the provider heading: the heading's size, in plain case and weight. */
 [data-look="new"] .mn_BxAccount_reset {
     color: var(--matron-text-tertiary);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     letter-spacing: normal;
     text-transform: none;
 }
@@ -567,9 +546,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxBack svg {
     flex: none;
-    width: var(--mn-pending-bx-back-icon);
-    height: var(--mn-pending-bx-back-icon);
-    margin: 0 var(--mn-pending-bx-back-icon-trim-end) 0 var(--mn-pending-bx-back-icon-trim-start);
+    width: var(--matron-size-status-glyph);
+    height: var(--matron-size-status-glyph);
+    margin: 0 var(--matron-space-box-back-trailing) 0 var(--matron-space-box-back-leading);
 }
 
 [data-look="new"] .mn_BxBack:focus-visible {
@@ -592,12 +571,11 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-3);
     margin: 0;
-    padding: calc(var(--matron-space-6) + var(--matron-space-1)) var(--matron-space-6)
-        var(--mn-pending-bx-section-pad-bottom);
+    padding: calc(var(--matron-space-6) + var(--matron-space-1)) var(--matron-space-6) var(--matron-space-tight-inset);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-pending-bx-section-tracking);
+    letter-spacing: var(--matron-tracking-section-em);
     text-transform: uppercase;
 }
 
@@ -609,7 +587,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     box-sizing: border-box;
     gap: var(--matron-space-7);
-    max-width: calc(var(--mn-pending-bx-gauge) * 4);
+    max-width: calc(var(--matron-width-box-gauge) * 4);
     padding: var(--matron-space-5) var(--matron-space-6) var(--matron-space-6);
 }
 
@@ -625,7 +603,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxGauge_ring {
     position: relative;
     width: 100%;
-    max-width: var(--mn-pending-bx-gauge);
+    max-width: var(--matron-width-box-gauge);
     aspect-ratio: 1;
 }
 
@@ -648,7 +626,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BxGauge_track {
-    stroke: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-bx-track-mix), var(--matron-surface-card));
+    stroke: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-usage-track), var(--matron-surface-card));
 }
 
 [data-look="new"] .mn_BxGauge_fill {
@@ -675,7 +653,7 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     align-items: center;
     gap: var(--matron-space-5);
-    min-height: var(--mn-pending-bx-detail-row);
+    min-height: var(--matron-height-detail-row);
     padding: var(--matron-space-3) var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     font-size: var(--matron-type-body);
@@ -694,7 +672,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxRow dd {
     display: flex;
     align-items: center;
-    gap: var(--mn-pending-bx-chip-gap);
+    gap: var(--matron-space-small-gap);
     margin: 0 0 0 auto;
     color: var(--matron-text-secondary);
     text-align: right;
@@ -715,8 +693,8 @@ Please see LICENSE files in the repository root for full details.
 /* The detail's usage meters are compact: a short bar, a narrow percent. */
 [data-look="new"] .mn_BxRow_usage .mn_BxMeters {
     grid-template-columns:
-        var(--mn-pending-bx-meter-label) var(--mn-pending-bx-detail-bar)
-        var(--mn-pending-bx-detail-pct);
+        var(--matron-width-box-meter-label) var(--matron-width-box-detail-meter)
+        var(--matron-width-box-detail-percent);
     column-gap: var(--matron-space-3);
 }
 
@@ -765,15 +743,15 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font: inherit;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-regular);
-    line-height: var(--mn-line-tight-ratio);
+    font-weight: var(--matron-weight-regular);
+    line-height: var(--matron-line-tight-ratio);
     white-space: nowrap;
     cursor: pointer;
 }
 
 [data-look="new"] .mn_BxTab_on {
     background: var(--matron-surface-card);
-    box-shadow: var(--mn-pending-bx-tab-shadow);
+    box-shadow: var(--matron-shadow-box-tab);
     font-weight: var(--matron-weight-semibold);
 }
 

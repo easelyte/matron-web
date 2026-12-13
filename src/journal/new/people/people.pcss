@@ -14,7 +14,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_People,
 [data-look="new"] .mn_PeopleSheet,
 [data-look="new"] .mj_PeopleCard {
-    --mn-people-mono-tracking: 0.04em;
     --mn-people-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -35,7 +34,7 @@ Please see LICENSE files in the repository root for full details.
     font: inherit;
     font-family: var(--mn-people-mono);
     font-weight: var(--matron-weight-medium);
-    letter-spacing: var(--mn-people-mono-tracking);
+    letter-spacing: var(--matron-tracking-code-em);
 }
 
 /* ---------- An invite link, shown once (a sheet, or the invite ask's card in a chat) ---------- */
@@ -75,12 +74,11 @@ Please see LICENSE files in the repository root for full details.
 /* The People dialogs share the Settings sheet lifecycle and focus handling, with
    their own header strip and compact footer. */
 [data-look="new"] .mn_DeviceSheet.mn_PeopleSheet {
-    --mn-people-sheet-width: 520px;
     --mn-people-sheet-pad: var(--matron-space-6);
-    --mn-people-sheet-head: 45px;
-    --mn-people-sheet-foot: 39px;
-    --mn-people-sheet-button: 26px;
-    width: min(100%, var(--mn-people-sheet-width));
+    --mn-people-sheet-head: var(--matron-height-people-sheet-header);
+    --mn-people-sheet-foot: var(--matron-height-people-sheet-footer);
+    --mn-people-sheet-button: var(--matron-height-compact-button);
+    width: min(100%, var(--matron-width-dialog));
     gap: var(--matron-space-5);
     padding: 0 var(--mn-people-sheet-pad);
     border: 0;
@@ -162,8 +160,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_details {
-    --mn-people-details-label: 84px;
-    grid-template-columns: var(--mn-people-details-label) minmax(0, 1fr);
+    grid-template-columns: var(--matron-width-detail-label) minmax(0, 1fr);
     gap: var(--matron-space-2) var(--matron-space-6);
     padding: 0;
     box-shadow: none;
@@ -181,10 +178,9 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_DeviceSheet.mn_PeopleSheet {
         --mn-people-sheet-pad: var(--matron-space-7);
-        --mn-people-sheet-head: 52px;
-        --mn-people-sheet-foot: 52px;
-        --mn-people-sheet-button: 30px;
-        --mn-people-sheet-touch: 46px;
+        --mn-people-sheet-head: var(--matron-height-sheet-header);
+        --mn-people-sheet-foot: var(--matron-height-sheet-header);
+        --mn-people-sheet-button: var(--matron-height-phone-button);
         width: 100%;
         padding-bottom: env(safe-area-inset-bottom, 0);
         border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
@@ -216,6 +212,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_PeopleSheet .mj_NewSessionSheet_close::after {
         content: "";
         position: absolute;
-        inset: calc((var(--mn-people-sheet-button) - var(--mn-people-sheet-touch)) / 2);
+        inset: calc((var(--mn-people-sheet-button) - var(--matron-size-hit-target)) / 2);
     }
 }

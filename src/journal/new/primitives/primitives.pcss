@@ -6,66 +6,16 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /* New-look primitives use design tokens from src/design/matron-tokens.css. The frame,
-   screens and portals share these local roles where the design has no matching token. */
-[data-shell="new"],
-[data-look="new"] {
-    --mn-pending-weight-regular: 400;
-
-    /* Ratios preserve measured leading. Fixed text lines derive from the size scale. */
-    --mn-line-tight-ratio: 1;
-    --mn-line-rail-ratio: 1.15;
-    --mn-line-snug-ratio: 1.2;
-    --mn-line-dense-ratio: 1.25;
-    --mn-line-compact-ratio: 1.3;
-    --mn-line-card-ratio: 1.35;
-    --mn-line-chat-ratio: 1.42;
-    --mn-line-relaxed-ratio: 1.5;
-    --mn-line-header-meta: calc(var(--matron-type-row-title) * 16 / 15);
-    --mn-line-header-title: calc(var(--matron-type-bar) * 1.125);
-    --mn-line-header-label: calc(var(--matron-type-row-title) * 4 / 3);
-    --mn-line-header-sheet: calc(var(--matron-type-page) * var(--mn-line-snug-ratio));
-    --mn-line-header-page: calc(var(--matron-type-page) * var(--mn-line-compact-ratio));
-    --mn-line-sheet-title: calc(var(--matron-type-bar) * 1.375);
-    --mn-line-page-title: calc(var(--matron-type-page) * var(--matron-line-body-ratio));
-    --mn-line-row-meta: calc(var(--matron-type-meta) * var(--mn-line-relaxed-ratio));
-    --mn-line-mission-label: calc(var(--matron-type-label) * 15 / 11);
-    --mn-line-box-label: calc(var(--matron-type-meta) * var(--mn-line-dense-ratio));
-    --mn-line-box-chip: calc(var(--matron-type-meta) * var(--mn-line-dense-ratio));
-    --mn-line-box-badge: calc(var(--matron-type-label) * 16 / 11);
-    --mn-line-usage: var(--mn-line-row-meta);
-    --mn-line-chat-title: calc(var(--matron-type-row-title) * 1.1);
-    --mn-line-chat-meta: calc(var(--matron-type-meta) * var(--mn-line-dense-ratio));
-    --mn-line-composer: calc(var(--matron-type-body) * 16 / 13);
-    --mn-line-composer-phone: calc(var(--matron-type-bar) * var(--mn-line-dense-ratio));
-    --mn-line-composer-installed: calc(var(--matron-type-bar) * var(--mn-line-relaxed-ratio));
-    --mn-line-tab-label: calc(var(--matron-type-label) * 13 / 11);
-}
+   screens and portals share these aliases for responsive and themed styles. */
 
 [data-look="new"] {
-    --mn-pending-status-tint: 16%;
-    --mn-pending-confirm-width: 520px;
-    --mn-pending-confirm-row: 34px;
-    --mn-pending-confirm-phone-row: 52px;
-    --mn-pending-confirm-scrim: rgba(0, 0, 0, 0.4);
-
-    /* Menu geometry and tint, not yet represented by design tokens. */
-    --mn-menu-width: 230px;
-    --mn-menu-wide: 244px;
-    --mn-menu-phone-width: 270px;
-    --mn-menu-row-pad: 7px;
-    --mn-menu-gap: 9px;
-    --mn-menu-separator-margin: 5px;
-    --mn-menu-hover: 12%;
-    --mn-menu-glass-hover: 16%;
-    --mn-menu-tint: 78%;
-    --mn-menu-blur: 14px;
-    --mn-menu-glow: 10px;
-    --mn-menu-sheet-bottom: 26px;
-    --mn-menu-shadow: 0 10px 34px rgba(0, 0, 0, 0.267);
+    /* Default menu geometry and tint. */
+    --mn-menu-phone-width: var(--matron-width-menu-phone);
+    --mn-menu-hover: var(--matron-tint-menu-hover);
+    --mn-menu-tint: var(--matron-tint-menu-surface);
 
     /* Glass tint per theme. */
     --mn-glass-tint: var(--matron-glass-tint-light);
-    --mn-menu-margin: var(--matron-space-4);
 }
 
 :root[data-theme="dark"] [data-look="new"] {
@@ -96,7 +46,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-glass);
     font-variant-numeric: tabular-nums;
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
     white-space: nowrap;
 }
 
@@ -170,7 +120,7 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-pill);
     padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
     border-radius: var(--matron-radius-chip);
-    background: color-mix(in srgb, var(--mn-status) var(--mn-pending-status-tint), var(--matron-surface-card));
+    background: color-mix(in srgb, var(--mn-status) var(--matron-tint-status), var(--matron-surface-card));
     color: var(--mn-status);
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-semibold);
@@ -468,14 +418,14 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     gap: 0;
-    width: min(var(--mn-menu-width), calc(100vw - 2 * var(--mn-menu-margin)));
+    width: min(var(--matron-width-menu-comfortable), calc(100vw - 2 * var(--matron-space-4)));
     padding: var(--matron-space-3);
     border: 0;
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     box-shadow:
-        var(--mn-menu-shadow),
+        var(--matron-shadow-menu-compact),
         0 0 0 var(--matron-border-hair) var(--matron-line-default);
 }
 
@@ -485,22 +435,22 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mn_Menu.mn_Menu_wide {
-    width: var(--mn-menu-wide);
+    width: var(--matron-width-menu-wide);
 }
 
 [data-look="new"].mn_Menu.mn_Menu_glass {
     width: var(--matron-width-menu);
-    --mn-menu-hover: var(--mn-menu-glass-hover);
+    --mn-menu-hover: var(--matron-tint-menu-glass-hover);
     padding: var(--matron-space-2);
     border-radius: var(--matron-radius-sheet);
     background: color-mix(in srgb, var(--matron-surface-card) var(--mn-menu-tint), transparent);
     box-shadow:
         inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
         inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-        inset 0 0 var(--mn-menu-glow) var(--matron-glass-rim-glow),
+        inset 0 0 var(--matron-glass-glow) var(--matron-glass-rim-glow),
         var(--matron-shadow-popover);
-    -webkit-backdrop-filter: blur(var(--mn-menu-blur)) saturate(var(--matron-glass-saturation-ratio));
-    backdrop-filter: blur(var(--mn-menu-blur)) saturate(var(--matron-glass-saturation-ratio));
+    -webkit-backdrop-filter: blur(var(--matron-glass-compact-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-compact-blur)) saturate(var(--matron-glass-saturation-ratio));
 }
 
 [data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
@@ -512,18 +462,18 @@ Please see LICENSE files in the repository root for full details.
         .mj_MissionMenu_item,
         .mj_TrackerMenu_item
     ) {
-    gap: var(--mn-menu-gap);
+    gap: var(--matron-space-compact-inline);
     min-height: var(--matron-height-control);
     height: auto;
     margin: 0;
-    padding: var(--mn-menu-row-pad) var(--matron-space-5);
+    padding: var(--matron-space-small-inset) var(--matron-space-5);
     border: 0;
     border-radius: var(--matron-radius-button);
     background: transparent;
     color: var(--matron-text-primary);
     font-family: inherit;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
     text-align: start;
     cursor: pointer;
@@ -584,7 +534,7 @@ Please see LICENSE files in the repository root for full details.
     :is(.mn_Menu_separator, .mj_MenuSeparator, .mj_OverflowSection_separator) {
     flex: none;
     height: var(--matron-border-hair);
-    margin: var(--mn-menu-separator-margin) var(--matron-space-2);
+    margin: var(--matron-space-small-gap) var(--matron-space-2);
     background: var(--matron-line-default);
 }
 
@@ -615,17 +565,17 @@ Please see LICENSE files in the repository root for full details.
             .mj_MissionMenu,
             .mj_TrackerMenu_list
         ) {
-        width: min(var(--mn-menu-phone-width), calc(100vw - 2 * var(--mn-menu-margin)));
+        width: min(var(--mn-menu-phone-width), calc(100vw - 2 * var(--matron-space-4)));
         padding: var(--matron-space-2);
         border-radius: var(--matron-radius-sheet);
         background: color-mix(in srgb, var(--matron-surface-card) var(--mn-menu-tint), transparent);
         box-shadow:
             inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
             inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-            inset 0 0 var(--mn-menu-glow) var(--matron-glass-rim-glow),
+            inset 0 0 var(--matron-glass-glow) var(--matron-glass-rim-glow),
             var(--matron-shadow-popover);
-        -webkit-backdrop-filter: blur(var(--mn-menu-blur)) saturate(var(--matron-glass-saturation-ratio));
-        backdrop-filter: blur(var(--mn-menu-blur)) saturate(var(--matron-glass-saturation-ratio));
+        -webkit-backdrop-filter: blur(var(--matron-glass-compact-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-compact-blur)) saturate(var(--matron-glass-saturation-ratio));
     }
 
     [data-look="new"].mj_HeaderMenu.mj_NotifyMenu {
@@ -634,7 +584,7 @@ Please see LICENSE files in the repository root for full details.
         width: 100%;
         border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
         padding: var(--matron-space-5) var(--matron-space-6)
-            calc(var(--mn-menu-sheet-bottom) + env(safe-area-inset-bottom));
+            calc(var(--matron-space-menu-sheet-bottom) + env(safe-area-inset-bottom));
     }
 
     [data-look="new"]:not(.mn_Menu_opaque):is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
@@ -670,11 +620,11 @@ Please see LICENSE files in the repository root for full details.
 
 /* Small action confirmations follow the responsive sheet placement. */
 [data-look="new"].mn_Sheet_confirm {
-    background: var(--mn-pending-confirm-scrim);
+    background: var(--matron-surface-dialog-scrim);
 }
 
 [data-look="new"].mn_Sheet_confirm .mn_Sheet {
-    width: min(100%, var(--mn-pending-confirm-width));
+    width: min(100%, var(--matron-width-dialog));
     border-radius: var(--matron-radius-card);
 }
 
@@ -683,7 +633,7 @@ Please see LICENSE files in the repository root for full details.
     align-content: center;
     background: var(--matron-surface-sunken);
     padding: var(--matron-space-1) var(--matron-space-6);
-    min-height: var(--mn-pending-confirm-row);
+    min-height: var(--matron-height-detail-row);
     box-sizing: border-box;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
@@ -718,13 +668,13 @@ Please see LICENSE files in the repository root for full details.
     }
     [data-look="new"].mn_Sheet_confirm .mn_Sheet {
         border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
-        padding-bottom: max(var(--mn-pending-confirm-row), env(safe-area-inset-bottom));
+        padding-bottom: max(var(--matron-height-detail-row), env(safe-area-inset-bottom));
     }
     [data-look="new"].mn_Sheet_confirm .mn_PillButton {
         font-size: var(--matron-type-title);
     }
     [data-look="new"].mn_Sheet_confirm .mn_Sheet_header {
-        min-height: var(--mn-pending-confirm-phone-row);
+        min-height: var(--matron-height-sheet-header);
         padding-inline: var(--matron-space-7);
     }
     [data-look="new"].mn_Sheet_confirm .mn_Sheet::before {
@@ -774,15 +724,15 @@ Please see LICENSE files in the repository root for full details.
 /* Shared title treatment, including the new-look portals outside the shell. */
 [data-look="new"] {
     --mn-sheet-title-control: var(--matron-height-control);
-    --mn-sheet-title-line: var(--mn-line-sheet-title);
+    --mn-sheet-title-line: var(--matron-line-sheet-title);
 }
 
 @media (width < 600px) {
     [data-look="new"] {
-        --mn-sheet-title-line: var(--mn-line-header-page);
+        --mn-sheet-title-line: var(--matron-line-header-page);
     }
     [data-look="new"] .mn_MemBar_title {
-        line-height: var(--mn-line-header-sheet);
+        line-height: var(--matron-line-header-sheet);
     }
 }
 

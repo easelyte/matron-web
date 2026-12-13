@@ -10,14 +10,6 @@ Please see LICENSE files in the repository root for full details.
    rows are the page parts (../page/page.pcss). Values the design has no token for yet are in the
    next block. */
 
-[data-look="new"] {
-    --mn-project-thumb: 78px;
-    --mn-project-tile-min: 120px;
-    --mn-project-icon: 16px;
-    --mn-project-feed-dot: 8px;
-    --mn-project-more-height: 28px;
-}
-
 /* One column (narrow): Needs you, Missions, Latest, Files and images, then the folds. */
 [data-look="new"] .mn_ProjectHost .mn_PjNeedsCard {
     order: 1;
@@ -204,7 +196,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PjMission_title {
     font-size: var(--matron-type-title);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-compact-ratio);
+    line-height: var(--matron-line-compact-ratio);
 }
 
 [data-look="new"] .mn_PjMission:hover .mn_PjMission_title {
@@ -243,14 +235,14 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-3) var(--matron-space-6) var(--matron-space-3) 0;
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
     color: var(--matron-text-secondary);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 /* "Show all N" under the needs rows: grey and underlined. */
 [data-look="new"] .mn_PjNeedsCard > .mn_TextButton {
     display: inline-flex;
     align-items: center;
-    height: var(--mn-project-more-height);
+    height: var(--matron-height-button);
     margin-top: var(--matron-space-1);
     color: var(--matron-text-secondary);
     text-decoration: underline;
@@ -260,7 +252,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PjFeed {
     display: grid;
-    grid-template-columns: var(--mn-project-feed-dot) minmax(0, 1fr) auto;
+    grid-template-columns: var(--matron-size-dot-feed) minmax(0, 1fr) auto;
     gap: var(--matron-space-4);
     column-gap: var(--matron-space-6);
     align-items: start;
@@ -289,8 +281,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PjFeed_dot {
-    width: var(--mn-project-feed-dot);
-    height: var(--mn-project-feed-dot);
+    width: var(--matron-size-dot-feed);
+    height: var(--matron-size-dot-feed);
     margin-top: var(--matron-space-2);
     border-radius: 50%;
     background: var(--matron-text-secondary);
@@ -332,7 +324,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PjFiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--mn-project-tile-min), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--matron-width-project-file-tile-min), 1fr));
     gap: var(--matron-space-4);
 }
 
@@ -359,7 +351,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PjFile_thumb {
     display: grid;
     place-items: center;
-    height: var(--mn-project-thumb);
+    height: var(--matron-height-project-thumbnail);
     background: var(--matron-surface-sunken);
     color: var(--matron-text-tertiary);
 }
@@ -451,8 +443,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PjFold_icon svg {
-    width: var(--mn-project-icon);
-    height: var(--mn-project-icon);
+    width: var(--matron-size-glyph-control);
+    height: var(--matron-size-glyph-control);
 }
 
 [data-look="new"] .mn_PjFold_title {

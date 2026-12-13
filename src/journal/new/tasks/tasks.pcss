@@ -72,7 +72,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
     font-weight: var(--matron-weight-bold);
-    line-height: var(--mn-line-compact-ratio);
+    line-height: var(--matron-line-compact-ratio);
     letter-spacing: -0.003em;
 }
 
@@ -85,7 +85,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     letter-spacing: normal;
 }
 
@@ -204,9 +204,6 @@ Please see LICENSE files in the repository root for full details.
 
 /* They sit in the chat's timeline, which is not in the new look: the app's wrapper carries the
    tasks look's own attribute while the look is on, and these rules are scoped under it. */
-[data-tasks="new"] {
-    --mn-pending-status-tint: 16%;
-}
 
 [data-tasks="new"] .mj_TrackerCard {
     gap: var(--matron-space-4);
@@ -253,7 +250,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-tasks="new"] .mj_TrackerCard .mj_TrackerStatusPill_needsyou {
-    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-pending-status-tint), transparent);
+    background: color-mix(in srgb, var(--matron-status-needs-you) var(--matron-tint-status), transparent);
     color: var(--matron-status-needs-you);
 }
 
@@ -275,9 +272,6 @@ Please see LICENSE files in the repository root for full details.
 
 /* Placement follows the task panel's own window-width steps. */
 [data-look="new"].mj_ChatTasks {
-    --mn-pending-layer-panel: 40;
-    --mn-pending-grip: 8px;
-
     min-width: 0;
     border-left: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-card);
@@ -293,8 +287,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_TaskSidebar_grip {
     position: absolute;
     z-index: 1;
-    inset: 0 auto 0 calc(var(--mn-pending-grip) / -2);
-    width: var(--mn-pending-grip);
+    inset: 0 auto 0 calc(var(--matron-space-4) / -2);
+    width: var(--matron-space-4);
     cursor: col-resize;
     touch-action: none;
 }
@@ -304,7 +298,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_TaskSidebar_grip:focus-visible::after {
     content: "";
     position: absolute;
-    inset: 0 auto 0 calc(var(--mn-pending-grip) / 2 - var(--matron-border-hair));
+    inset: 0 auto 0 calc(var(--matron-space-4) / 2 - var(--matron-border-hair));
     width: calc(var(--matron-border-hair) * 2);
     background: var(--matron-accent-fill);
 }
@@ -320,7 +314,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks[data-mode="over"] {
     position: absolute;
-    z-index: var(--mn-pending-layer-panel);
+    z-index: var(--matron-layer-preview);
     inset: 0 0 0 auto;
     box-shadow: var(--matron-shadow-float);
 }
@@ -405,9 +399,7 @@ Please see LICENSE files in the repository root for full details.
 /* Leave enough room for both the chat's 416 minimum and the sidebar's 280 minimum.
    The list's saved width is not changed. */
 .mj_App:has(> [data-look="new"].mj_ChatTasks[data-mode="beside"]) > .mj_Sidebar_outerWrapper {
-    --mn-pending-task-split-min: 696px;
-
-    max-width: calc(100% - var(--mn-pending-task-split-min));
+    max-width: calc(100% - var(--matron-width-task-split));
 }
 
 /* The full main pane takes the chat's slot, without unmounting the conversation. */
@@ -487,11 +479,8 @@ Please see LICENSE files in the repository root for full details.
    status bar's inset (none in a browser tab), with one grabber, for the list and for an opened
    item alike. */
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] {
-    --mn-pending-grabber-width: 36px;
-    --mn-pending-grabber-height: 5px;
-
     position: fixed;
-    z-index: var(--mn-pending-layer-panel);
+    z-index: var(--matron-layer-preview);
     inset: env(safe-area-inset-top, 0) 0 0 0;
     width: auto;
     height: auto;
@@ -504,10 +493,10 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatTasks[data-mode="sheet"]::before {
     content: "";
     flex: none;
-    width: var(--mn-pending-grabber-width);
-    height: var(--mn-pending-grabber-height);
+    width: var(--matron-width-grabber);
+    height: var(--matron-height-grabber);
     margin: var(--matron-space-4) auto 0;
-    border-radius: var(--mn-pending-grabber-height);
+    border-radius: var(--matron-height-grabber);
     background: var(--matron-line-default);
 }
 
@@ -565,8 +554,8 @@ Please see LICENSE files in the repository root for full details.
 }
 @media (max-width: 599px) {
     [data-look="new"].mj_ChatTasks .mj_ChatTasks_title {
-        line-height: var(--mn-line-header-label);
-        font-weight: var(--mn-pending-weight-regular);
+        line-height: var(--matron-line-header-label);
+        font-weight: var(--matron-weight-regular);
     }
     [data-look="new"] .mj_TrackerItemRow_title {
         font-weight: var(--matron-weight-semibold);

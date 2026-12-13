@@ -15,13 +15,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_SignInPage,
 [data-look="new"].mn_Welcome {
-    --mn-pending-si-welcome-logo: 72px;
-    --mn-pending-si-error-tint: 10%;
-    --mn-pending-si-focus-ring: 3px;
-    --mn-pending-si-focus-mix: 28%;
-    --mn-pending-si-message-icon: 24px;
     --mn-pending-si-sr-only: 1px;
-    --mn-pending-si-key-tracking: 0.06em;
 }
 
 [data-look="new"] .mn_SignIn_note {
@@ -83,8 +77,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_SignIn_input:focus-visible,
 [data-look="new"] .mn_SignIn_step .mj_LoginField input:focus-visible {
     border-color: var(--matron-accent-fill);
-    box-shadow: 0 0 0 var(--mn-pending-si-focus-ring)
-        color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-si-focus-mix), transparent);
+    box-shadow: 0 0 0 var(--matron-border-focus-strong)
+        color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-signin-focus), transparent);
 }
 
 [data-look="new"] .mn_SignIn_error,
@@ -93,7 +87,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-row);
     background: color-mix(
         in srgb,
-        var(--matron-status-failed) var(--mn-pending-si-error-tint),
+        var(--matron-status-failed) var(--matron-tint-signin-error),
         var(--matron-surface-card)
     );
     color: var(--matron-status-failed);
@@ -215,15 +209,15 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Welcome_card {
-    width: min(var(--mn-pending-si-welcome-width), 100%);
+    width: min(var(--matron-width-signin-welcome), 100%);
     box-sizing: border-box;
     align-items: center;
     text-align: center;
 }
 
 [data-look="new"] .mn_Welcome_logo {
-    width: var(--mn-pending-si-welcome-logo);
-    height: var(--mn-pending-si-welcome-logo);
+    width: var(--matron-size-signin-logo);
+    height: var(--matron-size-signin-logo);
 }
 
 [data-look="new"] .mn_SignIn_card:has([data-two-factor-step="expired"]) .mn_SignIn_note {
@@ -252,8 +246,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_SignIn_messageIcon {
-    width: var(--mn-pending-si-message-icon);
-    height: var(--mn-pending-si-message-icon);
+    width: var(--matron-size-glyph-message);
+    height: var(--matron-size-glyph-message);
     color: var(--matron-accent-fill);
 }
 
@@ -321,7 +315,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-2) var(--matron-space-6);
     list-style-position: inside;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 [data-look="new"] .mn_SignIn_step .mj_TwoFactorSetup_actions {
@@ -380,7 +374,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_SignIn_key {
-    letter-spacing: var(--mn-pending-si-key-tracking);
+    letter-spacing: var(--matron-tracking-section-compact-em);
     user-select: all;
 }
 

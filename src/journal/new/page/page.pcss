@@ -11,23 +11,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* On [data-look="new"] itself, so the sheets (portalled to the body) read them too. */
 [data-look="new"] {
-    --mn-page-dot: 8px;
-    --mn-page-switch-width: 30px;
-    --mn-page-switch-height: 17px;
-    --mn-page-switch-knob: 13px;
-    --mn-page-need-tint: 7%;
-    --mn-page-need-line: 35%;
-    --mn-page-field-height: 96px;
-    --mn-page-label-tracking: 0.06em;
-    --mn-page-column-min: 180px;
-    --mn-page-pill-height: 18px;
-    --mn-page-pill-tint: 14%;
-    --mn-page-section-tracking: 0.07em;
-    --mn-page-section-top: 14px;
-    --mn-page-title-tracking: -0.02em;
-    --mn-page-inset: 18px;
-    --mn-page-head-button: 26px;
-    --mn-page-head-radius: 6px;
+    --mn-page-pill-tint: var(--matron-tint-needs-you-light);
 }
 
 /* ---------- Layout ---------- */
@@ -197,7 +181,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-chip);
     background: color-mix(
         in srgb,
-        var(--matron-status-needs-you) var(--mn-pending-status-tint),
+        var(--matron-status-needs-you) var(--matron-tint-status),
         var(--matron-surface-card)
     );
     color: var(--matron-status-needs-you);
@@ -212,7 +196,7 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-compact-ratio);
+    line-height: var(--matron-line-compact-ratio);
     overflow-wrap: anywhere;
 }
 
@@ -263,8 +247,12 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Card_need {
-    border-color: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-page-need-line), transparent);
-    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-page-need-tint), var(--matron-surface-card));
+    border-color: color-mix(in srgb, var(--matron-status-needs-you) var(--matron-tint-status-edge), transparent);
+    background: color-mix(
+        in srgb,
+        var(--matron-status-needs-you) var(--matron-tint-needs-you-subtle),
+        var(--matron-surface-card)
+    );
 }
 
 [data-look="new"] .mn_Card_head {
@@ -275,7 +263,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-page-label-tracking);
+    letter-spacing: var(--matron-tracking-section-compact-em);
     text-transform: uppercase;
 }
 
@@ -322,7 +310,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-page-label-tracking);
+    letter-spacing: var(--matron-tracking-section-compact-em);
     text-transform: uppercase;
 }
 
@@ -368,8 +356,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Dot {
     flex: none;
-    width: var(--mn-page-dot);
-    height: var(--mn-page-dot);
+    width: var(--matron-size-dot-feed);
+    height: var(--matron-size-dot-feed);
     border-radius: 50%;
     background: var(--matron-text-tertiary);
 }
@@ -482,7 +470,7 @@ Please see LICENSE files in the repository root for full details.
     display: -webkit-box;
     overflow: hidden;
     font-size: var(--matron-type-body);
-    line-height: var(--mn-line-card-ratio);
+    line-height: var(--matron-line-card-ratio);
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
 }
@@ -530,8 +518,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Switch {
     position: relative;
     flex: none;
-    width: var(--mn-page-switch-width);
-    height: var(--mn-page-switch-height);
+    width: var(--matron-width-switch);
+    height: var(--matron-height-switch);
     border-radius: var(--matron-radius-chip);
     background: var(--matron-surface-sunken);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
@@ -541,8 +529,8 @@ Please see LICENSE files in the repository root for full details.
     position: absolute;
     top: var(--matron-space-1);
     left: var(--matron-space-1);
-    width: var(--mn-page-switch-knob);
-    height: var(--mn-page-switch-knob);
+    width: var(--matron-size-switch-thumb);
+    height: var(--matron-size-switch-thumb);
     border-radius: 50%;
     background: var(--matron-text-tertiary);
     content: "";
@@ -553,7 +541,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Switch_on::after {
-    left: calc(var(--mn-page-switch-width) - var(--mn-page-switch-knob) - var(--matron-space-1));
+    left: calc(var(--matron-width-switch) - var(--matron-size-switch-thumb) - var(--matron-space-1));
     background: var(--matron-accent-on);
 }
 
@@ -573,7 +561,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Field_input {
     box-sizing: border-box;
     width: 100%;
-    min-height: var(--mn-page-field-height);
+    min-height: var(--matron-height-page-textarea);
     padding: var(--matron-space-4) var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-field);
@@ -685,19 +673,19 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_NeedPill {
-    height: var(--mn-page-pill-height);
+    height: var(--matron-height-count-chip);
     padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
     background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-page-pill-tint), var(--matron-surface-card));
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
 }
 
 [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Section {
-    padding: var(--mn-page-section-top) 0 var(--matron-space-1);
-    letter-spacing: var(--mn-page-section-tracking);
+    padding: var(--matron-space-panel-gutter) 0 var(--matron-space-1);
+    letter-spacing: var(--matron-tracking-section-em);
 }
 
 [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Section:first-of-type {
-    padding-top: var(--mn-page-section-top);
+    padding-top: var(--matron-space-panel-gutter);
 }
 
 [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_NeedRow_age {
@@ -758,7 +746,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
     letter-spacing: -0.01em;
-    line-height: var(--mn-line-compact-ratio);
+    line-height: var(--matron-line-compact-ratio);
 }
 
 /* Wide: the design's inset, and the smaller head buttons. */
@@ -768,17 +756,17 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Page {
-        padding-inline: var(--mn-page-inset);
+        padding-inline: var(--matron-space-panel-inset);
     }
 
     [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageHead > .mn_IconButton {
-        width: var(--mn-page-head-button);
-        height: var(--mn-page-head-button);
-        border-radius: var(--mn-page-head-radius);
+        width: var(--matron-height-compact-button);
+        height: var(--matron-height-compact-button);
+        border-radius: var(--matron-radius-compact-control);
     }
 
     [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageHead > .mn_PillButton {
-        height: var(--mn-page-head-button);
+        height: var(--matron-height-compact-button);
     }
 }
 
@@ -881,13 +869,13 @@ Please see LICENSE files in the repository root for full details.
         z-index: 1;
         order: 2;
         flex: 1 1 0;
-        padding: calc((var(--matron-height-glass) - var(--mn-line-header-page)) / 2) 0 0;
+        padding: calc((var(--matron-height-glass) - var(--matron-line-header-page)) / 2) 0 0;
         font-size: var(--matron-type-page);
-        letter-spacing: var(--mn-page-title-tracking);
-        line-height: var(--mn-line-header-page);
+        letter-spacing: var(--matron-tracking-root-title-em);
+        line-height: var(--matron-line-header-page);
     }
 }
 
 :root[data-theme="dark"] [data-look="new"] {
-    --mn-page-pill-tint: 20%;
+    --mn-page-pill-tint: var(--matron-tint-needs-you-dark);
 }

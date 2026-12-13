@@ -8,15 +8,11 @@ Please see LICENSE files in the repository root for full details.
 /* The media viewer in the new Chats look. */
 
 [data-look="new"].mn_MediaViewer {
-    --mn-pending-viewer-step: 26px;
-    --mn-pending-viewer-step-radius: 6px;
-    --mn-pending-viewer-hover: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
-    --mn-pending-viewer-image-gap: 17px;
-    --mn-pending-viewer-image-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
-    --mn-pending-viewer-zoom-radius: 14px;
-    --mn-pending-viewer-zoom-bottom: 11px;
-    --mn-pending-viewer-zoom-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
-    --mn-pending-viewer-zoom-pct: 38px;
+    --mn-pending-viewer-hover: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--matron-tint-control-hover),
+        transparent
+    );
 
     padding: 0;
     background: var(--matron-surface-sunken);
@@ -40,7 +36,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-1);
     margin-right: var(--matron-space-3);
-    margin-block-start: calc((var(--mn-sheet-title-control) - var(--mn-pending-viewer-step)) / 2);
+    margin-block-start: calc((var(--mn-sheet-title-control) - var(--matron-height-compact-button)) / 2);
 }
 
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_count {
@@ -52,12 +48,12 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_MediaViewer_step {
     display: inline-flex;
-    width: var(--mn-pending-viewer-step);
-    height: var(--mn-pending-viewer-step);
+    width: var(--matron-height-compact-button);
+    height: var(--matron-height-compact-button);
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: var(--mn-pending-viewer-step-radius);
+    border-radius: var(--matron-radius-compact-control);
     padding: 0;
     background: transparent;
     color: var(--matron-text-secondary);
@@ -83,30 +79,30 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_stage {
     align-items: center;
-    padding: var(--mn-pending-viewer-image-gap);
+    padding: var(--matron-space-viewer-image);
     background: var(--matron-surface-sunken);
 }
 
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_img,
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_canvas {
-    border-radius: var(--mn-pending-viewer-step-radius);
-    box-shadow: var(--mn-pending-viewer-image-shadow);
+    border-radius: var(--matron-radius-compact-control);
+    box-shadow: var(--matron-shadow-viewer-image);
 }
 
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_zoom {
-    bottom: var(--mn-pending-viewer-zoom-bottom);
+    bottom: var(--matron-space-viewer-zoom-bottom);
     gap: var(--matron-space-2);
     border: 0;
-    border-radius: var(--mn-pending-viewer-zoom-radius);
+    border-radius: var(--matron-radius-viewer-zoom);
     padding: var(--matron-space-1) var(--matron-space-4);
     background: var(--matron-surface-card);
-    box-shadow: var(--mn-pending-viewer-zoom-shadow);
+    box-shadow: var(--matron-shadow-viewer-zoom);
 }
 
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_zoomBtn {
-    width: var(--mn-pending-viewer-step);
-    height: var(--mn-pending-viewer-step);
-    border-radius: var(--mn-pending-viewer-step-radius);
+    width: var(--matron-height-compact-button);
+    height: var(--matron-height-compact-button);
+    border-radius: var(--matron-radius-compact-control);
     color: var(--matron-text-secondary);
 }
 
@@ -116,7 +112,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_zoomPct {
-    min-width: var(--mn-pending-viewer-zoom-pct);
+    min-width: var(--matron-width-viewer-zoom-count);
     color: var(--matron-text-primary);
     font-family: inherit;
     font-size: var(--matron-type-meta);

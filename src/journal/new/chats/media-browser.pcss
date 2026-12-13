@@ -7,25 +7,6 @@ Please see LICENSE files in the repository root for full details.
 
 /* The Media / Files / Links sheet in the new Chats look. */
 
-/* Values with no design token yet. */
-[data-look="new"].mj_MediaBrowser_scrim {
-    --mn-pending-mb-chip-radius: 11px;
-    --mn-pending-mb-chip-pad-x: 10px;
-    --mn-pending-mb-done-height: 26px;
-    --mn-pending-mb-done-pad-x: 9px;
-    --mn-pending-mb-ring-tint: 18%;
-    --mn-pending-mb-head-pad-top: 14px;
-    --mn-pending-mb-head-pad-x: 18px;
-    --mn-pending-mb-head-pad-bottom: 10px;
-    --mn-pending-mb-ring-hover: 2px;
-    --mn-pending-mb-tile-min: 110px;
-    --mn-pending-mb-file-pad-y: 8px;
-    --mn-pending-mb-link-gap: 2px;
-    --mn-pending-mb-width: 640px;
-    --mn-pending-mb-height: 520px;
-    --mn-pending-mb-margin: 32px;
-}
-
 /* ---------- Sheet ---------- */
 
 [data-look="new"].mj_MediaBrowser_scrim {
@@ -33,8 +14,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_MediaBrowser {
-    width: min(var(--mn-pending-mb-width), calc(100vw - var(--mn-pending-mb-margin)));
-    height: min(var(--mn-pending-mb-height), calc(100dvh - var(--mn-pending-mb-margin)));
+    width: min(var(--matron-width-source-sheet), calc(100vw - var(--matron-space-page-inset-wide)));
+    height: min(var(--matron-height-media-browser), calc(100dvh - var(--matron-space-page-inset-wide)));
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-card);
     box-shadow: var(--matron-shadow-popover);
@@ -44,7 +25,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_MediaBrowser_head {
     height: auto;
     justify-content: flex-start;
-    padding: var(--mn-pending-mb-head-pad-top) var(--mn-pending-mb-head-pad-x) var(--mn-pending-mb-head-pad-bottom);
+    padding: var(--matron-space-panel-gutter) var(--matron-space-panel-inset) var(--matron-space-5);
     gap: var(--matron-space-4);
 }
 
@@ -72,16 +53,16 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     min-width: 0;
     height: var(--matron-height-pill);
-    padding: 0 var(--mn-pending-mb-chip-pad-x);
+    padding: 0 var(--matron-space-5);
     border: 0;
-    border-radius: var(--mn-pending-mb-chip-radius);
+    border-radius: var(--matron-radius-pill);
     background: transparent;
     box-shadow: none;
     color: var(--matron-text-secondary);
     font: inherit;
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-medium);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
     cursor: pointer;
 }
 
@@ -101,19 +82,19 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_MediaBrowser_done {
     position: relative;
     flex: none;
-    height: var(--mn-pending-mb-done-height);
+    height: var(--matron-height-compact-button);
     right: auto;
-    padding: 0 var(--mn-pending-mb-done-pad-x);
+    padding: 0 var(--matron-space-compact-inline);
     border: 0;
     border-radius: var(--matron-radius-button);
     background: var(--matron-surface-card);
     box-shadow: inset 0 0 0 var(--matron-border-hair)
-        color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-mb-ring-tint), transparent);
+        color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-button-ring), transparent);
     color: var(--matron-text-primary);
     font: inherit;
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-medium);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
     cursor: pointer;
 }
 
@@ -133,7 +114,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_MediaBrowser_grid {
     gap: var(--matron-space-4);
-    grid-template-columns: repeat(auto-fill, minmax(var(--mn-pending-mb-tile-min), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--matron-width-media-grid-tile), 1fr));
 }
 
 [data-look="new"] .mj_MediaBrowser_thumb {
@@ -161,7 +142,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_MediaBrowser_thumb:not(.mj_MediaBrowser_thumb_expired):hover::after {
-    box-shadow: inset 0 0 0 var(--mn-pending-mb-ring-hover) var(--matron-accent-fill);
+    box-shadow: inset 0 0 0 var(--matron-border-control-ring) var(--matron-accent-fill);
 }
 
 /* ---------- Files ---------- */
@@ -169,7 +150,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_MediaBrowser_file {
     border-bottom: 0;
     border-radius: var(--matron-radius-row);
-    padding: var(--mn-pending-mb-file-pad-y) var(--matron-space-5);
+    padding: var(--matron-space-4) var(--matron-space-5);
 }
 
 [data-look="new"] .mj_MediaBrowser_file:hover {
@@ -179,10 +160,10 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Links ---------- */
 
 [data-look="new"] .mj_MediaBrowser_link {
-    gap: var(--mn-pending-mb-link-gap);
+    gap: var(--matron-space-1);
     border-bottom: 0;
     border-radius: var(--matron-radius-row);
-    padding: var(--mn-pending-mb-file-pad-y) var(--matron-space-5);
+    padding: var(--matron-space-4) var(--matron-space-5);
 }
 
 [data-look="new"] .mj_MediaBrowser_link:hover {

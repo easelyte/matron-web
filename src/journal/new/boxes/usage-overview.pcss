@@ -12,14 +12,11 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
     font-size: var(--matron-type-body);
     color-scheme: light;
-    /* Categorical series, in contrasting hue order. Allowance uses its own semantic colours. */
-    --mn-uo-series-1: light-dark(#126d79, #68cbd7);
-    --mn-uo-series-2: light-dark(#a64c0a, #f4a761);
-    --mn-uo-series-3: light-dark(#5354ad, #aba9fa);
-    --mn-uo-series-4: light-dark(#367b43, #80ce91);
-    --mn-uo-series-5: light-dark(#a03b76, #ee92c6);
-    --mn-uo-series-6: light-dark(#2867a4, #84b9f2);
-    --mn-uo-unused: color-mix(in srgb, var(--matron-text-secondary) 38%, var(--matron-surface-card));
+    --mn-uo-unused: color-mix(
+        in srgb,
+        var(--matron-text-secondary) var(--matron-tint-usage-unused),
+        var(--matron-surface-card)
+    );
 }
 :root[data-theme="dark"] [data-look="new"] .mn_Uo {
     color-scheme: dark;
@@ -230,22 +227,22 @@ Please see LICENSE files in the repository root for full details.
     background: var(--mn-uo-series);
 }
 [data-look="new"] .mn_UoRow:nth-child(6n + 1) {
-    --mn-uo-series: var(--mn-uo-series-1);
+    --mn-uo-series: var(--matron-usage-series-1);
 }
 [data-look="new"] .mn_UoRow:nth-child(6n + 2) {
-    --mn-uo-series: var(--mn-uo-series-2);
+    --mn-uo-series: var(--matron-usage-series-2);
 }
 [data-look="new"] .mn_UoRow:nth-child(6n + 3) {
-    --mn-uo-series: var(--mn-uo-series-3);
+    --mn-uo-series: var(--matron-usage-series-3);
 }
 [data-look="new"] .mn_UoRow:nth-child(6n + 4) {
-    --mn-uo-series: var(--mn-uo-series-4);
+    --mn-uo-series: var(--matron-usage-series-4);
 }
 [data-look="new"] .mn_UoRow:nth-child(6n + 5) {
-    --mn-uo-series: var(--mn-uo-series-5);
+    --mn-uo-series: var(--matron-usage-series-5);
 }
 [data-look="new"] .mn_UoRow:nth-child(6n + 6) {
-    --mn-uo-series: var(--mn-uo-series-6);
+    --mn-uo-series: var(--matron-usage-series-6);
 }
 [data-look="new"] .mn_UoPicker {
     position: absolute;

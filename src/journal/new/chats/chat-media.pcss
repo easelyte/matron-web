@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 [data-look="new"] .mn_MediaCard {
-    --mn-media-cap: 320px;
+    --mn-media-cap: var(--matron-size-media-cap);
     width: min(100%, calc(var(--mn-media-cap) * 1.5));
     max-width: 100%;
     min-width: 0;
@@ -17,7 +17,7 @@ Please see LICENSE files in the repository root for full details.
 
 @media (max-width: 700px) {
     [data-look="new"] .mn_MediaCard {
-        --mn-media-cap: 240px;
+        --mn-media-cap: var(--matron-size-media-cap-phone);
     }
 }
 
@@ -130,12 +130,11 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MediaDuration {
     position: absolute;
     /* Media can be any colour: this one fixed scrim provides white-icon contrast. */
-    --mn-media-overlay-scrim: rgba(0, 0, 0, 0.65);
     color: white;
-    background: var(--mn-media-overlay-scrim);
+    background: var(--matron-surface-media-scrim);
     display: grid;
     place-items: center;
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
     border: 0;
     padding: 0;
 }

@@ -6,15 +6,6 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /* Composer accessories, pending uploads and the app-wide recording indicator. */
-[data-look="new"].mj_ChatView_body,
-[data-look="new"].mj_VoiceNoteBar {
-    --mn-pending-attachment-width: 220px;
-    --mn-pending-voice-note-width: 480px;
-    --mn-pending-attachment-action: 20px;
-    --mn-pending-attachment-radius: 8px;
-    --mn-pending-attachment-remove-glyph: 12px;
-    --mn-pending-attachment-progress: 3px;
-}
 
 /* The composer and the window palette use the same compact command rows. */
 [data-look="new"] .mj_Composer:has(.mj_SlashPalette) {
@@ -22,7 +13,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_ChatView_body .mj_SlashPalette {
-    --mn-pending-slash-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
     right: var(--matron-space-6);
     left: var(--matron-space-6);
     bottom: calc(100% + var(--matron-space-3));
@@ -32,7 +22,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-card);
     box-shadow:
-        var(--mn-pending-slash-shadow),
+        var(--matron-shadow-slash-menu),
         0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
@@ -131,7 +121,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_CommandPalette {
-    --mn-pending-command-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
     width: min(calc(var(--matron-width-list) * 2), 100%);
     max-height: min(calc(var(--matron-height-field) * 10.5), 70dvh);
     border: 0;
@@ -139,7 +128,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     box-shadow:
-        var(--mn-pending-command-shadow),
+        var(--matron-shadow-command-menu),
         0 0 0 var(--matron-border-hair) var(--matron-line-default);
     font-size: var(--matron-type-body);
     line-height: var(--matron-line-body-ratio);
@@ -185,13 +174,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment {
     height: auto;
     min-width: 0;
-    max-width: min(100%, var(--mn-pending-attachment-width));
+    max-width: min(100%, var(--matron-width-attachment));
     flex: 0 1 auto;
     gap: var(--matron-space-3);
     margin: 0;
     padding: var(--matron-space-1) var(--matron-space-2) var(--matron-space-1) var(--matron-space-4);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-pending-attachment-radius);
+    border-radius: var(--matron-radius-button);
     background: var(--matron-surface-card);
 }
 
@@ -219,13 +208,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_name {
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-line-snug-ratio);
+    line-height: var(--matron-line-snug-ratio);
 }
 
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_detail {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    line-height: var(--mn-line-snug-ratio);
+    line-height: var(--matron-line-snug-ratio);
 }
 
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_failed {
@@ -244,7 +233,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_progress {
     inset: auto var(--matron-space-3) var(--matron-space-1);
-    height: var(--mn-pending-attachment-progress);
+    height: var(--matron-height-attachment-progress);
     border-radius: var(--matron-radius-chip);
     background: var(--matron-usage-track);
 }
@@ -257,8 +246,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_retry {
     position: static;
     flex: none;
-    width: var(--mn-pending-attachment-action);
-    height: var(--mn-pending-attachment-action);
+    width: var(--matron-size-control-small);
+    height: var(--matron-size-control-small);
     border: 0;
     border-radius: var(--matron-space-3);
     background: transparent;
@@ -273,8 +262,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_remove svg,
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_retry svg {
-    width: var(--mn-pending-attachment-remove-glyph);
-    height: var(--mn-pending-attachment-remove-glyph);
+    width: var(--matron-size-status-glyph);
+    height: var(--matron-size-status-glyph);
 }
 
 /* Pending attachments follow the timeline's own-message bubble. */
@@ -283,7 +272,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
     padding: var(--matron-space-3) var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-pending-bubble-radius);
+    border-radius: var(--matron-radius-bubble);
     background: var(--matron-surface-own-bubble);
     box-shadow: none;
     color: var(--matron-text-primary);
@@ -480,7 +469,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_VoiceNoteBar .mj_VoiceNoteIndicator {
-    max-width: var(--mn-pending-voice-note-width);
+    max-width: var(--matron-width-voice-note);
     gap: var(--matron-space-2);
     padding: var(--matron-space-3) var(--matron-space-4) var(--matron-space-3) var(--matron-space-6);
     border: var(--matron-border-hair) solid var(--matron-line-default);

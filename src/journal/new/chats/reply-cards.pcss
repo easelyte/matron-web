@@ -41,7 +41,7 @@
     align-items: center;
     gap: var(--matron-space-3);
     min-width: 0;
-    padding: var(--mn-pending-bubble-pad-y) var(--reply-pad);
+    padding: var(--matron-space-small-gap) var(--reply-pad);
     font-size: var(--matron-type-body);
 }
 [data-look="new"] .mj_ReplyCard_head span,
@@ -146,7 +146,7 @@
     border-radius: var(--matron-radius-row);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
-    font: var(--mn-pending-weight-regular) var(--matron-type-body)/var(--mn-line-composer) var(--mj-font-family-ui);
+    font: var(--matron-weight-regular) var(--matron-type-body)/var(--matron-line-composer) var(--mj-font-family-ui);
     letter-spacing: normal;
 }
 [data-look="new"] .mj_ReplyCard_answered .mj_ReplyCard_head {
@@ -230,10 +230,10 @@
 @media (max-width: 599px) {
     [data-look="new"] .mj_ReplyCard_form input {
         font-size: var(--matron-type-bar);
-        line-height: var(--mn-line-composer-phone);
+        line-height: var(--matron-line-composer-phone);
     }
     [data-look="new"] .mj_ReplyCard_form input:where([data-phone-home-screen] *) {
-        line-height: var(--mn-line-composer-installed);
+        line-height: var(--matron-line-composer-installed);
     }
 }
 

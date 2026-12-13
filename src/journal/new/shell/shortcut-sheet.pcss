@@ -9,10 +9,6 @@ Please see LICENSE files in the repository root for full details.
    the design tokens; the values the design has no token for yet sit in the next block, once. */
 
 [data-look="new"].mn_ShortcutSheet_scrim {
-    --mn-pending-shortcut-sheet-width: 600px;
-}
-
-[data-look="new"].mn_ShortcutSheet_scrim {
     position: fixed;
     inset: 0;
     z-index: var(--matron-layer-sheet);
@@ -27,7 +23,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: min(100%, var(--mn-pending-shortcut-sheet-width));
+    width: min(100%, var(--matron-width-shortcut-sheet));
     max-height: 100%;
     overflow: hidden;
     border: var(--matron-border-hair) solid var(--matron-line-default);
@@ -102,7 +98,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ShortcutSheet_table tbody th {
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 [data-look="new"] .mn_ShortcutSheet_keys {

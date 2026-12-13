@@ -1985,9 +1985,9 @@ describe("new chat screen: timeline styles", () => {
     it("keeps the scroll lane full width and centres its inner frame above 700px", () => {
         expect(css).toMatch(/\[data-look="new"\] \.mj_ChatView_messageList \{\s*padding: 0 var\(--mn-frame-gutter\)/);
         expect(css.match(/\.mj_ChatView_messageList \{/g)).toHaveLength(1);
-        expect(css).toContain("--mn-frame-gutter: var(--mn-pending-lane-gutter)");
+        expect(css).toContain("--mn-frame-gutter: var(--matron-space-panel-gutter)");
         expect(css).toMatch(
-            /@container mj-chat \(width > 700px\) \{[^}]*--mn-frame-width: clamp\(860px, 78cqw, 1120px\)/,
+            /@container mj-chat \(width > 700px\) \{[^}]*--mn-frame-width: clamp\(var\(--matron-width-chat-frame-min\), 78cqw, var\(--matron-width-chat-frame-max\)\)/,
         );
     });
 
@@ -2017,15 +2017,13 @@ describe("new chat screen: message bar styles", () => {
 
     it("centres the text in the field with even gaps above and below as it grows", () => {
         expect(css).toMatch(
-            /padding: calc\(\(var\(--matron-height-glass\) - var\(--mn-line-composer\)\) \/ 2\) var\(--matron-space-6\);/,
+            /padding: calc\(\(var\(--matron-height-glass\) - var\(--matron-line-composer\)\) \/ 2\) var\(--matron-space-6\);/,
         );
-        expect(css).toMatch(/line-height: var\(--mn-line-composer\);/);
+        expect(css).toMatch(/line-height: var\(--matron-line-composer\);/);
     });
 
     it("keeps the default composer gutters and shares the wide frame", () => {
-        expect(css).toMatch(
-            /\.mj_ChatView_body \{[^}]*--mn-bar-width: calc\(100% - 2 \* var\(--mn-pending-cap-gap\)\);/,
-        );
+        expect(css).toMatch(/\.mj_ChatView_body \{[^}]*--mn-bar-width: calc\(100% - 2 \* var\(--matron-space-4\)\);/);
         expect(css).toContain("--mn-bar-width: calc(100% - 2 * var(--mn-frame-gutter))");
     });
 
@@ -2111,7 +2109,7 @@ describe("new chat screen: the activity pill", () => {
         };
         const pill = rule('[data-look="new"] .mj_TypingIndicator.mj_Activity');
         expect(pill).toMatch(/position: absolute;/);
-        expect(pill).toMatch(/bottom: var\(--mn-pending-cap-gap\);/);
+        expect(pill).toMatch(/bottom: var\(--matron-space-4\);/);
         expect(pill).toMatch(/left: var\(--mn-pill-left\);/);
         expect(rule('[data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText')).toMatch(/width: auto;/);
         expect(css).not.toMatch(/\.mj_Activity > span:nth-child\(2\),/);

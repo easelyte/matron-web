@@ -5,13 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-[data-look="new"] .mn_PinSheet,
-[data-look="new"] .mn_DeviceSheet.mj_GoToSheet {
-    --mn-pin-hair: 1px;
-    --mn-pin-grabber: 36px;
-    --mn-pin-radius-full: 999px;
-}
-
 [data-look="new"] .mn_PinSheet_preview {
     display: flex;
     align-items: center;
@@ -24,7 +17,7 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     width: var(--matron-height-field);
     height: var(--matron-height-field);
-    border-radius: var(--mn-pin-radius-full);
+    border-radius: var(--matron-radius-full);
     background: var(--matron-surface-sunken);
     font-size: var(--matron-type-bar);
 }
@@ -49,7 +42,7 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-button);
     padding: 0 var(--matron-space-5);
     border: 0;
-    border-radius: var(--mn-pin-radius-full);
+    border-radius: var(--matron-radius-full);
     background: var(--matron-surface-sunken);
     font-size: var(--matron-type-body);
 }
@@ -174,9 +167,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PinSheet_srOnly {
     position: absolute;
-    width: var(--mn-pin-hair);
-    height: var(--mn-pin-hair);
-    margin: calc(-1 * var(--mn-pin-hair));
+    width: var(--matron-border-hair);
+    height: var(--matron-border-hair);
+    margin: calc(-1 * var(--matron-border-hair));
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
@@ -212,10 +205,10 @@ Please see LICENSE files in the repository root for full details.
         position: absolute;
         top: var(--matron-space-4);
         left: 50%;
-        width: var(--mn-pin-grabber);
+        width: var(--matron-width-grabber);
         height: var(--matron-space-2);
         transform: translateX(-50%);
-        border-radius: var(--mn-pin-radius-full);
+        border-radius: var(--matron-radius-full);
         background: var(--matron-line-default);
     }
 }
@@ -294,18 +287,13 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-label);
 }
 
-[data-look="new"] .mn_PinPicker_grid {
-    --mn-pending-picker-tint: 16%;
-    --mn-pending-picker-hover-tint: 10%;
-}
-
 [data-look="new"] .mn_PinPicker_grid button:hover {
-    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-picker-hover-tint), transparent);
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-picker-hover), transparent);
 }
 
 [data-look="new"] .mn_PinPicker_grid button[aria-pressed="true"] {
     color: var(--matron-accent-fill);
-    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-picker-tint), transparent);
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-picker-selected), transparent);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-accent-fill);
 }
 

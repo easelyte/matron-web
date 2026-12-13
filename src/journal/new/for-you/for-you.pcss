@@ -24,10 +24,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_ForYouHost {
     --mn-bold-family: "Matron Inter Bold", var(--mj-font-family-ui);
-    --mn-pending-row-title-tracking: -0.003em;
-    --mn-pending-root-title-tracking: -0.02em;
-    --mn-pending-page-title-tracking: -0.3px;
-    --mn-pending-meta-glyph: 10px;
     --mn-pending-box-dot: 7px;
 }
 
@@ -113,8 +109,8 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-page-title);
-    letter-spacing: var(--mn-pending-page-title-tracking);
+    line-height: var(--matron-line-page-title);
+    letter-spacing: var(--matron-tracking-page-title-em);
 }
 
 /* SH-8: the installed window's Back and Forward sit at the top right of the list's header. */
@@ -248,7 +244,7 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-row-title);
     white-space: nowrap;
     text-overflow: ellipsis;
-    letter-spacing: var(--mn-pending-row-title-tracking);
+    letter-spacing: var(--matron-tracking-row-title-em);
 }
 
 [data-look="new"] .mn_FyRow_time {
@@ -312,8 +308,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyRow_comments svg,
 [data-look="new"] .mn_FyRow_mission svg {
     flex: none;
-    width: var(--mn-pending-meta-glyph);
-    height: var(--mn-pending-meta-glyph);
+    width: var(--matron-size-glyph-small);
+    height: var(--matron-size-glyph-small);
 }
 
 [data-look="new"] .mn_FyRow_dot {
@@ -342,7 +338,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: var(--matron-type-label);
-    line-height: var(--mn-line-mission-label);
+    line-height: var(--matron-line-compact-meta);
 }
 
 /* FY-10: reserve the action column on lines two and three, leaving the title and time full-width.
@@ -588,6 +584,6 @@ Please see LICENSE files in the repository root for full details.
 @container fy (max-width: 700px) {
     [data-look="new"] .mn_FyHeader_title {
         line-height: var(--matron-height-glass);
-        letter-spacing: var(--mn-pending-root-title-tracking);
+        letter-spacing: var(--matron-tracking-root-title-em);
     }
 }

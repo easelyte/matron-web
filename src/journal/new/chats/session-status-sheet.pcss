@@ -20,8 +20,8 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
     overflow: auto;
     overscroll-behavior: contain;
-    padding-bottom: max(var(--mn-pending-usage-sheet-pad-bottom), env(safe-area-inset-bottom));
-    box-shadow: var(--mn-pending-usage-sheet-shadow);
+    padding-bottom: max(var(--matron-space-sheet-bottom-clearance), env(safe-area-inset-bottom));
+    box-shadow: var(--matron-shadow-usage-sheet);
 }
 
 [data-look="new"] .mn_SessionStatusSheet .mn_UsagePanel_sheetHead {
@@ -74,7 +74,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_SessionStatusRows {
-    padding-inline: var(--mn-pending-usage-sheet-pad-x);
+    padding-inline: var(--matron-space-panel-inset);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
