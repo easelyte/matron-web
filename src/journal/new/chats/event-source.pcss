@@ -7,22 +7,16 @@ Please see LICENSE files in the repository root for full details.
 
 /* Event source is a centred read-only sheet on desktop and docks to the phone's bottom. */
 [data-look="new"].mj_EventSource_scrim {
-    --mn-pending-sheet-width: 640px;
-    --mn-pending-source-height: 560px;
-    --mn-pending-source-grab-height: 5px;
-    --mn-pending-source-grab-width: 36px;
     --mn-pending-source-grab-radius: 9px;
-    --mn-pending-source-copy-icon: 13px;
-    --mn-pending-source-shadow: var(--matron-shadow-popover);
     padding: var(--matron-space-7);
 }
 
 [data-look="new"].mj_EventSource_scrim .mj_EventSource.mn_Sheet {
-    width: min(100%, var(--mn-pending-sheet-width));
-    max-height: min(var(--mn-pending-source-height), 90vh);
+    width: min(100%, var(--matron-width-source-sheet));
+    max-height: min(var(--matron-height-source-sheet), 90vh);
     border: 0;
     background: var(--matron-surface-card);
-    box-shadow: var(--mn-pending-source-shadow);
+    box-shadow: var(--matron-shadow-popover);
 }
 
 [data-look="new"].mj_EventSource_scrim .mj_EventSource_grab {
@@ -59,7 +53,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     background: var(--matron-surface-sunken);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
 }
 
@@ -87,7 +81,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_EventSource_scrim :is(.mj_EventSource_metaLabel, .mj_EventSource_note) {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
 }
 
@@ -138,8 +132,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_EventSource_scrim .mj_EventSource_copy svg {
-    width: var(--mn-pending-source-copy-icon);
-    height: var(--mn-pending-source-copy-icon);
+    width: var(--matron-size-glyph-compact);
+    height: var(--matron-size-glyph-compact);
 }
 
 @media (max-width: 599px) {
@@ -158,8 +152,8 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mj_EventSource_scrim .mj_EventSource_grab {
         display: block;
         flex: none;
-        width: var(--mn-pending-source-grab-width);
-        height: var(--mn-pending-source-grab-height);
+        width: var(--matron-width-grabber);
+        height: var(--matron-height-grabber);
         border-radius: var(--mn-pending-source-grab-radius);
         background: var(--matron-line-default);
         margin: var(--matron-space-3) auto 0;

@@ -12,22 +12,8 @@ Please see LICENSE files in the repository root for full details.
 /* The Model menu is on document.body, outside the scrim, so the block names it too. */
 [data-look="new"].mn_NsScrim,
 [data-look="new"].mn_Ns_menu {
-    --mn-pending-ns-width: 520px;
-    --mn-pending-ns-start-width: 156px;
-    --mn-pending-ns-max-height: 86vh;
-    --mn-pending-ns-row: 40px;
-    --mn-pending-ns-sec-tracking: 0.05em;
-    --mn-pending-ns-switch-w: 30px;
-    --mn-pending-ns-switch-h: 18px;
-    --mn-pending-ns-knob: 14px;
-    --mn-pending-ns-spinner: 14px;
-    --mn-pending-ns-task-height: 64px;
-    --mn-pending-ns-tag-tint: 14%;
     --mn-pending-ns-mono: ui-monospace, "SF Mono", "Fira Code", Menlo, monospace;
     /* The Model button and its menu (the prototype's .b and .menu). */
-    --mn-pending-ns-model-height: 26px;
-    --mn-pending-ns-model-pad: 9px;
-    --mn-pending-ns-model-line: 18%;
 }
 
 [data-look="new"].mn_NsScrim {
@@ -53,8 +39,8 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: min(100%, var(--mn-pending-ns-width));
-    max-height: min(100%, var(--mn-pending-ns-max-height));
+    width: min(100%, var(--matron-width-dialog));
+    max-height: min(100%, calc(100vh * var(--matron-height-sheet-viewport-ratio)));
     overflow: hidden;
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-sheet);
@@ -122,7 +108,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Ns_foot .mn_PillButton {
     height: var(--matron-height-button);
-    min-width: var(--mn-pending-ns-start-width);
+    min-width: var(--matron-width-session-start);
     padding: 0 var(--matron-space-6);
     font-size: var(--matron-type-body);
 }
@@ -148,7 +134,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-pending-ns-sec-tracking);
+    letter-spacing: var(--matron-tracking-label-em);
     text-transform: uppercase;
 }
 
@@ -163,7 +149,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-4);
     box-sizing: border-box;
-    min-height: var(--mn-pending-ns-row);
+    min-height: var(--matron-height-field);
     margin: 0;
     padding: var(--matron-space-3) var(--matron-space-6);
     border: 0;
@@ -228,7 +214,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Ns_boxTrail .mn_PillButton {
-    height: var(--mn-pending-ns-model-height);
+    height: var(--matron-height-compact-button);
     border-color: var(--matron-line-default);
     background: transparent;
     color: var(--matron-text-secondary);
@@ -283,12 +269,12 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Ns_tag_near {
-    background: color-mix(in srgb, var(--matron-usage-critical) var(--mn-pending-ns-tag-tint), transparent);
+    background: color-mix(in srgb, var(--matron-usage-critical) var(--matron-tint-chip), transparent);
     color: var(--matron-usage-critical);
 }
 
 [data-look="new"] .mn_Ns_tag_spare {
-    background: color-mix(in srgb, var(--matron-status-done) var(--mn-pending-ns-tag-tint), transparent);
+    background: color-mix(in srgb, var(--matron-status-done) var(--matron-tint-chip), transparent);
     color: var(--matron-status-done);
 }
 
@@ -299,8 +285,8 @@ Please see LICENSE files in the repository root for full details.
 
 /* The app's spinner (mj_Spinner, which already honours reduced motion), in the sheet's colours. */
 [data-look="new"] .mn_Ns .mj_Spinner {
-    width: var(--mn-pending-ns-spinner);
-    height: var(--mn-pending-ns-spinner);
+    width: var(--matron-size-glyph-medium);
+    height: var(--matron-size-glyph-medium);
     border-color: var(--matron-line-default);
     border-top-color: var(--matron-accent-fill);
 }
@@ -410,11 +396,11 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     min-width: 0;
     max-width: 60%;
-    height: var(--mn-pending-ns-model-height);
+    height: var(--matron-height-compact-button);
     margin: 0;
-    padding: 0 var(--mn-pending-ns-model-pad);
+    padding: 0 var(--matron-space-compact-inline);
     border: var(--matron-border-hair) solid
-        color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-ns-model-line), transparent);
+        color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-button-ring), transparent);
     border-radius: var(--matron-radius-button);
     background: var(--matron-surface-raised);
     color: var(--matron-text-primary);
@@ -444,7 +430,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Ns_textarea {
     height: auto;
-    min-height: var(--mn-pending-ns-task-height);
+    min-height: var(--matron-height-session-task);
     margin-top: 0;
     padding: var(--matron-space-3) var(--matron-space-4);
     resize: vertical;
@@ -453,12 +439,12 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Ns_switch {
     position: relative;
     flex: none;
-    width: var(--mn-pending-ns-switch-w);
-    height: var(--mn-pending-ns-switch-h);
+    width: var(--matron-width-switch);
+    height: var(--matron-height-switch-tall);
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: var(--mn-pending-ns-switch-h);
+    border-radius: var(--matron-height-switch-tall);
     background: var(--matron-usage-track);
     cursor: pointer;
 }
@@ -469,10 +455,10 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Ns_knob {
     position: absolute;
-    inset-block-start: calc((var(--mn-pending-ns-switch-h) - var(--mn-pending-ns-knob)) / 2);
-    inset-inline-start: calc((var(--mn-pending-ns-switch-h) - var(--mn-pending-ns-knob)) / 2);
-    width: var(--mn-pending-ns-knob);
-    height: var(--mn-pending-ns-knob);
+    inset-block-start: calc((var(--matron-height-switch-tall) - var(--matron-size-switch-thumb-tall)) / 2);
+    inset-inline-start: calc((var(--matron-height-switch-tall) - var(--matron-size-switch-thumb-tall)) / 2);
+    width: var(--matron-size-switch-thumb-tall);
+    height: var(--matron-size-switch-thumb-tall);
     border-radius: 50%;
     background: var(--matron-surface-card);
     box-shadow: var(--matron-shadow-float);
@@ -480,8 +466,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Ns_switch[aria-checked="true"] .mn_Ns_knob {
     inset-inline-start: calc(
-        var(--mn-pending-ns-switch-w) - var(--mn-pending-ns-knob) -
-            (var(--mn-pending-ns-switch-h) - var(--mn-pending-ns-knob)) / 2
+        var(--matron-width-switch) - var(--matron-size-switch-thumb-tall) -
+            (var(--matron-height-switch-tall) - var(--matron-size-switch-thumb-tall)) / 2
     );
 }
 

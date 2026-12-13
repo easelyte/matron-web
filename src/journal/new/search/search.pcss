@@ -10,17 +10,7 @@ Please see LICENSE files in the repository root for full details.
    are in the next block. The field reuses the shared search capsule (primitives.pcss). */
 
 [data-look="new"].mn_SearchHost {
-    --mn-pending-glyph-column: 20px;
-    --mn-pending-search-glyph: 14px;
-    --mn-pending-section-top: 14px;
-    --mn-pending-section-bottom: 3px;
-    --mn-pending-section-tracking: 0.06em;
-    --mn-pending-chip-radius: 11px;
-    --mn-pending-chip-height: 24px;
-    --mn-pending-mark-tint: 10%;
-    --mn-pending-mark-radius: 2px;
-    --mn-pending-results-bottom: 20px;
-    --mn-pending-stale-opacity: 0.55;
+    --mn-pending-section-tracking: var(--matron-tracking-section-compact-em);
 }
 
 /* ---------- Layout ---------- */
@@ -91,11 +81,11 @@ Please see LICENSE files in the repository root for full details.
     display: inline-flex;
     flex: none;
     align-items: center;
-    min-height: var(--mn-pending-chip-height);
+    min-height: var(--matron-height-pill);
     margin: 0;
     padding: var(--matron-space-1) var(--matron-space-4);
     border: 0;
-    border-radius: var(--mn-pending-chip-radius);
+    border-radius: var(--matron-radius-pill);
     background: transparent;
     color: var(--matron-text-secondary);
     font-family: inherit;
@@ -124,7 +114,7 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Results: sections and rows, kept clear of the window edges ---------- */
 
 [data-look="new"] .mn_Search_results {
-    padding: 0 var(--matron-space-7) var(--mn-pending-results-bottom);
+    padding: 0 var(--matron-space-7) var(--matron-space-page-end);
 }
 
 [data-look="new"] .mn_Search_section {
@@ -133,7 +123,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* While new text is searched, the last answer stays, dimmed (the region is aria-busy). */
 [data-look="new"] .mn_Search_results_stale .mn_Search_section:not([data-section="chats"]):not([data-section="goto"]) {
-    opacity: var(--mn-pending-stale-opacity);
+    opacity: var(--matron-opacity-stale-ratio);
 }
 
 [data-look="new"] .mn_Search_gotoNote {
@@ -145,7 +135,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Search_sectionTitle {
     margin: 0;
-    padding: var(--mn-pending-section-top) var(--matron-space-1) var(--mn-pending-section-bottom);
+    padding: var(--matron-space-panel-gutter) var(--matron-space-1) var(--matron-space-tight-inset);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
@@ -161,7 +151,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Search_row {
     display: grid;
-    grid-template-columns: var(--mn-pending-glyph-column) minmax(0, 1fr) auto;
+    grid-template-columns: var(--matron-width-search-glyph-column) minmax(0, 1fr) auto;
     gap: 0 var(--matron-space-5);
     align-items: center;
     box-sizing: border-box;
@@ -189,8 +179,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Search_glyph svg {
-    width: var(--mn-pending-search-glyph);
-    height: var(--mn-pending-search-glyph);
+    width: var(--matron-size-glyph-medium);
+    height: var(--matron-size-glyph-medium);
 }
 
 [data-look="new"] .mn_Search_text {
@@ -213,8 +203,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Search_mark {
-    border-radius: var(--mn-pending-mark-radius);
-    background: color-mix(in srgb, var(--matron-kind-question) var(--mn-pending-mark-tint), transparent);
+    border-radius: var(--matron-radius-tiny);
+    background: color-mix(in srgb, var(--matron-kind-question) var(--matron-tint-search-mark), transparent);
     color: inherit;
 }
 
@@ -268,8 +258,8 @@ Please see LICENSE files in the repository root for full details.
    wide. */
 @container mnsearch (max-width: 599px) {
     [data-look="new"] .mn_Search_chips {
-        padding-block: calc((var(--matron-height-glass) - var(--mn-pending-chip-height)) / 2);
-        margin-block: calc((var(--mn-pending-chip-height) - var(--matron-height-glass)) / 2);
+        padding-block: calc((var(--matron-height-glass) - var(--matron-height-pill)) / 2);
+        margin-block: calc((var(--matron-height-pill) - var(--matron-height-glass)) / 2);
     }
 
     [data-look="new"] .mn_Search_chip {

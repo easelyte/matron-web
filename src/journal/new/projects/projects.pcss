@@ -10,33 +10,8 @@ Please see LICENSE files in the repository root for full details.
    has no token for yet are in the next block. */
 
 [data-look="new"] {
-    --mn-projects-side: 234px;
-    --mn-projects-art: 150px;
-    --mn-projects-thumb: 64px;
-    --mn-projects-card-min: 300px;
-    --mn-projects-grid-gap: 18px;
-    --mn-projects-pad-y: 22px;
-    --mn-projects-pad-x: 32px;
-    --mn-projects-head-gap: 18px;
-    --mn-projects-also-gap: 22px;
-    --mn-projects-title-top: 14px;
-    --mn-projects-row-pad: 7px;
-    --mn-projects-row-y: 14px;
-    --mn-projects-seg-radius: 7px;
-    --mn-projects-bar-height: 54px;
-    --mn-projects-foot-row: 48px;
-    --mn-projects-glass-tint: 50%;
-    --mn-projects-pill: 999px;
-    --mn-projects-seg-on: color-mix(in srgb, var(--matron-surface-card) 50%, transparent);
-    --mn-projects-mark-gap: 5px;
-    --mn-projects-seg-pad: 3px;
-    --mn-projects-seg-w: 38px;
-    --mn-projects-seg-h: 30px;
-    --mn-projects-icon: 18px;
-    --mn-projects-chevron: 13px;
-    --mn-projects-sheet-bottom: 24px;
-    --mn-projects-accent-tint: 6%;
-    --mn-projects-hover-tint: 5%;
+    --mn-projects-side: var(--matron-width-projects-side);
+    --mn-projects-seg-on: color-mix(in srgb, var(--matron-surface-card) var(--matron-glass-tint-light), transparent);
     --mn-px-card-size: 290px;
     --mn-px-row-size: 100px;
     --mn-px-flat-size: 44px;
@@ -90,7 +65,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    padding: var(--mn-projects-pad-y) var(--mn-projects-pad-x) var(--mn-projects-pad-x);
+    padding: var(--matron-space-roomy-gap) var(--matron-space-page-inset-wide) var(--matron-space-page-inset-wide);
     background: var(--matron-surface-card);
 }
 
@@ -100,7 +75,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: var(--mn-projects-title-top) var(--matron-space-6) var(--matron-space-6);
+    margin: var(--matron-space-panel-gutter) var(--matron-space-6) var(--matron-space-6);
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-body-ratio);
@@ -153,7 +128,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] button.mn_PxDisc:hover {
-    background: color-mix(in srgb, var(--matron-text-primary) var(--mn-projects-hover-tint), transparent);
+    background: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-projects-hover), transparent);
     color: var(--matron-text-primary);
 }
 
@@ -165,7 +140,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-5);
     box-sizing: border-box;
     min-width: 0;
-    padding: var(--mn-projects-row-pad) var(--matron-space-6);
+    padding: var(--matron-space-small-inset) var(--matron-space-6);
     border-radius: var(--matron-space-4);
     font-size: var(--matron-type-body);
     font-weight: var(--matron-weight-medium);
@@ -178,11 +153,11 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxNav:hover:not(.mn_PxNav_on),
 [data-look="new"] .mn_PxSideProject:hover {
-    background: color-mix(in srgb, var(--matron-text-primary) var(--mn-projects-hover-tint), transparent);
+    background: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-projects-hover), transparent);
 }
 
 [data-look="new"] .mn_PxNav_on {
-    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-projects-accent-tint), transparent);
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-projects-accent), transparent);
     color: var(--matron-accent-fill);
 }
 
@@ -209,14 +184,14 @@ Please see LICENSE files in the repository root for full details.
     margin-left: auto;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     font-variant-numeric: tabular-nums;
 }
 
 [data-look="new"] .mn_PxNav_more {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 [data-look="new"] .mn_PxNav_more svg,
@@ -237,7 +212,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxSideProject {
     padding-left: calc(var(--matron-height-button) + 2 * var(--matron-space-6));
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 [data-look="new"] .mn_PxSideProject_title {
@@ -256,7 +231,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxSide .mn_PxSide_caption,
 [data-look="new"] .mn_PxFoot .mn_PxSide_caption {
     padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-2);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     letter-spacing: 0.06em;
     line-height: var(--matron-line-body-ratio);
 }
@@ -267,7 +242,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: baseline;
     gap: var(--matron-space-6);
-    margin-bottom: var(--mn-projects-head-gap);
+    margin-bottom: var(--matron-space-panel-inset);
 }
 
 [data-look="new"] .mn_PxHead > :is(.mn_Seg, .mn_ShellHistory) {
@@ -289,13 +264,13 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     grid-auto-columns: 1fr;
     height: auto;
-    border-radius: var(--mn-projects-seg-radius);
+    border-radius: var(--matron-radius-inset);
 }
 
 [data-look="new"] .mn_PxMain .mn_Seg_item {
     height: auto;
     padding: var(--matron-border-hair) var(--matron-space-5);
-    border-radius: calc(var(--mn-projects-seg-radius) - var(--matron-space-1));
+    border-radius: calc(var(--matron-radius-inset) - var(--matron-space-1));
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-body-ratio);
     text-align: center;
@@ -338,8 +313,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--mn-projects-card-min), 1fr));
-    gap: var(--mn-projects-grid-gap);
+    grid-template-columns: repeat(auto-fill, minmax(var(--matron-width-projects-card-min), 1fr));
+    gap: var(--matron-space-panel-inset);
 }
 
 [data-look="new"] .mn_PxCard {
@@ -349,7 +324,7 @@ Please see LICENSE files in the repository root for full details.
     flex-direction: column;
     gap: var(--matron-space-1);
     margin: var(--matron-space-3) var(--matron-space-5);
-    padding: var(--mn-projects-row-pad) var(--matron-space-5);
+    padding: var(--matron-space-small-inset) var(--matron-space-5);
     overflow: hidden;
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-card);
@@ -362,7 +337,7 @@ Please see LICENSE files in the repository root for full details.
     display: grid;
     flex: none;
     place-items: center;
-    height: var(--mn-projects-art);
+    height: var(--matron-height-projects-art);
     overflow: hidden;
     background: var(--matron-surface-sunken);
     color: var(--matron-text-tertiary);
@@ -391,7 +366,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     gap: var(--matron-space-3);
-    padding: var(--mn-projects-title-top) var(--matron-space-7) var(--matron-space-7);
+    padding: var(--matron-space-panel-gutter) var(--matron-space-7) var(--matron-space-7);
 }
 
 [data-look="new"] .mn_PxCard_title {
@@ -429,7 +404,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxMark {
     display: inline-flex;
     align-items: center;
-    gap: var(--mn-projects-mark-gap);
+    gap: var(--matron-space-small-gap);
 }
 
 [data-look="new"] .mn_PxMark_you {
@@ -456,13 +431,13 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: flex-start;
     gap: var(--matron-space-7);
-    padding: var(--mn-projects-row-y) var(--matron-space-2);
+    padding: var(--matron-space-panel-gutter) var(--matron-space-2);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
 [data-look="new"] .mn_PxRow .mn_PxArt {
-    width: var(--mn-projects-thumb);
-    height: var(--mn-projects-thumb);
+    width: var(--matron-size-projects-thumbnail);
+    height: var(--matron-size-projects-thumbnail);
     border-radius: var(--matron-radius-row);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
 }
@@ -497,7 +472,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     align-self: flex-start;
     gap: var(--matron-space-2);
-    margin: var(--mn-projects-also-gap) 0 var(--matron-space-6);
+    margin: var(--matron-space-roomy-gap) 0 var(--matron-space-6);
     padding: var(--matron-border-hair) var(--matron-space-3);
     border: 0;
     background: none;
@@ -591,7 +566,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: baseline;
     gap: var(--matron-space-6);
     box-sizing: border-box;
-    min-height: var(--mn-projects-bar-height);
+    min-height: var(--matron-height-projects-bar);
     padding: 0 var(--matron-space-7);
 }
 
@@ -622,7 +597,7 @@ Please see LICENSE files in the repository root for full details.
     z-index: -1;
     border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
     border-radius: inherit;
-    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-projects-glass-tint), transparent);
+    background: color-mix(in srgb, var(--matron-surface-card) var(--matron-glass-tint-light), transparent);
     box-shadow: var(--matron-shadow-glass);
     -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
     backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
@@ -640,11 +615,11 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     min-width: 0;
     margin: 0;
-    margin-block-start: calc((var(--mn-projects-bar-height) - var(--mn-line-header-page)) / 2);
+    margin-block-start: calc((var(--matron-height-projects-bar) - var(--matron-line-header-page)) / 2);
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
     letter-spacing: -0.02em;
-    line-height: var(--mn-line-header-page);
+    line-height: var(--matron-line-header-page);
     white-space: nowrap;
 }
 
@@ -652,7 +627,7 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-title);
-    line-height: var(--mn-line-header-page);
+    line-height: var(--matron-line-header-page);
 }
 
 [data-look="new"] .mn_PxBar_pick {
@@ -664,7 +639,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-row-title);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-header-label);
+    line-height: var(--matron-line-header-label);
 }
 
 [data-look="new"] .mn_PxBar_pick svg {
@@ -691,9 +666,9 @@ Please see LICENSE files in the repository root for full details.
 /* The Tiles | List switch is two icons. */
 [data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_Seg {
     width: auto;
-    padding: var(--mn-projects-seg-pad);
+    padding: var(--matron-space-tight-inset);
     gap: var(--matron-space-1);
-    border-radius: var(--mn-projects-pill);
+    border-radius: var(--matron-radius-full);
     background: color-mix(in srgb, var(--matron-text-primary) 7%, transparent);
     box-shadow: none;
 }
@@ -702,8 +677,8 @@ Please see LICENSE files in the repository root for full details.
     position: relative;
     display: grid;
     place-items: center;
-    width: var(--mn-projects-seg-w);
-    height: var(--mn-projects-seg-h);
+    width: var(--matron-width-projects-segment);
+    height: var(--matron-height-phone-button);
     padding: 0;
     border-radius: var(--matron-radius-glass);
 }
@@ -738,8 +713,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxHost[data-layout="phone"] .mn_Seg_item svg {
     display: block;
-    width: var(--mn-projects-icon);
-    height: var(--mn-projects-icon);
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
 }
 
 [data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxSeg_label {
@@ -767,7 +742,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PxFoot .mn_PxSide_caption {
-    padding: var(--mn-projects-head-gap) 0 var(--matron-space-3);
+    padding: var(--matron-space-panel-inset) 0 var(--matron-space-3);
     font-weight: var(--matron-weight-semibold);
     letter-spacing: 0.08em;
 }
@@ -776,7 +751,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
     gap: var(--matron-space-5);
-    height: var(--mn-projects-foot-row);
+    height: var(--matron-height-projects-footer);
     padding: 0 var(--matron-space-3);
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
     font-size: var(--matron-type-row-title);
@@ -793,13 +768,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxFoot_row svg {
     flex: none;
-    width: var(--mn-projects-icon);
-    height: var(--mn-projects-icon);
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
 }
 
 [data-look="new"] .mn_PxFoot_row > svg:last-child {
-    width: var(--mn-projects-chevron);
-    height: var(--mn-projects-chevron);
+    width: var(--matron-size-glyph-compact);
+    height: var(--matron-size-glyph-compact);
     color: var(--matron-text-tertiary);
 }
 
@@ -820,7 +795,7 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     width: 100%;
     max-height: 100%;
-    padding: var(--matron-space-5) var(--matron-space-7) var(--mn-projects-sheet-bottom);
+    padding: var(--matron-space-5) var(--matron-space-7) var(--matron-space-section-inset);
     overflow: auto;
     border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
     background: var(--matron-surface-sunken);
@@ -839,7 +814,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxSheet {
-    padding-bottom: calc(var(--mn-projects-sheet-bottom) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--matron-space-section-inset) + env(safe-area-inset-bottom, 0px));
 }
 
 /* Close keeps its size and takes taps across a 44 square. */
@@ -867,7 +842,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxSheet .mn_PxSide_caption {
     padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-2);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     letter-spacing: 0.06em;
 }
 
@@ -890,18 +865,26 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PxSideProject_on {
-    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-projects-accent-tint), transparent);
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-projects-accent), transparent);
     color: var(--matron-accent-fill);
     font-weight: var(--matron-weight-medium);
 }
 
 :root[data-theme="dark"] [data-look="new"] {
-    --mn-projects-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+    --mn-projects-seg-on: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--matron-tint-segment-selected-dark),
+        transparent
+    );
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) [data-look="new"] {
-        --mn-projects-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+        --mn-projects-seg-on: color-mix(
+            in srgb,
+            var(--matron-text-primary) var(--matron-tint-segment-selected-dark),
+            transparent
+        );
     }
 }
 
@@ -919,10 +902,12 @@ Please see LICENSE files in the repository root for full details.
 
 /* All projects: keep the week cards, but give the directory a denser grid and shorter body. */
 [data-look="new"] .mn_PxAllGrid {
-    --mn-projects-directory-min: 240px;
     grid-template-columns: repeat(
         auto-fill,
-        minmax(min(100%, max(var(--mn-projects-directory-min), calc((100% - 2 * var(--matron-space-6)) / 3))), 1fr)
+        minmax(
+            min(100%, max(var(--matron-width-projects-directory-min), calc((100% - 2 * var(--matron-space-6)) / 3))),
+            1fr
+        )
     );
     gap: var(--matron-space-6);
 }

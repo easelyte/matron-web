@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-4);
     padding: var(--matron-space-2) var(--matron-space-6);
-    font: var(--mn-pending-weight-regular) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+    font: var(--matron-weight-regular) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
     color: var(--mn-connection-tone);
     background: color-mix(in srgb, var(--mn-connection-tone) 14%, var(--matron-surface-page));
 }
@@ -42,7 +42,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mn_BlockedLinkScrim {
-    --mn-pending-blocked-width: 337px;
     position: fixed;
     inset: 0;
     z-index: var(--matron-layer-sheet);
@@ -57,7 +56,7 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    width: min(100%, var(--mn-pending-blocked-width));
+    width: min(100%, var(--matron-width-blocked-dialog));
     max-height: 100%;
     overflow: auto;
     gap: var(--matron-space-3);
@@ -66,7 +65,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-row);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
-    font: var(--mn-pending-weight-regular) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+    font: var(--matron-weight-regular) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mn_BlockedLinkUrl {
@@ -83,12 +82,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BlockedLinkActions button {
-    --mn-pending-blocked-button-pad: 9px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: var(--matron-space-2);
-    padding: 0 var(--mn-pending-blocked-button-pad);
+    padding: 0 var(--matron-space-compact-inline);
     border: var(--matron-border-hair) solid color-mix(in srgb, var(--matron-text-primary) 18%, transparent);
     border-radius: var(--matron-space-4);
     background: var(--matron-surface-raised);
@@ -98,9 +96,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BlockedLinkActions button:first-child {
-    --mn-pending-blocked-button-shadow: 0 1px 1px rgba(20, 40, 20, 0.12);
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);
     border-color: var(--matron-accent-fill);
-    box-shadow: var(--mn-pending-blocked-button-shadow);
+    box-shadow: var(--matron-shadow-button);
 }

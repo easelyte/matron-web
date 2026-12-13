@@ -8,13 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /* The new sign-in look's page, card and head (logo and title). Unlike signin.pcss this is in the
    first download: the frame (deferred-ui.tsx) shows it while the signin-new chunk loads, and the
    full screen reuses it, so the card does not move when the form arrives. Scoped under
-   [data-look="new"]; values are tokens, or the --mn-pending-* properties in the next block. */
-
-[data-look="new"].mn_SignInPage,
-[data-look="new"].mn_Welcome {
-    --mn-pending-si-welcome-width: 400px;
-    --mn-pending-si-welcome-pad: 28px;
-}
+   [data-look="new"] and uses shared design tokens. */
 
 /* ---------- Page ---------- */
 
@@ -60,7 +54,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Welcome_card {
-    padding: var(--mn-pending-si-welcome-pad);
+    padding: var(--matron-space-roomy-inset);
     border: 0;
     box-shadow:
         inset 0 0 0 var(--matron-border-hair) var(--matron-line-default),

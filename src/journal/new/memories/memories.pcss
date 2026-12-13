@@ -9,17 +9,7 @@ Please see LICENSE files in the repository root for full details.
    values are design tokens, and the few the design has no token for yet are in the next block. */
 
 [data-look="new"].mn_MemoriesHost {
-    --mn-pending-mem-header-top: 18px;
-    --mn-pending-mem-row-pad-x: 18px;
-    --mn-pending-mem-pill-height: 22px;
-    --mn-pending-mem-pill-radius: 11px;
-    --mn-pending-mem-letter-caps: 0.05em;
-    --mn-pending-mem-tint: 9%;
     --mn-pending-mem-accent-tint: 13%;
-    --mn-pending-mem-confirm-tint: 8%;
-    --mn-pending-mem-hover-mix: 50%;
-    --mn-pending-mem-facts-label: 76px;
-    --mn-pending-mem-notes-height: 180px;
 }
 
 /* ---------- Layout ---------- */
@@ -82,7 +72,7 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     align-items: baseline;
     gap: var(--matron-space-4);
-    padding: var(--mn-pending-mem-header-top) var(--mn-pending-mem-header-top) var(--matron-space-4);
+    padding: var(--matron-space-panel-inset) var(--matron-space-panel-inset) var(--matron-space-4);
 }
 
 [data-look="new"] .mn_MemHeader > :is(.mn_MemNew, .mn_MemBarCapsule, .mn_ShellHistory) {
@@ -253,7 +243,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_MemSection_label {
     color: var(--matron-text-tertiary);
-    letter-spacing: var(--mn-pending-mem-letter-caps);
+    letter-spacing: var(--matron-tracking-label-em);
     text-transform: uppercase;
 }
 
@@ -277,7 +267,7 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     width: 100%;
     margin: 0;
-    padding: var(--matron-space-5) var(--mn-pending-mem-row-pad-x);
+    padding: var(--matron-space-5) var(--matron-space-panel-inset);
     border: 0;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: transparent;
@@ -288,7 +278,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MemRow:hover:not(.mn_MemRow_selected) {
-    background: color-mix(in srgb, var(--matron-surface-selected) var(--mn-pending-mem-hover-mix), transparent);
+    background: color-mix(in srgb, var(--matron-surface-selected) var(--matron-tint-memory-hover), transparent);
 }
 
 [data-look="new"] .mn_MemRow_selected {
@@ -338,10 +328,10 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-2);
     box-sizing: border-box;
-    min-height: var(--mn-pending-mem-pill-height);
+    min-height: var(--matron-height-compact-pill);
     padding: var(--matron-space-1) var(--matron-space-4);
-    border-radius: var(--mn-pending-mem-pill-radius);
-    background: color-mix(in srgb, var(--matron-text-tertiary) var(--mn-pending-mem-tint), transparent);
+    border-radius: var(--matron-radius-pill);
+    background: color-mix(in srgb, var(--matron-text-tertiary) var(--matron-tint-memory-label), transparent);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
@@ -479,7 +469,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MemView_scroll {
-    padding: var(--mn-pending-mem-header-top) var(--matron-space-7) var(--matron-space-7);
+    padding: var(--matron-space-panel-inset) var(--matron-space-7) var(--matron-space-7);
 }
 
 [data-look="new"] .mn_MemView_head {
@@ -524,10 +514,10 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_MemFacts {
     display: grid;
-    grid-template-columns: var(--mn-pending-mem-facts-label) minmax(0, 1fr);
+    grid-template-columns: var(--matron-width-memory-facts-label) minmax(0, 1fr);
     align-items: center;
     gap: var(--matron-space-2) var(--matron-space-6);
-    margin: var(--mn-pending-mem-header-top) 0 0;
+    margin: var(--matron-space-panel-inset) 0 0;
     font-size: var(--matron-type-meta);
 }
 
@@ -535,7 +525,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-medium);
-    letter-spacing: var(--mn-pending-mem-letter-caps);
+    letter-spacing: var(--matron-tracking-label-em);
     text-transform: uppercase;
     white-space: nowrap;
 }
@@ -553,7 +543,7 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-5) var(--matron-space-6);
     border: var(--matron-border-hair) solid var(--matron-status-failed);
     border-radius: var(--matron-radius-card);
-    background: color-mix(in srgb, var(--matron-status-failed) var(--mn-pending-mem-confirm-tint), transparent);
+    background: color-mix(in srgb, var(--matron-status-failed) var(--matron-tint-memory-confirm), transparent);
 }
 
 [data-look="new"] .mn_MemConfirm_text {
@@ -594,7 +584,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-medium);
-    letter-spacing: var(--mn-pending-mem-letter-caps);
+    letter-spacing: var(--matron-tracking-label-em);
     text-transform: uppercase;
 }
 
@@ -632,13 +622,13 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MemTextarea {
-    min-height: var(--mn-pending-mem-notes-height);
+    min-height: var(--matron-height-memory-notes);
     resize: vertical;
     line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_MemPreview {
-    min-height: var(--mn-pending-mem-notes-height);
+    min-height: var(--matron-height-memory-notes);
     padding: var(--matron-space-3) var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-button);
@@ -817,12 +807,12 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_MemTypes {
-        padding-block: calc((var(--matron-height-glass) - var(--mn-pending-mem-pill-height)) / 2);
+        padding-block: calc((var(--matron-height-glass) - var(--matron-height-compact-pill)) / 2);
     }
 
     [data-look="new"] .mn_MemType {
         min-width: var(--matron-height-glass);
-        min-height: var(--mn-pending-mem-pill-height);
+        min-height: var(--matron-height-compact-pill);
     }
 
     [data-look="new"] .mn_MemTab,

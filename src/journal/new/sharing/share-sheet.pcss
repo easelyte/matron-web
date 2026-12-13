@@ -5,9 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 
 /* Sharing-specific reference insets not covered by the shared spacing scale. */
 [data-look="new"] {
-    --mn-share-button-inset: 9px;
-    --mn-share-phone-footer-inset: 22px;
-    --mn-share-phone-seg-on: color-mix(in srgb, var(--matron-surface-card) 50%, transparent);
+    --mn-share-phone-seg-on: color-mix(in srgb, var(--matron-surface-card) var(--matron-glass-tint-light), transparent);
 }
 [data-look="new"].mn_ShareScrim {
     position: fixed;
@@ -48,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     margin: 0;
     font-size: var(--matron-type-bar);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-sheet-title);
+    line-height: var(--matron-line-sheet-title);
 }
 [data-look="new"] .mn_ShareContent {
     display: flex;
@@ -170,7 +168,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 }
 [data-look="new"] .mn_ShareButton {
     min-height: 26px;
-    padding: 0 var(--mn-share-button-inset);
+    padding: 0 var(--matron-space-compact-inline);
     border: 1px solid var(--matron-line-default);
     border-radius: 8px;
     background: transparent;
@@ -289,7 +287,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     [data-look="new"] .mn_ShareFoot {
         flex-direction: column;
         align-items: stretch;
-        padding: var(--matron-space-3) var(--mn-share-phone-footer-inset);
+        padding: var(--matron-space-3) var(--matron-space-roomy-gap);
     }
     [data-look="new"] .mn_ShareButton {
         min-height: 44px;
@@ -360,11 +358,19 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 }
 
 :root[data-theme="dark"] [data-look="new"] {
-    --mn-share-phone-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+    --mn-share-phone-seg-on: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--matron-tint-segment-selected-dark),
+        transparent
+    );
 }
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) [data-look="new"] {
-        --mn-share-phone-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+        --mn-share-phone-seg-on: color-mix(
+            in srgb,
+            var(--matron-text-primary) var(--matron-tint-segment-selected-dark),
+            transparent
+        );
     }
 }
 

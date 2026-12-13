@@ -10,17 +10,17 @@ Please see LICENSE files in the repository root for full details.
    and status treatment. The phone viewer follows the glass toolbar of the phone design. */
 [data-look="new"].mn_FilePreview,
 [data-look="new"].mn_MediaViewer {
-    --mn-pending-preview-tile: 26px;
-    --mn-pending-preview-button: 26px;
-    --mn-pending-preview-button-pad: 9px;
-    --mn-pending-preview-badge-radius: 5px;
-    --mn-pending-preview-badge-pad: 1px;
-    --mn-pending-preview-badge-track: 0.04em;
-    --mn-pending-preview-ring: color-mix(in srgb, var(--matron-text-primary) 18%, transparent);
-    --mn-pending-preview-badge-bg: color-mix(in srgb, var(--matron-accent-fill) 14%, transparent);
-    --mn-pending-preview-hover: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
-    --mn-pending-preview-glow: 10px;
-    --mn-pending-preview-primary-shadow: 0 1px 1px rgba(20, 40, 20, 0.12);
+    --mn-pending-preview-ring: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--matron-tint-button-ring),
+        transparent
+    );
+    --mn-pending-preview-badge-bg: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-chip), transparent);
+    --mn-pending-preview-hover: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--matron-tint-control-hover),
+        transparent
+    );
 }
 
 [data-look="new"].mn_FilePreview .mn_FilePreview_header,
@@ -51,24 +51,24 @@ Please see LICENSE files in the repository root for full details.
     margin-block-start: calc(
         (
                 var(--mn-sheet-title-control) - var(--matron-type-label) * var(--matron-line-body-ratio) - 2 *
-                    var(--mn-pending-preview-badge-pad)
+                    var(--matron-space-optical-inset)
             ) /
             2
     );
-    border-radius: var(--mn-pending-preview-badge-radius);
-    padding: var(--mn-pending-preview-badge-pad) var(--matron-space-3);
+    border-radius: var(--matron-radius-compact-menu);
+    padding: var(--matron-space-optical-inset) var(--matron-space-3);
     background: var(--mn-pending-preview-badge-bg);
     color: var(--matron-accent-fill);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-pending-preview-badge-track);
+    letter-spacing: var(--matron-tracking-code-em);
 }
 
 [data-look="new"] .mn_MediaViewer_tile {
     display: grid;
-    width: var(--mn-pending-preview-tile);
-    height: var(--mn-pending-preview-tile);
-    margin-block-start: calc((var(--mn-sheet-title-control) - var(--mn-pending-preview-tile)) / 2);
+    width: var(--matron-height-compact-button);
+    height: var(--matron-height-compact-button);
+    margin-block-start: calc((var(--mn-sheet-title-control) - var(--matron-height-compact-button)) / 2);
     flex: none;
     place-items: center;
     border-radius: var(--matron-radius-row);
@@ -115,7 +115,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     color: var(--matron-text-tertiary);
     font-family: inherit;
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -131,16 +131,16 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_FilePreview .mn_FilePreview_open,
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_download {
-    margin-block-start: calc((var(--mn-sheet-title-control) - var(--mn-pending-preview-button)) / 2);
+    margin-block-start: calc((var(--mn-sheet-title-control) - var(--matron-height-compact-button)) / 2);
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    height: var(--mn-pending-preview-button);
+    height: var(--matron-height-compact-button);
     gap: var(--matron-space-2);
     border: var(--matron-border-hair) solid var(--mn-pending-preview-ring);
     border-radius: var(--matron-radius-button);
-    padding: 0 var(--mn-pending-preview-button-pad);
+    padding: 0 var(--matron-space-compact-inline);
     background: var(--matron-surface-raised);
     color: var(--matron-text-primary);
     font: inherit;
@@ -154,7 +154,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_FilePreview .mn_FilePreview_open {
     border-color: var(--matron-accent-fill);
     background: var(--matron-accent-fill);
-    box-shadow: var(--mn-pending-preview-primary-shadow);
+    box-shadow: var(--matron-shadow-button);
     color: var(--matron-accent-on);
 }
 
@@ -184,7 +184,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-secondary);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
     cursor: pointer;
 }
 
@@ -223,7 +223,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-family: var(--mj-font-family-ui);
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
     text-align: center;
 }
@@ -308,7 +308,7 @@ Please see LICENSE files in the repository root for full details.
         box-shadow:
             inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
             inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-            inset 0 0 var(--mn-pending-preview-glow) var(--matron-glass-rim-glow),
+            inset 0 0 var(--matron-glass-glow) var(--matron-glass-rim-glow),
             var(--matron-shadow-glass);
         -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
         backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));

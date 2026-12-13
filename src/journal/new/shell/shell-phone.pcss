@@ -120,7 +120,7 @@ Please see LICENSE files in the repository root for full details.
        treatment, without adding space if the browser owns the inset already.
        Define the offset on the document so portalled bottom toasts can share it. */
     :root:has(.mj_App_wrapper[data-shell="new"][data-phone-home-screen]) {
-        --mn-phone-tab-bottom: min(18px, env(safe-area-inset-bottom, 0px));
+        --mn-phone-tab-bottom: min(var(--matron-space-tab-safe-area-cap), env(safe-area-inset-bottom, 0px));
     }
 
     /* Installed root headers share the prototype's 8 + 44px row, measured
@@ -160,19 +160,19 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] :is(.mn_MemHeader_count, .mn_Boxes_count, .mn_FyTab_count) {
-        line-height: var(--mn-line-header-meta);
+        line-height: var(--matron-line-header-meta);
     }
 
     [data-look="new"] :is(.mn_FyTab, .mn_MemTab) {
-        line-height: var(--mn-line-header-label);
+        line-height: var(--matron-line-header-label);
     }
 
     [data-look="new"] .mj_TrackerDetail_head :is(.mj_TrackerItemHead_kind, .mj_TrackerItemHead_age) {
-        line-height: var(--mn-line-header-meta);
+        line-height: var(--matron-line-header-meta);
     }
 
     [data-look="new"] .mn_SetPeopleHead .mn_SetBack {
-        line-height: var(--mn-line-header-label);
+        line-height: var(--matron-line-header-label);
     }
 
     [data-look="new"] .mn_SetHead {
@@ -180,7 +180,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_SetHead .mn_SetDone {
-        line-height: var(--mn-line-header-label);
+        line-height: var(--matron-line-header-label);
     }
 
     /* Paint the document itself too: iOS samples it for native status chrome. */
@@ -240,7 +240,7 @@ Please see LICENSE files in the repository root for full details.
 @media (max-width: 599px) {
     [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]):has(.mn_Settings[data-page="list"])
         .mj_SettingsScrim {
-        bottom: calc(var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom));
+        bottom: calc(var(--matron-height-tab-bar) + var(--mn-pending-tab-bar-bottom));
         background: var(--matron-surface-page);
     }
 

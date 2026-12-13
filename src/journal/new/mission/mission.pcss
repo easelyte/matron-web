@@ -8,14 +8,6 @@ Please see LICENSE files in the repository root for full details.
 /* The mission page in the new look (MissionScreen.tsx): its card order on a narrow page, and the
    board. The frame, cards and rows are the shared page parts (../page/page.pcss). */
 
-[data-look="new"] {
-    --mn-mission-seg-height: 22px;
-    --mn-mission-seg-radius: 7px;
-    --mn-mission-seg-pill: 999px;
-    --mn-mission-seg-phone-height: 36px;
-    --mn-mission-task-pad: 3px;
-}
-
 /* One column (narrow): Needs you first, then Chats, Milestones, the tasks, About. On a phone Chats
    comes before Needs you, and the tasks before Milestones. */
 [data-look="new"] .mn_MissionHost .mn_NeedsCard {
@@ -70,7 +62,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_PageTitle {
         margin-block-start: calc(
-            (var(--mn-page-head-button) - var(--matron-type-row-title) * var(--mn-line-compact-ratio)) / 2
+            (var(--matron-height-compact-button) - var(--matron-type-row-title) * var(--matron-line-compact-ratio)) / 2
         );
     }
 
@@ -86,17 +78,17 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_MissionHost .mn_Seg {
     order: 8;
-    height: var(--mn-mission-seg-height);
+    height: var(--matron-height-compact-pill);
     margin-left: auto;
-    border-radius: var(--mn-mission-seg-radius);
+    border-radius: var(--matron-radius-inset);
 }
 
 [data-look="new"] .mn_MissionHost .mn_Seg_item {
     height: auto;
     padding: var(--matron-space-1) var(--matron-space-5);
-    border-radius: calc(var(--mn-mission-seg-radius) - var(--matron-space-1));
+    border-radius: calc(var(--matron-radius-inset) - var(--matron-space-1));
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
 }
 
 [data-look="new"] .mn_MissionHost .mn_IconButton {
@@ -116,7 +108,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* Open tasks rows: the design's 3 above and below, one meta line each. */
 [data-look="new"] .mn_PageHost.mn_MissionHost .mn_MiniRow {
-    padding-block: var(--mn-mission-task-pad);
+    padding-block: var(--matron-space-tight-inset);
     line-height: var(--matron-line-meta);
 }
 
@@ -126,12 +118,20 @@ Please see LICENSE files in the repository root for full details.
 }
 
 :root[data-theme="dark"] [data-look="new"] .mn_MissionHost {
-    --mn-mission-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+    --mn-mission-seg-on: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--matron-tint-segment-selected-dark),
+        transparent
+    );
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) [data-look="new"] .mn_MissionHost {
-        --mn-mission-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+        --mn-mission-seg-on: color-mix(
+            in srgb,
+            var(--matron-text-primary) var(--matron-tint-segment-selected-dark),
+            transparent
+        );
     }
 }
 
@@ -197,16 +197,16 @@ Please see LICENSE files in the repository root for full details.
         flex: 1 1 100%;
         margin-bottom: var(--matron-space-2);
         color: var(--matron-text-primary);
-        border-radius: var(--mn-mission-seg-pill);
+        border-radius: var(--matron-radius-full);
         background: color-mix(in srgb, var(--matron-text-primary) 7%, transparent);
-        height: var(--mn-mission-seg-phone-height);
+        height: var(--matron-height-segment-phone);
         margin-left: 0;
         padding: var(--matron-space-1);
     }
 
     [data-look="new"] .mn_MissionHost .mn_Seg_item {
         padding: 0;
-        border-radius: var(--mn-mission-seg-pill);
+        border-radius: var(--matron-radius-full);
         font-size: var(--matron-type-body);
     }
 
@@ -224,7 +224,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Board {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(var(--mn-page-column-min), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(var(--matron-width-page-column-min), 1fr));
     gap: var(--matron-space-6);
     align-items: start;
 }

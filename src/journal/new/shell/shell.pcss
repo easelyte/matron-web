@@ -17,66 +17,32 @@ Please see LICENSE files in the repository root for full details.
      under 600    the phone tab bar, no rail     list and detail stacked                  */
 
 [data-shell="new"] {
-    --mn-pending-more-icon: 18px;
-    --mn-pending-more-row-height: 66px;
-    --mn-pending-more-chevron: 14px;
-    --mn-pending-more-title-tracking: -0.02em;
-    --mn-pending-pin-emoji: 15px;
-    --mn-pending-history-glyph: 19px;
-    --mn-pending-history-stroke: 1.5px;
-    --mn-pending-history-disabled-opacity: 0.32;
-    --mn-pending-rail: 82px;
-    --mn-viewer-nav-start: var(--mn-pending-rail);
-    --mn-pending-rail-tile-w: 70px;
-    --mn-pending-rail-label-max: 62px;
+    --mn-viewer-nav-start: var(--matron-width-rail);
     /* Destination tiles are 70 by 52; labelled pins reserve 6 more pixels for their rings. */
-    --mn-pending-rail-tile: 52px;
-    --mn-pending-rail-tile-gap: 3px;
-    --mn-pending-rail-no-pins-gap: 2px;
-    --mn-pending-rail-avatar-tile: 58px;
-    --mn-pending-rail-pin-gap: 7px;
-    --mn-pending-rail-label-gap: 2px;
     --mn-pending-rail-avatar-gap: 0px;
     /* Badges are anchored near the tile top. */
-    --mn-pending-rail-badge-up: 11.2px;
-    --mn-pending-rail-avatar-badge-up: 13.2px;
-    --mn-pending-rail-avatar-badge-side: 15px;
-    --mn-pending-rail-rule-above: 10px;
-    --mn-pending-rail-rule-below: 12px;
-    --mn-pending-rail-rule-below-nav: 11px;
-    --mn-pending-rail-foot: 10px;
-    --mn-pending-rail-shape-w: 40px;
-    --mn-pending-rail-shape-h: 32px;
-    --mn-pending-rail-glyph-stroke: 1.5px;
-    --mn-pending-rail-rule: 30px;
-    --mn-pending-hairline: 1px;
-    --mn-pending-rail-fade: 0.12s;
-    --mn-pending-rail-coordinator-glyph: 27px;
-    --mn-pending-coordinator-header: 68px;
     --mn-pending-rail-dot: 7px;
     /* The running ring on a pin, as the prototype's rail draws it. */
-    --mn-pending-rail-run-gap: 12%;
-    --mn-pending-rail-run-width: 1.5px;
-    --mn-pending-rail-run-spin: 3.2s;
     /* Hover is a light tint of the active shape, pressed a stronger one; on the active shape
        hover lightens it and pressed darkens it. */
-    --mn-pending-rail-hover: color-mix(in srgb, var(--matron-accent-fill) 14%, transparent);
-    --mn-pending-rail-press: color-mix(in srgb, var(--matron-accent-fill) 26%, transparent);
-    --mn-pending-rail-on-hover: color-mix(in srgb, var(--matron-accent-fill) 88%, white);
-    --mn-pending-rail-on-press: color-mix(in srgb, var(--matron-accent-fill) 82%, black);
-    --mn-pending-pin-avatar: var(--matron-height-send);
-    --mn-pending-pin-popover: 220px;
+    --mn-pending-rail-hover: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-rail-hover), transparent);
+    --mn-pending-rail-press: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-rail-press), transparent);
+    --mn-pending-rail-on-hover: color-mix(
+        in srgb,
+        var(--matron-accent-fill) var(--matron-tint-rail-active-hover),
+        white
+    );
+    --mn-pending-rail-on-press: color-mix(
+        in srgb,
+        var(--matron-accent-fill) var(--matron-tint-rail-active-press),
+        black
+    );
     --mn-pending-pin-popover-max: 100vh;
-    --mn-pending-tab-bar: 62px;
-    --mn-pending-tab-bar-side: 20px;
     --mn-pending-tab-bar-bottom: calc(var(--matron-space-4) + env(safe-area-inset-bottom, 0px));
     /* Keep a little room between the scrolling content and the floating tabs. */
-    --mn-pending-tab-content-gap: 10px;
-    --mn-pending-tab-cell: 50px;
+    --mn-pending-tab-content-gap: var(--matron-space-5);
     /* The chat's back button and the header room it needs, as the phone layout has them. */
-    --mn-pending-back-room: 46px;
     /* The room a live voice note's bar, pinned along the bottom, takes from the list above it. */
-    --mn-pending-voice-bar-room: 72px;
     /* The glass tint per theme, as the primitives have it: the frame's glass (tab bar, search
        circle, the Chats header capsule) sits outside [data-look="new"]. The system-dark case is
        in shell-phone.pcss, since this file takes container queries only. */
@@ -86,7 +52,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-rail-on-glyph: var(--matron-accent-on);
     /* The prototype uses -0.01em, but Coordinator overflows its 62px box even in Inter.
        Retain the 11px label size and allow for wider system faces. */
-    --mn-pending-rail-label-tracking: -0.025em;
 
     container: shell / inline-size;
 }
@@ -103,23 +68,23 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_NavRail {
     --mn-rail-bg: var(--matron-surface-sunken);
 
-    width: var(--mn-pending-rail);
-    flex: 0 0 var(--mn-pending-rail);
+    width: var(--matron-width-rail);
+    flex: 0 0 var(--matron-width-rail);
     gap: 0;
     /* Both web frames start 14px into the content; native window chrome is outside it. */
     padding-top: calc(var(--matron-space-6) + var(--matron-space-1));
-    padding-right: var(--mn-pending-hairline);
+    padding-right: var(--matron-border-hair);
     background: var(--mn-rail-bg);
-    box-shadow: inset calc(-1 * var(--mn-pending-hairline)) 0 0 var(--matron-line-default);
+    box-shadow: inset calc(-1 * var(--matron-border-hair)) 0 0 var(--matron-line-default);
 }
 
 [data-shell="new"] .mj_NavRail_entry {
-    width: var(--mn-pending-rail-tile-w);
-    height: var(--mn-pending-rail-tile);
-    margin-top: var(--mn-pending-rail-tile-gap);
+    width: var(--matron-width-rail-tile);
+    height: var(--matron-height-rail-tile);
+    margin-top: var(--matron-space-tight-inset);
     flex: none;
     justify-content: center;
-    gap: var(--mn-pending-rail-label-gap);
+    gap: var(--matron-space-1);
     box-sizing: border-box;
     padding: 0;
     border-radius: 0;
@@ -151,15 +116,15 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"] .mj_NavRail_icon {
-    width: var(--mn-pending-rail-shape-w);
-    height: var(--mn-pending-rail-shape-h);
+    width: var(--matron-width-rail-shape);
+    height: var(--matron-height-rail-shape);
     border-radius: var(--matron-radius-row);
 }
 
 [data-shell="new"] .mj_NavRail_icon svg {
     width: var(--matron-height-tab-icon);
     height: var(--matron-height-tab-icon);
-    stroke-width: var(--mn-pending-rail-glyph-stroke);
+    stroke-width: var(--matron-border-icon-stroke);
 }
 
 [data-shell="new"] .mj_NavRail_entry:hover .mj_NavRail_icon,
@@ -190,28 +155,28 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_NavRail_entry:focus-visible .mj_NavRail_icon,
 [data-shell="new"] .mn_RailPin:focus-visible .mn_RailPin_avatar {
     box-shadow:
-        0 0 0 var(--mn-pending-hairline) var(--mn-rail-bg),
-        0 0 0 calc(var(--mn-pending-hairline) + var(--matron-space-1)) var(--matron-accent-fill);
+        0 0 0 var(--matron-border-hair) var(--mn-rail-bg),
+        0 0 0 calc(var(--matron-border-hair) + var(--matron-space-1)) var(--matron-accent-fill);
 }
 
 /* The Coordinator is an avatar: a circle on the card surface with an accent glyph. */
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] {
-    height: var(--mn-pending-rail-tile);
+    height: var(--matron-height-rail-tile);
     margin-top: 0;
     gap: var(--mn-pending-rail-avatar-gap);
 }
 
 /* Keep the prototype Coordinator’s 2px bottom margin when the pin section is absent. */
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"]:has(+ .mj_NavRail_entry) {
-    margin-bottom: var(--mn-pending-rail-no-pins-gap);
+    margin-bottom: var(--matron-space-1);
 }
 
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_icon {
-    width: var(--mn-pending-pin-avatar);
-    height: var(--mn-pending-pin-avatar);
+    width: var(--matron-size-avatar-header);
+    height: var(--matron-size-avatar-header);
     border-radius: 50%;
     background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--mn-pending-hairline) var(--matron-line-default);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-accent-fill);
 }
 
@@ -240,14 +205,14 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"]:focus-visible .mj_NavRail_icon {
     box-shadow:
-        0 0 0 var(--mn-pending-hairline) var(--mn-rail-bg),
-        0 0 0 calc(var(--mn-pending-hairline) + var(--matron-space-1)) var(--matron-accent-fill);
+        0 0 0 var(--matron-border-hair) var(--mn-rail-bg),
+        0 0 0 calc(var(--matron-border-hair) + var(--matron-space-1)) var(--matron-accent-fill);
 }
 
 /* The Coordinator's robot: a larger filled glyph, its eyes cut out in the avatar's colour. */
 [data-shell="new"] .mj_NavRail_icon .mn_CoordinatorGlyph {
-    width: var(--mn-pending-rail-coordinator-glyph);
-    height: var(--mn-pending-rail-coordinator-glyph);
+    width: var(--matron-size-glyph-coordinator);
+    height: var(--matron-size-glyph-coordinator);
     overflow: visible;
 }
 
@@ -282,13 +247,13 @@ Please see LICENSE files in the repository root for full details.
 /* Labels: one weight in every state, only the colour changes (primary on hover and active). */
 [data-shell="new"] .mj_NavRail_label {
     box-sizing: border-box;
-    max-width: var(--mn-pending-rail-label-max);
+    max-width: var(--matron-width-rail-label);
     padding: 0;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-medium);
-    line-height: var(--mn-line-rail-ratio);
-    letter-spacing: var(--mn-pending-rail-label-tracking);
+    line-height: var(--matron-line-rail-ratio);
+    letter-spacing: var(--matron-tracking-rail-label-em);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -296,8 +261,8 @@ Please see LICENSE files in the repository root for full details.
     [data-shell="new"] .mn_RailPin_avatar,
     [data-shell="new"] .mj_NavRail_label {
         transition:
-            background-color var(--mn-pending-rail-fade),
-            color var(--mn-pending-rail-fade);
+            background-color var(--matron-duration-quick-seconds),
+            color var(--matron-duration-quick-seconds);
     }
 }
 
@@ -312,7 +277,7 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_NavRail_badge,
 [data-shell="new"] .mn_ShellBadge {
     position: absolute;
-    top: calc(50% - var(--mn-pending-rail-badge-up));
+    top: calc(50% - var(--matron-badge-rail-up));
     left: calc(50% + var(--matron-height-tab-icon) / 2 + var(--matron-badge-offset-x));
     /* Its own width: anchored near the icon's edge, it would otherwise shrink to the room left. */
     width: max-content;
@@ -342,13 +307,13 @@ Please see LICENSE files in the repository root for full details.
 /* On an avatar the badges sit on its upper rim: unread top right, needs you top left. */
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge,
 [data-shell="new"] .mn_RailPin_avatar .mn_ShellBadge {
-    top: calc(50% - var(--mn-pending-rail-avatar-badge-up));
-    left: calc(50% + var(--mn-pending-rail-avatar-badge-side));
+    top: calc(50% - var(--matron-badge-rail-avatar-up));
+    left: calc(50% + var(--matron-badge-rail-avatar-side));
 }
 
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge_needs,
 [data-shell="new"] .mn_RailPin_avatar .mn_RailPin_needs {
-    left: calc(50% - var(--mn-pending-rail-avatar-badge-side));
+    left: calc(50% - var(--matron-badge-rail-avatar-side));
     background: var(--matron-badge-needs-you);
     color: var(--matron-surface-page);
 }
@@ -356,7 +321,7 @@ Please see LICENSE files in the repository root for full details.
 /* Search and Settings at the foot, 3 apart like the destinations, 10 clear of the window's edge. */
 [data-shell="new"] .mj_NavRail_footer {
     gap: 0;
-    padding-bottom: var(--mn-pending-rail-foot);
+    padding-bottom: var(--matron-space-5);
 }
 
 /* The rail fits the window: pins fold first (RailPins), and it scrolls only as a last resort. */
@@ -370,8 +335,8 @@ Please see LICENSE files in the repository root for full details.
    RailPins counts them out of the room the pin tiles get. */
 [data-shell="new"] .mn_RailPins {
     /* A pin's tile and the gap between pins, read by RailPins to fold for height. */
-    --mn-pin-tile: var(--mn-pending-rail-avatar-tile);
-    --mn-pin-gap: var(--mn-pending-rail-pin-gap);
+    --mn-pin-tile: var(--matron-height-rail-avatar-tile);
+    --mn-pin-gap: var(--matron-space-small-inset);
 
     display: flex;
     flex: none;
@@ -380,50 +345,50 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] .mn_RailPins::before,
 [data-shell="new"] .mn_RailPins::after {
-    width: var(--mn-pending-rail-rule);
-    height: var(--mn-pending-hairline);
+    width: var(--matron-width-rail-divider);
+    height: var(--matron-border-hair);
     flex: none;
-    margin: var(--mn-pending-rail-rule-above) auto var(--mn-pending-rail-rule-below);
+    margin: var(--matron-space-5) auto var(--matron-space-6);
     background: var(--matron-line-default);
     content: "";
 }
 
 [data-shell="new"] .mn_RailPins::after {
-    margin-bottom: calc(var(--mn-pending-rail-rule-below-nav) - var(--mn-pending-rail-tile-gap));
+    margin-bottom: calc(var(--matron-space-rail-rule-below-nav) - var(--matron-space-tight-inset));
 }
 
 [data-shell="new"] .mn_RailPin {
-    height: var(--mn-pending-rail-avatar-tile);
+    height: var(--matron-height-rail-avatar-tile);
     margin-top: 0;
     gap: var(--matron-space-3);
 }
 
 [data-shell="new"] .mn_RailPins > * + * {
-    margin-top: var(--mn-pending-rail-pin-gap);
+    margin-top: var(--matron-space-small-inset);
 }
 
 [data-shell="new"] .mn_RailPin_avatar {
-    width: var(--mn-pending-pin-avatar);
-    height: var(--mn-pending-pin-avatar);
+    width: var(--matron-size-avatar-header);
+    height: var(--matron-size-avatar-header);
     border-radius: 50%;
     background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--mn-pending-hairline) var(--matron-line-default);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
 }
 
 [data-shell="new"] .mn_RailPin_avatar.em {
-    font-size: var(--mn-pending-pin-emoji);
+    font-size: var(--matron-size-pin-emoji);
 }
 
 /* A pin whose agent is working: a thin arc outside the avatar, its top in the working colour,
    turning slowly (still, and whole, with reduced motion). */
 [data-shell="new"] .mn_RailPin_running::after {
     position: absolute;
-    inset: calc(-1 * var(--mn-pending-rail-run-gap));
-    border: var(--mn-pending-rail-run-width) solid transparent;
+    inset: calc(-1 * var(--matron-space-running-ring-gap));
+    border: var(--matron-border-running-ring) solid transparent;
     border-top-color: var(--matron-status-working);
     border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
     border-radius: 50%;
@@ -433,7 +398,7 @@ Please see LICENSE files in the repository root for full details.
 
 @media (prefers-reduced-motion: no-preference) {
     [data-shell="new"] .mn_RailPin_running::after {
-        animation: mn_RailRun var(--mn-pending-rail-run-spin) linear infinite;
+        animation: mn_RailRun var(--matron-duration-running-ring-seconds) linear infinite;
     }
 }
 
@@ -455,7 +420,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 [data-shell="new"] .mn_RailPin:hover .mn_RailPin_avatar {
@@ -484,7 +449,7 @@ Please see LICENSE files in the repository root for full details.
     z-index: 70;
     margin-left: var(--matron-space-2);
     display: flex;
-    width: var(--mn-pending-pin-popover);
+    width: var(--matron-width-pin-popover);
     /* RailPins moves it up to stay in the window; past the window's height it scrolls. */
     max-height: calc(var(--mn-pending-pin-popover-max) - 2 * var(--matron-space-4));
     box-sizing: border-box;
@@ -524,8 +489,8 @@ Please see LICENSE files in the repository root for full details.
 /* The sidebar is the rail and the list column beside it: the list's width (components.tsx, 435
    with nothing stored, never leaving the detail under 416) plus this frame's rail. */
 [data-shell="new"] .mj_Sidebar_outerWrapper {
-    flex: 0 0 calc(var(--mj-left-panel-width) + var(--mn-pending-rail));
-    width: calc(var(--mj-left-panel-width) + var(--mn-pending-rail));
+    flex: 0 0 calc(var(--mj-left-panel-width) + var(--matron-width-rail));
+    width: calc(var(--mj-left-panel-width) + var(--matron-width-rail));
 }
 
 /* The phone tab bar and its More page exist only under 600 wide. */
@@ -552,7 +517,7 @@ Please see LICENSE files in the repository root for full details.
 /* The rail's first avatar is the fixed anchor for the Coordinator header. */
 @container shell (min-width: 600px) {
     [data-shell="new"] .mj_ChatView_body[data-look="new"][data-coordinator] > .mj_ChatHeader {
-        min-height: var(--mn-pending-coordinator-header);
+        min-height: var(--matron-height-coordinator-header);
     }
     /* At the 600px rail boundary the shared phone header hides regular chat avatars. */
     [data-shell="new"] .mj_ChatView_body[data-look="new"][data-coordinator] > .mj_ChatHeader > .mn_ChatAvatar {
@@ -605,7 +570,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-shell="new"] .mj_ChatHeader {
-        padding-inline-start: var(--mn-pending-back-room);
+        padding-inline-start: var(--matron-space-back-clearance);
     }
 
     /* A root page (the Coordinator) has no Back: no room kept for one. */
@@ -636,7 +601,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-shell="new"] .mj_App:has(> .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote) > .mj_Sidebar_outerWrapper {
         box-sizing: border-box;
-        padding-bottom: calc(var(--mn-pending-voice-bar-room) + env(safe-area-inset-bottom, 0));
+        padding-bottom: calc(var(--matron-space-voice-bar-clearance) + env(safe-area-inset-bottom, 0));
     }
 
     /* The chat's side panes cover it rather than squeezing it (chatOverlayQuery says the same). */
@@ -833,7 +798,7 @@ Please see LICENSE files in the repository root for full details.
 
     /* A live voice note's bar sits above the tab bar, not under it. */
     [data-shell="new"][data-tabbar="on"] .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {
-        bottom: calc(var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom));
+        bottom: calc(var(--matron-height-tab-bar) + var(--mn-pending-tab-bar-bottom));
     }
 
     /* With a page open the sidebar shows nothing but the tab bar, which is fixed to the window. */
@@ -843,7 +808,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-shell="new"][data-tabbar="on"] .mj_App {
         padding-bottom: calc(
-            var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + var(--mn-pending-tab-content-gap)
+            var(--matron-height-tab-bar) + var(--mn-pending-tab-bar-bottom) + var(--mn-pending-tab-content-gap)
         );
     }
 
@@ -862,16 +827,16 @@ Please see LICENSE files in the repository root for full details.
         display: flex;
         position: fixed;
         z-index: 50;
-        right: var(--mn-pending-tab-bar-side);
+        right: var(--matron-space-page-end);
         bottom: var(--mn-pending-tab-bar-bottom);
-        left: var(--mn-pending-tab-bar-side);
+        left: var(--matron-space-page-end);
         gap: var(--matron-space-4);
     }
 }
 
 [data-shell="new"] .mn_ShellTabBar,
 [data-shell="new"] .mn_ShellSearch {
-    height: var(--mn-pending-tab-bar);
+    height: var(--matron-height-tab-bar);
     border: 0;
     background: color-mix(in srgb, var(--matron-surface-raised) var(--mn-shell-glass-tint), transparent);
     box-shadow: var(--matron-shadow-glass);
@@ -885,12 +850,12 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     justify-content: space-around;
     padding: 0 var(--matron-space-3);
-    border-radius: calc(var(--mn-pending-tab-bar) / 2);
+    border-radius: calc(var(--matron-height-tab-bar) / 2);
 }
 
 [data-shell="new"] .mn_ShellSearch {
     display: flex;
-    width: var(--mn-pending-tab-bar);
+    width: var(--matron-height-tab-bar);
     flex: none;
     align-items: center;
     justify-content: center;
@@ -909,12 +874,12 @@ Please see LICENSE files in the repository root for full details.
 /* The tab bar's drawings are the prototype's 1.5 stroke. */
 [data-shell="new"] .mn_ShellTab_icon svg:not(.mn_CoordinatorGlyph),
 [data-shell="new"] .mn_ShellSearch svg {
-    stroke-width: var(--mn-pending-rail-glyph-stroke);
+    stroke-width: var(--matron-border-icon-stroke);
 }
 
 [data-shell="new"] .mn_ShellTab {
     display: flex;
-    min-width: var(--mn-pending-tab-cell);
+    min-width: var(--matron-width-tab-cell);
     flex-direction: column;
     align-items: center;
     gap: var(--matron-space-1);
@@ -941,8 +906,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] .mn_ShellTab_label {
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-regular);
-    line-height: var(--mn-line-tab-label);
+    font-weight: var(--matron-weight-regular);
+    line-height: var(--matron-line-tab-label);
 }
 
 /* ---------- More page ---------- */
@@ -966,7 +931,7 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] [data-look="new"] .mn_ShellMore_row {
     position: relative;
     display: flex;
-    min-height: var(--mn-pending-more-row-height);
+    min-height: var(--matron-height-more-row);
     box-sizing: border-box;
     width: 100%;
     align-items: center;
@@ -1007,19 +972,19 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-4) var(--matron-space-7) 0;
     font-size: var(--matron-type-root-title);
     font-weight: var(--matron-weight-bold);
-    letter-spacing: var(--mn-pending-more-title-tracking);
+    letter-spacing: var(--matron-tracking-root-title-em);
     color: var(--matron-text-primary);
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_row svg {
     flex: none;
-    width: var(--mn-pending-more-icon);
-    height: var(--mn-pending-more-icon);
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_row .mn_ShellMore_chevron {
-    width: var(--mn-pending-more-chevron);
-    height: var(--mn-pending-more-chevron);
+    width: var(--matron-size-glyph-medium);
+    height: var(--matron-size-glyph-medium);
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_label small {
@@ -1040,7 +1005,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_row .mn_ShellBadge {
     top: 0;
-    left: calc(var(--mn-pending-more-icon) + var(--matron-badge-offset-x));
+    left: calc(var(--matron-size-glyph) + var(--matron-badge-offset-x));
     --mn-rail-bg: var(--matron-surface-page);
 }
 
@@ -1098,9 +1063,9 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"] .mn_ShellHistory_button svg {
-    width: var(--mn-pending-history-glyph);
-    height: var(--mn-pending-history-glyph);
-    stroke-width: var(--mn-pending-history-stroke);
+    width: var(--matron-size-glyph-history);
+    height: var(--matron-size-glyph-history);
+    stroke-width: var(--matron-border-icon-stroke);
 }
 
 [data-shell="new"] .mn_ShellHistory_button:hover:not(:disabled) {
@@ -1108,7 +1073,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"] .mn_ShellHistory_button:disabled {
-    opacity: var(--mn-pending-history-disabled-opacity);
+    opacity: var(--matron-opacity-history-disabled-ratio);
     pointer-events: none;
     cursor: default;
 }

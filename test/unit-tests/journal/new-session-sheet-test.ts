@@ -9,7 +9,8 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../../../src/journal/client";
-import { MatronApp, NewSessionSheet } from "../../../src/journal/components";
+import { MatronApp } from "../../../src/journal/components";
+import { NewSessionSheet } from "../../../src/journal/NewSessionSheet";
 import type {
     BoxStatus,
     ClientState,

@@ -3,10 +3,7 @@ Copyright 2026 Matron Contributors.
 SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 */
 [data-look="new"] .mn_SharingCard {
-    --mn-sharing-label-width: 84px;
-    --mn-sharing-button-height: 26px;
-    --mn-sharing-inline-pad: 9px;
-    --mn-sharing-header-icon: 13px;
+    --mn-sharing-button-height: var(--matron-height-compact-button);
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -25,13 +22,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     display: flex;
     align-items: center;
     gap: var(--matron-space-3);
-    padding: var(--matron-space-2) var(--mn-sharing-inline-pad);
+    padding: var(--matron-space-2) var(--matron-space-compact-inline);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--mn-timeline-heading, var(--matron-surface-sunken));
 }
 [data-look="new"] .mn_SharingHeader svg {
-    width: var(--mn-sharing-header-icon);
-    height: var(--mn-sharing-header-icon);
+    width: var(--matron-size-glyph-compact);
+    height: var(--matron-size-glyph-compact);
 }
 [data-look="new"] .mn_SharingHeader time {
     margin-left: auto;
@@ -51,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 }
 [data-look="new"] .mn_SharingFields {
     display: grid;
-    grid-template-columns: var(--mn-sharing-label-width) minmax(0, 1fr);
+    grid-template-columns: var(--matron-width-detail-label) minmax(0, 1fr);
     gap: var(--matron-space-2) var(--matron-space-6);
     margin: 0;
 }
@@ -96,7 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 [data-look="new"] .mn_SharingCard button {
     min-height: var(--mn-sharing-button-height);
     border-radius: var(--matron-radius-button);
-    padding: 0 var(--mn-sharing-inline-pad);
+    padding: 0 var(--matron-space-compact-inline);
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-medium);
 }
@@ -242,13 +239,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     margin-left: 0;
 }
 [data-look="new"] .mn_SharingCard input[role="switch"] {
-    --mn-sharing-switch-width: 30px;
-    --mn-sharing-switch-height: 17px;
-    --mn-sharing-switch-knob: 13px;
     appearance: none;
     flex: none;
-    width: var(--mn-sharing-switch-width);
-    height: var(--mn-sharing-switch-height);
+    width: var(--matron-width-switch);
+    height: var(--matron-height-switch);
     border: 0;
     border-radius: var(--matron-radius-chip);
     background: var(--matron-surface-sunken);
@@ -260,8 +254,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     content: "";
     position: absolute;
     inset: var(--matron-space-1) auto auto var(--matron-space-1);
-    width: var(--mn-sharing-switch-knob);
-    height: var(--mn-sharing-switch-knob);
+    width: var(--matron-size-switch-thumb);
+    height: var(--matron-size-switch-thumb);
     border-radius: 50%;
     background: var(--matron-text-tertiary);
 }

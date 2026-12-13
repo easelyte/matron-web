@@ -774,6 +774,7 @@ describe("the frame's stylesheet", () => {
         // Keyframes name steps, not elements: nothing in them to scope.
         .replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
         .replace(/@container[^{]*\{/g, "@container {");
+    const tokens = readFileSync("src/design/matron-tokens.css", "utf8");
     const raw = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
     it("scopes every rule under the new frame", () => {
@@ -789,9 +790,9 @@ describe("the frame's stylesheet", () => {
     });
 
     it("uses the prototype's 66px More row height through the row class", () => {
-        expect(raw).toContain("--mn-pending-more-row-height: 66px;");
+        expect(tokens).toContain("--matron-height-more-row:66px;");
         const row = /\.mn_ShellMore_row \{([^}]*)\}/.exec(css)![1];
-        expect(row).toContain("min-height: var(--mn-pending-more-row-height)");
+        expect(row).toContain("min-height: var(--matron-height-more-row)");
     });
 
     it("stacks the app at 777px and switches to tabs at 599px of its own width", () => {
@@ -799,7 +800,8 @@ describe("the frame's stylesheet", () => {
         expect(steps).toEqual([SHELL_STACKED_MAX, 599]);
         expect(SHELL_STACKED_MAX).toBe(777);
         // The stacking step depends on the rail's width.
-        expect(raw).toContain(`--mn-pending-rail: ${SHELL_RAIL_WIDTH}px;`);
+        expect(tokens).toContain(`--matron-width-rail:${SHELL_RAIL_WIDTH}px;`);
+        expect(raw).toContain("width: var(--matron-width-rail);");
     });
 
     const selectorsHiding = (): string[] =>
@@ -837,7 +839,7 @@ describe("the frame's stylesheet", () => {
 
     it("keeps the rail's labels inside the tile and ends them with an ellipsis", () => {
         const label = /\[data-shell="new"\] \.mj_NavRail_label \{([^}]*)\}/.exec(css)![1];
-        expect(label).toContain("max-width: var(--mn-pending-rail-label-max)");
+        expect(label).toContain("max-width: var(--matron-width-rail-label)");
         expect(label).toContain("padding: 0;");
         expect(label).toContain("box-sizing: border-box");
         const base = readFileSync("src/journal/shell.pcss", "utf8");

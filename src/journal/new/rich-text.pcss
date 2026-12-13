@@ -8,9 +8,6 @@ Please see LICENSE files in the repository root for full details.
 /* Shared by the lazy chat, item detail and memory skins. Keep prose's emergency
    wrapping outside tables: the scroll region, not a cell, absorbs long words. */
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) {
-    --mn-rich-code-radius: 7px;
-    --mn-rich-code-pad-block: 5px;
-    --mn-rich-code-pad-inline: 9px;
     --mn-rich-mono: ui-monospace, Menlo, monospace;
 
     min-width: 0;
@@ -29,7 +26,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(h1, h2, h3, h4, h5, h6) {
     margin-top: var(--matron-space-5);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-dense-ratio);
+    line-height: var(--matron-line-dense-ratio);
     color: var(--matron-text-primary);
 }
 
@@ -81,11 +78,10 @@ Please see LICENSE files in the repository root for full details.
 /* Reserve a marker column for the checkbox, independent of the rendered
    whitespace after the GFM input. All lines start at the same text edge. */
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .task-list-item {
-    --mn-task-box: 13px;
     position: relative;
     list-style: none;
     margin-inline-start: calc(-1 * var(--mn-list-padding));
-    padding-inline-start: calc(var(--mn-task-box) + var(--matron-space-5));
+    padding-inline-start: calc(var(--matron-size-task-check) + var(--matron-space-5));
 }
 
 [data-look="new"]
@@ -94,9 +90,9 @@ Please see LICENSE files in the repository root for full details.
     > input[type="checkbox"] {
     position: absolute;
     inset-inline-start: 0;
-    inset-block-start: calc((1lh - var(--mn-task-box)) / 2);
-    inline-size: var(--mn-task-box);
-    block-size: var(--mn-task-box);
+    inset-block-start: calc((1lh - var(--matron-size-task-check)) / 2);
+    inline-size: var(--matron-size-task-check);
+    block-size: var(--matron-size-task-check);
     line-height: inherit;
     accent-color: var(--matron-accent-fill);
     margin: 0;
@@ -191,9 +187,8 @@ Please see LICENSE files in the repository root for full details.
     text-overflow: ellipsis;
 }
 [data-look="new"] .mj_TrackerLink:has(> .mn_ItemRef) {
-    --mn-item-ref-max: 240px;
     display: inline-flex;
-    max-width: min(100%, var(--mn-item-ref-max));
+    max-width: min(100%, var(--matron-width-item-reference));
     white-space: nowrap;
     vertical-align: baseline;
     text-decoration: none;
@@ -201,7 +196,7 @@ Please see LICENSE files in the repository root for full details.
 }
 /* A percentage cap inside an intrinsic flex run reserves the untruncated title width. */
 [data-look="new"] .mn_ItemRef_run > .mj_TrackerLink:has(> .mn_ItemRef) {
-    max-width: var(--mn-item-ref-max);
+    max-width: var(--matron-width-item-reference);
 }
 /* Prototype r8/r10: links underline in accent; clickable chips use the line fill. */
 [data-look="new"] a[href]:not(.mj_TrackerLinkChip):not(:has(> .mn_ItemRef)):hover,
@@ -232,24 +227,24 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-space-2);
     font-family: var(--mn-rich-mono);
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-line-chat-ratio);
+    line-height: var(--matron-line-chat-ratio);
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock {
     background: var(--matron-surface-sunken);
     border: 0;
-    border-radius: var(--mn-rich-code-radius);
+    border-radius: var(--matron-radius-inset);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     white-space: pre;
     font-size: var(--matron-type-label);
-    line-height: var(--mn-line-relaxed-ratio);
+    line-height: var(--matron-line-relaxed-ratio);
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_header {
     background: transparent;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     padding: var(--matron-space-1) var(--matron-space-4);
-    font: var(--mn-pending-weight-regular) var(--matron-type-label)/var(--mn-line-chat-ratio) var(--mj-font-family-ui);
+    font: var(--matron-weight-regular) var(--matron-type-label)/var(--matron-line-chat-ratio) var(--mj-font-family-ui);
     /* The prototype's small header label uses i3, including in dark mode. */
     color: var(--matron-text-tertiary);
     align-items: stretch;
@@ -264,18 +259,18 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_copy {
     display: flex;
     align-items: center;
-    font: var(--matron-weight-medium) var(--matron-type-meta)/var(--mn-line-chat-ratio) var(--mj-font-family-ui);
+    font: var(--matron-weight-medium) var(--matron-type-meta)/var(--matron-line-chat-ratio) var(--mj-font-family-ui);
     color: var(--matron-accent-fill);
     background: transparent;
     padding: var(--matron-border-hair) var(--matron-space-3);
-    margin-top: var(--mn-rich-code-pad-block);
+    margin-top: var(--matron-space-small-gap);
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock > code {
     background: transparent;
     font-family: var(--mn-rich-mono);
     color: var(--matron-text-primary);
-    padding: var(--mn-rich-code-pad-block) var(--mn-rich-code-pad-inline);
+    padding: var(--matron-space-small-gap) var(--matron-space-compact-inline);
 }
 
 [data-look="new"] .mn_MarkdownTable {

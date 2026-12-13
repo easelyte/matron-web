@@ -9,11 +9,6 @@ Please see LICENSE files in the repository root for full details.
    it exists until a preview opens; every rule is scoped to the panel or to
    the row while it is open. Values the design has no token for yet are in the first block. */
 
-[data-look="new"].mn_FilePreview {
-    --mn-pending-layer-panel: 40;
-    --mn-pending-grip: 8px;
-}
-
 /* The row is the panel's frame while it lies over the detail. Beside a list, the list gives way
    on its own as the detail narrows (ForYouScreen, ../shell/split.ts). */
 .mj_App:has(> [data-look="new"].mn_FilePreview[data-mode="over"]) {
@@ -37,7 +32,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_FilePreview[data-mode="over"] {
     position: absolute;
-    z-index: var(--mn-pending-layer-panel);
+    z-index: var(--matron-layer-preview);
     inset: 0 0 0 auto;
     box-shadow: var(--matron-shadow-float);
 }
@@ -46,8 +41,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FilePreview_grip {
     position: absolute;
     z-index: 1;
-    inset: 0 auto 0 calc(var(--mn-pending-grip) / -2);
-    width: var(--mn-pending-grip);
+    inset: 0 auto 0 calc(var(--matron-space-4) / -2);
+    width: var(--matron-space-4);
     cursor: col-resize;
     touch-action: none;
 }
@@ -57,7 +52,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FilePreview_grip:focus-visible::after {
     content: "";
     position: absolute;
-    inset: 0 auto 0 calc(var(--mn-pending-grip) / 2 - var(--matron-border-hair));
+    inset: 0 auto 0 calc(var(--matron-space-4) / 2 - var(--matron-border-hair));
     width: calc(var(--matron-border-hair) * 2);
     background: var(--matron-accent-fill);
 }
@@ -155,22 +150,18 @@ Please see LICENSE files in the repository root for full details.
 
 /* Let the new Chats list give way before the conversation, only while a preview is beside it.
    The saved list preference is unchanged. Match the minimums in shell/split.ts. */
-[data-shell="new"]:not([data-chat-list="hidden"]) .mj_App:has(> .mn_FilePreview[data-mode="squeeze"]) {
-    --mn-pending-preview-list-min: 280px;
-    --mn-pending-preview-chat-min: 416px;
-}
 
 [data-shell="new"]:not([data-chat-list="hidden"])
     .mj_App:has(> .mn_FilePreview[data-mode="squeeze"])
     > .mj_Sidebar_outerWrapper {
     flex-shrink: 1;
-    min-width: calc(var(--mn-pending-rail) + var(--mn-pending-preview-list-min));
+    min-width: calc(var(--matron-width-rail) + var(--matron-width-preview-list-min));
 }
 
 [data-shell="new"]:not([data-chat-list="hidden"])
     .mj_App:has(> .mn_FilePreview[data-mode="squeeze"])
     > .mj_ChatView_wrapper {
-    min-width: var(--mn-pending-preview-chat-min);
+    min-width: var(--matron-width-preview-chat-min);
 }
 
 [data-look="new"] .mn_FilePreview_body > .mn_EmptyState {

@@ -10,61 +10,19 @@ Please see LICENSE files in the repository root for full details.
    rule is scoped under [data-look="new"]; values are design tokens, and the ones the design has no
    token for yet are declared once in the next block. */
 
-[data-look="new"].mj_ChatView_body,
-[data-look="new"].mn_SessionStatusScrim {
-    --mn-pending-usage-bar-h: 5px;
-    --mn-pending-usage-pop-w: 360px;
-    --mn-pending-usage-pop-shadow: 0 14px 40px rgba(0, 0, 0, 0.267);
-    --mn-pending-usage-sheet-shadow: 0 16px 50px rgba(0, 0, 0, 0.4);
-    --mn-pending-usage-sheet-pad-x: 18px;
-    --mn-pending-usage-sheet-pad-bottom: 34px;
-    --mn-pending-usage-grab-w: 36px;
-    --mn-pending-usage-grab-h: 5px;
-    --mn-pending-usage-grab-radius: 3px;
-    --mn-pending-usage-sheet-head-h: 52px;
-    --mn-pending-usage-label-ls: 0.05em;
-    --mn-pending-usage-bar-radius: 3px;
-}
-
 [data-look="new"].mj_ChatView_body {
-    --mn-pending-cap-gap: 8px;
-    --mn-pending-lane-gutter: 14px;
-    --mn-pending-own-width: 520px;
-    --mn-frame-gutter: var(--mn-pending-lane-gutter);
-    --mn-pending-prose-width: min(76ch, 608px);
-    --mn-pending-fade-h: 72px;
-    --mn-pending-ring-gap: 12%;
-    --mn-pending-ring-width: 1.5px;
-    --mn-pending-ring-spin: 3.2s;
-    --mn-pending-avatar-header: 36px;
-    --mn-pending-avatar-msg: 22px;
-    --mn-pending-avatar-gap: 7px;
-    --mn-pending-bubble-radius: 14px;
-    --mn-pending-bubble-pad-y: 5px;
-    --mn-pending-bubble-pad-x: 10px;
-    --mn-pending-bubble-max: 86%;
-    --mn-pending-steps-radius: 7px;
-    --mn-pending-steps-pad-y: 3px;
-    --mn-pending-bar-radius: 28px;
-    --mn-pending-field-lines: 10;
-    --mn-pending-field-share: 40vh;
-    --mn-pending-stop-glyph: 22px;
-    --mn-pending-stop-ring: 2px;
-    --mn-pending-bar-control: 26px;
-    --mn-pending-bar-control-phone: 30px;
-    --mn-pending-field-line-phone: var(--mn-line-composer-phone);
-    --mn-pending-pill-pad-left: 9px;
-    --mn-pending-pill-pad-right: 11px;
-    --mn-pending-pill-inset: 11px;
-    --mn-pending-pill-inset-phone: 13px;
-    --mn-pending-card-head-tint: 45%;
-    --mn-pending-card-head-ink: 85%;
+    --mn-pending-own-width: var(--matron-width-chat-bubble);
+    --mn-frame-gutter: var(--matron-space-panel-gutter);
+    --mn-pending-prose-width: min(76ch, var(--matron-width-chat-prose));
+    --mn-pending-bubble-max: var(--matron-width-bubble-share);
+    --mn-pending-bar-control: var(--matron-height-compact-button);
+    --mn-pending-field-line-phone: var(--matron-line-composer-phone);
 
     /* Derived: the floating bar's width and where Send sits under it. */
-    --mn-bar-width: calc(100% - 2 * var(--mn-pending-cap-gap));
+    --mn-bar-width: calc(100% - 2 * var(--matron-space-4));
     --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--matron-space-5));
     /* The activity pill's left edge, just inside the bar's. */
-    --mn-pill-left: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-pill-inset));
+    --mn-pill-left: calc((100% - var(--mn-bar-width)) / 2 + var(--matron-space-composer-pill-inset));
 
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
@@ -81,12 +39,12 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_RunRing::after {
     content: "";
     position: absolute;
-    inset: calc(var(--mn-pending-ring-gap) * -1);
-    border: var(--mn-pending-ring-width) solid transparent;
+    inset: calc(var(--matron-space-running-ring-gap) * -1);
+    border: var(--matron-border-running-ring) solid transparent;
     border-top-color: var(--matron-status-working);
     border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
     border-radius: 50%;
-    animation: mn-ring-spin var(--mn-pending-ring-spin) linear infinite;
+    animation: mn-ring-spin var(--matron-duration-running-ring-seconds) linear infinite;
     pointer-events: none;
 }
 
@@ -108,18 +66,15 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader {
     /* The header's own values (prototype .chx at a 1280 window): 18px between avatar, text
        and controls; a 15px title over a 12px line, 4px apart; 6px button corners. */
-    --mn-pending-head-col-gap: 18px;
-    --mn-pending-head-meta-lh: var(--mn-line-chat-meta);
+    --mn-pending-head-meta-lh: var(--matron-line-compact-meta);
     --mn-pending-head-dot: 7px;
-    --mn-pending-head-dot-gap: 5px;
-    --mn-pending-head-flag: 10px;
-    --mn-pending-head-button-radius: 6px;
-    --mn-pending-head-badge-x: 20.5px;
-    --mn-pending-head-badge-y: -5px;
+    --mn-pending-head-dot-gap: var(--matron-space-small-gap);
+    --mn-pending-head-flag: var(--matron-size-glyph-small);
+    --mn-pending-head-button-radius: var(--matron-radius-compact-control);
 
     grid-template-columns: auto minmax(0, 1fr) auto;
     min-height: 0;
-    gap: var(--mn-pending-head-col-gap);
+    gap: var(--matron-space-panel-inset);
     padding: var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-card);
@@ -143,8 +98,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatView_body .mn_ChatAvatar {
     display: grid;
-    width: var(--mn-pending-avatar-header);
-    height: var(--mn-pending-avatar-header);
+    width: var(--matron-size-avatar-header);
+    height: var(--matron-size-avatar-header);
     flex: none;
     place-items: center;
     border-radius: 50%;
@@ -178,7 +133,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-chat-title);
+    line-height: var(--matron-line-chat-title);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_ChatHeader_truncated {
@@ -206,7 +161,7 @@ Please see LICENSE files in the repository root for full details.
     margin-top: 0;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-line-chat-meta);
+    line-height: var(--matron-line-compact-meta);
     white-space: nowrap;
 }
 
@@ -304,7 +259,7 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--mn-pending-head-meta-lh, var(--matron-line-meta));
 }
 
@@ -364,7 +319,7 @@ Please see LICENSE files in the repository root for full details.
     height: auto;
     padding: 0;
     /* With the 4px between controls, 18px (the header's column gap) from the bars to the buttons. */
-    margin-right: calc(var(--mn-pending-head-col-gap) - var(--matron-space-2));
+    margin-right: calc(var(--matron-space-panel-inset) - var(--matron-space-2));
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageRow {
@@ -381,15 +336,15 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_UsageLabel {
     color: var(--matron-text-secondary);
     text-align: left;
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     font-family: inherit;
     font-size: var(--matron-type-meta);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageTrack {
     width: var(--matron-height-glass);
-    height: var(--mn-pending-usage-bar-h);
-    border-radius: var(--mn-pending-usage-bar-radius);
+    height: var(--matron-height-usage-bar);
+    border-radius: var(--matron-radius-progress);
     background: var(--matron-usage-track);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-usage-ring);
 }
@@ -428,8 +383,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mn_UsageGauge_disclosure > .mn_UsagePopover,
 [data-look="new"] .mj_ChatHeader .mn_UsageGridDisclosure > .mn_UsagePopover {
     /* The anchor is centered in the 60px header content. Start after its bottom border. */
-    --mn-pending-usage-below-header: 31px;
-    top: calc(50% + var(--mn-pending-usage-below-header));
+    top: calc(50% + var(--matron-space-usage-header-offset));
 }
 
 /* Keep the hover disclosure connected across the space below the trigger. */
@@ -445,8 +399,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_HeaderOverflow .mn_OverflowRoomsMenu,
 [data-look="new"].mn_OverflowRoomsMenu.mj_HeaderMenu_portal {
-    --mn-pending-rooms-menu-width: 340px;
-    width: min(var(--mn-pending-rooms-menu-width), calc(100vw - 2 * var(--matron-space-7)));
+    width: min(var(--matron-width-rooms-menu), calc(100vw - 2 * var(--matron-space-7)));
     gap: var(--matron-space-1);
 }
 
@@ -456,14 +409,14 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_UsagePopover {
     top: calc(100% + var(--matron-space-3));
     right: 0;
-    width: min(var(--mn-pending-usage-pop-w), calc(100vw - 2 * var(--matron-space-7)));
+    width: min(var(--matron-width-usage-popover), calc(100vw - 2 * var(--matron-space-7)));
     max-height: 80vh;
     gap: 0;
     padding: 0;
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-card);
-    box-shadow: var(--mn-pending-usage-pop-shadow);
+    box-shadow: var(--matron-shadow-usage-popover);
     color: var(--matron-text-primary);
     font: inherit;
     font-size: var(--matron-type-body);
@@ -490,7 +443,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
     gap: var(--matron-space-4);
-    min-height: var(--mn-line-usage);
+    min-height: var(--matron-height-meta);
     margin-bottom: var(--matron-space-2);
     font-size: var(--matron-type-body);
     line-height: var(--matron-line-body-ratio);
@@ -523,9 +476,9 @@ Please see LICENSE files in the repository root for full details.
     min-height: 0;
     align-items: center;
     align-self: center;
-    height: var(--mn-line-usage);
+    height: var(--matron-height-meta);
     gap: var(--matron-space-2);
-    line-height: var(--mn-line-usage);
+    line-height: var(--matron-height-meta);
     margin-left: var(--matron-space-1);
     padding: 0;
     border: 0;
@@ -584,7 +537,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-medium);
-    letter-spacing: var(--mn-pending-usage-label-ls);
+    letter-spacing: var(--matron-tracking-label-em);
     line-height: var(--matron-line-body-ratio);
     text-transform: uppercase;
 }
@@ -592,17 +545,17 @@ Please see LICENSE files in the repository root for full details.
 @media (max-width: 700px) {
     [data-look="new"] :where(.mn_SessionStatusSheet) .mn_UsagePanel_grab {
         display: block;
-        width: var(--mn-pending-usage-grab-w);
-        height: var(--mn-pending-usage-grab-h);
+        width: var(--matron-width-grabber);
+        height: var(--matron-height-grabber);
         flex: none;
         margin: var(--matron-space-3) auto var(--matron-space-2);
-        border-radius: var(--mn-pending-usage-grab-radius);
+        border-radius: var(--matron-radius-progress);
         background: var(--matron-line-default);
     }
 
     [data-look="new"] :where(.mn_SessionStatusSheet) .mn_UsagePanel_sheetHead {
         display: flex;
-        min-height: var(--mn-pending-usage-sheet-head-h);
+        min-height: var(--matron-height-sheet-header);
         box-sizing: border-box;
         flex: none;
         align-items: center;
@@ -639,7 +592,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] :where(.mn_SessionStatusSheet) .mn_UsagePanel_body {
-        padding: var(--matron-space-6) var(--mn-pending-usage-sheet-pad-x) var(--matron-space-2);
+        padding: var(--matron-space-6) var(--matron-space-panel-inset) var(--matron-space-2);
     }
 }
 
@@ -682,8 +635,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mn_RoomsBadge,
 [data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge {
     position: absolute;
-    top: var(--mn-pending-head-badge-y);
-    left: var(--mn-pending-head-badge-x);
+    top: var(--matron-badge-chat-offset-y);
+    left: var(--matron-badge-chat-offset-x);
     display: grid;
     right: auto;
     padding: 0;
@@ -744,7 +697,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* The bottom padding clears the fade above the bar, so the last line is read at full contrast. */
 [data-look="new"] .mj_ChatView_messageList {
-    padding: 0 var(--mn-frame-gutter) calc(var(--mn-pending-fade-h) + var(--mn-pending-cap-gap));
+    padding: 0 var(--mn-frame-gutter) calc(var(--matron-height-composer-fade) + var(--matron-space-4));
     padding-inline-end: var(--mn-frame-end-gutter, var(--mn-frame-gutter));
 }
 
@@ -756,18 +709,16 @@ Please see LICENSE files in the repository root for full details.
 /* Agent identity is a single line above the message bubble. Every kind of message (bubble,
    steps row, media card) sits the same --mn-sender-gap below it. */
 [data-look="new"] .mj_SenderName {
-    --mn-sender-gap: var(--matron-space-4);
-
-    gap: var(--mn-pending-avatar-gap);
-    margin: 0 0 var(--mn-sender-gap);
+    gap: var(--matron-space-small-inset);
+    margin: 0 0 var(--matron-space-4);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mj_SenderName > a {
-    margin-left: calc(var(--matron-space-2) - var(--mn-pending-avatar-gap));
+    margin-left: calc(var(--matron-space-2) - var(--matron-space-small-inset));
     color: var(--matron-text-tertiary);
 }
 
@@ -784,8 +735,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_SenderInitial {
     display: grid;
-    width: var(--mn-pending-avatar-msg);
-    height: var(--mn-pending-avatar-msg);
+    width: var(--matron-size-avatar-small);
+    height: var(--matron-size-avatar-small);
     flex: none;
     place-items: center;
     border-radius: 50%;
@@ -812,8 +763,8 @@ Please see LICENSE files in the repository root for full details.
 /* A sender line inside a turn's blocks (a turn that opens with media) already has the blocks'
    gap below it, and lines up with the sender lines outside the blocks. */
 [data-look="new"] .mj_AgentTurn_blocks > .mj_SenderName {
-    margin-bottom: calc(var(--mn-sender-gap) - var(--matron-space-3));
-    padding-inline: var(--mn-pending-bubble-pad-x);
+    margin-bottom: calc(var(--matron-space-4) - var(--matron-space-3));
+    padding-inline: var(--matron-space-5);
 }
 
 [data-look="new"] .mj_AgentTurn_blocks > * {
@@ -833,12 +784,12 @@ Please see LICENSE files in the repository root for full details.
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    padding: var(--mn-pending-bubble-pad-y) 0;
+    padding: var(--matron-space-small-gap) 0;
     background: transparent;
     box-shadow: none;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: var(--mn-line-chat-ratio);
+    line-height: var(--matron-line-chat-ratio);
 }
 
 /* Only message Markdown gets the For you card material. Cards and tool rows
@@ -874,14 +825,14 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
     max-width: var(--mn-pending-bubble-max);
     min-height: 0;
-    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+    padding: var(--matron-space-small-gap) var(--matron-space-5);
     border: 0;
-    border-radius: var(--mn-pending-bubble-radius);
+    border-radius: var(--matron-radius-bubble);
     background: var(--matron-surface-own-bubble);
     box-shadow: none;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: var(--mn-line-chat-ratio);
+    line-height: var(--matron-line-chat-ratio);
 }
 
 [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line > a {
@@ -894,7 +845,7 @@ Please see LICENSE files in the repository root for full details.
     margin-top: var(--matron-border-hair);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
     text-align: right;
 }
@@ -913,7 +864,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_DateDivider_label {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
 }
 
@@ -926,8 +877,7 @@ Please see LICENSE files in the repository root for full details.
     border: 0;
     background: transparent;
     color: var(--matron-text-secondary);
-    font: var(--mn-pending-weight-regular) var(--matron-type-meta) / var(--matron-line-body-ratio)
-        var(--mj-font-family-ui);
+    font: var(--matron-weight-regular) var(--matron-type-meta) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mj_SystemNotice {
@@ -991,8 +941,8 @@ Please see LICENSE files in the repository root for full details.
     min-height: 0;
     align-items: center;
     gap: var(--matron-space-3);
-    padding: var(--mn-pending-steps-pad-y) var(--matron-space-4);
-    border-radius: var(--mn-pending-steps-radius);
+    padding: var(--matron-space-tight-inset) var(--matron-space-4);
+    border-radius: var(--matron-radius-inset);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
 }
@@ -1078,23 +1028,23 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-3) var(--matron-space-7);
     background: color-mix(
         in srgb,
-        var(--matron-surface-sunken) var(--mn-pending-card-head-tint),
+        var(--matron-surface-sunken) var(--matron-tint-card-heading),
         var(--matron-surface-card)
     );
 }
 
 [data-look="new"] .mj_PromptLabel {
-    color: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-card-head-ink), transparent);
+    color: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-card-heading-ink), transparent);
     font-size: var(--matron-type-label);
 }
 
 [data-look="new"] .mj_TrackerCard_row {
     background: color-mix(
         in srgb,
-        var(--matron-surface-sunken) var(--mn-pending-card-head-tint),
+        var(--matron-surface-sunken) var(--matron-tint-card-heading),
         var(--matron-surface-card)
     );
-    color: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-card-head-ink), transparent);
+    color: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-card-heading-ink), transparent);
 }
 
 /* Milestones are a single surface, unlike the split item embed. */
@@ -1108,7 +1058,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_StopTurn {
     top: auto;
     right: var(--mn-send-right);
-    bottom: var(--mn-pending-cap-gap);
+    bottom: var(--matron-space-4);
     z-index: 3;
     width: var(--matron-height-send);
     height: var(--matron-height-send);
@@ -1121,8 +1071,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_StopTurn svg {
-    width: var(--mn-pending-stop-glyph);
-    height: var(--mn-pending-stop-glyph);
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
 }
 
 /* While the turn runs, the running ring turns round Stop (2px, on its edge). */
@@ -1130,11 +1080,11 @@ Please see LICENSE files in the repository root for full details.
     content: "";
     position: absolute;
     inset: 0;
-    border: var(--mn-pending-stop-ring) solid transparent;
+    border: var(--matron-border-control-ring) solid transparent;
     border-top-color: var(--matron-status-working);
     border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
     border-radius: 50%;
-    animation: mn-ring-spin var(--mn-pending-ring-spin) linear infinite;
+    animation: mn-ring-spin var(--matron-duration-running-ring-seconds) linear infinite;
     pointer-events: none;
 }
 
@@ -1158,17 +1108,17 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_JumpToLastOwn {
     top: auto;
     right: var(--mn-send-right);
-    bottom: var(--mn-pending-cap-gap);
+    bottom: var(--matron-space-4);
 }
 
 [data-look="new"] .mj_StopTurn ~ .mj_JumpToBottom,
 [data-look="new"] .mj_JumpToLastOwn {
-    right: calc(var(--mn-send-right) + var(--matron-height-send) + var(--mn-pending-cap-gap));
+    right: calc(var(--mn-send-right) + var(--matron-height-send) + var(--matron-space-4));
 }
 
 [data-look="new"] .mj_StopTurn ~ .mj_JumpToLastOwn {
     top: auto;
-    right: calc(var(--mn-send-right) + 2 * (var(--matron-height-send) + var(--mn-pending-cap-gap)));
+    right: calc(var(--mn-send-right) + 2 * (var(--matron-height-send) + var(--matron-space-4)));
 }
 
 [data-look="new"] .mj_StopTurn:hover {
@@ -1178,7 +1128,7 @@ Please see LICENSE files in the repository root for full details.
 /* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb · 12 s". */
 [data-look="new"] .mj_TypingIndicator.mj_Activity {
     position: absolute;
-    bottom: var(--mn-pending-cap-gap);
+    bottom: var(--matron-space-4);
     left: var(--mn-pill-left);
     z-index: 3;
     display: inline-flex;
@@ -1189,7 +1139,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-3);
     overflow: hidden;
     margin: 0;
-    padding: 0 var(--mn-pending-pill-pad-right) 0 var(--mn-pending-pill-pad-left);
+    padding: 0 var(--matron-space-composer-pill-inset) 0 var(--matron-space-compact-inline);
     border-radius: var(--matron-radius-row);
     background: var(--matron-surface-card);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
@@ -1215,7 +1165,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-2);
     white-space: nowrap;
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
     transform: translateY(0.75px);
 }
 
@@ -1244,7 +1194,7 @@ Please see LICENSE files in the repository root for full details.
     right: 0;
     bottom: 100%;
     left: 0;
-    height: var(--mn-pending-fade-h);
+    height: var(--matron-height-composer-fade);
     background: linear-gradient(to bottom, transparent, var(--matron-surface-page));
     pointer-events: none;
 }
@@ -1253,10 +1203,10 @@ Please see LICENSE files in the repository root for full details.
     z-index: 0;
     width: var(--mn-bar-width);
     box-sizing: border-box;
-    margin: 0 auto var(--mn-pending-cap-gap);
+    margin: 0 auto var(--matron-space-4);
     padding: var(--matron-space-4) var(--matron-space-5);
     border: 0;
-    border-radius: var(--mn-pending-bar-radius);
+    border-radius: var(--matron-radius-composer);
 }
 
 /* Like the header controls, keep the foreground out of the backdrop-filter layer.
@@ -1316,17 +1266,17 @@ Please see LICENSE files in the repository root for full details.
     display: block;
     min-height: var(--matron-height-glass);
     max-height: min(
-        var(--mn-pending-field-share),
+        calc(100vh * var(--matron-height-composer-viewport-ratio)),
         calc(
-            var(--mn-pending-field-lines) * var(--mn-line-composer) + var(--matron-height-glass) -
-                var(--mn-line-composer)
+            var(--matron-count-composer-lines) * var(--matron-line-composer) + var(--matron-height-glass) -
+                var(--matron-line-composer)
         )
     );
     box-sizing: border-box;
-    padding: calc((var(--matron-height-glass) - var(--mn-line-composer)) / 2) var(--matron-space-6);
+    padding: calc((var(--matron-height-glass) - var(--matron-line-composer)) / 2) var(--matron-space-6);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: var(--mn-line-composer);
+    line-height: var(--matron-line-composer);
 }
 
 [data-look="new"] .mj_ComposerInput_input::placeholder {
@@ -1463,7 +1413,7 @@ Please see LICENSE files in the repository root for full details.
         position: relative;
         z-index: 1;
         font-size: var(--matron-type-bar);
-        line-height: var(--mn-line-header-title);
+        line-height: var(--matron-line-header-title);
     }
 
     /* The mission chip joins the meta line, as its number alone, and the folder gives way. */
@@ -1505,7 +1455,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
         gap: var(--matron-space-3);
         font-size: var(--matron-type-label);
-        line-height: var(--mn-line-header-meta);
+        line-height: var(--matron-line-header-meta);
     }
 
     [data-look="new"] .mj_ChatHeader .mj_MissionChip_trigger {
@@ -1562,7 +1512,7 @@ Please see LICENSE files in the repository root for full details.
     /* The installed iPhone page uses a 60px message bar and a 24px line
        centred in its 44px field. */
     [data-shell="new"][data-phone-home-screen] [data-look="new"].mj_ChatView_body {
-        --mn-pending-field-line-phone: var(--mn-line-composer-installed);
+        --mn-pending-field-line-phone: var(--matron-line-composer-installed);
     }
 
     [data-shell="new"][data-phone-home-screen] [data-look="new"] .mj_Composer_wrapper {
@@ -1570,7 +1520,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-shell="new"][data-phone-home-screen][data-keyboard-open] [data-look="new"] .mj_Composer_wrapper {
-        margin-bottom: var(--mn-pending-cap-gap);
+        margin-bottom: var(--matron-space-4);
     }
 
     /* The message field's text is 16: iOS zooms into a field under 16 when it takes focus. Its
@@ -1607,27 +1557,25 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"].mj_ChatView_body .mj_ComposerControl {
-        --mn-pending-bar-control: var(--mn-pending-bar-control-phone);
+        --mn-pending-bar-control: var(--matron-height-phone-button);
     }
 
     [data-look="new"].mj_ChatView_body > * {
         --mn-bar-width: calc(100% - 2 * var(--matron-space-7));
         --mn-send-right: calc(var(--matron-space-7) + var(--matron-space-5));
-        --mn-pill-left: calc(var(--matron-space-7) + var(--mn-pending-pill-inset-phone));
+        --mn-pill-left: calc(var(--matron-space-7) + var(--matron-space-message-inset));
     }
 }
 
 /* Pinned summary: a compact, single-line disclosure, with the full digest on demand. */
 [data-look="new"] .mj_PinnedSummary {
-    --mn-pending-summary-shadow: 0 1px 3px rgba(0, 0, 0, 0.133);
-
     flex: none;
     margin: var(--matron-space-4) var(--matron-space-7);
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
-    box-shadow: var(--mn-pending-summary-shadow);
+    box-shadow: var(--matron-shadow-summary);
 }
 [data-look="new"] .mj_PinnedSummary_bar {
     gap: var(--matron-space-4);
@@ -1689,20 +1637,15 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Find in chat ---------- */
 
 [data-look="new"] .mj_FindInChat {
-    --mn-pending-find-pad-y: 5px;
-    --mn-pending-find-field-pad: 9px;
-    --mn-pending-find-field-radius: 7px;
-    --mn-pending-find-count-width: 56px;
-    --mn-pending-find-control: 20px;
-    --mn-pending-find-control-radius: 6px;
-    --mn-pending-find-done-width: 38px;
-    --mn-pending-find-glow-size: 10px;
-    --mn-pending-find-glass-blur: 14px;
-    --mn-pending-find-glass-line: color-mix(in srgb, var(--matron-text-primary) 9%, transparent);
+    --mn-pending-find-glass-line: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--matron-tint-find-rim-light),
+        transparent
+    );
     --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.95);
     --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.34);
     gap: var(--matron-space-4);
-    padding: var(--mn-pending-find-pad-y) var(--matron-space-6);
+    padding: var(--matron-space-small-gap) var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-sunken);
     color: var(--matron-text-primary);
@@ -1711,14 +1654,14 @@ Please see LICENSE files in the repository root for full details.
 }
 
 :root[data-theme="dark"] [data-look="new"] .mj_FindInChat {
-    --mn-pending-find-glass-line: color-mix(in srgb, white 12%, transparent);
+    --mn-pending-find-glass-line: color-mix(in srgb, white var(--matron-tint-find-rim-dark), transparent);
     --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.3);
     --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.05);
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme]) [data-look="new"] .mj_FindInChat {
-        --mn-pending-find-glass-line: color-mix(in srgb, white 12%, transparent);
+        --mn-pending-find-glass-line: color-mix(in srgb, white var(--matron-tint-find-rim-dark), transparent);
         --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.3);
         --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.05);
     }
@@ -1733,8 +1676,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_FindInChat_input {
     box-sizing: border-box;
     height: var(--matron-height-button);
-    padding: 0 var(--mn-pending-find-field-pad);
-    border-radius: var(--mn-pending-find-field-radius);
+    padding: 0 var(--matron-space-compact-inline);
+    border-radius: var(--matron-radius-inset);
     background: var(--matron-surface-card);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
@@ -1749,18 +1692,18 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_FindInChat_position {
-    min-width: var(--mn-pending-find-count-width);
+    min-width: var(--matron-width-find-count);
     color: var(--matron-text-tertiary);
 }
 
 [data-look="new"] .mj_FindInChat_button {
     position: relative;
-    width: var(--mn-pending-find-control);
-    height: var(--mn-pending-find-control);
-    border-radius: var(--mn-pending-find-control-radius);
+    width: var(--matron-size-control-small);
+    height: var(--matron-size-control-small);
+    border-radius: var(--matron-radius-compact-control);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
 }
 
 [data-look="new"] .mj_FindInChat_button svg {
@@ -1787,11 +1730,12 @@ Please see LICENSE files in the repository root for full details.
 /* Persistent outlines on each matched message, not a tint on its entire row.
    Retain the incoming bubble's own inset hairline beneath the search ring. */
 [data-look="new"] [data-find-match="other"] {
-    --mn-find-ring: 0 0 0 2px color-mix(in srgb, var(--matron-kind-question) 55%, transparent);
+    --mn-find-ring: 0 0 0 var(--matron-badge-ring)
+        color-mix(in srgb, var(--matron-kind-question) var(--matron-tint-find-match-ring), transparent);
 }
 
 [data-look="new"] [data-find-match="current"] {
-    --mn-find-ring: 0 0 0 2.5px var(--matron-kind-question);
+    --mn-find-ring: 0 0 0 var(--matron-border-find-match-dark) var(--matron-kind-question);
 }
 
 [data-look="new"] .mj_EventTile[data-self="true"][data-find-match] .mj_EventTile_line,
@@ -1835,8 +1779,8 @@ Please see LICENSE files in the repository root for full details.
         box-shadow:
             inset 0 0 0 var(--matron-border-hair) var(--mn-pending-find-glass-line),
             inset 0 var(--matron-border-hair) 0 var(--mn-pending-find-glass-spec),
-            inset 0 0 var(--mn-pending-find-glow-size) var(--mn-pending-find-glass-glow);
-        backdrop-filter: blur(var(--mn-pending-find-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+            inset 0 0 var(--matron-glass-glow) var(--mn-pending-find-glass-glow);
+        backdrop-filter: blur(var(--matron-glass-compact-blur)) saturate(var(--matron-glass-saturation-ratio));
     }
 
     [data-look="new"] .mj_FindInChat_button {
@@ -1857,7 +1801,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_FindInChat_button:last-child {
-        width: var(--mn-pending-find-done-width);
+        width: var(--matron-width-find-done);
         height: var(--matron-height-glass);
         padding: 0 var(--matron-space-2);
         border-radius: 0;
@@ -1920,10 +1864,10 @@ Please see LICENSE files in the repository root for full details.
         > .mj_Markdown,
     [data-look="new"] .mj_EventTile .mj_Markdown {
         font-size: var(--matron-type-row-title);
-        line-height: var(--mn-line-chat-ratio);
+        line-height: var(--matron-line-chat-ratio);
     }
     [data-look="new"] .mj_ChatHeader .mj_HeaderModelShort {
-        line-height: var(--mn-line-chat-meta);
+        line-height: var(--matron-line-compact-meta);
         color: var(--matron-text-secondary);
     }
 }
@@ -2051,7 +1995,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] :is(.mj_SystemRow_time, .mj_SystemGroup time, .mj_SystemNotice_time) {
     font-size: var(--matron-type-label);
     color: var(--matron-text-tertiary);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
     white-space: nowrap;
     flex: none;
@@ -2239,7 +2183,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_EventTile[data-self="false"] > .mj_SenderName {
-    padding-inline: var(--mn-pending-bubble-pad-x);
+    padding-inline: var(--matron-space-5);
 }
 
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(p, ul, ol, .mj_MarkdownRaw) {
@@ -2248,14 +2192,14 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(p, ul, ol, .mj_MarkdownRaw) {
-    margin-inline: var(--mn-pending-bubble-pad-x);
+    margin-inline: var(--matron-space-5);
 }
 
 [data-look="new"]
     .mj_EventTile[data-self="false"]
     :is(.mj_TurnBlock, .mj_EventTile_content, .markdown-body)
     > :is(p, .mj_MessageText) {
-    margin-inline: var(--mn-pending-bubble-pad-x);
+    margin-inline: var(--matron-space-5);
     max-width: 76ch;
 }
 
@@ -2326,7 +2270,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice[data-notice-kind="room_message"] {
-    padding-inline: var(--mn-pending-bubble-pad-x);
+    padding-inline: var(--matron-space-5);
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice[data-notice-kind="room_message"] summary {
@@ -2394,23 +2338,23 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle {
     width: 100%;
-    padding-inline: var(--mn-pending-bubble-pad-x);
+    padding-inline: var(--matron-space-5);
 }
 
 /* Centre the elastic frame inside the existing pane container. Only the
    list padding changes: the scroll panel itself remains at the pane edge. */
 @container mj-chat (width > 700px) {
     [data-look="new"].mj_ChatView_body > * {
-        --mn-pending-own-width: min(640px, 86%);
-        --mn-frame-width: clamp(860px, 78cqw, 1120px);
-        --mn-frame-gutter: max(var(--mn-pending-lane-gutter), (100cqw - var(--mn-frame-width)) / 2);
+        --mn-pending-own-width: min(var(--matron-width-chat-bubble-phone), var(--matron-width-bubble-share));
+        --mn-frame-width: clamp(var(--matron-width-chat-frame-min), 78cqw, var(--matron-width-chat-frame-max));
+        --mn-frame-gutter: max(var(--matron-space-panel-gutter), (100cqw - var(--mn-frame-width)) / 2);
         /* A native non-overlay scrollbar takes part of the empty right band. */
         --mn-frame-end-gutter: max(0px, calc(var(--mn-frame-gutter) + 100% - 100cqw));
         --mn-agent-bubble-max: 100%;
         --mn-pending-prose-width: 100%;
         --mn-bar-width: calc(100% - 2 * var(--mn-frame-gutter));
         --mn-send-right: calc(var(--mn-frame-gutter) + var(--matron-space-5));
-        --mn-pill-left: calc(var(--mn-frame-gutter) + var(--mn-pending-pill-inset));
+        --mn-pill-left: calc(var(--mn-frame-gutter) + var(--matron-space-composer-pill-inset));
     }
 
     /* The summary bar spans the whole chat, not the centred message frame. */
@@ -2597,7 +2541,7 @@ Please see LICENSE files in the repository root for full details.
     /* Keep the compact visual pill, but give the actual button a 44pt phone target.
        The run scrolls horizontally, so an out-of-flow hit area would be clipped. */
     [data-look="new"] :is(.mj_SubagentStrip, .mn_HelperSwitch) .mj_SubagentPill {
-        --mn-helper-pill-height: 23px;
+        --mn-helper-pill-height: var(--matron-height-helper-pill);
         position: relative;
         isolation: isolate;
         min-height: var(--matron-height-glass);
@@ -2610,7 +2554,7 @@ Please see LICENSE files in the repository root for full details.
         box-shadow: none;
     }
     [data-look="new"] .mj_SubagentStrip .mj_SubagentPill {
-        --mn-helper-pill-height: 25px;
+        --mn-helper-pill-height: var(--matron-height-helper-pill-phone);
     }
     [data-look="new"] :is(.mj_SubagentStrip, .mn_HelperSwitch) .mj_SubagentPill::before {
         content: "";
@@ -2647,10 +2591,10 @@ Please see LICENSE files in the repository root for full details.
     .mj_ChatView_timeline
     .mj_EventTile[data-self="false"]:has(.mj_Markdown)
     + .mj_EventTile_continuation {
-    margin-top: calc(var(--matron-space-3) + var(--mn-pending-bubble-pad-y));
+    margin-top: calc(var(--matron-space-3) + var(--matron-space-small-gap));
 }
 [data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock:has(> .mj_Markdown) + .mj_TurnBlock:has(> .mj_Markdown) {
-    margin-top: var(--mn-pending-bubble-pad-y);
+    margin-top: var(--matron-space-small-gap);
 }
 [data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_QueuedReleaseCard) + .mj_EventTile_continuation,
 [data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_ReplyCard) + .mj_EventTile:has(.mj_ReplyCard) {
@@ -2679,7 +2623,6 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"] .mj_TurnCard.mn_StepsCard {
     --mn-step-height: var(--matron-height-control);
-    --mn-step-icon: var(--matron-space-7);
     --mn-step-inset: calc(var(--matron-space-5) - var(--matron-border-hair));
 }
 
@@ -2717,7 +2660,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_StepRow {
     display: grid;
-    grid-template-columns: var(--mn-step-icon) minmax(0, 1fr) var(--matron-height-glass) var(--mn-step-icon);
+    grid-template-columns: var(--matron-size-glyph-control) minmax(0, 1fr) var(--matron-height-glass) var(
+            --matron-size-glyph-control
+        );
     align-items: center;
     gap: var(--matron-space-4);
     height: var(--mn-step-height);
@@ -2745,8 +2690,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_StepStatus {
     display: grid;
     place-items: center;
-    width: var(--mn-step-icon);
-    height: var(--mn-step-icon);
+    width: var(--matron-size-glyph-control);
+    height: var(--matron-size-glyph-control);
     color: var(--matron-text-secondary);
 }
 
@@ -2793,8 +2738,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_StepsChevron {
-    width: var(--mn-step-icon);
-    height: var(--mn-step-icon);
+    width: var(--matron-size-glyph-control);
+    height: var(--matron-size-glyph-control);
     flex: none;
     color: var(--matron-text-tertiary);
     transform: rotate(-90deg);
@@ -2823,12 +2768,11 @@ Please see LICENSE files in the repository root for full details.
 /* Non-card attachment links use the body role, like inline audio, rather than inheriting
    the old app's button size. Their size label is secondary meta, not message prose. */
 [data-look="new"] .mj_ChatView_timeline .mj_File:not(.mj_File_expired, [aria-label^="Play "]) .mj_FileName {
-    font: var(--mn-pending-weight-regular) var(--matron-type-body) / var(--matron-line-body-ratio)
-        var(--mj-font-family-ui);
+    font: var(--matron-weight-regular) var(--matron-type-body) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_File + .mj_FileSize {
-    font: var(--mn-pending-weight-regular) var(--matron-type-meta) / var(--matron-line-meta) var(--mj-font-family-ui);
+    font: var(--matron-weight-regular) var(--matron-type-meta) / var(--matron-line-meta) var(--mj-font-family-ui);
 }
 
 /* A milestone card's title reads like an item card's: body size, medium weight, at most two

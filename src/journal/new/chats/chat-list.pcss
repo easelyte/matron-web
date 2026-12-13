@@ -9,65 +9,16 @@ Please see LICENSE files in the repository root for full details.
    panel (nav.mj_ConversationListPanel) carries data-look="new" when the look is on; every rule is
    scoped under it, so none of this reaches the current look. The rail beside it is not restyled.
 
-   Values with no design token yet are --mn-pending-* properties, declared once below. */
+   Local values below preserve the existing filter geometry and tints. */
 
 [data-look="new"].mj_ConversationListPanel {
-    --mn-pending-avatar: 30px;
-    --mn-pending-ring-gap: 12%;
-    --mn-pending-ring-width: 1.5px;
-    --mn-pending-ring-spin: 3.2s;
-    --mn-pending-row-gap: var(--matron-space-7);
-    --mn-pending-row-tint: 16%;
-    --mn-pending-hover-tint: 3%;
-    --mn-pending-badge-tint: 10%;
-    --mn-pending-needs-tint: 14%;
+    --mn-pending-avatar: var(--matron-size-avatar);
     --mn-pending-accent-tint: 12%;
-    --mn-pending-section-tracking: 0.07em;
-    --mn-pending-badge-size: 18px;
+    --mn-pending-section-tracking: var(--matron-tracking-section-em);
     --mn-pending-chip-radius: 12px;
-    --mn-pending-chip-pad-y: 3px;
-    --mn-pending-chip-pad-x: 9px;
-    --mn-pending-tab-pad-bottom: 9px;
-    --mn-pending-row-margin-x: 6px;
-    --mn-pending-filter-pad-y: 9px;
-    --mn-pending-filter-pad-x: 14px;
-    --mn-pending-header-pad-top: 14px;
-    --mn-pending-header-pad-x: 18px;
-    --mn-pending-section-pad-top: 14px;
-    --mn-pending-section-pad-bottom: 3px;
-    --mn-pending-search-inset-end: 15px;
-    --mn-pending-title-tracking: -0.3px;
-    --mn-pending-title-tracking-large: -0.56px;
-    --mn-pending-button-line-tint: 18%;
-    --mn-pending-button-radius: 10px;
-    --mn-pending-button-press: 0.96;
-    --mn-pending-button-fast: 0.12s;
-    --mn-pending-button-press-fast: 0.06s;
-    --mn-pending-button-hover-tint: 7%;
-    --mn-pending-search-icon: 15px;
-    --mn-pending-new-icon: 12px;
-    --mn-pending-new-icon-pull-start: -2.5px;
-    --mn-pending-new-icon-pull-end: -1.5px;
-    --mn-pending-focus-ring: 1.5px;
-    --mn-pending-tabs-gap-above: 3px;
-    --mn-pending-tab-gap: 5px;
-    --mn-pending-tab-overlap: -1px;
-    --mn-pending-avatar-nudge: 1px;
-    --mn-pending-avatar-initial: 11px;
-    --mn-pending-badge-radius: 8px;
-    --mn-pending-badge-min: 16px;
-    --mn-pending-select-shadow: 0 1px 2px rgba(30, 28, 20, 0.06), 0 6px 20px rgba(30, 28, 20, 0.07);
-    --mn-pending-bxarr-size: 22px;
-    --mn-pending-bxarr-fade: 28px;
-    --mn-pending-bxarr-icon: 12px;
-    --mn-pending-bxarr-left: 56px;
-    --mn-pending-bxarr-right: 8px;
 
-    /* Box colours: the slot comes from boxSlot() in model.ts. */
-    --mn-pending-needs-tint-dark: 20%;
-    --mn-pending-select-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.28);
-    --mn-needs-tint: var(--mn-pending-needs-tint);
-    --mn-select-shadow: var(--mn-pending-select-shadow);
+    --mn-needs-tint: var(--matron-tint-needs-you-light);
+    --mn-select-shadow: var(--matron-shadow-row-selected);
 
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
@@ -75,34 +26,32 @@ Please see LICENSE files in the repository root for full details.
 }
 
 :root[data-theme="dark"] [data-look="new"].mj_ConversationListPanel {
-    --mn-needs-tint: var(--mn-pending-needs-tint-dark);
-    --mn-select-shadow: var(--mn-pending-select-shadow-dark);
+    --mn-needs-tint: var(--matron-tint-needs-you-dark);
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) [data-look="new"].mj_ConversationListPanel {
-        --mn-needs-tint: var(--mn-pending-needs-tint-dark);
-        --mn-select-shadow: var(--mn-pending-select-shadow-dark);
+        --mn-needs-tint: var(--matron-tint-needs-you-dark);
     }
 }
 
 /* ---------- Header and search ---------- */
 
 [data-look="new"] .mj_ConversationListHeader {
-    padding: var(--mn-pending-header-pad-top) var(--mn-pending-header-pad-x) var(--matron-space-5);
+    padding: var(--matron-space-panel-gutter) var(--matron-space-panel-inset) var(--matron-space-5);
 }
 
 [data-look="new"] .mj_ConversationListTitle {
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-body-ratio);
-    letter-spacing: var(--mn-pending-title-tracking);
+    letter-spacing: var(--matron-tracking-page-title-em);
     color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mj_ConversationSearch {
-    padding: var(--matron-space-1) var(--mn-pending-search-inset-end) var(--matron-space-1)
-        var(--mn-pending-filter-pad-x);
+    padding: var(--matron-space-1) var(--matron-space-search-trailing) var(--matron-space-1)
+        var(--matron-space-panel-gutter);
 }
 
 [data-look="new"] .mj_ConversationSearch_field {
@@ -119,13 +68,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ConversationSearch_field:focus-within,
 [data-look="new"] .mj_ConversationSearch_field:has(.mj_SearchField_input:focus-visible) {
     background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--mn-pending-focus-ring) var(--matron-accent-fill);
+    box-shadow: inset 0 0 0 var(--matron-border-focus) var(--matron-accent-fill);
     outline: none;
 }
 
 [data-look="new"] .mj_ConversationSearch_field .mj_SearchField_icon {
-    width: var(--mn-pending-search-icon);
-    height: var(--mn-pending-search-icon);
+    width: var(--matron-size-glyph-search);
+    height: var(--matron-size-glyph-search);
     margin-left: 0;
     color: var(--matron-text-tertiary);
 }
@@ -143,18 +92,18 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ChatTabs {
     display: flex;
-    padding: 0 var(--mn-pending-filter-pad-x);
+    padding: 0 var(--matron-space-panel-gutter);
     gap: var(--matron-space-3);
-    margin-top: var(--mn-pending-tabs-gap-above);
+    margin-top: var(--matron-space-tight-inset);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
 [data-look="new"] .mn_ChatTabs_tab {
     display: inline-flex;
     align-items: center;
-    gap: var(--mn-pending-tab-gap);
-    margin-bottom: var(--mn-pending-tab-overlap);
-    padding: var(--matron-space-4) var(--matron-space-4) var(--mn-pending-tab-pad-bottom);
+    gap: var(--matron-space-small-gap);
+    margin-bottom: var(--matron-space-tab-overlap);
+    padding: var(--matron-space-4) var(--matron-space-4) var(--matron-space-compact-inline);
     border: 0;
     border-bottom: var(--matron-border-tab-underline) solid transparent;
     background: none;
@@ -201,7 +150,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
     gap: var(--matron-space-2);
-    padding: var(--mn-pending-filter-pad-y) var(--mn-pending-filter-pad-x);
+    padding: var(--matron-space-compact-inline) var(--matron-space-panel-gutter);
     overflow-x: auto;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     scrollbar-width: none;
@@ -216,7 +165,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BoxFilter_chip {
     flex: none;
-    padding: var(--mn-pending-chip-pad-y) var(--mn-pending-chip-pad-x);
+    padding: var(--matron-space-tight-inset) var(--matron-space-compact-inline);
     border: 0;
     border-radius: var(--mn-pending-chip-radius);
     background: transparent;
@@ -243,7 +192,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     gap: var(--matron-space-3);
     margin: 0;
-    padding: var(--mn-pending-section-pad-top) var(--matron-space-6) var(--mn-pending-section-pad-bottom);
+    padding: var(--matron-space-panel-gutter) var(--matron-space-6) var(--matron-space-tight-inset);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     line-height: var(--matron-line-body-ratio);
@@ -289,9 +238,9 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow) {
     display: grid;
     grid-template-columns:
-        calc(var(--mn-pending-avatar) + var(--mn-pending-row-margin-x) + var(--matron-space-6))
+        calc(var(--mn-pending-avatar) + var(--matron-space-3) + var(--matron-space-6))
         minmax(0, 1fr) auto;
-    column-gap: var(--mn-pending-row-gap);
+    column-gap: var(--matron-space-7);
     --mn-subs-width: max(
         var(--mn-subs-min, 0px),
         calc(
@@ -307,10 +256,10 @@ Please see LICENSE files in the repository root for full details.
     grid-row: 1;
     grid-template-columns: subgrid;
     align-items: start;
-    gap: var(--mn-pending-row-gap);
-    width: calc(100% - 2 * var(--mn-pending-row-margin-x));
+    gap: var(--matron-space-7);
+    width: calc(100% - 2 * var(--matron-space-3));
     min-height: 0;
-    margin: 0 var(--mn-pending-row-margin-x);
+    margin: 0 var(--matron-space-3);
     padding: var(--matron-space-5) var(--matron-space-6);
     border-radius: var(--matron-radius-card);
     color: var(--matron-text-primary);
@@ -319,7 +268,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatRow:hover {
-    background: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-hover-tint), transparent);
+    background: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-row-hover), transparent);
 }
 
 [data-look="new"] .mn_ChatRow.mj_ConversationListItem_selected {
@@ -335,18 +284,18 @@ Please see LICENSE files in the repository root for full details.
     height: var(--mn-pending-avatar);
     align-items: center;
     justify-content: center;
-    margin-top: var(--mn-pending-avatar-nudge);
+    margin-top: var(--matron-space-optical-inset);
     border-radius: 50%;
     background: color-mix(
         in srgb,
-        var(--mn-box, var(--matron-text-secondary)) var(--mn-pending-row-tint),
+        var(--mn-box, var(--matron-text-secondary)) var(--matron-tint-row-selected),
         var(--matron-surface-card)
     );
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--mn-box, var(--matron-text-secondary));
-    font-size: var(--mn-pending-avatar-initial);
+    font-size: var(--matron-size-avatar-initial);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
 }
 
 [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar svg {
@@ -377,12 +326,12 @@ Please see LICENSE files in the repository root for full details.
 /* The running ring: a gap, then a 1.5px ring whose top is the working colour, turning slowly. */
 [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_running::after {
     position: absolute;
-    inset: calc(-1 * var(--mn-pending-ring-gap));
-    border: var(--mn-pending-ring-width) solid color-mix(in srgb, var(--matron-status-working) 25%, transparent);
+    inset: calc(-1 * var(--matron-space-running-ring-gap));
+    border: var(--matron-border-running-ring) solid color-mix(in srgb, var(--matron-status-working) 25%, transparent);
     border-top-color: var(--matron-status-working);
     border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
     border-radius: 50%;
-    animation: mn_ChatRing var(--mn-pending-ring-spin) linear infinite;
+    animation: mn_ChatRing var(--matron-duration-running-ring-seconds) linear infinite;
     content: "";
 }
 
@@ -413,7 +362,7 @@ Please see LICENSE files in the repository root for full details.
     grid-column: 1;
     overflow-wrap: anywhere;
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-compact-ratio);
+    line-height: var(--matron-line-compact-ratio);
 }
 
 [data-look="new"] .mn_ChatRow_meta {
@@ -429,7 +378,7 @@ Please see LICENSE files in the repository root for full details.
     min-height: calc(var(--matron-type-meta) * 1.3);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-line-compact-ratio);
+    line-height: var(--matron-line-compact-ratio);
 }
 
 /* Keep the state and box ahead of the backend and mission. Allow an exceptionally
@@ -508,7 +457,8 @@ Please see LICENSE files in the repository root for full details.
     align-items: flex-end;
     gap: var(--matron-space-2);
     min-height: calc(
-        var(--matron-type-label) * var(--matron-line-body-ratio) + var(--matron-space-2) + var(--mn-pending-badge-size)
+        var(--matron-type-label) * var(--matron-line-body-ratio) + var(--matron-space-2) +
+            var(--matron-height-count-chip)
     );
 }
 
@@ -528,8 +478,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_ChatRow_needs,
 [data-look="new"] .mn_ChatRow_unreadCount {
     display: inline-flex;
-    min-width: var(--mn-pending-badge-size);
-    height: var(--mn-pending-badge-size);
+    min-width: var(--matron-height-count-chip);
+    height: var(--matron-height-count-chip);
     box-sizing: border-box;
     align-items: center;
     justify-content: center;
@@ -549,14 +499,14 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
     background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-needs-tint), var(--matron-surface-card));
     color: var(--matron-status-needs-you);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
 }
 
 [data-look="new"] .mn_ChatRow_unreadCount {
-    min-width: var(--mn-pending-badge-min);
+    min-width: var(--matron-width-count-badge-min);
     padding: 0 var(--matron-badge-pad-x);
-    border-radius: var(--mn-pending-badge-radius);
-    background: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-badge-tint), transparent);
+    border-radius: var(--matron-radius-button);
+    background: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-badge), transparent);
     color: var(--matron-text-primary);
 }
 
@@ -603,9 +553,9 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
     line-height: var(--matron-line-body-ratio);
-    height: var(--mn-pending-badge-size);
+    height: var(--matron-height-count-chip);
 }
 [data-look="new"] .mn_ChatRow_subs svg {
     width: var(--matron-type-meta);
@@ -615,7 +565,7 @@ Please see LICENSE files in the repository root for full details.
     position: absolute;
     grid-column: 3 / 4;
     grid-row: 1 / 2;
-    right: calc(var(--mn-pending-row-margin-x) + var(--matron-space-6));
+    right: calc(var(--matron-space-3) + var(--matron-space-6));
     bottom: calc(var(--matron-space-5) + var(--matron-type-meta) * var(--matron-line-body-ratio) / 2);
     transform: translateY(50%);
     background: transparent;
@@ -674,7 +624,7 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-root-title);
         font-weight: var(--matron-weight-bold);
         line-height: var(--matron-height-glass);
-        letter-spacing: var(--mn-pending-title-tracking-large);
+        letter-spacing: var(--matron-tracking-root-title-em);
     }
 
     /* Keep the wider touch target for a short box label. */
@@ -731,8 +681,8 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-regular);
-    line-height: var(--mn-line-compact-ratio);
+    font-weight: var(--matron-weight-regular);
+    line-height: var(--matron-line-compact-ratio);
 }
 
 [data-look="new"] .mn_ChatRow_mission_link {
@@ -746,35 +696,35 @@ Please see LICENSE files in the repository root for full details.
         gap: var(--matron-space-2);
         padding: 0 var(--matron-space-6);
         border: var(--matron-border-hair) solid
-            color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-button-line-tint), transparent);
-        border-radius: var(--mn-pending-button-radius);
+            color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-button-ring), transparent);
+        border-radius: var(--matron-radius-row);
         background: var(--matron-surface-raised);
         color: var(--matron-text-primary);
         font-size: var(--matron-type-body);
         font-weight: var(--matron-weight-medium);
         transition:
-            background var(--mn-pending-button-fast),
-            border-color var(--mn-pending-button-fast),
-            transform var(--mn-pending-button-press-fast);
+            background var(--matron-duration-quick-seconds),
+            border-color var(--matron-duration-quick-seconds),
+            transform var(--matron-duration-press-seconds);
     }
 
     [data-look="new"] .mj_ConversationListHeaderActions > .mn_ChatList_new:hover {
         border-color: var(--matron-text-primary);
         background: color-mix(
             in srgb,
-            var(--matron-text-primary) var(--mn-pending-button-hover-tint),
+            var(--matron-text-primary) var(--matron-tint-button-hover),
             var(--matron-surface-raised)
         );
     }
 
     [data-look="new"] .mj_ConversationListHeaderActions > .mn_ChatList_new:active {
-        transform: scale(var(--mn-pending-button-press));
+        transform: scale(var(--matron-scale-button-pressed-ratio));
     }
 
     [data-look="new"] .mn_ChatList_new svg {
-        width: var(--mn-pending-new-icon);
-        height: var(--mn-pending-new-icon);
-        margin-inline: var(--mn-pending-new-icon-pull-start) var(--mn-pending-new-icon-pull-end);
+        width: var(--matron-size-status-glyph);
+        height: var(--matron-size-status-glyph);
+        margin-inline: var(--matron-space-new-icon-leading) var(--matron-space-new-icon-trailing);
     }
 
     /* The 32px actions sit inside the 28px title line, so the header is 52 tall. */
@@ -806,8 +756,8 @@ Please see LICENSE files in the repository root for full details.
     transform: translateY(-50%);
     display: grid;
     place-items: center;
-    width: var(--mn-pending-bxarr-size);
-    height: var(--mn-pending-bxarr-size);
+    width: var(--matron-size-box-filter-arrow);
+    height: var(--matron-size-box-filter-arrow);
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -821,16 +771,16 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BoxFilter_arrow svg {
-    width: var(--mn-pending-bxarr-icon);
-    height: var(--mn-pending-bxarr-icon);
+    width: var(--matron-size-status-glyph);
+    height: var(--matron-size-status-glyph);
 }
 
 [data-look="new"] .mn_BoxFilter_arrow_left {
-    left: var(--mn-pending-bxarr-left);
+    left: var(--matron-space-box-filter-leading);
 }
 
 [data-look="new"] .mn_BoxFilter_arrow_right {
-    right: var(--mn-pending-bxarr-right);
+    right: var(--matron-space-4);
 }
 
 /* While there is more to scroll, the chips fade out under the arrow instead of showing past it.
@@ -838,7 +788,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BoxFilter_wrap:has(.mn_BoxFilter_arrow_right) .mn_BoxFilter {
     mask-image: linear-gradient(
         to right,
-        var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
+        var(--matron-text-primary) calc(100% - var(--matron-space-box-filter-fade)),
         transparent
     );
 }
@@ -846,7 +796,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BoxFilter_wrap:has(.mn_BoxFilter_arrow_left) .mn_BoxFilter {
     mask-image: linear-gradient(
         to left,
-        var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
+        var(--matron-text-primary) calc(100% - var(--matron-space-box-filter-fade)),
         transparent
     );
 }
@@ -855,8 +805,8 @@ Please see LICENSE files in the repository root for full details.
     mask-image: linear-gradient(
         to right,
         transparent,
-        var(--matron-text-primary) var(--mn-pending-bxarr-fade),
-        var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
+        var(--matron-text-primary) var(--matron-space-box-filter-fade),
+        var(--matron-text-primary) calc(100% - var(--matron-space-box-filter-fade)),
         transparent
     );
 }
@@ -876,7 +826,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_BoxFilter_arrow_right::after {
         left: auto;
-        right: calc(-1 * var(--mn-pending-bxarr-right));
+        right: calc(-1 * var(--matron-space-4));
         translate: 0 -50%;
     }
 }

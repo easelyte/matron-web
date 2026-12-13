@@ -97,6 +97,7 @@ function bundleSizes() {
         "/src/journal/PinDialogs.tsx",
         "/src/journal/files/preview/FilePreview.tsx",
         "/src/journal/SettingsSheet.tsx",
+        "/src/journal/NewSessionSheet.tsx",
         "/src/journal/new/settings/SettingsLayout.tsx",
         "/src/journal/new/file-preview/ItemPreviewPanel.tsx",
         "/src/journal/new/file-preview/FilePreviewRoot.tsx",
@@ -146,7 +147,7 @@ function bundleSizes() {
             );
         }
     }
-    // Lazy tracker, preview and People screens must reuse the helpers already shipped.
+    // Lazy tracker, preview, People and dialog screens must reuse the helpers already shipped.
     // Numeric chunk IDs are intentional; check source membership rather than a particular filename.
     for (const module of [
         "/src/journal/tracker/ItemDetail.tsx",
@@ -169,6 +170,9 @@ function bundleSizes() {
         "/src/journal/files/previewKind.ts",
         "/src/journal/PeopleSettings.tsx",
         "/src/journal/contacts.ts",
+        "/src/journal/use-focus-trap.ts",
+        "/src/journal/box-wake.ts",
+        "/src/journal/new-session-ui.tsx",
     ]) {
         const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
         if (chunks.length !== 1 || entry.includes(chunks[0].file)) {

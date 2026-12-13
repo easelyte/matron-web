@@ -12,7 +12,6 @@ import path from "node:path";
 import postcss from "postcss";
 
 const root = "src/journal/new";
-const primitives = "primitives/primitives.pcss";
 const generated = postcss.parse(fs.readFileSync("src/design/matron-tokens.css", "utf8"));
 const typeTokens = new Set();
 const generatedWeights = new Set();
@@ -22,8 +21,6 @@ generated.walkDecls((d) => {
     if (d.prop.startsWith("--matron-weight-")) generatedWeights.add(d.prop);
     if (d.prop.startsWith("--matron-line-") && !d.prop.endsWith("-default")) generatedLines.add(d.prop);
 });
-const regularWeight = "--mn-pending-weight-regular";
-const weightTokens = new Set([...generatedWeights, regularWeight]);
 const files = fs
     .readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((d) => d.isFile() && /\.(?:p?css)$/.test(d.name))
@@ -34,10 +31,8 @@ const files = fs
             css: postcss.parse(fs.readFileSync(filename, "utf8"), { from: filename }),
         };
     });
-const shared = files.find(({ file }) => file === primitives).css;
-const localLines = new Set();
-shared.walkDecls(/^--mn-line-/, (d) => localLines.add(d.prop));
-const lineTokens = new Set([...generatedLines, ...localLines]);
+// Row metadata uses the shared 18px box as its line height.
+const lineTokens = new Set([...generatedLines, "--matron-height-meta"]);
 
 const normalize = (s) => s.replace(/\s+/g, " ").trim();
 const token = (value, names) => /^var\((--[\w-]+)\)$/.test(value) && names.has(value.slice(4, -1));
@@ -66,7 +61,7 @@ const geometrySizes = [
     [
         "chats/chat-list.pcss",
         '[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar',
-        "var(--mn-pending-avatar-initial)",
+        "var(--matron-size-avatar-initial)",
     ],
     [
         "chats/chat-screen.pcss",
@@ -79,13 +74,17 @@ const geometrySizes = [
         '[data-look="new"] .mj_MediaExpired .mj_FileIcon, [data-look="new"] .mj_File_expired .mj_FileIcon, [data-look="new"] button.mj_File[aria-label^="Play "] .mj_FileIcon, [data-look="new"] .mj_Audio .mj_FileIcon',
         "var(--matron-size-glyph)",
     ],
-    ["coordinator/coordinator-sheets.pcss", '[data-look="new"] .mn_Cs_chooserIcon', "var(--mn-pending-chooser-avatar)"],
+    [
+        "coordinator/coordinator-sheets.pcss",
+        '[data-look="new"] .mn_Cs_chooserIcon',
+        "var(--matron-size-avatar-chooser)",
+    ],
     [
         "for-you/item-detail.pcss",
         '[data-look="new"] .mn_FyDetail .mj_TrackerItemHead_glyph',
-        "var(--mn-pending-head-glyph)",
+        "var(--matron-size-glyph-medium)",
     ],
-    ["shell/shell.pcss", '[data-shell="new"] .mn_RailPin_avatar.em', "var(--mn-pending-pin-emoji)"],
+    ["shell/shell.pcss", '[data-shell="new"] .mn_RailPin_avatar.em', "var(--matron-size-pin-emoji)"],
 ];
 // Fixed control/badge boxes, plus the browser placeholder and list marker
 // (1lh inherits the parent list item's line box, rather than introducing a size).
@@ -153,15 +152,14 @@ for (const { file, css } of files) {
             typeTokens.has(d.prop) ||
             generatedWeights.has(d.prop) ||
             generatedLines.has(d.prop) ||
-            ((d.prop === regularWeight || d.prop.startsWith("--mn-line-")) &&
-                (file !== primitives || normalize(d.parent.selector ?? "") !== '[data-shell="new"], [data-look="new"]'))
+            d.prop.startsWith("--mn-line-")
         ) {
             errors.push(`${file}:${d.source.start.line}: ${d.prop} — do not shadow a shared typography token`);
         }
         if (d.prop === "font-size") {
             check(d.prop, value, token(value, typeTokens), allowed(geometrySizes, file, d, value), d, file);
         } else if (d.prop === "font-weight") {
-            check(d.prop, value, token(value, weightTokens), false, d, file);
+            check(d.prop, value, token(value, generatedWeights), false, d, file);
         } else if (d.prop === "line-height") {
             check(d.prop, value, lineValue(value), allowed(geometryLines, file, d, value), d, file);
         } else if (d.prop === "font" && value !== "inherit") {
@@ -175,7 +173,7 @@ for (const { file, css } of files) {
                 );
             } else {
                 const [, weight, size, line] = match;
-                check("font-weight", weight, token(weight, weightTokens), false, d, file);
+                check("font-weight", weight, token(weight, generatedWeights), false, d, file);
                 check("font-size", size, token(size, typeTokens), false, d, file);
                 check("line-height", line, lineValue(line), allowed(geometryLines, file, d, line), d, file);
             }

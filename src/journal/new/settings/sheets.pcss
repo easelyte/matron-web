@@ -12,15 +12,9 @@ Please see LICENSE files in the repository root for full details.
    Values the design has no token for yet are --mn-sheet-* properties, declared once below. */
 
 [data-look="new"] .mn_DeviceSheet {
-    --mn-sheet-dialog-width: 520px;
-    --mn-sheet-close: 28px;
-    --mn-sheet-tint: 10%;
-    --mn-sheet-max-height: 86dvh;
-    --mn-sheet-grabber: 36px;
     --mn-sheet-grabber-height: 4px;
     --mn-sheet-grabber-radius: 2px;
     --mn-sheet-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    --mn-sheet-mono-tracking: 0.04em;
 }
 
 [data-look="new"].mj_DeviceSheet_scrim:has(> .mn_DeviceSheet) {
@@ -46,8 +40,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_DeviceSheet .mj_NewSessionSheet_close {
-    width: var(--mn-sheet-close);
-    height: var(--mn-sheet-close);
+    width: var(--matron-height-button);
+    height: var(--matron-height-button);
     border-radius: var(--matron-radius-chip);
     color: var(--matron-text-tertiary);
 }
@@ -75,7 +69,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_warning {
     padding: var(--matron-space-3) var(--matron-space-5);
     border-radius: var(--matron-radius-row);
-    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-sheet-tint), transparent);
+    background: color-mix(in srgb, var(--matron-status-needs-you) var(--matron-tint-sheet-selection), transparent);
     color: var(--matron-status-needs-you);
     font-weight: var(--matron-weight-medium);
 }
@@ -208,7 +202,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-primary);
     font-family: var(--mn-sheet-mono);
-    letter-spacing: var(--mn-sheet-mono-tracking);
+    letter-spacing: var(--matron-tracking-code-em);
 }
 
 [data-look="new"] .mn_DeviceSheet .mj_QrCode {
@@ -232,16 +226,15 @@ Please see LICENSE files in the repository root for full details.
 /* Settings dialogs: sunken title strip, stacked fields and distinct action row. The People sheets keep
    the design's own measurements, so they are left out. */
 [data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) {
-    width: min(100%, var(--mn-sheet-dialog-width));
-    max-height: var(--mn-sheet-max-height);
-    --mn-sheet-body-top: 14px;
+    width: min(100%, var(--matron-width-dialog));
+    max-height: calc(100dvh * var(--matron-height-sheet-viewport-ratio));
     gap: var(--matron-space-6);
     padding: 0 var(--matron-space-7) var(--matron-space-7);
 }
 
 [data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) > .mj_NewSessionSheet_head {
     margin-inline: calc(-1 * var(--matron-space-7));
-    padding: var(--mn-sheet-body-top) var(--matron-space-7);
+    padding: var(--matron-space-panel-gutter) var(--matron-space-7);
     background: var(--matron-surface-sunken);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
@@ -362,7 +355,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"]
         .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet, .mn_PeopleSheet, .mn_PeopleRemove)
         > .mj_NewSessionSheet_head {
-        padding-top: calc(var(--mn-sheet-body-top) + var(--matron-space-3));
+        padding-top: calc(var(--matron-space-panel-gutter) + var(--matron-space-3));
     }
 
     [data-look="new"]
@@ -371,7 +364,7 @@ Please see LICENSE files in the repository root for full details.
         position: absolute;
         top: var(--matron-space-3);
         left: 50%;
-        width: var(--mn-sheet-grabber);
+        width: var(--matron-width-grabber);
         height: var(--mn-sheet-grabber-height);
         transform: translateX(-50%);
         border-radius: var(--mn-sheet-grabber-radius);

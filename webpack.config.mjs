@@ -163,6 +163,15 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 10,
                     },
+                    // The focus trap is used across deferred dialogs. The two session sheets
+                    // also share the box wake and usage helpers that used to live in main.
+                    deferredDialogHelpers: {
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/](?:use-focus-trap\.ts|box-wake\.ts|new-session-ui\.tsx)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 10,
+                    },
                     // Item previews and picture pickers add paths to shared UI and media helpers.
                     // Extract even small shared modules rather than duplicating them in each
                     // lazy screen. Keep numeric IDs and separate chunks for different consumers.

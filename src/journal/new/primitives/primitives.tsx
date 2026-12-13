@@ -379,7 +379,7 @@ export function PopoverMenu({
         const el = menu.current;
         if (!el) return;
         const rect = el.getBoundingClientRect();
-        const margin = Number.parseFloat(getComputedStyle(el).getPropertyValue("--mn-menu-margin")) || 0;
+        const margin = Number.parseFloat(getComputedStyle(el).getPropertyValue("--matron-space-4")) || 0;
         setPlace(
             placeAt(
                 align === "end" ? { x: at.x - rect.width, y: at.y } : at,

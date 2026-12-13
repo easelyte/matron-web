@@ -8,25 +8,18 @@ Please see LICENSE files in the repository root for full details.
 /* Settings in the new look (SettingsLayout.tsx). Every rule is scoped under [data-look="new"],
    so none of it reaches the current look. The groups inside are the current sections
    (SettingsSheet.tsx); the rules at the end restyle their rows, switches and buttons with the
-   design tokens. Values without a token yet are --mn-pending-* properties, once, here. */
+   design tokens. */
 
 [data-look="new"].mn_SettingsSheet {
-    --mn-set-nav-width: 170px;
-    --mn-set-sheet-width: 880px;
-    --mn-set-sheet-height: 640px;
-    --mn-set-switch-width: 30px;
-    --mn-set-switch-height: 17px;
-    --mn-set-switch-knob: 13px;
-    --mn-set-switch-inset: 2px;
-    --mn-set-label-tracking: 0.06em;
+    --mn-set-nav-width: var(--matron-width-settings-navigation);
     --mn-set-row-text-min: 12em;
     --mn-set-segments: 3;
 
     container: settings / inline-size;
     display: flex;
     flex-direction: column;
-    width: min(var(--mn-set-sheet-width), calc(100vw - 2 * var(--matron-space-7)));
-    height: min(var(--mn-set-sheet-height), calc(100dvh - 2 * var(--matron-space-7)));
+    width: min(var(--matron-width-settings-sheet), calc(100vw - 2 * var(--matron-space-7)));
+    height: min(var(--matron-height-settings-sheet), calc(100dvh - 2 * var(--matron-space-7)));
     max-height: none;
     padding: 0;
     gap: 0;
@@ -74,7 +67,7 @@ Please see LICENSE files in the repository root for full details.
 /* Desktop Settings uses the page heading, with header controls centred on its first line. */
 @container settings (min-width: 600px) {
     [data-look="new"] .mn_Settings > .mn_SetHead {
-        --mn-sheet-title-line: calc(var(--matron-type-page) * var(--matron-line-body-ratio));
+        --mn-sheet-title-line: var(--matron-line-page-title);
 
         align-items: baseline;
         padding: calc(var(--matron-space-7) - var(--matron-space-1)) calc(var(--matron-space-7) + var(--matron-space-1))
@@ -226,7 +219,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-set-label-tracking);
+    letter-spacing: var(--matron-tracking-section-compact-em);
     text-transform: uppercase;
 }
 
@@ -459,17 +452,17 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_switch {
-    width: var(--mn-set-switch-width);
-    height: var(--mn-set-switch-height);
+    width: var(--matron-width-switch);
+    height: var(--matron-height-switch);
     border-radius: var(--matron-radius-chip);
     background: var(--matron-surface-sunken);
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_switch::after {
-    top: var(--mn-set-switch-inset);
-    left: var(--mn-set-switch-inset);
-    width: var(--mn-set-switch-knob);
-    height: var(--mn-set-switch-knob);
+    top: var(--matron-space-1);
+    left: var(--matron-space-1);
+    width: var(--matron-size-switch-thumb);
+    height: var(--matron-size-switch-thumb);
     background: var(--matron-text-tertiary);
     box-shadow: none;
 }
@@ -481,7 +474,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Settings .mj_SettingsSheet_switch[aria-checked="true"]::after {
     background: var(--matron-accent-on);
     transform: translateX(
-        calc(var(--mn-set-switch-width) - var(--mn-set-switch-knob) - 2 * var(--mn-set-switch-inset))
+        calc(var(--matron-width-switch) - var(--matron-size-switch-thumb) - 2 * var(--matron-space-1))
     );
 }
 

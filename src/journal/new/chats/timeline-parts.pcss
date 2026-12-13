@@ -7,13 +7,9 @@ Please see LICENSE files in the repository root for full details.
 
 /* Timeline cards share the screen's quiet header treatment and the primitive card/pill tokens. */
 [data-look="new"].mj_ChatView_body {
-    --mn-pending-diff-add-tint: 16%;
-    --mn-pending-diff-del-tint: 14%;
-    --mn-pending-nudge-tint: 10%;
-    --mn-pending-consent-label-width: 52px;
     --mn-timeline-heading: color-mix(
         in srgb,
-        var(--matron-surface-sunken) var(--mn-pending-card-head-tint),
+        var(--matron-surface-sunken) var(--matron-tint-card-heading),
         var(--matron-surface-card)
     );
 }
@@ -144,11 +140,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_DiffLine_add {
-    background: color-mix(in srgb, var(--matron-status-done) var(--mn-pending-diff-add-tint), transparent);
+    background: color-mix(in srgb, var(--matron-status-done) var(--matron-tint-diff-add), transparent);
 }
 
 [data-look="new"] .mj_DiffLine_del {
-    background: color-mix(in srgb, var(--matron-status-failed) var(--mn-pending-diff-del-tint), transparent);
+    background: color-mix(in srgb, var(--matron-status-failed) var(--matron-tint-diff-remove), transparent);
 }
 
 [data-look="new"] :is(.mj_DiffLine_hunk, .mj_DiffCard_more, .mj_DiffCard_truncated) {
@@ -241,7 +237,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetail_label {
-    flex-basis: var(--mn-pending-consent-label-width);
+    flex-basis: var(--matron-width-consent-label);
     font-weight: var(--matron-weight-medium);
 }
 
@@ -292,11 +288,7 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-3) var(--matron-space-4);
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-card);
-    background: color-mix(
-        in srgb,
-        var(--matron-status-needs-you) var(--mn-pending-nudge-tint),
-        var(--matron-surface-card)
-    );
+    background: color-mix(in srgb, var(--matron-status-needs-you) var(--matron-tint-nudge), var(--matron-surface-card));
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
@@ -312,17 +304,13 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* Actionable conversation embeds. Keep the same controls and state machines in both looks. */
-[data-look="new"] .mj_ChatView_timeline {
-    --mn-card-pad-inline: 9px;
-    --mn-card-pad-block: 5px;
-}
 
 [data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn, .mj_ItemEmbed) {
     padding: 0;
     gap: 0;
     width: 100%;
     max-width: 92%;
-    font: var(--mn-pending-weight-regular) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+    font: var(--matron-weight-regular) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
     color: var(--matron-text-primary);
 }
 
@@ -333,7 +321,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_PromptHeader {
     margin: 0;
-    padding: var(--matron-space-2) var(--mn-card-pad-inline);
+    padding: var(--matron-space-2) var(--matron-space-compact-inline);
     gap: var(--matron-space-3);
     align-items: center;
 }
@@ -368,20 +356,20 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_ChatView_timeline .mj_CardNeedsYou {
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-row-meta);
+    line-height: var(--matron-height-meta);
     color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_PromptBody {
     display: block;
-    padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
+    padding: var(--matron-space-small-gap) var(--matron-space-compact-inline);
 }
 
 /* Reuse the old card's decorative glyph in the compact heading. */
 [data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_PromptBody .mj_PromptGlyph {
     position: absolute;
     top: var(--matron-space-3);
-    left: var(--mn-card-pad-inline);
+    left: var(--matron-space-compact-inline);
     margin: 0;
     width: 13px;
     height: 13px;
@@ -416,7 +404,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatView_timeline :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetails {
-    padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
+    padding: var(--matron-space-small-gap) var(--matron-space-compact-inline);
 }
 
 [data-look="new"] .mj_ChatView_timeline :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetail_label {
@@ -429,19 +417,19 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_PromptCard_spawn .mj_SpawnTask {
-    margin: 0 var(--mn-card-pad-inline) var(--mn-card-pad-block);
+    margin: 0 var(--matron-space-compact-inline) var(--matron-space-small-gap);
 }
 
 [data-look="new"]
     .mj_ChatView_timeline
     :is(.mj_AskCard, .mj_PromptCard_spawn)
     :is(.mj_PromptOptions, .mj_PromptText, .mj_PromptResolved, .mj_CoordinatorBadge) {
-    padding: var(--matron-border-hair) var(--mn-card-pad-inline) var(--mn-card-pad-block);
+    padding: var(--matron-border-hair) var(--matron-space-compact-inline) var(--matron-space-small-gap);
     gap: var(--matron-space-3);
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_PromptCard_spawn .mj_PromptOptions {
-    padding: var(--matron-space-3) var(--mn-card-pad-inline);
+    padding: var(--matron-space-3) var(--matron-space-compact-inline);
     border-top: 1px solid var(--matron-line-default);
 }
 
@@ -451,7 +439,7 @@ Please see LICENSE files in the repository root for full details.
     :is(.mj_PromptOptions, .mj_PromptText)
     button {
     min-height: 26px;
-    padding: 0 var(--mn-card-pad-inline);
+    padding: 0 var(--matron-space-compact-inline);
     border: 1px solid var(--matron-line-default);
     border-radius: 8px;
     background: var(--matron-surface-card);
@@ -476,7 +464,7 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     grid-template-columns: 13px 1fr auto;
     gap: 0 var(--matron-space-3);
-    padding: var(--matron-space-2) var(--mn-card-pad-inline) 0;
+    padding: var(--matron-space-2) var(--matron-space-compact-inline) 0;
     color: var(--matron-text-primary);
 }
 
@@ -493,8 +481,8 @@ Please see LICENSE files in the repository root for full details.
     text-align: left;
     cursor: pointer;
     overflow-wrap: anywhere;
-    margin: var(--matron-space-2) calc(-1 * var(--mn-card-pad-inline)) 0;
-    padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
+    margin: var(--matron-space-2) calc(-1 * var(--matron-space-compact-inline)) 0;
+    padding: var(--matron-space-small-gap) var(--matron-space-compact-inline);
     background: var(--matron-surface-card);
     font: var(--matron-weight-semibold) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
 }
@@ -502,11 +490,11 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerStatusPill {
     padding: 0;
     background: transparent;
-    font: var(--matron-weight-semibold) var(--matron-type-meta)/var(--mn-line-row-meta) var(--mj-font-family-ui);
+    font: var(--matron-weight-semibold) var(--matron-type-meta)/var(--matron-height-meta) var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerCard_comment {
-    padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
+    padding: var(--matron-space-small-gap) var(--matron-space-compact-inline);
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_handover {
@@ -527,7 +515,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_handover .mj_TrackerCard_num {
-    font: var(--matron-weight-semibold) var(--matron-type-label)/var(--mn-line-row-meta) var(--mj-font-family-ui);
+    font: var(--matron-weight-semibold) var(--matron-type-label)/var(--matron-height-meta) var(--mj-font-family-ui);
     color: var(--matron-text-secondary);
     text-transform: uppercase;
 }
@@ -536,7 +524,8 @@ Please see LICENSE files in the repository root for full details.
     grid-column: 1 / -1;
     grid-row: 2;
     margin-top: var(--matron-space-2);
-    font: var(--matron-weight-semibold) var(--matron-type-title)/var(--mn-line-compact-ratio) var(--mj-font-family-ui);
+    font: var(--matron-weight-semibold) var(--matron-type-title)/var(--matron-line-compact-ratio)
+        var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_handover .mj_TrackerCard_title {
@@ -550,7 +539,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatView_timeline .mj_CardNeedsYou::before,
 [data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerStatusPill_needsyou::before {
     content: "⊙";
-    margin-right: var(--mn-card-pad-block);
+    margin-right: var(--matron-space-small-gap);
     color: var(--matron-status-needs-you);
 }
 
@@ -659,7 +648,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_PromptCard_spawn .mn_ChatMeta_box {
     --mn-pending-head-dot: 7px;
-    --mn-pending-head-dot-gap: 5px;
+    --mn-pending-head-dot-gap: var(--matron-space-small-gap);
 }
 [data-look="new"] :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_PromptOptions button {
     line-height: var(--matron-line-body-ratio);
@@ -781,10 +770,10 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_QueuedReleaseCard {
-    padding-block: var(--mn-pending-bubble-pad-y);
-    gap: var(--mn-pending-bubble-pad-y);
+    padding-block: var(--matron-space-small-gap);
+    gap: var(--matron-space-small-gap);
 }
 [data-look="new"] .mj_ChatView_timeline .mj_QueuedReleaseCard .mj_PromptHeader {
-    margin-top: calc(-1 * var(--mn-pending-bubble-pad-y));
+    margin-top: calc(-1 * var(--matron-space-small-gap));
     padding-block: var(--matron-space-2);
 }

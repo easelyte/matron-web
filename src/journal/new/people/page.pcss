@@ -9,17 +9,11 @@ Please see LICENSE files in the repository root for full details.
     --mn-people-row-pad: var(--matron-space-6);
     --mn-people-gap: var(--matron-space-5);
     --mn-people-row-y: var(--matron-space-3);
-    --mn-people-avatar-tint: 22%;
-    --mn-people-status-tint: 13%;
-    --mn-people-blocked-tint: 12%;
-    --mn-people-round: 50%;
-    --mn-people-more: 26px;
-    --mn-people-heading-top: 14px;
-    --mn-people-heading-bottom: 3px;
+    --mn-people-status-tint: var(--matron-tint-people-status);
+    --mn-people-more: var(--matron-height-compact-button);
     --mn-people-button-height: var(--matron-height-button);
     --mn-people-button-radius: var(--matron-radius-row);
     --mn-people-button-pad: var(--matron-space-6);
-    --mn-people-min-row: var(--matron-height-glass);
     margin-inline: calc(-1 * var(--matron-space-7));
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
@@ -28,7 +22,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_People_heading {
     margin: 0;
-    padding: var(--mn-people-heading-top) var(--mn-people-row-pad) var(--mn-people-heading-bottom);
+    padding: var(--matron-space-panel-gutter) var(--mn-people-row-pad) var(--matron-space-tight-inset);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
@@ -45,7 +39,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_People_row {
     display: flex;
     align-items: center;
-    min-height: var(--mn-people-min-row);
+    min-height: var(--matron-height-glass);
     box-sizing: border-box;
     gap: var(--mn-people-gap);
     padding: var(--mn-people-row-y) var(--mn-people-row-pad);
@@ -59,10 +53,10 @@ Please see LICENSE files in the repository root for full details.
     place-items: center;
     width: var(--matron-height-control);
     height: var(--matron-height-control);
-    border-radius: var(--mn-people-round);
+    border-radius: var(--matron-radius-circle);
     background: color-mix(
         in srgb,
-        var(--matron-kind-question) var(--mn-people-avatar-tint),
+        var(--matron-kind-question) var(--matron-tint-people-avatar),
         var(--matron-surface-card)
     );
     font-size: var(--matron-type-title);
@@ -72,13 +66,17 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_People_contact[data-tone="pending"] .mn_People_avatar {
     background: color-mix(
         in srgb,
-        var(--matron-kind-decision) var(--mn-people-avatar-tint),
+        var(--matron-kind-decision) var(--matron-tint-people-avatar),
         var(--matron-surface-card)
     );
 }
 
 [data-look="new"] .mn_People_contact[data-tone="blocked"] .mn_People_avatar {
-    background: color-mix(in srgb, var(--matron-kind-notice) var(--mn-people-avatar-tint), var(--matron-surface-card));
+    background: color-mix(
+        in srgb,
+        var(--matron-kind-notice) var(--matron-tint-people-avatar),
+        var(--matron-surface-card)
+    );
 }
 
 [data-look="new"] .mn_People_contact[data-tone="blocked"] :is(.mn_People_avatar, .mn_People_name) {
@@ -89,7 +87,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     background: var(--matron-surface-sunken);
     font-size: inherit;
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 [data-look="new"] .mn_People_linkIcon svg {
@@ -144,7 +142,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_People_contact[data-tone="blocked"] {
     --mn-people-tone: var(--matron-status-failed);
-    --mn-people-status-tint: var(--mn-people-blocked-tint);
+    --mn-people-status-tint: var(--matron-tint-people-blocked);
 }
 
 [data-look="new"] .mn_People_status {
@@ -173,7 +171,7 @@ Please see LICENSE files in the repository root for full details.
     width: var(--matron-space-3);
     height: var(--matron-space-3);
     flex: none;
-    border-radius: var(--mn-people-round);
+    border-radius: var(--matron-radius-circle);
     background: currentColor;
 }
 
@@ -195,7 +193,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-space-3);
     background: transparent;
     color: var(--matron-text-secondary);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
 }
 
 [data-look="new"] .mn_People_button {
@@ -251,7 +249,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_People_error {
-    --mn-people-error-button: 26px;
+    --mn-people-error-button: var(--matron-height-compact-button);
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -283,19 +281,16 @@ Please see LICENSE files in the repository root for full details.
         --mn-people-row-pad: var(--matron-space-7);
         --mn-people-row-y: var(--matron-space-4);
         --mn-people-gap: var(--matron-space-6);
-        --mn-people-button-height: 30px;
-        --mn-people-button-radius: var(--matron-space-4);
-        --mn-people-button-pad: var(--matron-radius-chip);
-        --mn-people-more: 30px;
-        --mn-people-touch: 46px;
-        --mn-people-phone-head-top: 18px;
-        --mn-people-phone-head-bottom: 7px;
-        line-height: var(--mn-line-dense-ratio);
+        --mn-people-button-height: var(--matron-height-phone-button);
+        --mn-people-button-radius: var(--matron-radius-button);
+        --mn-people-button-pad: var(--matron-space-compact-inline);
+        --mn-people-more: var(--matron-height-phone-button);
+        line-height: var(--matron-line-dense-ratio);
         margin-inline: 0;
     }
 
     [data-look="new"] .mn_People_error {
-        --mn-people-error-button: 30px;
+        --mn-people-error-button: var(--matron-height-phone-button);
         margin: var(--matron-space-4) var(--matron-space-7);
     }
 
@@ -312,7 +307,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_People_heading {
-        padding: var(--mn-people-phone-head-top) var(--matron-space-7) var(--mn-people-phone-head-bottom);
+        padding: var(--matron-space-panel-inset) var(--matron-space-7) var(--matron-space-small-inset);
         font-size: var(--matron-type-meta);
         line-height: var(--matron-line-meta);
     }
@@ -357,7 +352,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_People_button::after {
         content: "";
         position: absolute;
-        inset: calc((var(--mn-people-more) - var(--mn-people-touch)) / 2);
+        inset: calc((var(--mn-people-more) - var(--matron-size-hit-target)) / 2);
     }
 }
 

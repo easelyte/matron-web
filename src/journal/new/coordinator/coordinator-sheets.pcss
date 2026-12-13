@@ -12,19 +12,6 @@ Please see LICENSE files in the repository root for full details.
    indicator. */
 
 [data-look="new"].mn_CsScrim {
-    --mn-pending-cs-width: 520px;
-    --mn-pending-cs-max-height: 86vh;
-    --mn-pending-cs-max-height-dynamic: 86dvh;
-    --mn-pending-cs-row: 40px;
-    --mn-pending-cs-sec-tracking: 0.05em;
-    --mn-pending-cs-switch-w: 30px;
-    --mn-pending-cs-switch-h: 18px;
-    --mn-pending-cs-knob: 14px;
-    --mn-pending-cs-textarea: 88px;
-    --mn-pending-cs-num: 72px;
-    --mn-pending-cs-hair: 1px;
-    --mn-pending-chooser-avatar: 40px;
-    --mn-pending-chooser-full: 999px;
     --mn-pending-cs-mono: ui-monospace, "SF Mono", "Fira Code", Menlo, monospace;
 }
 
@@ -50,10 +37,10 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: min(100%, var(--mn-pending-cs-width));
-    max-height: min(100%, var(--mn-pending-cs-max-height));
+    width: min(100%, var(--matron-width-dialog));
+    max-height: min(100%, calc(100vh * var(--matron-height-sheet-viewport-ratio)));
     /* The dynamic viewport shrinks with the on-screen keyboard, so the foot stays on screen. */
-    max-height: min(100%, var(--mn-pending-cs-max-height-dynamic));
+    max-height: min(100%, calc(100dvh * var(--matron-height-sheet-viewport-ratio)));
     overflow: hidden;
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-sheet);
@@ -191,7 +178,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-4);
     box-sizing: border-box;
-    min-height: var(--mn-pending-cs-row);
+    min-height: var(--matron-height-field);
     margin: 0;
     padding: var(--matron-space-3) var(--matron-space-6);
     border: 0;
@@ -387,12 +374,12 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Cs_switch {
     position: relative;
     flex: none;
-    width: var(--mn-pending-cs-switch-w);
-    height: var(--mn-pending-cs-switch-h);
+    width: var(--matron-width-switch);
+    height: var(--matron-height-switch-tall);
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: var(--mn-pending-cs-switch-h);
+    border-radius: var(--matron-height-switch-tall);
     background: var(--matron-text-tertiary);
     cursor: pointer;
 }
@@ -408,10 +395,10 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Cs_knob {
     position: absolute;
-    inset-block-start: calc((var(--mn-pending-cs-switch-h) - var(--mn-pending-cs-knob)) / 2);
-    inset-inline-start: calc((var(--mn-pending-cs-switch-h) - var(--mn-pending-cs-knob)) / 2);
-    width: var(--mn-pending-cs-knob);
-    height: var(--mn-pending-cs-knob);
+    inset-block-start: calc((var(--matron-height-switch-tall) - var(--matron-size-switch-thumb-tall)) / 2);
+    inset-inline-start: calc((var(--matron-height-switch-tall) - var(--matron-size-switch-thumb-tall)) / 2);
+    width: var(--matron-size-switch-thumb-tall);
+    height: var(--matron-size-switch-thumb-tall);
     border-radius: 50%;
     background: var(--matron-surface-card);
     box-shadow: var(--matron-shadow-float);
@@ -419,8 +406,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Cs_switch[aria-checked="true"] .mn_Cs_knob {
     inset-inline-start: calc(
-        var(--mn-pending-cs-switch-w) - var(--mn-pending-cs-knob) -
-            (var(--mn-pending-cs-switch-h) - var(--mn-pending-cs-knob)) / 2
+        var(--matron-width-switch) - var(--matron-size-switch-thumb-tall) -
+            (var(--matron-height-switch-tall) - var(--matron-size-switch-thumb-tall)) / 2
     );
 }
 
@@ -467,7 +454,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-pending-cs-sec-tracking);
+    letter-spacing: var(--matron-tracking-label-em);
     text-transform: uppercase;
 }
 
@@ -489,7 +476,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Cs_textarea {
-    min-height: var(--mn-pending-cs-textarea);
+    min-height: var(--matron-height-coordinator-textarea);
     resize: vertical;
 }
 
@@ -572,7 +559,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_CsEd_inline .mn_CsEd_num {
-    width: var(--mn-pending-cs-num);
+    width: var(--matron-width-coordinator-number);
 }
 
 [data-look="new"] .mn_CsEd_switchRow {
@@ -640,8 +627,8 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_Cs_switch::before {
         content: "";
         position: absolute;
-        inset: calc((var(--mn-pending-cs-switch-h) - var(--matron-height-glass)) / 2)
-            calc((var(--mn-pending-cs-switch-w) - var(--matron-height-glass)) / 2);
+        inset: calc((var(--matron-height-switch-tall) - var(--matron-height-glass)) / 2)
+            calc((var(--matron-width-switch) - var(--matron-height-glass)) / 2);
     }
 
     /* 16 px fields: iOS Safari zooms the page into any smaller one on focus. */
@@ -669,7 +656,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Cs_chooserIcon {
     text-align: center;
     color: var(--matron-text-tertiary);
-    font-size: var(--mn-pending-chooser-avatar);
+    font-size: var(--matron-size-avatar-chooser);
 }
 
 [data-look="new"] .mn_Cs_chooserIcon .mn_CoordinatorGlyph_eye {
@@ -741,5 +728,5 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Cs_chooser .mn_Cs_chip {
-    border-radius: var(--mn-pending-chooser-full);
+    border-radius: var(--matron-radius-full);
 }

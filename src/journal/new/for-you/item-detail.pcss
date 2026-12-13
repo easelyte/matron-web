@@ -13,41 +13,25 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyDetail {
     /* The values the detail draft lists without a token yet (OD-5). */
-    --mn-pending-bubble-pad-y: 5px;
     /* The size of text kept for screen readers only (not a design value). */
     --mn-pending-sr-only: 1px;
-    --mn-pending-bubble-pad-x: 10px;
-    --mn-pending-bubble-radius: 14px;
-    --mn-pending-bubble-max: 96%;
-    --mn-pending-message-gap: 13px;
-    --mn-pending-composer-radius: 28px;
-    --mn-pending-composer-fade: 72px;
-    --mn-pending-avatar: 22px;
-    --mn-pending-avatar-gap: 7px;
-    --mn-pending-file-card: 176px;
-    --mn-pending-file-preview: 104px;
-    --mn-pending-head-glyph: 14px;
-    --mn-pending-head-glyph-status: 11px;
-    --mn-pending-phone-title-tracking: -0.01em;
-    --mn-pending-page-tracking: -0.2px;
-    --mn-pending-fact-tracking: 0.05em;
-    --mn-pending-pill-tint: 11%;
-    --mn-pending-alert-edge: 35%;
-    --mn-pending-send-glyph: 18px;
-    --mn-pending-phone-answer: 30px;
+    --mn-pending-bubble-max: var(--matron-width-bubble-share-phone);
+    --mn-pending-avatar: var(--matron-size-avatar-small);
+    --mn-pending-file-card: var(--matron-width-file-card-phone);
+    --mn-pending-pill-tint: var(--matron-tint-status-pill-light);
     /* FD-5: bubbles and the answer row start at the author's name, after the avatar. */
-    --mn-fy-indent: calc(var(--mn-pending-avatar) + var(--mn-pending-avatar-gap));
+    --mn-fy-indent: calc(var(--mn-pending-avatar) + var(--matron-space-small-inset));
     /* The pane's side margin: 20, as the frames. */
     --mn-fy-side: calc(var(--matron-space-7) + var(--matron-space-2));
 }
 
 :root[data-theme="dark"] [data-look="new"] .mn_FyDetail {
-    --mn-pending-pill-tint: 18%;
+    --mn-pending-pill-tint: var(--matron-tint-status-pill-dark);
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) [data-look="new"] .mn_FyDetail {
-        --mn-pending-pill-tint: 18%;
+        --mn-pending-pill-tint: var(--matron-tint-status-pill-dark);
     }
 }
 
@@ -115,13 +99,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_glyph {
     display: inline-flex;
     color: var(--matron-kind-question);
-    font-size: var(--mn-pending-head-glyph);
-    line-height: var(--mn-line-tight-ratio);
+    font-size: var(--matron-size-glyph-medium);
+    line-height: var(--matron-line-tight-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_glyph svg {
-    width: var(--mn-pending-head-glyph);
-    height: var(--mn-pending-head-glyph);
+    width: var(--matron-size-glyph-medium);
+    height: var(--matron-size-glyph-medium);
     color: inherit;
 }
 
@@ -157,12 +141,12 @@ Please see LICENSE files in the repository root for full details.
     color: var(--mn-fy-pill);
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-tight-ratio);
+    line-height: var(--matron-line-tight-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerStatusPill .mn_StatusGlyph {
-    width: var(--mn-pending-head-glyph-status);
-    height: var(--mn-pending-head-glyph-status);
+    width: var(--matron-size-glyph-label);
+    height: var(--matron-size-glyph-label);
     color: inherit;
 }
 
@@ -194,8 +178,8 @@ Please see LICENSE files in the repository root for full details.
     margin: 0 0 calc(var(--matron-space-5) - var(--matron-space-4));
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
-    line-height: var(--mn-line-header-page);
-    letter-spacing: var(--mn-pending-page-tracking);
+    line-height: var(--matron-line-header-page);
+    letter-spacing: var(--matron-tracking-item-title-em);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerContext {
@@ -237,7 +221,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-medium);
-    letter-spacing: var(--mn-pending-fact-tracking);
+    letter-spacing: var(--matron-tracking-label-em);
     text-transform: uppercase;
     line-height: var(--matron-line-body-ratio);
 }
@@ -277,7 +261,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     text-decoration: underline;
     text-decoration-color: var(--matron-text-tertiary);
-    line-height: var(--mn-line-box-label);
+    line-height: var(--matron-line-compact-meta);
     font-weight: var(--matron-weight-medium);
 }
 
@@ -332,8 +316,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerChoiceMark svg {
-    width: var(--mn-pending-head-glyph-status);
-    height: var(--mn-pending-head-glyph-status);
+    width: var(--matron-size-glyph-label);
+    height: var(--matron-size-glyph-label);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody {
@@ -348,7 +332,7 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     width: var(--mn-pending-avatar);
     height: var(--mn-pending-avatar);
-    margin-right: calc(var(--mn-pending-avatar-gap) - var(--matron-space-2));
+    margin-right: calc(var(--matron-space-small-inset) - var(--matron-space-2));
     border: 0;
     border-radius: 50%;
     background: var(--matron-surface-card);
@@ -361,8 +345,8 @@ Please see LICENSE files in the repository root for full details.
 /* FD-5: messages 13 apart. */
 [data-look="new"] .mn_FyDetail .mj_TrackerThread {
     order: 6;
-    gap: var(--mn-pending-message-gap);
-    margin-top: calc(var(--mn-pending-message-gap) - var(--matron-space-4));
+    gap: var(--matron-space-message-inset);
+    margin-top: calc(var(--matron-space-message-inset) - var(--matron-space-4));
 }
 
 /* FD-7: one row after the newest message, at the bubbles' edge, 10 above and below. */
@@ -394,19 +378,19 @@ Please see LICENSE files in the repository root for full details.
     align-self: flex-start;
     max-width: var(--mn-pending-bubble-max);
     margin: var(--matron-space-2) 0 0;
-    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+    padding: var(--matron-space-small-gap) var(--matron-space-5);
     border: 0;
-    border-radius: var(--mn-pending-bubble-radius);
+    border-radius: var(--matron-radius-bubble);
     background: var(--matron-surface-raised);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: var(--mn-line-chat-ratio);
+    line-height: var(--matron-line-chat-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerThread .mj_TrackerProse {
     font-size: var(--matron-type-body);
-    line-height: var(--mn-line-chat-ratio);
+    line-height: var(--matron-line-chat-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment,
@@ -426,8 +410,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_user .mj_TrackerProse {
     align-self: flex-end;
     max-width: var(--mn-pending-bubble-max);
-    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
-    border-radius: var(--mn-pending-bubble-radius);
+    padding: var(--matron-space-small-gap) var(--matron-space-5);
+    border-radius: var(--matron-radius-bubble);
     background: var(--matron-surface-own-bubble);
     color: var(--matron-text-primary);
 }
@@ -534,7 +518,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyDetail .mj_TrackerThumb {
     width: 100%;
-    height: var(--mn-pending-file-preview);
+    height: var(--matron-height-item-file-preview);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: 0;
     background: var(--matron-surface-sunken);
@@ -550,7 +534,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerImageName_size {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--matron-weight-regular);
 }
 
 /* ---------- Answers: the recommended option filled, the others outlined ---------- */
@@ -627,7 +611,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_PromptCard_spawn:has(.mj_PromptOptions) {
     box-shadow:
         inset 0 0 0 var(--matron-border-hair)
-            color-mix(in srgb, var(--matron-status-needs-you) var(--mn-pending-alert-edge), transparent),
+            color-mix(in srgb, var(--matron-status-needs-you) var(--matron-tint-status-edge), transparent),
         var(--matron-shadow-glass);
 }
 
@@ -655,7 +639,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
-    letter-spacing: var(--mn-pending-fact-tracking);
+    letter-spacing: var(--matron-tracking-label-em);
     text-transform: uppercase;
     line-height: var(--matron-line-body-ratio);
 }
@@ -737,7 +721,7 @@ Please see LICENSE files in the repository root for full details.
     right: calc(-1 * var(--matron-space-4));
     bottom: 100%;
     left: calc(-1 * var(--matron-space-4));
-    height: var(--mn-pending-composer-fade);
+    height: var(--matron-height-composer-fade);
     background: linear-gradient(transparent, var(--matron-surface-page));
     content: "";
     pointer-events: none;
@@ -770,7 +754,7 @@ Please see LICENSE files in the repository root for full details.
     min-height: calc(var(--matron-height-glass) + 2 * var(--matron-space-4));
     padding: var(--matron-space-4) var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
-    border-radius: var(--mn-pending-composer-radius);
+    border-radius: var(--matron-radius-composer);
     background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
     box-shadow:
         inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
@@ -796,7 +780,7 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     box-shadow: none;
     color: var(--matron-text-primary);
-    font: var(--mn-pending-weight-regular) var(--matron-type-body)/var(--mn-line-composer) var(--mj-font-family-ui);
+    font: var(--matron-weight-regular) var(--matron-type-body)/var(--matron-line-composer) var(--mj-font-family-ui);
     letter-spacing: normal;
 }
 
@@ -820,8 +804,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_send svg {
-    width: var(--mn-pending-send-glyph);
-    height: var(--mn-pending-send-glyph);
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach,
@@ -936,7 +920,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_FyDetail .mj_TrackerAction {
-        height: var(--mn-pending-phone-answer);
+        height: var(--matron-height-phone-button);
         font-size: var(--matron-type-body);
     }
 
@@ -992,19 +976,19 @@ Please see LICENSE files in the repository root for full details.
 }
 @media (max-width: 599px) {
     [data-look="new"] .mn_FyDetail .mj_TrackerItemTitle {
-        letter-spacing: var(--mn-pending-phone-title-tracking);
+        letter-spacing: var(--matron-tracking-item-title-em);
     }
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kind,
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_age {
-        line-height: var(--mn-line-tight-ratio);
+        line-height: var(--matron-line-tight-ratio);
     }
     /* Match the chat composer on phones (not narrow desktop panes): iOS must not zoom on focus. */
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
         font-size: var(--matron-type-bar);
-        line-height: var(--mn-line-composer-phone);
+        line-height: var(--matron-line-composer-phone);
     }
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input:where([data-phone-home-screen] *) {
-        line-height: var(--mn-line-composer-installed);
+        line-height: var(--matron-line-composer-installed);
     }
 }
 

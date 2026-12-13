@@ -36,6 +36,7 @@ import { isMacPlatform, matchShortcut } from "./shortcuts";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
 type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").ConnectedSettingsSheet>;
+type NewSessionSheetProps = ComponentProps<typeof import("./NewSessionSheet").NewSessionSheet>;
 type AcceptInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").AcceptInviteSheet>;
 type MintedInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").MintedInviteSheet>;
 type InviteAskSectionProps = ComponentProps<typeof import("./invite-ask").InviteAskSection>;
@@ -194,8 +195,33 @@ export const SettingsSheet = deferred<SettingsSheetProps>(
     false,
 );
 
+export const NewSessionSheet = deferred<NewSessionSheetProps>(
+    () => import("./NewSessionSheet").then((module) => module.NewSessionSheet),
+    (props, failed) => (
+        <SheetFrame
+            scrimClassName="mj_UploadConfirm_scrim"
+            sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
+            label={props.title ?? "New session"}
+            newLook={false}
+            failed={failed}
+            onClose={props.onClose}
+        />
+    ),
+    false,
+);
+
+// Load the next sheet with either chooser so choosing New coordinator chat can mount it immediately.
+const preloadCoordinatorNewChat = (): Promise<void> =>
+    NewSessionSheet.preload().then(
+        () => undefined,
+        () => undefined,
+    );
+
 const CurrentCoordinatorChooserSheet = deferred<CoordinatorChooserProps>(
-    () => import("./CoordinatorSheets").then((module) => module.CoordinatorChooserSheet),
+    async () => {
+        const [module] = await Promise.all([import("./CoordinatorSheets"), preloadCoordinatorNewChat()]);
+        return module.CoordinatorChooserSheet;
+    },
     (props, failed) => (
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim"
@@ -250,7 +276,10 @@ function NewSheetFrame({
 }
 
 const NewCoordinatorChooserSheet = deferred<CoordinatorChooserProps>(
-    () => loadNewCoordinatorSheets().then((module) => module.CoordinatorChooserSheetNew),
+    async () => {
+        const [module] = await Promise.all([loadNewCoordinatorSheets(), preloadCoordinatorNewChat()]);
+        return module.CoordinatorChooserSheetNew;
+    },
     (props, failed) => <NewSheetFrame label="Coordinator" failed={failed} onClose={props.onClose} />,
     false,
 );
