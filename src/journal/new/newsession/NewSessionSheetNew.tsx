@@ -36,6 +36,7 @@ import { openStarted } from "../../new-session-ui";
 import { effectiveStatus } from "../../ops/model";
 import { type BoxDefaults, type DeviceDTO } from "../../types";
 import { useFocusTrap } from "../../use-focus-trap";
+import { useMinuteClock } from "../../use-minute-clock";
 import { PillButton, PopoverMenu, type MenuCloseReason } from "../primitives/primitives";
 import { canWake, capacityLine, pickerBoxes, stateWord, type PickerBox } from "./model";
 import "../legacy-palette.pcss";
@@ -49,15 +50,6 @@ function boxName(box: DeviceDTO): string {
 
 function FolderIcon(): React.ReactElement {
     return <PrototypeIcon name="folder" className="mn_Ns_folderIcon" />;
-}
-
-function useMinuteClock(): number {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-        return () => window.clearInterval(timer);
-    }, []);
-    return now;
 }
 
 /** A radio the arrow keys may land on: neither disabled nor aria-disabled. */
