@@ -6,19 +6,19 @@ Please see LICENSE files in the repository root for full details.
 */
 
 [data-look="new"].mn_ConnectionStrip {
-    --mn-connection-tone: var(--matron-kind-question);
     display: flex;
     flex: none;
     align-items: center;
     gap: var(--matron-space-4);
     padding: var(--matron-space-2) var(--matron-space-6);
     font: var(--matron-weight-regular) var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
-    color: var(--mn-connection-tone);
-    background: color-mix(in srgb, var(--mn-connection-tone) 14%, var(--matron-surface-page));
+    color: var(--matron-status-needs-you);
+    background: var(--matron-status-needs-you-fill);
 }
 
 [data-look="new"].mn_ConnectionStrip_offline {
-    --mn-connection-tone: var(--matron-status-failed);
+    color: var(--matron-status-failed);
+    background: color-mix(in srgb, var(--matron-status-failed) 14%, var(--matron-surface-page));
 }
 
 [data-look="new"].mn_ConnectionStrip b {

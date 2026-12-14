@@ -1636,11 +1636,6 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Find in chat ---------- */
 
 [data-look="new"] .mj_FindInChat {
-    --mn-pending-find-glass-line: color-mix(
-        in srgb,
-        var(--matron-text-primary) var(--matron-tint-find-rim-light),
-        transparent
-    );
     gap: var(--matron-space-4);
     padding: var(--matron-space-small-gap) var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
@@ -1648,16 +1643,6 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
-}
-
-:root[data-theme="dark"] [data-look="new"] .mj_FindInChat {
-    --mn-pending-find-glass-line: color-mix(in srgb, white var(--matron-tint-find-rim-dark), transparent);
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme]) [data-look="new"] .mj_FindInChat {
-        --mn-pending-find-glass-line: color-mix(in srgb, white var(--matron-tint-find-rim-dark), transparent);
-    }
 }
 
 [data-look="new"] .mj_FindInChat_glyph {
@@ -1770,7 +1755,7 @@ Please see LICENSE files in the repository root for full details.
         border-radius: var(--matron-radius-glass);
         background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
         box-shadow:
-            inset 0 0 0 var(--matron-border-hair) var(--mn-pending-find-glass-line),
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
             inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
             inset 0 0 var(--matron-glass-glow) var(--matron-glass-rim-glow);
         backdrop-filter: blur(var(--matron-glass-compact-blur)) saturate(var(--matron-glass-saturation-ratio));
