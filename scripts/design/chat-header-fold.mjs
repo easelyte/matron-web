@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The reference chat's action fold, including the live overflow menu.
- * Desktop: prototype r23a.js, measured at header widths 606/570/534.
+ * Desktop: prototype r23a.js, measured at header widths 606/570/534, less the
+ * 1px the 6px status dot token saves over the prototype's 7px dot.
  * Phone: the prototype draws 36px cells, but only at its fully folded stage;
  * extend its measured 16px clearance rule to the phone's shorter meta line.
  */
@@ -43,7 +44,9 @@ function check(name, actual, expected) {
 try {
     for (const theme of ["light", "dark"]) {
         for (const phone of [false, true]) {
-            const edges = phone ? [569, 533, 497] : [606, 570, 534];
+            // The prototype drew a 7px box dot; the shared dot token is 6px, so every
+            // fold happens 1px later than the prototype's measured edges.
+            const edges = phone ? [568, 532, 496] : [605, 569, 533];
             const widths = phone
                 ? [599, ...edges.flatMap((edge) => [edge, edge - 1]), 450, 390]
                 : [650, ...edges.flatMap((edge) => [edge, edge - 1]), 483];
