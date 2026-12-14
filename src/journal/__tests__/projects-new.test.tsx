@@ -53,6 +53,30 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
+/** Pin Date mid-week, matching the fixtures: on a Monday the latest fixture week would read
+ * "Last week" and the week before it would lose that label. Only Date is faked; timers stay real. */
+function pinClockMidWeek(): void {
+    jest.useFakeTimers({
+        now: new Date(2026, 11, 3, 12),
+        doNotFake: [
+            "setTimeout",
+            "clearTimeout",
+            "setInterval",
+            "clearInterval",
+            "setImmediate",
+            "clearImmediate",
+            "queueMicrotask",
+            "nextTick",
+            "requestAnimationFrame",
+            "cancelAnimationFrame",
+            "requestIdleCallback",
+            "cancelIdleCallback",
+            "hrtime",
+            "performance",
+        ],
+    });
+}
+
 const flush = async (): Promise<void> => {
     await act(async () => {
         await Promise.resolve();
@@ -661,6 +685,15 @@ describe("TrackerPane with look.projects on the dashboard", () => {
     });
 
     it("keeps the sidebar beside a project page when look.projects is new, and a tap leaves the page", async () => {
+        pinClockMidWeek();
+        try {
+            await sidebarBesideProjectPage();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    async function sidebarBesideProjectPage(): Promise<void> {
         setLook("projects", "new");
         const client = renderDetail("project");
         const open = jest.spyOn(client, "openTrackerView").mockImplementation(() => undefined);
@@ -672,7 +705,7 @@ describe("TrackerPane with look.projects on the dashboard", () => {
         act(() => buttonByText("Last week", ".mn_PxNav").click());
         await flush();
         expect(open).toHaveBeenCalledWith({ view: "missions", itemId: null, missionId: null, projectId: null });
-    });
+    }
 
     it("shows no sidebar beside a new-look mission page while Projects is current", async () => {
         setLook("mission", "new");
@@ -684,25 +717,7 @@ describe("TrackerPane with look.projects on the dashboard", () => {
     it("shows the weekly timeline when look.projects is new", async () => {
         // The title depends on today's weekday (on a Monday the fixture's latest week reads
         // "Last week"), so pin the clock mid-week. Only Date is faked; timers stay real.
-        jest.useFakeTimers({
-            now: new Date(2026, 11, 3, 12),
-            doNotFake: [
-                "setTimeout",
-                "clearTimeout",
-                "setInterval",
-                "clearInterval",
-                "setImmediate",
-                "clearImmediate",
-                "queueMicrotask",
-                "nextTick",
-                "requestAnimationFrame",
-                "cancelAnimationFrame",
-                "requestIdleCallback",
-                "cancelIdleCallback",
-                "hrtime",
-                "performance",
-            ],
-        });
+        pinClockMidWeek();
         try {
             setLook("projects", "new");
             renderPane();

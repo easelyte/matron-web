@@ -54,7 +54,7 @@ const EXPECTED = {
         titleBase: 25.25,
         avatarW: 36,
         boxBase: 44.75,
-        dotW: 7,
+        dotW: 6,
         modelBase: 44.75,
         modelGap: 8,
         metaFs: 12,
@@ -92,7 +92,7 @@ const EXPECTED = {
         titleBase: 25.25,
         avatarW: 36,
         boxBase: 44.75,
-        dotW: 7,
+        dotW: 6,
         modelBase: 44.75,
         modelGap: 8,
         metaFs: 12,
@@ -129,7 +129,7 @@ const EXPECTED = {
         titleBase: 25.25,
         avatarW: 36,
         boxBase: 44.75,
-        dotW: 7,
+        dotW: 6,
         modelBase: 44.75,
         modelGap: 8,
         metaFs: 12,
@@ -156,7 +156,7 @@ const EXPECTED = {
         titleBase: 25.25,
         avatarW: 36,
         boxBase: 44.75,
-        dotW: 7,
+        dotW: 6,
         modelBase: 44.75,
         modelGap: 8,
         metaFs: 12,
@@ -183,7 +183,7 @@ const EXPECTED = {
         titleBase: 25.25,
         avatarW: 36,
         boxBase: 44.75,
-        dotW: 7,
+        dotW: 6,
         modelBase: 44.75,
         modelGap: 8,
         metaFs: 12,
@@ -210,7 +210,7 @@ const EXPECTED = {
         titleBase: 25.25,
         avatarW: 36,
         boxBase: 44.75,
-        dotW: 7,
+        dotW: 6,
         modelBase: 44.75,
         modelGap: 8,
         metaFs: 12,
@@ -237,7 +237,7 @@ const EXPECTED = {
         titleBase: 25.25,
         avatarW: 36,
         boxBase: 44.75,
-        dotW: 7,
+        dotW: 6,
         modelBase: 44.75,
         modelGap: 8,
         metaFs: 12,
@@ -261,7 +261,7 @@ const EXPECTED = {
         titleFw: 600,
         titleBase: 23.7,
         boxBase: 43.3,
-        dotW: 7,
+        dotW: 6,
         // Prototype 42.3; the phone header uses whole-pixel line boxes so iOS draws the text sharp.
         modelBase: 43,
         modelGap: 6,
@@ -477,7 +477,7 @@ function summarize(m) {
         o.folderBase = r(m.folder.t.base);
         o.folderGap = r(m.folder.x - m.model.r);
     }
-    o.boxVisible = Boolean(m.boxChip && m.meta && m.boxChip.r <= m.meta.r + 0.5 && m.boxChip.dot?.w === 7);
+    o.boxVisible = Boolean(m.boxChip && m.meta && m.boxChip.r <= m.meta.r + 0.5 && m.boxChip.dot?.w === 6);
     if (m.boxChip) {
         o.boxX = r(m.boxChip.x);
         o.boxTitleOffset = r(m.boxChip.x - m.titleBox.x);
@@ -877,6 +877,14 @@ for (const theme of ["light", "dark"]) {
         const want = {
             ...FULL_EXPECTED[width],
             ...leftGeometry,
+            // The shared dot token is 6px; the prototype drew 7px, so the box chip is
+            // 1px narrower. A truncated folder chip beside it takes that pixel; one at
+            // its natural width does not.
+            ...("folderW" in leftGeometry &&
+            actual.folderW >= leftGeometry.folderW &&
+            actual.folderW <= leftGeometry.folderW + 1 + TOLERANCE
+                ? { folderW: actual.folderW }
+                : {}),
             ...(width === 700 ? {} : { titleX }),
             labelXs: labelXs.map((x) => x + dx),
             trackXs: trackXs.map((x) => x + dx),
@@ -895,13 +903,13 @@ for (const theme of ["light", "dark"]) {
             folderVisible: true,
             chipPartsVisible: true,
             boxTitleOffset: 0,
-            boxW: 63,
+            boxW: 62,
             boxGap: 5,
             boxFw: 500,
             boxFs: 12,
             boxColor: secondary,
             boxBase: 44.75,
-            dotW: 7,
+            dotW: 6,
         });
         check(name + " summary", actual.summary, {
             collapsed: true,
@@ -940,8 +948,8 @@ for (const theme of ["light", "dark"]) {
     // transition. Below 778 the layout stacks: the same header grows from a
     // 416px detail pane to window width - 82, so the icons return.
     // Window cutoff (pane cutoff): 1481 (964) CPU/RAM; 1352 (835)
-    // Week/Fable -> Context + gauge; 1274 (757) Context and mission name;
-    // 1123 (606) Rooms; 1087 (570) Compact; 1051 (534) Files;
+    // Week/Fable -> Context + gauge; 1273 (756) Context and mission name;
+    // 1122 (605) Rooms; 1086 (569) Compact; 1050 (533) Files;
     // 778 split/stack. Check exact edges in both directions.
     const widths = [
         ...new Set([
@@ -950,14 +958,14 @@ for (const theme of ["light", "dark"]) {
             1480,
             1352,
             1351,
-            1274,
             1273,
-            1123,
+            1272,
             1122,
-            1087,
+            1121,
             1086,
-            1051,
+            1085,
             1050,
+            1049,
             778,
             777,
         ]),
@@ -974,16 +982,16 @@ for (const theme of ["light", "dark"]) {
             const pane =
                 direction === "shrink" ? (width >= 778 ? Math.max(416, width - 517) : width - 82) : actual.hdrW;
             const labels =
-                pane >= 964 ? fullLabels : pane >= 835 ? fullLabels.slice(0, 3) : pane >= 757 ? ["Context"] : [];
+                pane >= 964 ? fullLabels : pane >= 835 ? fullLabels.slice(0, 3) : pane >= 756 ? ["Context"] : [];
             let buttons = pane >= 835 ? BUTTONS : withGauge(BUTTONS);
-            if (pane < 606) buttons = buttons.filter((b) => b !== BUTTONS[4]);
-            if (pane < 570) buttons = buttons.filter((b) => b !== BUTTONS[3]);
-            if (pane < 534) buttons = buttons.filter((b) => b !== BUTTONS[2]);
+            if (pane < 605) buttons = buttons.filter((b) => b !== BUTTONS[4]);
+            if (pane < 569) buttons = buttons.filter((b) => b !== BUTTONS[3]);
+            if (pane < 533) buttons = buttons.filter((b) => b !== BUTTONS[2]);
             check(`sweep ${direction} ${width} ${theme}`, actual, {
                 hdrW: pane,
                 labels,
                 buttonLabels: buttons,
-                chipNameVisible: pane >= 757,
+                chipNameVisible: pane >= 756,
                 chipPartsVisible: true,
                 boxVisible: true,
                 modelVisible: true,
