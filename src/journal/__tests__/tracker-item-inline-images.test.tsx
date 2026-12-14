@@ -9,6 +9,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
+import { DetailVariantContext } from "../tracker/detail-variant";
 import { ItemDetail } from "../tracker/ItemDetail";
 import type { TrackerAttachment } from "../types";
 import { fakeSeen, type FakeSeen, trackerComment, trackerItem } from "./tracker-fixtures";
@@ -193,6 +194,25 @@ describe("ItemDetail inline images", () => {
         expect(thumb.querySelector(".mj_TrackerImageName_tail")?.textContent).toBe("3071.png");
         expect(thumb.querySelector(".mj_TrackerImageName_size")?.textContent).toBe("40.8 MB");
         expect(thumb.getAttribute("title")).toBe("divider_4867x3071.png · 40.8 MB");
+    });
+
+    it("shows format and size above the filename on new-look image cards", async () => {
+        const client = fakeClient();
+        const view = await mount(
+            <DetailVariantContext.Provider value="new">
+                <ItemDetail
+                    item={trackerItem({ body: "", attachments: [shot, { ...extra, name: "", size: 0 }] })}
+                    comments={[]}
+                    client={client as unknown as MatronJournalClient}
+                    onBack={jest.fn()}
+                />
+            </DetailVariantContext.Provider>,
+        );
+        const [png, jpeg] = view.querySelectorAll(".mj_TrackerThumbTile .mn_ImageCardInfo");
+        const [meta, name] = Array.from(png?.children ?? []);
+        expect(Array.from(meta?.children ?? [], (part) => part.textContent)).toEqual(["PNG", "2 KB"]);
+        expect(name?.textContent).toBe("login.png");
+        expect(jpeg?.textContent).toBe("JPEG");
     });
 
     it("captions an unnamed image with its size alone", async () => {

@@ -32,6 +32,7 @@ import {
 } from "../types";
 import { fileChipAttrs } from "../new/file-preview/open";
 import { fileBadge, isTableFile } from "../new/file-preview/place";
+import { ImageCardInfo } from "../new/ImageCardInfo";
 import { useDetailVariant } from "./detail-variant";
 import { humanizeSize, splitFilenameForMiddleTruncation } from "./format";
 import { splitInlineAttachments } from "./inline-attachments";
@@ -316,6 +317,7 @@ export function TrackerImage({
 }): React.ReactElement {
     const { url, failed } = useBlobUrl(client, attachment.blob_ref);
     const viewer = useMediaViewer();
+    const detailVariant = useDetailVariant();
     const [broken, setBroken] = useState(false);
     const label = caption?.trim() || attachment.name;
 
@@ -356,7 +358,15 @@ export function TrackerImage({
                 <span className={`mj_TrackerThumb${viewer ? " mj_Image_zoomable" : ""}`} {...zoomable}>
                     {img}
                 </span>
-                <ImageNameLine attachment={attachment} stacked />
+                {detailVariant === "new" ? (
+                    <ImageCardInfo
+                        name={attachment.name?.trim()}
+                        mime={attachment.mime}
+                        size={attachment.size > 0 ? humanizeSize(attachment.size) : undefined}
+                    />
+                ) : (
+                    <ImageNameLine attachment={attachment} stacked />
+                )}
             </span>
         );
     }

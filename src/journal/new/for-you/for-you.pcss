@@ -488,6 +488,10 @@ Please see LICENSE files in the repository root for full details.
 
 /* The narrow pane's cosmetic and touch rules. */
 @container fy (max-width: 700px) {
+    [data-look="new"] .mn_FyHeader > .mn_CountBadge {
+        align-self: center;
+    }
+
     [data-look="new"] .mn_FyHeader_title {
         font-size: var(--matron-type-root-title);
         font-family: var(--mn-bold-family);
