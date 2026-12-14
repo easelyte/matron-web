@@ -191,6 +191,14 @@ function rules(file: string): Rule[] {
 }
 
 describe("new-look style rules", () => {
+    it("centres the For you count badge in the narrow header", () => {
+        const badgeRule = rules(`${NEW_DIR}/for-you/for-you.pcss`).find(
+            (rule) => rule.selector === '[data-look="new"] .mn_FyHeader > .mn_CountBadge',
+        );
+        expect(badgeRule?.parent).toMatchObject({ name: "container", params: "fy (max-width: 700px)" });
+        expect(badgeRule?.nodes).toContainEqual(expect.objectContaining({ prop: "align-self", value: "center" }));
+    });
+
     it("tints each status pill in its own colour, winning over the needs-you pill rule (FD-2)", () => {
         const all = rules(`${NEW_DIR}/for-you/item-detail.pcss`);
         const base = all.flatMap((r) => r.selectors).find((s) => /\.mj_TrackerStatusPill$/.test(s))!;

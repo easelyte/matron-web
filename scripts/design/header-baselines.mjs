@@ -255,7 +255,7 @@ try {
                         } else await header.screenshot({ path: shotPath });
                     }
                     const result = await header.evaluate(
-                        (head, { title, sub, right, name }) => {
+                        (head, { title, sub, right, name, centreSubtitle }) => {
                             const visible = (e) =>
                                 e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0;
                             const select = (s) => (s ? [...head.querySelectorAll(s)].filter(visible) : []);
@@ -300,7 +300,11 @@ try {
                             if (!t) throw Error("No visible title");
                             const tb = box(t),
                                 base = baseline(t);
-                            const subtitles = select(sub).map((e) => ({ ...box(e), delta: baseline(e) - base }));
+                            const subtitles = select(sub).map((e) => {
+                                const b = box(e);
+                                const delta = centreSubtitle ? b.y + b.h / 2 - (tb.y + tb.h / 2) : baseline(e) - base;
+                                return { ...b, delta };
+                            });
                             // Session status has a second line (agent · box) under the title:
                             // Close centres on the whole two-line block, not the first line.
                             const blockSub = name === "session-status" ? t.parentElement?.querySelector("span") : null;
@@ -325,14 +329,21 @@ try {
                             }
                             return out;
                         },
-                        { title: spec.title, sub: spec.sub, right: spec.right, name: spec.name },
+                        {
+                            title: spec.title,
+                            sub: spec.sub,
+                            right: spec.right,
+                            name: spec.name,
+                            centreSubtitle: spec.name === "for-you" && width < 600,
+                        },
                     );
                     const problems = [];
                     if (spec.sub && !result.subtitles.length) problems.push("missing subtitle");
                     if (spec.right && !result.controls.length && !(spec.name === "for-you" && width >= 600))
                         problems.push("missing control");
                     const off = ({ delta }) => !Number.isFinite(delta) || Math.abs(delta) > 0.5;
-                    if (result.subtitles.some(off)) problems.push("baseline");
+                    if (result.subtitles.some(off))
+                        problems.push(spec.name === "for-you" && width < 600 ? "badge centre" : "baseline");
                     if (result.controls.some(off)) problems.push("button centre");
                     if (errors.length) problems.push(...errors);
                     if (spec.name === "settings") {
