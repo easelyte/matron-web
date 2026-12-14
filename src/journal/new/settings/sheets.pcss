@@ -12,8 +12,6 @@ Please see LICENSE files in the repository root for full details.
    Values the design has no token for yet are --mn-sheet-* properties, declared once below. */
 
 [data-look="new"] .mn_DeviceSheet {
-    --mn-sheet-grabber-height: 4px;
-    --mn-sheet-grabber-radius: 2px;
     --mn-sheet-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -365,9 +363,9 @@ Please see LICENSE files in the repository root for full details.
         top: var(--matron-space-3);
         left: 50%;
         width: var(--matron-width-grabber);
-        height: var(--mn-sheet-grabber-height);
+        height: var(--matron-height-grabber);
         transform: translateX(-50%);
-        border-radius: var(--mn-sheet-grabber-radius);
+        border-radius: var(--matron-radius-progress);
         background: var(--matron-line-default);
     }
 }

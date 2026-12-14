@@ -21,7 +21,6 @@ Please see LICENSE files in the repository root for full details.
     /* Destination tiles are 70 by 52; labelled pins reserve 6 more pixels for their rings. */
     --mn-pending-rail-avatar-gap: 0px;
     /* Badges are anchored near the tile top. */
-    --mn-pending-rail-dot: 7px;
     /* The running ring on a pin, as the prototype's rail draws it. */
     /* Hover is a light tint of the active shape, pressed a stronger one; on the active shape
        hover lightens it and pressed darkens it. */
@@ -237,8 +236,8 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_NavRail_icon .mj_NavRail_status {
     right: calc(50% - var(--matron-height-tab-icon) / 2 - var(--matron-space-1));
     bottom: calc(50% - var(--matron-height-tab-icon) / 2);
-    width: var(--mn-pending-rail-dot);
-    height: var(--mn-pending-rail-dot);
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
     box-sizing: border-box;
     border: 0;
     box-shadow: 0 0 0 var(--matron-space-1) var(--mn-rail-bg);
