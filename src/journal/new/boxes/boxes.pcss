@@ -28,9 +28,7 @@ Please see LICENSE files in the repository root for full details.
     );
     /* Page head: the title's tracking, and the room under it (to the tabs row). */
     /* Box name: dot, dot-to-name gap, line box. */
-    --mn-pending-bx-dot: 7px;
     /* Near limit / Most spare badge. */
-    --mn-pending-bx-badge-tint: 14%;
     /* Buttons (Wake, back): height, side padding, quiet ring, the filled one's shadow. */
     /* Box detail: row height, usage meters (label / bar / percent), the state dot's gap. */
     /* Narrow rows: vertical padding, and the Most spare banner's tint. */
@@ -121,8 +119,8 @@ Please see LICENSE files in the repository root for full details.
 /* The dot is the box's own colour (the same in every screen); the state is said in words. */
 [data-look="new"] .mn_BxHue .mn_BoxChip_dot {
     flex: none;
-    width: var(--mn-pending-bx-dot);
-    height: var(--mn-pending-bx-dot);
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
     background: var(--mn-bx-hue, var(--matron-text-tertiary));
 }
 
@@ -255,7 +253,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxNearLimit .mn_StatusPill {
     height: auto;
     padding: 0 var(--matron-space-3);
-    background: color-mix(in srgb, var(--mn-status) var(--mn-pending-bx-badge-tint), var(--matron-surface-card));
+    background: color-mix(in srgb, var(--mn-status) var(--matron-tint-status), var(--matron-surface-card));
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-box-badge);
@@ -707,8 +705,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxDot {
     flex: none;
-    width: var(--mn-pending-bx-dot);
-    height: var(--mn-pending-bx-dot);
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
     border-radius: 50%;
     background: var(--matron-text-tertiary);
 }

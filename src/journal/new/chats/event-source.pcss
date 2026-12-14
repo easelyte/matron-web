@@ -7,7 +7,6 @@ Please see LICENSE files in the repository root for full details.
 
 /* Event source is a centred read-only sheet on desktop and docks to the phone's bottom. */
 [data-look="new"].mj_EventSource_scrim {
-    --mn-pending-source-grab-radius: 9px;
     padding: var(--matron-space-7);
 }
 
@@ -154,7 +153,7 @@ Please see LICENSE files in the repository root for full details.
         flex: none;
         width: var(--matron-width-grabber);
         height: var(--matron-height-grabber);
-        border-radius: var(--mn-pending-source-grab-radius);
+        border-radius: var(--matron-radius-progress);
         background: var(--matron-line-default);
         margin: var(--matron-space-3) auto 0;
     }

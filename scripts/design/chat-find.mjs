@@ -45,7 +45,7 @@ const COLORS = {
         line: "rgb(44, 54, 70)",
         accent: "rgb(110, 205, 220)",
         glass: "color(srgb 0.109804 0.141176 0.192157 / 0.46)",
-        rim: "color(srgb 1 1 1 / 0.12) 0px 0px 0px 1px inset, rgba(255, 255, 255, 0.3) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.05) 0px 0px 10px 0px inset",
+        rim: "color(srgb 1 1 1 / 0.12) 0px 0px 0px 1px inset, rgba(255, 255, 255, 0.298) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.05) 0px 0px 10px 0px inset",
         current: "rgb(255, 196, 82) 0px 0px 0px 2.5px",
         other: "color(srgb 1 0.768627 0.321569 / 0.55) 0px 0px 0px 2px",
     },

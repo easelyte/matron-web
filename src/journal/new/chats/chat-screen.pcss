@@ -67,7 +67,6 @@ Please see LICENSE files in the repository root for full details.
     /* The header's own values (prototype .chx at a 1280 window): 18px between avatar, text
        and controls; a 15px title over a 12px line, 4px apart; 6px button corners. */
     --mn-pending-head-meta-lh: var(--matron-line-compact-meta);
-    --mn-pending-head-dot: 7px;
     --mn-pending-head-dot-gap: var(--matron-space-small-gap);
     --mn-pending-head-flag: var(--matron-size-glyph-small);
     --mn-pending-head-button-radius: var(--matron-radius-compact-control);
@@ -180,8 +179,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ChatMeta_dot {
     flex: none;
-    width: var(--mn-pending-head-dot, var(--matron-size-dot));
-    height: var(--mn-pending-head-dot, var(--matron-size-dot));
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
     border-radius: 50%;
     background: var(--mn-box, var(--matron-text-tertiary));
 }
@@ -1642,8 +1641,6 @@ Please see LICENSE files in the repository root for full details.
         var(--matron-text-primary) var(--matron-tint-find-rim-light),
         transparent
     );
-    --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.95);
-    --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.34);
     gap: var(--matron-space-4);
     padding: var(--matron-space-small-gap) var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
@@ -1655,15 +1652,11 @@ Please see LICENSE files in the repository root for full details.
 
 :root[data-theme="dark"] [data-look="new"] .mj_FindInChat {
     --mn-pending-find-glass-line: color-mix(in srgb, white var(--matron-tint-find-rim-dark), transparent);
-    --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.3);
-    --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.05);
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme]) [data-look="new"] .mj_FindInChat {
         --mn-pending-find-glass-line: color-mix(in srgb, white var(--matron-tint-find-rim-dark), transparent);
-        --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.3);
-        --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.05);
     }
 }
 
@@ -1778,8 +1771,8 @@ Please see LICENSE files in the repository root for full details.
         background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
         box-shadow:
             inset 0 0 0 var(--matron-border-hair) var(--mn-pending-find-glass-line),
-            inset 0 var(--matron-border-hair) 0 var(--mn-pending-find-glass-spec),
-            inset 0 0 var(--matron-glass-glow) var(--mn-pending-find-glass-glow);
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            inset 0 0 var(--matron-glass-glow) var(--matron-glass-rim-glow);
         backdrop-filter: blur(var(--matron-glass-compact-blur)) saturate(var(--matron-glass-saturation-ratio));
     }
 

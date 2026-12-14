@@ -13,9 +13,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ConversationListPanel {
     --mn-pending-avatar: var(--matron-size-avatar);
-    --mn-pending-accent-tint: 12%;
     --mn-pending-section-tracking: var(--matron-tracking-section-em);
-    --mn-pending-chip-radius: 12px;
 
     --mn-needs-tint: var(--matron-tint-needs-you-light);
     --mn-select-shadow: var(--matron-shadow-row-selected);
@@ -167,7 +165,7 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     padding: var(--matron-space-tight-inset) var(--matron-space-compact-inline);
     border: 0;
-    border-radius: var(--mn-pending-chip-radius);
+    border-radius: var(--matron-radius-pill);
     background: transparent;
     color: var(--matron-text-secondary);
     font: inherit;
@@ -490,7 +488,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatRow_new {
-    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-accent-tint), transparent);
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-chip), transparent);
     color: var(--matron-accent-fill);
 }
 
