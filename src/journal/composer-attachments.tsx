@@ -5,8 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PlusCircleIcon } from "./icons";
+import { PhoneAttachMenu } from "./new/chats/PhoneAttachMenu";
+import { SHELL_PHONE_MAX, useWindowAtMost } from "./new/shell/shell-layout";
+import { useDismissablePopover } from "./use-dismissable-popover";
 
 export function ComposerAttach({
     onFiles,
@@ -15,10 +18,8 @@ export function ComposerAttach({
     inputClassName,
     label = "Attach a file",
     disabled,
-    buttonRef,
-    inputRef,
-    onActivate,
-    menuExpanded,
+    phoneMenu,
+    contextKey,
 }: {
     onFiles: (files: File[]) => void;
     glyph?: React.ReactNode;
@@ -26,16 +27,31 @@ export function ComposerAttach({
     inputClassName?: string;
     label?: string;
     disabled?: boolean;
-    /** The chat composer anchors its phone Photo/File menu on the button and opens the input itself. */
-    buttonRef?: React.Ref<HTMLButtonElement>;
-    inputRef?: React.RefObject<HTMLInputElement | null>;
-    /** Replaces the default "open the file picker" click. */
-    onActivate?: () => void;
-    /** Set when the button opens a menu: its open state. */
-    menuExpanded?: boolean;
+    phoneMenu?: boolean;
+    contextKey?: string | number;
 }): React.ReactElement {
-    const ownInput = useRef<HTMLInputElement>(null);
-    const input = inputRef ?? ownInput;
+    const input = useRef<HTMLInputElement>(null);
+    const attachTrigger = useRef<HTMLButtonElement>(null);
+    const attachMenu = useRef<HTMLDivElement>(null);
+    const narrow = useWindowAtMost(SHELL_PHONE_MAX);
+    const hasMenu = phoneMenu && narrow && window.innerWidth <= SHELL_PHONE_MAX;
+    const [open, setOpen] = useState(false);
+    const expanded = hasMenu && !disabled && open;
+    const closeAttach = useCallback(() => setOpen(false), []);
+    useEffect(closeAttach, [closeAttach, contextKey, hasMenu, disabled]);
+    useDismissablePopover(Boolean(expanded), closeAttach, { openerRef: attachTrigger, panelRef: attachMenu });
+    useLayoutEffect(() => {
+        if (expanded) attachMenu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    }, [expanded]);
+
+    const chooseAttachment = (photo: boolean): void => {
+        closeAttach();
+        attachTrigger.current?.focus();
+        if (!input.current) return;
+        // Set accept before opening the platform picker, retaining the same staging path.
+        input.current.accept = photo ? "image/*" : "";
+        input.current.click();
+    };
     return (
         <>
             <button
@@ -44,13 +60,20 @@ export function ComposerAttach({
                 title={label}
                 aria-label={label}
                 disabled={disabled}
-                ref={buttonRef}
-                aria-haspopup={menuExpanded === undefined ? undefined : "menu"}
-                aria-expanded={menuExpanded}
-                onClick={() => (onActivate ? onActivate() : input.current?.click())}
+                ref={attachTrigger}
+                aria-haspopup={hasMenu ? "menu" : undefined}
+                aria-expanded={hasMenu ? expanded : undefined}
+                onClick={() => {
+                    if (hasMenu) setOpen(!open);
+                    else if (input.current) {
+                        input.current.accept = "";
+                        input.current.click();
+                    }
+                }}
             >
                 {glyph ?? <PlusCircleIcon />}
             </button>
+            {expanded && <PhoneAttachMenu {...{ attachMenu, attachTrigger, closeAttach, chooseAttachment }} />}
             <input
                 ref={input}
                 className={inputClassName}

@@ -189,6 +189,7 @@ describe("ItemDetail reply box", () => {
     });
 
     afterEach(() => {
+        jest.restoreAllMocks();
         Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: realMediaDevices });
         delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
         document.body.innerHTML = "";
@@ -201,6 +202,51 @@ describe("ItemDetail reply box", () => {
         await type(container, "some words");
         expect(container.querySelector(".mj_TrackerComposer_mic")).not.toBeNull();
         expect(sendButton(container)).not.toBeNull();
+    });
+
+    it("opens the phone Photo/File menu and stages multiple files through either choice", async () => {
+        jest.replaceProperty(window, "innerWidth", 390);
+        const container = await renderItem(fakeClient(), "new");
+        const attach = container.querySelector<HTMLButtonElement>(".mj_TrackerComposer_attach")!;
+        const picker = container.querySelector<HTMLInputElement>(".mj_TrackerComposer_file")!;
+        const openedWith: string[] = [];
+        jest.spyOn(picker, "click").mockImplementation(() => openedWith.push(picker.accept));
+        const menu = (): Element | null => document.querySelector('[role="menu"][aria-label="Attach"]');
+
+        expect(attach.getAttribute("aria-haspopup")).toBe("menu");
+        expect(picker.multiple).toBe(true);
+        await click(attach);
+        expect(openedWith).toEqual([]);
+        const choices = [...menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+        expect(choices.map((choice) => choice.textContent?.trim())).toEqual(["Photo", "File"]);
+        expect(document.activeElement).toBe(choices[0]);
+        await click(choices[0]);
+        expect(menu()).toBeNull();
+        expect(document.activeElement).toBe(attach);
+        await pick(container, [new File(["a"], "a.png"), new File(["b"], "b.png")]);
+
+        await click(attach);
+        await click(menu()!.querySelectorAll('[role="menuitem"]')[1] as HTMLElement);
+        await pick(container, [new File(["a"], "a.txt"), new File(["b"], "b.txt")]);
+        expect(openedWith).toEqual(["image/*", ""]);
+        expect(chips(container)).toEqual(["a.png", "b.png", "a.txt", "b.txt"]);
+    });
+
+    it.each([
+        ["current", 390],
+        ["new", 1440],
+    ] as const)("opens the file picker directly in the %s look at %i px", async (variant, width) => {
+        jest.replaceProperty(window, "innerWidth", width);
+        const container = await renderItem(fakeClient(), variant);
+        const attach = container.querySelector<HTMLButtonElement>(".mj_TrackerComposer_attach")!;
+        const picker = container.querySelector<HTMLInputElement>(".mj_TrackerComposer_file")!;
+        const open = jest.spyOn(picker, "click").mockImplementation(() => {});
+
+        await click(attach);
+        expect(attach.hasAttribute("aria-haspopup")).toBe(false);
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(picker.accept).toBe("");
+        expect(picker.multiple).toBe(true);
     });
 
     it("stages picked files in a tray above the box, each removable", async () => {

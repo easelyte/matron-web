@@ -1752,6 +1752,8 @@ export function ItemDetail({
                         inputClassName="mj_TrackerComposer_file"
                         label="Attach photos or files"
                         disabled={busy}
+                        phoneMenu={sharedComposer}
+                        contextKey={item.num}
                         glyph={
                             inPreview ? <PrototypeIcon name="clip" /> : variant === "new" ? <AttachGlyph /> : undefined
                         }

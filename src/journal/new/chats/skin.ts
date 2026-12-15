@@ -97,8 +97,6 @@ export { groupMediaRows, mediaMessage, groupableMedia, mediaSegments } from "./m
 
 export { readerInput, followReaderScroll } from "./reader-input";
 
-export { PhoneAttachMenu } from "./PhoneAttachMenu";
-
 export {
     NotificationAction,
     CoordinatorActions,

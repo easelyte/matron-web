@@ -170,6 +170,40 @@ async function crop(page, target, name, viewport, stop, working) {
     return file;
 }
 
+async function checkAttachment(page, scope, surface, viewport, theme) {
+    const phone = viewport.width === 390;
+    const label = `${viewport.width} ${theme} ${surface.name} attach`;
+    const attach = scope.locator(".mj_ComposerAttach");
+    const picker = scope.locator(".mj_ComposerRow input[type=file]");
+    await picker.evaluate((input) => {
+        input.addEventListener("click", (event) => {
+            event.preventDefault();
+            input.dataset.openedWith = input.accept;
+        });
+    });
+    equal(label + " multiple selection", await picker.evaluate((input) => input.multiple), true);
+    equal(label + " popup", await attach.getAttribute("aria-haspopup"), phone ? "menu" : null);
+    await attach.click();
+    const menu = page.getByRole("menu", { name: "Attach", exact: true });
+    if (shotDir && phone && theme === "light" && surface.name === "for-you")
+        await page.screenshot({ path: path.join(shotDir, `composer-parity-attach-${phase}.png`) });
+    const visible = await menu.isVisible();
+    equal(label + " menu visible", visible, phone);
+    equal(label + " direct picker", await picker.getAttribute("data-opened-with"), phone ? null : "");
+    if (!phone || !visible) return;
+
+    compare(label + " menu choices", await menu.getByRole("menuitem").allTextContents(), ["Photo", "File"]);
+    for (const [choice, accept] of [
+        ["Photo", "image/*"],
+        ["File", ""],
+    ]) {
+        await menu.getByRole("menuitem", { name: choice, exact: true }).click();
+        equal(label + " " + choice + " picker filter", await picker.getAttribute("data-opened-with"), accept);
+        equal(label + " closes after " + choice, await menu.isVisible(), false);
+        if (choice === "Photo") await attach.click();
+    }
+}
+
 async function capture(browser, base, surface, viewport, theme, state) {
     const phone = viewport.width === 390;
     const { context, page, errors } = await openPage(browser, {
@@ -241,6 +275,8 @@ async function capture(browser, base, surface, viewport, theme, state) {
             await scope.getByRole("button", { name: "Discard recording" }).click();
             await field.waitFor();
         }
+        if (state === "idle" && (surface.item || surface.name === "coordinator"))
+            await checkAttachment(page, scope, surface, viewport, theme);
         return { metrics, file };
     } finally {
         await context.close();
