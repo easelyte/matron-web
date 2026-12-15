@@ -301,7 +301,7 @@ describe("agent_spawn card resolved states", () => {
             signedInClient({ events: [spawnCardEvent(), spawnOutcomeEvent("failed", { error_code: "boom" })] }),
         );
         const card = rendered.container.querySelector(".mj_PromptCard_spawn");
-        expect(card?.querySelector(".mj_Answered")?.textContent).toBe("Failed — boom");
+        expect(card?.querySelector(".mj_Answered")?.textContent).toBe("Didn't work");
     });
 
     it("never crashes on an unknown outcome value and shows neutral copy", async () => {
@@ -309,7 +309,7 @@ describe("agent_spawn card resolved states", () => {
             signedInClient({ events: [spawnCardEvent(), spawnOutcomeEvent("something-new")] }),
         );
         const card = rendered.container.querySelector(".mj_PromptCard_spawn");
-        expect(card?.querySelector(".mj_Answered")?.textContent).toBe("Spawn request resolved");
+        expect(card?.querySelector(".mj_Answered")?.textContent).toBe("Request answered");
     });
 });
 
@@ -332,8 +332,8 @@ describe("spawn_outcome standalone row", () => {
         ["started", {}, "🚀 Spawned session started"],
         ["declined", {}, "🚫 Spawn declined"],
         ["expired", {}, "⌛ Spawn request expired"],
-        ["failed", { error_code: "boom" }, "❌ Spawn failed — boom"],
-        ["something-new", {}, "Spawn request resolved"],
+        ["failed", { error_code: "boom" }, "❌ Didn't work"],
+        ["something-new", {}, "Request answered"],
     ])("renders the %s status line without a card present", async (outcome, extra, expected) => {
         rendered = await renderClient(
             signedInClient({ events: [spawnOutcomeEvent(outcome, extra as Record<string, unknown>)] }),
@@ -398,7 +398,7 @@ describe("eventSnippet for spawn_outcome", () => {
     // Byte-exact with the server's own snapshot snippet strings — bare, no error-code suffix,
     // and terse for an unrecognised outcome. Deliberately DIFFERENT from the timeline row's
     // richer copy (spawnOutcomeSnippet, covered in "spawn_outcome standalone row" above), which
-    // keeps the error-code suffix and the "Spawn request resolved" neutral copy.
+    // keeps the error-code suffix and the "Request answered" neutral copy.
     it.each([
         ["started", {}, "🚀 Spawned session started"],
         ["declined", {}, "🚫 Spawn declined"],
@@ -520,7 +520,7 @@ describe("agent_spawn answer flow", () => {
 
         expect(card.querySelector(".mj_PromptResolved_pending")).toBeNull();
         expect(card.querySelector(".mj_PromptResolved_retryable")?.textContent).toBe(
-            "Reply not confirmed — tap to retry",
+            "Your answer may not have gone through. Tap to try again.",
         );
         const buttons = [...card.querySelectorAll<HTMLButtonElement>(".mj_PromptOptions button")];
         expect(buttons.every((b) => !b.disabled)).toBe(true);
@@ -562,7 +562,7 @@ describe("agent_spawn answer flow", () => {
         await act(async () => findButton(card, "Approve")?.click());
 
         expect(card.querySelector(".mj_PromptResolved_pending")).toBeNull();
-        expect(card.querySelector(".mj_Answered")?.textContent).toBe("Already answered or expired");
+        expect(card.querySelector(".mj_Answered")?.textContent).toBe("Already answered or timed out.");
         expect(card.querySelectorAll(".mj_PromptOptions button")).toHaveLength(0);
     });
 
@@ -575,7 +575,7 @@ describe("agent_spawn answer flow", () => {
         await act(async () => findButton(card, "Deny")?.click());
 
         expect(card.querySelector(".mj_PromptResolved_pending")).toBeNull();
-        expect(card.querySelector(".mj_Answered")?.textContent).toBe("That request is no longer on the server.");
+        expect(card.querySelector(".mj_Answered")?.textContent).toBe("That request is gone.");
         expect(card.querySelectorAll(".mj_PromptOptions button")).toHaveLength(0);
     });
 
@@ -592,7 +592,7 @@ describe("agent_spawn answer flow", () => {
 
         expect(card.querySelector(".mj_PromptResolved_pending")).toBeNull();
         expect(card.querySelector(".mj_PromptResolved_retryable")?.textContent).toBe(
-            "Reply not confirmed — tap to retry",
+            "Your answer may not have gone through. Tap to try again.",
         );
         const buttons = [...card.querySelectorAll<HTMLButtonElement>(".mj_PromptOptions button")];
         expect(buttons.every((b) => !b.disabled)).toBe(true);
@@ -621,7 +621,7 @@ describe("agent_spawn answer flow", () => {
         // A's own confirmation window elapses with no durable event -> retryable, re-enabling the buttons.
         await act(async () => jest.advanceTimersByTime(10_000));
         expect(card.querySelector(".mj_PromptResolved_retryable")?.textContent).toBe(
-            "Reply not confirmed — tap to retry",
+            "Your answer may not have gone through. Tap to try again.",
         );
 
         // Attempt B: tap Approve again — a fresh POST fires while A's original one is STILL pending.
@@ -653,7 +653,7 @@ describe("agent_spawn answer flow", () => {
         await act(async () => findButton(card, "Approve")?.click());
         await act(async () => jest.advanceTimersByTime(10_000));
         expect(card.querySelector(".mj_PromptResolved_retryable")?.textContent).toBe(
-            "Reply not confirmed — tap to retry",
+            "Your answer may not have gone through. Tap to try again.",
         );
 
         await act(async () => findButton(card, "Approve")?.click());
@@ -837,11 +837,11 @@ describe("agent_spawn card answered by the Coordinator", () => {
         rendered = await renderClient(signedInClient({ events: [spawnCardEvent(), decisionEvent()] }));
 
         expect(card().querySelector(".mj_CoordinatorBadge_text")?.textContent).toBe(
-            "Approved by the Coordinator — Test triage follows the box rules",
+            "Approved automatically: Test triage follows the box rules",
         );
         expect(card().querySelector(".mj_PromptOptions")).toBeNull();
         expect(card().querySelector(".mj_PromptResolved .mj_Answered")?.textContent).toBe(
-            "Approved — starting the session",
+            "Approved. Starting the chat.",
         );
         expect(stopButton()).toBeNull();
     });
@@ -851,7 +851,7 @@ describe("agent_spawn card answered by the Coordinator", () => {
 
         expect(card().querySelector(".mj_CoordinatorBadge")?.getAttribute("data-decision")).toBe("decline");
         expect(card().querySelector(".mj_CoordinatorBadge_text")?.textContent).toBe(
-            "Declined by the Coordinator — Test triage follows the box rules",
+            "Declined automatically: Test triage follows the box rules",
         );
         expect(card().querySelector(".mj_PromptOptions")).toBeNull();
         expect(card().querySelector(".mj_PromptResolved .mj_Answered")?.textContent).toBe("Denied");
@@ -872,7 +872,7 @@ describe("agent_spawn card answered by the Coordinator", () => {
         rendered = await renderClient(client);
 
         expect(card().querySelector(".mj_PromptResolved .mj_Answered")?.textContent).toBe("Started");
-        expect(stopButton()?.textContent).toBe("Stop session");
+        expect(stopButton()?.textContent).toBe("Stop chat");
 
         await act(async () => stopButton()!.click());
         expect(sendMessage).toHaveBeenCalledWith("/stop", "child-1");
@@ -881,7 +881,7 @@ describe("agent_spawn card answered by the Coordinator", () => {
 
         await act(async () => finish(true));
         expect(stopButton()).toBeNull();
-        expect(card().querySelector(".mj_CoordinatorBadge_sent")?.textContent).toBe("Stop sent to the session");
+        expect(card().querySelector(".mj_CoordinatorBadge_sent")?.textContent).toBe("Stop sent to the chat");
         expect(sendMessage).toHaveBeenCalledTimes(1);
     });
 
@@ -945,9 +945,7 @@ describe("agent_spawn card answered by the Coordinator", () => {
         });
         rendered = { container, root };
 
-        expect(card().querySelector(".mj_CoordinatorBadge_text")?.textContent).toBe(
-            "Approved by the Coordinator — Fine",
-        );
+        expect(card().querySelector(".mj_CoordinatorBadge_text")?.textContent).toBe("Approved automatically: Fine");
         expect(stopButton()).toBeNull();
     });
 });
@@ -985,8 +983,8 @@ describe("agent_spawn card settled by its consent item", () => {
         });
 
         expect(card.querySelectorAll("button")).toHaveLength(0);
-        expect(card.querySelector(".mj_CoordinatorBadge_text")?.textContent).toBe("Approved by the Coordinator — Fine");
-        expect(card.querySelector(".mj_PromptResolved_approved")?.textContent).toBe("Approved — starting the session");
+        expect(card.querySelector(".mj_CoordinatorBadge_text")?.textContent).toBe("Approved automatically: Fine");
+        expect(card.querySelector(".mj_PromptResolved_approved")?.textContent).toBe("Approved. Starting the chat.");
         expect(card.querySelector(".mj_PromptResolved_expired")).toBeNull();
     });
 
@@ -995,6 +993,6 @@ describe("agent_spawn card settled by its consent item", () => {
 
         expect(card.querySelectorAll("button")).toHaveLength(0);
         expect(card.querySelector(".mj_CoordinatorBadge")).toBeNull();
-        expect(card.querySelector(".mj_PromptResolved_expired")?.textContent).toBe("Already answered or expired");
+        expect(card.querySelector(".mj_PromptResolved_expired")?.textContent).toBe("Already answered or timed out.");
     });
 });

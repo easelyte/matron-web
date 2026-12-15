@@ -95,8 +95,8 @@ try {
                         const expanded = await list.innerText();
                         assert.match(expanded, /Running a command · 10 min/);
                         assert.match(expanded, /19 important things unseen/);
-                        assert.match(expanded, /Renamed mission #12 · Release ready/);
-                        assert.match(expanded, /Closed mission #12/);
+                        assert.match(expanded, /Project renamed · Release ready/);
+                        assert.match(expanded, /Project finished/);
                         assert.match(expanded, /Queued messages delivered/);
                         assert.match(expanded, /Release checklist/);
                         assert.match(expanded, /Ran scheduled task · Daily briefing/);
@@ -122,9 +122,9 @@ try {
                             "Asked",
                         ]);
                         assert.deepEqual(await cards.locator(".mj_SystemCard_desc b").allTextContents(), [
-                            "alice · Agent chat · Review checklist",
+                            "alice · Chat request · Review checklist",
                             "bob · Review release notes",
-                            "carol · Agent chat · Review checklist",
+                            "carol · Chat request · Review checklist",
                         ]);
                         await page.screenshot({ path: `${shots}/${width}-${theme}.png` });
                         for (const card of await cards.all()) {
@@ -135,19 +135,19 @@ try {
                                 if ((await card.locator(".mj_SystemCard_status").innerText()) === "Started") {
                                     assert.ok(
                                         await card
-                                            .getByRole("button", { name: "Stop session", exact: true })
+                                            .getByRole("button", { name: "Stop chat", exact: true })
                                             .isVisible(),
                                     );
                                     assert.ok(
                                         await card.getByRole("button", { name: "Open", exact: true }).isVisible(),
                                     );
                                 }
-                                await card.getByText("Show task", { exact: true }).click();
+                                await card.getByText("Show details", { exact: true }).click();
                                 assert.ok(await card.locator(".mj_SystemCard_task").isVisible());
                             } else {
                                 assert.ok(await card.getByRole("button", { name: "Approve", exact: true }).isVisible());
                                 assert.ok(await card.getByRole("button", { name: "Decline", exact: true }).isVisible());
-                                await card.getByRole("button", { name: "Show task", exact: true }).click();
+                                await card.getByRole("button", { name: "Show details", exact: true }).click();
                                 assert.ok(await card.locator(".mj_SystemCard_task").isVisible());
                             }
                         }

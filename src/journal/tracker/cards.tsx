@@ -398,22 +398,22 @@ export function MissionNotice({
 
     let text: string;
     if (handedTo && (action === "closed" || action === "left")) {
-        text = `Mission #${num} handed to ${handedTo}${title ? ` · ${title}` : ""}`;
+        text = `Project${title ? ` "${title}"` : ""} given to ${handedTo}`;
     } else if (action === "created") {
-        text = `Mission #${num} started${title ? ` · ${title}` : ""}`;
+        text = `Project${title ? ` "${title}"` : ""} started`;
     } else if (action === "joined") {
-        text = `Joined mission #${num}`;
+        text = "Joined a project";
     } else if (action === "updated") {
-        text = `Mission #${num} renamed`;
+        text = "Project renamed";
     } else if (action === "closed") {
         const nums = Array.isArray(payload.open_item_nums)
             ? payload.open_item_nums.filter((value): value is number => typeof value === "number")
             : [];
         text = nums.length
-            ? `Mission #${num} closed over ${nums.map((value) => `#${value}`).join(", ")}`
-            : `Mission #${num} closed`;
+            ? `Project finished with ${nums.length} open ${nums.length === 1 ? "task" : "tasks"} left`
+            : "Project finished";
     } else {
-        text = `Mission #${num}`;
+        text = "Project";
     }
 
     return (

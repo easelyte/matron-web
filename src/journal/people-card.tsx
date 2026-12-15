@@ -127,8 +127,8 @@ const count = (value: unknown): number => {
 
 /** The share level as words; "" for a level the apps do not know. */
 export function accessWords(level: unknown): string {
-    if (level === "contribute") return "can contribute";
-    if (level === "read") return "can read";
+    if (level === "contribute") return "can help";
+    if (level === "read") return "can view";
     return "";
 }
 
@@ -138,11 +138,11 @@ export function accessWords(level: unknown): string {
  * user do meanwhile, and is left out for a level the apps do not know.
  */
 function raiseHeadline(who: string, level: unknown, fromLevel: unknown, title: string): string {
-    const mission = title || "a mission";
-    const ask = level === "read" ? `to read ${mission}` : `to contribute to ${mission}`;
+    const mission = title || "a project";
+    const ask = level === "read" ? `to view ${mission}` : `to help with ${mission}`;
     let now = "";
-    if (fromLevel === "read") now = " (you can read it now)";
-    else if (fromLevel === "contribute") now = " (you can contribute to it now)";
+    if (fromLevel === "read") now = " (you can view it now)";
+    else if (fromLevel === "contribute") now = " (you can help with it now)";
     return `${who} asks you ${ask}${now}`;
 }
 
@@ -188,12 +188,12 @@ function parseHandover(payload: EventPayload, direction: "in" | "out"): Handover
 export function keepLevelText(keepLevel: "read" | "contribute", direction: "in" | "out", owner: string): string {
     if (direction === "out") {
         return keepLevel === "contribute"
-            ? "You can keep adding milestones, items and comments to their copy."
-            : "You keep read access to their copy.";
+            ? "You can keep adding steps, tasks and comments to their copy."
+            : "You can still view their copy.";
     }
     return keepLevel === "contribute"
-        ? `${owner} stays on as a contributor; you can end that any time.`
-        : `${owner} keeps read access.`;
+        ? `${owner} stays on to help. You can end that any time.`
+        : `${owner} can still view it.`;
 }
 
 function consentUrlOf(kind: PeopleCardKind, payload: EventPayload): string | null {
@@ -228,51 +228,53 @@ export function parsePeopleCard(payload: EventPayload): PeopleCard | null {
     let handover: HandoverDetails | null = null;
     switch (k) {
         case "contact_request":
-            label = "Contact request";
+            label = "Connect";
             headline = out
-                ? `Your agent asks to add ${person || "someone"} as a contact`
-                : `${who} wants to add you as a contact`;
+                ? `Your assistant wants to connect you with ${person || "someone"}`
+                : `${who} wants to connect with you`;
             break;
         case "contact_invite":
-            label = "Invite link request";
-            headline = "Your agent asks for an invite link for someone on another Matron";
+            label = "Invite link";
+            headline = "Your assistant wants to make an invite link for someone";
             break;
         case "mission_share":
-            label = "Mission share";
+            label = "Sharing a project";
             topic = fieldOf(payload.mission, "title");
             headline = out
-                ? `Your agent asks to share a mission with ${person || "someone"}`
+                ? `Your assistant wants to share a project with ${person || "someone"}`
                 : payload.raise === true
                   ? raiseHeadline(who, payload.level, payload.from_level, topic)
-                  : `${who} wants to share a mission with you`;
-            topicLabel = "Mission";
+                  : `${who} wants to share a project with you`;
+            topicLabel = "Project";
             access = accessWords(payload.level);
             break;
         case "mission_handover": {
             handover = parseHandover(payload, direction);
-            const what = handover.subjectKind === "project" ? "a project" : "a mission";
-            label = "Hand-over";
+            const what = "a project";
+            label = "Giving a project";
             headline = out
-                ? `Your agent asks to hand ${what} over to ${person || "someone"}`
-                : `${who} wants to hand ${what} over to you`;
+                ? `Your assistant wants to give ${what} to ${person || "someone"}`
+                : `${who} wants to give ${what} to you`;
             topic = fieldOf(payload.subject, "title");
-            topicLabel = handover.subjectKind === "project" ? "Project" : "Mission";
+            topicLabel = "Project";
             break;
         }
         case "session_share":
-            label = "Session share";
-            headline = `Your agent asks to let ${whose} agents reach this session`;
+            label = "Sharing a chat";
+            headline = `Your assistant wants to let ${whose} assistant use this chat`;
             topic = asString(payload.session_title).trim();
-            topicLabel = "Session";
+            topicLabel = "Chat";
             break;
         default:
-            label = talk ? "Talk request" : "Room with another person";
+            label = talk ? "Chat request" : "Chat with another person";
             if (talk) {
-                headline = out ? `Your agent asks to talk with ${person || "someone"}` : `${Whose} agent wants to talk`;
+                headline = out
+                    ? `Your assistant wants to chat with ${person || "someone"}'s assistant`
+                    : `${Whose} assistant wants to chat with you`;
             } else {
                 headline = out
-                    ? `Your agent asks to talk with ${whose} agent`
-                    : `${Whose} agent wants to talk with your session`;
+                    ? `Your assistant wants to chat with ${whose} assistant`
+                    : `${Whose} assistant wants to chat with you in this chat`;
             }
             topic = asString(payload.topic).trim();
             break;
@@ -296,7 +298,7 @@ export function parsePeopleCard(payload: EventPayload): PeopleCard | null {
 
 export { PromptPeopleGlyph } from "./icons";
 
-export const PEOPLE_CARD_HINT = "Answer in your tracker (For you)";
+export const PEOPLE_CARD_HINT = "Answer in For you";
 
 type MirrorLookup = { kind: "looking" } | { kind: "found"; num: number } | { kind: "missing" };
 
@@ -336,13 +338,13 @@ export function handoverOutcomeText(phase: HandoverPhase, direction: "in" | "out
         case "open":
             return null;
         case "sent":
-            return `Approved — waiting for ${them} to accept`;
+            return `Sent. Waiting for ${them}.`;
         case "handed":
-            return direction === "out" ? `Handed over to ${them}` : "Accepted — it is now yours";
+            return direction === "out" ? `Given to ${them}` : "Accepted. It is yours now.";
         case "declined":
             return "Declined";
         case "expired":
-            return "Expired — nobody answered within 24 hours";
+            return "No answer within a day";
         case "withdrawn":
             return "Withdrawn";
         default:
@@ -350,25 +352,24 @@ export function handoverOutcomeText(phase: HandoverPhase, direction: "in" | "out
     }
 }
 
-/** "1 mission · 4 milestones · 6 items · 12 comments · 3 files", leaving out what is zero. */
+/** "1 project · 4 steps · 6 tasks · 12 comments · 3 files", leaving out what is zero. */
 export function handoverCountsText(details: HandoverDetails): string {
     const { missions, milestones, items, comments, attachments } = details.counts;
     const parts: string[] = [];
-    if (missions > 0) parts.push(plural(missions, "mission"));
-    if (milestones > 0) parts.push(plural(milestones, "milestone"));
-    if (items > 0) parts.push(plural(items, "item"));
+    if (missions > 0) parts.push(plural(missions, "project"));
+    if (milestones > 0) parts.push(plural(milestones, "step"));
+    if (items > 0) parts.push(plural(items, "task"));
     if (comments > 0) parts.push(plural(comments, "comment"));
     if (attachments > 0) parts.push(plural(attachments, "file"));
-    return parts.length ? parts.join(" · ") : "Nothing but the brief";
+    return parts.length ? parts.join(" · ") : "Nothing but the note";
 }
 
-export const HANDOVER_REPLY_HINT =
-    "To say why, or to ask for changes, reply on the item: your reply goes to the agent.";
+export const HANDOVER_REPLY_HINT = "To ask for changes, reply here. Your assistant will see it.";
 
 /** The rarely shown hand-over form does not need to be in the first download. */
 const HandoverSection = deferred<React.ComponentProps<typeof import("./handover-card").HandoverSection>>(
     () => import("./handover-card").then((module) => module.HandoverSection),
-    (_props, failed) => <p role="status">{failed ? "Couldn't load the hand-over." : "Loading…"}</p>,
+    (_props, failed) => <p role="status">{failed ? "Couldn't load this." : "Loading…"}</p>,
 );
 
 /**
@@ -465,7 +466,7 @@ export function PeopleCardView({
                 <div className="mj_PromptOptions mj_PeopleCard_footer">
                     {mirror.kind === "found" ? (
                         <button type="button" className="mj_PeopleCard_open" onClick={() => onOpenItem(mirror.num)}>
-                            {card.handover ? "Open the item" : "Answer in the tracker"}
+                            {card.handover ? "Open" : "Answer in For you"}
                         </button>
                     ) : (
                         <span className="mj_PeopleCard_hint">{PEOPLE_CARD_HINT}</span>

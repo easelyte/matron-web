@@ -146,9 +146,9 @@ describe("spawnConsentRowsIn", () => {
 describe("coordinatorBadgeText", () => {
     it("reads the decision with its reason, and without one when none was given", () => {
         expect(coordinatorBadgeText({ approved: true, reason: "Same project" })).toBe(
-            "Approved by the Coordinator — Same project",
+            "Approved automatically: Same project",
         );
-        expect(coordinatorBadgeText({ approved: false, reason: "" })).toBe("Declined by the Coordinator");
+        expect(coordinatorBadgeText({ approved: false, reason: "" })).toBe("Declined automatically");
     });
 });
 

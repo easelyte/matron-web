@@ -2024,11 +2024,10 @@ export function spawnOutcomeSnippet(payload: EventPayload): string {
         case "expired":
             return "⌛ Spawn request expired";
         case "failed": {
-            const errorCode = asString(payload.error_code);
-            return errorCode ? `❌ Spawn failed — ${errorCode}` : "❌ Spawn failed";
+            return "❌ Didn't work";
         }
         default:
-            return "Spawn request resolved";
+            return "Request answered";
     }
 }
 

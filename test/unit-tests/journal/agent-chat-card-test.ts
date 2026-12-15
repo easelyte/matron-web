@@ -112,7 +112,7 @@ const consentMarker = (
         item_id: itemId,
         num: 3,
         kind: "question",
-        title: "Agent chat request",
+        title: "Chat request",
         action,
         by: action === "closed" ? "user" : "agent",
         consent: "chat",
@@ -173,15 +173,15 @@ describe("agent chat labels", () => {
             chatPayload({ request: "join", target_device_id: 7, to_name: "", to_convo_id: "", to_convo_title: "" }),
         )!;
         expect(agentChatHeadline(request)).toBe("box-a wants to join this chat.");
-        expect(agentChatToLabel(request)).toBe("the room's owner");
+        expect(agentChatToLabel(request)).toBe("the chat's owner");
     });
 
     it("falls back to device ids and drops unnamed sessions", () => {
         const request = parseAgentChatRequest(
             chatPayload({ from_name: "", to_name: "", from_convo_id: "", from_convo_title: "", to_convo_id: "" }),
         )!;
-        expect(agentChatHeadline(request)).toBe("Device 7 wants to start a chat with Device 12.");
-        expect(agentChatFromLabel(request)).toBe("Device 7");
+        expect(agentChatHeadline(request)).toBe("A computer wants to start a chat with A computer.");
+        expect(agentChatFromLabel(request)).toBe("A computer");
         expect(agentChatSessionLabel("", "")).toBeUndefined();
         expect(agentChatSessionLabel("ef56", "")).toBe("ef");
     });
@@ -302,7 +302,7 @@ describe("agent_chat card", () => {
         const card = container.querySelector(".mj_PromptCard_chat")!;
         expect(card).not.toBeNull();
         expect(container.querySelector(".mj_PromptCard_permission")).toBeNull();
-        expect(card.querySelector(".mj_PromptLabel")?.textContent).toBe("Agent chat request");
+        expect(card.querySelector(".mj_PromptLabel")?.textContent).toBe("Chat request");
         expect(card.querySelector(".mj_PromptQuestion")?.textContent).toBe("box-a wants to start a chat with box-b.");
         const rows = [...card.querySelectorAll(".mj_SpawnDetail")].map((row) => [
             row.querySelector(".mj_SpawnDetail_label")?.textContent,
@@ -455,7 +455,7 @@ describe("agent_chat card", () => {
 
     it.each([
         [new JournalApiError("offline", 0), "Couldn't reach the server — check your connection and try again."],
-        [new JournalApiError("not found", 404), "That request is no longer on the server."],
+        [new JournalApiError("not found", 404), "That request is gone."],
         [new JournalApiError("bad", 400), "The server refused that answer."],
     ])("shows a failure and stays answerable after %p", async (error, message) => {
         const client = signedInClient();
@@ -511,8 +511,8 @@ describe("agent_chat card", () => {
     });
 
     it.each([
-        [{ room_id: "" }, "Agent request that can't be answered here: Compare test logs"],
-        [{ target_device_id: undefined, topic: "" }, "Agent request that can't be answered here"],
+        [{ room_id: "" }, "This request can't be answered here: Compare test logs"],
+        [{ target_device_id: undefined, topic: "" }, "This request can't be answered here"],
     ])("renders a malformed request as an inert notice", async (over, text) => {
         rendered = await renderEvent(signedInClient(), chatCardEvent(over));
 
@@ -566,7 +566,7 @@ describe("agent_chat card answered by the Coordinator", () => {
 
         expect(card.querySelector(".mj_PromptOptions")).toBeNull();
         expect(card.querySelector(".mj_PromptResolved_allowed .mj_Answered")?.textContent).toBe(
-            "Approved by the Coordinator — Both boxes work on the same project",
+            "Approved automatically: Both boxes work on the same project",
         );
     });
 
@@ -579,7 +579,7 @@ describe("agent_chat card answered by the Coordinator", () => {
         ]);
 
         expect(card.querySelector(".mj_PromptResolved_denied .mj_Answered")?.textContent).toBe(
-            "Declined by the Coordinator — Both boxes work on the same project",
+            "Declined automatically: Both boxes work on the same project",
         );
     });
 
@@ -594,14 +594,14 @@ describe("agent_chat card answered by the Coordinator", () => {
             ),
         ]);
 
-        expect(card.querySelector(".mj_Answered")?.textContent).toBe("Approved by the Coordinator");
+        expect(card.querySelector(".mj_Answered")?.textContent).toBe("Approved automatically");
     });
 
     it("reads an older journal's Coordinator closing note", () => {
         const resolutions = readAgentChatResolutions([
             chatCardEvent(),
             consentMarker("created"),
-            consentMarker("closed", { comment: { body: "Declined by the Coordinator — not this week." } }, 42),
+            consentMarker("closed", { comment: { body: "Declined automatically: not this week." } }, 42),
         ]);
         expect(resolutions.get("c1:40")).toEqual({ kind: "answered", approved: false, byCoordinator: true });
     });

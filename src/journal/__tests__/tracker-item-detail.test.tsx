@@ -1689,7 +1689,7 @@ describe("ItemDetail spawn consent", () => {
         });
 
         expect(container.querySelector(".mj_TrackerConsent .mj_PromptResolved_approved")?.textContent).toBe(
-            "Approved — starting the session",
+            "Approved. Starting the chat.",
         );
         expect(button(container, "Approve")).toBeUndefined();
     });
@@ -1700,7 +1700,7 @@ describe("ItemDetail spawn consent", () => {
         const { container } = await render(client, consentItem({ state: "closed", awaiting: null }));
 
         expect(container.querySelector(".mj_TrackerConsent .mj_PromptResolved_expired")?.textContent).toBe(
-            "Already answered or expired",
+            "Already answered or timed out.",
         );
         expect(button(container, "Approve")).toBeUndefined();
     });
@@ -1729,7 +1729,7 @@ describe("ItemDetail spawn consent", () => {
         await act(async () => button(container, "Deny")!.click());
 
         expect(container.querySelector(".mj_TrackerConsent .mj_PromptResolved_expired")?.textContent).toBe(
-            "Already answered or expired",
+            "Already answered or timed out.",
         );
     });
 
@@ -1843,15 +1843,11 @@ describe("ItemDetail spawn consent", () => {
             const { container } = await render(client, consentItem());
 
             const card = container.querySelector(".mj_TrackerConsent .mj_PromptCard_spawn")!;
-            expect(card.querySelector(".mj_CoordinatorBadge_text")?.textContent).toBe(
-                "Approved by the Coordinator — Fine",
-            );
-            expect(card.querySelector(".mj_PromptResolved_approved")?.textContent).toBe(
-                "Approved — starting the session",
-            );
+            expect(card.querySelector(".mj_CoordinatorBadge_text")?.textContent).toBe("Approved automatically: Fine");
+            expect(card.querySelector(".mj_PromptResolved_approved")?.textContent).toBe("Approved. Starting the chat.");
             expect(button(container, "Approve")).toBeUndefined();
             expect(button(container, "Deny")).toBeUndefined();
-            expect(button(container, "Stop session")).toBeUndefined();
+            expect(button(container, "Stop chat")).toBeUndefined();
         });
 
         it("names the Coordinator over a closed item's plain settle", async () => {
@@ -1860,7 +1856,7 @@ describe("ItemDetail spawn consent", () => {
             const { container } = await render(client, consentItem({ state: "closed", awaiting: null }));
 
             expect(container.querySelector(".mj_TrackerConsent .mj_CoordinatorBadge_text")?.textContent).toBe(
-                "Declined by the Coordinator — Fine",
+                "Declined automatically: Fine",
             );
             expect(container.querySelector(".mj_TrackerConsent .mj_PromptResolved_declined")?.textContent).toBe(
                 "Denied",
@@ -1881,12 +1877,12 @@ describe("ItemDetail spawn consent", () => {
             expect(
                 container.querySelector(".mj_TrackerConsent .mj_PromptResolved_started .mj_Answered")?.textContent,
             ).toBe("Started");
-            await act(async () => button(container, "Stop session")!.click());
+            await act(async () => button(container, "Stop chat")!.click());
 
             expect(client.sendMessage).toHaveBeenCalledTimes(1);
             expect(client.sendMessage).toHaveBeenCalledWith("/stop", "child-9");
             expect(container.querySelector(".mj_TrackerConsent .mj_CoordinatorBadge_sent")?.textContent).toBe(
-                "Stop sent to the session",
+                "Stop sent to the chat",
             );
         });
 
@@ -1901,7 +1897,7 @@ describe("ItemDetail spawn consent", () => {
             const { container } = await render(client, consentItem({ state: "closed", awaiting: null }));
 
             expect(container.querySelector(".mj_TrackerConsent .mj_CoordinatorBadge")).not.toBeNull();
-            expect(button(container, "Stop session")).toBeUndefined();
+            expect(button(container, "Stop chat")).toBeUndefined();
         });
     });
 
