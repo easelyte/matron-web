@@ -62,7 +62,7 @@ import {
     chatsDemoItems,
     chatsDemoTasks,
 } from "./chats-demo";
-import { RICH_TEXT, TASK_LIST } from "./rich-text";
+import { ORDERED_LISTS, RICH_TEXT, TASK_LIST } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
@@ -1197,6 +1197,20 @@ function mountChats(): void {
                       ? longThread()
                       : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
                   : [],
+        ...(params.has("olMarkers")
+            ? {
+                  events: [
+                      {
+                          seq: 1,
+                          convo_id: selected,
+                          ts: CHATS_DEMO_NOW,
+                          sender: params.get("olMarkers") === "own" ? "user:alice" : "agent:alice",
+                          type: "text" as const,
+                          payload: { body: ORDERED_LISTS },
+                      },
+                  ],
+              }
+            : {}),
         ...(params.has("coordinatorIdentity")
             ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
             : {}),
@@ -2493,22 +2507,35 @@ async function mountScreen(): Promise<void> {
             device_id: comment.author === "agent" ? selectedItem.origin_device_id : 0,
             meta: null,
         }));
-        const comments =
-            threaded.length > 0 || !source?.latest_message || source.latest_message === source.body
-                ? threaded
-                : [
-                      {
-                          id: "cm_1",
-                          item_id: selectedItem.id,
-                          author: "agent" as const,
-                          device_id: selectedItem.origin_device_id,
-                          kind: "comment" as const,
-                          body: source.latest_message,
-                          attachments: [],
-                          meta: null,
-                          created_at: now - 60_000,
-                      },
-                  ];
+        const comments = params.has("olMarkers")
+            ? [
+                  {
+                      id: "fixture-ordered-lists",
+                      item_id: selectedItem.id,
+                      author: params.get("olMarkers") === "own" ? ("user" as const) : ("agent" as const),
+                      device_id: selectedItem.origin_device_id,
+                      kind: "comment" as const,
+                      body: ORDERED_LISTS,
+                      attachments: [],
+                      meta: null,
+                      created_at: now - 60_000,
+                  },
+              ]
+            : threaded.length > 0 || !source?.latest_message || source.latest_message === source.body
+              ? threaded
+              : [
+                    {
+                        id: "cm_1",
+                        item_id: selectedItem.id,
+                        author: "agent" as const,
+                        device_id: selectedItem.origin_device_id,
+                        kind: "comment" as const,
+                        body: source.latest_message,
+                        attachments: [],
+                        meta: null,
+                        created_at: now - 60_000,
+                    },
+                ];
         // Synthetic thread cases for the answer-row layout check.
         const answerCase = params.get("answer-case");
         const answerBodies: Record<string, string> = {
