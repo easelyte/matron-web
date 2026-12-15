@@ -73,6 +73,14 @@ export const TASK_LIST = `Verification checklist
 - [ ] Confirm the release notes, review the checklist, verify the build on each supported device, record the results, and share the summary with the team before the final review.
 - [ ] Record the outcome`;
 
+export const ORDERED_LISTS = [
+    "1. Prepare the sample package",
+    "Verification checklist",
+    Array.from({ length: 22 }, (_, i) => `${i + 1}. Verify sample ${String.fromCharCode(65 + i)}`).join("\n"),
+    "Continue the checklist",
+    "98. Review the notes\n99. Confirm the result\n100. Record the outcome\n101. Share the summary",
+].join("\n\n");
+
 const WIDE_CODE =
     "Here is the command for exporting the sample catalogue.\n\n" +
     "```bash\n" +

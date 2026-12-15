@@ -2202,24 +2202,12 @@ Please see LICENSE files in the repository root for full details.
     padding-inline-start: var(--mn-list-padding);
 }
 
-/* A 10px marker column and 4px gap, also for nested lists. Retain the native
-   list marker for accessibility; the visible marker has empty speech text. */
+/* A marker column and 4px gap, also for nested lists. Retain the native list
+   marker for accessibility; the visible marker has empty speech text. */
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li:not(.task-list-item) {
-    --mn-list-marker: var(--matron-space-5);
+    --mn-list-marker: calc(var(--matron-space-5) + var(--mn-list-extra-digits) * 1ch);
     position: relative;
     padding-inline-start: calc(var(--mn-list-marker) + var(--matron-space-2));
-}
-
-/* Two- and three-digit numbers ("10.", "100.") need a wider marker column, so
-   they never run into the item text. A list that starts at a later number
-   (a numbering continued after a paragraph) may reach two digits too. */
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol[start] > li,
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol:has(> li:nth-child(10)) > li {
-    --mn-list-marker: calc(var(--matron-space-5) * 2);
-}
-
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol:has(> li:nth-child(100)) > li {
-    --mn-list-marker: calc(var(--matron-space-5) * 3);
 }
 
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li::marker {

@@ -47,7 +47,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(ul, ol) {
-    --mn-list-padding: var(--matron-space-7);
+    --mn-list-extra-digits: 0;
+    --mn-list-padding: calc(var(--matron-space-7) + var(--mn-list-extra-digits) * 1ch);
     padding-inline-start: var(--mn-list-padding);
 }
 

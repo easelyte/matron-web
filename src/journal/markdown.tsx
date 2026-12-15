@@ -16,6 +16,7 @@ import React, {
     useState,
     useSyncExternalStore,
     type ComponentPropsWithoutRef,
+    type CSSProperties,
     type ReactNode,
 } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
@@ -648,6 +649,15 @@ export function isSameOriginImage(src: string): boolean {
     }
 }
 
+function OrderedList({ node, start, ...props }: ComponentPropsWithoutRef<"ol"> & ExtraProps) {
+    // Count direct list items only. HAST includes whitespace between them.
+    const count = node?.children.filter((child) => child.type === "element").length ?? 0;
+    const last = (start ?? 1) + count - 1;
+    const extraDigits = String(last).length - 1;
+    const style = extraDigits > 0 ? ({ "--mn-list-extra-digits": extraDigits } as CSSProperties) : undefined;
+    return <ol {...props} start={start} style={style} />;
+}
+
 function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin, richText = false) {
     // Keep short single-word cells (including hyphenated identifiers) atomic. Longer
     // cells can shrink and wrap naturally, so only a truly wide table scrolls.
@@ -660,7 +670,7 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
             />
         );
     return {
-        ...(richText ? { th: cell("th"), td: cell("td") } : {}),
+        ...(richText ? { th: cell("th"), td: cell("td"), ol: OrderedList } : {}),
         table({ node: _node, ...props }) {
             const table = <table {...props} />;
             return richText ? (
