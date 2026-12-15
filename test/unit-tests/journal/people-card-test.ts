@@ -201,42 +201,42 @@ describe("parsePeopleCard", () => {
     });
 
     it("words each direction so the reader knows who is asking", () => {
-        expect(parsePeopleCard(contactOut)!.headline).toBe("Your agent asks to add bob as a contact");
-        expect(parsePeopleCard(contactIn)!.headline).toBe("alice wants to add you as a contact");
-        expect(parsePeopleCard(shareOut)!.headline).toBe("Your agent asks to share a mission with bob");
-        expect(parsePeopleCard(shareIn)!.headline).toBe("alice wants to share a mission with you");
+        expect(parsePeopleCard(contactOut)!.headline).toBe("Your assistant wants to connect you with bob");
+        expect(parsePeopleCard(contactIn)!.headline).toBe("alice wants to connect with you");
+        expect(parsePeopleCard(shareOut)!.headline).toBe("Your assistant wants to share a project with bob");
+        expect(parsePeopleCard(shareIn)!.headline).toBe("alice wants to share a project with you");
         expect(parsePeopleCard(sessionShareOut)!.headline).toBe(
-            "Your agent asks to let bob's agents reach this session",
+            "Your assistant wants to let bob's assistant use this chat",
         );
-        expect(parsePeopleCard(roomOut)!.headline).toBe("Your agent asks to talk with bob's agent");
-        expect(parsePeopleCard(roomIn)!.headline).toBe("alice's agent wants to talk with your session");
-        expect(parsePeopleCard(talkOut)!.headline).toBe("Your agent asks to talk with bob");
-        expect(parsePeopleCard(talkIn)!.headline).toBe("alice's agent wants to talk");
+        expect(parsePeopleCard(roomOut)!.headline).toBe("Your assistant wants to chat with bob's assistant");
+        expect(parsePeopleCard(roomIn)!.headline).toBe("alice's assistant wants to chat with you in this chat");
+        expect(parsePeopleCard(talkOut)!.headline).toBe("Your assistant wants to chat with bob's assistant");
+        expect(parsePeopleCard(talkIn)!.headline).toBe("alice's assistant wants to chat with you");
     });
 
     it("words a raise of an existing share as a raise, not as a new share", () => {
         const card = parsePeopleCard(shareRaiseIn)!;
-        expect(card.headline).toBe("alice asks you to contribute to Docs site (you can read it now)");
-        expect(card.access).toBe("can contribute");
+        expect(card.headline).toBe("alice asks you to help with Docs site (you can view it now)");
+        expect(card.access).toBe("can help");
         expect(card.topic).toBe("Docs site");
         expect(card.consentUrl).toBe("matron://consent/share/gr_3");
         expect(parsePeopleCard({ ...shareRaiseIn, mission: null })!.headline).toBe(
-            "alice asks you to contribute to a mission (you can read it now)",
+            "alice asks you to help with a project (you can view it now)",
         );
         expect(parsePeopleCard({ ...shareRaiseIn, from_level: undefined })!.headline).toBe(
-            "alice asks you to contribute to Docs site",
+            "alice asks you to help with Docs site",
         );
     });
 
     it("keeps the new-share wording when the payload is not a raise", () => {
         expect(parsePeopleCard({ ...shareIn, raise: false, from_level: "read" })!.headline).toBe(
-            "alice wants to share a mission with you",
+            "alice wants to share a project with you",
         );
         expect(parsePeopleCard({ ...shareIn, level: "contribute" })!.headline).toBe(
-            "alice wants to share a mission with you",
+            "alice wants to share a project with you",
         );
         expect(parsePeopleCard({ ...shareOut, raise: true, from_level: "read" })!.headline).toBe(
-            "Your agent asks to share a mission with bob",
+            "Your assistant wants to share a project with bob",
         );
     });
 
@@ -366,28 +366,28 @@ describe("person-to-person card in the timeline", () => {
         const container = await render(client, cardEvent(talkIn));
         const card = container.querySelector(".mj_PeopleCard")!;
 
-        expect(card.textContent).toContain("alice's agent wants to talk");
+        expect(card.textContent).toContain("alice's assistant wants to chat with you");
         expect(card.textContent).toContain("Docs site colours");
         expect(card.textContent).toContain("bob owns the palette");
-        expect(card.querySelector(".mj_PromptLabel")?.textContent).toBe("Talk request");
+        expect(card.querySelector(".mj_PromptLabel")?.textContent).toBe("Chat request");
     });
 
     it.each([
-        ["a new share", shareIn, "alice wants to share a mission with you", "can read"],
-        ["a raise", shareRaiseIn, "alice asks you to contribute to Docs site (you can read it now)", "can contribute"],
+        ["a new share", shareIn, "alice wants to share a project with you", "can view"],
+        ["a raise", shareRaiseIn, "alice asks you to help with Docs site (you can view it now)", "can help"],
     ])("draws an incoming mission share card for %s", async (_name, payload, headline, access) => {
         const client = signedInClient();
         jest.spyOn(client, "findConsentItem").mockResolvedValue(null);
         const container = await render(client, cardEvent(payload));
         const card = container.querySelector(".mj_PeopleCard")!;
 
-        expect(card.querySelector(".mj_PromptLabel")?.textContent).toBe("Mission share");
+        expect(card.querySelector(".mj_PromptLabel")?.textContent).toBe("Sharing a project");
         expect(card.querySelector(".mj_PromptQuestion")?.textContent).toBe(headline);
         expect(card.querySelector(".mj_PeopleDetail_topic .mj_SpawnDetail_value")?.textContent).toBe("Docs site");
         expect(card.querySelector(".mj_PeopleDetail_access .mj_SpawnDetail_value")?.textContent).toBe(access);
     });
 
-    it("offers Answer in the tracker when the mirror item is found, and opens it", async () => {
+    it("offers Answer in For you when the mirror item is found, and opens it", async () => {
         const client = signedInClient();
         const find = jest.spyOn(client, "findConsentItem").mockResolvedValue(12);
         const open = jest.spyOn(client, "openTrackerItem").mockImplementation(() => {});
@@ -395,7 +395,7 @@ describe("person-to-person card in the timeline", () => {
 
         expect(find).toHaveBeenCalledWith("c1", "matron://consent/room/rl_1");
         const button = [...container.querySelectorAll("button")].find((b) =>
-            b.textContent?.includes("Answer in the tracker"),
+            b.textContent?.includes("Answer in For you"),
         );
         expect(button).toBeDefined();
         await act(async () => button!.click());
@@ -408,7 +408,7 @@ describe("person-to-person card in the timeline", () => {
         const container = await render(client, cardEvent(contactIn));
 
         expect(buttonLabels(container)).toEqual([]);
-        expect(container.querySelector(".mj_PeopleCard_hint")?.textContent).toBe("Answer in your tracker (For you)");
+        expect(container.querySelector(".mj_PeopleCard_hint")?.textContent).toBe("Answer in For you");
     });
 
     it("does not look anything up when the payload has no mirror link", async () => {
@@ -417,7 +417,7 @@ describe("person-to-person card in the timeline", () => {
         const container = await render(client, cardEvent({ ...roomOut, room_link_id: "" }));
 
         expect(find).not.toHaveBeenCalled();
-        expect(container.querySelector(".mj_PeopleCard_hint")?.textContent).toBe("Answer in your tracker (For you)");
+        expect(container.querySelector(".mj_PeopleCard_hint")?.textContent).toBe("Answer in For you");
     });
 
     it("draws a hand-over with its own buttons, answered through the client", async () => {

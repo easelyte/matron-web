@@ -99,7 +99,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                         setError("");
                     } else {
                         setStatus("unknown");
-                        setError("Unable to check the request.");
+                        setError("Couldn't load this request.");
                     }
                 }
             },
@@ -134,7 +134,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                     setStatus("loading");
                     setRevision((n) => n + 1);
                 }
-            } else setError("Unable to send your answer. Try again.");
+            } else setError("Your answer didn't send. Try again.");
         } finally {
             setBusy(false);
         }
@@ -142,7 +142,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     const peer = out ? payload.grantee : payload.owner;
     const person = valueOf(peer, "address") || valueOf(payload.person, "address") || card.person;
     const address = displayAddress(person, client.getSnapshot().session?.serverUrl);
-    const access = handover ? "Owner" : payload.level === "contribute" ? "Contribute" : "Read";
+    const access = handover ? "Gives it to you" : payload.level === "contribute" ? "Can help" : "View only";
     const fields = [
         ...(share || handover ? [[out ? "To" : "From", address]] : []),
         ...(card.topic ? [[card.topicLabel === "About" ? "Topic" : card.topicLabel, card.topic]] : []),
@@ -184,7 +184,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                                 <dd>
                                     {label === "Access" ? (
                                         <span className="mn_SharingAccess" aria-label={access}>
-                                            {["Read", "Contribute", "Owner"].map((level) => (
+                                            {["Read", "Contribute", "Gives it to you"].map((level) => (
                                                 <span key={level} data-selected={level === access}>
                                                     {level}
                                                 </span>

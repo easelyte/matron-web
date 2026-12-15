@@ -53,10 +53,10 @@ export function parseConsentDecision(payload: EventPayload): CoordinatorDecision
     return { kind, approved: decision === "approve", reason: oneLineConsentReason(payload.reason), askId };
 }
 
-/** "Approved by the Coordinator — <reason>" / "Declined by the Coordinator". */
+/** "Approved automatically: <reason>" / "Declined automatically". */
 export function coordinatorBadgeText(decision: Pick<CoordinatorDecision, "approved" | "reason">): string {
-    const line = decision.approved ? "Approved by the Coordinator" : "Declined by the Coordinator";
-    return decision.reason ? `${line} — ${decision.reason}` : line;
+    const line = decision.approved ? "Approved automatically" : "Declined automatically";
+    return decision.reason ? `${line}: ${decision.reason}` : line;
 }
 
 function spawnRequestId(event: JournalEvent): string {

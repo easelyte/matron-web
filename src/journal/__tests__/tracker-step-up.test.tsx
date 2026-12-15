@@ -60,7 +60,7 @@ const chatAsk = (over: Partial<TrackerItem> = {}): TrackerItem =>
         kind: "question",
         title: "box-a asks to chat with box-b — review",
         labels: ["consent"],
-        links: [{ url: "matron://consent/chat/room-1/4", title: "Agent chat request" }],
+        links: [{ url: "matron://consent/chat/room-1/4", title: "Chat request" }],
         actions: ["Approve", "Decline"],
         awaiting: "user",
         consent: "chat",
@@ -309,7 +309,7 @@ describe("Spawn requests aimed at a protected box", () => {
             />,
         );
         expect(container.querySelector(".mj_TrackerConsent .mj_SpawnTask")).not.toBeNull();
-        expect(container.textContent).not.toContain("Already answered or expired");
+        expect(container.textContent).not.toContain("Already answered or timed out.");
     });
 
     it("keeps the card's own controls other than Approve and Deny", async () => {

@@ -298,7 +298,7 @@ describe("The invite ask card", () => {
 
     it("approves on the card and shows the minted link once", async () => {
         const card = parsePeopleCard(event.payload)!;
-        expect(card.label).toBe("Invite link request");
+        expect(card.label).toBe("Invite link");
         expect(card.consentUrl).toBe("matron://consent/invite/ask_1");
         const answer = jest.fn(async () => ({
             ask: { id: "ask_1", state: "approved" as const },

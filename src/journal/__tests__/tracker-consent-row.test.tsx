@@ -35,7 +35,7 @@ const chatAsk = (over: Partial<TrackerItem> = {}): TrackerItem =>
         kind: "question",
         title: "box-a asks to chat with box-b — review",
         labels: ["consent"],
-        links: [{ url: "matron://consent/chat/room-1/4", title: "Agent chat request" }],
+        links: [{ url: "matron://consent/chat/room-1/4", title: "Chat request" }],
         actions: ["Approve", "Decline"],
         awaiting: "user",
         ...over,
@@ -129,7 +129,7 @@ describe("Consent requests answered from their For you row", () => {
 
     it("an Approve tap on an invite ask shows the minted link once, in its https form", async () => {
         const fields = `v=1&j=a.example&u=alice&t=${"A".repeat(43)}&fp=gs462nr3vwew6cbb2cxzvrtide`;
-        const ask = chatAsk({ links: [{ url: "matron://consent/invite/ask_1", title: "Invite link request" }] });
+        const ask = chatAsk({ links: [{ url: "matron://consent/invite/ask_1", title: "Invite link" }] });
         const answered = { ...ask, state: "closed" as const, awaiting: null, resolution: "decided" as const };
         const postItemComment = jest.fn().mockResolvedValue({
             item: answered,

@@ -30,9 +30,9 @@ const names = [
     [/^Read$/, "Reading a file", "Reading"],
     [/^(Grep|Glob)$/, "Reading files"],
     [/^(Edit|Write|MultiEdit|apply_patch|file_change)$/, "Editing a file", "Editing"],
-    [/^NotebookEdit$/, "Running NotebookEdit", "Editing"],
+    [/^NotebookEdit$/, "Editing a notebook", "Editing"],
     [/^Web(Fetch|Search)$/, "Searching the web"],
-    [/^(Task|Agent)$/, "Running a subagent"],
+    [/^(Task|Agent)$/, "Running a helper task"],
 ] as const;
 
 export function slowTool(event: JournalEvent) {
@@ -93,9 +93,9 @@ The session couldn[’']t resume.*|Could not resume · start a new session
 That conversation can no longer be found or resumed.*|Conversation unavailable · start a new session
 Could not carry on.*|Could not continue
 Session ended \(exit -?\d+\)$|Session ended unexpectedly
-Mission #(-?\d+) closed over (.*?)$|Closed mission #$1 with items $2 still open
-Mission #(-?\d+) (renamed|started|closed)(.*?)$|!$2 mission #$1$3
-Mission #(-?\d+) handed to (.*?)(?: · .*?)?$|Transferred mission #$1 to $2
+Mission #(-?\d+) closed over (.*?)$|Project finished, tasks $2 still open
+Mission #(-?\d+) (renamed|started|closed)(.*?)$|!$2 project$3
+Mission #(-?\d+) handed to (.*?)(?: · .*?)?$|Gave a project to $2
 Agent (?=(?:saved|updated) a memory)|!
 (?:Coordinator )?(created|updated|You deleted) a routine|!$1 a scheduled task
 Coordinator · (.*?) · Done$|Ran scheduled task · $1
@@ -117,11 +117,11 @@ Agent spawn request$|Request to start a helper
 (-?\d+) important thing(s?) unseen for over (-?\d+) hour(s?)$|$1 important updates unread for over $3 h
 Reminder #-?\d+ \(set by the agent\): ["“”](.*?)["“”]$|Reminder · $1
 Timer #-?\d+: sending ["“”](.*?)["“”]$|Sending reminder · $1
-Idle (.*?) — asked .* status before.*|Idle $1 · asked to refresh mission status
+Idle (.*?) — asked .* status before.*|Idle $1 · asked to refresh project status
 Idle (.*?) — compacting.*|Idle $1 · shortening the conversation
 Idle (.*?) — asked .* status;.*|Idle $1 · asked to refresh and will shorten the conversation
 Model switched — carrying on\.$|Switched models · continuing
-You are now in a room$|Joined the room
+You are now in a room$|Joined the chat
 Agent ["“”](.*?)["“”] requests a chat .* about ["“”](.*?)["“”]$|$1 requested a chat · $2
 Agent ["“”](.*?)["“”] asks to join .* ["“”](.*?)["“”]$|$1 asked to join · $2
 Agent ["“”](.*?)["“”] started a chat.*|$1 started a chat
@@ -131,7 +131,7 @@ The usage limit has reset — sending.*|Usage limit reset · continuing the Coor
 Queued — this chat is mid-turn.*|Message waiting until the reply finishes
 Not delivered — this chat is muted\.$|Message not sent · chat muted
 This session was asleep.*|Waking the session to deliver a message
-Couldn[’']t deliver .*still in the room.*|Message not sent · still available in the room
+Couldn[’']t deliver .*still in the room.*|Message not sent · still saved in the chat
 Bash failed$|Command failed · retried
 `
     .trim()
@@ -142,9 +142,9 @@ Bash failed$|Command failed · retried
     });
 
 export function plainNotice(text: string, kind?: string): string {
-    if (kind === "room_message" && text.includes(": ")) return "Received a room message from " + text.split(": ")[0];
+    if (kind === "room_message" && text.includes(": ")) return "Got a message from " + text.split(": ")[0];
     if (kind === "link" && text === "Example link") return "Shared a link";
-    if (kind === "other" && text === "Example other") return "Session update";
+    if (kind === "other" && text === "Example other") return "Update";
     for (const [pattern, after] of wording) {
         if (pattern.test(text)) {
             const cap = after.startsWith("!");
