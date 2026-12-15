@@ -71,14 +71,16 @@ export function useFileDrop(allowed: boolean, onFiles: (files: File[]) => void, 
     const [active, setActive] = useState(false);
     useEffect(() => setActive(false), [allowed, target]);
     const isFileDrag = (event: React.DragEvent): boolean => Array.from(event.dataTransfer.types).includes("Files");
+    const acceptFileDrag = (event: React.DragEvent): void => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        if (allowed) setActive(true);
+    };
     return {
         active: active && allowed,
         handlers: {
-            onDragOver(event: React.DragEvent) {
-                if (!isFileDrag(event)) return;
-                event.preventDefault();
-                if (allowed) setActive(true);
-            },
+            onDragEnter: acceptFileDrag,
+            onDragOver: acceptFileDrag,
             onDrop(event: React.DragEvent) {
                 if (!isFileDrag(event)) return;
                 event.preventDefault();
