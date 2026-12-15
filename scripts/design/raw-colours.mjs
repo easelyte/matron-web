@@ -36,6 +36,35 @@ const paintProperty =
     /^(?:--|.*color$|background|border(?:-?(?:top|right|bottom|left|block|inline|start|end))*|outline|fill|stroke|(?:(?:box|text)-?)?shadow|filter|mask|(?:webkit)?text-?decoration)/i;
 const hits = [];
 
+// Root definitions of rebound properties supply the current look. Keep scanning
+// them in --inventory, and require both the token binding and the current-look
+// restoration before treating a root literal as legacy-only.
+const palette = postcss.parse(fs.readFileSync(path.join(root, "src/journal/new/legacy-palette.pcss"), "utf8"));
+const bindings = new Map(
+    palette.nodes
+        .filter((node) => node.type === "rule")
+        .map((rule) => [
+            rule.selectors.join(", "),
+            new Map(rule.nodes.filter((node) => node.type === "decl").map(({ prop, value }) => [prop, value])),
+        ]),
+);
+const rebound = bindings.get('[data-look="new"], [data-shell="new"]');
+const snapshot = bindings.get(":root");
+const restored = bindings.get('[data-look="current"], [data-palette="current"]');
+
+function isCurrentPaletteLiteral({ file, context }) {
+    if (file !== "src/journal/shell.pcss" && file !== "src/journal/tracker.pcss") return false;
+    const match = /^(?::root|\[data-theme="dark"\]) \/ (--mj-[\w-]+)$/.exec(context);
+    if (!match) return false;
+    const prop = match[1];
+    const legacy = `--mn-current-${prop.slice(5)}`;
+    return (
+        rebound?.get(prop)?.includes("var(--matron-") &&
+        snapshot?.get(legacy) === `var(${prop})` &&
+        restored?.get(prop) === `var(${legacy})`
+    );
+}
+
 function scanValue(file, context, value, line, checkNames = false) {
     // Strings and url() may hold identifiers or fragment references. Inspect SVG paint
     // attributes inside data URLs separately, since those colours live in the image.
@@ -172,6 +201,7 @@ if (inventory) {
         process.exitCode = 1;
     }
     for (const hit of hits) {
+        if (isCurrentPaletteLiteral(hit)) continue;
         if (!remaining.delete(key(hit))) {
             console.error(`${hit.file}:${hit.line}: ${hit.value} in ${hit.context}. Use a --matron-* token.`);
             process.exitCode = 1;
