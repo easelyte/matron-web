@@ -341,8 +341,7 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-compact-meta);
 }
 
-/* FY-10: the answer button sizes its own grid track beside the preview and meta. The open
-   button spans the row so it keeps the full click target and shares the tracks with the answer. */
+/* The open button spans the row to share the answer button's grid and keep its click target. */
 [data-look="new"] .mn_FyRow:has(> .mn_FyRow_button) {
     display: grid;
     container-type: inline-size;
@@ -372,6 +371,21 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+@container fylist (width < 400px) {
+    [data-look="new"] .mn_FyRow:has(> .mn_FyRow_button) {
+        grid-template-areas:
+            "glyph head"
+            "glyph summary"
+            "glyph meta"
+            "glyph button";
+        grid-template-columns: calc(var(--matron-space-6) + var(--matron-size-glyph)) minmax(0, 1fr);
+    }
+
+    [data-look="new"] .mn_FyRow_button {
+        justify-self: start;
+    }
 }
 
 /* FY-13: closed and spare rows. */
@@ -558,6 +572,13 @@ Please see LICENSE files in the repository root for full details.
         width: max(100%, var(--matron-height-glass));
         height: max(100%, var(--matron-height-glass));
         translate: -50% -50%;
+    }
+
+    @container fylist (width < 400px) {
+        /* Fit the expanded touch target between the meta line and the next row. */
+        [data-look="new"] .mn_FyRow_button {
+            margin-block: calc((var(--matron-height-glass) - var(--matron-height-pill)) / 2);
+        }
     }
 }
 

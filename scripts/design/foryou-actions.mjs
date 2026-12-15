@@ -11,6 +11,7 @@ import { chromium } from "@playwright/test";
 import { DESIGN, ensureDesign, openPage, readJson, serve } from "./lib.mjs";
 
 const widths = [390, 700, 1280];
+const stackedActionWidth = 400;
 const referencePath = "design/foryou-action-reference.json";
 const args = process.argv.slice(2);
 const proto = args.includes("--proto") ? args[args.indexOf("--proto") + 1] : undefined;
@@ -40,6 +41,7 @@ function measure(row, prototype) {
     const overlaps = (rect) =>
         Math.min(b.right, rect.right) > Math.max(b.left, rect.left) &&
         Math.min(b.bottom, rect.bottom) > Math.max(b.top, rect.top);
+    const h = head?.getBoundingClientRect();
     return {
         width: b.width,
         height: b.height,
@@ -56,9 +58,12 @@ function measure(row, prototype) {
         border: parseFloat(c.borderWidth),
         gap: b.left - s.right,
         clear: s.right < b.left && m.right < b.left,
-        overlaps: head
+        belowMeta: b.top >= m.bottom,
+        alignedWithText: Math.abs(b.left - s.left) <= 0.5,
+        fullPreview: h && Math.abs(s.left - h.left) <= 0.5 && Math.abs(s.right - h.right) <= 0.5,
+        overlaps: h
             ? [
-                  ["title/time", head.getBoundingClientRect()],
+                  ["title/time", h],
                   ["preview", s],
                   ["meta", m],
               ]
@@ -85,6 +90,17 @@ function check(ok, name) {
     if (!ok) {
         failures++;
         console.error(name);
+    }
+}
+function checkLayout(row, narrow, label) {
+    check(row.contained, label + ": action stays within the row");
+    check(!row.overlaps.length, label + ": action overlaps " + row.overlaps.join(", "));
+    if (narrow) {
+        check(row.belowMeta, label + ": action sits below the meta line");
+        check(row.alignedWithText, label + ": action aligns with the text column");
+        check(row.fullPreview, label + ": preview fills the text column");
+    } else {
+        check(row.clear, label + ": preview and meta leave room beside the action");
     }
 }
 const shots = process.env.FY_SHOTS;
@@ -127,24 +143,18 @@ try {
                 (width === 390 ? "iphone" : "web"),
         });
         await page.locator(".mn_FyRow_button").last().waitFor();
+        const narrow = (await page.locator(".mn_FyList").boundingBox()).width < stackedActionWidth;
         const rows = [];
         for (const row of await page.locator(".mn_FyRow").all()) rows.push(await row.evaluate(measure, false));
         check(rows.length === 2 && errors.length === 0, width + ": fixture rows");
         for (const [i, row] of rows.entries()) {
-            for (const key of [
-                "clear",
-                "contained",
-                "clean",
-                "comments",
-                "accessible",
-                "capped",
-                "previewEllipsis",
-                "metaEllipsis",
-            ])
+            checkLayout(row, narrow, width + " row " + i);
+            for (const key of ["clean", "comments", "accessible", "capped", "previewEllipsis", "metaEllipsis"])
                 check(row[key], width + " row " + i + ": " + key);
             if (i === 1) check(row.truncated, width + ": long action ellipsis");
             for (const [key, want] of Object.entries(reference[width])) {
                 if (key === "width" && i === 1) continue;
+                if (narrow && ["right", "center", "rowHeight", "gap"].includes(key)) continue;
                 const tolerance = key === "width" ? 3 : 0.5;
                 check(
                     Math.abs(row[key] - want) <= tolerance,
@@ -172,12 +182,13 @@ try {
         const divider = page.getByRole("separator", { name: "Resize the list" });
         const checkRows = async (state) => {
             const listWidth = (await list.boundingBox()).width;
+            const narrow = listWidth < stackedActionWidth;
             const label = `${width} viewport, ${listWidth}px list, ${state}`;
             check((await rows.count()) === 3, label + ": fixture rows");
             for (const [i, row] of (await rows.all()).entries()) {
                 const result = await row.evaluate(measure, false);
-                check(!result.overlaps.length, `${label}: row ${i + 1} overlaps ${result.overlaps.join(", ")}`);
-                check(result.clear && result.contained, `${label}: row ${i + 1} has room for the action`);
+                checkLayout(result, narrow, `${label}: row ${i + 1}`);
+                check(result.height === 24, `${label}: row ${i + 1} action height`);
                 check(result.accessible && result.capped, `${label}: row ${i + 1} action label and width`);
                 if (i > 0) check(result.truncated, `${label}: row ${i + 1} long action ellipsis`);
                 check(result.emptyPreview === (i === 2), `${label}: row ${i + 1} preview fixture`);
@@ -207,6 +218,7 @@ try {
         };
         await rows.last().locator(".mn_FyRow_button").waitFor();
         await checkRows("closed");
+        if (shots && phone) await screenshot("390");
         if (!phone) {
             await resize(0);
             check((await list.boundingBox()).width === 280, width + ": minimum list width");
