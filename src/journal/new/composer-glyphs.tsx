@@ -12,3 +12,15 @@ import { PrototypeIcon } from "./prototype-icon";
 export function AttachGlyph(): React.ReactElement {
     return <PrototypeIcon name="plus" className="mn_BarGlyph" />;
 }
+
+/** The arrow inside the round accent Send button. */
+/* The bar's glyphs: the design's own drawings, at its 1.5 stroke. */
+
+export function SendGlyph(): React.ReactElement {
+    return <PrototypeIcon name="send" className="mn_SendGlyph" />;
+}
+
+/** Voice note: the mic capsule on its stand. */
+export function MicGlyph(): React.ReactElement {
+    return <PrototypeIcon name="mic" className="mn_BarGlyph" />;
+}

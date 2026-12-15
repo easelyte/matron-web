@@ -241,17 +241,7 @@ export function HeaderSearchButton({ onClick }: { onClick: () => void }): React.
     );
 }
 
-/** The arrow inside the round accent Send button. */
-/* The bar's glyphs: the design's own drawings, at its 1.5 stroke. */
-
-export function SendGlyph(): React.ReactElement {
-    return <PrototypeIcon name="send" className="mn_SendGlyph" />;
-}
-
-/** Voice note: the mic capsule on its stand. */
-export function MicGlyph(): React.ReactElement {
-    return <PrototypeIcon name="mic" className="mn_BarGlyph" />;
-}
+export { MicGlyph, SendGlyph } from "../composer-glyphs";
 
 /** Stop: a rounded square. */
 export function StopGlyph(): React.ReactElement {

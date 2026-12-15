@@ -189,6 +189,7 @@ describe("ItemDetail reply box", () => {
     });
 
     afterEach(() => {
+        jest.restoreAllMocks();
         Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: realMediaDevices });
         delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
         document.body.innerHTML = "";
@@ -201,6 +202,51 @@ describe("ItemDetail reply box", () => {
         await type(container, "some words");
         expect(container.querySelector(".mj_TrackerComposer_mic")).not.toBeNull();
         expect(sendButton(container)).not.toBeNull();
+    });
+
+    it("opens the phone Photo/File menu and stages multiple files through either choice", async () => {
+        jest.replaceProperty(window, "innerWidth", 390);
+        const container = await renderItem(fakeClient(), "new");
+        const attach = container.querySelector<HTMLButtonElement>(".mj_TrackerComposer_attach")!;
+        const picker = container.querySelector<HTMLInputElement>(".mj_TrackerComposer_file")!;
+        const openedWith: string[] = [];
+        jest.spyOn(picker, "click").mockImplementation(() => openedWith.push(picker.accept));
+        const menu = (): Element | null => document.querySelector('[role="menu"][aria-label="Attach"]');
+
+        expect(attach.getAttribute("aria-haspopup")).toBe("menu");
+        expect(picker.multiple).toBe(true);
+        await click(attach);
+        expect(openedWith).toEqual([]);
+        const choices = [...menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+        expect(choices.map((choice) => choice.textContent?.trim())).toEqual(["Photo", "File"]);
+        expect(document.activeElement).toBe(choices[0]);
+        await click(choices[0]);
+        expect(menu()).toBeNull();
+        expect(document.activeElement).toBe(attach);
+        await pick(container, [new File(["a"], "a.png"), new File(["b"], "b.png")]);
+
+        await click(attach);
+        await click(menu()!.querySelectorAll('[role="menuitem"]')[1] as HTMLElement);
+        await pick(container, [new File(["a"], "a.txt"), new File(["b"], "b.txt")]);
+        expect(openedWith).toEqual(["image/*", ""]);
+        expect(chips(container)).toEqual(["a.png", "b.png", "a.txt", "b.txt"]);
+    });
+
+    it.each([
+        ["current", 390],
+        ["new", 1440],
+    ] as const)("opens the file picker directly in the %s look at %i px", async (variant, width) => {
+        jest.replaceProperty(window, "innerWidth", width);
+        const container = await renderItem(fakeClient(), variant);
+        const attach = container.querySelector<HTMLButtonElement>(".mj_TrackerComposer_attach")!;
+        const picker = container.querySelector<HTMLInputElement>(".mj_TrackerComposer_file")!;
+        const open = jest.spyOn(picker, "click").mockImplementation(() => {});
+
+        await click(attach);
+        expect(attach.hasAttribute("aria-haspopup")).toBe(false);
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(picker.accept).toBe("");
+        expect(picker.multiple).toBe(true);
     });
 
     it("stages picked files in a tray above the box, each removable", async () => {
@@ -685,39 +731,42 @@ describe("ItemDetail reply box", () => {
     });
 
     describe("voice note", () => {
-        it("sends one comment: the typed text as body, the voice note first, then the staged files", async () => {
-            const client = fakeClient();
-            const container = await renderItem(client);
-            const shot = new File(["a"], "a.png", { type: "image/png" });
-            await pick(container, [shot]);
-            await type(container, "listen to this");
-            const upload = deferred<TrackerAttachment | null>();
-            client.uploadTrackerAttachment.mockImplementationOnce(() => upload.promise);
+        it.each(["current", "new"] as const)(
+            "sends the draft, voice note and staged files together (%s)",
+            async (variant) => {
+                const client = fakeClient();
+                const container = await renderItem(client, variant);
+                const shot = new File(["a"], "a.png", { type: "image/png" });
+                await pick(container, [shot]);
+                await type(container, "listen to this");
+                const upload = deferred<TrackerAttachment | null>();
+                client.uploadTrackerAttachment.mockImplementationOnce(() => upload.promise);
 
-            await recordVoiceNote(container);
+                await recordVoiceNote(container);
 
-            // The draft and the tray clear as the send starts, before the upload settles.
-            expect(input(container).value).toBe("");
-            expect(chips(container)).toEqual([]);
+                // The draft and the tray clear as the send starts, before the upload settles.
+                expect(input(container).value).toBe("");
+                expect(chips(container)).toEqual([]);
 
-            const voice = client.uploadTrackerAttachment.mock.calls[0][0] as File;
-            expect(voice.name).toBe("voice-note.webm");
-            expect(voice.type).toBe("audio/webm;codecs=opus");
-            expect(client.uploadTrackerAttachment.mock.calls[1][0]).toBe(shot);
+                const voice = client.uploadTrackerAttachment.mock.calls[0][0] as File;
+                expect(voice.name).toBe("voice-note.webm");
+                expect(voice.type).toBe("audio/webm;codecs=opus");
+                expect(client.uploadTrackerAttachment.mock.calls[1][0]).toBe(shot);
 
-            const voiceAttachment = { blob_ref: "ref-voice", mime: voice.type, name: voice.name, size: voice.size };
-            await act(async () => {
-                upload.resolve(voiceAttachment);
-            });
+                const voiceAttachment = { blob_ref: "ref-voice", mime: voice.type, name: voice.name, size: voice.size };
+                await act(async () => {
+                    upload.resolve(voiceAttachment);
+                });
 
-            expect(client.postTrackerComment).toHaveBeenCalledTimes(1);
-            expect(client.postTrackerComment).toHaveBeenCalledWith(
-                12,
-                { body: "listen to this", attachments: [voiceAttachment, uploaded(shot)] },
-                expect.any(String),
-            );
-            expect(container.querySelector(".mj_VoiceRecording")).toBeNull();
-        });
+                expect(client.postTrackerComment).toHaveBeenCalledTimes(1);
+                expect(client.postTrackerComment).toHaveBeenCalledWith(
+                    12,
+                    { body: "listen to this", attachments: [voiceAttachment, uploaded(shot)] },
+                    expect.any(String),
+                );
+                expect(container.querySelector(".mj_VoiceRecording")).toBeNull();
+            },
+        );
 
         it("has one send while recording: the box's own send gives way to the recording bar", async () => {
             const container = await renderItem(fakeClient());
@@ -935,11 +984,11 @@ describe("ItemDetail reply box", () => {
             expect(chips(container)).toEqual([]);
         });
 
-        it("a failed note goes again with its own text; text typed meanwhile goes on a new comment", async () => {
+        it.each(["current", "new"] as const)("retries a held note with its original draft (%s)", async (variant) => {
             const client = fakeClient();
             const post = deferred<TrackerCommentOutcome>();
             client.postTrackerComment.mockImplementationOnce(() => post.promise);
-            const container = await renderItem(client);
+            const container = await renderItem(client, variant);
             await pick(container, [new File(["a"], "a0.png", { type: "image/png" })]);
             await type(container, "first thought");
 

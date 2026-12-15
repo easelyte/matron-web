@@ -233,8 +233,8 @@ describe("new-look style rules", () => {
     });
 
     it("gives the reply field no resize grip, over the shared textarea rule that adds one", () => {
-        const decls = rules(`${NEW_DIR}/for-you/item-detail.pcss`)
-            .filter((r) => r.selectors.some((s) => s.endsWith(".mn_FyDetail .mj_TrackerComposer_input")))
+        const decls = rules(`${NEW_DIR}/composer.pcss`)
+            .filter((r) => r.selectors.some((s) => s.endsWith("textarea.mj_ComposerInput_input")))
             .flatMap((r) => r.nodes)
             .filter((n) => n.type === "decl" && n.prop === "resize");
         expect(decls.map((d) => (d.type === "decl" ? d.value : ""))).toEqual(["none"]);

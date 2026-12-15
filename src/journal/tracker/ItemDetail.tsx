@@ -19,7 +19,7 @@ Please see LICENSE files in the repository root for full details.
 import { ApprovalKeySheet } from "./ApprovalKeySheet";
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PrototypeIcon } from "../new/prototype-icon";
-import { AttachGlyph } from "../new/composer-glyphs";
+import { AttachGlyph, MicGlyph, SendGlyph } from "../new/composer-glyphs";
 import { createPortal } from "react-dom";
 
 import { AgentSpawnCard, type AgentSpawnDecision, isAnswerableAgentSpawn } from "../agent-spawn-card";
@@ -28,8 +28,10 @@ import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } f
 import { copyFeedback, useFeedback } from "../feedback";
 import { copyText } from "../clipboard";
 import { JumpToBottom } from "../jump-to-bottom";
+import { CHATS_FIELD_MAX_PX } from "../chats-look";
+import { NewVoiceRecordingBar } from "../new/chats/NewVoiceRecordingBar";
 import { ComposerAttach, useFileDrop } from "../composer-attachments";
-import { isSendKey, useComposerEnterKeyHint } from "../composer-input";
+import { isSendKey, useAutoGrow, useComposerEnterKeyHint } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
 import {
@@ -484,10 +486,6 @@ function SpawnConsentCard({
             </div>
         </div>
     );
-}
-
-function SendUpGlyph(): React.ReactElement {
-    return <PrototypeIcon name="send" />;
 }
 
 /** The new look's label over an approval's task, with a Copy for the task's text. */
@@ -1153,6 +1151,7 @@ export function ItemDetail({
     const agents = snapshot.agents;
     const originLabel = useMemo(() => itemOriginLabel(item, conversations, agents), [item, conversations, agents]);
     const variant = useDetailVariant();
+    const sharedComposer = variant === "new" && !inPreview;
     const drop = useFileDrop(variant === "new" && !busy, addFiles, item.id);
     const actionFeedback = useFeedback(variant === "new");
     const originParts = useMemo(() => itemOriginParts(item, conversations, agents), [item, conversations, agents]);
@@ -1335,8 +1334,12 @@ export function ItemDetail({
         client,
         onRecorded: (blob) => void sendVoiceNote(blob),
         kind: "item",
+        bars: sharedComposer,
+        allowReview: false,
         title: item.title || `#${item.num}`,
     });
+
+    const sharedReplyRef = useAutoGrow(replyBoxRef, reply, CHATS_FIELD_MAX_PX);
 
     // A tap on a comment's button is a comment whose body is the label, addressed to the asking
     // comment. Same retry rule as a typed reply: a tap that failed keeps its key, so tapping the same
@@ -1636,6 +1639,156 @@ export function ItemDetail({
               : liveSet === item.id && item.state === "open"
                 ? "below"
                 : null;
+
+    const replyInput = (
+        <textarea
+            ref={sharedComposer ? sharedReplyRef : replyBoxRef}
+            className={sharedComposer ? "mj_TrackerComposer_input mj_ComposerInput_input" : "mj_TrackerComposer_input"}
+            rows={1}
+            enterKeyHint={variant === "new" ? replyEnterKeyHint : undefined}
+            placeholder={
+                variant !== "new"
+                    ? "Reply…"
+                    : headKind === "approval" && item.state === "open"
+                      ? "Ask a question first…"
+                      : `Reply to ${replyTarget}…`
+            }
+            value={reply}
+            disabled={busy}
+            onChange={(event) => editReply(event.target.value)}
+            onPaste={(event) => {
+                const files = event.clipboardData ? namedPastedFiles(event.clipboardData) : [];
+                if (files.length > 0) {
+                    event.preventDefault();
+                    addFiles(files);
+                }
+            }}
+            onKeyDown={(event) => {
+                // The new look sends like the chat composer (Enter sends, Shift+Enter
+                // is a new line, nothing while an IME composes); the current look
+                // keeps Enter for new lines and sends on Cmd/Ctrl+Enter.
+                const sends =
+                    variant === "new" ? isSendKey(event) : (event.metaKey || event.ctrlKey) && event.key === "Enter";
+                if (sends) {
+                    event.preventDefault();
+                    void send(true);
+                }
+            }}
+        />
+    );
+    const replyControls = (
+        <>
+            <VoiceErrorBanner recorder={voice} newLook={variant === "new"} />
+            {heldVoice.map((held) => (
+                <div key={held.entry.id} className="mj_TrackerComposer_heldVoice" role="status">
+                    <span className="mj_TrackerComposer_heldVoiceText">Voice note not sent</span>
+                    <button
+                        type="button"
+                        className="mj_TrackerComposer_heldVoiceRetry"
+                        aria-label="Retry the voice note"
+                        disabled={busy}
+                        onClick={() => void retryHeldVoice(held)}
+                    >
+                        Retry
+                    </button>
+                    <button
+                        type="button"
+                        className="mj_TrackerComposer_heldVoiceDiscard"
+                        aria-label="Discard the voice note"
+                        disabled={busy}
+                        onClick={() => discardHeldVoice(held)}
+                    >
+                        Discard
+                    </button>
+                </div>
+            ))}
+            {replyFailure && (reply.trim() || staged.length > 0) ? (
+                <div className="mj_TrackerComposer_failure" role="alert">
+                    <span className="mj_TrackerComposer_failureText">
+                        {replyFailureHeadline(replyFailure)} {replyFailure.reason}
+                    </span>
+                    <button
+                        type="button"
+                        className="mj_TrackerComposer_failureRetry"
+                        aria-label="Retry the reply"
+                        disabled={busy}
+                        onClick={() => void send()}
+                    >
+                        Retry
+                    </button>
+                    <button
+                        type="button"
+                        className="mj_TrackerComposer_failureDiscard"
+                        aria-label="Discard the reply"
+                        disabled={busy}
+                        onClick={discardReply}
+                    >
+                        Discard
+                    </button>
+                </div>
+            ) : null}
+            <StagedTray staged={staged} locked={busy} onRemove={removeStaged} />
+            {reply.trim().length > JOURNAL_BODY_MAX ? (
+                <div className="mj_TrackerComposer_limit" role="status">
+                    {bodyTooLongMessage()} ({reply.trim().length.toLocaleString("en-US")} now.)
+                </div>
+            ) : null}
+            {staged.length > JOURNAL_ATTACHMENTS_MAX ? (
+                <div className="mj_TrackerComposer_limit" role="status">
+                    {staged.length} files will go as {planReply(reply.trim(), staged, attemptedRef.current).length}{" "}
+                    replies of up to {JOURNAL_ATTACHMENTS_MAX}.
+                </div>
+            ) : null}
+            {voice.voiceState === "recording" ? (
+                sharedComposer ? (
+                    <NewVoiceRecordingBar recorder={voice} sendLabel="Stop and send voice reply" />
+                ) : (
+                    <VoiceRecordingBar recorder={voice} sendLabel="Stop and send voice reply" />
+                )
+            ) : (
+                <div className={sharedComposer ? "mj_ComposerRow" : "mj_TrackerComposer_row"}>
+                    <ComposerAttach
+                        className="mj_TrackerComposer_attach"
+                        inputClassName="mj_TrackerComposer_file"
+                        label="Attach photos or files"
+                        disabled={busy}
+                        phoneMenu={sharedComposer}
+                        contextKey={item.num}
+                        glyph={
+                            inPreview ? <PrototypeIcon name="clip" /> : variant === "new" ? <AttachGlyph /> : undefined
+                        }
+                        onFiles={addFiles}
+                    />
+                    {sharedComposer ? (
+                        <div className="mj_ComposerField">
+                            <div className="mj_ComposerInput">{replyInput}</div>
+                        </div>
+                    ) : (
+                        replyInput
+                    )}
+                    <VoiceMicButton
+                        recorder={voice}
+                        className="mj_ComposerControl mj_ComposerMic mj_TrackerComposer_mic"
+                        label="Record a voice reply"
+                        icon={
+                            sharedComposer ? <MicGlyph /> : variant === "new" ? <PrototypeIcon name="mic" /> : undefined
+                        }
+                    />
+                    <button
+                        type="button"
+                        className={
+                            sharedComposer ? "mj_TrackerComposer_send mj_ComposerSend" : "mj_TrackerComposer_send"
+                        }
+                        aria-label="Send reply"
+                        disabled={(!reply.trim() && staged.length === 0) || busy || voice.voiceState === "requesting"}
+                        onClick={() => void send()}
+                    >
+                        {variant === "new" ? <SendGlyph /> : <SendIcon />}
+                    </button>
+                </div>
+            )}
+        </>
+    );
 
     const detail = (
         <div className="mj_TrackerDetail" {...(variant === "new" ? drop.handlers : {})}>
@@ -2029,7 +2182,7 @@ export function ItemDetail({
                     </div>
                 ) : null}
 
-                <WorkingIndicator label={working} />
+                {!sharedComposer && <WorkingIndicator label={working} />}
             </div>
 
             <div className="mj_TrackerComposer" ref={voice.containerRef}>
@@ -2050,139 +2203,15 @@ export function ItemDetail({
                         <PrototypeIcon name="arrdn" />
                     </JumpToBottom>
                 )}
-                <VoiceErrorBanner recorder={voice} newLook={variant === "new"} />
-                {heldVoice.map((held) => (
-                    <div key={held.entry.id} className="mj_TrackerComposer_heldVoice" role="status">
-                        <span className="mj_TrackerComposer_heldVoiceText">Voice note not sent</span>
-                        <button
-                            type="button"
-                            className="mj_TrackerComposer_heldVoiceRetry"
-                            aria-label="Retry the voice note"
-                            disabled={busy}
-                            onClick={() => void retryHeldVoice(held)}
-                        >
-                            Retry
-                        </button>
-                        <button
-                            type="button"
-                            className="mj_TrackerComposer_heldVoiceDiscard"
-                            aria-label="Discard the voice note"
-                            disabled={busy}
-                            onClick={() => discardHeldVoice(held)}
-                        >
-                            Discard
-                        </button>
-                    </div>
-                ))}
-                {replyFailure && (reply.trim() || staged.length > 0) ? (
-                    <div className="mj_TrackerComposer_failure" role="alert">
-                        <span className="mj_TrackerComposer_failureText">
-                            {replyFailureHeadline(replyFailure)} {replyFailure.reason}
-                        </span>
-                        <button
-                            type="button"
-                            className="mj_TrackerComposer_failureRetry"
-                            aria-label="Retry the reply"
-                            disabled={busy}
-                            onClick={() => void send()}
-                        >
-                            Retry
-                        </button>
-                        <button
-                            type="button"
-                            className="mj_TrackerComposer_failureDiscard"
-                            aria-label="Discard the reply"
-                            disabled={busy}
-                            onClick={discardReply}
-                        >
-                            Discard
-                        </button>
-                    </div>
-                ) : null}
-                <StagedTray staged={staged} locked={busy} onRemove={removeStaged} />
-                {reply.trim().length > JOURNAL_BODY_MAX ? (
-                    <div className="mj_TrackerComposer_limit" role="status">
-                        {bodyTooLongMessage()} ({reply.trim().length.toLocaleString("en-US")} now.)
-                    </div>
-                ) : null}
-                {staged.length > JOURNAL_ATTACHMENTS_MAX ? (
-                    <div className="mj_TrackerComposer_limit" role="status">
-                        {staged.length} files will go as {planReply(reply.trim(), staged, attemptedRef.current).length}{" "}
-                        replies of up to {JOURNAL_ATTACHMENTS_MAX}.
-                    </div>
-                ) : null}
-                {voice.voiceState === "recording" ? (
-                    <VoiceRecordingBar recorder={voice} sendLabel="Stop and send voice reply" />
+                {sharedComposer ? (
+                    <>
+                        <WorkingIndicator label={working} floating />
+                        <div className="mj_Composer_wrapper" data-look="new">
+                            {replyControls}
+                        </div>
+                    </>
                 ) : (
-                    <div className="mj_TrackerComposer_row">
-                        <ComposerAttach
-                            className="mj_TrackerComposer_attach"
-                            inputClassName="mj_TrackerComposer_file"
-                            label="Attach photos or files"
-                            disabled={busy}
-                            glyph={
-                                inPreview ? (
-                                    <PrototypeIcon name="clip" />
-                                ) : variant === "new" ? (
-                                    <AttachGlyph />
-                                ) : undefined
-                            }
-                            onFiles={addFiles}
-                        />
-                        <textarea
-                            ref={replyBoxRef}
-                            className="mj_TrackerComposer_input"
-                            rows={1}
-                            enterKeyHint={variant === "new" ? replyEnterKeyHint : undefined}
-                            placeholder={
-                                variant !== "new"
-                                    ? "Reply…"
-                                    : headKind === "approval" && item.state === "open"
-                                      ? "Ask a question first…"
-                                      : `Reply to ${replyTarget}…`
-                            }
-                            value={reply}
-                            disabled={busy}
-                            onChange={(event) => editReply(event.target.value)}
-                            onPaste={(event) => {
-                                const files = event.clipboardData ? namedPastedFiles(event.clipboardData) : [];
-                                if (files.length > 0) {
-                                    event.preventDefault();
-                                    addFiles(files);
-                                }
-                            }}
-                            onKeyDown={(event) => {
-                                // The new look sends like the chat composer (Enter sends, Shift+Enter
-                                // is a new line, nothing while an IME composes); the current look
-                                // keeps Enter for new lines and sends on Cmd/Ctrl+Enter.
-                                const sends =
-                                    variant === "new"
-                                        ? isSendKey(event)
-                                        : (event.metaKey || event.ctrlKey) && event.key === "Enter";
-                                if (sends) {
-                                    event.preventDefault();
-                                    void send(true);
-                                }
-                            }}
-                        />
-                        <VoiceMicButton
-                            recorder={voice}
-                            className="mj_ComposerControl mj_ComposerMic mj_TrackerComposer_mic"
-                            label="Record a voice reply"
-                            icon={variant === "new" ? <PrototypeIcon name="mic" /> : undefined}
-                        />
-                        <button
-                            type="button"
-                            className="mj_TrackerComposer_send"
-                            aria-label="Send reply"
-                            disabled={
-                                (!reply.trim() && staged.length === 0) || busy || voice.voiceState === "requesting"
-                            }
-                            onClick={() => void send()}
-                        >
-                            {variant === "new" ? <SendUpGlyph /> : <SendIcon />}
-                        </button>
-                    </div>
+                    replyControls
                 )}
             </div>
             {/* Portalled to the body so the tracker pane's stacking context never caps the lightbox. */}

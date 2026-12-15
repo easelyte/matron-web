@@ -151,7 +151,7 @@ const COVER_HEADERS = new Set([
     "files",
 ]);
 const BARS = { chat: ".mj_Composer_wrapper:visible", coordinator: ".mj_Composer_wrapper:visible" };
-BARS["for-you-item"] = ".mn_FyDetail .mj_TrackerComposer_row:visible";
+BARS["for-you-item"] = ".mn_FyDetail .mj_Composer_wrapper:visible";
 
 async function facts(tab) {
     return tab.evaluate(

@@ -120,10 +120,12 @@ describe("item thread jump to latest", () => {
         let deliver: (() => void) | undefined;
         const disconnect = jest.fn();
         globalThis.ResizeObserver = class {
-            public constructor(callback: ResizeObserverCallback) {
-                deliver = () => callback([], this as unknown as ResizeObserver);
+            public constructor(private readonly callback: ResizeObserverCallback) {}
+            public observe(target: Element): void {
+                if (target.classList.contains("mj_TrackerDetail_scroll")) {
+                    deliver = () => this.callback([], this as unknown as ResizeObserver);
+                }
             }
-            public observe(): void {}
             public disconnect = disconnect;
         } as unknown as typeof ResizeObserver;
 

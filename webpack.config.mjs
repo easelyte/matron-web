@@ -177,7 +177,7 @@ export default (_environment, arguments_) => {
                     // lazy screen. Keep numeric IDs and separate chunks for different consumers.
                     previewShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx|chats[\\/]NewVoiceRecordingBar\.tsx))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
@@ -197,7 +197,7 @@ export default (_environment, arguments_) => {
                     newLookStylesShared: {
                         name: "content-skin",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]ItemSkin\.tsx|new[\\/](?:rich-text|composer-drop)\.pcss)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]ItemSkin\.tsx|new[\\/](?:rich-text|composer|composer-drop)\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,

@@ -5,9 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { type VoiceRecorder, VoiceReviewContext } from "../../voice-recorder";
+import { type VoiceRecorder } from "../../voice-recorder";
 import { PrototypeIcon, type PrototypeIconName } from "../prototype-icon";
 
 /** 3px bars, 2px between them. Sample the actual input envelope at 10Hz. */
@@ -38,8 +38,14 @@ function durationLabel(milliseconds: number): string {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function NewVoiceRecordingBar({ recorder }: { recorder: VoiceRecorder }): React.ReactElement {
-    const reviewEnabled = useContext(VoiceReviewContext);
+export function NewVoiceRecordingBar({
+    recorder,
+    sendLabel = "Stop and send voice message",
+}: {
+    recorder: VoiceRecorder;
+    sendLabel?: string;
+}): React.ReactElement {
+    const { reviewEnabled } = recorder;
     const reviewing = recorder.voiceState === "review";
     const waveRef = useRef<HTMLDivElement>(null);
     const playRef = useRef<HTMLButtonElement>(null);
@@ -232,7 +238,7 @@ export function NewVoiceRecordingBar({ recorder }: { recorder: VoiceRecorder }):
             {reviewing
                 ? action("Send voice message", "send", () => recorder.commitVoiceStop("send"), true)
                 : action(
-                      reviewEnabled ? "Stop recording" : "Stop and send voice message",
+                      reviewEnabled ? "Stop recording" : sendLabel,
                       "stop",
                       () => {
                           focusReview.current =

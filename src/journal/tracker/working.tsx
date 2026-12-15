@@ -49,8 +49,22 @@ export function useWorkingLabel(working: TrackerWorking | null | undefined): str
     return workingLabel(working, Date.now());
 }
 
-export function WorkingIndicator({ label }: { label: string | null }): React.ReactElement | null {
+export function WorkingIndicator({
+    label,
+    floating = false,
+}: {
+    label: string | null;
+    floating?: boolean;
+}): React.ReactElement | null {
     if (!label) return null;
+    if (floating) {
+        return (
+            <div className="mj_Activity mj_TypingIndicator mj_TrackerWorking" role="status">
+                <span aria-hidden="true" />
+                <span className="mn_ActivityText">{label}</span>
+            </div>
+        );
+    }
     return (
         <div className="mj_Activity mj_TrackerWorking" role="status">
             <span aria-hidden="true" />

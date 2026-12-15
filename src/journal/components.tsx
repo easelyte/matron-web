@@ -8639,27 +8639,7 @@ function Composer({
     const store = useMemo(() => makeRecentFoldersStore(state.session), [state.session]);
     const [dismissedSeq, setDismissedSeq] = useState(0);
     const textarea = useRef<HTMLTextAreaElement | null>(null);
-    const fileInput = useRef<HTMLInputElement>(null);
-    const attachTrigger = useRef<HTMLButtonElement>(null);
-    const attachMenu = useRef<HTMLDivElement>(null);
-    const [attachOpen, setAttachOpen] = useState(false);
-    const closeAttach = useCallback(() => setAttachOpen(false), []);
-    const phoneAttach = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
-    useDismissablePopover(attachOpen, closeAttach, { openerRef: attachTrigger, panelRef: attachMenu });
-    useLayoutEffect(() => {
-        if (attachOpen) attachMenu.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
-    }, [attachOpen]);
-    const chooseAttachment = (photo: boolean): void => {
-        closeAttach();
-        attachTrigger.current?.focus();
-        const input = fileInput.current;
-        if (!input) return;
-        // Set accept synchronously before opening the platform picker, retaining the same staging path.
-        input.accept = photo ? "image/*" : "";
-        input.click();
-    };
     const convoId = state.selectedConversationId;
-    useEffect(() => closeAttach(), [convoId, phoneAttach, closeAttach]);
     const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     const convoIdRef = useRef(convoId);
@@ -8952,6 +8932,7 @@ function Composer({
         <div className="mj_Composer" role="region" aria-label="Message composer" ref={voice.containerRef}>
             <div
                 className="mj_Composer_wrapper"
+                data-look={chatsSkin ? "new" : undefined}
                 // The new look's working line along the bar runs while the chat's agent works.
                 data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
             >
@@ -9008,19 +8989,9 @@ function Composer({
                         <ComposerAttach
                             onFiles={(files) => client.stageFiles(files)}
                             glyph={chatsSkin ? <chatsSkin.AttachGlyph /> : undefined}
-                            buttonRef={attachTrigger}
-                            inputRef={fileInput}
-                            menuExpanded={chatsSkin && phoneAttach ? attachOpen : undefined}
-                            onActivate={() => {
-                                if (chatsSkin && phoneAttach) setAttachOpen(!attachOpen);
-                                else chooseAttachment(false);
-                            }}
+                            phoneMenu={Boolean(chatsSkin)}
+                            contextKey={convoId}
                         />
-                        {chatsSkin && phoneAttach && attachOpen && (
-                            <chatsSkin.PhoneAttachMenu
-                                {...{ attachMenu, attachTrigger, closeAttach, chooseAttachment }}
-                            />
-                        )}
                         <div className="mj_ComposerField" onClick={() => textarea.current?.focus()}>
                             <div className="mj_ComposerInput">
                                 <textarea

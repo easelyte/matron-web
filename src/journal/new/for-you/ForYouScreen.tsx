@@ -45,6 +45,7 @@ import { RichTextContext } from "../../markdown";
 import "../legacy-palette.pcss";
 import "../rich-text.pcss";
 import "../composer-drop.pcss";
+import "../composer.pcss";
 import "./for-you.pcss";
 import "./item-detail.pcss";
 

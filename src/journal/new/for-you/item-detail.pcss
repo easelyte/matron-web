@@ -736,6 +736,20 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
 }
 
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer .mj_Composer_wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mj-space-2x);
+    width: 100%;
+    margin: 0;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer .mj_TrackerWorking {
+    --mn-pill-left: var(--matron-space-composer-pill-inset);
+    bottom: calc(100% + var(--matron-space-4));
+    max-width: calc(100% - var(--mn-pill-left) - var(--matron-height-glass) - var(--matron-space-4));
+}
+
 /* Anchor to the composer, including when it grows with a draft or attachments. */
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer .mj_JumpToBottom {
     top: auto;
@@ -767,7 +781,7 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-[data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
+[data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_input {
     /* The field grows with its text, so it has no resize grip (the shared textarea rule adds one). */
     resize: none;
     min-height: var(--matron-height-control);
@@ -780,11 +794,11 @@ Please see LICENSE files in the repository root for full details.
     letter-spacing: normal;
 }
 
-[data-look="new"] .mn_FyDetail .mj_TrackerComposer_input:focus-visible {
+[data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_input:focus-visible {
     outline: 0;
 }
 
-[data-look="new"] .mn_FyDetail .mj_TrackerComposer_send {
+[data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_send {
     width: var(--matron-height-send);
     height: var(--matron-height-send);
     border-radius: 50%;
@@ -794,18 +808,18 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* FD-11: the round Send stays in the accent; an empty reply sends nothing, as the frames show. */
-[data-look="new"] .mn_FyDetail .mj_TrackerComposer_send:disabled {
+[data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_send:disabled {
     opacity: 1;
     cursor: default;
 }
 
-[data-look="new"] .mn_FyDetail .mj_TrackerComposer_send svg {
+[data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_send svg {
     width: var(--matron-size-glyph);
     height: var(--matron-size-glyph);
 }
 
-[data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach,
-[data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic {
+[data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_attach,
+[data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_mic {
     color: var(--matron-text-tertiary);
 }
 
@@ -814,15 +828,15 @@ Please see LICENSE files in the repository root for full details.
 @container fy (max-width: 700px) {
     [data-look="new"] .mn_FyDetail .mj_TrackerAction,
     [data-look="new"] .mn_FyDetail .mj_TrackerComment_copy,
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach,
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic {
+    [data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_attach,
+    [data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_mic {
         position: relative;
     }
 
     [data-look="new"] .mn_FyDetail .mj_TrackerAction::after,
     [data-look="new"] .mn_FyDetail .mj_TrackerComment_copy::after,
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach::after,
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic::after {
+    [data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_attach::after,
+    [data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_mic::after {
         content: "";
         position: absolute;
         top: 50%;
@@ -929,6 +943,10 @@ Please see LICENSE files in the repository root for full details.
         left: var(--matron-space-7);
     }
 
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer .mj_TrackerWorking {
+        --mn-pill-left: var(--matron-space-message-inset);
+    }
+
     .mj_App_wrapper:has([data-look="new"] .mn_FyDetail .mj_TrackerComposer) {
         padding-bottom: 0;
     }
@@ -940,7 +958,7 @@ Please see LICENSE files in the repository root for full details.
 
     /* Voice (32) and Send (36) are 8 apart: Send's 44 hit area takes 4 of that gap, so voice's
        takes the other 4 and the 8 on its left, up to the field. Centred, the two would overlap. */
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic::after {
+    [data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_mic::after {
         left: auto;
         right: calc((var(--matron-height-glass) - var(--matron-height-send)) / 2 - var(--matron-space-4));
         translate: 0 -50%;
@@ -948,13 +966,13 @@ Please see LICENSE files in the repository root for full details.
 
     /* The rest of the 44 hit areas (the answers, attach and voice are above): Send, the task's
        Copy and the approval card's buttons. */
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_send,
+    [data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_send,
     [data-look="new"] .mn_FyDetail .mj_SpawnTaskHead_copy,
     [data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptOptions button {
         position: relative;
     }
 
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_send::after,
+    [data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_send::after,
     [data-look="new"] .mn_FyDetail .mj_SpawnTaskHead_copy::after,
     [data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptOptions button::after {
         content: "";
@@ -967,7 +985,7 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-[data-look="new"] .mn_FyDetail .mj_TrackerComposer_input::placeholder {
+[data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_input::placeholder {
     color: var(--matron-text-secondary);
 }
 @media (max-width: 599px) {
@@ -978,12 +996,15 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_age {
         line-height: var(--matron-line-tight-ratio);
     }
-    /* Match the chat composer on phones (not narrow desktop panes): iOS must not zoom on focus. */
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
+    /* iOS must not zoom on focus in the compact preview's reply field. */
+    [data-look="new"] .mn_FyDetail :where(.mj_TrackerComposer_row) .mj_TrackerComposer_input {
         font-size: var(--matron-type-bar);
         line-height: var(--matron-line-composer-phone);
     }
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input:where([data-phone-home-screen] *) {
+    [data-look="new"]
+        .mn_FyDetail
+        :where(.mj_TrackerComposer_row)
+        .mj_TrackerComposer_input:where([data-phone-home-screen] *) {
         line-height: var(--matron-line-composer-installed);
     }
 }

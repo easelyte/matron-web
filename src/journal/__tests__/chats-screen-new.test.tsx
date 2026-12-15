@@ -2006,7 +2006,9 @@ describe("new chat screen: timeline styles", () => {
 });
 
 describe("new chat screen: message bar styles", () => {
-    const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+    const css =
+        readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8") +
+        readFileSync(join(__dirname, "../new/composer.pcss"), "utf8");
 
     it("keeps the desktop bar in a narrow pane: the phone capsule needs a phone-size window", () => {
         const phone = css.slice(css.indexOf("@media (max-width: 599px)"));
@@ -2101,7 +2103,7 @@ describe("new chat screen: the activity pill", () => {
     });
 
     it("shows the pill's words and pins it 8 px above the bar, just inside its left edge", () => {
-        const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+        const css = readFileSync(join(__dirname, "../new/composer.pcss"), "utf8");
         const rule = (selector: string): string => {
             const at = css.indexOf(`${selector} {`);
             expect(at).toBeGreaterThan(-1);

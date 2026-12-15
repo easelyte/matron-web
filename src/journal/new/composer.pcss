@@ -1,0 +1,387 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"].mj_Composer_wrapper {
+    --mn-bar-control: var(--matron-height-compact-button);
+    --mn-field-line-phone: var(--matron-line-composer-phone);
+    z-index: 0;
+    width: var(--mn-bar-width);
+    box-sizing: border-box;
+    margin: 0 auto var(--matron-space-4);
+    padding: var(--matron-space-4) var(--matron-space-5);
+    border: 0;
+    border-radius: var(--matron-radius-composer);
+}
+
+/* Like the header controls, keep the foreground out of the backdrop-filter layer.
+   In iOS WebKit a resizing glass layer can leave stale paint behind editable text. */
+[data-look="new"].mj_Composer_wrapper::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+        var(--matron-shadow-glass);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+/* Turn off live blur before the textarea starts growing, without animating the
+   surface. Restore glass on blur, even when the bar still holds a draft. */
+[data-look="new"].mj_Composer_wrapper:where(:has(.mj_ComposerInput_input:focus))::before {
+    background: var(--matron-surface-card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-look="new"].mj_Composer_wrapper::before {
+        background: var(--matron-surface-raised);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+/* The row: attach, the field, mic, Send, 8px apart. The buttons stay on the bottom line as the
+   field grows upwards. */
+[data-look="new"].mj_Composer_wrapper .mj_ComposerRow {
+    align-items: flex-end;
+    gap: var(--matron-space-4);
+}
+
+/* The field sits in the bar itself: no shell, no focus ring. */
+[data-look="new"].mj_Composer_wrapper .mj_ComposerField,
+[data-look="new"].mj_Composer_wrapper .mj_ComposerField:focus-within {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+/* One line is 44px with its 16px line centred, so the gap above the text always equals the gap
+   below it, however far the field grows (10 lines, or 40% of the window). */
+[data-look="new"].mj_Composer_wrapper .mj_ComposerInput textarea.mj_ComposerInput_input {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    resize: none;
+    overflow-y: auto;
+    field-sizing: fixed;
+    background: transparent;
+    box-shadow: none;
+    min-height: var(--matron-height-glass);
+    max-height: min(
+        calc(100vh * var(--matron-height-composer-viewport-ratio)),
+        calc(
+            var(--matron-count-composer-lines) * var(--matron-line-composer) + var(--matron-height-glass) -
+                var(--matron-line-composer)
+        )
+    );
+    box-sizing: border-box;
+    padding: calc((var(--matron-height-glass) - var(--matron-line-composer)) / 2) var(--matron-space-6);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-composer);
+}
+
+[data-look="new"] .mj_ComposerInput_input::placeholder {
+    color: var(--matron-text-tertiary);
+}
+
+/* Attach and mic: 26px with an 18px glyph, centred on Send's line. */
+[data-look="new"].mj_Composer_wrapper .mj_ComposerControl {
+    width: var(--mn-bar-control);
+    min-width: var(--mn-bar-control);
+    height: var(--mn-bar-control);
+    margin-bottom: calc((var(--matron-height-glass) - var(--mn-bar-control)) / 2);
+    border-radius: 50%;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-size-glyph);
+}
+
+[data-look="new"].mj_Composer_wrapper .mj_ComposerControl .mn_BarGlyph {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+/* Send: a 36px accent circle, always in place. */
+[data-look="new"].mj_Composer_wrapper .mj_ComposerSend,
+[data-look="new"].mj_Composer_wrapper .mj_ComposerSend:hover,
+[data-look="new"].mj_Composer_wrapper .mj_ComposerSend:disabled:hover {
+    width: var(--matron-height-send);
+    min-width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    margin-bottom: calc((var(--matron-height-glass) - var(--matron-height-send)) / 2);
+    border-radius: 50%;
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+    filter: none;
+}
+
+/* Empty, Send keeps its full colour: it never fades or moves. */
+[data-look="new"].mj_Composer_wrapper .mj_ComposerSend:disabled {
+    opacity: 1;
+}
+
+[data-look="new"].mj_Composer_wrapper .mj_ComposerSend .mn_SendGlyph {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+@media (max-width: 599px) {
+    /* The bar sits as far above the screen's bottom edge as in from its sides (16): the home
+       indicator may overlap that gap, as in an iOS app's floating bar. The frame leaves the bottom
+       inset to the composer (mobile.pcss), which does not add it again. */
+    [data-look="new"].mj_Composer_wrapper {
+        width: auto;
+        margin: 0 var(--matron-space-7) var(--matron-space-7);
+        padding: var(--matron-space-2) var(--matron-space-5);
+    }
+
+    /* The installed iPhone page uses a 60px message bar and a 24px line
+       centred in its 44px field. */
+    [data-shell="new"][data-phone-home-screen] [data-look="new"].mj_Composer_wrapper {
+        --mn-field-line-phone: var(--matron-line-composer-installed);
+    }
+
+    [data-shell="new"][data-phone-home-screen] [data-look="new"].mj_Composer_wrapper {
+        padding-block: var(--matron-space-4);
+    }
+
+    [data-shell="new"][data-phone-home-screen][data-keyboard-open] [data-look="new"].mj_Composer_wrapper {
+        margin-bottom: var(--matron-space-4);
+    }
+
+    /* The message field's text is 16: iOS zooms into a field under 16 when it takes focus. Its
+       line grows to match, still centred in the 44px field. */
+    [data-look="new"].mj_Composer_wrapper .mj_ComposerInput textarea.mj_ComposerInput_input {
+        padding: calc((var(--matron-height-glass) - var(--mn-field-line-phone)) / 2) var(--matron-space-6);
+        font-size: var(--matron-type-bar);
+        line-height: var(--mn-field-line-phone);
+    }
+
+    [data-look="new"].mj_Composer_wrapper .mj_ComposerInput textarea.mj_ComposerInput_input::placeholder {
+        line-height: inherit;
+    }
+
+    [data-look="new"].mj_Composer_wrapper .mj_ComposerControl {
+        --mn-bar-control: var(--matron-height-phone-button);
+        position: relative;
+    }
+
+    [data-look="new"].mj_Composer_wrapper .mj_ComposerControl::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
+    }
+}
+
+/* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb · 12 s". */
+[data-look="new"] .mj_TypingIndicator.mj_Activity {
+    position: absolute;
+    bottom: var(--matron-space-4);
+    left: var(--mn-pill-left);
+    z-index: 3;
+    display: inline-flex;
+    max-width: calc(100% - 2 * var(--mn-pill-left) - 3 * var(--matron-height-send));
+    height: var(--matron-height-pill);
+    box-sizing: border-box;
+    align-items: center;
+    gap: var(--matron-space-3);
+    overflow: hidden;
+    margin: 0;
+    padding: 0 var(--matron-space-composer-pill-inset) 0 var(--matron-space-compact-inline);
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > span:first-child {
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
+    margin: 0;
+    background: var(--matron-status-working);
+    flex: none;
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText {
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    animation: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    white-space: nowrap;
+    line-height: var(--matron-line-tight-ratio);
+    transform: translateY(0.75px);
+}
+
+[data-look="new"] .mn_ActivityElapsed {
+    color: var(--matron-text-tertiary);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(n + 2):not(.mn_ActivityText) {
+    display: none;
+}
+
+/* Recording replaces the field, not the glass surface around it. */
+[data-look="new"].mj_Composer_wrapper .mj_ComposerMic svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+[data-look="new"].mj_Composer_wrapper .mj_ComposerMic .mj_Spinner,
+[data-look="new"].mj_VoiceNoteBar .mj_VoiceNoteIndicator .mj_Spinner {
+    border-color: var(--matron-line-default);
+    border-top-color: var(--matron-accent-fill);
+}
+
+[data-look="new"].mj_Composer_wrapper .mj_ComposerMic:hover:not([aria-disabled="true"]):not(:disabled) {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"].mj_Composer_wrapper .mn_VoiceRecording {
+    min-height: var(--matron-height-send);
+    gap: var(--matron-space-4);
+    /* The capsule wrapper already supplies the normal horizontal inset (10px). */
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"].mj_Composer_wrapper .mj_VoiceRecording_dot,
+[data-look="new"].mj_VoiceNoteBar .mj_VoiceRecording_dot {
+    width: var(--matron-space-4);
+    height: var(--matron-space-4);
+    background: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_dot {
+    animation: mn-voice-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes mn-voice-pulse {
+    50% {
+        opacity: 0.5;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_dot {
+        animation: none;
+    }
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_waveform {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    height: var(--matron-height-control);
+    gap: var(--matron-space-1);
+    overflow: hidden;
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_waveform i {
+    flex: 0 0 3px;
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_VoiceReview .mj_VoiceRecording_waveform i:not(.mn_VoicePlayed) {
+    background: var(--matron-text-tertiary);
+    opacity: 0.65;
+}
+
+[data-look="new"] .mn_VoiceHead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: var(--matron-border-hair);
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_time {
+    min-width: 3ch;
+    flex: none;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_action {
+    width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_action svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_action:not(.mj_VoiceRecording_stop):hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_stop,
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_stop:hover:not(:disabled) {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mj_Composer_wrapper .mn_VoiceRecording {
+        gap: var(--matron-space-2);
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_action {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
+}
+
+[data-look="new"].mj_Composer_wrapper .mj_VoiceError {
+    margin: 0 0 var(--matron-space-2);
+    padding: var(--matron-space-2) var(--matron-space-4);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    color: var(--matron-status-failed);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"].mj_Composer_wrapper .mj_VoiceError .mj_ConnectionError_dismiss {
+    min-width: var(--matron-height-control);
+    min-height: var(--matron-height-control);
+}

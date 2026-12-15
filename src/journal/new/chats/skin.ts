@@ -14,6 +14,7 @@ import "../legacy-palette.pcss";
 import "../primitives/primitives.pcss";
 import "../rich-text.pcss";
 import "../composer-drop.pcss";
+import "../composer.pcss";
 import "./boxes.pcss";
 import "./chat-list.pcss";
 import "./chat-screen.pcss";
@@ -95,8 +96,6 @@ export { ChatMedia, AttachmentThumb, AttachmentRow } from "./ChatMedia";
 export { groupMediaRows, mediaMessage, groupableMedia, mediaSegments } from "./media-groups";
 
 export { readerInput, followReaderScroll } from "./reader-input";
-
-export { PhoneAttachMenu } from "./PhoneAttachMenu";
 
 export {
     NotificationAction,
