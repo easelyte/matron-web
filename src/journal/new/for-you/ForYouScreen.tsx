@@ -183,11 +183,6 @@ const Row = React.memo(function Row({
                         </span>
                     )}
                 </span>
-                {row.button && (
-                    <span className="mn_FyRow_buttonRoom" aria-hidden="true">
-                        {row.button.label}
-                    </span>
-                )}
             </button>
             {row.button && (
                 <PillButton

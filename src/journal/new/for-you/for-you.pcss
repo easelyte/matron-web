@@ -271,6 +271,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-5);
     min-width: 0;
+    overflow: hidden;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     line-height: var(--matron-line-meta);
@@ -340,38 +341,30 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-compact-meta);
 }
 
-/* FY-10: reserve the action column on lines two and three, leaving the title and time full-width.
-   The sibling button remains independently clickable; its invisible copy sizes the same column. */
-[data-look="new"] .mn_FyRow:has(.mn_FyRow_button) {
+/* The open button spans the row to share the answer button's grid and keep its click target. */
+[data-look="new"] .mn_FyRow:has(> .mn_FyRow_button) {
+    display: grid;
     container-type: inline-size;
-}
-
-[data-look="new"] .mn_FyRow_open:has(.mn_FyRow_buttonRoom) {
     grid-template-areas:
         "glyph head head"
         "glyph summary button"
         "glyph meta button";
-    grid-template-columns: var(--matron-size-glyph) minmax(0, 1fr) auto;
+    grid-template-columns: calc(var(--matron-space-6) + var(--matron-size-glyph)) minmax(0, 1fr) auto;
+    gap: var(--matron-space-1) var(--matron-space-5);
 }
 
-[data-look="new"] .mn_FyRow_meta {
-    overflow: hidden;
-}
-
-[data-look="new"] .mn_FyRow_button,
-[data-look="new"] .mn_FyRow_buttonRoom {
-    box-sizing: border-box;
-    max-width: 45cqw;
+[data-look="new"] .mn_FyRow_open:has(+ .mn_FyRow_button) {
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template: subgrid / subgrid;
 }
 
 [data-look="new"] .mn_FyRow_button {
-    position: absolute;
-    right: var(--matron-space-6);
-    bottom: calc(
-        var(--matron-space-3) +
-            (var(--matron-line-meta) + var(--matron-space-1) + var(--matron-height-meta) - var(--matron-height-pill)) /
-            2
-    );
+    position: relative;
+    grid-area: button;
+    place-self: center end;
+    max-width: 45cqw;
+    margin-block-end: var(--matron-space-3);
+    margin-inline-end: var(--matron-space-6);
 }
 
 [data-look="new"] .mn_FyRow_button > span {
@@ -380,17 +373,19 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
-[data-look="new"] .mn_FyRow_buttonRoom {
-    grid-area: button;
-    align-self: center;
-    height: var(--matron-height-pill);
-    padding: 0 var(--matron-space-5);
-    border: var(--matron-border-hair) solid transparent;
-    font-size: var(--matron-type-meta);
-    font-weight: var(--matron-weight-medium);
-    white-space: nowrap;
-    overflow: hidden;
-    visibility: hidden;
+@container fylist (width < 400px) {
+    [data-look="new"] .mn_FyRow:has(> .mn_FyRow_button) {
+        grid-template-areas:
+            "glyph head"
+            "glyph summary"
+            "glyph meta"
+            "glyph button";
+        grid-template-columns: calc(var(--matron-space-6) + var(--matron-size-glyph)) minmax(0, 1fr);
+    }
+
+    [data-look="new"] .mn_FyRow_button {
+        justify-self: start;
+    }
 }
 
 /* FY-13: closed and spare rows. */
@@ -556,7 +551,6 @@ Please see LICENSE files in the repository root for full details.
         margin-top: calc(var(--matron-height-list-tab-phone) - var(--matron-height-glass));
     }
 
-    /* The row's button is positioned already (FY-10), so its square sits around it as is. */
     [data-look="new"] .mn_FyTab {
         position: relative;
     }
@@ -570,7 +564,7 @@ Please see LICENSE files in the repository root for full details.
         height: var(--matron-height-glass);
     }
 
-    [data-look="new"] .mn_FyRow .mn_PillButton::after {
+    [data-look="new"] .mn_FyRow_button::after {
         content: "";
         position: absolute;
         top: 50%;
@@ -578,6 +572,13 @@ Please see LICENSE files in the repository root for full details.
         width: max(100%, var(--matron-height-glass));
         height: max(100%, var(--matron-height-glass));
         translate: -50% -50%;
+    }
+
+    @container fylist (width < 400px) {
+        /* Fit the expanded touch target between the meta line and the next row. */
+        [data-look="new"] .mn_FyRow_button {
+            margin-block: calc((var(--matron-height-glass) - var(--matron-height-pill)) / 2);
+        }
     }
 }
 
