@@ -159,15 +159,53 @@ describe("the new look's item detail", () => {
         expect(container!.querySelector(".mj_TrackerFields")?.textContent ?? "").not.toContain("consent");
     });
 
-    it("stages a dropped file in the item reply tray", async () => {
-        await mount("new", question());
-        const composer = container!.querySelector(".mj_TrackerComposer")!;
-        const file = new File(["hello"], "dropped.txt", { type: "text/plain" });
-        const event = new Event("drop", { bubbles: true, cancelable: true });
-        Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files: [file] } });
-        act(() => composer.dispatchEvent(event));
-        expect(text(".mj_TrackerComposer_chipName")).toBe("dropped.txt");
-        expect(event.defaultPrevented).toBe(true);
+    it.each([".mj_TrackerComposer_input", ".mj_TrackerThread"])("stages files dropped on %s", async (selector) => {
+        await mount("new", question(), [reply()]);
+        const target = container!.querySelector(selector)!;
+        const files = [new File(["hello"], "notes.txt"), new File(["review"], "review.txt")];
+        const drag = (type: string, types = ["Files"], relatedTarget: Node | null = null): Event => {
+            const event = new MouseEvent(type, { bubbles: true, cancelable: true, relatedTarget });
+            Object.defineProperty(event, "dataTransfer", {
+                value: { types, files: type === "drop" ? files : [] },
+            });
+            act(() => target.dispatchEvent(event));
+            return event;
+        };
+        expect(drag("dragover", ["text/plain"]).defaultPrevented).toBe(false);
+        expect(drag("drop", ["text/plain"]).defaultPrevented).toBe(false);
+        expect(text(".mj_DragOverlay")).toBeNull();
+        expect(text(".mj_TrackerComposer_chipName")).toBeNull();
+
+        drag("dragenter");
+        expect(text(".mj_DragOverlay")).toBe("Drop files to attach");
+        expect(drag("dragover").defaultPrevented).toBe(true);
+        drag("dragleave", ["Files"], container!.querySelector(".mj_TrackerComposer"));
+        expect(text(".mj_DragOverlay")).toBe("Drop files to attach");
+        drag("dragleave");
+        expect(text(".mj_DragOverlay")).toBeNull();
+        drag("dragenter");
+        expect(drag("drop").defaultPrevented).toBe(true);
+        expect(text(".mj_DragOverlay")).toBeNull();
+        expect(
+            [...container!.querySelectorAll(".mj_TrackerComposer_chipName")].map((chip) => chip.textContent),
+        ).toEqual(["notes.txt", "review.txt"]);
+    });
+
+    it("stages a dropped file on a narrow item reply", async () => {
+        const originalWidth = window.innerWidth;
+        Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+        try {
+            await mount("new", question());
+            const composer = container!.querySelector(".mj_TrackerComposer")!;
+            const file = new File(["hello"], "dropped.txt", { type: "text/plain" });
+            const event = new Event("drop", { bubbles: true, cancelable: true });
+            Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files: [file] } });
+            act(() => composer.dispatchEvent(event));
+            expect(text(".mj_TrackerComposer_chipName")).toBe("dropped.txt");
+            expect(event.defaultPrevented).toBe(true);
+        } finally {
+            Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+        }
     });
 
     it("uses the chat attach glyph", async () => {
