@@ -184,7 +184,7 @@ try {
                                             .allTextContents(),
                                         [
                                             "Checked session health ×2",
-                                            "Renamed mission #12 · Release review",
+                                            "Project renamed · Release review",
                                             `${running} · 6 min`,
                                             "Ran 4 steps · 2 min",
                                         ],
