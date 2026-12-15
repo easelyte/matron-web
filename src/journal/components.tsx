@@ -4974,7 +4974,7 @@ function PromptCard({
     const resolutionStyle = durablyDenied
         ? { color: "var(--mj-color-text-critical-primary)" }
         : durablyAllowed
-          ? { color: "var(--mj-color-usage-low)" }
+          ? { color: "var(--mj-result-ink)" }
           : undefined;
 
     useEffect(() => {
@@ -5346,7 +5346,7 @@ function AgentChatRequestCard({
                         className="mj_PromptGlyph mj_PromptGlyph_ok"
                         aria-hidden="true"
                         style={{
-                            color: settled.approved ? "var(--mj-color-usage-low)" : "var(--mj-color-text-secondary)",
+                            color: settled.approved ? "var(--mj-result-ink)" : "var(--mj-color-text-secondary)",
                         }}
                     >
                         {settled.approved ? <PromptCheckGlyph /> : <PromptDeniedGlyph />}

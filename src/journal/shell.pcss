@@ -261,6 +261,16 @@ Please see LICENSE files in the repository root for full details.
     --mj-shadow-float: 0 2px 4px rgb(0 0 0 / 0.15);
 }
 
+:root {
+    --mj-spawn-border: rgb(124 58 237 / 25%);
+    --mj-transcript-scrollbar: rgb(101 109 119 / 40%);
+    --mj-primary-hover: var(--mj-color-bg-accent);
+    --mj-primary-hover-filter: brightness(1.08);
+    --mj-on-critical: var(--mj-color-text-on-accent);
+    --mj-result-ink: var(--mj-color-usage-low);
+    --mj-attention-ink: var(--mj-color-usage-medium);
+}
+
 /* Phones (the same 700px line mobile.pcss uses): the default and large controls become the 44px
    touch target, so every control built on the scale grows together and a row stays one height. */
 @media (max-width: 700px) {
@@ -449,7 +459,7 @@ button {
 }
 
 .mj_NavRail_status_online {
-    background: var(--mj-color-usage-low);
+    background: var(--mj-result-ink);
 }
 
 /* List header: "Conversations" title (Mac: 13pt semibold pane header) + mark-all-read + New session glyph. */
@@ -1639,7 +1649,7 @@ button {
 }
 
 .mj_AutoHideScrollbar:hover {
-    scrollbar-color: rgb(101 109 119 / 40%) transparent;
+    scrollbar-color: var(--mj-transcript-scrollbar) transparent;
 }
 
 /* Settings sheet (Mac Settings window as a sheet): grouped sections on the window surface. */
@@ -2092,14 +2102,14 @@ label.mj_SettingsSheet_row {
 
 .mj_UploadConfirm_actions button.mj_DeviceSheet_destructive {
     background: var(--mj-color-text-critical-primary);
-    color: var(--mj-color-text-on-accent);
+    color: var(--mj-on-critical);
     font-weight: 600;
 }
 
 .mj_UploadConfirm_actions button.mj_DeviceSheet_destructive:hover:not(:disabled) {
     filter: brightness(1.08);
     background: var(--mj-color-text-critical-primary);
-    color: var(--mj-color-text-on-accent);
+    color: var(--mj-on-critical);
 }
 
 .mj_LinkDeviceSheet_decide {

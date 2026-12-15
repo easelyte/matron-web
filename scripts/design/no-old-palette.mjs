@@ -97,7 +97,7 @@ function walk(dir) {
                 const oldConsent =
                     rel === "src/journal/components.tsx" &&
                     source.split("\n")[at - 1].trim() ===
-                        'color: settled.approved ? "var(--mj-color-usage-low)" : "var(--mj-color-text-secondary)",';
+                        'color: settled.approved ? "var(--mj-result-ink)" : "var(--mj-color-text-secondary)",';
                 report(rel, at, "inline/markup", match[1], !oldConsent);
             }
         }
