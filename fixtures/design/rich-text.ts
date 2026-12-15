@@ -80,3 +80,20 @@ export const ORDERED_LISTS = [
     "Continue the checklist",
     "98. Review the notes\n99. Confirm the result\n100. Record the outcome\n101. Share the summary",
 ].join("\n\n");
+
+const WIDE_CODE =
+    "Here is the command for exporting the sample catalogue.\n\n" +
+    "```bash\n" +
+    "catalogue export --format json --include title,description,creator,collection,language,keywords,license,publication_date --output ./exports/sample-catalogue.json\n" +
+    "```";
+
+export function overflowMarkdown(specimen: string): string {
+    if (specimen === "code") return WIDE_CODE;
+    return [
+        WIDE_CODE,
+        "| Collection | Title | Description | Creator | Language | Keywords | License | Publication | Revision |\n" +
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+            "| SampleCatalogue | ReferenceCollection | DemonstrationRecord | ExamplePublisher | English | Documentation | Redistribution | PublicationDate | RevisionIdentifier |",
+        "https://example.com/exports/" + "samplecatalogue".repeat(12),
+    ].join("\n\n");
+}

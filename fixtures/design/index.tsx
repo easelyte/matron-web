@@ -62,7 +62,7 @@ import {
     chatsDemoItems,
     chatsDemoTasks,
 } from "./chats-demo";
-import { ORDERED_LISTS, RICH_TEXT, TASK_LIST } from "./rich-text";
+import { ORDERED_LISTS, overflowMarkdown, RICH_TEXT, TASK_LIST } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
@@ -1165,7 +1165,10 @@ function mountChats(): void {
         selectedConversationId: params.has("list") ? undefined : selected,
         events: params.has("media")
             ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED, params.get("mediaCases"))
-            : params.has("richText") || params.has("richTextChips") || params.has("scrollStress")
+            : params.has("richText") ||
+                params.has("richTextChips") ||
+                params.has("scrollStress") ||
+                params.has("codeOverflow")
               ? [
                     {
                         seq: 1,
@@ -1185,7 +1188,9 @@ function mountChats(): void {
                                             "widecell".repeat(24) +
                                             " | value | details |",
                                     ].join("\n\n")
-                                  : RICH_TEXT,
+                                  : params.has("codeOverflow")
+                                    ? overflowMarkdown(params.get("codeOverflow")!)
+                                    : RICH_TEXT,
                             from: "assistant",
                         },
                     },
@@ -2556,10 +2561,11 @@ async function mountScreen(): Promise<void> {
                 "A longer description ".repeat(12) +
                 " |\n| B | Short |",
         };
-        if (answerCase && answerBodies[answerCase]) {
-            const body = answerBodies[answerCase];
-            const opening = params.get("answer-at") === "opening";
-            const actions = ["Keep it", "Split it"];
+        const codeOverflow = params.get("codeOverflow");
+        if (codeOverflow || (answerCase && answerBodies[answerCase])) {
+            const body = codeOverflow ? overflowMarkdown(codeOverflow) : answerBodies[answerCase!];
+            const opening = !codeOverflow && params.get("answer-at") === "opening";
+            const actions = codeOverflow ? [] : ["Keep it", "Split it"];
             tracker.trackerItem = {
                 item: {
                     ...selectedItem,
