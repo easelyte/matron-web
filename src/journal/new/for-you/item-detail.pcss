@@ -345,6 +345,7 @@ Please see LICENSE files in the repository root for full details.
 /* FD-5: messages 13 apart. */
 [data-look="new"] .mn_FyDetail .mj_TrackerThread {
     order: 6;
+    min-width: 0;
     gap: var(--matron-space-message-inset);
     margin-top: calc(var(--matron-space-message-inset) - var(--matron-space-4));
 }
@@ -376,7 +377,9 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerItemBody,
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse {
     align-self: flex-start;
-    max-width: var(--mn-pending-bubble-max);
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: min(100%, var(--mn-pending-bubble-max));
     margin: var(--matron-space-2) 0 0;
     padding: var(--matron-space-small-gap) var(--matron-space-5);
     border: 0;
@@ -397,6 +400,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent,
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_user {
     gap: var(--matron-space-2);
+    min-width: 0;
     padding: 0;
     border-radius: 0;
     background: transparent;
@@ -409,7 +413,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_user .mj_TrackerProse {
     align-self: flex-end;
-    max-width: var(--mn-pending-bubble-max);
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: min(100%, var(--mn-pending-bubble-max));
     padding: var(--matron-space-small-gap) var(--matron-space-5);
     border-radius: var(--matron-radius-bubble);
     background: var(--matron-surface-own-bubble);
@@ -443,13 +449,16 @@ Please see LICENSE files in the repository root for full details.
     margin-left: var(--mn-fy-indent);
 }
 
-/* A table can have a large intrinsic width. Cap its indented bubble at
-   the space remaining after the avatar, including the bubble's padding. */
+/* Keep the padded bubble within the space left by the avatar indent. */
+[data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody,
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse {
+    max-width: min(var(--mn-pending-bubble-max), calc(100% - var(--mn-fy-indent)));
+}
+
+/* Give tables the available bubble width before their cells wrap. */
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody:has(.mn_MarkdownTable),
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse:has(.mn_MarkdownTable) {
-    box-sizing: border-box;
     width: calc(100% - var(--mn-fy-indent));
-    max-width: min(var(--mn-pending-bubble-max), calc(100% - var(--mn-fy-indent)));
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_author,

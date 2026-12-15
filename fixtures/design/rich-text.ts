@@ -72,3 +72,20 @@ export const TASK_LIST = `Verification checklist
 - [x] Package built
 - [ ] Confirm the release notes, review the checklist, verify the build on each supported device, record the results, and share the summary with the team before the final review.
 - [ ] Record the outcome`;
+
+const WIDE_CODE =
+    "Here is the command for exporting the sample catalogue.\n\n" +
+    "```bash\n" +
+    "catalogue export --format json --include title,description,creator,collection,language,keywords,license,publication_date --output ./exports/sample-catalogue.json\n" +
+    "```";
+
+export function overflowMarkdown(specimen: string): string {
+    if (specimen === "code") return WIDE_CODE;
+    return [
+        WIDE_CODE,
+        "| Collection | Title | Description | Creator | Language | Keywords | License | Publication | Revision |\n" +
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+            "| SampleCatalogue | ReferenceCollection | DemonstrationRecord | ExamplePublisher | English | Documentation | Redistribution | PublicationDate | RevisionIdentifier |",
+        "https://example.com/exports/" + "samplecatalogue".repeat(12),
+    ].join("\n\n");
+}
