@@ -8952,6 +8952,7 @@ function Composer({
         <div className="mj_Composer" role="region" aria-label="Message composer" ref={voice.containerRef}>
             <div
                 className="mj_Composer_wrapper"
+                data-look={chatsSkin ? "new" : undefined}
                 // The new look's working line along the bar runs while the chat's agent works.
                 data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
             >

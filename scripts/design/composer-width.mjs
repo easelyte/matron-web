@@ -80,7 +80,7 @@ const VIEWS = {
         app: {
             query: "screen=for-you&state=detail-question",
             now: FOR_YOU_NOW,
-            box: ".mn_FyDetail .mj_TrackerComposer_row",
+            box: ".mn_FyDetail .mj_Composer_wrapper",
             column: ".mn_FyDetail .mj_TrackerDetail",
         },
         proto: { hash: "screen=foryou&sel=2171&pv=detail", scope: ".comp2" },
@@ -89,7 +89,7 @@ const VIEWS = {
         app: {
             query: "screen=chats&tasks=1",
             open: ".mj_ChatTasks",
-            box: ".mj_ChatTasks .mj_TrackerComposer_row",
+            box: ".mj_ChatTasks .mj_Composer_wrapper",
             column: ".mj_ChatTasks .mj_TrackerDetail",
         },
         proto: {

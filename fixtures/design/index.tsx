@@ -1080,6 +1080,12 @@ function mountChats(): void {
                 });
         };
     }
+    const composerState = params.get("composer-state");
+    if (composerState === "working") {
+        for (const [index, item] of taskItems.entries()) {
+            taskItems[index] = { ...item, working: { state: "running", since: CHATS_DEMO_NOW, until: null } };
+        }
+    }
     const taskState = params.get("taskState");
     if (params.get("tasks") === "1" || params.get("taskList") === "1") {
         stub.loadChatTasks = async () => undefined;
@@ -2067,6 +2073,24 @@ function mountChats(): void {
             { ...message(3109, "alice: Results recorded."), sender: "agent:box-a" },
         );
     }
+    if (composerState !== null) {
+        const session_state = composerState === "working" ? "running" : "idle";
+        state.conversations = state.conversations.map((convo) =>
+            convo.id === selected || convo.id === state.subChatPane?.childId ? { ...convo, session_state } : convo,
+        );
+        if (state.events.length === 0) {
+            state.events = [
+                {
+                    seq: 1,
+                    convo_id: selected,
+                    ts: CHATS_DEMO_NOW,
+                    sender: "agent:alice",
+                    type: "text",
+                    payload: { body: "The notes are ready for review." },
+                },
+            ];
+        }
+    }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {
         const record = (action: string): void => {
@@ -2597,6 +2621,9 @@ async function mountScreen(): Promise<void> {
             tracker.trackerItem = {
                 item: {
                     ...selectedItem,
+                    ...(params.get("composer-state") === "working"
+                        ? { working: { state: "running", since: now, until: null } }
+                        : {}),
                     body: params.has("taskBox")
                         ? TASK_LIST
                         : params.has("richText")

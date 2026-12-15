@@ -47,6 +47,7 @@ export const VoiceReviewContext = createContext(VOICE_REVIEW_DEFAULT);
 export interface VoiceRecorder {
     voiceState: VoiceState;
     voiceSupported: boolean;
+    reviewEnabled: boolean;
     elapsedLabel: string;
     /** The elapsed time for the live region: whole minutes, empty in the first minute. */
     spokenElapsed: string;
@@ -98,6 +99,7 @@ export function useVoiceRecorder({
     title,
     deliverAway,
     bars = false,
+    allowReview = true,
 }: {
     /** The place the mic serves (a conversation id, an item number). */
     contextKey: string | undefined;
@@ -115,11 +117,12 @@ export function useVoiceRecorder({
      * Without it, leaving the place ends its note, as before.
      */
     deliverAway?: VoiceNoteDeliver;
-    /** New chat composer renders its own bar waveform. */
+    /** Render the sampled bar waveform instead of the legacy canvas. */
     bars?: boolean;
+    allowReview?: boolean;
 }): VoiceRecorder {
     const session = voiceNoteSessionFor(client);
-    const reviewEnabled = useContext(VoiceReviewContext);
+    const reviewEnabled = useContext(VoiceReviewContext) && bars && allowReview;
     const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
     const key = contextKey === undefined ? undefined : `${kind}:${contextKey}`;
     const keyRef = useRef(key);
@@ -232,7 +235,7 @@ export function useVoiceRecorder({
             contextKey,
             title,
             persistent,
-            reviewOnLimit: bars && reviewEnabled,
+            reviewOnLimit: reviewEnabled,
             deliver: (blob, context) => onRecordedRef.current(blob, context),
             deliverAway: persistent
                 ? (blob, context) => deliverAwayRef.current?.(blob, context) ?? Promise.resolve(null)
@@ -242,7 +245,7 @@ export function useVoiceRecorder({
             focusStopRef.current = false;
             setLocalError(refused);
         }
-    }, [session, kind, contextKey, title, persistent, setLocalError, bars, reviewEnabled]);
+    }, [session, kind, contextKey, title, persistent, setLocalError, reviewEnabled]);
 
     const commitVoiceStop = useCallback(
         (disposition: VoiceStopDisposition): void => {
@@ -285,6 +288,7 @@ export function useVoiceRecorder({
     return {
         voiceState,
         voiceSupported: session.supported,
+        reviewEnabled,
         elapsedLabel: elapsedLabelOf(mine ? snapshot.elapsedMs : 0),
         spokenElapsed: spokenElapsedOf(mine ? snapshot.elapsedMs : 0),
         waveformActive,

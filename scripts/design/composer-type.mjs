@@ -37,13 +37,13 @@ const VIEWS = {
         query: "screen=for-you&state=detail-question",
         now: FOR_YOU_NOW,
         field: ".mn_FyDetail .mj_TrackerComposer_input",
-        crop: ".mj_TrackerComposer_row",
+        crop: ".mj_Composer_wrapper",
     },
     tasks: {
         query: "screen=chats&tasks=1",
         open: (page) => page.locator(".mj_ChatTasks").getByText("Which limit").first().click(),
         field: ".mj_ChatTasks .mj_TrackerComposer_input",
-        crop: ".mj_TrackerComposer_row",
+        crop: ".mj_Composer_wrapper",
     },
     "inline-reply": {
         query: "screen=chats&replyCards=actions",

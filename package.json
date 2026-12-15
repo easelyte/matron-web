@@ -29,6 +29,7 @@
         "design:chats-list": "node scripts/design/chats-list.mjs",
         "design:chat-row-missions": "node scripts/design/chat-row-missions.mjs",
         "design:menus": "node scripts/design/menus.mjs",
+        "design:composer-parity": "node scripts/design/composer-parity.mjs",
         "design:composer-type": "node scripts/design/composer-type.mjs",
         "design:type-tokens": "node scripts/design/type-tokens.mjs",
         "design:timeline-type": "node scripts/design/timeline-type.mjs",

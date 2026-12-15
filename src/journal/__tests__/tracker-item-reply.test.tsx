@@ -685,39 +685,42 @@ describe("ItemDetail reply box", () => {
     });
 
     describe("voice note", () => {
-        it("sends one comment: the typed text as body, the voice note first, then the staged files", async () => {
-            const client = fakeClient();
-            const container = await renderItem(client);
-            const shot = new File(["a"], "a.png", { type: "image/png" });
-            await pick(container, [shot]);
-            await type(container, "listen to this");
-            const upload = deferred<TrackerAttachment | null>();
-            client.uploadTrackerAttachment.mockImplementationOnce(() => upload.promise);
+        it.each(["current", "new"] as const)(
+            "sends the draft, voice note and staged files together (%s)",
+            async (variant) => {
+                const client = fakeClient();
+                const container = await renderItem(client, variant);
+                const shot = new File(["a"], "a.png", { type: "image/png" });
+                await pick(container, [shot]);
+                await type(container, "listen to this");
+                const upload = deferred<TrackerAttachment | null>();
+                client.uploadTrackerAttachment.mockImplementationOnce(() => upload.promise);
 
-            await recordVoiceNote(container);
+                await recordVoiceNote(container);
 
-            // The draft and the tray clear as the send starts, before the upload settles.
-            expect(input(container).value).toBe("");
-            expect(chips(container)).toEqual([]);
+                // The draft and the tray clear as the send starts, before the upload settles.
+                expect(input(container).value).toBe("");
+                expect(chips(container)).toEqual([]);
 
-            const voice = client.uploadTrackerAttachment.mock.calls[0][0] as File;
-            expect(voice.name).toBe("voice-note.webm");
-            expect(voice.type).toBe("audio/webm;codecs=opus");
-            expect(client.uploadTrackerAttachment.mock.calls[1][0]).toBe(shot);
+                const voice = client.uploadTrackerAttachment.mock.calls[0][0] as File;
+                expect(voice.name).toBe("voice-note.webm");
+                expect(voice.type).toBe("audio/webm;codecs=opus");
+                expect(client.uploadTrackerAttachment.mock.calls[1][0]).toBe(shot);
 
-            const voiceAttachment = { blob_ref: "ref-voice", mime: voice.type, name: voice.name, size: voice.size };
-            await act(async () => {
-                upload.resolve(voiceAttachment);
-            });
+                const voiceAttachment = { blob_ref: "ref-voice", mime: voice.type, name: voice.name, size: voice.size };
+                await act(async () => {
+                    upload.resolve(voiceAttachment);
+                });
 
-            expect(client.postTrackerComment).toHaveBeenCalledTimes(1);
-            expect(client.postTrackerComment).toHaveBeenCalledWith(
-                12,
-                { body: "listen to this", attachments: [voiceAttachment, uploaded(shot)] },
-                expect.any(String),
-            );
-            expect(container.querySelector(".mj_VoiceRecording")).toBeNull();
-        });
+                expect(client.postTrackerComment).toHaveBeenCalledTimes(1);
+                expect(client.postTrackerComment).toHaveBeenCalledWith(
+                    12,
+                    { body: "listen to this", attachments: [voiceAttachment, uploaded(shot)] },
+                    expect.any(String),
+                );
+                expect(container.querySelector(".mj_VoiceRecording")).toBeNull();
+            },
+        );
 
         it("has one send while recording: the box's own send gives way to the recording bar", async () => {
             const container = await renderItem(fakeClient());
@@ -935,11 +938,11 @@ describe("ItemDetail reply box", () => {
             expect(chips(container)).toEqual([]);
         });
 
-        it("a failed note goes again with its own text; text typed meanwhile goes on a new comment", async () => {
+        it.each(["current", "new"] as const)("retries a held note with its original draft (%s)", async (variant) => {
             const client = fakeClient();
             const post = deferred<TrackerCommentOutcome>();
             client.postTrackerComment.mockImplementationOnce(() => post.promise);
-            const container = await renderItem(client);
+            const container = await renderItem(client, variant);
             await pick(container, [new File(["a"], "a0.png", { type: "image/png" })]);
             await type(container, "first thought");
 

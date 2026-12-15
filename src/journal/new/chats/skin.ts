@@ -14,6 +14,7 @@ import "../legacy-palette.pcss";
 import "../primitives/primitives.pcss";
 import "../rich-text.pcss";
 import "../composer-drop.pcss";
+import "../composer.pcss";
 import "./boxes.pcss";
 import "./chat-list.pcss";
 import "./chat-screen.pcss";

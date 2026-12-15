@@ -15,6 +15,7 @@ import "../legacy-palette.pcss";
 import "../primitives/primitives.pcss";
 import "../rich-text.pcss";
 import "../composer-drop.pcss";
+import "../composer.pcss";
 import "../for-you/item-detail.pcss";
 import "../file-preview/file-card.pcss";
 import "./tasks.pcss";
