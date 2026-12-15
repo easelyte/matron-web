@@ -22,6 +22,7 @@ function measure(row, prototype) {
     const summary = find(".mn_FyRow_summary", ".sn");
     const meta = find(".mn_FyRow_meta", ".m");
     const time = find(".mn_FyRow_time", ".tm");
+    const head = row.querySelector(".mn_FyRow_head");
     const r = row.getBoundingClientRect(),
         b = button.getBoundingClientRect(),
         s = summary.getBoundingClientRect(),
@@ -36,6 +37,9 @@ function measure(row, prototype) {
         el.scrollWidth > el.clientWidth &&
         getComputedStyle(el).textOverflow === "ellipsis" &&
         getComputedStyle(el).whiteSpace === "nowrap";
+    const overlaps = (rect) =>
+        Math.min(b.right, rect.right) > Math.max(b.left, rect.left) &&
+        Math.min(b.bottom, rect.bottom) > Math.max(b.top, rect.top);
     return {
         width: b.width,
         height: b.height,
@@ -52,6 +56,16 @@ function measure(row, prototype) {
         border: parseFloat(c.borderWidth),
         gap: b.left - s.right,
         clear: s.right < b.left && m.right < b.left,
+        overlaps: head
+            ? [
+                  ["title/time", head.getBoundingClientRect()],
+                  ["preview", s],
+                  ["meta", m],
+              ]
+                  .filter(([, rect]) => overlaps(rect))
+                  .map(([name]) => name)
+            : [],
+        emptyPreview: !summary.textContent,
         contained: b.left >= r.left && b.right <= r.right && b.bottom <= r.bottom && b.top >= r.top,
         clean:
             !/[*`#]|\]\(/.test(summary.textContent) &&
@@ -99,11 +113,12 @@ if (proto) {
 } else if (args.includes("--write")) throw new Error("--write requires --proto");
 ensureDesign();
 const { server, base } = await serve();
+const now = readJson(DESIGN + "/fixtures/for-you/state-list.json").clock.now;
 try {
     for (const width of widths) {
         const { context, page, errors } = await openPage(browser, {
             viewport: { width, height: 844 },
-            now: readJson(DESIGN + "/fixtures/for-you/state-list.json").clock.now,
+            now,
             theme: "light",
             installed: width !== 390,
             url:
@@ -138,6 +153,82 @@ try {
             }
         }
         if (shots) await page.screenshot({ path: shots + "/foryou-app-" + width + ".png" });
+        await context.close();
+    }
+    for (const width of [960, 1100, 1280, 1440, 390]) {
+        const phone = width === 390;
+        const { context, page, errors } = await openPage(browser, {
+            viewport: { width, height: 844 },
+            now,
+            theme: "light",
+            url:
+                base +
+                "/?screen=for-you&state=list&view=list&theme=light&look.for-you=new&look.shell=new&row-cases=split&edge-nav=1&platform=" +
+                (phone ? "iphone" : "web"),
+        });
+        const rows = page.locator(".mn_FyRow");
+        const list = page.locator(".mn_FyList");
+        const detail = page.locator(".mn_FyDetail");
+        const divider = page.getByRole("separator", { name: "Resize the list" });
+        const checkRows = async (state) => {
+            const listWidth = (await list.boundingBox()).width;
+            const label = `${width} viewport, ${listWidth}px list, ${state}`;
+            check((await rows.count()) === 3, label + ": fixture rows");
+            for (const [i, row] of (await rows.all()).entries()) {
+                const result = await row.evaluate(measure, false);
+                check(!result.overlaps.length, `${label}: row ${i + 1} overlaps ${result.overlaps.join(", ")}`);
+                check(result.clear && result.contained, `${label}: row ${i + 1} has room for the action`);
+                check(result.accessible && result.capped, `${label}: row ${i + 1} action label and width`);
+                if (i > 0) check(result.truncated, `${label}: row ${i + 1} long action ellipsis`);
+                check(result.emptyPreview === (i === 2), `${label}: row ${i + 1} preview fixture`);
+            }
+        };
+        const resize = async (x) => {
+            const box = await divider.boundingBox();
+            await page.mouse.move(box.x + box.width / 2, box.y + 40);
+            await page.mouse.down();
+            await page.mouse.move(x, box.y + 40);
+            await page.mouse.up();
+        };
+        const screenshot = async (name) => {
+            const column = await list.boundingBox();
+            const last = await rows.last().boundingBox();
+            const x = Math.floor(column.x);
+            const y = Math.floor(column.y);
+            await page.screenshot({
+                path: `${shots}/${name}.png`,
+                clip: {
+                    x,
+                    y,
+                    width: Math.min(width - x, Math.ceil(column.width) + 360),
+                    height: last.y + last.height - y + 8,
+                },
+            });
+        };
+        await rows.last().locator(".mn_FyRow_button").waitFor();
+        await checkRows("closed");
+        if (!phone) {
+            await resize(0);
+            check((await list.boundingBox()).width === 280, width + ": minimum list width");
+            await checkRows("closed at minimum");
+        }
+        await rows.nth(1).locator(".mn_FyRow_open").click();
+        await page.locator(".mn_ForYou[data-has-detail]").waitFor();
+        await detail.locator(".mj_TrackerDetail_head").waitFor();
+        if (phone) {
+            check(!(await list.isVisible()), width + ": item replaces list on phone");
+            await page.getByRole("button", { name: "Back to For you" }).click();
+            await list.waitFor();
+            await checkRows("back from item");
+        } else {
+            await checkRows("open at minimum");
+            if (shots && width === 960) await screenshot("960-open");
+            await resize(width - 1);
+            check((await list.boundingBox()).width > 280, width + ": expanded list");
+            await checkRows("open expanded");
+            if (shots && width === 1440) await screenshot("1440-open");
+        }
+        check(errors.length === 0, width + ": no page errors");
         await context.close();
     }
 } finally {

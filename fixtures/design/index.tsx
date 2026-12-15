@@ -2370,21 +2370,24 @@ async function mountScreen(): Promise<void> {
     ]);
     if (params.has("row-cases")) {
         const body = "# **Verdict:** re-check `box_a` and [notes](https://example.com). " + "More context. ".repeat(40);
+        const longLabel = "Go: re-check, then cut over after confirming all checks and reviewing the results ".repeat(
+            3,
+        );
+        const split = params.get("row-cases") === "split";
         data.missions.push({
             id: "row-case",
             number: 99,
             name: "Review the release checklist and follow-up checks ".repeat(12),
         });
-        data.items = [
-            "Approve",
-            "Go: re-check, then cut over after confirming all checks and reviewing the results ".repeat(3),
-        ].map((label, index) => ({
+        data.items = (split ? ["Approve", longLabel, longLabel] : ["Approve", longLabel]).map((label, index) => ({
             id: index + 1,
             kind: "question",
             status: "needs-you",
-            title: index ? "Long recommended answer" : "Short recommended answer",
-            body,
-            latest_message: body,
+            title: ["Short recommended answer", "Long recommended answer", "Review the full release checklist today"][
+                index
+            ],
+            body: index === 2 ? "" : body,
+            latest_message: index === 2 ? "" : body,
             mission_id: "row-case",
             box: "box-a",
             agent: "alice",
