@@ -93,7 +93,7 @@ The session couldn[’']t resume.*|Could not resume · start a new session
 That conversation can no longer be found or resumed.*|Conversation unavailable · start a new session
 Could not carry on.*|Could not continue
 Session ended \(exit -?\d+\)$|Session ended unexpectedly
-Mission #(-?\d+) closed over (.*?)$|Project finished, tasks $2 still open
+Mission #(-?\d+) closed over (.*?)$|Project finished, tasks still open
 Mission #(-?\d+) (renamed|started|closed)(.*?)$|!$2 project$3
 Mission #(-?\d+) handed to (.*?)(?: · .*?)?$|Gave a project to $2
 Agent (?=(?:saved|updated) a memory)|!
