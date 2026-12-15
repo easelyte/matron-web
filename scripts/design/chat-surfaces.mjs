@@ -21,7 +21,7 @@ const NOW = Date.parse("2026-06-10T10:42:00Z");
 const COLORS = {
     light: {
         offline: ["rgb(167, 28, 28)", "color(srgb 0.924706 0.841647 0.824784)"],
-        reconnecting: ["rgb(119, 79, 0)", "color(srgb 0.898353 0.869647 0.809412)"],
+        reconnecting: ["rgb(92, 87, 79)", "rgb(230, 228, 222)"],
         surface: "rgb(255, 255, 255)",
         ink: "rgb(27, 24, 21)",
         quiet: "rgb(92, 87, 79)",
@@ -33,7 +33,7 @@ const COLORS = {
     },
     dark: {
         offline: ["rgb(239, 159, 159)", "color(srgb 0.198667 0.17498 0.208706)"],
-        reconnecting: ["rgb(255, 196, 82)", "color(srgb 0.207451 0.195294 0.166431)"],
+        reconnecting: ["rgb(175, 184, 198)", "rgb(15, 20, 28)"],
         surface: "rgb(28, 36, 49)",
         ink: "rgb(230, 234, 241)",
         quiet: "rgb(175, 184, 198)",

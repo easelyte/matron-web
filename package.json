@@ -12,7 +12,7 @@
     "scripts": {
         "build": "webpack --config webpack.config.mjs --mode production",
         "start": "webpack serve --config webpack.config.mjs --mode development",
-        "lint": "pnpm lint:types && prettier --check src test webpack.config.mjs jest.config.cjs babel.config.cjs",
+        "lint": "node scripts/design/raw-colours.mjs && pnpm lint:types && prettier --check src test webpack.config.mjs jest.config.cjs babel.config.cjs",
         "lint:fix": "prettier --write src test webpack.config.mjs jest.config.cjs babel.config.cjs",
         "lint:types": "tsc --noEmit",
         "test": "jest --runInBand",
