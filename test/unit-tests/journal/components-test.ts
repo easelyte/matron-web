@@ -902,7 +902,7 @@ describe("permission request cards", () => {
 
         expect(card?.querySelector(".mj_PromptResolved_pending")).toBeNull();
         expect(card?.querySelector(".mj_PromptResolved_retryable")?.textContent).toBe(
-            "Reply not confirmed — tap to retry",
+            "Your answer may not have gone through. Tap to try again.",
         );
         expect([...card!.querySelectorAll<HTMLButtonElement>("button")].every((button) => !button.disabled)).toBe(true);
 

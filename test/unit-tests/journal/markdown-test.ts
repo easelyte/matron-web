@@ -95,6 +95,17 @@ test("renders GFM tables, task lists, and strikethrough", async () => {
     expect(container.querySelector("del")?.textContent).toBe("removed");
 });
 
+test("sizes new-look ordered lists from their own start and direct items", async () => {
+    const text = "8. First\n   1. Nested\n   2. Nested again\n9. Last\n\nNext list\n\n999999999. First\n1. Last";
+    const container = await renderMarkdown(text, false, true);
+    const lists = [...container.querySelectorAll("ol")];
+    expect(lists.map((list) => list.start)).toEqual([8, 1, 999999999]);
+    expect(lists.map((list) => list.style.getPropertyValue("--mn-list-extra-digits"))).toEqual(["", "", "9"]);
+
+    const currentLook = await renderMarkdown(text);
+    expect(currentLook.querySelector("ol[style]")).toBeNull();
+});
+
 test("shares GFM grammar without sharing document state between renders and copies", async () => {
     const first = await renderMarkdown("One[^note]\n\n[^note]: first note");
     expect(first.querySelector(".footnotes")?.textContent).toContain("first note");

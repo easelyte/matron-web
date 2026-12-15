@@ -117,11 +117,11 @@ export function HandoverSection({
                     kind: "failed",
                     message:
                         error.status === 404
-                            ? "This hand-over is no longer open."
+                            ? "This is no longer open."
                             : blockedBy === "expired"
-                              ? "This hand-over expired."
+                              ? "This ran out of time."
                               : blockedBy && blockedBy !== "pending"
-                                ? `It can no longer be handed over (${blockedBy.replace(/_/g, " ")}).`
+                                ? "It can no longer be given away."
                                 : "Already answered.",
                 });
                 if (error.status === 404) {
@@ -142,7 +142,7 @@ export function HandoverSection({
                     setPhase("ended");
                 }
             } else {
-                setAnswer({ kind: "failed", message: "Not sent — check the connection and try again." });
+                setAnswer({ kind: "failed", message: "Not sent. Check your connection and try again." });
             }
         }
     };
@@ -167,7 +167,7 @@ export function HandoverSection({
         <>
             {details.brief ? (
                 <div className="mj_HandoverBrief">
-                    <span className="mj_SpawnDetail_label">Brief</span>
+                    <span className="mj_SpawnDetail_label">Note</span>
                     <div className="mj_HandoverBrief_body">
                         <MarkdownBody text={details.brief} label={`handover-${grantId}`} />
                     </div>
@@ -175,7 +175,7 @@ export function HandoverSection({
             ) : null}
             <div className="mj_SpawnDetails">
                 <div className="mj_SpawnDetail mj_HandoverCounts">
-                    <span className="mj_SpawnDetail_label">{out ? "Copies" : "Arrives"}</span>
+                    <span className="mj_SpawnDetail_label">{out ? "Goes with it" : "You would get"}</span>
                     <span className="mj_SpawnDetail_value">{handoverCountsText(details)}</span>
                 </div>
             </div>
@@ -209,7 +209,7 @@ export function HandoverSection({
                             disabled={!answerable || sending}
                             onChange={() => setKeepContributing((on) => !on)}
                         />
-                        <span>Keep contributing after the hand-over</span>
+                        <span>Keep helping after giving it away</span>
                     </label>
                     <p className="mj_HandoverKeep_hint">
                         {keepLevelText(keepContributing ? "contribute" : "read", "out", card.person)}

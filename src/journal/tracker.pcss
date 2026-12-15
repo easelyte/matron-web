@@ -14,6 +14,10 @@ Please see LICENSE files in the repository root for full details.
    shared --mj tokens; adds ONE urgent semantic — orange "needs you" — and a purple decision accent, both
    authored in both themes here. Orange appears ONLY where it means "needs you". */
 :root {
+    --mj-needsyou-badge-ink: #fff;
+    --mj-needsyou-badge-fill: var(--mj-needsyou);
+    --mj-briefing-border: rgb(128 128 128 / 0.12);
+    --mj-briefing-border-hover: rgb(128 128 128 / 0.24);
     --mj-needsyou: #d97706;
     /* Darker for small text: #d97706 is 2.5:1 on the canvas; this is 4.6:1. */
     --mj-needsyou-text: #a14a07;
@@ -62,8 +66,8 @@ Please see LICENSE files in the repository root for full details.
     height: 20px;
     padding: 0 var(--mj-space-2x);
     border-radius: var(--mj-radius-pill);
-    background: var(--mj-needsyou);
-    color: #fff;
+    background: var(--mj-needsyou-badge-fill);
+    color: var(--mj-needsyou-badge-ink);
     font: var(--mj-font-body-xs-semibold, 600 12px/16px var(--mj-font-family-ui));
     font-variant-numeric: tabular-nums;
 }
@@ -2820,7 +2824,7 @@ button.mj_TrackerCard {
     align-items: flex-start;
     gap: 8px;
     box-sizing: border-box;
-    border: 1px solid rgb(128 128 128 / 0.12);
+    border: 1px solid var(--mj-briefing-border);
     border-radius: 12px;
     background: var(--mj-color-bg-canvas-default);
     box-shadow: var(--mj-shadow-sm);
@@ -2828,7 +2832,7 @@ button.mj_TrackerCard {
     padding: 6px;
 }
 .mj_BriefingCard:hover {
-    border-color: rgb(128 128 128 / 0.24);
+    border-color: var(--mj-briefing-border-hover);
 }
 .mj_BriefingCard_empty {
     align-items: center;

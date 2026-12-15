@@ -391,7 +391,7 @@ describe("A person-to-person card in a chat", () => {
         await act(async () => root.render(<MatronApp client={client} />));
         const newCard = container.querySelector<HTMLElement>(".mn_SharingCard")!;
         expect(newCard.closest('[data-look="new"]')).not.toBeNull();
-        expect(newCard.textContent).toContain("Room with another person");
+        expect(newCard.textContent).toContain("Chat with another person");
     });
 
     it("gets its new-look styles with the Chats skin's chunk", () => {

@@ -72,3 +72,28 @@ export const TASK_LIST = `Verification checklist
 - [x] Package built
 - [ ] Confirm the release notes, review the checklist, verify the build on each supported device, record the results, and share the summary with the team before the final review.
 - [ ] Record the outcome`;
+
+export const ORDERED_LISTS = [
+    "1. Prepare the sample package",
+    "Verification checklist",
+    Array.from({ length: 22 }, (_, i) => `${i + 1}. Verify sample ${String.fromCharCode(65 + i)}`).join("\n"),
+    "Continue the checklist",
+    "98. Review the notes\n99. Confirm the result\n100. Record the outcome\n101. Share the summary",
+].join("\n\n");
+
+const WIDE_CODE =
+    "Here is the command for exporting the sample catalogue.\n\n" +
+    "```bash\n" +
+    "catalogue export --format json --include title,description,creator,collection,language,keywords,license,publication_date --output ./exports/sample-catalogue.json\n" +
+    "```";
+
+export function overflowMarkdown(specimen: string): string {
+    if (specimen === "code") return WIDE_CODE;
+    return [
+        WIDE_CODE,
+        "| Collection | Title | Description | Creator | Language | Keywords | License | Publication | Revision |\n" +
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+            "| SampleCatalogue | ReferenceCollection | DemonstrationRecord | ExamplePublisher | English | Documentation | Redistribution | PublicationDate | RevisionIdentifier |",
+        "https://example.com/exports/" + "samplecatalogue".repeat(12),
+    ].join("\n\n");
+}

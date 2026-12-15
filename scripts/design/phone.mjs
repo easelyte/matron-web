@@ -606,6 +606,8 @@ export async function darkAudit(page) {
         const resolve = () => {
             const set = new Set();
             for (const n of names) {
+                // Saved palette values only restore current-look screens.
+                if (n.startsWith("--mn-current-")) continue;
                 probe.style.color = "rgb(1, 2, 3)";
                 probe.style.color = `var(${n}, rgb(1, 2, 3))`;
                 const c = parse(getComputedStyle(probe).color);

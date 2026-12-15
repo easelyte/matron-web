@@ -3234,7 +3234,7 @@ li.mj_AttachmentChip_error {
    spawn ask from a tool permission. Adds a truncated headline, From/Target/Folder detail
    rows, and a verbatim monospace task block (the text shown is the text that runs). */
 .mj_PromptCard_spawn {
-    border-color: rgb(124 58 237 / 25%);
+    border-color: var(--mj-spawn-border);
 }
 
 .mj_PromptCard_spawn .mj_PromptLabel {
@@ -3630,7 +3630,7 @@ li.mj_AttachmentChip_error {
 /* Answered check = the design's green (#34c759 == --mj-color-usage-low). */
 .mj_PromptGlyph_ok {
     margin-top: 2px;
-    color: var(--mj-color-usage-low);
+    color: var(--mj-result-ink);
 }
 
 .mj_PromptQuestion {
@@ -4474,7 +4474,7 @@ button.mj_File {
     width: 18px;
     height: 18px;
     flex: 0 0 auto;
-    color: var(--mj-color-usage-medium);
+    color: var(--mj-attention-ink);
 }
 
 .mj_VoiceNoteIndicator_action {

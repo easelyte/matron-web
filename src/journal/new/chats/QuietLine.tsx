@@ -96,7 +96,7 @@ function quietNoticeText(event: JournalEvent, text: string): React.ReactElement 
         const payload = event.payload;
         const title = asString(payload.title).trim();
         if (payload.action === "updated" && title) text += ` · ${title}`;
-        else if (payload.action === "left" && !text.includes(" handed to ")) text = "Left " + text.toLowerCase();
+        else if (payload.action === "left" && !text.includes(" given to ")) text = "Left " + text.toLowerCase();
     }
     return <span className="mj_QuietNotice_text">{repeat(event, plainNotice(text))}</span>;
 }
@@ -107,7 +107,7 @@ export function quietLine(event: JournalEvent, client: MatronJournalClient): Rea
             if (!malformedAgentRequest(event)) return undefined;
             const spawn = event.payload.kind === "agent_spawn";
             const text = spawn
-                ? asString(event.payload.topic) || "Agent spawn request"
+                ? asString(event.payload.topic) || "New chat request"
                 : unanswerableAgentRequestNotice(event.payload);
             return quietRow(event, text, asString(event.payload.task) || text);
         }

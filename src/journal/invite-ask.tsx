@@ -63,10 +63,7 @@ export function InviteAskSection({
                 else
                     setPhase({
                         kind: "closed",
-                        message:
-                            item.resolution === "cancelled"
-                                ? "Expired — nobody answered within 24 hours"
-                                : "Already answered.",
+                        message: item.resolution === "cancelled" ? "No answer within a day" : "Already answered.",
                     });
             },
             () => {

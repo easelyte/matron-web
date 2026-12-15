@@ -43,7 +43,7 @@ export function SystemCard({
                 if (menu.current) menu.current.open = false;
             }}
         >
-            {showTask ? "Hide task" : "Show task"}
+            {showTask ? "Hide details" : "Show details"}
         </button>
     );
     return (

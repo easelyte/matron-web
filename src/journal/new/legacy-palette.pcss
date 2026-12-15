@@ -38,6 +38,59 @@ Please see LICENSE files in the repository root for full details.
     --mj-shadow-lg: var(--matron-shadow-popover);
     --mj-seg-on: var(--matron-surface-card);
     --mj-upload-confirm-border: var(--matron-line-default);
+    --mj-color-bg-accent: var(--matron-accent-fill);
+    --mj-color-bg-accent-emphasis: color-mix(
+        in srgb,
+        var(--matron-accent-on) var(--matron-tint-button-hover),
+        var(--matron-accent-fill)
+    );
+    --mj-color-bg-accent-tint: color-mix(
+        in srgb,
+        var(--matron-accent-fill) var(--matron-tint-button-ring),
+        transparent
+    );
+    --mj-color-bg-self-bubble: var(--matron-surface-own-bubble);
+    --mj-color-border-accent: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-status-edge), transparent);
+    --mj-color-icon-accent-primary: var(--matron-accent-fill);
+    --mj-color-text-action-accent: var(--matron-accent-fill);
+    --mj-color-text-critical-primary: var(--matron-status-failed);
+    --mj-color-text-success: var(--matron-status-done);
+    --mj-color-text-link-external: var(--matron-accent-fill);
+    --mj-color-text-on-accent: var(--matron-accent-on);
+    --mj-color-usage-high: var(--matron-usage-critical);
+    --mj-color-usage-low: var(--matron-usage-ok);
+    --mj-color-usage-medium: var(--matron-usage-warn);
+    --mj-state-hover: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-control-hover), transparent);
+    --mj-state-active: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-menu-hover), transparent);
+    --mj-state-selected: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-row-selected), transparent);
+    --mj-selection: color-mix(in srgb, var(--matron-accent-fill) 20%, transparent);
+    --mj-critical-tint: color-mix(in srgb, var(--matron-status-failed) var(--matron-tint-signin-error), transparent);
+    --mj-critical-tint-strong: color-mix(in srgb, var(--matron-status-failed) var(--matron-tint-status), transparent);
+    --mj-critical-border: color-mix(in srgb, var(--matron-status-failed) var(--matron-tint-status-edge), transparent);
+    --mj-warn-ink: var(--matron-status-needs-you);
+    --mj-warn-tint: var(--matron-status-needs-you-fill);
+    --mj-shadow-md: var(--matron-shadow-popover);
+    --mj-shadow-float: var(--matron-shadow-float);
+    --mj-needsyou: var(--matron-status-needs-you);
+    --mj-needsyou-text: var(--matron-status-needs-you);
+    --mj-needsyou-bg: var(--matron-status-needs-you-fill);
+    --mj-decision: var(--matron-kind-decision);
+    --mj-spawn-border: color-mix(in srgb, var(--matron-kind-decision) var(--matron-tint-status-edge), transparent);
+    --mj-transcript-scrollbar: color-mix(
+        in srgb,
+        var(--matron-text-tertiary) var(--matron-tint-status-edge),
+        transparent
+    );
+    --mj-needsyou-badge-ink: var(--matron-surface-page);
+    --mj-needsyou-badge-fill: var(--matron-badge-needs-you);
+    --mj-briefing-border: var(--matron-line-default);
+    --mj-briefing-border-hover: var(--matron-line-default);
+    --mj-focus-ring: 2px solid var(--matron-accent-fill);
+    --mj-primary-hover: var(--mj-color-bg-accent-emphasis);
+    --mj-primary-hover-filter: none;
+    --mj-on-critical: var(--matron-surface-page);
+    --mj-result-ink: var(--matron-status-done);
+    --mj-attention-ink: var(--matron-status-needs-you);
     color: var(--matron-text-primary);
     scrollbar-color: var(--matron-line-default) transparent;
 }
@@ -53,6 +106,42 @@ body:has([data-shell="new"]) {
 /* A fixture can keep an individual screen in the current look inside the new shell.
    Capture the old theme at the document, before the shell rebinds its inherited roles. */
 :root {
+    --mn-current-color-bg-accent: var(--mj-color-bg-accent);
+    --mn-current-color-bg-accent-emphasis: var(--mj-color-bg-accent-emphasis);
+    --mn-current-color-bg-accent-tint: var(--mj-color-bg-accent-tint);
+    --mn-current-color-bg-self-bubble: var(--mj-color-bg-self-bubble);
+    --mn-current-color-border-accent: var(--mj-color-border-accent);
+    --mn-current-color-icon-accent-primary: var(--mj-color-icon-accent-primary);
+    --mn-current-color-text-action-accent: var(--mj-color-text-action-accent);
+    --mn-current-color-text-critical-primary: var(--mj-color-text-critical-primary);
+    --mn-current-color-text-success: var(--mj-color-text-success);
+    --mn-current-color-text-link-external: var(--mj-color-text-link-external);
+    --mn-current-color-text-on-accent: var(--mj-color-text-on-accent);
+    --mn-current-color-usage-high: var(--mj-color-usage-high);
+    --mn-current-color-usage-low: var(--mj-color-usage-low);
+    --mn-current-color-usage-medium: var(--mj-color-usage-medium);
+    --mn-current-state-hover: var(--mj-state-hover);
+    --mn-current-state-active: var(--mj-state-active);
+    --mn-current-state-selected: var(--mj-state-selected);
+    --mn-current-selection: var(--mj-selection);
+    --mn-current-critical-tint: var(--mj-critical-tint);
+    --mn-current-critical-tint-strong: var(--mj-critical-tint-strong);
+    --mn-current-critical-border: var(--mj-critical-border);
+    --mn-current-warn-ink: var(--mj-warn-ink);
+    --mn-current-warn-tint: var(--mj-warn-tint);
+    --mn-current-shadow-md: var(--mj-shadow-md);
+    --mn-current-shadow-float: var(--mj-shadow-float);
+    --mn-current-needsyou: var(--mj-needsyou);
+    --mn-current-needsyou-text: var(--mj-needsyou-text);
+    --mn-current-needsyou-bg: var(--mj-needsyou-bg);
+    --mn-current-decision: var(--mj-decision);
+    --mn-current-spawn-border: var(--mj-spawn-border);
+    --mn-current-transcript-scrollbar: var(--mj-transcript-scrollbar);
+    --mn-current-needsyou-badge-ink: var(--mj-needsyou-badge-ink);
+    --mn-current-needsyou-badge-fill: var(--mj-needsyou-badge-fill);
+    --mn-current-briefing-border: var(--mj-briefing-border);
+    --mn-current-briefing-border-hover: var(--mj-briefing-border-hover);
+    --mn-current-focus-ring: var(--mj-focus-ring);
     --mn-current-color-bg-canvas-default: var(--mj-color-bg-canvas-default);
     --mn-current-color-bg-sidebar: var(--mj-color-bg-sidebar);
     --mn-current-color-bg-canvas-raised: var(--mj-color-bg-canvas-raised);
@@ -111,6 +200,47 @@ body:has([data-shell="new"]) {
     --mj-shadow-lg: var(--mn-current-shadow-lg);
     --mj-seg-on: var(--mn-current-seg-on);
     --mj-upload-confirm-border: var(--mn-current-upload-confirm-border);
+    --mj-color-bg-accent: var(--mn-current-color-bg-accent);
+    --mj-color-bg-accent-emphasis: var(--mn-current-color-bg-accent-emphasis);
+    --mj-color-bg-accent-tint: var(--mn-current-color-bg-accent-tint);
+    --mj-color-bg-self-bubble: var(--mn-current-color-bg-self-bubble);
+    --mj-color-border-accent: var(--mn-current-color-border-accent);
+    --mj-color-icon-accent-primary: var(--mn-current-color-icon-accent-primary);
+    --mj-color-text-action-accent: var(--mn-current-color-text-action-accent);
+    --mj-color-text-critical-primary: var(--mn-current-color-text-critical-primary);
+    --mj-color-text-success: var(--mn-current-color-text-success);
+    --mj-color-text-link-external: var(--mn-current-color-text-link-external);
+    --mj-color-text-on-accent: var(--mn-current-color-text-on-accent);
+    --mj-color-usage-high: var(--mn-current-color-usage-high);
+    --mj-color-usage-low: var(--mn-current-color-usage-low);
+    --mj-color-usage-medium: var(--mn-current-color-usage-medium);
+    --mj-state-hover: var(--mn-current-state-hover);
+    --mj-state-active: var(--mn-current-state-active);
+    --mj-state-selected: var(--mn-current-state-selected);
+    --mj-selection: var(--mn-current-selection);
+    --mj-critical-tint: var(--mn-current-critical-tint);
+    --mj-critical-tint-strong: var(--mn-current-critical-tint-strong);
+    --mj-critical-border: var(--mn-current-critical-border);
+    --mj-warn-ink: var(--mn-current-warn-ink);
+    --mj-warn-tint: var(--mn-current-warn-tint);
+    --mj-shadow-md: var(--mn-current-shadow-md);
+    --mj-shadow-float: var(--mn-current-shadow-float);
+    --mj-needsyou: var(--mn-current-needsyou);
+    --mj-needsyou-text: var(--mn-current-needsyou-text);
+    --mj-needsyou-bg: var(--mn-current-needsyou-bg);
+    --mj-decision: var(--mn-current-decision);
+    --mj-spawn-border: var(--mn-current-spawn-border);
+    --mj-transcript-scrollbar: var(--mn-current-transcript-scrollbar);
+    --mj-needsyou-badge-ink: var(--mn-current-needsyou-badge-ink);
+    --mj-needsyou-badge-fill: var(--mn-current-needsyou-badge-fill);
+    --mj-briefing-border: var(--mn-current-briefing-border);
+    --mj-briefing-border-hover: var(--mn-current-briefing-border-hover);
+    --mj-focus-ring: var(--mn-current-focus-ring);
+    --mj-primary-hover: var(--mj-color-bg-accent);
+    --mj-primary-hover-filter: brightness(1.08);
+    --mj-on-critical: var(--mj-color-text-on-accent);
+    --mj-result-ink: var(--mj-color-usage-low);
+    --mj-attention-ink: var(--mj-color-usage-medium);
     color: var(--mn-current-color-text-primary);
     scrollbar-color: var(--mn-current-color-border-strong) transparent;
 }

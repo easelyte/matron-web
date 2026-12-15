@@ -197,14 +197,14 @@ describe("timeline markers", () => {
                 })}
             />,
         );
-        expect(container.textContent).toContain("Mission #4 handed to bob · Docs site");
+        expect(container.textContent).toContain('Project "Docs site" given to bob');
     });
 
     it("a plain closed mission marker is unchanged", async () => {
         const { container } = await mount(
             <MissionNotice client={markerClient} event={event("mission", { num: 4, action: "closed" })} />,
         );
-        expect(container.textContent).toContain("Mission #4 closed");
+        expect(container.textContent).toContain("Project finished");
     });
 
     it("a contributor's milestone and reply name them", async () => {

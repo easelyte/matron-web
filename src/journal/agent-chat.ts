@@ -94,14 +94,14 @@ export function agentChatAskId(request: Pick<AgentChatRequest, "roomId" | "targe
 }
 
 export function agentChatRequesterLabel(request: AgentChatRequest): string {
-    return request.fromName || `Device ${request.fromDeviceId}`;
+    return request.fromName || "A computer";
 }
 
 // For a join the far end is the room's owner, so this deliberately never falls back to
 // targetDeviceId — that id is the joiner.
 export function agentChatTargetLabel(request: AgentChatRequest): string {
     if (request.toName) return request.toName;
-    return request.ask === "invite" ? `Device ${request.targetDeviceId}` : "the room's owner";
+    return request.ask === "invite" ? "A computer" : "the chat's owner";
 }
 
 /**
@@ -145,9 +145,7 @@ export function unanswerableAgentRequestNotice(payload: EventPayload): string {
     const topic = nonEmpty(payload.topic);
     const task = asString(payload.task).split("\n", 1)[0];
     const headline = topic ?? (task || undefined);
-    return headline
-        ? `Agent request that can't be answered here: ${headline}`
-        : "Agent request that can't be answered here";
+    return headline ? `This request can't be answered here: ${headline}` : "This request can't be answered here";
 }
 
 /** How a card has been settled: decided (on any device, or by the Coordinator) or no longer
@@ -159,7 +157,14 @@ export function agentChatCardKey(event: Pick<JournalEvent, "convo_id" | "seq">):
 }
 
 // The journal's closing notes for an ask that lapsed (expired, the room closed, the ask gone).
-const LAPSED_NOTE_OPENINGS = ["Expired", "The room was closed", "Closed — "];
+const LAPSED_NOTE_OPENINGS = [
+    "Expired",
+    "The room was closed",
+    "Closed — ",
+    "No answer",
+    "The chat was closed",
+    "Closed.",
+];
 
 /**
  * How a consent item's closing marker settles its chat card, or `undefined` when the close is
@@ -176,7 +181,9 @@ export function agentChatResolutionFromClose(marker: EventPayload): AgentChatRes
     const byCoordinator =
         asString(marker.decided_by) === "coordinator" ||
         note.startsWith("Approved by the Coordinator") ||
-        note.startsWith("Declined by the Coordinator");
+        note.startsWith("Declined by the Coordinator") ||
+        note.startsWith("Approved automatically") ||
+        note.startsWith("Declined automatically");
     const answered = (approved: boolean): AgentChatResolution =>
         byCoordinator ? { kind: "answered", approved, byCoordinator: true } : { kind: "answered", approved };
     if (consentAsk || outcome) {
