@@ -4974,7 +4974,7 @@ function PromptCard({
     const resolutionStyle = durablyDenied
         ? { color: "var(--mj-color-text-critical-primary)" }
         : durablyAllowed
-          ? { color: "var(--mj-color-usage-low)" }
+          ? { color: "var(--mj-result-ink)" }
           : undefined;
 
     useEffect(() => {
@@ -5102,7 +5102,7 @@ function PromptCard({
                 </form>
             )}
             {pending && promptStatus("pending", "Sending…")}
-            {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
+            {retryable && promptStatus("retryable", "Your answer may not have gone through. Tap to try again.")}
             {resolved && (
                 <div
                     className={`mj_PromptResolved${durablyAllowed ? " mj_PromptResolved_allowed" : ""}${durablyDenied ? " mj_PromptResolved_denied" : ""}`}
@@ -5163,7 +5163,7 @@ const noopAgentChatAnswer = (_decision: AgentChatDecision): Promise<unknown> => 
 
 // A transport failure surfaces as a JournalApiError with status 0.
 function agentChatErrorMessage(error: unknown): string {
-    if (error instanceof JournalApiError && error.status === 404) return "That request is no longer on the server.";
+    if (error instanceof JournalApiError && error.status === 404) return "That request is gone.";
     if (error instanceof JournalApiError && error.status !== 0) return "The server refused that answer.";
     return "Couldn't reach the server — check your connection and try again.";
 }
@@ -5276,7 +5276,7 @@ function AgentChatRequestCard({
         return (
             <skin.SystemCard
                 icon="↔"
-                title={`${request.fromName || "Agent"} · ${request.ask === "join" ? "Join agent chat" : "Agent chat"}${request.topic ? " · " + request.topic : ""}`}
+                title={`${request.fromName || "Assistant"} · ${request.ask === "join" ? "Join chat" : "Chat request"}${request.topic ? " · " + request.topic : ""}`}
                 where={request.toName}
                 status={
                     settled
@@ -5313,7 +5313,7 @@ function AgentChatRequestCard({
 
     return (
         <div className={`mj_PromptCard mj_PromptCard_chat`}>
-            {promptCardHeader(event.ts, "Agent chat request")}
+            {promptCardHeader(event.ts, "Chat request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptPeopleGlyph />
@@ -5346,7 +5346,7 @@ function AgentChatRequestCard({
                         className="mj_PromptGlyph mj_PromptGlyph_ok"
                         aria-hidden="true"
                         style={{
-                            color: settled.approved ? "var(--mj-color-usage-low)" : "var(--mj-color-text-secondary)",
+                            color: settled.approved ? "var(--mj-result-ink)" : "var(--mj-color-text-secondary)",
                         }}
                     >
                         {settled.approved ? <PromptCheckGlyph /> : <PromptDeniedGlyph />}
@@ -5364,7 +5364,7 @@ function agentChatOutcomeText(
     coordinatorDecision: CoordinatorDecision | undefined,
 ): string {
     if (coordinatorDecision) return coordinatorBadgeText(coordinatorDecision);
-    if (settled.byCoordinator) return settled.approved ? "Approved by the Coordinator" : "Declined by the Coordinator";
+    if (settled.byCoordinator) return settled.approved ? "Approved automatically" : "Declined automatically";
     return settled.approved ? "Approved" : "Declined";
 }
 

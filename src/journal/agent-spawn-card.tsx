@@ -113,7 +113,7 @@ const SPAWN_OUTCOME_CARD_LABELS: Record<Exclude<SpawnOutcomeKind, "failed">, str
     started: "Started",
     declined: "Denied",
     expired: "Expired",
-    unknown: "Spawn request resolved",
+    unknown: "Request answered",
 };
 
 // Plain-text labels for the card's resolved-state row (§ design "Resolved states"). Distinct
@@ -121,8 +121,7 @@ const SPAWN_OUTCOME_CARD_LABELS: Record<Exclude<SpawnOutcomeKind, "failed">, str
 function spawnOutcomeCardLabel(payload: EventPayload): string {
     const kind = spawnOutcomeKind(payload);
     if (kind === "failed") {
-        const errorCode = asString(payload.error_code);
-        return errorCode ? `Failed — ${errorCode}` : "Failed";
+        return "Didn't work";
     }
     return SPAWN_OUTCOME_CARD_LABELS[kind];
 }
@@ -211,7 +210,7 @@ export function AgentSpawnCard({
     const payload = event.payload;
     const task = asString(payload.task);
     const topic = asString(payload.topic);
-    const headline = topic || task.split("\n")[0] || "Agent spawn request";
+    const headline = topic || task.split("\n")[0] || "New chat request";
     const fromConvoTitle = asString(payload.from_convo_title);
     const fromName = asString(payload.from_name);
     const targetName = asString(payload.target_name);
@@ -333,7 +332,7 @@ export function AgentSpawnCard({
                 source={statusSource}
                 childId={childConvoId || roomId}
                 icon="↗"
-                title={`${fromName || fromConvoTitle || "Agent"} · ${headline}`}
+                title={`${fromName || fromConvoTitle || "Assistant"} · ${headline}`}
                 where={targetName}
                 status={
                     resolved
@@ -377,7 +376,7 @@ export function AgentSpawnCard({
                 )}
             >
                 {pending && promptStatus("pending", "Sending…")}
-                {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
+                {retryable && promptStatus("retryable", "Your answer may not have gone through. Tap to try again.")}
                 {needsKey && promptStatus("retryable", approvalKeyNote(false))}
                 {needsKey && keySheetOpen && (
                     <ApprovalKeySheet
@@ -395,7 +394,7 @@ export function AgentSpawnCard({
 
     return (
         <div className={`mj_PromptCard mj_PromptCard_spawn`}>
-            {promptCardHeader(event.ts, "Agent spawn request")}
+            {promptCardHeader(event.ts, "New chat request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptTerminalGlyph />
@@ -444,7 +443,7 @@ export function AgentSpawnCard({
                 !pseudoResolved &&
                 agentConsentButtons(compact, pending, handleAnswer, denyLabel, needsKey)}
             {pending && promptStatus("pending", "Sending…")}
-            {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
+            {retryable && promptStatus("retryable", "Your answer may not have gone through. Tap to try again.")}
             {needsKey && promptStatus("retryable", approvalKeyNote(false))}
             {needsKey && keySheetOpen && (compact || denyLabel === "Decline") && (
                 <ApprovalKeySheet
@@ -457,12 +456,12 @@ export function AgentSpawnCard({
                     }}
                 />
             )}
-            {alreadyAnswered && promptStatus("expired", "Already answered or expired", "mj_Answered")}
-            {gone && promptStatus("gone", "That request is no longer on the server.", "mj_Answered")}
+            {alreadyAnswered && promptStatus("expired", "Already answered or timed out.", "mj_Answered")}
+            {gone && promptStatus("gone", "That request is gone.", "mj_Answered")}
             {(coordinatorAnswered || answeredHere) &&
                 promptStatus(
                     approved ? "approved" : "declined",
-                    approved ? "Approved — starting the session" : SPAWN_OUTCOME_CARD_LABELS.declined,
+                    approved ? "Approved. Starting the chat." : SPAWN_OUTCOME_CARD_LABELS.declined,
                     "mj_Answered",
                 )}
             {resolved && (
@@ -515,7 +514,7 @@ function CoordinatorConsentBadge({
                                 data-action="stop-session"
                                 onClick={() => onStopSession(stoppableConvoId)}
                             >
-                                Stop session
+                                Stop chat
                             </button>
                             {stop.kind === "failed" && (
                                 <span className="mj_CoordinatorBadge_error" role="alert">
@@ -526,7 +525,7 @@ function CoordinatorConsentBadge({
                     ) : stop.kind === "sending" ? (
                         <span className="mj_Muted">Stopping…</span>
                     ) : (
-                        <span className="mj_CoordinatorBadge_sent">Stop sent to the session</span>
+                        <span className="mj_CoordinatorBadge_sent">Stop sent to the chat</span>
                     )}
                 </div>
             )}

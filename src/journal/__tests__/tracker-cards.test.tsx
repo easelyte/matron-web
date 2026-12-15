@@ -384,7 +384,7 @@ describe("MissionNotice", () => {
             />,
         );
         expect(container.querySelector(".mj_TrackerMissionNotice")?.textContent).toContain(
-            "Mission #5 started · Ship the tracker",
+            'Project "Ship the tracker" started',
         );
     });
 
@@ -397,7 +397,7 @@ describe("MissionNotice", () => {
             />,
         );
         expect(container.querySelector(".mj_TrackerMissionNotice")?.textContent).toContain(
-            "Mission #5 closed over #7, #8",
+            "Project finished with 2 open tasks left",
         );
     });
 
@@ -409,7 +409,7 @@ describe("MissionNotice", () => {
                 event={event("mission", { num: 5, action: "closed" })}
             />,
         );
-        expect(container.querySelector(".mj_TrackerMissionNotice")?.textContent).toContain("Mission #5 closed");
+        expect(container.querySelector(".mj_TrackerMissionNotice")?.textContent).toContain("Project finished");
     });
 });
 

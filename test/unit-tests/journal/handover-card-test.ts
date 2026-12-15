@@ -24,7 +24,7 @@ import type { Grant, GrantAnswer, JournalEvent } from "../../../src/journal/type
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
-// Payloads shaped as the journal writes them (docs/protocol.md, "Hand-over").
+// Payloads shaped as the journal writes them (docs/protocol.md, "Giving a project").
 const handoverOut = {
     kind: "mission_handover",
     direction: "out",
@@ -101,18 +101,18 @@ describe("parsePeopleCard for a hand-over", () => {
 
     it("words each side and names the subject", () => {
         const out = parsePeopleCard(handoverOut)!;
-        expect(out.label).toBe("Hand-over");
+        expect(out.label).toBe("Giving a project");
         expect(out.person).toBe("bob");
-        expect(out.headline).toBe("Your agent asks to hand a mission over to bob");
-        expect(out.topicLabel).toBe("Mission");
+        expect(out.headline).toBe("Your assistant wants to give a project to bob");
+        expect(out.topicLabel).toBe("Project");
         expect(out.topic).toBe("Docs site");
 
         const incoming = parsePeopleCard(handoverIn)!;
         expect(incoming.person).toBe("alice");
-        expect(incoming.headline).toBe("alice wants to hand a mission over to you");
+        expect(incoming.headline).toBe("alice wants to give a project to you");
 
         const project = parsePeopleCard(projectOut)!;
-        expect(project.headline).toBe("Your agent asks to hand a project over to bob");
+        expect(project.headline).toBe("Your assistant wants to give a project to bob");
         expect(project.topicLabel).toBe("Project");
     });
 
@@ -151,8 +151,8 @@ describe("parsePeopleCard for a hand-over", () => {
 
 describe("mission share level", () => {
     it("says what the share lets the other person do", () => {
-        expect(accessWords("contribute")).toBe("can contribute");
-        expect(accessWords("read")).toBe("can read");
+        expect(accessWords("contribute")).toBe("can help");
+        expect(accessWords("read")).toBe("can view");
         expect(accessWords("owner")).toBe("");
         const share = {
             kind: "mission_share",
@@ -162,8 +162,8 @@ describe("mission share level", () => {
             grantee: { name: "bob" },
             mission: { id: "ms_1", num: 4, title: "Docs site" },
         };
-        expect(parsePeopleCard(share)!.access).toBe("can contribute");
-        expect(parsePeopleCard({ ...share, level: "read" })!.access).toBe("can read");
+        expect(parsePeopleCard(share)!.access).toBe("can help");
+        expect(parsePeopleCard({ ...share, level: "read" })!.access).toBe("can view");
     });
 });
 
@@ -194,17 +194,17 @@ describe("handoverPhase", () => {
 
     it("says how it ended", () => {
         expect(handoverOutcomeText("open", "out", "bob")).toBeNull();
-        expect(handoverOutcomeText("sent", "out", "bob")).toBe("Approved — waiting for bob to accept");
-        expect(handoverOutcomeText("handed", "out", "bob")).toBe("Handed over to bob");
-        expect(handoverOutcomeText("handed", "in", "alice")).toBe("Accepted — it is now yours");
+        expect(handoverOutcomeText("sent", "out", "bob")).toBe("Sent. Waiting for bob.");
+        expect(handoverOutcomeText("handed", "out", "bob")).toBe("Given to bob");
+        expect(handoverOutcomeText("handed", "in", "alice")).toBe("Accepted. It is yours now.");
         expect(handoverOutcomeText("declined", "in", "alice")).toBe("Declined");
     });
 
     it("counts what crosses, leaving out zeros", () => {
         expect(handoverCountsText(parsePeopleCard(handoverOut)!.handover!)).toBe(
-            "1 mission · 3 milestones · 5 items · 9 comments · 2 files",
+            "1 project · 3 steps · 5 tasks · 9 comments · 2 files",
         );
-        expect(handoverCountsText(parsePeopleCard(projectOut)!.handover!)).toBe("3 missions · 1 item");
+        expect(handoverCountsText(parsePeopleCard(projectOut)!.handover!)).toBe("3 projects · 1 task");
     });
 });
 
@@ -264,7 +264,7 @@ describe("hand-over card", () => {
 
         expect(container.querySelector(".mj_HandoverBrief")?.textContent).toContain("the export dialog");
         expect(container.querySelector(".mj_HandoverCounts")?.textContent).toContain(
-            "1 mission · 3 milestones · 5 items · 9 comments · 2 files",
+            "1 project · 3 steps · 5 tasks · 9 comments · 2 files",
         );
         expect(boxes(container).map((box) => box.checked)).toEqual([true, true]);
         expect(container.textContent).toContain("palette.png");
@@ -288,9 +288,7 @@ describe("hand-over card", () => {
             exclude_media: ["md_2"],
             keep_level: "read",
         });
-        expect(container.querySelector(".mj_HandoverOutcome")?.textContent).toBe(
-            "Approved — waiting for bob to accept",
-        );
+        expect(container.querySelector(".mj_HandoverOutcome")?.textContent).toBe("Sent. Waiting for bob.");
         expect(button(container, "Approve")).toBeUndefined();
         expect(boxes(container).every((box) => box.closest("fieldset")!.disabled)).toBe(true);
     });
@@ -314,12 +312,10 @@ describe("hand-over card", () => {
 
         expect(toggle.checked).toBe(true);
         expect(container.querySelector(".mj_HandoverKeep_hint")?.textContent).toBe(
-            "You can keep adding milestones, items and comments to their copy.",
+            "You can keep adding steps, tasks and comments to their copy.",
         );
         await act(async () => toggle.click());
-        expect(container.querySelector(".mj_HandoverKeep_hint")?.textContent).toBe(
-            "You keep read access to their copy.",
-        );
+        expect(container.querySelector(".mj_HandoverKeep_hint")?.textContent).toBe("You can still view their copy.");
         await act(async () => toggle.click());
         await act(async () => button(container, "Approve")!.click());
         expect(answerGrant).toHaveBeenCalledWith("gr_7", {
@@ -339,7 +335,7 @@ describe("hand-over card", () => {
         const loadGrant = jest.fn().mockResolvedValue(grant({ id: "gr_8", direction: "in", state: "pending" }));
         const staying = await render({ ...handoverIn, keep_level: "contribute" }, { loadGrant });
         expect(staying.querySelector(".mj_HandoverKeep_hint")?.textContent).toBe(
-            "alice stays on as a contributor; you can end that any time.",
+            "alice stays on to help. You can end that any time.",
         );
         expect(staying.querySelector("input[role=switch]")).toBeNull();
     });
@@ -347,7 +343,7 @@ describe("hand-over card", () => {
     it("recipient side: read-only by default", async () => {
         const loadGrant = jest.fn().mockResolvedValue(grant({ id: "gr_8", direction: "in", state: "pending" }));
         const container = await render(handoverIn, { loadGrant });
-        expect(container.querySelector(".mj_HandoverKeep_hint")?.textContent).toBe("alice keeps read access.");
+        expect(container.querySelector(".mj_HandoverKeep_hint")?.textContent).toBe("alice can still view it.");
     });
 
     it("Decline sends only the decision", async () => {
@@ -365,7 +361,7 @@ describe("hand-over card", () => {
         const container = await render(handoverOut, { loadGrant });
 
         expect(loadGrant).toHaveBeenCalledWith("gr_7");
-        expect(container.querySelector(".mj_HandoverOutcome")?.textContent).toBe("Handed over to bob");
+        expect(container.querySelector(".mj_HandoverOutcome")?.textContent).toBe("Given to bob");
         expect(button(container, "Approve")).toBeUndefined();
     });
 
@@ -380,8 +376,8 @@ describe("hand-over card", () => {
         const container = await render(handoverOut, { loadGrant, answerGrant });
 
         await act(async () => button(container, "Approve")!.click());
-        expect(container.textContent).toContain("This hand-over expired.");
-        expect(container.querySelector(".mj_HandoverOutcome")?.textContent).toContain("Expired");
+        expect(container.textContent).toContain("This ran out of time.");
+        expect(container.querySelector(".mj_HandoverOutcome")?.textContent).toContain("No answer within a day");
     });
 
     it("hides the buttons as soon as the journal says the card was answered, before the reread lands", async () => {
@@ -410,7 +406,7 @@ describe("hand-over card", () => {
         const container = await render(handoverOut, { loadGrant, answerGrant });
 
         await act(async () => button(container, "Approve")!.click());
-        expect(container.textContent).toContain("This hand-over is no longer open.");
+        expect(container.textContent).toContain("This is no longer open.");
         expect(container.querySelector(".mj_HandoverOutcome")?.textContent).toBe("No longer open");
         expect(button(container, "Approve")).toBeUndefined();
     });
@@ -441,8 +437,8 @@ describe("hand-over card", () => {
         const loadGrant = jest.fn().mockResolvedValue(grant({ id: "gr_8", direction: "in", state: "pending" }));
         const container = await render(handoverIn, { loadGrant, answerGrant });
 
-        expect(container.textContent).toContain("alice wants to hand a mission over to you");
-        expect(container.querySelector(".mj_HandoverCounts")?.textContent).toContain("Arrives");
+        expect(container.textContent).toContain("alice wants to give a project to you");
+        expect(container.querySelector(".mj_HandoverCounts")?.textContent).toContain("You would get");
         expect(container.querySelector(".mj_HandoverCounts")?.textContent).toContain("2 files");
         expect(boxes(container)).toEqual([]);
         expect(container.querySelector("select")).toBeNull();
@@ -450,14 +446,14 @@ describe("hand-over card", () => {
 
         await act(async () => button(container, "Accept")!.click());
         expect(answerGrant).toHaveBeenCalledWith("gr_8", { decision: "approve" });
-        expect(container.querySelector(".mj_HandoverOutcome")?.textContent).toBe("Accepted — it is now yours");
+        expect(container.querySelector(".mj_HandoverOutcome")?.textContent).toBe("Accepted. It is yours now.");
     });
 
     it("opens the mirror item, where a reply reaches the agent", async () => {
         const onOpenItem = jest.fn();
         const container = await render(handoverOut, { findItem: jest.fn().mockResolvedValue(31), onOpenItem });
 
-        await act(async () => button(container, "Open the item")!.click());
+        await act(async () => button(container, "Open")!.click());
         expect(onOpenItem).toHaveBeenCalledWith(31);
     });
 
@@ -470,6 +466,6 @@ describe("hand-over card", () => {
             owner: { name: "alice" },
             mission: { id: "ms_1", num: 4, title: "Docs site" },
         });
-        expect(container.querySelector(".mj_PeopleDetail_access")?.textContent).toBe("Accesscan contribute");
+        expect(container.querySelector(".mj_PeopleDetail_access")?.textContent).toBe("Accesscan help");
     });
 });

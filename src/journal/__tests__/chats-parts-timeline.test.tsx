@@ -55,12 +55,12 @@ describe("new Chats timeline parts", () => {
             );
         try {
             await render(undefined);
-            expect(container.textContent).toContain("Mission #7 renamed");
+            expect(container.textContent).toContain("Project renamed");
             expect(container.textContent).not.toContain("Example mission");
             expect(container.querySelector(".mj_QuietNotice_text")).toBeNull();
             await render(skin);
             expect(container.querySelector(".mj_QuietNotice_text")?.textContent).toBe(
-                "Renamed mission #7 · Example mission",
+                "Project renamed · Example mission",
             );
             await render(undefined);
             expect(container.querySelector(".mj_QuietNotice_text")).toBeNull();
@@ -179,12 +179,12 @@ test("compact spawn menu retains open, stop and retry, and follows the child out
             ),
         );
         expect(container.querySelector(".mj_SystemCard_status")?.textContent).toBe("Started");
-        expect(container.querySelector(".mj_SystemCard_menu")?.contains(button("Stop session"))).toBe(true);
+        expect(container.querySelector(".mj_SystemCard_menu")?.contains(button("Stop chat"))).toBe(true);
         await act(async () => button("Open").click());
         expect(selectConversation).toHaveBeenCalledWith("example-room", { suppressNotFound: true });
-        await act(async () => button("Stop session").click());
+        await act(async () => button("Stop chat").click());
         expect(container.querySelector(".mj_CoordinatorBadge_error")).not.toBeNull();
-        await act(async () => button("Stop session").click());
+        await act(async () => button("Stop chat").click());
         expect(sendMessage.mock.calls).toEqual([
             ["/stop", "child-example"],
             ["/stop", "child-example"],
@@ -194,7 +194,7 @@ test("compact spawn menu retains open, stop and retry, and follows the child out
             listeners.forEach((listener) => listener());
         });
         expect(container.querySelector(".mj_SystemCard_status")?.textContent).toBe("Stopped");
-        expect(button("Stop session")).toBeUndefined();
+        expect(button("Stop chat")).toBeUndefined();
     } finally {
         await act(async () => root.unmount());
         resetSessionStops();

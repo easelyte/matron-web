@@ -32,7 +32,7 @@
         "spacing": 0
     },
     "src/journal/journal.pcss": {
-        "colour": 7,
+        "colour": 6,
         "spacing": 269
     },
     "src/journal/mobile.pcss": {
@@ -40,7 +40,7 @@
         "spacing": 4
     },
     "src/journal/shell.pcss": {
-        "colour": 4,
+        "colour": 3,
         "spacing": 114
     },
     "src/journal/subagents.pcss": {
@@ -56,7 +56,7 @@
         "spacing": 0
     },
     "src/journal/tracker.pcss": {
-        "colour": 13,
+        "colour": 10,
         "spacing": 153
     }
 }

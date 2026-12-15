@@ -29,7 +29,6 @@ import { copyFeedback, useFeedback } from "../feedback";
 import { copyText } from "../clipboard";
 import { JumpToBottom } from "../jump-to-bottom";
 import { ComposerAttach, useFileDrop } from "../composer-attachments";
-import { SHELL_PHONE_MAX, useWindowAtMost } from "../new/shell/shell-layout";
 import { isSendKey, useComposerEnterKeyHint } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
@@ -1154,8 +1153,7 @@ export function ItemDetail({
     const agents = snapshot.agents;
     const originLabel = useMemo(() => itemOriginLabel(item, conversations, agents), [item, conversations, agents]);
     const variant = useDetailVariant();
-    const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
-    const drop = useFileDrop(variant === "new" && !phone && !busy, addFiles, item.id);
+    const drop = useFileDrop(variant === "new" && !busy, addFiles, item.id);
     const actionFeedback = useFeedback(variant === "new");
     const originParts = useMemo(() => itemOriginParts(item, conversations, agents), [item, conversations, agents]);
     // The new look's reply box names who the reply goes to: the agent that wrote last, else the
@@ -1640,7 +1638,7 @@ export function ItemDetail({
                 : null;
 
     const detail = (
-        <div className="mj_TrackerDetail">
+        <div className="mj_TrackerDetail" {...(variant === "new" ? drop.handlers : {})}>
             {moveTo?.itemId === item.id && canMove && (
                 <Sheet title="Move to mission" onClose={() => setMoveTo(undefined)} busy={busy}>
                     {moveTo.error && <p role="alert">{moveTo.error}</p>}
@@ -2034,7 +2032,7 @@ export function ItemDetail({
                 <WorkingIndicator label={working} />
             </div>
 
-            <div className="mj_TrackerComposer" ref={voice.containerRef} {...(variant === "new" ? drop.handlers : {})}>
+            <div className="mj_TrackerComposer" ref={voice.containerRef}>
                 {drop.active && (
                     <div className="mj_DragOverlay" data-look="new" aria-hidden="true">
                         Drop files to attach
