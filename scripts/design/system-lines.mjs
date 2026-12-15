@@ -95,8 +95,8 @@ try {
                         const expanded = await list.innerText();
                         assert.match(expanded, /Running a command · 10 min/);
                         assert.match(expanded, /19 important things unseen/);
-                        assert.match(expanded, /Renamed project · Release ready/);
-                        assert.match(expanded, /Closed project/);
+                        assert.match(expanded, /Project renamed · Release ready/);
+                        assert.match(expanded, /Project finished/);
                         assert.match(expanded, /Queued messages delivered/);
                         assert.match(expanded, /Release checklist/);
                         assert.match(expanded, /Ran scheduled task · Daily briefing/);
