@@ -51,7 +51,7 @@ const lineExpression = (value) => {
 
 // The only responsive/contextual line aliases are shared with layout calculations.
 // Their definitions must themselves use central tokens, including every override.
-const aliases = new Set(["--mn-sheet-title-line", "--mn-pending-field-line-phone", "--mn-pending-head-meta-lh"]);
+const aliases = new Set(["--mn-sheet-title-line", "--mn-pending-field-line-phone", "--mn-field-line-phone", "--mn-pending-head-meta-lh"]);
 const lineValue = (v) =>
     lineExpression(v) || token(v, aliases) || v === "var(--mn-pending-head-meta-lh, var(--matron-line-meta))";
 
@@ -68,7 +68,7 @@ const geometrySizes = [
         '[data-look="new"].mj_ChatView_body .mn_ChatAvatar_room',
         "var(--matron-height-tab-icon)",
     ],
-    ["chats/chat-screen.pcss", '[data-look="new"].mj_ChatView_body .mj_ComposerControl', "var(--matron-size-glyph)"],
+    ["composer.pcss", '[data-look="new"].mj_Composer_wrapper .mj_ComposerControl', "var(--matron-size-glyph)"],
     [
         "chats/media-parts.pcss",
         '[data-look="new"] .mj_MediaExpired .mj_FileIcon, [data-look="new"] .mj_File_expired .mj_FileIcon, [data-look="new"] button.mj_File[aria-label^="Play "] .mj_FileIcon, [data-look="new"] .mj_Audio .mj_FileIcon',
