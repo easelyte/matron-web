@@ -593,6 +593,13 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
 }
 
+/* iOS keeps :hover on the last tapped row after coming back from it; touch screens get the press fill only. */
+@media (hover: none) {
+    [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow:hover:not(:active) {
+        background: transparent;
+    }
+}
+
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mn_TaskGrip {
     position: absolute;
     inset-inline-start: var(--matron-space-3);
