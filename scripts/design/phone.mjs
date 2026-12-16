@@ -230,10 +230,15 @@ export const PAGES = {
         tabBar: false,
     },
     // The chat's Tasks & decisions as the phone's full-height sheet, and a task opened in it. Its look
-    // (look.tasks) is switched on for these two pages only.
-    tasks: { params: "screen=chats&tasks=1&look.tasks=new", wait: '.mj_ChatTasks[data-mode="sheet"]', tabBar: false },
+    // (look.tasks) is switched on for these two pages only. Use a transcript without file excerpts
+    // so the clip audit doesn't pick up an intentionally cropped preview behind the sheet.
+    tasks: {
+        params: "screen=chats&tasks=1&taskList=1&look.tasks=new&systemDay=1",
+        wait: '.mj_ChatTasks[data-mode="sheet"] .mn_TaskGrip',
+        tabBar: false,
+    },
     task: {
-        params: "screen=chats&tasks=1&look.tasks=new",
+        params: "screen=chats&tasks=1&look.tasks=new&systemDay=1",
         go: async (page) => {
             await page.locator('.mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow').first().click();
             await page.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
