@@ -504,13 +504,59 @@ Please see LICENSE files in the repository root for full details.
     border-bottom: 0;
 }
 
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] :is(.mj_ChatTasks_header, .mj_ChatTasks_toolbar) {
+    padding-inline: var(--matron-space-7);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_title {
+    font-size: var(--matron-type-page);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-header-page);
+}
+
 /* Touch-sized ways back on a phone. */
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerBack.mj_TrackerBack_labelled {
     height: var(--matron-height-glass);
 }
 
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_scope {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding: var(--matron-space-tight-inset);
+    border-radius: var(--matron-radius-full);
+    background: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-button-hover), transparent);
+}
+
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerToggleTab {
     min-height: var(--matron-height-glass);
+    padding-inline: var(--matron-space-5);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerToggleTab_active {
+    background: var(
+        --mn-tasks-selected-tab,
+        color-mix(in srgb, var(--matron-surface-card) var(--matron-glass-tint-light), transparent)
+    );
+    box-shadow: var(--matron-shadow-glass);
+}
+
+:root[data-theme="dark"] [data-look="new"].mj_ChatTasks[data-mode="sheet"] {
+    --mn-tasks-selected-tab: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--matron-tint-segment-selected-dark),
+        transparent
+    );
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"].mj_ChatTasks[data-mode="sheet"] {
+        --mn-tasks-selected-tab: color-mix(
+            in srgb,
+            var(--matron-text-primary) var(--matron-tint-segment-selected-dark),
+            transparent
+        );
+    }
 }
 
 /* The reorder handle shares the draggable row, without changing the drag target. */
@@ -525,6 +571,33 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatTasks .mj_ChatTasks_task:has(> .mn_TaskGrip) > .mj_TrackerItemRow {
     flex: 1;
     min-width: 0;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_body {
+    padding-inline: var(--matron-space-2);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerSection_header {
+    padding-inline: var(--matron-space-5);
+}
+
+/* Every row reserves the same gutter. The grip sits over the task button so the highlight
+   spans the row and a tap in the gutter still opens the item. */
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow {
+    min-height: var(--matron-height-glass);
+    padding-inline-start: calc(var(--matron-space-6) + var(--matron-space-7));
+    border-radius: var(--matron-radius-card);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow:active {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mn_TaskGrip {
+    position: absolute;
+    inset-inline-start: var(--matron-space-3);
+    z-index: 1;
+    pointer-events: none;
 }
 
 /* The sidebar's empty list and item states use the same compact, left-aligned treatment. */

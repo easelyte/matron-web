@@ -73,6 +73,42 @@ try {
                 assert.notEqual(style.grabberContent, "none");
                 assert.equal(style.grabberWidth, "36px");
                 assert.equal(style.grabberHeight, "5px");
+
+                const title = await pane.locator(".mj_ChatTasks_title").evaluate((node) => {
+                    const css = getComputedStyle(node);
+                    return [css.fontSize, css.fontWeight, css.lineHeight];
+                });
+                assert.deepEqual(title, ["20px", "600", "26px"], "same title typography as Session status");
+                const scope = pane.getByRole("tablist", { name: "Items to show" });
+                const track = await scope.evaluate((node) => {
+                    const css = getComputedStyle(node);
+                    return [css.backgroundColor, css.padding];
+                });
+                assert.notEqual(track[0], "rgba(0, 0, 0, 0)", "visible scope track");
+                assert.equal(track[1], "3px", "inset selected tab");
+                const thisChat = await scope.getByRole("tab", { name: "This chat" }).boundingBox();
+                const all = await scope.getByRole("tab", { name: "All" }).boundingBox();
+                near(thisChat.width, all.width, "equal segment widths");
+                near(thisChat.height, 44, "scope tap height");
+
+                const needsYou = pane.getByRole("region", { name: "Needs you" });
+                const tasks = pane.getByRole("region", { name: "Tasks", exact: true });
+                const kindX = async (section) =>
+                    (await section.locator(".mj_TrackerItemRow_glyph").first().boundingBox()).x;
+                near(await kindX(needsYou), await kindX(tasks), "kind icons share the same gutter");
+                const grip = await tasks.locator(".mn_TaskGrip").first().boundingBox();
+                near(grip.x, panel.x + 10, "grip in the phone gutter");
+                const row = tasks.locator(".mj_TrackerItemRow").first();
+                await row.hover();
+                const highlight = await row.boundingBox();
+                near(highlight.x, panel.x + 4, "highlight left inset");
+                near(highlight.x + highlight.width, panel.x + panel.width - 4, "highlight right inset");
+                assert.notEqual(
+                    await row.evaluate((node) => getComputedStyle(node).backgroundColor),
+                    "rgba(0, 0, 0, 0)",
+                );
+                await page.mouse.move(0, 0);
+                assert.equal(await pane.getByRole("region", { name: "Done" }).count(), 0, "empty Done is omitted");
             } else {
                 near(panel.x + panel.width, before.x + before.width, "right edge");
                 near(panel.height, before.height, "height");
