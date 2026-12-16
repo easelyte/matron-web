@@ -460,6 +460,8 @@ export interface JournalControlFrame {
     detail?: string;
     ref?: string;
     request_id?: string;
+    /** hello_ok: box memory RPCs never wake an offline agent on this relay. */
+    box_memory_no_wake?: boolean;
     /** hello_ok: the account’s agent roster, when supplied. */
     agents?: AgentRosterEntry[];
     /** hello_ok: the user's journal pins; absent on a journal that predates them. */

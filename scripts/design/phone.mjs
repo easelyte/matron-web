@@ -67,6 +67,31 @@ const fromMore = (label, wait) => async (page) => {
     await page.locator(wait).first().waitFor();
 };
 
+export const BOX_NOTES_CASES = {
+    "box-notes": "Run checks before publishing",
+    "box-notes-status": "Needs a bridge update: box-d",
+    "box-note": "Record the results in the release notes.",
+    "box-note-error": "That file is no longer on the box.",
+    "box-notes-empty": "This box has no Claude Code memories.",
+    "box-notes-error": "Couldn't reach the journal to list your boxes.",
+    "box-notes-loading": "Asking your boxes…",
+};
+
+export async function showBoxNotes(page, name) {
+    await page.getByRole("tab", { name: /^Box notes/ }).click();
+    if (name === "box-note" || name === "box-note-error") {
+        await page.getByRole("button", { name: /Run checks before publishing/ }).click();
+    } else if (name === "box-notes-status") {
+        await page.getByRole("button", { name: /box-b · 1/ }).click();
+    }
+    await page.getByText(BOX_NOTES_CASES[name], { exact: true }).waitFor();
+}
+
+export function boxNotesParams(name) {
+    const state = name === "box-note-error" ? "detail-error" : name.replace(/^box-notes-?/, "") || "demo";
+    return `screen=memories&look.memories=new&look.shell=new&box-notes=${state}`;
+}
+
 /** The full viewer a file chip opens on a phone. */
 const VIEWER = '[role="dialog"], .mj_MdPreview';
 const openFile = (name) => async (page) => {
@@ -138,6 +163,17 @@ export const PAGES = {
         wait: ".mn_Memories",
         tabBar: true,
     },
+    ...Object.fromEntries(
+        Object.keys(BOX_NOTES_CASES).map((name) => [
+            name,
+            {
+                params: boxNotesParams(name),
+                go: (page) => showBoxNotes(page, name),
+                wait: ".mn_Memories",
+                tabBar: name !== "box-note" && name !== "box-note-error",
+            },
+        ]),
+    ),
     memory: {
         params: `screen=for-you&state=${MEMORIES_NOW}&view=list&memories=demo`,
         go: async (page) => {

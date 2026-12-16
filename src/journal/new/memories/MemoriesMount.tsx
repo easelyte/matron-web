@@ -22,10 +22,23 @@ import { MemoriesScreen } from "./MemoriesScreen";
 export function MemoriesMount({
     client,
     state,
+    visible,
 }: {
     client: MatronJournalClient;
     state: ClientState;
+    visible: boolean;
 }): React.ReactElement {
+    const generation = client.sessionGeneration;
+    const source = useMemo(
+        () => ({
+            listDevices: () => client.listDevices(),
+            boxMemoryRequest: (...args: Parameters<MatronJournalClient["boxMemoryRequest"]>) =>
+                client.sessionGeneration === generation
+                    ? client.boxMemoryRequest(...args)
+                    : Promise.resolve({ ok: false, origin: "teardown", code: "aborted" } as const),
+        }),
+        [client, generation],
+    );
     const memories = state.memories;
     const agents = state.agents;
     const suggestions = useMemo(
@@ -51,6 +64,9 @@ export function MemoriesMount({
 
     return (
         <MemoriesScreen
+            key={generation}
+            boxNotes={source}
+            visible={visible}
             memories={memories}
             selectedName={state.trackerView?.selectedMemoryName}
             now={Date.now()}

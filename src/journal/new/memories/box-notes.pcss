@@ -1,0 +1,82 @@
+[data-look="new"] .mn_BoxNotes_head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--matron-space-3) var(--matron-space-7) 0;
+}
+
+[data-look="new"] .mn_BoxNotes_head h2 {
+    margin: 0;
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_BoxNotes_intro,
+[data-look="new"] .mn_BoxNotes_summary {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_BoxNotes_intro {
+    margin: 0;
+    padding: var(--matron-space-2) var(--matron-space-7) var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BoxNotes_summary {
+    grid-column: 1 / -1;
+}
+
+[data-look="new"] .mn_BoxNotes_group {
+    padding-block: 0;
+}
+
+[data-look="new"] .mn_BoxNotes_group button {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    width: 100%;
+    padding: var(--matron-space-3) 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-tertiary);
+    font: inherit;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BoxNotes_group svg {
+    flex: none;
+}
+
+[data-look="new"] .mn_BoxNotes .mn_MemPill,
+[data-look="new"] [data-box-detail] .mn_MemView_head .mn_MemPill {
+    min-width: 0;
+    max-width: 100%;
+    flex-shrink: 1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] [data-box-detail] .mn_MemFacts dd {
+    overflow-wrap: anywhere;
+}
+
+@container mem (max-width: 700px) {
+    [data-look="new"] .mn_BoxNotes_group button,
+    [data-look="new"] .mn_BoxNotes .mn_MemLink,
+    [data-look="new"] [data-box-detail] .mn_MemLink {
+        min-height: var(--matron-height-glass);
+    }
+}
+
+@container shell (max-width: 599px) {
+    [data-shell="new"][data-tabbar="on"]:has([data-box-detail]):not(:has(.mn_ShellMore)) .mn_ShellTabBarHost {
+        display: none;
+    }
+
+    [data-shell="new"][data-tabbar="on"] .mj_App:has([data-box-detail]):not(:has(.mn_ShellMore)) {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+}

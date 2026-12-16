@@ -11,6 +11,8 @@ Please see LICENSE files in the repository root for full details.
  * is invented.
  */
 
+import type { BoxNotesSource } from "../../src/journal/new/memories/box-memories-model";
+import type { DeviceDTO } from "../../src/journal/types";
 import type { GlobalSearchResponse, Memory } from "../../src/journal/types";
 
 const HOUR = 3_600_000;
@@ -197,5 +199,95 @@ export function newSessionDemo(now: number): unknown {
             { value: "max", label: "Max" },
         ],
         default_effort: "high",
+    };
+}
+
+/** Paged bridge replies for box notes, kept in the same shape as the real RPC. */
+export function boxNotesDemo(now: number, state: string): BoxNotesSource {
+    const device = (id: number, connected = true): DeviceDTO => ({
+        device_id: id,
+        name: `box-${String.fromCharCode(96 + id)}`,
+        kind: "agent",
+        connected,
+        is_self: false,
+    });
+    const mtime = now - 2 * 86_400_000;
+    const project = (repo: string, memories: unknown[], offset = 0, more = 0) => ({
+        dir: `workspace-${repo}`,
+        path: `/workspace/${repo}`,
+        memory_dir: `/workspace/.claude/projects/workspace-checkouts-for-application-development-${repo}/memory`,
+        offset,
+        more,
+        memories,
+    });
+    const note = (file: string, title: string, noteType = "feedback") => ({ file, title, type: noteType, mtime });
+    const notes = [
+        note("run-checks-before-publishing.md", "Run checks before publishing"),
+        note("layout-at-phone-widths.md", "Check layouts at phone widths"),
+        note("trace-event-timing.md", "Trace the event before changing timing"),
+        note("use-fixture-data.md", "Use fixture data for screenshots"),
+        note("capture-release-notes.md", "Capture release notes as you go", "project"),
+        note("format-dates-in-utc.md", "Format dates in UTC", "user"),
+        note("document-defaults.md", "Document configuration defaults"),
+        note("review-animation.md", "Review reduced-motion behavior"),
+        note("check-error-states.md", "Check the empty and error states"),
+        note("prefer-small-changes.md", "Prefer small reviewable changes"),
+    ];
+    return {
+        async listDevices() {
+            if (state === "error") throw new Error("offline");
+            if (state === "empty") return [device(1)];
+            if (state === "loading") return new Promise<DeviceDTO[]>(() => {});
+            return [device(1), device(2), device(3, false), device(4)];
+        },
+        async boxMemoryRequest(box, method, params) {
+            if (box === 4) return { ok: false, origin: "agent", code: "unknown_method" };
+            if (method === "local_memory_get") {
+                const { path, offset } = params as { path: string; offset: number };
+                if (state === "detail-error") return { ok: false, origin: "agent", code: "not_found" };
+                const first = "---\ntype: feedback\n---\nRun the **release checks** before publishing a build.\n\n";
+                return {
+                    ok: true,
+                    origin: "agent",
+                    result: {
+                        path,
+                        offset,
+                        body: offset ? "Record the results in the release notes." : first,
+                        next_offset: offset ? null : first.length,
+                    },
+                };
+            }
+            const result = {
+                home: "/workspace",
+                claude_md:
+                    box === 1 && state !== "empty" && !("project" in params)
+                        ? [
+                              { path: "/workspace/.claude/CLAUDE.md", mtime },
+                              { path: "/workspace/studio/CLAUDE.md", folder: "/workspace/studio", mtime },
+                          ]
+                        : [],
+                projects:
+                    state === "empty"
+                        ? []
+                        : box === 2
+                          ? [
+                                project("studio", [
+                                    note("review-exports.md", "Review exports before sharing", "reference"),
+                                ]),
+                            ]
+                          : "project" in params
+                            ? [project("studio", notes.slice(6), 6)]
+                            : [
+                                  project("studio", notes.slice(0, 6), 0, 4),
+                                  project("handbook", [
+                                      note("release-history.md", "Keep a release history", "project"),
+                                  ]),
+                                  project("rendering-tools-with-a-long-repository-name", [
+                                      note("build-notes.md", "Build notes", "reference"),
+                                  ]),
+                              ],
+            };
+            return { ok: true, origin: "agent", result };
+        },
     };
 }

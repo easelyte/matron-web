@@ -23,6 +23,8 @@ import React, {
     useEffect,
     useId,
     useLayoutEffect,
+    lazy,
+    Suspense,
     useMemo,
     useRef,
     useState,
@@ -68,10 +70,13 @@ import {
     type ScopeTab,
     type TypeFilter,
 } from "./model";
+import type { BoxNotesSource } from "./box-memories-model";
 import { usePersistedSplit } from "../../use-persisted-split";
 import "../legacy-palette.pcss";
 import "../rich-text.pcss";
 import "./memories.pcss";
+
+const BoxNotes = lazy(() => import("./BoxNotes"));
 
 export const LIST_WIDTH_KEY = "matron-list-width.memories";
 const LIST_DEFAULT = 435;
@@ -113,6 +118,8 @@ export interface MemoriesScreenProps {
     listStatus?: { title: string; retry?: () => void };
     /** Notices above the rows (a failed refresh), each with an optional retry. */
     notices?: Array<{ text: string; retry?: () => void }>;
+    boxNotes?: BoxNotesSource;
+    visible?: boolean;
     initialQuery?: string;
     initialTab?: ScopeTab;
     /** Opens the open memory straight in the editor (screenshots and tests). */
@@ -131,11 +138,18 @@ export function MemoriesScreen({
     onCreated,
     listStatus,
     notices,
+    boxNotes,
+    visible = true,
     initialQuery = "",
     initialTab = "all",
     initialEditing = false,
 }: MemoriesScreenProps): React.ReactElement {
     const [tab, setTab] = useState<ScopeTab>(initialTab);
+    const [boxTab, setBoxTab] = useState(false);
+    const [boxCount, setBoxCount] = useState<number>();
+    const boxTabButton = useRef<HTMLButtonElement>(null);
+    const [boxDetail, setBoxDetail] = useState(false);
+    const [detailHost, setDetailHost] = useState<HTMLElement | null>(null);
     const [type, setType] = useState<TypeFilter>("all");
     const [query, setQuery] = useState(initialQuery);
     const [searchOpen, setSearchOpen] = useState(initialQuery !== "");
@@ -161,6 +175,11 @@ export function MemoriesScreen({
             observer?.disconnect();
         };
     }, []);
+    useLayoutEffect(() => {
+        if (!boxTab) return;
+        const strip = boxTabButton.current?.parentElement;
+        if (strip && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = strip.scrollWidth;
+    }, [boxTab, boxCount, stacked]);
     const split = usePersistedSplit(LIST_WIDTH_KEY, LIST_DEFAULT, (width) => clampWidth(width, maxWidth));
     const listWidth = split.width;
     const searchBox = useRef<HTMLDivElement>(null);
@@ -208,7 +227,7 @@ export function MemoriesScreen({
     const selected =
         selectedName === undefined || memories === undefined ? undefined : selectedName === "" ? null : (found ?? kept);
     const gone = selected != null && found === undefined;
-    const hasDetail = selected !== undefined;
+    const hasDetail = boxTab ? boxDetail : selected !== undefined;
 
     // Stable row handler: a row tap away from an editor with unsaved edits asks first.
     const latest = useRef({ onOpen, selectedName });
@@ -227,24 +246,27 @@ export function MemoriesScreen({
                 ref={screen}
                 className="mn_Memories"
                 data-has-detail={hasDetail ? "true" : undefined}
+                data-box-detail={boxTab && boxDetail ? "" : undefined}
                 style={{ "--mn-mem-list-width": `${listWidth}px` } as React.CSSProperties}
             >
                 <section className="mn_MemList" aria-label="Memories">
                     <header className="mn_MemHeader">
                         <h1 className="mn_MemHeader_title">Memories</h1>
-                        {memories !== undefined && <span className="mn_MemHeader_count">{list.length}</span>}
+                        {!boxTab && memories !== undefined && <span className="mn_MemHeader_count">{list.length}</span>}
                         {/* Back and Forward in the installed window, after the count (SH-8): the new
                             frame has no tracker bar above Memories. A phone's, or a stacked open
                             memory's, own bar takes them instead. */}
                         <ShellHistoryArrows at="tracker" />
-                        <button
-                            type="button"
-                            className="mn_MemButton mn_MemButton_primary mn_MemNew"
-                            onClick={() => guard(onNew)}
-                        >
-                            <PlusIcon />
-                            New memory
-                        </button>
+                        {!boxTab && (
+                            <button
+                                type="button"
+                                className="mn_MemButton mn_MemButton_primary mn_MemNew"
+                                onClick={() => guard(onNew)}
+                            >
+                                <PlusIcon />
+                                New memory
+                            </button>
+                        )}
                         <span className="mn_MemBarCapsule mn_Glass mn_Glass_capsule mn_Glass_header">
                             <button
                                 type="button"
@@ -258,14 +280,16 @@ export function MemoriesScreen({
                             >
                                 <SearchIcon />
                             </button>
-                            <button
-                                type="button"
-                                className="mn_MemBarCapsule_button"
-                                aria-label="New memory"
-                                onClick={() => guard(onNew)}
-                            >
-                                <PlusIcon />
-                            </button>
+                            {!boxTab && (
+                                <button
+                                    type="button"
+                                    className="mn_MemBarCapsule_button"
+                                    aria-label="New memory"
+                                    onClick={() => guard(onNew)}
+                                >
+                                    <PlusIcon />
+                                </button>
+                            )}
                         </span>
                         {/* On a phone, at this header's end (the open memory's bar has them instead). */}
                         {!hasDetail && <TrackerHeadArrows />}
@@ -294,88 +318,136 @@ export function MemoriesScreen({
                                 key={id}
                                 type="button"
                                 role="tab"
-                                aria-selected={tab === id}
+                                aria-selected={!boxTab && tab === id}
                                 data-tab={id}
-                                className={`mn_MemTab${tab === id ? " mn_MemTab_selected" : ""}`}
-                                onClick={() => setTab(id)}
+                                className={`mn_MemTab${!boxTab && tab === id ? " mn_MemTab_selected" : ""}`}
+                                onClick={() => {
+                                    setBoxTab(false);
+                                    setBoxDetail(false);
+                                    setTab(id);
+                                }}
                             >
                                 {SCOPE_TABS.find((entry) => entry.id === id)!.label}
                                 <span className="mn_MemTab_count">{counts[id]}</span>
                             </button>
                         ))}
-                    </div>
-                    <div className="mn_MemTypes" role="group" aria-label="Type">
-                        <span className="mn_MemTypes_label" aria-hidden="true">
-                            Type
-                        </span>
-                        {TYPE_FILTERS.map(({ id, label }) => (
+                        {boxNotes && (
                             <button
-                                key={id}
                                 type="button"
-                                data-type={id}
-                                aria-pressed={type === id}
-                                className={`mn_MemType${type === id ? " mn_MemType_on" : ""}`}
-                                onClick={() => setType(id)}
+                                role="tab"
+                                aria-selected={boxTab}
+                                ref={boxTabButton}
+                                className={`mn_MemTab${boxTab ? " mn_MemTab_selected" : ""}`}
+                                onClick={() => {
+                                    if (boxTab) return;
+                                    guard(() => {
+                                        if (selectedName !== undefined) onClose();
+                                        setEditing(null);
+                                        setBoxCount(undefined);
+                                        setBoxTab(true);
+                                    });
+                                }}
                             >
-                                {label}
-                            </button>
-                        ))}
-                    </div>
-                    <div className="mn_MemScroll">
-                        {notices?.map((notice) => (
-                            <p key={notice.text} className="mn_MemNotice" role="status">
-                                {notice.text}
-                                {notice.retry && (
-                                    <>
-                                        {" "}
-                                        <button type="button" className="mn_MemLink" onClick={notice.retry}>
-                                            Try again
-                                        </button>
-                                    </>
+                                Box notes
+                                {boxTab && boxCount !== undefined && (
+                                    <span className="mn_MemTab_count">{boxCount}</span>
                                 )}
-                            </p>
-                        ))}
-                        {listStatus ? (
-                            <ScreenEmpty
-                                icon="memories"
-                                action={
-                                    listStatus.retry && (
-                                        <button type="button" className="mn_MemLink" onClick={listStatus.retry}>
-                                            Retry
-                                        </button>
-                                    )
-                                }
-                            >
-                                {listStatus.title}
-                            </ScreenEmpty>
-                        ) : list.length === 0 ? (
-                            <ScreenEmpty icon="memories">No memories yet</ScreenEmpty>
-                        ) : shown.length === 0 ? (
-                            <div className="mn_MemEmpty" role="status">
-                                <p className="mn_MemEmpty_title">No memories match</p>
-                            </div>
-                        ) : (
-                            shown.map((section) => (
-                                <section key={section.key} className="mn_MemSection" aria-label={section.label}>
-                                    <h2 className="mn_MemSection_head">
-                                        <span className="mn_MemSection_label">{section.label}</span>
-                                        <span className="mn_MemSection_count">{section.memories.length}</span>
-                                    </h2>
-                                    <ul className="mn_MemRows" role="list">
-                                        {section.memories.map((memory) => (
-                                            <MemoryRow
-                                                key={memory.id}
-                                                memory={memory}
-                                                selected={memory.name === selectedName}
-                                                minute={minute}
-                                                onOpen={openRow}
-                                            />
-                                        ))}
-                                    </ul>
-                                </section>
-                            ))
+                            </button>
                         )}
                     </div>
+                    {boxTab && boxNotes ? (
+                        <Suspense fallback={<ScreenEmpty icon="memories">Loading box notes…</ScreenEmpty>}>
+                            <BoxNotes
+                                source={boxNotes}
+                                active={visible}
+                                query={deferredQuery}
+                                now={minute}
+                                detail={detailHost}
+                                onDetail={setBoxDetail}
+                                onCount={setBoxCount}
+                                renderBack={(close) => (
+                                    <TrackerHeadStacked.Provider value={stacked}>
+                                        <BackBar title="Box note" backLabel="Back to Memories" onBack={close} />
+                                    </TrackerHeadStacked.Provider>
+                                )}
+                            />
+                        </Suspense>
+                    ) : (
+                        <>
+                            <div className="mn_MemTypes" role="group" aria-label="Type">
+                                <span className="mn_MemTypes_label" aria-hidden="true">
+                                    Type
+                                </span>
+                                {TYPE_FILTERS.map(({ id, label }) => (
+                                    <button
+                                        key={id}
+                                        type="button"
+                                        data-type={id}
+                                        aria-pressed={type === id}
+                                        className={`mn_MemType${type === id ? " mn_MemType_on" : ""}`}
+                                        onClick={() => setType(id)}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="mn_MemScroll">
+                                {notices?.map((notice) => (
+                                    <p key={notice.text} className="mn_MemNotice" role="status">
+                                        {notice.text}
+                                        {notice.retry && (
+                                            <>
+                                                {" "}
+                                                <button type="button" className="mn_MemLink" onClick={notice.retry}>
+                                                    Try again
+                                                </button>
+                                            </>
+                                        )}
+                                    </p>
+                                ))}
+                                {listStatus ? (
+                                    <ScreenEmpty
+                                        icon="memories"
+                                        action={
+                                            listStatus.retry && (
+                                                <button type="button" className="mn_MemLink" onClick={listStatus.retry}>
+                                                    Retry
+                                                </button>
+                                            )
+                                        }
+                                    >
+                                        {listStatus.title}
+                                    </ScreenEmpty>
+                                ) : list.length === 0 ? (
+                                    <ScreenEmpty icon="memories">No memories yet</ScreenEmpty>
+                                ) : shown.length === 0 ? (
+                                    <div className="mn_MemEmpty" role="status">
+                                        <p className="mn_MemEmpty_title">No memories match</p>
+                                    </div>
+                                ) : (
+                                    shown.map((section) => (
+                                        <section key={section.key} className="mn_MemSection" aria-label={section.label}>
+                                            <h2 className="mn_MemSection_head">
+                                                <span className="mn_MemSection_label">{section.label}</span>
+                                                <span className="mn_MemSection_count">{section.memories.length}</span>
+                                            </h2>
+                                            <ul className="mn_MemRows" role="list">
+                                                {section.memories.map((memory) => (
+                                                    <MemoryRow
+                                                        key={memory.id}
+                                                        memory={memory}
+                                                        selected={memory.name === selectedName}
+                                                        minute={minute}
+                                                        onOpen={openRow}
+                                                    />
+                                                ))}
+                                            </ul>
+                                        </section>
+                                    ))
+                                )}
+                            </div>
+                        </>
+                    )}
                 </section>
                 <div
                     className="mn_MemDivider"
@@ -394,8 +466,14 @@ export function MemoriesScreen({
                     }}
                     {...split.handle}
                 />
-                <section className="mn_MemDetail" aria-label="Memory">
-                    {selected === undefined ? (
+                <section
+                    ref={boxTab ? setDetailHost : undefined}
+                    className="mn_MemDetail"
+                    aria-label={boxTab ? "Box note" : "Memory"}
+                >
+                    {boxTab ? (
+                        !boxDetail && <ScreenEmpty icon="memories">Select a box note</ScreenEmpty>
+                    ) : selected === undefined ? (
                         <ScreenEmpty icon="memories">Select a memory</ScreenEmpty>
                     ) : (
                         <RichTextContext.Provider value>

@@ -10073,7 +10073,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                     style={{ display: "flex", flex: 1, minWidth: 0, minHeight: 0 }}
                                 />
                             ) : state.trackerView?.open ? (
-                                <TrackerPane client={client} state={state} />
+                                <TrackerPane
+                                    client={client}
+                                    state={state}
+                                    visible={!(newShell && shellSteps.phone && more)}
+                                />
                             ) : state.opsView?.open ? (
                                 <BoxesPage client={client} state={state} />
                             ) : state.selectedConversationId ? (
