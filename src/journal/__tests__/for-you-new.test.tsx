@@ -6,16 +6,21 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { readFileSync } from "node:fs";
-import { act } from "react";
+import { act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
 import { fixtureScreen, fixtureTrackerItem, type FixtureItems, type FixtureState } from "../new/for-you/fixtures";
-import { itemLink } from "../new/for-you/ForYouMount";
+import {
+    APPROVAL_SETUP_SNOOZE_MS,
+    ApprovalKeySetupBanner,
+    approvalSetupStorageKey,
+} from "../new/for-you/ApprovalKeySetupBanner";
+import { ForYouMount, itemLink } from "../new/for-you/ForYouMount";
 import { ForYouScreen, type ForYouScreenProps } from "../new/for-you/ForYouScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
-import type { ClientState, TrackerItem } from "../types";
+import type { ClientState, Session, TrackerItem } from "../types";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,6 +65,169 @@ function renderState(name: string, props: Partial<ForYouScreenProps> = {}): ForY
 
 const rows = () => [...container.querySelectorAll<HTMLElement>(".mn_FyRow")];
 const text = (selector: string) => container.querySelector(selector)?.textContent;
+
+describe("approval key setup invitation", () => {
+    const session: Session = {
+        serverUrl: "https://example.com/journal",
+        token: "fixture",
+        deviceId: 1,
+        userId: 1,
+        username: "alice",
+    };
+    const storageKey = approvalSetupStorageKey(session);
+    const heading = () => text(".mn_FyApprovalSetup h2");
+
+    beforeEach(() => {
+        jest.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+    });
+
+    function renderBanner(key = storageKey): void {
+        act(() => root.render(<ApprovalKeySetupBanner key={key} storageKey={key} />));
+    }
+
+    function dismiss(): void {
+        const button = container.querySelector<HTMLButtonElement>(".mn_FyApprovalSetup button")!;
+        expect(button.textContent).toBe("Not now");
+        act(() => button.click());
+    }
+
+    it("places the copy between the Needs you tabs and empty state, outside the count", () => {
+        renderState("empty", {
+            needsYouBanner: <ApprovalKeySetupBanner storageKey={storageKey} />,
+        });
+        expect(heading()).toBe("Set up an approval key");
+        expect(text(".mn_FyApprovalSetup p")).toBe(
+            "On your iPhone or Mac, open Matron and go to Settings › Approval keys. Use Face ID or Touch ID to open " +
+                "protected secrets and approve risky actions. If needed, turn on two-factor authentication with " +
+                "an authenticator app first.",
+        );
+        expect(text(".mn_FyHeader .mn_CountBadge")).toBeUndefined();
+        expect(container.querySelector(".mn_FyTabs")?.nextElementSibling?.className).toBe("mn_FyApprovalSetup");
+        expect(container.querySelector(".mn_FyApprovalSetup")?.nextElementSibling?.className).toBe("mn_FyEmpty");
+        for (const tab of ["all-open", "done", "spare"]) {
+            act(() => container.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!.click());
+            expect(heading()).toBeUndefined();
+        }
+        act(() => container.querySelector<HTMLButtonElement>('[data-tab="needs-you"]')!.click());
+        expect(heading()).toBe("Set up an approval key");
+    });
+
+    it("hides the invitation from search results", () => {
+        renderState("search", { needsYouBanner: <ApprovalKeySetupBanner storageKey={storageKey} /> });
+        expect(heading()).toBeUndefined();
+    });
+
+    it.each([390, 1000])("shows the invitation beside detail only when the screen fits both (%i px)", (width) => {
+        jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
+        renderState("list", {
+            detail: <div>Item detail</div>,
+            needsYouBanner: <ApprovalKeySetupBanner storageKey={storageKey} />,
+        });
+        expect(text(".mn_FyDetail")).toBe("Item detail");
+        expect(heading()).toBe(width === 390 ? undefined : "Set up an approval key");
+    });
+
+    it("checks on entry, visible return, and account switch, then hides after enrollment elsewhere", () => {
+        const client = new MatronJournalClient();
+        const update = (patch: Partial<ClientState>): void =>
+            (client as unknown as { patch(update: Partial<ClientState>): void }).patch(patch);
+        let eligible = true;
+        const load = jest.spyOn(client, "loadApprovalKeys").mockImplementation(async () => {
+            update({ approvalSetupEligible: eligible });
+        });
+        const Entry = (): React.ReactElement => (
+            <ForYouMount client={client} state={useSyncExternalStore(client.subscribe, client.getSnapshot)} />
+        );
+        update({ session, inboxItems: [] });
+        act(() => root.render(<Entry />));
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(heading()).toBe("Set up an approval key");
+
+        const visibility = jest.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        const returnEvents = (): void => {
+            window.dispatchEvent(new Event("focus"));
+            document.dispatchEvent(new Event("visibilitychange"));
+            jest.runOnlyPendingTimers();
+        };
+        act(returnEvents);
+        expect(load).toHaveBeenCalledTimes(1);
+        visibility.mockReturnValue("visible");
+        eligible = false;
+        act(returnEvents);
+        expect(load).toHaveBeenCalledTimes(2);
+        expect(heading()).toBeUndefined();
+
+        eligible = true;
+        act(() => update({ session: { ...session, userId: 2, username: "bob" }, approvalSetupEligible: undefined }));
+        expect(load).toHaveBeenCalledTimes(3);
+        expect(heading()).toBe("Set up an approval key");
+    });
+
+    it("snoozes immediately, persists through reload, and expires at exactly 14 days", () => {
+        renderBanner();
+        dismiss();
+        expect(heading()).toBeUndefined();
+        expect(localStorage.getItem(storageKey)).toBe(String(Date.now() + APPROVAL_SETUP_SNOOZE_MS));
+        act(() => root.unmount());
+        root = createRoot(container);
+        renderBanner();
+        expect(heading()).toBeUndefined();
+        act(() => jest.advanceTimersByTime(APPROVAL_SETUP_SNOOZE_MS - 1));
+        expect(heading()).toBeUndefined();
+        act(() => jest.advanceTimersByTime(1));
+        expect(heading()).toBe("Set up an approval key");
+    });
+
+    it("applies a dismissal from another tab and rechecks the expiry on return", () => {
+        renderBanner();
+        localStorage.setItem(storageKey, String(Date.now() + APPROVAL_SETUP_SNOOZE_MS));
+        act(() => window.dispatchEvent(new StorageEvent("storage", { key: storageKey })));
+        expect(heading()).toBeUndefined();
+        jest.setSystemTime(Date.now() + APPROVAL_SETUP_SNOOZE_MS);
+        act(() => window.dispatchEvent(new Event("focus")));
+        expect(heading()).toBe("Set up an approval key");
+    });
+
+    it("scopes the dismissal to the normalized server and account in this browser profile", () => {
+        renderBanner();
+        dismiss();
+        renderBanner(approvalSetupStorageKey({ ...session, userId: 2 }));
+        expect(heading()).toBe("Set up an approval key");
+        renderBanner(approvalSetupStorageKey({ ...session, serverUrl: "https://example.com/other-journal" }));
+        expect(heading()).toBe("Set up an approval key");
+        renderBanner(approvalSetupStorageKey({ ...session, serverUrl: "https://EXAMPLE.com:443/journal/" }));
+        expect(heading()).toBeUndefined();
+        localStorage.clear();
+        act(() => root.unmount());
+        root = createRoot(container);
+        renderBanner();
+        expect(heading()).toBe("Set up an approval key");
+    });
+
+    it("keeps the dismissal in memory across navigation if storage is blocked", () => {
+        const key = approvalSetupStorageKey({ ...session, userId: 3 });
+        const blocked = (): never => {
+            throw new DOMException("Storage blocked", "SecurityError");
+        };
+        jest.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+        jest.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+        renderBanner(key);
+        expect(heading()).toBe("Set up an approval key");
+        dismiss();
+        expect(heading()).toBeUndefined();
+        act(() => root.unmount());
+        root = createRoot(container);
+        renderBanner(key);
+        expect(heading()).toBeUndefined();
+        act(() => jest.advanceTimersByTime(APPROVAL_SETUP_SNOOZE_MS));
+        expect(heading()).toBe("Set up an approval key");
+    });
+});
 
 describe("new For you screen", () => {
     it("renders the list state: header badge, tabs with counts, rows, selection", () => {

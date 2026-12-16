@@ -34,6 +34,7 @@ Please see LICENSE files in the repository root for full details.
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
  */
 
+import { approvalSetupFixture } from "../approval-setup";
 import { isBoxDevice } from "../../src/journal/devices";
 import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
@@ -2507,6 +2508,7 @@ async function mountScreen(): Promise<void> {
     }
     if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
+    Object.assign(state, approvalSetupFixture(params.get("approval-setup"), SESSION));
     tracker.inboxItems = inboxItems;
     tracker.inboxDone = { items: st.item_ids.length === 0 ? [] : done, nextCursor: null, loading: false };
     tracker.missions = data.missions.map((m) => ({

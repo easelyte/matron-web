@@ -19,6 +19,7 @@ import { FeedbackToast } from "../primitives/primitives";
 import { copyText } from "../../clipboard";
 import type { ClientState, TrackerComment, TrackerItem, TrackerResolution } from "../../types";
 import { fromTrackerItem, rowOffersItemAnswers, type ForYouItem, type ForYouTab } from "./model";
+import { ApprovalKeySetupBanner, approvalSetupStorageKey } from "./ApprovalKeySetupBanner";
 import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
 
 export { itemLink } from "../../link-path";
@@ -101,6 +102,29 @@ export function ForYouMount({
     detail?: React.ReactNode;
 }): React.ReactElement {
     const [feedback, setFeedback] = useState<Feedback>();
+    const session = state.session;
+    const setupKey = session && state.approvalSetupEligible ? approvalSetupStorageKey(session) : undefined;
+    useEffect(() => {
+        if (!session) return;
+        void client.loadApprovalKeys();
+        let timer: ReturnType<typeof setTimeout>;
+        const onReturn = (): void => {
+            if (document.visibilityState !== "visible") return;
+            // The browser can dispatch focus and visibility changes in separate tasks.
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                if (document.visibilityState === "visible") void client.loadApprovalKeys();
+            }, 50);
+        };
+        window.addEventListener("focus", onReturn);
+        document.addEventListener("visibilitychange", onReturn);
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener("focus", onReturn);
+            document.removeEventListener("visibilitychange", onReturn);
+        };
+    }, [client, session]);
+
     const agents = state.agents;
     const missions = state.missions;
     const names = useMemo(() => {
@@ -255,6 +279,7 @@ export function ForYouMount({
                 onMenu={onMenu}
                 onTabChange={onTabChange}
                 busy={busy}
+                needsYouBanner={setupKey && <ApprovalKeySetupBanner key={setupKey} storageKey={setupKey} />}
                 listStatus={listStatus}
                 notices={notices}
             />
