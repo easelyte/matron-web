@@ -8,9 +8,12 @@ Please see LICENSE files in the repository root for full details.
 import { readdirSync, readFileSync } from "node:fs";
 
 const SHELL = readFileSync("src/journal/shell.pcss", "utf8");
-const SHEETS = ["src/journal/shell.pcss", "src/journal/journal.pcss", "src/journal/tracker.pcss"].map(
-    (p) => [p, readFileSync(p, "utf8")] as const,
-);
+const SHEETS = [
+    "src/journal/shell.pcss",
+    "src/journal/journal.pcss",
+    "src/journal/tracker.pcss",
+    "src/journal/tracker/projects.pcss",
+].map((p) => [p, readFileSync(p, "utf8")] as const);
 
 /** Comments stripped, so a selector mentioned in a comment can never anchor a block. */
 function stripComments(css: string): string {
@@ -502,9 +505,9 @@ describe("memory styles", () => {
 });
 
 describe("project styles", () => {
-    const tracker = SHEETS[2][1].replace(/\/\*[\s\S]*?\*\//g, "");
+    const projects = stripComments(SHEETS[3][1]);
     const rule = (selector: string): string => {
-        const match = tracker.match(new RegExp(`\\n${escapeRegExp(selector)} \\{([^}]*)\\}`));
+        const match = projects.match(new RegExp(`\\n${escapeRegExp(selector)} \\{([^}]*)\\}`));
         if (!match) throw new Error(`Missing ${selector} rule`);
         return match[1];
     };
@@ -524,7 +527,7 @@ describe("project styles", () => {
     it("styles the project page header, cards and two columns", () => {
         expect(rule(".mj_ProjectPage_title")).toMatch(/font: 700 26px\/32px var\(--mj-font-family-ui\)/);
         expect(rule(".mj_ProjectCardSection")).toMatch(/border-radius: 12px/);
-        expect(tracker).toMatch(
+        expect(projects).toMatch(
             /@container \(min-width: 900px\)\s*\{\s*\.mj_ProjectPage_columns \{[^}]*grid-template-columns: 1fr 0\.8fr/,
         );
         expect(rule(".mj_ProjectNeedsYou")).toMatch(/background: rgb\(255 59 48 \/ 0\.06\)/);
@@ -557,8 +560,11 @@ describe("sidebar styles", () => {
         expect(rule(".mj_ConversationListTime")).toMatch(/flex: none/);
     });
 
-    it("uses the sidebar surface for the rail and list, and a white search field on it", () => {
+    it("uses the sidebar surface for the rail and list, and a subtle search field on it", () => {
+        const controls = readFileSync("src/journal/controls.pcss", "utf8");
         expect(rule(".mj_Sidebar_outerWrapper")).toMatch(/background: var\(--mj-color-bg-sidebar\)/);
-        expect(rule(".mj_ConversationSearch_inputWrapper")).toMatch(/background: var\(--mj-color-bg-canvas-default\)/);
+        expect(block(controls, ".mj_SearchField_subtle")).toMatch(
+            /background-color: var\(--mj-color-bg-subtle-secondary\)/,
+        );
     });
 });
