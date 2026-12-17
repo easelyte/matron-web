@@ -221,6 +221,9 @@ jobs:
             - run: pnpm design:people --strict
             - run: pnpm design:settings-screen --strict
             - run: pnpm design:sheet-titles --strict
+            # Text sizes per screen and sheet against the type roles (docs/design-tokens.md), phone and
+            # desktop. Report-only while screens move to the rule; surfaces already moved fail.
+            - run: pnpm design:type-roles
             - run: pnpm design:header-baselines --strict
             - run: pnpm design:sharing --strict
             - run: pnpm design:share-sheet

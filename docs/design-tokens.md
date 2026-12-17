@@ -37,3 +37,25 @@ New styles use tokens, not literal colours or spacing. `pnpm ratchet` counts har
 compares them with `scripts/design/ratchet-baseline.json`. A count that rises fails. A count
 that falls also fails until `pnpm ratchet:update` records it, so the baseline only goes down.
 A new file starts at zero.
+
+## Type roles
+
+Every new-look screen and sheet sets its text in a few roles, one size each. A surface (a
+screen's own pane, or a sheet) uses one title size and at most three text sizes. No ad-hoc or
+in-between sizes; emphasis inside a role is weight, never size.
+
+| Role      | Phone                                                                            | Desktop                                           | Used for                                               |
+| --------- | -------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------ |
+| Title     | 28 `root-title` (root tab), 20 `page` (screen, sheet), 16 `bar` (title in a bar) | 20 `page` (page), 15 (chat bar), 16 `bar` (sheet) | one per surface                                        |
+| Row title | 15 `row-title`, semibold                                                         | 15 `row-title`, semibold                          | list row titles                                        |
+| Body      | 15 `row-title`; fields 16 `bar`                                                  | 13 `body`                                         | running text, emphasised lines, fields, buttons, links |
+| Caption   | 12 `meta`                                                                        | 12 `meta`                                         | secondary lines, notes, field and box labels           |
+| Label     | 11 `label`                                                                       | 11 `label`                                        | small-caps section labels, timestamps, counts          |
+
+Tokens are `--matron-type-<name>`. A phone field is 16: iOS zooms into a field set smaller when it
+takes focus. Text drawn as part of a fixed shape (avatar initials, badges, gauge numbers) and code
+are not text roles.
+
+`pnpm design:type-roles` opens the main screens and sheets at 390 and 1440 and reports every
+size outside the roles and every surface with too many sizes. It is report-only while screens
+move to the rule; surfaces already moved are enforced.
