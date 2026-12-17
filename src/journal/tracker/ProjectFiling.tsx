@@ -11,6 +11,8 @@ Please see LICENSE files in the repository root for full details.
  * writes are the host's, through the client.
  */
 
+import "./projects.pcss";
+
 import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 

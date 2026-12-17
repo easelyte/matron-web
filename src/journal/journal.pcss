@@ -245,7 +245,6 @@ textarea {
 }
 
 .mj_HeaderModel,
-.mj_HeaderContext,
 .mj_HeaderLimitsReset {
     display: block;
     overflow: hidden;
@@ -262,8 +261,7 @@ textarea {
     flex: 1 1 auto;
 }
 
-.mj_HeaderModel,
-.mj_HeaderWorkdir {
+.mj_HeaderModel {
     display: block;
     overflow: hidden;
     color: inherit;
@@ -272,23 +270,15 @@ textarea {
     white-space: nowrap;
 }
 
-/* v5 subtitle: workdir is the flexible, first-to-truncate segment so the short,
-   meaningful model + run-state stay legible when the pane narrows. */
-.mj_HeaderWorkdir {
-    flex: 1 1 auto;
-}
-
 .mj_HeaderModel,
 .mj_HeaderMeta .mj_HeaderState {
     flex: 0 1 auto;
 }
 
-/* Workdir and account email give way first on a narrow pane; the model (· effort) and
-   run-state truncate only once those are gone. They take no room of their own (zero basis)
-   and grow into whatever the model and run-state leave, up to their own width. A shrink
+/* Account email gives way first on a narrow pane. It takes no room of its own (zero basis)
+   and grows into whatever the model and run-state leave, up to its own width. A shrink
    factor would not do: shrinking is shared out by width, so the model always lost a
    fraction of a pixel, enough to clip its effort to an ellipsis. */
-.mj_HeaderMeta .mj_HeaderWorkdir,
 .mj_HeaderMeta .mj_HeaderEmail {
     max-width: max-content;
     flex: 1 1 0;
@@ -729,17 +719,6 @@ textarea {
     color: var(--mj-color-text-action-accent);
 }
 
-.mj_SubagentSwitcherButton:focus-visible {
-    border-radius: var(--mj-radius-xs);
-    outline: var(--mj-focus-ring);
-    outline-offset: var(--mj-focus-offset);
-}
-
-.mj_SubagentSwitcherMenu button:focus-visible {
-    outline: var(--mj-focus-ring);
-    outline-offset: var(--mj-focus-offset-field);
-}
-
 .mj_UsageCluster {
     display: flex;
     /* Content-width: 4 bars → 2 columns (~350px), 6 bars (host cpu/ram) → 3 columns
@@ -985,7 +964,6 @@ textarea {
 }
 
 .mj_TitlePopover .mj_HeaderMeta > *,
-.mj_TitlePopover .mj_HeaderMeta .mj_HeaderWorkdir,
 .mj_TitlePopover .mj_HeaderMeta .mj_HeaderEmail {
     max-width: 100%;
     flex: 0 0 auto;
@@ -1833,31 +1811,6 @@ textarea {
     outline-offset: var(--mj-focus-offset);
 }
 
-.mj_JumpToLatest {
-    position: absolute;
-    z-index: 2;
-    left: 50%;
-    bottom: var(--mj-space-4x);
-    transform: translateX(-50%);
-    padding: var(--mj-space-2x) var(--mj-space-3x);
-    border: 1px solid var(--mj-color-border-interactive-secondary);
-    border-radius: var(--mj-radius-pill);
-    background: var(--mj-color-bg-canvas-default);
-    box-shadow: 0 2px 8px rgb(15 23 42 / 18%);
-    color: var(--mj-color-text-action-accent);
-    cursor: pointer;
-    font: var(--mj-font-body-xs-semibold);
-}
-
-.mj_JumpToLatest:hover {
-    background: var(--mj-color-bg-subtle-primary);
-}
-
-.mj_JumpToLatest:focus-visible {
-    outline: var(--mj-focus-ring);
-    outline-offset: var(--mj-focus-offset);
-}
-
 .mj_EventRow_searchHighlighted {
     background: var(--mj-color-bg-subtle-primary);
 }
@@ -2545,168 +2498,6 @@ textarea {
     overflow-wrap: anywhere;
     /* v4 modal title: 600 14px/19px Inter. */
     font: 600 14px/19px var(--mj-font-family-ui);
-}
-
-/* "n of N" chip (multi-file). Borderless to match the design chip. */
-.mj_UploadConfirm_count {
-    flex: 0 0 auto;
-    border-radius: var(--mj-radius-pill);
-    background: var(--mj-color-bg-subtle-secondary);
-    color: var(--mj-color-text-secondary);
-    padding: 1px 9px;
-    font: 500 11px/16px var(--mj-font-family-mono);
-}
-
-/* File-info row under the preview: name (ellipsised) + size on the right. */
-.mj_UploadConfirm_fileName {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--mj-color-text-primary);
-    font: 500 12.5px/16px var(--mj-font-family-ui);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* Preview + file-info are one bordered card (design *-upload-* statics): the preview/
-   placeholder fills the top, a hairline divides it from the file-info row below. */
-.mj_UploadConfirm_previewCard {
-    position: relative;
-    overflow: hidden;
-    border: 1px solid var(--mj-color-border-subtle);
-    border-radius: var(--mj-radius-card);
-    background: var(--mj-color-bg-canvas-raised);
-}
-
-/* Non-image preview placeholder: diagonal hatch + centered mono "image preview" label. */
-.mj_UploadConfirm_previewPlaceholder {
-    display: flex;
-    height: 150px;
-    align-items: center;
-    justify-content: center;
-    background-color: var(--mj-color-bg-canvas-raised);
-    background-image: repeating-linear-gradient(
-        45deg,
-        var(--mj-color-bg-canvas-raised) 0,
-        var(--mj-color-bg-canvas-raised) 4px,
-        var(--mj-color-bg-subtle-secondary) 4px,
-        var(--mj-color-bg-subtle-secondary) 8px
-    );
-}
-
-.mj_UploadConfirm_previewPlaceholder span {
-    color: var(--mj-color-text-tertiary);
-    font: 400 11px/16px var(--mj-font-family-mono);
-}
-
-/* 34px thumbnail strip (multi-file): active = 2px teal ring, inactive = 1px line on raised.
-   §10.1 — strips SCROLL, they don't wrap: overflow-x on a single nowrap row. */
-.mj_UploadConfirm_strip {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--mj-scrollbar) transparent;
-}
-
-.mj_UploadThumb {
-    display: inline-flex;
-    width: 34px;
-    height: 34px;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    overflow: hidden;
-    border: 1px solid var(--mj-color-border-interactive-secondary);
-    border-radius: var(--mj-radius-sm);
-    background: var(--mj-color-bg-canvas-raised);
-    color: var(--mj-color-icon-secondary);
-}
-
-.mj_UploadThumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.mj_UploadThumb svg {
-    width: 16px;
-    height: 16px;
-}
-
-.mj_UploadThumb_active {
-    border: 2px solid var(--mj-color-text-action-accent);
-}
-
-.mj_UploadConfirm_more {
-    color: var(--mj-color-text-secondary);
-    font: 400 11px/16px var(--mj-font-family-ui);
-}
-
-/* Real image fills the top of the preview card; object-fit keeps aspect, letterboxed on
-   the raised card background (no own border/radius — the card clips it). */
-.mj_UploadConfirm_preview {
-    display: block;
-    width: 100%;
-    max-height: 50vh;
-    background: var(--mj-color-bg-canvas-raised);
-    object-fit: contain;
-}
-
-/* File-info row: a LIGHT bar under the preview (hairline top, panel bg) — doc icon +
-   ellipsised name + right-aligned mono size. NOT a heavy filled card. */
-.mj_UploadConfirm_fileMeta {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    border-top: 1px solid var(--mj-color-border-subtle);
-    background: var(--mj-color-bg-canvas-default);
-    padding: 9px 11px;
-}
-
-.mj_UploadConfirm_fileIcon {
-    width: 14px;
-    height: 14px;
-    flex: 0 0 auto;
-    color: var(--mj-color-text-action-accent);
-}
-
-.mj_UploadConfirm_fileMeta .mj_FileSize {
-    flex: 0 0 auto;
-    margin-left: 0;
-    color: var(--mj-color-text-tertiary);
-    font: 400 11px/16px var(--mj-font-family-mono);
-}
-
-.mj_UploadConfirm_caption {
-    min-height: 60px;
-    box-sizing: border-box;
-    border: 1px solid var(--mj-color-border-strong);
-    border-radius: var(--mj-radius-field);
-    background: var(--mj-color-bg-canvas-default);
-    padding: var(--mj-space-3x);
-    /* v4 modal caption input: body.sm 400 13.5/20. */
-    font: 400 13.5px/20px var(--mj-font-family-ui);
-    resize: vertical;
-}
-
-.mj_UploadConfirm_caption::placeholder {
-    color: var(--mj-color-text-tertiary);
-}
-
-/* v4 mock (upload-modal-mock.png): the upload caption stays NEUTRAL on focus — no teal.
-   It does not accent-tint or ring like the composer input. Because the dialog auto-focuses
-   this field on open AND text inputs match :focus-visible on every focus, a teal ring/border
-   would make every upload read "active/teal" against the mock's calm neutral. Instead focus
-   darkens the border (border-strong → interactive-primary): a visible, neutral focus
-   indicator for both pointer and keyboard (the text caret backs it up), no accent. */
-.mj_UploadConfirm_caption:focus,
-.mj_UploadConfirm_caption:focus-visible {
-    border-color: var(--mj-color-border-interactive-primary);
-    outline: none;
 }
 
 .mj_UploadConfirm_actions {
@@ -5493,12 +5284,6 @@ button.mj_TrackerAttachmentChip_download:disabled {
     cursor: progress;
 }
 
-.mj_TrackerAttachmentChip_icon {
-    width: 14px;
-    height: 14px;
-    flex: none;
-}
-
 @media (max-width: 700px) {
     .mj_MdPreview {
         position: fixed;
@@ -6845,16 +6630,6 @@ button.mj_TrackerAttachmentChip_download:disabled {
     .mj_TurnCard_chevron {
         transition: none;
     }
-}
-
-.mj_ConversationMenu_item_switch,
-.mj_ConversationMenu_item_value {
-    grid-template-columns: var(--mj-menu-icon) minmax(0, 1fr) auto;
-}
-
-.mj_HeaderMenu .mj_MenuValue {
-    color: var(--mj-color-text-secondary);
-    font: var(--mj-font-meta);
 }
 
 .mj_ConversationMenu_item[aria-disabled="true"] {

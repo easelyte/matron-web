@@ -40,7 +40,6 @@
     "src/journal/journal.pcss": [
         [".mj_CompactNudge / color", "#fff", "The new-look compact nudge overrides this paint in timeline-parts.pcss."],
         ["[data-theme=\"dark\"] .mj_CompactNudge / background", "black", "The new-look compact nudge overrides this dark fill in timeline-parts.pcss."],
-        [".mj_JumpToLatest / box-shadow", "rgb(15 23 42 / 18%)", "This class has no rendering caller."],
         ["li.mj_AttachmentChip_error / border-color", "rgb(189 32 32 / 24%)", "The new-look composer overrides this border in composer-parts.pcss."],
         [".mj_VoiceNoteIndicator / box-shadow", "rgb(0 0 0 / 0.12)", "The new-look voice note overrides this shadow in composer-parts.pcss."],
         [".mj_MediaViewer_video / background", "#000", "The shared video player needs a fixed opaque media backdrop token for letterboxing."],
@@ -62,13 +61,11 @@
         [":root / --mj-color-terminal-add", "#73d173", "Shared command output needs a fixed terminal diff added ink token in both themes."],
         [":root / --mj-color-terminal-del", "#e65959", "Shared command output needs a fixed terminal diff removed ink token in both themes."],
         [":root / --mj-color-terminal-muted", "#8c8c8c", "Shared command output needs a fixed terminal muted text token in both themes."],
-        [":root / --mj-accent-border", "rgb(13 148 136 / 25%)", "This legacy accent edge variable has no rendering caller."],
         ["[data-theme=\"dark\"] / --mj-color-terminal-bg", "#1f1f1f", "Shared command output needs a fixed terminal surface token in both themes."],
         ["[data-theme=\"dark\"] / --mj-color-terminal-fg", "#dbdbdb", "Shared command output needs a fixed terminal text token in both themes."],
         ["[data-theme=\"dark\"] / --mj-color-terminal-add", "#73d173", "Shared command output needs a fixed terminal diff added ink token in both themes."],
         ["[data-theme=\"dark\"] / --mj-color-terminal-del", "#e65959", "Shared command output needs a fixed terminal diff removed ink token in both themes."],
         ["[data-theme=\"dark\"] / --mj-color-terminal-muted", "#8c8c8c", "Shared command output needs a fixed terminal muted text token in both themes."],
-        ["[data-theme=\"dark\"] / --mj-accent-border", "rgb(45 212 191 / 28%)", "This legacy accent edge variable has no rendering caller."],
         [".mj_NavRail_badge / color", "#fff", "The new shell sets badge ink in its own rail stylesheet."],
         [".mj_StagedAttachment_remove, .mj_StagedAttachment_retry / background", "rgb(0 0 0 / 60%)", "The new-look composer overrides these control colours in composer-parts.pcss."],
         [".mj_StagedAttachment_remove, .mj_StagedAttachment_retry / color", "#fff", "The new-look composer overrides these control colours in composer-parts.pcss."]
@@ -79,6 +76,9 @@
     ],
     "src/journal/tracker.pcss": [
         [".mj_TrackerMemoryRow_type / background", "rgb(128 128 128 / 0.15)", "This badge belongs to the current tracker memory list."],
+        [".mj_TrackerButton_danger / color", "#fff", "This destructive button belongs to the current tracker memory detail."]
+    ],
+    "src/journal/tracker/projects.pcss": [
         [".mj_ProjectCard / border", "rgb(128 128 128 / 0.12)", "The project card belongs to the current Projects screen."],
         [".mj_ProjectCard:hover / border-color", "rgb(128 128 128 / 0.24)", "The project card belongs to the current Projects screen."],
         [".mj_NeedsYouPill / background", "#d70015", "The pill belongs to the current Projects screen."],
@@ -86,7 +86,6 @@
         [".mj_ProjectCardSection / border", "rgb(128 128 128 / 0.12)", "The project card belongs to the current Projects screen."],
         [".mj_ProjectNeedsYou / border-color", "rgb(255 59 48 / 0.25)", "The project card belongs to the current Projects screen."],
         [".mj_ProjectNeedsYou / background", "rgb(255 59 48 / 0.06)", "The project card belongs to the current Projects screen."],
-        [".mj_UploadConfirm_actions button.mj_UploadConfirm_send.mj_ProjectSheet_danger / color", "#fff", "This submit button belongs to the current project filing sheet."],
-        [".mj_TrackerButton_danger / color", "#fff", "This destructive button belongs to the current tracker memory detail."]
+        [".mj_UploadConfirm_actions button.mj_UploadConfirm_send.mj_ProjectSheet_danger / color", "#fff", "This submit button belongs to the current project filing sheet."]
     ]
 }

@@ -85,7 +85,6 @@ Please see LICENSE files in the repository root for full details.
     /* Amber TEXT that clears 4.5:1 on canvas + raised; --mj-color-usage-medium is a fill (2.2:1 as text). */
     --mj-warn-ink: #9a5700;
     --mj-warn-tint: rgb(255 149 0 / 10%);
-    --mj-accent-border: rgb(13 148 136 / 25%);
 
     /* --- Control scale (2026-09-26 polish). Every interactive control's box height comes from
        here, so controls that share a row share a height. Default 32: fields, selects, segmented
@@ -248,7 +247,6 @@ Please see LICENSE files in the repository root for full details.
     /* v6 (dark): amber ink + tint and the accent hairline, built from the dark accent. */
     --mj-warn-ink: #ffb454;
     --mj-warn-tint: rgb(255 180 84 / 12%);
-    --mj-accent-border: rgb(45 212 191 / 28%);
     /* Modal scrim is the same dark veil in both themes (declared here so the dark block is complete). */
     --mj-scrim-modal: rgb(18 16 14 / 55%);
     --mj-upload-confirm-border: rgb(28 24 20 / 10%);
@@ -510,37 +508,6 @@ button {
     padding: 4px 10px 8px;
 }
 
-.mj_ConversationSearch_inputWrapper {
-    display: flex;
-    width: 100%;
-    height: 30px;
-    box-sizing: border-box;
-    align-items: center;
-    gap: var(--mj-space-2x);
-    border: 1px solid var(--mj-color-border-subtle);
-    border-radius: var(--mj-radius-field);
-    background: var(--mj-color-bg-canvas-default);
-    color: var(--mj-color-text-secondary);
-    padding: 0 8px;
-}
-
-.mj_ConversationSearch_inputWrapper svg {
-    width: 16px;
-    height: 16px;
-    flex: 0 0 auto;
-}
-
-.mj_ConversationSearch_input {
-    width: 100%;
-    min-width: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: var(--mj-color-text-primary);
-    /* v4 body.xs (search): 13px / 400 / 16px. */
-    font-size: 13px;
-    line-height: 16px;
-}
 .mj_ConversationSearch_field .mj_SearchField_icon,
 .mj_ConversationSearch_field .mj_SearchField_input::placeholder {
     color: var(--mj-color-text-secondary);
@@ -585,27 +552,6 @@ button {
    status glyph live in subagents.pcss. */
 .mj_ConversationListItem_sub .mj_ConversationListName {
     color: var(--mj-color-text-secondary);
-}
-
-.mj_ConversationListSubArrow {
-    color: var(--mj-color-text-tertiary);
-}
-
-.mj_ConversationListWorkerGlyphs {
-    display: inline-flex;
-    width: 28px;
-    height: 12px;
-    flex: 0 0 28px;
-    align-items: center;
-    gap: 4px;
-}
-
-.mj_ConversationListWorkerMark,
-.mj_ConversationListOutcomeGlyph,
-.mj_ConversationListSubSpinner {
-    width: 12px;
-    height: 12px;
-    flex: 0 0 12px;
 }
 
 /* Leading 8px status column: running = pulsing teal dot, idle = strong-line dot. */
@@ -1922,7 +1868,6 @@ label.mj_SettingsSheet_row {
     line-height: 16px;
 }
 
-.mj_Composer_row,
 .mj_TrackerComposer_row {
     display: flex;
     align-items: flex-end;
@@ -1942,7 +1887,7 @@ label.mj_SettingsSheet_row {
 .mj_ComposerInput_input,
 .mj_TrackerComposer_input {
     /* v5 composer.input: borderless + transparent — the bordered --m-panel shell
-       (.mj_Composer_row) is the visible field; the textarea just sits inside it.
+       is the visible field, and the textarea sits inside it.
        body.md 400 14/22 (fixed, not inherited — root is 15px). The line box is one control tall
        with the 22px line centred in it, so the placeholder sits on the icon buttons' centre line
        at every breakpoint (32px desktop, 44px phone). */
@@ -1955,8 +1900,6 @@ label.mj_SettingsSheet_row {
     font: 400 14px/22px var(--mj-font-family-ui);
 }
 
-.mj_Composer_button,
-.mj_Composer_sendMessage,
 .mj_TrackerComposer_send {
     display: inline-flex;
     width: var(--mj-control-h);
@@ -1973,8 +1916,6 @@ label.mj_SettingsSheet_row {
         color var(--mj-dur-fast) var(--mj-ease);
 }
 
-.mj_Composer_button svg,
-.mj_Composer_sendMessage svg,
 .mj_TrackerComposer_send svg {
     width: 19px;
     height: 19px;
@@ -1982,25 +1923,20 @@ label.mj_SettingsSheet_row {
 
 /* v4 send button: 32×32, radius 9px, filled --m-accent-deep, always present.
    Disabled (empty composer) keeps its footprint at opacity .45; pointer-events kept. */
-.mj_Composer_sendMessage,
 .mj_TrackerComposer_send {
     border-radius: var(--mj-radius-md);
     background: var(--mj-color-bg-accent);
     color: var(--mj-color-text-on-accent);
 }
 
-.mj_Composer_sendMessage:hover:not(:disabled),
 .mj_TrackerComposer_send:hover:not(:disabled) {
     filter: brightness(1.08);
 }
 
-.mj_Composer_sendMessage:disabled,
 .mj_TrackerComposer_send:disabled {
     opacity: 0.45;
 }
 
-.mj_Composer_button:focus-visible,
-.mj_Composer_sendMessage:focus-visible,
 .mj_TrackerComposer_send:focus-visible {
     outline: var(--mj-focus-ring);
     outline-offset: var(--mj-focus-offset);
@@ -2037,14 +1973,6 @@ label.mj_SettingsSheet_row {
 }
 
 /* Upstream rules the fork had moved or removed. */
-.mj_ConversationSearch_input::placeholder {
-    color: var(--mj-color-text-secondary);
-}
-
-.mj_ConversationSearch_input::-webkit-search-cancel-button {
-    display: none;
-}
-
 .mj_ConversationListItem_sub {
     padding-left: 26px;
 }

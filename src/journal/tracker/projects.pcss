@@ -1,0 +1,981 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* — Milestone row — */
+.mj_TrackerMilestoneRow {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--mj-space-3x);
+    width: 100%;
+    box-sizing: border-box;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    background: transparent;
+    padding: var(--mj-space-3x) 0;
+    cursor: pointer;
+    color: var(--mj-color-text-primary);
+}
+.mj_TrackerMilestoneRow:hover {
+    background: var(--mj-state-hover);
+}
+.mj_TrackerMilestoneRow_glyph {
+    flex: none;
+    font-size: 18px;
+    margin-top: 1px;
+}
+.mj_TrackerMilestoneRow_main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.mj_TrackerMilestoneRow_title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font: var(--mj-font-body-strong);
+}
+.mj_TrackerMilestoneRow_body {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font: var(--mj-font-body-sm-regular);
+    color: var(--mj-color-text-secondary);
+}
+.mj_TrackerMilestoneRow_meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mj-space-1x) var(--mj-space-2x);
+    font: var(--mj-font-meta);
+    color: var(--mj-color-text-tertiary);
+}
+.mj_TrackerMilestoneRow_hint {
+    color: var(--mj-color-text-secondary);
+}
+.mj_TrackerMilestoneRow_jump {
+    flex: none;
+    align-self: center;
+    font-size: 16px;
+    color: var(--mj-color-text-tertiary);
+}
+
+/* — Mini item row (mission open-items) — */
+.mj_TrackerMiniItem {
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    width: 100%;
+    box-sizing: border-box;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    background: transparent;
+    padding: var(--mj-space-2x) 0;
+    cursor: pointer;
+    color: var(--mj-color-text-primary);
+}
+.mj_TrackerMiniItem:hover {
+    background: var(--mj-state-hover);
+}
+.mj_TrackerMiniItem_needsyou {
+    box-shadow: inset 3px 0 0 var(--mj-needsyou);
+}
+.mj_TrackerMiniItem_glyph {
+    flex: none;
+    font-size: 16px;
+}
+.mj_TrackerMiniItem_title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font: var(--mj-font-body-sm-regular);
+}
+.mj_TrackerMiniItem_needsyouTag {
+    flex: none;
+    color: var(--mj-needsyou);
+    font: var(--mj-font-meta);
+    font-weight: 600;
+}
+.mj_TrackerMiniItem_closed .mj_TrackerMiniItem_title {
+    color: var(--mj-color-text-secondary);
+}
+.mj_TrackerMiniItem_status {
+    flex: none;
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-meta);
+}
+/* — Mission status card: the status as the page's headline, with its byline — */
+.mj_TrackerMissionStatus {
+    margin-bottom: var(--mj-space-4x);
+}
+.mj_TrackerMissionStatus_head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+}
+.mj_TrackerMissionStatus_label {
+    color: var(--mj-color-text-secondary);
+    font: 600 12px/16px var(--mj-font-family-ui);
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+.mj_TrackerMissionStatus_by {
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+}
+.mj_TrackerMissionStatus_text {
+    font: 400 17px/24px var(--mj-font-family-ui);
+    color: var(--mj-color-text-primary);
+}
+.mj_TrackerMissionStatus_text p {
+    margin: 0;
+}
+
+/* — Conversation row — */
+.mj_TrackerConvoRow {
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    padding: var(--mj-space-2x) 0;
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    font: var(--mj-font-body-sm-regular);
+}
+.mj_TrackerConvoRow_box {
+    flex: none;
+    padding: 1px var(--mj-space-2x);
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-bg-subtle-secondary);
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-meta);
+}
+.mj_TrackerConvoRow_main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.mj_TrackerConvoRow_title {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--mj-color-text-primary);
+}
+.mj_TrackerConvoRow_state {
+    flex: none;
+    color: var(--mj-color-text-tertiary);
+    font: var(--mj-font-meta);
+}
+
+/* — Projects (unify step 7): the Mac's card dashboard and project page — */
+.mj_ProjectsDashboard {
+    padding: 16px;
+}
+
+.mj_ProjectsFilter {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 16px;
+}
+
+.mj_ProjectsFilter_field {
+    width: 100%;
+    max-width: 360px;
+}
+
+.mj_ProjectsFilter_count {
+    flex-shrink: 0;
+    color: var(--mj-color-text-secondary);
+    font-size: 12px;
+}
+
+.mj_ProjectCard_match {
+    overflow: hidden;
+    color: var(--mj-color-text-secondary);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_ProjectsGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    gap: 16px;
+}
+
+.mj_ProjectCard {
+    display: flex;
+    min-height: 150px;
+    box-sizing: border-box;
+    flex-direction: column;
+    gap: 9px;
+    border: 1px solid rgb(128 128 128 / 0.12);
+    border-radius: 12px;
+    background: var(--mj-color-bg-canvas-default);
+    box-shadow: var(--mj-shadow-sm);
+    color: var(--mj-color-text-primary);
+    cursor: pointer;
+    padding: 14px;
+    text-align: left;
+}
+
+.mj_ProjectCard:hover {
+    border-color: rgb(128 128 128 / 0.24);
+}
+
+.mj_ProjectCard:focus-visible {
+    outline: 2px solid var(--mj-color-text-action-accent);
+    outline-offset: 2px;
+}
+
+.mj_ProjectCard_closed {
+    opacity: 0.7;
+}
+
+.mj_ProjectCard_head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mj_ProjectCard_title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font: 600 16px/20px var(--mj-font-family-ui);
+}
+
+.mj_ProjectCard_status {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font: 400 13px/18px var(--mj-font-family-ui);
+}
+
+.mj_ProjectCard_status_empty {
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_ProjectCard_footer {
+    margin-top: auto;
+    overflow: hidden;
+    color: var(--mj-color-text-secondary);
+    font: 400 11px/15px var(--mj-font-family-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Mac NeedsYouPill: red capsule, white semibold caption. Apple's darker red (#d70015, 5.2:1 with
+   white) rather than system red, which is 3.5:1 for this 10px text. */
+.mj_NeedsYouPill {
+    flex: none;
+    border-radius: var(--mj-radius-pill);
+    background: #d70015;
+    color: #fff;
+    padding: 1px 7px;
+    font: 600 10px/16px var(--mj-font-family-ui);
+    white-space: nowrap;
+}
+
+.mj_ProjectsClosedToggle {
+    margin-top: 16px;
+}
+
+.mj_ProjectPage_scroll {
+    flex: 1 1 0;
+    width: 100%;
+    max-width: 1300px;
+    min-height: 0;
+    box-sizing: border-box;
+    margin: 0 auto;
+    overflow-y: auto;
+    padding: 20px 24px 40px;
+    /* The two-column break is measured on the page (as the Mac's 900pt), not the window. */
+    container-type: inline-size;
+}
+
+.mj_ProjectPage_header {
+    margin-bottom: 20px;
+}
+
+.mj_ProjectPage_heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.mj_ProjectPage_title {
+    margin: 0;
+    font: 700 26px/32px var(--mj-font-family-ui);
+}
+
+.mj_ProjectPage_body {
+    margin: 6px 0 0;
+    color: var(--mj-color-text-secondary);
+    font: 400 15px/21px var(--mj-font-family-ui);
+}
+
+.mj_ProjectPage_meta {
+    margin: 4px 0 0;
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+}
+
+.mj_ProjectCardSection {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border: 1px solid rgb(128 128 128 / 0.12);
+    border-radius: 12px;
+    background: var(--mj-color-bg-canvas-default);
+    padding: 16px 20px;
+}
+
+.mj_ProjectPage_status {
+    margin-bottom: 20px;
+}
+
+.mj_ProjectPage_statusHead {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.mj_ProjectPage_statusLabel {
+    color: var(--mj-color-text-secondary);
+    font: 600 12px/16px var(--mj-font-family-ui);
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+
+.mj_ProjectPage_statusBy {
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+}
+
+.mj_ProjectPage_statusText {
+    margin: 0;
+    font: 400 17px/24px var(--mj-font-family-ui);
+}
+
+.mj_ProjectPage_columns {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+}
+
+@container (min-width: 900px) {
+    .mj_ProjectPage_columns {
+        grid-template-columns: 1fr 0.8fr;
+        align-items: start;
+    }
+}
+
+.mj_ProjectPage_column {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.mj_ProjectSection_head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+}
+
+.mj_ProjectSection_title {
+    font: 600 15px/20px var(--mj-font-family-ui);
+}
+
+.mj_ProjectSection_count {
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+}
+
+/* The pulse line under the title: mission counts with their dots, then the sessions clause. */
+.mj_ProjectPulse {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+}
+
+.mj_ProjectPulse_part {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.mj_ProjectPulse_dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--mj-color-text-tertiary);
+}
+
+.mj_ProjectPulse_dot_running {
+    background: var(--mj-color-usage-low);
+}
+
+.mj_ProjectPulse_dot_waiting {
+    background: var(--mj-color-usage-medium);
+}
+
+.mj_ProjectPulse_dot_quiet,
+.mj_ProjectPulse_dot_closed {
+    opacity: 0.5;
+}
+
+.mj_ProjectPulse_sessions::before {
+    content: "·";
+    margin-right: 10px;
+}
+
+.mj_ProjectPulse_part:first-child + .mj_ProjectPulse_sessions::before,
+.mj_ProjectPulse_sessions:first-child::before {
+    content: none;
+    margin: 0;
+}
+
+/* Mac: the Needs-you card is red-tinted with white rows. */
+.mj_ProjectNeedsYou {
+    border-color: rgb(255 59 48 / 0.25);
+    background: rgb(255 59 48 / 0.06);
+}
+
+.mj_ProjectNeedsYou .mj_ProjectSection_title {
+    color: var(--mj-color-text-critical-primary);
+}
+
+.mj_ProjectNeedsYou_row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--mj-color-bg-canvas-default);
+    color: var(--mj-color-text-primary);
+    cursor: pointer;
+    padding: 8px 10px;
+    text-align: left;
+    font: 400 14px/19px var(--mj-font-family-ui);
+}
+
+.mj_ProjectNeedsYou_title {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.mj_ProjectNum {
+    flex: none;
+    color: var(--mj-color-text-action-accent);
+    font: 400 12px/16px var(--mj-font-family-ui);
+    font-variant-numeric: tabular-nums;
+}
+
+.mj_ProjectMission {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    border: 0;
+    border-top: 1px solid var(--mj-color-border-subtle);
+    background: transparent;
+    color: var(--mj-color-text-primary);
+    cursor: pointer;
+    padding: 8px 0;
+    text-align: left;
+}
+
+.mj_ProjectMission:first-of-type {
+    border-top: 0;
+}
+
+.mj_ProjectMission_closed {
+    opacity: 0.65;
+}
+
+.mj_ProjectMission_dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    margin-top: 5px;
+    border-radius: 50%;
+    background: var(--mj-color-text-tertiary);
+}
+
+.mj_ProjectMission_dot_running {
+    background: var(--mj-color-usage-low);
+}
+
+.mj_ProjectMission_dot_waiting {
+    background: var(--mj-color-usage-medium);
+}
+
+.mj_ProjectMission .mj_ProjectNum {
+    color: var(--mj-color-text-secondary);
+    line-height: 18px;
+}
+
+.mj_ProjectMission_main {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mj_ProjectMission_title {
+    overflow: hidden;
+    font: 600 13px/18px var(--mj-font-family-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_ProjectMission_status {
+    overflow: hidden;
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_ProjectSessions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 0;
+    color: var(--mj-color-text-secondary);
+    font: 400 13px/18px var(--mj-font-family-ui);
+}
+
+.mj_ProjectNeedsYou_age {
+    flex: none;
+    min-width: 32px;
+    color: var(--mj-color-text-secondary);
+    text-align: right;
+    font: 400 12px/16px var(--mj-font-family-ui);
+    font-variant-numeric: tabular-nums;
+}
+
+/* — Latest: the merged feed, by day. — */
+.mj_ProjectDay_label {
+    margin: 8px 0 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    color: var(--mj-color-text-secondary);
+    font: 600 12px/16px var(--mj-font-family-ui);
+}
+
+.mj_ProjectActivity {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mj_ProjectActivity > li + li {
+    border-top: 1px solid var(--mj-color-border-subtle);
+}
+
+.mj_ProjectActivity_row {
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    gap: 10px;
+    border: 0;
+    background: transparent;
+    color: var(--mj-color-text-primary);
+    cursor: pointer;
+    padding: 9px 0;
+    text-align: left;
+    font: 400 14px/19px var(--mj-font-family-ui);
+}
+
+.mj_ProjectActivity_row_static {
+    cursor: default;
+}
+
+.mj_ProjectActivity_glyph {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    font-size: 16px;
+}
+
+.mj_ProjectActivity_glyph_needsYou {
+    color: var(--mj-color-text-critical-primary);
+}
+
+.mj_ProjectActivity_glyph_answered {
+    color: var(--mj-color-text-action-accent);
+}
+
+.mj_ProjectActivity_glyph_decided {
+    color: var(--mj-color-usage-low);
+}
+
+.mj_ProjectActivity_glyph_reversed {
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_ProjectActivity_fileGlyph {
+    border: 1.5px solid currentColor;
+    border-radius: 3px;
+    color: var(--mj-color-text-secondary);
+    box-sizing: border-box;
+}
+
+.mj_ProjectActivity_fileGlyph_image {
+    border-style: dashed;
+}
+
+.mj_ProjectActivity_main {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mj_ProjectActivity_title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.mj_ProjectActivity_struck {
+    color: var(--mj-color-text-secondary);
+    text-decoration: line-through;
+}
+
+.mj_ProjectActivity_note {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--mj-color-text-secondary);
+    font: 400 13px/18px var(--mj-font-family-ui);
+}
+
+.mj_ProjectActivity_answer {
+    padding-left: 8px;
+    border-left: 2px solid var(--mj-color-border-interactive-secondary);
+}
+
+.mj_ProjectActivity_meta {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+.mj_ProjectActivity_time {
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+    font-variant-numeric: tabular-nums;
+}
+
+.mj_ProjectLatest_more {
+    align-self: flex-start;
+    margin-top: 4px;
+}
+
+/* — Reference folds: a card whose heading opens it in place. — */
+.mj_ProjectFold {
+    gap: 0;
+    padding: 0;
+}
+
+.mj_ProjectFold_summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    cursor: pointer;
+    padding: 14px 20px;
+    list-style: none;
+}
+
+.mj_ProjectFold_summary::-webkit-details-marker {
+    display: none;
+}
+
+.mj_ProjectFold_summary .mj_ProjectSection_count {
+    margin-left: auto;
+}
+
+.mj_ProjectFold_chevron {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-right: 1.5px solid var(--mj-color-text-secondary);
+    border-bottom: 1.5px solid var(--mj-color-text-secondary);
+    transform: translateY(-2px) rotate(-45deg);
+    transition: transform 120ms ease;
+}
+
+.mj_ProjectFold[open] .mj_ProjectFold_chevron {
+    transform: translateY(-3px) rotate(45deg);
+}
+
+.mj_ProjectFold_body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 20px 16px;
+}
+
+.mj_ProjectFold_body .mj_ProjectPage_body {
+    margin: 0;
+    /* Read as a paragraph here, not a caption: the secondary grey is too dim for one. */
+    color: var(--mj-color-text-primary);
+}
+
+.mj_ProjectsUnfiled {
+    margin-top: 16px;
+}
+
+/* — Filing: "New project", the quiet fold, the move and merge sheets, a row's move menu. — */
+.mj_ProjectsFilter .mj_ProjectsNew {
+    flex: none;
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+.mj_TrackerEmpty .mj_ProjectsNew {
+    align-self: center;
+    margin-top: 12px;
+}
+
+.mj_ProjectsQuiet {
+    margin-top: 16px;
+}
+
+.mj_ProjectsQuietToggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    padding: 4px 0;
+    color: var(--mj-color-text-primary);
+    font: 600 15px/20px var(--mj-font-family-ui);
+    cursor: pointer;
+}
+
+.mj_ProjectsQuietToggle_chevron {
+    display: inline-block;
+    width: 10px;
+    color: var(--mj-color-text-secondary);
+    transition: transform 0.15s ease;
+}
+
+.mj_ProjectsQuietToggle[aria-expanded="true"] .mj_ProjectsQuietToggle_chevron {
+    transform: rotate(90deg);
+}
+
+.mj_ProjectsQuiet_rows {
+    margin-top: 8px;
+}
+
+.mj_ProjectSheet textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-field);
+    background: var(--mj-color-bg-canvas-default);
+    color: var(--mj-color-text-primary);
+    padding: 8px 12px;
+    font: 400 13.5px/20px var(--mj-font-family-ui);
+    resize: vertical;
+}
+
+.mj_ProjectSheet textarea:focus {
+    border-color: var(--mj-color-border-interactive-primary);
+    outline: none;
+}
+
+.mj_ProjectSheet .mj_ProjectSheet_note {
+    margin: 6px 0 0;
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+}
+
+.mj_NewSessionSheet [role="listitem"].mj_ProjectSheet_target {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mj_NewSessionSheet [role="listitem"].mj_ProjectSheet_target[aria-current="true"] {
+    opacity: 1;
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_ProjectSheet_targetTitle {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_UploadConfirm_actions button.mj_UploadConfirm_send.mj_ProjectSheet_danger {
+    background: var(--mj-color-text-critical-primary);
+    color: #fff;
+}
+
+.mj_TrackerMenu_list.mj_RowMoveMenu {
+    position: fixed;
+    right: auto;
+    z-index: 1000;
+}
+
+.mj_TrackerMissionHead_move {
+    margin-left: auto;
+}
+
+/* — Coordinator briefing: a full-width card heading the Projects dashboard, a sibling of the
+   project cards (same border, radius, canvas fill, shadow and type ramp). — */
+.mj_BriefingCardSlot {
+    margin-bottom: 16px;
+}
+.mj_BriefingCardSlot:empty {
+    display: none;
+}
+/* Above a list that has not loaded yet (or the legacy missions list): the dashboard's own inset. */
+.mj_BriefingCardSlot_standalone {
+    margin: 0;
+    padding: 16px 16px 0;
+}
+.mj_BriefingCard {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    box-sizing: border-box;
+    border: 1px solid var(--mj-briefing-border);
+    border-radius: 12px;
+    background: var(--mj-color-bg-canvas-default);
+    box-shadow: var(--mj-shadow-sm);
+    color: var(--mj-color-text-primary);
+    padding: 6px;
+}
+.mj_BriefingCard:hover {
+    border-color: var(--mj-briefing-border-hover);
+}
+.mj_BriefingCard_empty {
+    align-items: center;
+}
+.mj_BriefingCard_body {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 8px;
+    color: var(--mj-color-text-primary);
+}
+.mj_BriefingCard_open {
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+.mj_BriefingCard_open:focus-visible {
+    outline: 2px solid var(--mj-color-text-action-accent);
+    outline-offset: 2px;
+}
+.mj_BriefingCard_title {
+    font: 600 16px/20px var(--mj-font-family-ui);
+    color: var(--mj-color-text-primary);
+}
+.mj_BriefingCard_age {
+    color: var(--mj-color-text-secondary);
+    font: 400 11px/15px var(--mj-font-family-ui);
+}
+.mj_BriefingCard_preview {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font: 400 13px/18px var(--mj-font-family-ui);
+    color: var(--mj-color-text-primary);
+}
+.mj_BriefingCard_empty .mj_BriefingCard_preview {
+    color: var(--mj-color-text-secondary);
+}
+.mj_BriefingCard_refresh {
+    flex: none;
+    cursor: pointer;
+    font-size: 18px;
+}
+.mj_BriefingCard_refresh:hover:not(:disabled) {
+    background: var(--mj-state-hover);
+    color: var(--mj-color-text-primary);
+}
+.mj_BriefingCard_refresh:disabled,
+.mj_BriefingCard_ask:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.mj_BriefingCard_ask {
+    margin-right: 8px;
+}
+.mj_BriefingCard_footer {
+    flex: 1 0 100%;
+    padding: 0 8px 8px;
+}
+.mj_BriefingCard_status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--mj-color-text-secondary);
+    font: 400 11px/15px var(--mj-font-family-ui);
+}
+.mj_BriefingCard_status_error {
+    color: var(--mj-color-text-critical-primary);
+}
+.mj_BriefingCard_spinner {
+    flex: none;
+    width: 12px;
+    height: 12px;
+}
+.mj_BriefingHead_meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mj-space-3x);
+}
+.mj_BriefingHead_time {
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+}

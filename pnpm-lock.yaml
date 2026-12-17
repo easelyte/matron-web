@@ -8,6 +8,11 @@ overrides:
   serialize-javascript@<7.0.5: ^7.0.5
   uuid@<11.1.1: ^11.1.1
 
+patchedDependencies:
+  pdfjs-dist@6.2.108:
+    hash: 12f8b2c213b75a419791106026c14491dc99e0fe2ce933aa77a45a2ad37b0b62
+    path: patches/pdfjs-dist@6.2.108.patch
+
 importers:
 
   .:
@@ -29,7 +34,7 @@ importers:
         version: 3.3.0
       pdfjs-dist:
         specifier: ^6.2.108
-        version: 6.2.108
+        version: 6.2.108(patch_hash=12f8b2c213b75a419791106026c14491dc99e0fe2ce933aa77a45a2ad37b0b62)
       qrcode-generator:
         specifier: ^2.0.4
         version: 2.0.4
@@ -9173,7 +9178,7 @@ snapshots:
   path-type@4.0.0:
     optional: true
 
-  pdfjs-dist@6.2.108:
+  pdfjs-dist@6.2.108(patch_hash=12f8b2c213b75a419791106026c14491dc99e0fe2ce933aa77a45a2ad37b0b62):
     optionalDependencies:
       '@napi-rs/canvas': 1.0.6
 

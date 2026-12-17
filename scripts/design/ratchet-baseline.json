@@ -32,8 +32,8 @@
         "spacing": 0
     },
     "src/journal/journal.pcss": {
-        "colour": 6,
-        "spacing": 269
+        "colour": 5,
+        "spacing": 263
     },
     "src/journal/mobile.pcss": {
         "colour": 0,
@@ -41,7 +41,7 @@
     },
     "src/journal/shell.pcss": {
         "colour": 3,
-        "spacing": 114
+        "spacing": 112
     },
     "src/journal/subagents.pcss": {
         "colour": 0,
@@ -56,7 +56,11 @@
         "spacing": 0
     },
     "src/journal/tracker.pcss": {
-        "colour": 10,
-        "spacing": 153
+        "colour": 2,
+        "spacing": 74
+    },
+    "src/journal/tracker/projects.pcss": {
+        "colour": 8,
+        "spacing": 79
     }
 }
