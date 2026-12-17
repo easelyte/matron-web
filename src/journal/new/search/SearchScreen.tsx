@@ -24,6 +24,7 @@ import { ConversationsIcon, DecisionsIcon, MemoriesIcon, ProjectsIcon } from "..
 import { lookAttribute } from "../../look";
 import { TrackerGlyph } from "../../tracker/glyphs";
 import type { Conversation, GlobalSearchChat, GlobalSearchResult } from "../../types";
+import { SEARCH_PLACEHOLDERS, useFittingPlaceholder } from "../../fitting-placeholder";
 import { SearchCapsule } from "../primitives/primitives";
 import {
     buildSections,
@@ -135,6 +136,7 @@ export function SearchScreen({
 }: SearchScreenProps): React.ReactElement {
     const [filter, setFilter] = useState<SearchFilter>(initialFilter);
     const inputRef = useRef<HTMLInputElement>(null);
+    const placeholder = useFittingPlaceholder(inputRef, SEARCH_PLACEHOLDERS);
     const rootRef = useRef<HTMLDivElement>(null);
     const trimmed = query.trim();
 
@@ -198,8 +200,8 @@ export function SearchScreen({
                             onChange={onQueryChange}
                             // Go to belongs to All: under another chip Enter leaves the results be.
                             onEnter={filter === "all" ? onEnter : undefined}
-                            placeholder="Search"
-                            label="Search everything"
+                            placeholder={placeholder}
+                            label={SEARCH_PLACEHOLDERS[0]}
                             maxLength={256}
                             autoComplete="off"
                         />

@@ -152,7 +152,7 @@ export const PAGES = {
         params: "screen=for-you&state=list&view=list&search=demo",
         go: async (page) => {
             await page.locator(".mn_ShellSearch").click();
-            const field = page.getByPlaceholder("Search", { exact: true });
+            const field = page.locator("#global-search-input");
             await field.fill("battery");
             await page.getByText("battery-trace-steps").first().waitFor();
             await field.blur();
@@ -875,6 +875,26 @@ async function main() {
                             )
                         ) {
                             if (await tabBar(tab).isVisible()) found.inset.push("detail tab bar still laid out");
+                        }
+                        if (name === "search") {
+                            // The placeholder is one of the whole-word cuts (ending in "…" unless it is the
+                            // whole text or plain "Search"), is not clipped, and keeps a quarter of the width clear.
+                            const bad = await tab.evaluate(() => {
+                                const FULL = "Search chats, items, missions and memories";
+                                const input = document.querySelector("#global-search-input");
+                                const text = input.placeholder;
+                                const ALLOWED = [FULL, "Search chats, items, missions…", "Search chats and items…", "Search"];
+                                if (!ALLOWED.includes(text)) return `placeholder "${text}" is not a whole-word cut`;
+                                const st = getComputedStyle(input);
+                                const ctx = document.createElement("canvas").getContext("2d");
+                                ctx.font = st.font;
+                                const avail = input.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+                                const w = ctx.measureText(text).width;
+                                if (w > avail * 0.75) return `placeholder "${text}" is clipped (${w.toFixed(0)} > ${avail.toFixed(0)})`;
+                                if (input.getAttribute("aria-label") !== FULL) return "accessible name is not the full text";
+                                return null;
+                            });
+                            if (bad) found.clip.push(bad);
                         }
                         if (["chat", "room"].includes(name)) {
                             const gap = await tab
