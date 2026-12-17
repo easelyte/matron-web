@@ -63,6 +63,7 @@ export interface ForYouScreenProps {
     initialQuery?: string;
     /** The selected item's detail, shown beside the list (wide) or instead of it (narrow). */
     detail?: React.ReactNode;
+    needsYouBanner?: React.ReactNode;
     onOpen: (num: number) => void;
     onAnswer: (num: number, label: string) => void;
     onMenu: (num: number, action: RowMenuAction, label?: string) => void;
@@ -228,6 +229,7 @@ export function ForYouScreen({
     initialTab = "needs-you",
     initialQuery = "",
     detail,
+    needsYouBanner,
     onOpen,
     onAnswer,
     onMenu,
@@ -378,6 +380,9 @@ export function ForYouScreen({
                             </button>
                         ))}
                     </div>
+                    {tab === "needs-you" && !query.trim() && !deferredQuery.trim() && !(stacked && detail)
+                        ? needsYouBanner
+                        : null}
                     {notices?.map((notice) => (
                         <p key={notice.text} className="mn_FyNotice" role="status">
                             {notice.text}

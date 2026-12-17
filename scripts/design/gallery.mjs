@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
 
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { OUT, ensureDesign, openPage, serve } from "./lib.mjs";
 
 const argv = process.argv.slice(2);
@@ -62,6 +62,20 @@ try {
                     animations: "disabled",
                 });
                 shots++;
+            }
+            if (look === "new") {
+                const banner = page.getByRole("heading", { name: "Set up an approval key" });
+                await expect(banner).toHaveCount(0);
+                for (const mode of ["snoozed", "eligible", "keyed", "disabled", "unknown"]) {
+                    await page.goto(`${base}/?gallery&theme=${theme}&approval-setup=${mode}`);
+                    await page.locator('html[data-ready="1"]').waitFor({ state: "attached" });
+                    await expect(banner).toHaveCount(mode === "eligible" ? 1 : 0);
+                    if (mode === "eligible") {
+                        await page.getByRole("button", { name: "Not now" }).press("Enter");
+                        await expect(banner).toHaveCount(0);
+                        await expect(page.getByRole("tab", { name: /Needs you/, selected: true })).toBeFocused();
+                    }
+                }
             }
         } finally {
             await context.close();

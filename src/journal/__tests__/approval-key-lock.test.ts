@@ -125,17 +125,149 @@ describe("client approval-key lock", () => {
         expect(client.getSnapshot().approvalKeyLock).toBe(true);
     });
 
-    it("drops an older answer that arrives after a newer one", async () => {
-        const answers: Array<(value: unknown) => void> = [];
-        const approvalKeys = jest.fn(() => new Promise((resolve) => answers.push(resolve)));
+    it("shares one read between overlapping callers", async () => {
+        const approvalKeys = jest.fn().mockResolvedValue({ enabled: true, keys: [] });
         const client = clientWith({ approvalKeys });
-        const older = client.loadApprovalKeys();
-        const newer = client.loadApprovalKeys();
-        answers[1]({ keys: [{ revoked_at: null }] });
-        await newer;
-        answers[0]({ keys: [] });
-        await older;
+        const first = client.loadApprovalKeys();
+        expect(client.loadApprovalKeys()).toBe(first);
+        await first;
+        expect(approvalKeys).toHaveBeenCalledTimes(1);
+        expect(client.getSnapshot().approvalSetupEligible).toBe(true);
+    });
+
+    it.each([
+        ["enabled with no keys", { enabled: true, keys: [] }, false, true],
+        ["enabled with revoked keys", { enabled: true, keys: [{ key_id: "a", revoked_at: 5 }] }, false, true],
+        [
+            "live detached key",
+            { enabled: true, keys: [{ key_id: "a", revoked_at: null, device_id: null }] },
+            true,
+            false,
+        ],
+        ["disabled", { enabled: false, keys: [] }, false, false],
+        ["legacy", { keys: [] }, false, false],
+        ["malformed row", { enabled: true, keys: [null] }, false, false],
+        ["missing key ID", { enabled: true, keys: [{ revoked_at: 5 }] }, false, false],
+        ["missing revocation", { enabled: true, keys: [{ key_id: "a" }] }, true, false],
+        ["malformed revocation", { enabled: true, keys: [{ key_id: "a", revoked_at: "5" }] }, false, false],
+        ["malformed list", { enabled: true, keys: null }, undefined, undefined],
+    ])("handles %s", async (_description, response, lock, eligible) => {
+        const client = clientWith(
+            { approvalKeys: jest.fn().mockResolvedValue(response) },
+            { approvalSetupEligible: true },
+        );
+        await client.loadApprovalKeys();
+        expect(client.getSnapshot().approvalKeyLock).toBe(lock);
+        expect(client.getSnapshot().approvalSetupEligible).toBe(eligible);
+    });
+
+    it.each([401, 423, 404, 0])("clears the invitation on read failure (%i)", async (status) => {
+        const approvalKeys = jest.fn().mockRejectedValue(new JournalApiError("Unavailable", status));
+        const client = clientWith({ approvalKeys }, { approvalSetupEligible: true, approvalKeyLock: true });
+        await client.loadApprovalKeys();
+        expect(client.getSnapshot().approvalSetupEligible).toBeUndefined();
+        expect(client.getSnapshot().approvalKeyLock).toBe(status !== 404);
+        expect(approvalKeys).toHaveBeenCalledTimes(status === 404 ? 1 : 2);
+    });
+
+    it("hides the invitation while a failed read is retried", async () => {
+        let finishRetry!: (value: unknown) => void;
+        const approvalKeys = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockImplementationOnce(() => new Promise((resolve) => (finishRetry = resolve)));
+        const client = clientWith({ approvalKeys }, { approvalSetupEligible: true });
+        const read = client.loadApprovalKeys();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(client.getSnapshot().approvalSetupEligible).toBeUndefined();
+        finishRetry({ enabled: true, keys: [] });
+        await read;
+        expect(client.getSnapshot().approvalSetupEligible).toBe(true);
+    });
+
+    it("drops the old response after signing out and starting a read for another account", async () => {
+        let answer!: (value: unknown) => void;
+        const client = clientWith(
+            { approvalKeys: jest.fn(() => new Promise((resolve) => (answer = resolve))) },
+            { approvalSetupEligible: true },
+        );
+        const oldRead = client.loadApprovalKeys();
+        await Promise.resolve();
+        await client.logout();
+        expect(client.getSnapshot().approvalSetupEligible).toBeUndefined();
+        (client as unknown as { api: unknown }).api = {
+            approvalKeys: jest.fn().mockResolvedValue({ enabled: true, keys: [{ key_id: "a", revoked_at: null }] }),
+        };
+        await client.loadApprovalKeys();
+        answer({ enabled: true, keys: [] });
+        await oldRead;
         expect(client.getSnapshot().approvalKeyLock).toBe(true);
+        expect(client.getSnapshot().approvalSetupEligible).toBe(false);
+    });
+
+    it("queues a shared refresh behind a read that started before the return", async () => {
+        let answer!: (value: unknown) => void;
+        const approvalKeys = jest
+            .fn()
+            .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+            .mockResolvedValueOnce({ enabled: true, keys: [{ key_id: "a", revoked_at: null }] });
+        const client = clientWith({ approvalKeys });
+        const beforeReturn = client.loadApprovalKeys();
+        await Promise.resolve();
+
+        const refresh = client.loadApprovalKeys(true);
+        expect(client.loadApprovalKeys(true)).toBe(refresh);
+        expect(client.loadApprovalKeys()).toBe(refresh);
+        expect(approvalKeys).toHaveBeenCalledTimes(1);
+
+        answer({ enabled: true, keys: [] });
+        await beforeReturn;
+        expect(client.getSnapshot().approvalSetupEligible).toBeUndefined();
+        await refresh;
+        expect(approvalKeys).toHaveBeenCalledTimes(2);
+        expect(client.getSnapshot().approvalSetupEligible).toBe(false);
+    });
+
+    it("blocks approval-key refreshes while logout waits for the database reset", async () => {
+        let finishReset!: () => void;
+        const reset = jest.fn(() => new Promise<void>((resolve) => (finishReset = resolve)));
+        const approvalKeys = jest.fn().mockResolvedValue({ enabled: true, keys: [] });
+        const client = clientWith({ approvalKeys }, { approvalSetupEligible: true });
+        (client as unknown as { database: unknown }).database = { reset, close: jest.fn() };
+
+        const logout = client.logout();
+        try {
+            expect(reset).toHaveBeenCalledTimes(1);
+            await client.loadApprovalKeys(true);
+            expect(approvalKeys).not.toHaveBeenCalled();
+            expect(client.getSnapshot().approvalSetupEligible).toBeUndefined();
+        } finally {
+            finishReset();
+            await logout;
+        }
+    });
+
+    it("refreshes after an invalid approval even when a read is already in flight", async () => {
+        let answer!: (value: unknown) => void;
+        const approvalKeys = jest
+            .fn()
+            .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+            .mockResolvedValueOnce({ enabled: true, keys: [{ key_id: "a", revoked_at: null }] });
+        const client = clientWith({
+            approvalKeys,
+            putCoordinator: jest
+                .fn()
+                .mockRejectedValue(new JournalApiError("invalid approval", 400, "approval_invalid")),
+        });
+        const oldRead = client.loadApprovalKeys();
+        await Promise.resolve();
+        await client.setCoordinator(null);
+        await client.loadApprovalKeys();
+        answer({ enabled: true, keys: [] });
+        await oldRead;
+        expect(approvalKeys).toHaveBeenCalledTimes(2);
+        expect(client.getSnapshot().approvalSetupEligible).toBe(false);
     });
 
     it("keeps a lock from an approval refusal over a read that started before it", async () => {
@@ -148,8 +280,9 @@ describe("client approval-key lock", () => {
         });
         const read = client.loadApprovalKeys();
         expect(await client.setCoordinator(null)).toBe(COORDINATOR_LOCKED);
-        answer({ keys: [] });
+        answer({ enabled: true, keys: [] });
         await read;
         expect(client.getSnapshot().approvalKeyLock).toBe(true);
+        expect(client.getSnapshot().approvalSetupEligible).toBe(false);
     });
 });

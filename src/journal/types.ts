@@ -980,6 +980,8 @@ export interface ClientState {
      *  consent switches then change only with a signed approval, which this app cannot make.
      *  Undefined = not known yet (or the read failed). */
     approvalKeyLock?: boolean;
+    /** For you can invite setup after an enabled journal confirms there are no live keys. */
+    approvalSetupEligible?: boolean;
     /** Set when the approval-key state could not be read and is still unknown. */
     approvalKeysError?: string;
     /** The user's Coordinator conversation (GET/PUT /coordinator `convo_id`, `hello_ok`

@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * attachment tray, etc.). Theme comes from ?theme=dark on <html data-theme>.
  */
 
+import { approvalSetupFixture } from "./approval-setup";
 import { isBoxDevice } from "../src/journal/devices";
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -1068,6 +1069,8 @@ const FIXTURE_FILES = [
 // ?screen=login mounts the signed-out sign-in screen instead (unify step 2); ?fixed adds a
 // config.json-style fixed server so the hidden-server-field variant can be shot too.
 const fixtureParams = new URLSearchParams(window.location.search);
+// ?approval-setup=eligible|keyed|disabled|unknown|snoozed exercises the For you invitation.
+Object.assign(state, approvalSetupFixture(fixtureParams.get("approval-setup"), state.session ?? SESSION));
 const signedOutState: ClientState = {
     ...client.getSnapshot(),
     phase: "signed-out",
