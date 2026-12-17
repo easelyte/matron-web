@@ -43,6 +43,8 @@ Please see LICENSE files in the repository root for full details.
 
 import { approvalSetupFixture } from "../approval-setup";
 import { projectArtwork } from "./project-art";
+import { queuedItem } from "./queued-item";
+import { queuedReplyStates } from "./queued-item-data";
 import { isBoxDevice } from "../../src/journal/devices";
 import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
@@ -190,8 +192,9 @@ if (projectHash.get("screen") === "project") {
         if (!params.has(`look.${look}`)) setLook(look, "new");
     }
 }
+const approvalSetupMode = params.get("approval-setup");
 const theme = params.get("theme") === "dark" ? "dark" : "light";
-const requestedLook = params.get("look") ?? (params.has("gallery") && params.has("approval-setup") ? "new" : "current");
+const requestedLook = params.get("look") ?? (params.has("gallery") && approvalSetupMode ? "new" : "current");
 const look = requestedLook === "new" ? "new" : "current";
 const platform = params.get("platform") ?? "web";
 setTheme(theme);
@@ -907,6 +910,7 @@ function mountChats(): void {
     }
     const client = new MatronJournalClient();
     stubClient(client);
+    if (["timeline", "lane"].includes(params.get("parts") ?? "")) client.sendQueuedReply = () => true;
     const stub = client as unknown as Record<string, unknown>;
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
@@ -1217,7 +1221,25 @@ function mountChats(): void {
             payload: sharePayload,
         },
     ];
-    const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
+    const taskState = params.get("taskState");
+    const queueState = queuedReplyStates.find((state) => taskState === `detail-queue-${state}`);
+    const queueOrigin = CHATS_DEMO_CONVERSATIONS.find(({ id }) => id === selected);
+    const queueAgent = CHATS_DEMO_AGENTS.find(({ device_id }) => device_id === queueOrigin?.agent_device_id);
+    const queuedTask =
+        queueState && queueAgent
+            ? queuedItem(
+                  client,
+                  { ...chatsDemoTasks()[0], origin_convo_id: selected, origin_device_id: queueAgent.device_id },
+                  CHATS_DEMO_NOW,
+                  queueState,
+                  "box-a",
+              )
+            : undefined;
+    const taskItems = [
+        ...(queuedTask ? [queuedTask.item] : []),
+        ...chatsDemoItems(),
+        ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
+    ];
     if (secretState) {
         Object.assign(taskItems[0], secretItem, { origin_convo_id: selected });
         stubSecretViewer(CHATS_DEMO_NOW);
@@ -1238,12 +1260,12 @@ function mountChats(): void {
             taskItems[index] = { ...item, working: { state: "running", since: CHATS_DEMO_NOW, until: null } };
         }
     }
-    const taskState = params.get("taskState");
     if (params.get("tasks") === "1" || params.get("taskList") === "1") {
         stub.loadChatTasks = async () => undefined;
         stub.readItem = async (num: number) => {
             if (taskState === "detail-loading") return new Promise(() => undefined);
             if (taskState === "detail-failure") throw new Error("Item unavailable");
+            if (num === queuedTask?.item.num) return queuedTask;
             const item = taskItems.find((entry) => entry.num === num);
             return item ? { item, comments: [] } : null;
         };
@@ -1291,6 +1313,7 @@ function mountChats(): void {
                             }
                           : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
+                      ...(queuedTask ? { title: "Release desk" } : {}),
                       ...(params.has("richTextChips")
                           ? {
                                 summary:
@@ -1309,12 +1332,14 @@ function mountChats(): void {
                   },
         ),
         agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) =>
-            agent.device_id === 11 && params.get("parts") === "steps"
+            (queuedTask && agent.device_id === queueAgent?.device_id) ||
+            (agent.device_id === 11 && params.get("parts") === "steps")
                 ? { ...agent, name: "box-a" }
                 : params.get("header") === "reference" && agent.device_id === 11
                   ? { ...agent, name: "box-blue" }
                   : agent,
         ),
+        ...(queuedTask ? { missions: [queuedTask.mission] } : {}),
         ...(params.get("box-picture") === "1" ? { boxAvatars: { 11: BOX_PICTURE } } : {}),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17).map((agent) =>
             agent.device_id === 11 && params.get("parts") === "steps" ? { ...agent, name: "box-a" } : agent,
@@ -2647,10 +2672,15 @@ async function mountScreen(): Promise<void> {
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
     if (screen === "memories") return mountMemories();
     const stateName = params.get("state") ?? "list";
+    const queueState = queuedReplyStates.find((state) => stateName === `detail-queue-${state}`);
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
-        getJson<DesignState>(`/design/fixtures/${screen}/state-${stateName}.json`),
+        getJson<DesignState>(`/design/fixtures/${screen}/state-${queueState ? "detail-question" : stateName}.json`),
     ]);
+    if (screen === "for-you" && approvalSetupMode === "empty") {
+        data.items = data.items.filter(({ status }) => status !== "needs-you" && status !== "read");
+        st.selected_id = null;
+    }
     if (params.has("row-cases")) {
         const body = "# **Verdict:** re-check `box_a` and [notes](https://example.com). " + "More context. ".repeat(40);
         const longLabel = "Go: re-check, then cut over after confirming all checks and reviewing the results ".repeat(
@@ -2700,6 +2730,16 @@ async function mountScreen(): Promise<void> {
     const client = new MatronJournalClient();
     stubClient(client);
     stubSpawnRequests(client, data);
+    if (approvalSetupMode) {
+        const enabled = approvalSetupMode !== "no-2fa";
+        client.twoFactorStatus = async () => ({
+            enabled,
+            enabled_at: enabled ? now : null,
+            recovery_codes_left: enabled ? 8 : 0,
+            required: false,
+            available: true,
+        });
+    }
     if (params.has("row-cases")) {
         client.readItem = async (num) => {
             const item = byNum.get(num);
@@ -2751,7 +2791,7 @@ async function mountScreen(): Promise<void> {
     }
     if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
-    Object.assign(state, approvalSetupFixture(params.get("approval-setup"), SESSION));
+    Object.assign(state, approvalSetupFixture(approvalSetupMode, SESSION));
     tracker.inboxItems = inboxItems;
     tracker.inboxDone = { items: st.item_ids.length === 0 ? [] : done, nextCursor: null, loading: false };
     tracker.missions = data.missions.map((m) => ({
@@ -2884,6 +2924,19 @@ async function mountScreen(): Promise<void> {
     if (secretState && selectedItem) {
         state.config = { secret_viewer_origins: [secretOrigin] };
         state.trackerItem = { item: selectedItem, comments: [] };
+    }
+    if (queueState && selectedItem) {
+        const origin = ctx.conversations.find(({ id }) => id === selectedItem.origin_convo_id);
+        if (origin) {
+            origin.agent_device_id = selectedItem.origin_device_id;
+            origin.title = "Release desk";
+        }
+        const box = ctx.agents.find(({ device_id }) => device_id === selectedItem.origin_device_id);
+        if (box) box.name = "box-a";
+        const { item, comments, mission } = queuedItem(client, selectedItem, now, queueState, box?.name);
+        state.trackerItem = { item, comments };
+        tracker.missions = [...(state.missions ?? []).filter(({ num }) => num !== mission.num), mission];
+        tracker.inboxItems = inboxItems.map((row) => (row.id === item.id ? item : row));
     }
     if (params.get("errors") === "inline" && selectedItem) {
         const detail = state.trackerItem;
@@ -3075,10 +3128,17 @@ async function mountGallery(): Promise<void> {
         if (!container) throw new Error("design container missing");
         container.classList.add("mdg_Host");
         document.documentElement.setAttribute("data-gallery", "1");
-        const approvalSetup = approvalSetupFixture(params.get("approval-setup"), SESSION);
+        const approvalSetup = approvalSetupFixture(approvalSetupMode, SESSION);
         const banner = approvalSetup.approvalSetupEligible && (
-            <ApprovalKeySetupBanner storageKey={approvalSetupStorageKey(approvalSetup.session ?? SESSION)} />
+            <ApprovalKeySetupBanner
+                storageKey={approvalSetupStorageKey(approvalSetup.session ?? SESSION)}
+                twoFactorOff={approvalSetupMode === "no-2fa"}
+            />
         );
+        if (approvalSetupMode === "empty") {
+            data.items = [];
+            list.tab_counts = { "needs-you": 0, "all-open": 0, done: 0, spare: 0 };
+        }
         createRoot(container).render(<NewGallery data={data} list={list} needsYouBanner={banner} />);
         return;
     }

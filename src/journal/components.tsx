@@ -271,7 +271,7 @@ import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
 import { FilePreviewHost } from "./new/file-preview/host";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
-import { foldReleasedActions, type ReleasedAction } from "./queued-release";
+
 import { paneCoversChat, useChatArea } from "./subchat-area";
 import type { SubChatRow } from "./subchat-pane";
 const SubChatPane = deferred(
@@ -4769,143 +4769,21 @@ function ReadOnlyHint(): React.ReactElement {
     return <div className="mj_ReadOnlyHint">Read-only — subagent transcript</div>;
 }
 
-export function QueuedReleaseCard({
-    client,
-    event,
-    isReadOnly = false,
-    resolvedAction,
-}: {
-    client: MatronJournalClient;
-    event: JournalEvent;
-    isReadOnly?: boolean;
-    resolvedAction?: (itemId: string) => ReleasedAction | undefined;
-}): React.ReactElement {
-    const items = (Array.isArray(event.payload.items) ? event.payload.items : []).flatMap((item) => {
-        if (typeof item !== "object" || item === null || Array.isArray(item)) return [];
-        const record = item as EventPayload;
-        const text = asString(record.text);
-        return text ? [{ id: asString(record.id), text }] : [];
-    });
-    const actions = (Array.isArray(event.payload.actions) ? event.payload.actions : []).flatMap((action) => {
-        if (typeof action !== "object" || action === null || Array.isArray(action)) return [];
-        const record = action as EventPayload;
-        const id = asString(record.id);
-        if (!id) return [];
-        return [{ id, label: asString(record.label, id), intent: asString(record.intent, "neutral") }];
-    });
-    const declaredPrimaryIndex = actions.findIndex((action) => action.intent === "primary");
-    const primaryIndex = declaredPrimaryIndex >= 0 ? declaredPrimaryIndex : actions.length > 0 ? 0 : -1;
-    const resolution = items.map((item) => resolvedAction?.(item.id)).find((action) => action !== undefined);
-    const [phase, setPhase] = useState<"idle" | "sending" | "resolved">(resolution === undefined ? "idle" : "resolved");
-    const phaseRef = useRef(phase);
-    const watchdogRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const clearWatchdog = useCallback((): void => {
-        if (watchdogRef.current === undefined) return;
-        clearTimeout(watchdogRef.current);
-        watchdogRef.current = undefined;
-    }, []);
-    const sendAction = (action: string): void => {
-        if ((action !== "send" && action !== "cancel") || phaseRef.current !== "idle") return;
-
-        phaseRef.current = "sending";
-        if (!client.sendPromptReply(event.seq, action)) {
-            phaseRef.current = "idle";
-            return;
-        }
-
-        setPhase("sending");
-        watchdogRef.current = setTimeout(() => {
-            watchdogRef.current = undefined;
-            if (phaseRef.current !== "sending") return;
-            phaseRef.current = "idle";
-            setPhase("idle");
-            console.warn("matron: queued-release reply timed out", {
-                event: "queued_release_reply_timeout",
-                target_seq: event.seq,
-            });
-        }, 10_000);
-    };
-
-    useEffect(() => {
-        if (resolution === undefined) return;
-        clearWatchdog();
-        phaseRef.current = "resolved";
-        setPhase("resolved");
-    }, [clearWatchdog, resolution]);
-
-    useEffect(() => clearWatchdog, [clearWatchdog]);
-
-    return (
-        <div className="mj_PromptCard mj_QueuedReleaseCard">
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">Queued message</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
-            <div className="mj_PromptBody">
-                <span className="mj_PromptGlyph" aria-hidden="true">
-                    <PromptMailGlyph />
-                </span>
-                {items.length > 0 ? (
-                    <div>
-                        {items.map((item, index) => (
-                            <span
-                                key={`${item.id}:${index}`}
-                                className="mj_PromptQuestion"
-                                style={{
-                                    display: "-webkit-box",
-                                    WebkitBoxOrient: "vertical",
-                                    WebkitLineClamp: 3,
-                                    overflow: "hidden",
-                                }}
-                            >
-                                {item.text}
-                            </span>
-                        ))}
-                    </div>
-                ) : (
-                    <span className="mj_PromptQuestion">{asString(event.payload.body)}</span>
-                )}
-            </div>
-            {!isReadOnly && resolution === undefined && actions.length > 0 && (
-                <div className="mj_PromptOptions">
-                    {actions.map((action, index) => {
-                        const variant = index === primaryIndex ? "primary" : "neutral";
-                        return (
-                            <button
-                                key={`${action.id}:${index}`}
-                                type="button"
-                                className={variant === "primary" ? "mj_PromptOption_affirmative" : undefined}
-                                data-intent={action.intent}
-                                data-variant={variant}
-                                value={action.id}
-                                disabled={phase !== "idle"}
-                                onClick={() => sendAction(action.id)}
-                            >
-                                {action.label}
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-            {resolution !== undefined && resolution !== "expired" && (
-                <div className="mj_PromptResolved">
-                    <span className="mj_PromptGlyph mj_PromptGlyph_ok" aria-hidden="true">
-                        <PromptCheckGlyph />
-                    </span>
-                    <span className="mj_Answered">{resolution === "send" ? "Sent" : "Cancelled"}</span>
-                </div>
-            )}
-            {resolution === "expired" && (
-                // The bridge dropped this queued message without sending it: no buttons, a muted final note.
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Answered mj_Expired">Expired, not sent</span>
-                </div>
-            )}
+const DeferredQueuedReleaseCard = deferred(
+    () =>
+        import(/* webpackChunkName: "queued-release-card" */ "./QueuedReleaseCard").then(
+            (module) => module.QueuedReleaseCard,
+        ),
+    (_props, failed) => (
+        <div className="mj_PromptCard" role="status">
+            {failed ? "Queued message controls could not load." : "Queued message"}
         </div>
-    );
+    ),
+    false,
+);
+
+export function QueuedReleaseCard(props: import("./QueuedReleaseCard").QueuedReleaseCardProps): React.ReactElement {
+    return <DeferredQueuedReleaseCard {...props} mailGlyph={<PromptMailGlyph />} checkGlyph={<PromptCheckGlyph />} />;
 }
 
 function PromptCard({
@@ -6141,7 +6019,7 @@ export function EventContent({
     coordinatorDecisions = EMPTY_COORDINATOR_DECISIONS,
     itemCards = EMPTY_ITEM_CARD_FOLD,
     isReadOnly = false,
-    resolvedAction,
+    queueEvents,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
@@ -6152,7 +6030,7 @@ export function EventContent({
     coordinatorDecisions?: ReadonlyMap<string, CoordinatorDecision>;
     itemCards?: ItemCardFold;
     isReadOnly?: boolean;
-    resolvedAction?: (itemId: string) => ReleasedAction | undefined;
+    queueEvents?: readonly JournalEvent[];
 }): React.ReactElement | null {
     const skin = useContext(ChatsLookContext);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
@@ -6219,7 +6097,7 @@ export function EventContent({
                         client={client}
                         event={event}
                         isReadOnly={isReadOnly}
-                        resolvedAction={resolvedAction}
+                        queueEvents={queueEvents}
                     />
                 );
             }
@@ -6405,7 +6283,7 @@ function EventRow({
     coordinatorDecisions,
     itemCards,
     isReadOnly = false,
-    resolvedAction,
+    queueEvents,
     continuation = false,
     lastInSection = true,
     searchHighlighted = false,
@@ -6423,7 +6301,7 @@ function EventRow({
     coordinatorDecisions?: ReadonlyMap<string, CoordinatorDecision>;
     itemCards?: ItemCardFold;
     isReadOnly?: boolean;
-    resolvedAction: (itemId: string) => ReleasedAction | undefined;
+    queueEvents: readonly JournalEvent[];
     continuation?: boolean;
     lastInSection?: boolean;
     searchHighlighted?: boolean;
@@ -6507,7 +6385,7 @@ function EventRow({
                                 coordinatorDecisions={coordinatorDecisions}
                                 itemCards={itemCards}
                                 isReadOnly={isReadOnly}
-                                resolvedAction={resolvedAction}
+                                queueEvents={queueEvents}
                             />
                         )}
                         {decoration?.noticeTime}
@@ -6679,7 +6557,7 @@ function AgentTurnRow({
     coordinatorDecisions,
     itemCards,
     isReadOnly,
-    resolvedAction,
+    queueEvents,
     highlightedSeq,
     findMatches,
     rowHandlers,
@@ -6710,7 +6588,7 @@ function AgentTurnRow({
     coordinatorDecisions?: ReadonlyMap<string, CoordinatorDecision>;
     itemCards?: ItemCardFold;
     isReadOnly: boolean;
-    resolvedAction: (itemId: string) => "send" | "cancel" | "expired" | undefined;
+    queueEvents: readonly JournalEvent[];
     highlightedSeq?: number;
     findMatches?: ReadonlyMap<number, FindMatch>;
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
@@ -6790,7 +6668,7 @@ function AgentTurnRow({
                 coordinatorDecisions={coordinatorDecisions}
                 itemCards={itemCards}
                 isReadOnly={isReadOnly}
-                resolvedAction={resolvedAction}
+                queueEvents={queueEvents}
             />
         </TurnBlock>
     );
@@ -7538,7 +7416,6 @@ function Timeline({
         itemCards,
         agentChatResolutions,
         coordinatorDecisions,
-        releasedActions,
     } = useMemo(() => foldTranscript(state.events), [state.events]);
     const [allCoordinatorEvents] = useCoordinatorEvents();
     const quietCoordinator =
@@ -7599,10 +7476,7 @@ function Timeline({
         });
         return out;
     }, [timeline, state.selectedConversationId]);
-    const resolvedAction = useCallback(
-        (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId),
-        [releasedActions],
-    );
+    const queueEvents = state.events;
     const sessionRunning = client.selectedConversation()?.session_state === "running";
     // Inside a helper's own thread the turn's steps read as headlines (AgentTurnRow).
     const selectedForHeadlines = client.selectedConversation();
@@ -8260,7 +8134,7 @@ function Timeline({
         coordinatorDecisions,
         itemCards,
         isReadOnly,
-        resolvedAction,
+        queueEvents,
         inRoom: roomWithPerson,
         rowHandlers: menu.rowHandlers,
     };
@@ -9520,7 +9394,6 @@ function foldTranscript(events: readonly JournalEvent[]) {
     const permissionRequestSeqs = new Set<number>();
     const answeredPromptReplies = new Map<string, { choice?: string }>();
     const spawnOutcomes = new Map<string, EventPayload>();
-    const releasedActions = foldReleasedActions(events);
     for (const event of events) {
         if (event.type === "permission_request") permissionRequestSeqs.add(event.seq);
         else if (event.type === "prompt") {
@@ -9555,7 +9428,6 @@ function foldTranscript(events: readonly JournalEvent[]) {
         itemCards,
         agentChatResolutions,
         coordinatorDecisions,
-        releasedActions,
     };
 }
 
@@ -9570,9 +9442,8 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient, 
         itemCards,
         agentChatResolutions,
         coordinatorDecisions,
-        releasedActions,
     } = foldTranscript(events);
-    const resolvedAction = (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId);
+    const queueEvents = events;
     const rows = (skin?.quietTranscript(visibleEvents) ?? visibleEvents).map((event) => ({ kind: "event", event }));
     return (skin?.groupMediaRows(rows, events, (id) => client.isMediaExpired(id)) ?? rows).map(
         ({ event, mediaEvents }: { event: JournalEvent; mediaEvents?: JournalEvent[] }) => ({
@@ -9590,7 +9461,7 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient, 
                         coordinatorDecisions={coordinatorDecisions}
                         itemCards={itemCards}
                         isReadOnly
-                        resolvedAction={resolvedAction}
+                        queueEvents={queueEvents}
                     />
                 ),
         }),

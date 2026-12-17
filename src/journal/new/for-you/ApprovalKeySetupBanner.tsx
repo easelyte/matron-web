@@ -7,9 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useState } from "react";
 
-import { ShieldCheckIcon } from "../../icons";
 import { normalizeServerUrl, type Session } from "../../types";
-import { PillButton } from "../primitives/primitives";
 
 export const APPROVAL_SETUP_SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -30,7 +28,13 @@ function readExpiry(key: string): number {
     return Math.max(Number.isFinite(saved) ? saved : 0, localDismissals.get(key) ?? 0);
 }
 
-export function ApprovalKeySetupBanner({ storageKey }: { storageKey: string }): React.ReactElement | null {
+export function ApprovalKeySetupBanner({
+    storageKey,
+    twoFactorOff,
+}: {
+    storageKey: string;
+    twoFactorOff?: boolean;
+}): React.ReactElement | null {
     const [snoozed, setSnoozed] = useState(() => readExpiry(storageKey) > Date.now());
 
     useEffect(() => {
@@ -72,19 +76,24 @@ export function ApprovalKeySetupBanner({ storageKey }: { storageKey: string }): 
 
     if (snoozed) return null;
     return (
-        <aside className="mn_FyApprovalSetup" aria-label="Approval key setup">
-            <ShieldCheckIcon aria-hidden="true" />
+        <section className="mn_FyApprovalSetup" aria-label="Set up an approval key">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                <path
+                    fillRule="evenodd"
+                    d="M12 2.5 20 5.4v5.9c0 4.9-3.3 8-8 10.2-4.7-2.2-8-5.3-8-10.2V5.4z M9.5 10v-1a2.5 2.5 0 0 1 5 0v1a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 14.5v-3A1.5 1.5 0 0 1 9.5 10zm1.4 0h2.2V9a1.1 1.1 0 1 0-2.2 0z"
+                />
+            </svg>
             <div>
                 <h2>Set up an approval key</h2>
                 <p>
                     On your iPhone or Mac, open Matron and go to Settings › Approval keys. Use Face ID or Touch ID to
-                    open protected secrets and approve risky actions. If needed, turn on two-factor authentication with
-                    an authenticator app first.
+                    open protected secrets and approve risky actions.
                 </p>
-                <PillButton variant="outline" onClick={dismiss}>
-                    Not now
-                </PillButton>
+                {twoFactorOff && <p>Turn on two-factor sign-in with an authenticator app before setting up a key.</p>}
+                <button type="button" onClick={dismiss}>
+                    Not Now
+                </button>
             </div>
-        </aside>
+        </section>
     );
 }

@@ -17,6 +17,19 @@ export function timelinePartsEvents(now: number, convoId: string): JournalEvent[
         type,
         payload,
     });
+    const queue = (id: string, text: string): JournalEvent =>
+        event("prompt", {
+            kind: "queued_release",
+            prompt_id: id,
+            items: [{ id, text }],
+            actions: [
+                { id: "send", label: "Send now", intent: "primary" },
+                { id: "cancel", label: "Cancel", intent: "neutral" },
+            ],
+            edit: { mode: "replace", hold_seconds: 600 },
+        });
+    const release = (id: string, action: string): JournalEvent =>
+        event("prompt_reply", { kind: "queued_release", prompt_id: id, action, released: [id] });
     return [
         event("text", { body: "Update the example documentation and run the tests." }, "user:alice"),
         event("text", { body: "I'll check the documentation first.", from: "assistant" }),
@@ -30,14 +43,11 @@ export function timelinePartsEvents(now: number, convoId: string): JournalEvent[
         event("tool_output", { command: "pnpm test", exit_code: 1, snippet: "1 test failed" }),
         event("tool_output", { command: "pnpm test", exit_code: 0, snippet: "12 tests passed" }),
         event("text", { body: "The examples are updated and the tests pass.", from: "assistant" }),
-        event("prompt", {
-            kind: "queued_release",
-            items: [{ id: "example-message", text: "Please also check the spelling." }],
-            actions: [
-                { id: "send", label: "Send", intent: "primary" },
-                { id: "cancel", label: "Cancel", intent: "neutral" },
-            ],
-        }),
+        queue("example-message", "Please also check the spelling."),
+        queue("example-edited", "Include the screenshots."),
+        release("example-edited", "edited"),
+        queue("example-expired", "Check the old notes."),
+        release("example-expired", "expired"),
         event("permission_request", {
             kind: "agent_chat",
             request: "invite",

@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { readQueueCard } from "../../../src/journal/queued-release";
 import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY } from "../../../src/journal/show-the-work";
 import { loadChatsSkin } from "../../../src/journal/chats-look";
 import { reloadLooks, setLook } from "../../../src/journal/look";
@@ -1240,6 +1241,7 @@ describe("markdown render-site integration", () => {
     it("derives queued-card resolution only from kind-marked release records", async () => {
         const genuinePrompt: JournalEvent = {
             ...textEvent(110, "unused"),
+            sender: "agent:alice",
             type: "prompt",
             payload: {
                 kind: "queued_release",
@@ -1249,6 +1251,7 @@ describe("markdown render-site integration", () => {
         };
         const strayPrompt: JournalEvent = {
             ...textEvent(111, "unused"),
+            sender: "agent:alice",
             type: "prompt",
             payload: {
                 kind: "queued_release",
@@ -1258,11 +1261,13 @@ describe("markdown render-site integration", () => {
         };
         const genuineRelease: JournalEvent = {
             ...textEvent(112, "unused"),
+            sender: "agent:alice",
             type: "prompt_reply",
             payload: { kind: "queued_release", action: "send", released: ["pr_genuine::0"] },
         };
         const strayRelease: JournalEvent = {
             ...textEvent(113, "unused"),
+            sender: "agent:alice",
             type: "prompt_reply",
             payload: { choice: "unrelated", action: "cancel", released: ["pr_stray::0"] },
         };
@@ -1281,6 +1286,7 @@ describe("markdown render-site integration", () => {
     it("shows an expired queued message as final, and never lets expiry override a real decision", async () => {
         const queuedPrompt = (seq: number, id: string): JournalEvent => ({
             ...textEvent(seq, "unused"),
+            sender: "agent:alice",
             type: "prompt",
             payload: {
                 kind: "queued_release",
@@ -1290,6 +1296,7 @@ describe("markdown render-site integration", () => {
         });
         const release = (seq: number, action: string, id: string): JournalEvent => ({
             ...textEvent(seq, "unused"),
+            sender: "agent:alice",
             type: "prompt_reply",
             payload: { kind: "queued_release", action, released: [id] },
         });
@@ -1313,6 +1320,40 @@ describe("markdown render-site integration", () => {
         expect(expiredCard?.querySelector("button")).toBeNull();
         const sentCard = rendered.container.querySelector(`[data-event-id="${sentPrompt.seq}"]`);
         expect(sentCard?.querySelector(".mj_Answered")?.textContent).toBe("Sent");
+    });
+});
+
+describe("queued prompt commands", () => {
+    it("targets the card's origin and accepts only advertised choices in writable conversations", () => {
+        const origin = { ...CONVERSATION, id: "origin" };
+        const client = signedInWithRooms([CONVERSATION, origin]);
+        const send = jest.fn().mockReturnValue(true);
+        Object.assign(internals(client), { connection: { send } });
+        const event: JournalEvent = {
+            seq: 42,
+            type: "prompt",
+            sender: "agent:alice",
+            ts: 1,
+            convo_id: origin.id,
+            payload: { kind: "queued_release", actions: [{ id: "send_one" }, { id: "cancel" }] },
+        };
+        const card = readQueueCard(event)!;
+        expect(client.sendQueuedReply(card, "send")).toBe(false);
+        expect(client.sendQueuedReply(card, "edit")).toBe(false);
+        expect(client.sendQueuedReply(card, "send_one")).toBe(true);
+        expect(send).toHaveBeenCalledWith({
+            op: "prompt_reply",
+            convo_id: "origin",
+            target_seq: 42,
+            choice: "send_one",
+            text: null,
+        });
+        internals(client).state = {
+            ...client.getSnapshot(),
+            conversations: [CONVERSATION, { ...origin, parent_convo_id: "c1" }],
+        };
+        expect(client.sendQueuedReply(card, "cancel")).toBe(false);
+        expect(send).toHaveBeenCalledTimes(1);
     });
 });
 

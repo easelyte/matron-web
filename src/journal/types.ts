@@ -1408,7 +1408,9 @@ export interface TrackerComment {
     /** The id of the user's own reply this one is the edited version of: that reply was cancelled
      *  before it reached the agent and this one sent in its place, so the thread shows this reply
      *  alone. Absent on every other comment. */
-    replaces?: string; /** A tap on this comment's `actions` must be signed with an approval key. */
+    replaces?: string;
+    withdrawn_at?: number | null;
+    /** A tap on this comment's `actions` must be signed with an approval key. */
     step_up?: boolean;
     /** What the user signs over with such a tap; null when none was given. */
     subject?: Record<string, string> | null;
@@ -1423,6 +1425,7 @@ export interface TrackerCommentWrite {
     action?: string;
     selected?: string[];
     reply_to?: string;
+    replaces?: string;
 }
 
 /** `POST /items` body: a new item filed into the conversation `convo_id`. */

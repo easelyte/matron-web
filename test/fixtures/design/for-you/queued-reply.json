@@ -1,0 +1,13 @@
+{
+    "commentId": "example-reply",
+    "body": "Please send alice the draft release notes.",
+    "states": {
+        "queued": { "release": null },
+        "sending": { "release": null },
+        "cancelling": { "release": null },
+        "cancelled": { "release": "cancel" },
+        "editing": { "release": null },
+        "edit-cancel-failed": { "release": null },
+        "expired": { "release": "expired" }
+    }
+}
