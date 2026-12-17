@@ -19,21 +19,23 @@ export function ProjectSectionFrame({
 }: React.PropsWithChildren<{ section: ProjectSection; onBack: () => void }>): React.ReactElement {
     const heading = useRef<HTMLHeadingElement>(null);
     useEffect(() => {
-        heading.current?.focus();
+        heading.current?.focus({ preventScroll: true });
     }, [section]);
     return (
         <div className="mn_PageHost mn_ProjectHost mn_PjSummaryHost">
             <div className="mn_Page">
                 <header className="mn_PageHead">
-                    <button className="mn_PjBack" type="button" onClick={onBack}>
-                        <ChevronLeftIcon aria-hidden="true" /> Back to project
+                    <button className="mn_PjBack" type="button" onClick={onBack} aria-label="Back to project">
+                        <ChevronLeftIcon aria-hidden="true" />
                     </button>
                     <TrackerHeadArrows />
                 </header>
-                <h1 className="mn_PageTitle" ref={heading} tabIndex={-1}>
-                    {projectSectionTitles[section]}
-                </h1>
-                {children}
+                <div className="mn_PjBody" data-project-view={section}>
+                    <h1 className="mn_PageTitle" ref={heading} tabIndex={-1}>
+                        {projectSectionTitles[section]}
+                    </h1>
+                    {children}
+                </div>
             </div>
         </div>
     );

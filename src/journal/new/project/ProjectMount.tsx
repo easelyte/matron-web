@@ -7,19 +7,10 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
-import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import { deferred } from "../../lazy";
 import { ErrorView } from "../../error-view";
-import type {
-    Mission,
-    Project,
-    ProjectDetail,
-    ProjectFileRow,
-    ProjectSection,
-    Session,
-    TimelineProjectSummary,
-} from "../../types";
+import type { Mission, Project, ProjectDetail, ProjectSection, Session, TimelineProjectSummary } from "../../types";
 import { ShareSurface } from "../sharing/entry";
 import { ProjectScreen } from "./ProjectScreen";
 import { ProjectSectionFrame } from "./ProjectSectionFrame";
@@ -51,7 +42,6 @@ export function ProjectMount({
     missionsError,
     loadingMore,
     onBack,
-    onOpenFile,
     now = Date.now(),
 }: {
     client: MatronJournalClient;
@@ -64,7 +54,6 @@ export function ProjectMount({
     missionsError?: string;
     loadingMore?: boolean;
     onBack: () => void;
-    onOpenFile?: (file: ProjectFileRow) => void;
     now?: number;
 }): React.ReactElement {
     const { project, needs_you: waits } = detail;
@@ -91,18 +80,16 @@ export function ProjectMount({
             status: "loading",
         }));
         void client.fetchTimelineProject(id).then(
-            async (summary) => {
+            (summary) => {
                 if (!active) return;
                 if (summary.project.id !== id) {
                     // The project merged after the detail read. Let the detail path follow the survivor.
-                    await client.loadProject(num);
-                    if (active) setRead({ ...scope, status: "error" });
+                    void client.loadProject(num);
+                    setRead({ ...scope, status: "error" });
                 } else setRead({ ...scope, summary });
             },
-            (error: unknown) => {
-                if (!active) return;
-                if (error instanceof JournalApiError && error.status === 404) setRead(scope);
-                else setRead((last) => ({ ...scope, summary: last?.summary, status: "error" }));
+            () => {
+                if (active) setRead({ ...scope, status: "error" });
             },
         );
         return () => {
@@ -155,12 +142,8 @@ export function ProjectMount({
             missions={missions}
             missionsError={missionsError}
             onRetryMissions={() => void client.loadMissions()}
-            loadingMore={loadingMore}
             onBack={onBack}
-            onOpenMission={openMission}
             onOpenItem={openItem}
-            onLoadMore={() => void client.loadMoreProjectActivity()}
-            onOpenFile={onOpenFile}
             thumbUrl={thumbUrl}
             onAddMission={(missionId) => client.moveTrackerMission(missionId, id)}
             onRename={(title) => client.renameTrackerProject(id, title)}

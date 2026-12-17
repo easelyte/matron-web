@@ -5,404 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* The project page in the new look (ProjectScreen.tsx): its card order on a narrow page, the
-   pulse lines, mission rows, the Latest feed, file tiles and folds. The frame, cards and shared
-   rows are the page parts (../page/page.pcss). Values the design has no token for yet are in the
-   next block. */
-
-/* One column (narrow): Needs you, Missions, Latest, Files and images, then the folds. */
-[data-look="new"] .mn_ProjectHost .mn_PjNeedsCard {
-    order: 1;
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PjMissionsCard {
-    order: 2;
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PjLatestCard {
-    order: 3;
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PjFilesCard {
-    order: 4;
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PjFolds {
-    order: 5;
-}
-
-/* ---------- Head ---------- */
-
-/* Row 1: Back (under the stack line), + Mission and the menu on the right; then the title with its chip, the
-   pulse and the sessions line. On a phone: the glass back circle, the title and the menu circle, the
-   pulse with the Needs you chip on its right, then the sessions line with + Mission. */
-[data-look="new"] .mn_ProjectHost .mn_PjAdd {
-    order: 2;
-    margin-left: auto;
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PjAdd {
-    background: var(--matron-surface-raised);
-}
-
-[data-look="new"] .mn_ProjectHost .mn_Break_top {
-    display: block;
-    order: 5;
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_PageTitle {
-    order: 6;
-    font-size: var(--matron-type-page);
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_NeedPill {
-    order: 7;
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_StateTag {
-    order: 8;
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PjPulse {
-    order: 9;
-    flex-basis: 100%;
-}
-
-[data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_PjNote,
-[data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_SheetError {
-    order: 12;
-    flex-basis: 100%;
-}
-
-@container page (min-width: 600px) {
-    [data-look="new"] .mn_ProjectHost .mn_PageHead > :is(.mn_PageTitle, .mn_NeedPill, .mn_StateTag) {
-        align-self: baseline;
-    }
-}
-
-@container page (max-width: 599px) {
-    /* The design shows Latest and the folds on desktop only. */
-    [data-look="new"] .mn_ProjectHost .mn_PjLatestCard,
-    [data-look="new"] .mn_ProjectHost .mn_PjFolds {
-        display: none;
-    }
-
-    [data-look="new"] .mn_ProjectHost .mn_PjFiles {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    [data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_PageTitle {
-        order: 2;
-        font-size: var(--matron-type-page);
-    }
-
-    [data-look="new"] .mn_ProjectHost .mn_PjPulse {
-        order: 8;
-        flex: 1 1 0;
-        column-gap: var(--matron-space-4);
-    }
-
-    [data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_NeedPill {
-        order: 9;
-        margin-left: auto;
-    }
-
-    [data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_StateTag {
-        order: 7;
-    }
-
-    [data-look="new"] .mn_ProjectHost .mn_Break_mid {
-        display: block;
-        order: 10;
-    }
-
-    [data-look="new"] .mn_ProjectHost .mn_PjPulse_meta {
-        order: 11;
-        flex: 1 1 0;
-    }
-
-    [data-look="new"] .mn_ProjectHost .mn_PjAdd {
-        order: 12;
-        margin-left: 0;
-    }
-}
-
-[data-look="new"] .mn_PjStatus {
-    white-space: pre-wrap;
-}
-
-[data-look="new"] .mn_PjPulse {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--matron-space-3) var(--matron-space-6);
-    margin: 0;
-    color: var(--matron-text-secondary);
-    font-size: var(--matron-type-meta);
-}
-
-[data-look="new"] .mn_PjPulse_part {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--matron-space-3);
-}
-
-[data-look="new"] .mn_PjPulse_meta {
-    color: var(--matron-text-tertiary);
-}
-
-[data-look="new"] .mn_PjNote {
-    margin: 0;
-    color: var(--matron-status-done);
-    font-size: var(--matron-type-meta);
-}
-
-/* ---------- Missions ---------- */
-
-[data-look="new"] .mn_PjMission {
-    display: flex;
-    flex-direction: column;
-    gap: var(--matron-space-2);
-    width: 100%;
-    margin: 0;
-    padding: var(--matron-space-5) 0;
-    border: 0;
-    border-top: var(--matron-border-hair) solid var(--matron-line-default);
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
-[data-look="new"] .mn_Card_head + .mn_PjMission {
-    padding-top: 0;
-    border-top: 0;
-}
-
-[data-look="new"] .mn_PjMission_head {
-    display: flex;
-    align-items: center;
-    gap: var(--matron-space-3);
-    font-size: var(--matron-type-meta);
-}
-
-[data-look="new"] .mn_PjMission_age {
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-    white-space: nowrap;
-}
-
-[data-look="new"] .mn_PjMission_title {
-    font-size: var(--matron-type-title);
-    font-weight: var(--matron-weight-semibold);
-    line-height: var(--matron-line-compact-ratio);
-}
-
-[data-look="new"] .mn_PjMission:hover .mn_PjMission_title {
-    text-decoration: underline;
-}
-
-[data-look="new"] .mn_PjMission_status {
-    display: -webkit-box;
-    overflow: hidden;
-    color: var(--matron-text-secondary);
-    font-size: var(--matron-type-body);
-    line-height: var(--matron-line-body-ratio);
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-}
-
-[data-look="new"] .mn_PjMission_status_empty {
-    color: var(--matron-text-tertiary);
-}
-
-[data-look="new"] .mn_PjMission_sessions {
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-meta);
-}
-
-[data-look="new"] .mn_PjMission_closed .mn_PjMission_title {
-    color: var(--matron-text-secondary);
-}
-
-/* A quiet row under the missions, like the design's fold. */
-[data-look="new"] .mn_PjClosedToggle {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    margin: 0;
-    padding: var(--matron-space-3) var(--matron-space-6) var(--matron-space-3) 0;
-    border-top: var(--matron-border-hair) solid var(--matron-line-default);
-    color: var(--matron-text-secondary);
-    font-weight: var(--matron-weight-regular);
-}
-
-/* "Show all N" under the needs rows: grey and underlined. */
-[data-look="new"] .mn_PjNeedsCard > .mn_TextButton {
-    display: inline-flex;
-    align-items: center;
-    height: var(--matron-height-button);
-    margin-top: var(--matron-space-1);
-    color: var(--matron-text-secondary);
-    text-decoration: underline;
-}
-
-/* ---------- Latest ---------- */
-
-[data-look="new"] .mn_PjFeed {
-    display: grid;
-    grid-template-columns: var(--matron-size-dot-feed) minmax(0, 1fr) auto;
-    gap: var(--matron-space-4);
-    column-gap: var(--matron-space-6);
-    align-items: start;
-    width: 100%;
-    margin: 0;
-    padding: var(--matron-space-3) 0;
-    border: 0;
-    border-top: var(--matron-border-hair) solid var(--matron-line-default);
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-size: var(--matron-type-meta);
-    text-align: left;
-}
-
-[data-look="new"] button.mn_PjFeed {
-    cursor: pointer;
-}
-
-[data-look="new"] button.mn_PjFeed:hover .mn_PjFeed_title {
-    text-decoration: underline;
-}
-
-[data-look="new"] .mn_Section + .mn_PjFeed {
-    border-top: 0;
-}
-
-[data-look="new"] .mn_PjFeed_dot {
-    width: var(--matron-size-dot-feed);
-    height: var(--matron-size-dot-feed);
-    margin-top: var(--matron-space-2);
-    border-radius: 50%;
-    background: var(--matron-text-secondary);
-}
-
-[data-look="new"] .mn_PjFeed_dot_need {
-    background: var(--matron-status-needs-you);
-}
-
-[data-look="new"] .mn_PjFeed_dot_you {
-    background: var(--matron-kind-question);
-}
-
-[data-look="new"] .mn_PjFeed_main {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-[data-look="new"] .mn_PjFeed_note {
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-}
-
-[data-look="new"] .mn_PjFeed_right {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    font-size: var(--matron-type-label);
-}
-
-[data-look="new"] .mn_PjFeed_time {
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-    font-variant-numeric: tabular-nums;
-}
-
-/* ---------- Files and images ---------- */
-
-[data-look="new"] .mn_PjFiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--matron-width-project-file-tile-min), 1fr));
-    gap: var(--matron-space-4);
-}
-
-[data-look="new"] .mn_PjFile {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--matron-radius-card);
-    background: var(--matron-surface-card);
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
-[data-look="new"] .mn_PjFile:disabled {
-    cursor: default;
-}
-
-[data-look="new"] .mn_PjFile_thumb {
-    display: grid;
-    place-items: center;
-    height: var(--matron-height-project-thumbnail);
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-tertiary);
-}
-
-[data-look="new"] .mn_PjFile_thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-[data-look="new"] .mn_PjFile_thumb svg {
-    width: var(--matron-type-row-title);
-    height: var(--matron-type-row-title);
-}
-
-[data-look="new"] .mn_PjFile_caption {
-    display: flex;
-    flex-direction: column;
-    gap: var(--matron-space-1);
-    padding: var(--matron-space-3) var(--matron-space-4);
-}
-
-[data-look="new"] .mn_PjFile_meta {
-    display: flex;
-    align-items: center;
-    gap: var(--matron-space-3);
-    min-width: 0;
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-}
-
-[data-look="new"] .mn_PjFile_badge {
-    padding: 0 var(--matron-space-2);
-    border-radius: var(--matron-space-2);
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-secondary);
-    font-weight: var(--matron-weight-semibold);
-}
-
-[data-look="new"] .mn_PjFile_origin,
-[data-look="new"] .mn_PjFile_name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-[data-look="new"] .mn_PjFile_name {
-    font-size: var(--matron-type-meta);
-    font-weight: var(--matron-weight-semibold);
-}
-
 /* ---------- Folds ---------- */
 
 [data-look="new"] .mn_PjFolds {
@@ -512,51 +114,28 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* Beside the Projects column (data-side="on", ProjectsScreen) the Back link is redundant. */
-[data-look="new"] [data-side="on"] .mn_ProjectHost .mn_Back {
-    display: none;
-}
-
-@container page (max-width: 599px) {
-    [data-look="new"] .mn_ProjectHost .mn_PjLatestCard:has(.mn_ScreenEmpty),
-    [data-look="new"] .mn_ProjectHost .mn_PjFolds:has(.mn_ScreenEmpty) {
-        display: block;
-    }
-    [data-look="new"] .mn_ProjectHost .mn_PjLatestCard:has(.mn_ScreenEmpty) {
-        order: 2;
-    }
-    [data-look="new"] .mn_ProjectHost .mn_PjMissionsCard:has(.mn_ScreenEmpty) {
-        order: 3;
-    }
-}
-
-/* An empty project reads as one stack of panels rather than two sparse columns. */
-[data-look="new"]
-    .mn_ProjectHost
-    .mn_Cols:has(.mn_PjNeedsCard .mn_ScreenEmpty):has(.mn_PjLatestCard .mn_ScreenEmpty):has(
-        .mn_PjMissionsCard .mn_ScreenEmpty
-    ),
-[data-look="new"]
-    .mn_ProjectHost
-    .mn_Cols:has(.mn_PjNeedsCard .mn_ScreenEmpty):has(.mn_PjLatestCard .mn_ScreenEmpty):has(
-        .mn_PjMissionsCard .mn_ScreenEmpty
-    )
-    > .mn_Col {
-    display: contents;
-}
-[data-look="new"] .mn_ProjectHost .mn_Cols:has(.mn_PjLatestCard .mn_ScreenEmpty) .mn_PjLatestCard {
-    order: 2;
-}
-[data-look="new"] .mn_ProjectHost .mn_Cols:has(.mn_PjLatestCard .mn_ScreenEmpty) .mn_PjMissionsCard {
-    order: 3;
-}
-
 [data-look="new"] .mn_PjSummaryHost .mn_Page {
-    max-width: 66ch;
-    gap: var(--matron-space-section-inset);
-    padding-inline: var(--matron-space-page-inset-wide);
+    --project-gap: var(--matron-height-pill);
+    --project-sentence: calc(var(--matron-type-bar) + var(--matron-space-1));
+    --project-dot: var(--matron-radius-chip);
+    --project-rule: color-mix(in srgb, var(--matron-text-primary) 10%, transparent);
+    --project-control: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
+    gap: 0;
+    padding: var(--matron-height-button) var(--matron-height-control) var(--matron-height-control);
+    line-height: var(--matron-line-body-ratio);
 }
 
+[data-look="new"] .mn_PjSummaryHost .mn_PageHead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    margin-block-end: var(--matron-space-6);
+    padding-block-end: var(--matron-space-2);
+    background: var(--matron-surface-page);
+}
+
+/* Beside the Projects column the back link is redundant. */
+[data-look="new"] [data-side="on"] .mn_ProjectHost .mn_Back,
 [data-look="new"]
     [data-side="on"]
     .mn_PjSummaryHost
@@ -564,83 +143,129 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
-[data-look="new"] :is(.mn_PjWords, .mn_PjNext, .mn_PjWeek) p,
-[data-look="new"] p.mn_PjMore {
+[data-look="new"] .mn_PjBack {
+    display: grid;
+    place-items: center;
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--project-control);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-page);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_PjBody {
+    max-inline-size: var(--matron-width-read);
+    min-inline-size: 0;
+}
+
+[data-look="new"] .mn_PjBody :is(h1, h2, p) {
     margin: 0;
+}
+
+[data-look="new"] .mn_PjSummaryHost .mn_PjBody h1 {
+    font-size: var(--matron-type-root-title);
+    font-weight: var(--matron-weight-bold);
+    /* The prototype uses 1.16 for the project title. */
+    line-height: 1.16;
+    letter-spacing: normal;
+    order: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_PjBody[data-project-view="summary"] > * + * {
+    margin-block-start: var(--project-gap);
+}
+
+[data-look="new"] .mn_PjBody[data-project-view="summary"] > .mn_PjTitle:not(:first-child) {
+    margin-block-start: var(--matron-height-pill);
+}
+
+[data-look="new"] .mn_PjBody[data-project-view="summary"] > .mn_PjSentence {
+    margin-block-start: var(--matron-space-5);
 }
 
 [data-look="new"] .mn_PjTitle {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    gap: var(--matron-space-3);
+    gap: var(--matron-space-6);
 }
 
 [data-look="new"] .mn_PjTitle .mn_IconButton {
-    flex: none;
-    border-radius: var(--matron-radius-row);
-    background: var(--matron-surface-sunken);
+    flex: 0 0 var(--matron-height-control);
+    height: var(--matron-height-pill);
+    border-radius: calc(var(--matron-radius-chip) - var(--matron-space-1));
+    background: var(--project-control);
 }
 
-[data-look="new"] .mn_PjWords,
-[data-look="new"] .mn_PjWeek {
-    display: grid;
-    gap: var(--matron-space-3);
-}
-
-[data-look="new"] .mn_PjTitle .mn_PageTitle {
-    font-size: var(--matron-type-root-title);
-    font-weight: var(--matron-weight-bold);
+[data-look="new"] .mn_PjTitle .mn_IconButton svg {
+    width: var(--matron-type-row-title);
+    height: var(--matron-type-row-title);
 }
 
 [data-look="new"] .mn_PjSentence {
-    font-size: var(--matron-type-item-title);
+    font-size: var(--project-sentence);
 }
 
 [data-look="new"] .mn_PjNext {
     font-size: var(--matron-type-row-title);
 }
 
-[data-look="new"] .mn_PjRow .mn_Dot_waiting {
-    background: var(--matron-status-failed);
-}
-
 [data-look="new"] .mn_PjLabel {
-    margin: 0 0 var(--matron-space-2);
-    color: var(--matron-text-tertiary);
+    color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
     font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-snug-ratio);
     text-transform: uppercase;
 }
 
-[data-look="new"] .mn_PjRows {
+[data-look="new"] .mn_PjBody button:focus-visible {
+    outline: var(--matron-border-control-ring) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-space-1);
+}
+
+[data-look="new"] :is(.mn_PjNext, .mn_PjRows) {
     display: grid;
     gap: var(--matron-space-4);
 }
 
-[data-look="new"] .mn_PjRows:empty {
-    display: none;
+[data-look="new"] .mn_PjLinks {
+    padding-block-start: var(--matron-space-2);
 }
 
 [data-look="new"] .mn_PjRow {
     display: flex;
-    align-items: center;
+    align-items: baseline;
+    gap: var(--matron-space-5);
+    box-sizing: border-box;
     width: 100%;
-    min-height: var(--matron-height-glass);
-    padding: var(--matron-space-2) var(--matron-space-panel-gutter);
-    gap: var(--matron-space-3);
+    padding: var(--matron-type-label) var(--matron-type-title);
     border: 0;
     border-radius: var(--matron-radius-row);
-    background: var(--matron-surface-sunken);
+    background: color-mix(in srgb, var(--matron-text-primary) 4%, transparent);
     color: inherit;
     font: inherit;
     font-size: var(--matron-type-row-title);
-    text-align: left;
+    /* The prototype uses a slightly tighter ratio than the compact type token. */
+    line-height: 1.28;
+    text-align: start;
+}
+
+[data-look="new"] .mn_PjNeeds .mn_PjRow {
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] :is(button.mn_PjRow, .mn_PjMilestones button, [data-mission-state] button, .mn_PjFiles button) {
     cursor: pointer;
 }
 
-[data-look="new"] .mn_PjRow:enabled:hover {
-    background: var(--matron-surface-selected);
+[data-look="new"] :is(.mn_PjRow:enabled, .mn_PjTitle .mn_IconButton):hover {
+    background: color-mix(in srgb, var(--matron-text-primary) 8%, transparent);
 }
 
 [data-look="new"] .mn_PjRow:disabled {
@@ -648,58 +273,73 @@ Please see LICENSE files in the repository root for full details.
     cursor: default;
 }
 
+[data-look="new"] .mn_PjDot {
+    flex: 0 0 var(--project-dot);
+    block-size: var(--project-dot);
+    position: relative;
+    inset-block-start: var(--matron-border-hair);
+    border-radius: 50%;
+    background: var(--matron-status-failed);
+}
+
 [data-look="new"] .mn_PjRowTitle {
     flex: 1;
+    min-inline-size: 0;
     overflow-wrap: anywhere;
 }
 
-[data-look="new"] .mn_PjRowTitle .mn_PjCount {
-    display: block;
+[data-look="new"]
+    :is(.mn_PjNeeds .mn_PjRowTitle, .mn_PjMilestones button > span, [data-mission-state] :is(strong, small)) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
 }
 
-[data-look="new"] :is(.mn_PjCount, .mn_PjMore) {
+[data-look="new"] :is(.mn_PjCount, .mn_PjRow svg, .mn_PjOverflow, .mn_PjBody small) {
     color: var(--matron-text-secondary);
-    font-size: var(--matron-type-meta);
 }
 
-[data-look="new"] .mn_PjMore {
-    justify-self: start;
+[data-look="new"] .mn_PjCount {
+    white-space: nowrap;
+    font-size: var(--matron-type-body);
+    font-variant-numeric: tabular-nums;
 }
 
-[data-look="new"] :is(.mn_PjRow, .mn_PjBack, .mn_PjMore) svg {
+[data-look="new"] .mn_PjRow svg {
     flex: none;
-    width: var(--matron-type-meta);
-    height: var(--matron-type-meta);
-    color: var(--matron-text-tertiary);
+    align-self: center;
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+    /* Prototype chevron opacity. */
+    opacity: 0.62;
 }
 
-[data-look="new"] .mn_PjBack {
-    display: flex;
-    align-items: center;
-    min-height: var(--matron-height-glass);
-    gap: var(--matron-space-2);
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
+[data-look="new"] :is(.mn_PjPicture, .mn_PjFilePicture) {
+    position: relative;
+    overflow: hidden;
+    background: var(--project-control);
+}
+
+[data-look="new"] :is(.mn_PjPicture, .mn_PjFilePicture)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--project-rule);
+    pointer-events: none;
 }
 
 [data-look="new"] .mn_PjPicture {
-    overflow: hidden;
-    display: grid;
-    place-items: center;
     aspect-ratio: 12 / 5;
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--matron-radius-row);
-    background: var(--matron-surface-sunken);
+    border-radius: var(--matron-radius-card);
 }
 
-[data-look="new"] .mn_PjPicture :is(img, video) {
+[data-look="new"] :is(.mn_PjPicture, .mn_PjFilePicture) img,
+[data-look="new"] .mn_PjPicture video {
+    display: block;
     width: 100%;
     height: 100%;
-    min-height: 0;
     object-fit: cover;
 }
 
@@ -707,20 +347,170 @@ Please see LICENSE files in the repository root for full details.
     object-fit: contain;
 }
 
-[data-look="new"] .mn_PjSummaryHost .mn_PjFolds {
+[data-look="new"] .mn_PjBody[data-project-view="history"] {
+    display: grid;
+    gap: var(--matron-height-button);
+}
+
+[data-look="new"] .mn_PjBody[data-project-view="history"] > .mn_TextButton {
+    justify-self: start;
+}
+
+[data-look="new"] .mn_PjWeek {
+    display: grid;
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_PjWeek .mn_PjPicture {
+    width: min(100%, calc(var(--matron-width-list) + var(--matron-type-body)));
+}
+
+[data-look="new"] :is(.mn_PjMilestones, [data-mission-state], .mn_PjFiles) button {
+    width: 100%;
+    margin: 0;
+    padding-inline: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+}
+
+[data-look="new"] :is(.mn_PjMilestones, [data-mission-state]) button {
+    font-size: var(--matron-type-row-title);
+}
+
+[data-look="new"] .mn_PjMilestones button {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--matron-space-6);
+    padding-block: var(--matron-radius-chip);
+    border-block-end: var(--matron-border-hair) solid var(--project-rule);
+}
+
+[data-look="new"] .mn_PjBody small {
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_PjMilestones small {
+    flex: none;
+}
+
+[data-look="new"] .mn_PjMore {
     display: block;
+    padding-block-start: var(--matron-radius-chip);
 }
 
-[data-look="new"] .mn_ProjectHost .mn_PjSectionFiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+[data-look="new"] .mn_PjBody[data-project-view="missions"] h1 {
+    margin-block-end: var(--matron-type-title);
 }
 
-@container page (max-width: 599px) {
-    [data-look="new"] .mn_ProjectHost .mn_PjSectionFiles {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+[data-look="new"] [data-mission-state] button {
+    display: grid;
+    gap: calc(var(--matron-space-3) / 2);
+    padding-block: var(--matron-type-label);
+    border-block-start: var(--matron-border-hair) solid var(--project-rule);
+}
+
+[data-look="new"] [data-mission-state] strong {
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] [data-mission-state="done"] h2 {
+    margin-block-end: var(--matron-space-5);
+}
+
+[data-look="new"] [data-mission-state="open"] + [data-mission-state="done"] {
+    margin-block-start: var(--matron-height-button);
+}
+
+[data-look="new"] .mn_PjBody[data-project-view="files"] {
+    max-inline-size: calc(var(--matron-width-read) + var(--matron-height-field) * 2 + var(--matron-type-page));
+}
+
+[data-look="new"] .mn_PjFiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--matron-type-page);
+    margin-block-start: var(--project-sentence);
+}
+
+@container page (min-width: 700px) {
+    [data-look="new"] .mn_PjFiles {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 
-[data-look="new"] .mn_PjSharing {
-    display: contents;
+[data-look="new"] .mn_PjFiles button {
+    display: grid;
+    min-inline-size: 0;
+    gap: var(--matron-space-2);
+    align-content: start;
+    padding: 0;
+}
+
+[data-look="new"] .mn_PjFilePicture {
+    display: grid;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--matron-radius-button);
+}
+
+[data-look="new"] .mn_PjFileKind {
+    place-self: center;
+    padding: var(--matron-space-2) calc(var(--matron-space-4) - var(--matron-border-hair));
+    border: var(--matron-border-hair) solid currentColor;
+    border-radius: var(--matron-space-2);
+    color: var(--matron-status-failed);
+    font:
+        var(--matron-weight-bold) var(--matron-type-body) ui-monospace,
+        monospace;
+}
+
+[data-look="new"] .mn_PjFileVideo {
+    display: grid;
+    place-items: center;
+    /* Fixed video placeholder from the prototype palette. */
+    --project-video-ink: #444;
+    background: var(--project-video-ink);
+    color: white;
+    font-size: var(--matron-type-page);
+}
+
+[data-look="new"] .mn_PjFiles :is(.mn_PjFileName, small) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_PjBody .mn_PjFiles small {
+    font-size: var(--matron-type-label);
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_PjSummaryHost .mn_Page {
+        --project-gap: var(--matron-type-page);
+        --project-sentence: calc(var(--matron-type-row-title) + var(--matron-space-1));
+        --project-dot: var(--matron-space-5);
+        padding-block: 0 var(--matron-height-pill);
+    }
+
+    [data-look="new"] .mn_PjSummaryHost .mn_PageHead {
+        margin-block-end: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mn_PjSummaryHost .mn_PageHead .mn_Back {
+        background: var(--project-control);
+        border: 0;
+    }
+
+    [data-look="new"] .mn_PjSummaryHost .mn_PageHead .mn_Back::before {
+        display: none;
+    }
+
+    [data-look="new"] .mn_PjFiles {
+        gap: var(--matron-space-7);
+        font-size: var(--matron-type-meta);
+    }
 }

@@ -7,48 +7,47 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useRef } from "react";
 
-import { FileIcon } from "../../icons";
+import type { MediaItem } from "../../media-viewer";
 import type { ProjectFileRow } from "../../types";
-import { fileName, isImage } from "../../tracker/projectActivity";
+import { fileName } from "../../tracker/projectActivity";
+import { fileBadge } from "../file-preview/place";
 import { useLazyMediaUrl } from "../page/lazy-media";
-import { shortAge } from "../page/parts";
-import { fileBadge } from "./model";
+import { relativeAge } from "../chats/model";
+import { PrototypeIcon } from "../prototype-icon";
 
 export function FileTile({
     file,
+    kind,
     now,
     thumbUrl,
     onOpen,
 }: {
     file: ProjectFileRow;
+    kind?: MediaItem["kind"];
     now: number;
-    thumbUrl?: (blobId: string) => Promise<string>;
-    onOpen?: (file: ProjectFileRow, opener: HTMLButtonElement) => void;
+    thumbUrl: (blobId: string) => Promise<string>;
+    onOpen: (file: ProjectFileRow, opener: HTMLButtonElement) => void;
 }): React.ReactElement {
     const tile = useRef<HTMLButtonElement>(null);
-    const src = useLazyMediaUrl(tile, isImage(file) ? file.blob_id : null, thumbUrl);
-    const origin = [file.mission_num != null ? `#${file.mission_num}` : "chat", shortAge(file.posted_at, now)]
-        .filter(Boolean)
-        .join(" · ");
+    const src = useLazyMediaUrl(tile, kind === "raster" || kind === "svg" ? file.blob_id : null, thumbUrl);
+    const name = fileName(file);
+    const origin = file.mission_num != null ? `#${file.mission_num}` : "chat";
+    const age = file.posted_at ? relativeAge(now - file.posted_at) : "";
     return (
-        <button
-            type="button"
-            ref={tile}
-            className="mn_PjFile"
-            disabled={!onOpen}
-            title={fileName(file)}
-            onClick={(event) => onOpen?.(file, event.currentTarget)}
-        >
-            <span className="mn_PjFile_thumb">
-                {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <FileIcon aria-hidden="true" />}
+        <button type="button" ref={tile} title={name} onClick={(event) => onOpen(file, event.currentTarget)}>
+            <span className="mn_PjFilePicture" aria-hidden="true">
+                {kind === "video" ? (
+                    <span className="mn_PjFileVideo">
+                        <PrototypeIcon name="play" />
+                    </span>
+                ) : src ? (
+                    <img src={src} alt="" decoding="async" />
+                ) : (
+                    <span className="mn_PjFileKind">{fileBadge(name)}</span>
+                )}
             </span>
-            <span className="mn_PjFile_caption">
-                <span className="mn_PjFile_meta">
-                    <span className="mn_PjFile_badge">{fileBadge(file)}</span>
-                    <span className="mn_PjFile_origin">{origin}</span>
-                </span>
-                <span className="mn_PjFile_name">{fileName(file)}</span>
-            </span>
+            <span className="mn_PjFileName">{name}</span>
+            <small>{age ? `${origin} · ${age}` : origin}</small>
         </button>
     );
 }

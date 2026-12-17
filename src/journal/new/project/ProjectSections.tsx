@@ -8,7 +8,6 @@ Please see LICENSE files in the repository root for full details.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
-import { ChevronRightIcon } from "../../icons";
 import { mediaRenderKind, useMediaViewerState, type MediaItem } from "../../media-viewer";
 import { oneLine } from "../../tracker/format";
 import { fileRowId } from "../../tracker/projectActivity";
@@ -20,7 +19,6 @@ import type {
     Session,
     TimelineProjectHistoryPage,
 } from "../../types";
-import { shortAge } from "../page/parts";
 import { weekRange } from "../projects/model";
 import { FileTile } from "./FileTile";
 import { ProjectPicture } from "./ProjectSummary";
@@ -127,23 +125,25 @@ function History({ client, session, detail, thumbUrl, now }: ProjectSectionsProp
                                 ? week.week
                                 : weekRange(week, "short", "en-GB")}
                     </h2>
+                    {week.card?.sentence?.trim() && <p className="mn_PjSentence">{week.card.sentence.trim()}</p>}
                     {week.card?.media && <ProjectPicture media={week.card.media} mediaUrl={thumbUrl} />}
-                    {week.card?.sentence?.trim() && <p>{week.card.sentence.trim()}</p>}
-                    <div className="mn_PjRows">
-                        {week.milestones.map((milestone) => (
-                            <button
-                                type="button"
-                                className="mn_PjRow"
-                                key={milestone.id}
-                                onClick={() => void client.focusMessage(milestone.convo_id, milestone.seq)}
-                            >
-                                <span className="mn_PjRowTitle">{milestone.title}</span>
-                                <span className="mn_PjCount">{weekday.format(milestone.created_at)}</span>
-                                <ChevronRightIcon aria-hidden="true" />
-                            </button>
-                        ))}
-                        {week.more_milestones > 0 && <p className="mn_PjMore">{week.more_milestones} more</p>}
-                    </div>
+                    {(week.milestones.length > 0 || week.more_milestones > 0) && (
+                        <div className="mn_PjMilestones">
+                            {week.milestones.map((milestone) => (
+                                <button
+                                    type="button"
+                                    key={milestone.id}
+                                    onClick={() => void client.focusMessage(milestone.convo_id, milestone.seq)}
+                                >
+                                    <span>{milestone.title}</span>
+                                    <small>{weekday.format(milestone.created_at)}</small>
+                                </button>
+                            ))}
+                            {week.more_milestones > 0 && (
+                                <small className="mn_PjMore">{week.more_milestones} more</small>
+                            )}
+                        </div>
+                    )}
                 </section>
             ))}
             {page?.weeks.length === 0 && <p>No weeks yet</p>}
@@ -195,33 +195,22 @@ function Missions({ detail, now, onOpenMission }: ProjectSectionsProps): React.R
     const open = sortMissions(detail, now);
     const done = detail.missions.filter((mission) => mission.state === "closed");
     const row = (mission: Mission, status: string): React.ReactElement => (
-        <button type="button" className="mn_PjRow" key={mission.id} onClick={() => onOpenMission(mission.num)}>
-            <span className="mn_PjRowTitle">
-                {mission.name?.trim() || mission.title}
-                <span className="mn_PjCount">{status}</span>
-            </span>
-            <ChevronRightIcon aria-hidden="true" />
+        <button type="button" key={mission.id} onClick={() => onOpenMission(mission.num)}>
+            <strong>{mission.name?.trim() || mission.title}</strong>
+            <small>{status}</small>
         </button>
     );
     return (
         <>
-            <div className="mn_PjRows">
-                {open.map((mission) =>
-                    row(
-                        mission,
-                        oneLine(mission.status?.trim() ?? "") ||
-                            (mission.last_milestone
-                                ? `No status · last milestone ${shortAge(mission.last_milestone.created_at, now)}: “${mission.last_milestone.title}”`
-                                : "No status yet"),
-                    ),
-                )}
-            </div>
+            {open.length > 0 && (
+                <section data-mission-state="open">
+                    {open.map((mission) => row(mission, oneLine(mission.status?.trim() ?? "") || "No status yet"))}
+                </section>
+            )}
             {done.length > 0 && (
-                <section>
+                <section data-mission-state="done">
                     <h2 className="mn_PjLabel">Done</h2>
-                    <div className="mn_PjRows">
-                        {done.map((mission) => row(mission, oneLine(mission.close_summary?.trim() ?? "") || "Closed"))}
-                    </div>
+                    {done.map((mission) => row(mission, oneLine(mission.close_summary?.trim() ?? "") || "Closed"))}
                 </section>
             )}
             {!detail.missions.length && <p>No missions yet</p>}
@@ -265,9 +254,16 @@ function Files({ client, detail, now, thumbUrl, onOpenItem, loadingMore }: Proje
     return (
         <>
             {rows.length ? (
-                <div className="mn_PjFiles mn_PjSectionFiles">
+                <div className="mn_PjFiles">
                     {rows.map((file) => (
-                        <FileTile key={fileRowId(file)} file={file} now={now} thumbUrl={thumbUrl} onOpen={open} />
+                        <FileTile
+                            key={fileRowId(file)}
+                            file={file}
+                            kind={media.get(file.blob_id)?.kind}
+                            now={now}
+                            thumbUrl={thumbUrl}
+                            onOpen={open}
+                        />
                     ))}
                 </div>
             ) : (

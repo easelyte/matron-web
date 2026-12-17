@@ -13,7 +13,7 @@ import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
 import { projectFixture, projectSummaryFixture } from "../new/project/fixtures";
-import { addableMissions, decisionWord, fileBadge, missionDot } from "../new/project/model";
+import { addableMissions, decisionWord } from "../new/project/model";
 import { ShellHistoryContext, TrackerHeadHost } from "../new/shell/HistoryArrows";
 import { ProjectMount } from "../new/project/ProjectMount";
 import { ProjectSections } from "../new/project/ProjectSections";
@@ -23,7 +23,7 @@ import type { ClientState, ProjectDetail, TimelineProjectHistoryPage, TimelinePr
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const NOW = Date.UTC(2026, 0, 15, 15, 0, 0);
+const NOW = Date.UTC(2026, 10, 11, 15, 0, 0);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -50,7 +50,6 @@ function render(props: Partial<ProjectScreenProps> = {}): ProjectScreenProps {
         projects: fixture.projects,
         missions: fixture.missions,
         onBack: jest.fn(),
-        onOpenMission: jest.fn(),
         onOpenItem: jest.fn(),
         ...props,
     };
@@ -72,23 +71,9 @@ function byText(selector: string, label: string): HTMLElement {
 }
 
 describe("project model", () => {
-    it("gives a mission its dot", () => {
-        expect(missionDot({ activity: "running" })).toBe("running");
-        expect(missionDot({ activity: "running", needs_you: 1 })).toBe("waiting");
-        expect(missionDot({ activity: "waiting" })).toBe("waiting");
-        expect(missionDot({ activity: "quiet" })).toBe("idle");
-        expect(missionDot({ activity: "running", state: "closed" })).toBe("idle");
-    });
-
     it("offers open missions from other projects or none for + Mission", () => {
         const { detail, missions } = projectFixture(NOW);
         expect(addableMissions(missions, detail).map((m) => m.num)).toEqual([201, 205]);
-    });
-
-    it("badges files by extension, else by media type", () => {
-        expect(fileBadge({ blob_id: "a", name: "trace.png", content_type: "image/png" })).toBe("PNG");
-        expect(fileBadge({ blob_id: "a", name: "notes", content_type: "text/plain" })).toBe("TEXT");
-        expect(fileBadge({ blob_id: "a", name: "notes", content_type: null })).toBe("FILE");
     });
 
     it("words a decision's state", () => {
@@ -103,141 +88,17 @@ describe("ProjectScreen", () => {
         render();
         expect(text(".mn_PageHead .mn_Back_label")).toEqual(["Projects"]);
         const css = readFileSync("src/journal/new/project/project.pcss", "utf8");
-        expect(css).toMatch(/\[data-side="on"\] \.mn_ProjectHost \.mn_Back \{\s*display: none;/);
-    });
-
-    it("hides desktop-only cards and folds on phone widths", () => {
-        const css = readFileSync("src/journal/new/project/project.pcss", "utf8");
-        expect(css).toMatch(
-            /@container page \(max-width: 599px\) \{[^}]*\[data-look="new"\] \.mn_ProjectHost \.mn_PjLatestCard,\s*\[data-look="new"\] \.mn_ProjectHost \.mn_PjFolds \{\s*display: none;/,
-        );
-    });
-
-    it("shows the head: title, needs-you pill, pulse and sessions lines", () => {
-        render();
-        expect(text(".mn_PageTitle")).toEqual(["App reliability"]);
-        expect(text(".mn_PageHead .mn_NeedPill")).toEqual(["Needs you · 5"]);
-        expect(text(".mn_PjPulse_part")).toEqual(["2 running", "2 waiting", "1 idle", "1 closed"]);
-        expect(document.querySelector(".mn_PjPulse_meta")!.textContent).toMatch(/^5 sessions on 2 boxes/);
-        expect(document.querySelector(".mn_StatusCard")!.textContent).toContain(
-            "Restarts are safe and the battery fix is almost in.",
-        );
-    });
-
-    it("shows the empty project panels with a status, label and glyph", () => {
-        const { detail } = projectFixture(NOW);
-        render({
-            detail: {
-                ...detail,
-                project: { ...detail.project, status: null, body: "" },
-                missions: [],
-                needs_you: [],
-                recent_milestones: [],
-                sessions_by_box: {},
-                decisions: undefined,
-                files: undefined,
-                milestones: undefined,
-            },
-        });
-        expect(text(".mn_ScreenEmpty > span")).toEqual([
-            "No status yet.",
-            "Nothing waiting.",
-            "Nothing has happened on this project yet.",
-            "No open missions.",
-            "No files yet",
-            "No sessions are working on it.",
-        ]);
-        expect(document.querySelectorAll(".mn_ScreenEmpty > svg")).toHaveLength(6);
-        expect(document.querySelector(".mn_PjNeedsCard")!.classList.contains("mn_Card_need")).toBe(false);
-        expect(text(".mn_PjNeedsCard .mn_Card_count")).toEqual([]);
-        expect(text(".mn_PjMissionsCard .mn_Card_count")).toEqual([]);
-    });
-
-    it("shows three items that need you, then all of them", () => {
-        const props = render();
-        expect(document.querySelector(".mn_PjNeedsCard")!.classList.contains("mn_Card_need")).toBe(true);
-        expect(text(".mn_PjNeedsCard .mn_Card_count")).toEqual(["5"]);
-        expect(text(".mn_PjNeedsCard .mn_Num")).toEqual(["#301", "#302", "#311"]);
-        click(byText(".mn_PjNeedsCard .mn_TextButton", "Show all 5"));
-        expect(document.querySelectorAll(".mn_PjNeedsCard .mn_NeedRow")).toHaveLength(5);
-        expect(text(".mn_PjNeedsCard .mn_TextButton")).toEqual(["Show fewer"]);
-        click(document.querySelector(".mn_PjNeedsCard .mn_NeedRow"));
-        expect(props.onOpenItem).toHaveBeenCalledWith(301);
-    });
-
-    it("shows only the closed count when all missions are closed", () => {
-        const { detail } = projectFixture(NOW);
-        render({ detail: { ...detail, missions: detail.missions.filter((mission) => mission.state !== "open") } });
-        expect(text(".mn_PjMissionsCard .mn_Card_count")).toEqual(["1 closed"]);
-    });
-
-    it("lists open missions with their status, and the closed ones behind a fold", () => {
-        const props = render();
-        const card = document.querySelector(".mn_PjMissionsCard")!;
-        expect(card.querySelector(".mn_Card_count")!.textContent).toBe("3 open · 1 closed");
-        expect(text(".mn_PjMission_title")).toEqual([
-            "Fix hidden-tab battery drain",
-            "Restarts without dropped turns",
-            "Compare the two test runners",
-        ]);
-        expect(text(".mn_PjMission_age")).toEqual(["12m", "18m", "40m"]);
-        expect(text(".mn_PjMission_sessions")[0]).toBe("2 chats · waiting");
-        click(byText(".mn_PjMissionsCard .mn_TextButton", "Closed (1)"));
-        expect(text(".mn_PjMission_title")).toContain("Release notes draft");
-        click(document.querySelector(".mn_PjMission"));
-        expect(props.onOpenMission).toHaveBeenCalledWith(188);
-    });
-
-    it("groups the Latest feed by day, and a row opens its mission or item", () => {
-        const props = render();
-        const days = text(".mn_PjLatestCard .mn_Section");
-        expect(days[0]).toBe("Today");
-        click(byText(".mn_PjFeed_title", "Poll backoff merged; only the animation is left").closest("button"));
-        expect(props.onOpenMission).toHaveBeenCalledWith(188);
-        click(byText(".mn_PjFeed_title", "Pause the websocket heartbeat in hidden tabs too?").closest("button"));
-        expect(props.onOpenItem).toHaveBeenCalledWith(301);
-        // The user's own input carries its own dot.
-        expect(
-            byText(".mn_PjFeed_title", "Keep the queue on disk, not in memory")
-                .closest(".mn_PjFeed")!
-                .querySelector(".mn_PjFeed_dot_you"),
-        ).not.toBeNull();
-    });
-
-    it("shows files as tiles, and hands a tap to the file hook", () => {
-        const onOpenFile = jest.fn();
-        render({ onOpenFile });
-        expect(text(".mn_PjFile_name")).toEqual(["trace-chart.png", "soak-report.md", "release-notes.pdf"]);
-        expect(text(".mn_PjFile_badge")).toEqual(["PNG", "MD", "PDF"]);
-        expect(text(".mn_PjFile_origin")).toEqual(["#188 · 5h", "#191 · 1d", "chat · 2d"]);
-        click(document.querySelectorAll(".mn_PjFile")[1]);
-        expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ name: "soak-report.md" }));
-    });
-
-    it("without a file hook, a file on an item opens the item and a chat file is not a button target", () => {
-        const props = render();
-        const tiles = document.querySelectorAll<HTMLButtonElement>(".mn_PjFile");
-        click(tiles[0]);
-        expect(props.onOpenItem).toHaveBeenCalledWith(303);
-        expect(tiles[1].disabled).toBe(true);
-    });
-
-    it("loads the thumbnail of an image file", async () => {
-        const thumbUrl = jest.fn().mockResolvedValue("blob:thumb");
-        await act(async () => {
-            render({ thumbUrl });
-        });
-        expect(thumbUrl).toHaveBeenCalledWith("fixture-trace");
-        expect(thumbUrl).toHaveBeenCalledTimes(1);
-        expect(document.querySelector(".mn_PjFile_thumb img")!.getAttribute("src")).toBe("blob:thumb");
+        expect(css).toMatch(/\[data-side="on"\] \.mn_ProjectHost \.mn_Back,/);
     });
 
     it("folds decisions, sessions and the description", () => {
-        render();
+        const { onOpenItem } = render();
         expect(text(".mn_PjFold_title")).toEqual(["Decisions", "Sessions on it now", "About this project"]);
         expect(text(".mn_PjFold_count")).toEqual(["2", "5"]);
         expect(text(".mn_PjFold .mn_MiniRow_status")).toEqual(["In force · 22h", "Answered · 16m"]);
         expect(text(".mn_PjBox")).toEqual(["box-a 3", "box-b 2"]);
+        click(container.querySelector(".mn_PjFold button"));
+        expect(onOpenItem).toHaveBeenCalledWith(320);
     });
 
     it("offers the actions menu in order, with no actions on a closed project", () => {
@@ -250,13 +111,14 @@ describe("ProjectScreen", () => {
         });
         click(document.querySelector('[aria-label="Project actions"]'));
         expect(text('[role="menuitem"]')).toEqual([
+            "Add a mission",
             "Ask the Coordinator about this",
             "Rename…",
             "Merge into…",
             "Close project…",
         ]);
         expect(document.querySelector('[role="menu"]')?.classList.contains("mn_Menu_wide")).toBe(true);
-        expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(4);
+        expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(5);
         act(() => root.unmount());
         root = createRoot(container);
         const fixture = projectFixture(NOW);
@@ -266,25 +128,13 @@ describe("ProjectScreen", () => {
             onCloseProject: jest.fn(),
         });
         expect(document.querySelector('[aria-label="Project actions"]')).toBeNull();
-        expect(text(".mn_StateTag")).toEqual(["Closed"]);
     });
 
-    it("puts Add a mission only in the phone menu", () => {
-        const width = window.innerWidth;
-        Object.defineProperty(window, "innerWidth", { value: 390, configurable: true, writable: true });
-        try {
-            render({ onAddMission: jest.fn(), onRename: jest.fn() });
-            expect(document.querySelector(".mn_PjAdd")).toBeNull();
-            click(document.querySelector('[aria-label="Project actions"]'));
-            expect(text('[role="menuitem"]')).toEqual(["Add a mission", "Rename…"]);
-        } finally {
-            Object.defineProperty(window, "innerWidth", { value: width, configurable: true, writable: true });
-        }
-    });
     it("adds a mission from + Mission", async () => {
         const onAddMission = jest.fn().mockResolvedValue(null);
         render({ onAddMission });
-        click(byText(".mn_PillButton", "+ Mission"));
+        click(document.querySelector('[aria-label="Project actions"]'));
+        click(byText('[role="menuitem"]', "Add a mission"));
         expect(text(".mn_Choice_title")).toEqual(["#201 Dense-row mock-ups", "#205 Retire the old status page"]);
         await act(async () => (document.querySelectorAll(".mn_Choice")[1] as HTMLElement).click());
         expect(onAddMission).toHaveBeenCalledWith("ms_205");
@@ -355,7 +205,8 @@ describe("ProjectScreen", () => {
     it("shows loading and retry instead of an empty mission list", () => {
         const onRetryMissions = jest.fn();
         const props = render({ missions: undefined, onAddMission: jest.fn(), onRetryMissions });
-        click(byText(".mn_PillButton", "+ Mission"));
+        click(document.querySelector('[aria-label="Project actions"]'));
+        click(byText('[role="menuitem"]', "Add a mission"));
         expect(text(".mn_Choices")).toEqual(["Loading…"]);
         render({ ...props, missionsError: "Could not load missions." });
         expect(text('[role="alert"]')).toEqual(["Could not load missions."]);
@@ -375,7 +226,8 @@ describe("ProjectScreen", () => {
         );
         render({ onAddMission: action, onRename: action, onMerge: action, onCloseProject: action });
         if (kind === "add") {
-            click(byText(".mn_PillButton", "+ Mission"));
+            click(document.querySelector('[aria-label="Project actions"]'));
+            click(byText('[role="menuitem"]', "Add a mission"));
             click(document.querySelector(".mn_Choice"));
         } else {
             click(document.querySelector('[aria-label="Project actions"]'));
@@ -433,7 +285,20 @@ describe("ProjectScreen", () => {
             const { detail } = projectFixture(NOW);
             const files = detail.files!;
             const rows = Array.from({ length: 5 }, (_, index) => ({ ...files.rows[0], blob_id: `image-${index}` }));
-            render({ detail: { ...detail, files: { ...files, rows } }, thumbUrl });
+            act(() =>
+                root.render(
+                    <ProjectSections
+                        client={new MatronJournalClient()}
+                        detail={{ ...detail, files: { ...files, rows } }}
+                        section="files"
+                        now={NOW}
+                        onBack={jest.fn()}
+                        onOpenItem={jest.fn()}
+                        onOpenMission={jest.fn()}
+                        thumbUrl={thumbUrl}
+                    />,
+                ),
+            );
             expect(thumbUrl).not.toHaveBeenCalled();
             expect(observer).toHaveBeenCalledWith(
                 expect.any(Function),
@@ -447,8 +312,7 @@ describe("ProjectScreen", () => {
             expect(thumbUrl).toHaveBeenCalledTimes(3);
             await act(async () => pending[0]("blob:thumb"));
             expect(thumbUrl).toHaveBeenCalledTimes(4);
-            expect(document.querySelector(".mn_PjFile_thumb img")?.getAttribute("loading")).toBe("lazy");
-            expect(document.querySelector(".mn_PjFile_thumb img")?.getAttribute("decoding")).toBe("async");
+            expect(document.querySelector(".mn_PjFilePicture img")?.getAttribute("decoding")).toBe("async");
             await act(async () => pending.slice(1).forEach((resolve) => resolve("blob:thumb")));
             expect(thumbUrl).toHaveBeenCalledTimes(5);
             await act(async () => pending[4]("blob:thumb"));
@@ -557,13 +421,7 @@ it("carries the installed window's Back and Forward in its head on a phone", () 
         root.render(
             <ShellHistoryContext.Provider value={{ controls, slot: "tracker", phone: true }}>
                 <TrackerHeadHost>
-                    <ProjectScreen
-                        detail={fixture.detail}
-                        now={NOW}
-                        onBack={jest.fn()}
-                        onOpenMission={jest.fn()}
-                        onOpenItem={jest.fn()}
-                    />
+                    <ProjectScreen detail={fixture.detail} now={NOW} onBack={jest.fn()} onOpenItem={jest.fn()} />
                 </TrackerHeadHost>
             </ShellHistoryContext.Provider>,
         ),
@@ -584,6 +442,7 @@ describe("TrackerPane with look.projects", () => {
             trackerView: { open: true, view: "missions", selectedProjectId: fixture.detail.project.num },
             trackerProject: fixture.detail,
         } as ClientState;
+        jest.spyOn(client, "fetchTimelineProject").mockImplementation(() => new Promise(() => undefined));
         for (const name of ["loadInbox", "loadMissions", "loadProjects", "loadProject", "loadBriefing"] as const)
             jest.spyOn(client, name).mockResolvedValue(undefined as never);
         act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
@@ -623,8 +482,8 @@ describe("project summary", () => {
         expect(text(".mn_PjSentence")).toEqual([summary.sentence]);
         expect(text(".mn_PjLabel")).toEqual(["Next", "Needs you"]);
         expect(text("[data-section] .mn_PjRowTitle")).toEqual(["This week and before", "Missions", "Files"]);
-        expect(text("[data-section] .mn_PjCount")).toEqual(["4 weeks", "3 open, 1 done", "5"]);
-        expect(text(".mn_PjLatestCard, .mn_StatusCard, .mn_PjMissionsCard, .mn_PjFilesCard")).toEqual([]);
+        expect(text("[data-section] .mn_PjCount")).toEqual(["6 weeks", "3 open, 4 done", "7"]);
+        expect(container.textContent).not.toContain("Latest");
         expect(container.querySelector(".mn_PjPicture")).toBeTruthy();
         expect(text(".mn_PjFold_title")).toEqual(["Decisions", "Sessions on it now", "About this project"]);
         click(container.querySelector('[aria-label="Waiting for you: Approve the getting-started copy"]'));
@@ -643,7 +502,7 @@ describe("project summary", () => {
         const { summary } = projectSummaryFixture(
             NOW,
             detail,
-            new Set(["next", "needs", "history", "missions", "files"]),
+            new Set(["cover", "status", "next", "needs", "history", "missions", "files"]),
         );
         const onOpenSection = jest.fn();
         const props = render({ detail, summary, onOpenSection });
@@ -660,35 +519,45 @@ describe("project summary", () => {
         const { detail } = projectFixture(NOW);
         const { summary } = projectSummaryFixture(NOW, detail, new Set(), true);
         const props = render({ detail: { ...detail, needs_you: detail.needs_you.slice(0, 10) }, summary });
-        expect(text("p.mn_PjMore")).toEqual(["and 2 more"]);
+        expect(text("p.mn_PjOverflow")).toEqual(["and 2 more"]);
         expect(text('[aria-label^="Waiting for you:"]')).toHaveLength(10);
         render({ ...props, detail });
-        click(container.querySelector("button.mn_PjMore"));
-        expect(text(".mn_PjMore")).toEqual([]);
+        click(container.querySelector("button.mn_PjOverflow"));
+        expect(text(".mn_PjOverflow")).toEqual([]);
         expect(text('[aria-label^="Waiting for you:"]').slice(-2)).toEqual([
-            "Approve the help links",
-            "Review the fallback page",
+            "Review the search help text",
+            "Confirm the rehearsal time",
         ]);
-        click(container.querySelector('[aria-label="Waiting for you: Review the fallback page"]'));
-        expect(props.onOpenItem).toHaveBeenCalledWith(340);
+        click(container.querySelector('[aria-label="Waiting for you: Confirm the rehearsal time"]'));
+        expect(props.onOpenItem).toHaveBeenCalledWith(341);
     });
 });
 
 describe("project timeline reads", () => {
-    it("retries a transient summary failure, then uses the compatibility page on a 404", async () => {
+    it("retries both transient errors and 404s while project actions stay available", async () => {
         const client = new MatronJournalClient();
         const { detail } = projectFixture(NOW);
+        const ready = projectSummaryFixture(NOW, detail).summary;
         const summary = jest
             .spyOn(client, "fetchTimelineProject")
             .mockRejectedValueOnce(new JournalApiError("Unavailable", 503))
-            .mockRejectedValueOnce(new JournalApiError("Not found", 404));
+            .mockRejectedValueOnce(new JournalApiError("Not found", 404))
+            .mockResolvedValueOnce(ready);
         const history = jest.spyOn(client, "fetchTimelineProjectHistory");
         await act(async () => root.render(<ProjectMount client={client} detail={detail} onBack={jest.fn()} />));
         expect(text('[role="alert"]')[0]).toContain("Couldn't load this part");
-        expect(container.querySelector(".mn_PjLatestCard")).toBeNull();
+        expect(text("h1")).toEqual([detail.project.title]);
+        expect(text("[data-section]")).toEqual([]);
         await act(async () => byText("button", "Retry").click());
         expect(summary).toHaveBeenCalledTimes(2);
-        expect(container.querySelector(".mn_PjLatestCard")).toBeTruthy();
+        expect(text('[role="alert"]')[0]).toContain("Couldn't load this part");
+        click(container.querySelector('[aria-label="Project actions"]'));
+        expect(byText('[role="menuitem"]', "Rename…")).toBeTruthy();
+        click(byText('[role="menuitem"]', "Rename…"));
+        click(byText('[role="dialog"] button', "Cancel"));
+        await act(async () => byText("button", "Retry").click());
+        expect(summary).toHaveBeenCalledTimes(3);
+        expect(text("[data-section] .mn_PjCount")).toEqual(["6 weeks", "3 open, 4 done", "7"]);
         expect(history).not.toHaveBeenCalled();
     });
 
@@ -740,18 +609,33 @@ describe("project timeline reads", () => {
         await act(async () => {});
         expect(text(".mn_PjWeek .mn_PjLabel")).toEqual(["This week", "Last week"]);
         expect(text(".mn_PjMore")).toEqual(["4 more"]);
-        click(byText(".mn_PjRowTitle", "Search is live on staging").parentElement);
+        expect(text(".mn_PjMilestones button:first-child small")).toEqual(["Wednesday", "Friday"]);
+        click(byText(".mn_PjMilestones button span", "Search page live on staging").parentElement);
         const milestone = fixture.history.weeks[0].milestones[0];
         expect(focus).toHaveBeenCalledWith(milestone.convo_id, milestone.seq);
         await act(async () => byText("button", "Load earlier weeks").click());
         expect(text(".mn_PjWeek .mn_PjLabel")).toHaveLength(2);
         await act(async () => byText("button", "Retry").click());
-        expect(text(".mn_PjWeek .mn_PjLabel")).toHaveLength(4);
+        expect(text(".mn_PjWeek .mn_PjLabel")).toEqual([
+            "This week",
+            "Last week",
+            "26 Oct – 1 Nov",
+            "19 – 25 Oct",
+            "12 – 18 Oct",
+            "5 – 11 Oct",
+        ]);
         expect(text(".mn_TextButton")).not.toContain("Load earlier weeks");
         await act(async () => renderMount());
         expect(document.activeElement).toBe(container.querySelector('[data-section="history"]'));
         await act(async () => renderMount("history"));
-        expect(text(".mn_PjWeek .mn_PjLabel")).toHaveLength(4);
+        expect(text(".mn_PjWeek .mn_PjLabel")).toEqual([
+            "This week",
+            "Last week",
+            "26 Oct – 1 Nov",
+            "19 – 25 Oct",
+            "12 – 18 Oct",
+            "5 – 11 Oct",
+        ]);
         expect(history.mock.calls).toEqual([
             [detail.project.id, undefined],
             [detail.project.id, fixture.history.next_before],
@@ -808,7 +692,7 @@ describe("project timeline reads", () => {
     it("opens Done missions and routes non-media files to their item or chat", async () => {
         const client = new MatronJournalClient();
         const { detail } = projectFixture(NOW);
-        const fixture = projectSummaryFixture(NOW, detail, new Set(), false, true);
+        const fixture = projectSummaryFixture(NOW, detail);
         detail.files!.rows.push(...fixture.moreFiles.rows);
         const focus = jest.spyOn(client, "focusMessage").mockResolvedValue(true);
         const props = {
@@ -822,13 +706,25 @@ describe("project timeline reads", () => {
         };
         await act(async () => root.render(<ProjectSections {...props} section="missions" />));
         expect(text(".mn_PjLabel")).toEqual(["Done"]);
-        expect(text(".mn_PjCount")).toEqual(["Shipped with the last release."]);
-        click(container.querySelector(".mn_PjRow"));
-        expect(props.onOpenMission).toHaveBeenCalledWith(172);
+        expect(text('[data-mission-state="open"] small')).toEqual([
+            "Drafted. The copy waits on your approval.",
+            "No status yet",
+            "Live on staging. The index rebuilds on every publish.",
+        ]);
+        expect(text('[data-mission-state="done"] small')).toEqual([
+            "Pages load in 0.8 s, down from 2.1 s.",
+            "The palette was chosen and applied.",
+            "The walkthrough was filmed and added to the guide.",
+            "Closed",
+        ]);
+        click(container.querySelector('[data-mission-state="done"] button'));
+        expect(props.onOpenMission).toHaveBeenCalledWith(38003);
         await act(async () => root.render(<ProjectSections {...props} section="files" />));
-        click(container.querySelector('[title="Review notes.md"]'));
+        expect(text(".mn_PjFileKind")).toContain("PDF");
+        expect(text(".mn_PjFiles small").slice(-2)).toEqual(["#38005 · 1w", "chat · 1w"]);
+        click(container.querySelector('[title="docs-outline.md"]'));
         expect(props.onOpenItem).toHaveBeenCalledWith(301);
-        click(container.querySelector('[title="soak-report.md"]'));
-        expect(focus).toHaveBeenCalledWith("c-191", 4);
+        click(container.querySelector('[title="launch-checklist.pdf"]'));
+        expect(focus).toHaveBeenCalledWith("c-191", 6);
     });
 });

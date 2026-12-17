@@ -40,6 +40,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { approvalSetupFixture } from "../approval-setup";
+import { projectArtwork } from "./project-art";
 import { isBoxDevice } from "../../src/journal/devices";
 import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
@@ -620,24 +621,6 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     const { detail, others } = missionFixture(now);
     const project = projectFixture(now);
     const empty = params.get("empty");
-    if (empty?.startsWith("project-")) {
-        const d = project.detail;
-        Object.assign(d, {
-            missions: [],
-            needs_you: [],
-            recent_milestones: [],
-            sessions_by_box: {},
-            files: undefined,
-            decisions: undefined,
-            milestones: undefined,
-        });
-        Object.assign(d.project, {
-            missions: { running: 0, waiting: 0, idle: 0, quiet: 0, closed: 0 },
-            needs_you: 0,
-            open_items: 0,
-        });
-        if (empty === "project-brand-new") Object.assign(d.project, { status: null, body: "", title: "New project" });
-    }
     if (empty === "mission-no-milestones") detail.milestones = [];
     if (empty === "mission-completed") {
         Object.assign(detail.mission, { state: "closed", close_summary: "Finished." });
@@ -685,21 +668,19 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     tracker.inboxItems = [];
     tracker.missions = screen === "mission" ? [] : project.missions;
     tracker.projects = screen === "projects" ? project.projects : others;
-    {
-        // The Projects sidebar stands beside the mission and project pages too.
-        const timeline = timelineFixture(now);
-        const timelineStub = client as unknown as Record<string, unknown>;
-        // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
-        timelineStub.fetchTimelineWeeks = async (before?: string) =>
-            before ? { weeks: [], next_before: null } : { weeks: timeline.weeks, next_before: "older" };
-        timelineStub.fetchTimelineWeek = async (week: string) => {
-            const page = timeline.pages[week];
-            if (!page) throw new Error("no such week");
-            return page;
-        };
-        timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
-        timelineStub.fetchTimelineFinished = async () => timeline.finished;
-    }
+    // The Projects sidebar stands beside the mission and project pages too.
+    const timeline = timelineFixture(now);
+    const timelineStub = client as unknown as Record<string, unknown>;
+    // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
+    timelineStub.fetchTimelineWeeks = async (before?: string) =>
+        before ? { weeks: [], next_before: null } : { weeks: timeline.weeks, next_before: "older" };
+    timelineStub.fetchTimelineWeek = async (week: string) => {
+        const page = timeline.pages[week];
+        if (!page) throw new Error("no such week");
+        return page;
+    };
+    timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
+    timelineStub.fetchTimelineFinished = async () => timeline.finished;
     if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };
         // A background tracker read must not reintroduce a shell bar above Projects.
@@ -709,106 +690,120 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         tracker.trackerProject = project.detail;
         const patch = (change: Partial<ClientState>): void =>
             (client as unknown as { patch(p: Partial<ClientState>): void }).patch(change);
-        const compatibility =
-            params.has("pcompat") || empty?.startsWith("project-") || params.get("errors") === "project";
-        if (compatibility) {
-            client.fetchTimelineProject = async () => {
-                throw new JournalApiError("Not found", 404);
+        const emptySummary = new Set(params.get("pempty")?.split(","));
+        const fixture = projectSummaryFixture(
+            now,
+            project.detail,
+            emptySummary,
+            params.has("pneeds"),
+            params.has("pdone"),
+        );
+        const selected = project.detail.project;
+        selected.needs_you = fixture.summary.needs_you_total;
+        state.projects = state.projects?.map((row) => (row.id === selected.id ? selected : row));
+        for (const { stories, also } of Object.values(timeline.pages)) {
+            for (const row of [...stories.flatMap(({ project, projects }) => [project, ...projects]), ...also]) {
+                if (row.id === selected.id) row.title = selected.title;
+            }
+        }
+        const pview = params.get("pview");
+        const mediaUrl = client.mediaUrl;
+        client.mediaUrl = (id, preview) =>
+            projectArtwork[id] ? Promise.resolve(projectArtwork[id]) : mediaUrl(id, preview);
+        if (
+            project.detail.files?.next_before &&
+            !params.has("pfilepage") &&
+            params.get("perror") !== "files" &&
+            params.get("pload") !== "files"
+        ) {
+            project.detail.files = {
+                ...fixture.moreFiles,
+                rows: [...project.detail.files.rows, ...fixture.moreFiles.rows],
             };
-        } else {
-            const emptySummary = new Set(params.get("pempty")?.split(","));
-            const fixture = projectSummaryFixture(
-                now,
-                project.detail,
-                emptySummary,
-                params.has("pneeds"),
-                params.has("pdone"),
+        }
+        if (pview === "history" || pview === "missions" || pview === "files") {
+            state.trackerView = { ...state.trackerView!, projectSection: pview };
+        }
+        if (params.get("pneeds") === "unloaded") project.detail.needs_you = project.detail.needs_you.slice(0, 10);
+        const errorPart = params.get("perror");
+        let retried = false;
+        if (errorPart)
+            document.addEventListener(
+                "click",
+                (event) => {
+                    if ((event.target as HTMLElement).closest("button")?.textContent?.trim() === "Retry")
+                        retried = true;
+                },
+                true,
             );
-            const pview = params.get("pview");
-            if (pview === "history" || pview === "missions" || pview === "files") {
-                state.trackerView = { ...state.trackerView!, projectSection: pview };
+        const read = async (part: string): Promise<void> => {
+            if (params.get("pload") === part) await new Promise<void>(() => undefined);
+            if (errorPart === part && !retried) throw new Error("Fixture load failed");
+        };
+        client.fetchTimelineProject = async () => {
+            await read("summary");
+            return fixture.summary;
+        };
+        client.fetchTimelineProjectHistory = async (_id, before) => {
+            await read("history");
+            return before ? fixture.earlier : fixture.history;
+        };
+        client.loadMoreProjectActivity = async () => {
+            patch({ trackerProjectFeedLoading: true });
+            try {
+                await read("files");
+            } finally {
+                patch({ trackerProjectFeedLoading: false });
             }
-            if (params.get("pneeds") === "count") project.detail.needs_you = project.detail.needs_you.slice(0, 10);
-            const errorPart = params.get("perror");
-            let retried = false;
-            if (errorPart)
-                document.addEventListener(
-                    "click",
-                    (event) => {
-                        if ((event.target as HTMLElement).closest("button")?.textContent?.trim() === "Retry")
-                            retried = true;
+            const shown = client.getSnapshot().trackerProject;
+            if (shown?.files?.next_before)
+                patch({
+                    trackerProject: {
+                        ...shown,
+                        files: { ...fixture.moreFiles, rows: [...shown.files.rows, ...fixture.moreFiles.rows] },
                     },
-                    true,
-                );
-            const read = async (part: string): Promise<void> => {
-                if (params.get("pload") === part) await new Promise<void>(() => undefined);
-                if (errorPart === part && !retried) throw new Error("Fixture load failed");
+                });
+        };
+        client.loadProject = async () => {
+            if (!client.getSnapshot().trackerProject) patch({ trackerProject: project.detail });
+        };
+        client.loadMission = async (id) => {
+            const mission = project.detail.missions.find((row) => row.num === Number(id));
+            if (mission)
+                patch({ trackerMission: { ...detail, mission, items: [], milestones: [], conversations: [] } });
+        };
+        const milestone = fixture.history.weeks[0]?.milestones[0];
+        if (milestone) {
+            const event: JournalEvent = {
+                convo_id: milestone.convo_id,
+                seq: milestone.seq,
+                ts: milestone.created_at,
+                sender: "agent:alice",
+                type: "text",
+                payload: { body: "Search is live on staging." },
             };
-            client.fetchTimelineProject = async () => {
-                await read("summary");
-                return fixture.summary;
+            state.conversations = [
+                {
+                    id: milestone.convo_id,
+                    title: "Search rehearsal",
+                    session_state: "done",
+                    last_seq: milestone.seq,
+                    unread_count: 0,
+                    read_up_to_seq: milestone.seq,
+                    snippet: "Search is live on staging.",
+                    created_at: milestone.created_at,
+                },
+            ];
+            client.selectConversation = async (id) => {
+                patch({
+                    trackerView: undefined,
+                    trackerProject: null,
+                    trackerMission: null,
+                    trackerItem: null,
+                    selectedConversationId: id,
+                    events: [event],
+                });
             };
-            client.fetchTimelineProjectHistory = async (_id, before) => {
-                await read("history");
-                return before ? fixture.earlier : fixture.history;
-            };
-            client.loadMoreProjectActivity = async () => {
-                patch({ trackerProjectFeedLoading: true });
-                try {
-                    await read("files");
-                } finally {
-                    patch({ trackerProjectFeedLoading: false });
-                }
-                const shown = client.getSnapshot().trackerProject;
-                if (shown?.files?.next_before)
-                    patch({
-                        trackerProject: {
-                            ...shown,
-                            files: { ...fixture.moreFiles, rows: [...shown.files.rows, ...fixture.moreFiles.rows] },
-                        },
-                    });
-            };
-            client.loadProject = async () => {
-                if (!client.getSnapshot().trackerProject) patch({ trackerProject: project.detail });
-            };
-            client.loadMission = async (id) => {
-                const mission = project.detail.missions.find((row) => row.num === Number(id));
-                if (mission)
-                    patch({ trackerMission: { ...detail, mission, items: [], milestones: [], conversations: [] } });
-            };
-            const milestone = fixture.history.weeks[0]?.milestones[0];
-            if (milestone) {
-                const event: JournalEvent = {
-                    convo_id: milestone.convo_id,
-                    seq: milestone.seq,
-                    ts: milestone.created_at,
-                    sender: "agent:alice",
-                    type: "text",
-                    payload: { body: "Search is live on staging." },
-                };
-                state.conversations = [
-                    {
-                        id: milestone.convo_id,
-                        title: "Search rehearsal",
-                        session_state: "done",
-                        last_seq: milestone.seq,
-                        unread_count: 0,
-                        read_up_to_seq: milestone.seq,
-                        snippet: "Search is live on staging.",
-                        created_at: milestone.created_at,
-                    },
-                ];
-                client.selectConversation = async (id) => {
-                    patch({
-                        trackerView: undefined,
-                        trackerProject: null,
-                        trackerMission: null,
-                        trackerItem: null,
-                        selectedConversationId: id,
-                        events: [event],
-                    });
-                };
-            }
         }
         if (params.get("errors") === "project") {
             state.projectLoadError = { id: String(project.detail.project.num), message: "Fixture load failed" };
