@@ -37,6 +37,8 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { approvalSetupFixture } from "../approval-setup";
+import { queuedItem } from "./queued-item";
+import { queuedReplyStates } from "./queued-item-data";
 import { isBoxDevice } from "../../src/journal/devices";
 import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
@@ -764,6 +766,7 @@ function mountChats(): void {
     }
     const client = new MatronJournalClient();
     stubClient(client);
+    if (["timeline", "lane"].includes(params.get("parts") ?? "")) client.sendQueuedReply = () => true;
     const stub = client as unknown as Record<string, unknown>;
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
@@ -2501,9 +2504,10 @@ async function mountScreen(): Promise<void> {
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
     if (screen === "memories") return mountMemories();
     const stateName = params.get("state") ?? "list";
+    const queueState = queuedReplyStates.find((state) => stateName === `detail-queue-${state}`);
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
-        getJson<DesignState>(`/design/fixtures/${screen}/state-${stateName}.json`),
+        getJson<DesignState>(`/design/fixtures/${screen}/state-${queueState ? "detail-question" : stateName}.json`),
     ]);
     if (params.has("row-cases")) {
         const body = "# **Verdict:** re-check `box_a` and [notes](https://example.com). " + "More context. ".repeat(40);
@@ -2692,7 +2696,7 @@ async function mountScreen(): Promise<void> {
             const body = codeOverflow ? overflowMarkdown(codeOverflow) : answerBodies[answerCase!];
             const opening = !codeOverflow && params.get("answer-at") === "opening";
             const actions = codeOverflow ? [] : ["Keep it", "Split it"];
-            tracker.trackerItem = {
+            state.trackerItem = {
                 item: {
                     ...selectedItem,
                     body: opening ? body : "Initial context.",
@@ -2717,7 +2721,7 @@ async function mountScreen(): Promise<void> {
                       ],
             };
         } else
-            tracker.trackerItem = {
+            state.trackerItem = {
                 item: {
                     ...selectedItem,
                     ...(params.get("composer-state") === "working"
@@ -2739,6 +2743,7 @@ async function mountScreen(): Promise<void> {
         state.config = { secret_viewer_origins: [secretOrigin] };
         state.trackerItem = { item: selectedItem, comments: [] };
     }
+    if (queueState && selectedItem) state.trackerItem = queuedItem(client, selectedItem, now, queueState);
     if (params.get("errors") === "inline" && selectedItem) {
         const detail = state.trackerItem;
         state.trackerItem = undefined;

@@ -1,0 +1,12 @@
+{
+    "commentId": "example-reply",
+    "body": "Please add the test results to the release notes.",
+    "states": {
+        "queued": { "release": null },
+        "sending": { "release": null },
+        "cancelling": { "release": null },
+        "cancelled": { "release": "cancel" },
+        "editing": { "release": null },
+        "expired": { "release": "expired" }
+    }
+}

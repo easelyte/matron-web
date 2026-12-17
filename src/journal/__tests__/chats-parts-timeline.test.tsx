@@ -14,13 +14,14 @@ import { ChatsLookContext } from "../chats-look";
 import type { MatronJournalClient } from "../client";
 import { CompactNudge } from "../compact-nudge";
 import { resetSessionStops } from "../coordinator-consent";
-import { EventContent, ToolStream } from "../components";
+import { EventContent, QueuedReleaseCard, ToolStream } from "../components";
 import {
     timelinePartsContext,
     timelinePartsEvents,
     timelinePartsToolStream,
 } from "../new/chats/parts-fixtures-timeline";
 import * as skin from "../new/chats/skin";
+import { readQueueCard } from "../queued-release";
 import type { JournalEvent } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -34,7 +35,10 @@ describe("new Chats timeline parts", () => {
     });
 
     it("keeps the original notice markup until the skin is available", async () => {
-        const client = { getSnapshot: () => ({ conversations: [] }) } as unknown as MatronJournalClient;
+        const client = {
+            getSnapshot: () => ({ conversations: [] }),
+            canReplyToQueue: () => false,
+        } as unknown as MatronJournalClient;
         const container = document.createElement("div");
         const root = createRoot(container);
         const event: JournalEvent = {
@@ -69,23 +73,94 @@ describe("new Chats timeline parts", () => {
         }
     });
 
-    it("provides renderable examples of the durable and live parts", async () => {
-        const client = { getSnapshot: () => ({ conversations: [] }) } as unknown as MatronJournalClient;
+    it("sends one entry, shows action-specific pending status and settles on the bridge release", async () => {
+        const sendQueuedReply = jest.fn().mockReturnValue(true);
+        const client = { canReplyToQueue: () => true, sendQueuedReply } as unknown as MatronJournalClient;
         const container = document.createElement("div");
         const root = createRoot(container);
+        const event = timelinePartsEvents(Date.now(), "example-chat").find((row) => row.type === "prompt")!;
+        event.payload.actions = [
+            { id: "send_one", label: "Send just this one" },
+            { id: "cancel", label: "Cancel" },
+        ];
+        const release: JournalEvent = {
+            ...event,
+            seq: event.seq + 1,
+            type: "prompt_reply",
+            payload: {
+                kind: "queued_release",
+                prompt_id: event.payload.prompt_id,
+                action: "send",
+                released: ["example-message"],
+            },
+        };
+        try {
+            await act(async () => root.render(<QueuedReleaseCard client={client} event={event} />));
+            await act(async () => container.querySelector<HTMLButtonElement>('button[value="send_one"]')!.click());
+            expect(sendQueuedReply).toHaveBeenCalledWith(readQueueCard(event), "send_one", undefined);
+            expect(container.textContent).toContain("Sending now…");
+            await act(async () =>
+                root.render(<QueuedReleaseCard client={client} event={event} queueEvents={[release]} />),
+            );
+            expect(container.textContent).toContain("Sent");
+            expect(container.textContent).not.toContain("Sending now…");
+            await act(async () => root.render(<QueuedReleaseCard client={client} event={event} isReadOnly />));
+            expect(container.querySelector("button")).toBeNull();
+        } finally {
+            await act(async () => root.unmount());
+        }
+    });
+
+    it("opens a replace-mode editor and sends the trimmed edit", async () => {
+        const sendQueuedReply = jest.fn().mockReturnValue(true);
+        const client = { canReplyToQueue: () => true, sendQueuedReply } as unknown as MatronJournalClient;
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const event = timelinePartsEvents(Date.now(), "example-chat").find((row) => row.type === "prompt")!;
+        try {
+            await act(async () => root.render(<QueuedReleaseCard client={client} event={event} />));
+            await act(async () => container.querySelector<HTMLButtonElement>('button[value="edit"]')!.click());
+            expect(sendQueuedReply).toHaveBeenCalledWith(readQueueCard(event), "edit");
+            const input = container.querySelector("textarea")!;
+            expect(input.value).toBe("Please also check the spelling.");
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+                    input,
+                    "  New wording  ",
+                );
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => container.querySelector<HTMLButtonElement>('button[value="edit_save"]')!.click());
+            expect(sendQueuedReply).toHaveBeenLastCalledWith(readQueueCard(event), "edit_save", "New wording");
+        } finally {
+            await act(async () => root.unmount());
+        }
+    });
+
+    it("provides renderable examples of the durable and live parts", async () => {
+        const client = {
+            getSnapshot: () => ({ conversations: [] }),
+            canReplyToQueue: () => false,
+        } as unknown as MatronJournalClient;
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const events = timelinePartsEvents(Date.now(), "example-chat");
         try {
             await act(async () =>
                 root.render(
                     <ChatsLookContext.Provider value={skin}>
                         <div data-look="new" className="mj_ChatView_body">
-                            {timelinePartsEvents(Date.now(), "example-chat").map((event) => (
-                                <EventContent
-                                    key={event.seq}
-                                    client={client}
-                                    event={event}
-                                    answeredPromptReplies={new Map()}
-                                />
-                            ))}
+                            {events
+                                .filter((event) => event.type !== "prompt_reply")
+                                .map((event) => (
+                                    <EventContent
+                                        key={event.seq}
+                                        client={client}
+                                        event={event}
+                                        answeredPromptReplies={new Map()}
+                                        queueEvents={events}
+                                    />
+                                ))}
                             <ToolStream stream={timelinePartsToolStream} />
                             <CompactNudge context={timelinePartsContext} send={async () => undefined} />
                         </div>
