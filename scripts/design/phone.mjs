@@ -152,7 +152,7 @@ export const PAGES = {
         params: "screen=for-you&state=list&view=list&search=demo",
         go: async (page) => {
             await page.locator(".mn_ShellSearch").click();
-            const field = page.getByPlaceholder(/^Search conversations/);
+            const field = page.getByPlaceholder("Search", { exact: true });
             await field.fill("battery");
             await page.getByText("battery-trace-steps").first().waitFor();
             await field.blur();

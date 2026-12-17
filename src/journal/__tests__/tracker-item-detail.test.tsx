@@ -630,6 +630,11 @@ describe("ItemDetail", () => {
                 expect(link.href).toBe(overrides.links?.[0].url ?? href);
                 expect(link.target).toBe("_blank");
                 expect(link.rel).toBe("noreferrer noopener");
+                if (_reason === "unconfigured origin") {
+                    expect(view.container.querySelector(".mn_SecretClarify p")?.textContent).toBe(
+                        "For questions only. The secret goes in the browser form.",
+                    );
+                }
                 expect(fetch).not.toHaveBeenCalled();
             },
         );
@@ -655,7 +660,9 @@ describe("ItemDetail", () => {
             expect(view.container.textContent).toContain(
                 "Goes straight to box-a.example.com. Never through chat or the tracker.",
             );
-            expect(view.container.textContent).toContain("Enter the secret in the secure sheet or browser form.");
+            expect(view.container.querySelector(".mn_SecretClarify p")?.textContent).toBe(
+                "For questions only. The secret goes in the secure sheet.",
+            );
             expect(button("Ask a question").getAttribute("aria-expanded")).toBe("false");
             const frames: FrameRequestCallback[] = [];
             jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
@@ -671,6 +678,10 @@ describe("ItemDetail", () => {
             });
             expect(fetch).toHaveBeenCalledTimes(1);
             const dialog = document.querySelector('[role="dialog"]')!;
+            expect(dialog.querySelector(".mn_Sheet_title")?.textContent).toBe("Enter secret");
+            expect(dialog.querySelector(".mn_Sheet_body .mn_SecretEntry_requestTitle")?.textContent).toBe(
+                metadata.label,
+            );
             expect(dialog.textContent).toContain("Agent’s explanation (not checked by the bridge)");
             expect(dialog.textContent).toContain("Verify incoming events.");
             const field = dialog.querySelector<HTMLInputElement>('input[type="password"]')!;

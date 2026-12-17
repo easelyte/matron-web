@@ -110,6 +110,11 @@ try {
                 });
                 try {
                     if (state !== "blocked") {
+                        equal(
+                            `${name} composer placeholder`,
+                            await page.locator(".mj_ComposerRow textarea").getAttribute("placeholder"),
+                            "Reconnecting…",
+                        );
                         const strip = page.locator(".mn_ConnectionStrip");
                         await strip.waitFor({ timeout: 6000 });
                         const m = await measure(strip);

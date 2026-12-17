@@ -183,7 +183,7 @@ export default function SecretEntrySheet({ href, host, onClose }: SecretEntryPro
     return (
         <Sheet
             className="mn_SecretEntry_sheet"
-            title={(form || phase === "sent" ? details?.label : undefined) || "Secret"}
+            title="Enter secret"
             titleRef={title}
             closeLabel={terminal ? "Close" : "Cancel"}
             busy={sending}
@@ -206,6 +206,9 @@ export default function SecretEntrySheet({ href, host, onClose }: SecretEntryPro
                 )
             }
         >
+            {(form || phase === "sent") && details?.label && (
+                <p className="mn_SecretEntry_requestTitle">{details.label}</p>
+            )}
             {phase === "opening" && (
                 <p className="mn_SecretEntry_line" role="status">
                     {spinner}Opening the request…
