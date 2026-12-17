@@ -66,7 +66,7 @@ import {
     chatsDemoTasks,
 } from "./chats-demo";
 import { ORDERED_LISTS, overflowMarkdown, RICH_TEXT, TASK_LIST } from "./rich-text";
-import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
+import { boxNotesDemo, demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
     opsUsageHistory,
@@ -2398,6 +2398,8 @@ function mountMemories(): void {
     const client = new MatronJournalClient();
     stubClient(client);
     const memories = memoriesDemo(now);
+    const boxNotes = params.get("box-notes");
+    if (boxNotes) Object.assign(client, boxNotesDemo(now, boxNotes));
     if (params.has("taskBox")) memories[0].body = TASK_LIST;
     const state: ClientState = {
         ...client.getSnapshot(),

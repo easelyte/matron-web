@@ -102,8 +102,8 @@ export class JournalConnection {
             timeoutTimer: number;
             backoffTimer?: number;
             retriesLeft: number;
-            method: string;
-            params: unknown;
+            send: () => boolean;
+            removeAbort?: () => void;
             agentDeviceId: number;
         }
     >();
@@ -140,10 +140,7 @@ export class JournalConnection {
         // Its remaining frames must not apply on a connection started later.
         this.detach()?.close(1000, "client stopped");
         for (const [requestId, pending] of this.pendingRpc) {
-            window.clearTimeout(pending.timeoutTimer);
-            window.clearTimeout(pending.backoffTimer);
-            this.pendingRpc.delete(requestId);
-            pending.resolve({ ok: false, origin: "teardown", code: "teardown" });
+            this.resolveRpc(requestId, pending, { ok: false, origin: "teardown", code: "teardown" });
         }
         this.callbacks.onState("offline");
     }
@@ -187,7 +184,10 @@ export class JournalConnection {
         method: string,
         params: unknown,
         timeoutMs = 30_000,
+        signal?: AbortSignal,
     ): Promise<RpcReply> {
+        const aborted = { ok: false, origin: "teardown", code: "aborted" } as const;
+        if (signal?.aborted) return aborted;
         const requestId = this.makeId();
         if (this.pendingRpc.has(requestId)) {
             return { ok: false, origin: "relay", code: "duplicate_request_id" };
@@ -199,24 +199,28 @@ export class JournalConnection {
             method,
             params,
         };
-        if (!this.send(operation)) return { ok: false, origin: "relay", code: "not_connected" };
+        const send = (): boolean => this.send(operation);
+        if (!send()) return { ok: false, origin: "relay", code: "not_connected" };
 
         return new Promise<RpcReply>((resolve) => {
-            const timeoutTimer = window.setTimeout(() => {
+            const finish = (reply: RpcReply): void => {
                 const pending = this.pendingRpc.get(requestId);
-                if (!pending) return;
-                window.clearTimeout(pending.backoffTimer);
-                this.pendingRpc.delete(requestId);
-                resolve({ ok: false, origin: "timeout", code: "timeout" });
-            }, timeoutMs);
+                if (pending) this.resolveRpc(requestId, pending, reply);
+            };
+            const onAbort = (): void => finish(aborted);
+            const timeoutTimer = window.setTimeout(
+                () => finish({ ok: false, origin: "timeout", code: "timeout" }),
+                timeoutMs,
+            );
             this.pendingRpc.set(requestId, {
                 resolve,
                 timeoutTimer,
                 retriesLeft: 2,
-                method,
-                params,
+                send,
+                removeAbort: signal && (() => signal.removeEventListener("abort", onAbort)),
                 agentDeviceId,
             });
+            signal?.addEventListener("abort", onAbort, { once: true });
         });
     }
 
@@ -400,14 +404,7 @@ export class JournalConnection {
                 pending.backoffTimer = window.setTimeout(() => {
                     pending.backoffTimer = undefined;
                     if (!this.pendingRpc.has(requestId)) return;
-                    const sent = this.send({
-                        op: "agent_request",
-                        request_id: requestId,
-                        agent_device_id: pending.agentDeviceId,
-                        method: pending.method,
-                        params: pending.params,
-                    });
-                    if (!sent) {
+                    if (!pending.send()) {
                         this.resolveRpc(requestId, pending, {
                             ok: false,
                             origin: "relay",
@@ -505,6 +502,7 @@ export class JournalConnection {
         window.clearTimeout(pending.timeoutTimer);
         window.clearTimeout(pending.backoffTimer);
         this.pendingRpc.delete(requestId);
+        pending.removeAbort?.();
         pending.resolve(reply);
     }
 

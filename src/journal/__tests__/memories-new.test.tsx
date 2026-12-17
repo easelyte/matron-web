@@ -18,7 +18,7 @@ import { inScopeTab, placeLabel, scopeTabCounts, visibleSections } from "../new/
 import { clearMemoryDrafts } from "../tracker/memory-draft";
 import { MemoryDetail } from "../tracker/MemoryDetail";
 import { TrackerPane } from "../tracker/TrackerPane";
-import type { ClientState, Memory } from "../types";
+import type { ClientState, DeviceDTO, Memory, RpcReply } from "../types";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -802,5 +802,169 @@ describe("the current look's editor", () => {
         act(() => root.render(<TrackerPane client={c} state={state(MEMORIES.slice(0, 4))} />));
         expect($('[data-notice="gone"]').textContent).toContain("deleted elsewhere");
         expect($<HTMLInputElement>("#mj-memory-description").value).toBe("Works in UTC+1");
+    });
+});
+
+describe("Box notes", () => {
+    const boxTab = () => $$('[role="tab"]').find((tab) => tab.textContent?.startsWith("Box notes"))!;
+    const agent = (id: number, name: string, connected = true): DeviceDTO => ({
+        device_id: id,
+        kind: "agent",
+        connected,
+        name,
+        is_self: false,
+    });
+    const goodIndex = { ok: true, origin: "agent", result: { claude_md: [], projects: [] } } as const;
+
+    it("waits for the tab, drops a late roster on leave, and loads on the next visit", async () => {
+        let deliver!: (devices: DeviceDTO[]) => void;
+        const listDevices = jest
+            .fn()
+            .mockReturnValueOnce(
+                new Promise<DeviceDTO[]>((resolve) => {
+                    deliver = resolve;
+                }),
+            )
+            .mockResolvedValue([agent(7, "box-a")]);
+        const boxMemoryRequest = jest.fn().mockResolvedValue(goodIndex);
+        render({ boxNotes: { listDevices, boxMemoryRequest } });
+        expect(listDevices).not.toHaveBeenCalled();
+
+        await clickAsync(boxTab());
+        expect(listDevices).toHaveBeenCalledTimes(1);
+        click($('[data-tab="all"]'));
+        await act(async () => deliver([agent(7, "box-a")]));
+        expect(boxMemoryRequest).not.toHaveBeenCalled();
+
+        await clickAsync(boxTab());
+        expect(boxMemoryRequest).toHaveBeenCalledTimes(1);
+        expect(container.textContent).toContain("This box has no Claude Code memories.");
+    });
+
+    it("cancels the in-flight box index on leave and ignores its continuation", async () => {
+        let deliver!: (reply: RpcReply) => void;
+        const boxMemoryRequest = jest.fn().mockReturnValue(
+            new Promise<RpcReply>((resolve) => {
+                deliver = resolve;
+            }),
+        );
+        render({ boxNotes: { listDevices: async () => [agent(7, "box-a")], boxMemoryRequest } });
+        await clickAsync(boxTab());
+        const signal = boxMemoryRequest.mock.calls[0][3] as AbortSignal;
+        expect(signal.aborted).toBe(false);
+
+        click($('[data-tab="all"]'));
+        expect(signal.aborted).toBe(true);
+        await act(async () =>
+            deliver({
+                ...goodIndex,
+                result: {
+                    ...goodIndex.result,
+                    claude_md: [{ path: "/workspace/CLAUDE.md" }],
+                    more_claude_md: 1,
+                },
+            }),
+        );
+        expect(boxMemoryRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops work when the document is hidden and resumes an unfinished visit", async () => {
+        let deliver!: (reply: RpcReply) => void;
+        const boxMemoryRequest = jest
+            .fn()
+            .mockReturnValueOnce(
+                new Promise<RpcReply>((resolve) => {
+                    deliver = resolve;
+                }),
+            )
+            .mockResolvedValue(goodIndex);
+        const visibility = jest.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+        try {
+            render({ boxNotes: { listDevices: async () => [agent(7, "box-a")], boxMemoryRequest } });
+            await clickAsync(boxTab());
+            const signal = boxMemoryRequest.mock.calls[0][3] as AbortSignal;
+            visibility.mockReturnValue("hidden");
+            act(() => document.dispatchEvent(new Event("visibilitychange")));
+            expect(signal.aborted).toBe(true);
+            await act(async () => deliver(goodIndex));
+            expect(boxMemoryRequest).toHaveBeenCalledTimes(1);
+
+            visibility.mockReturnValue("visible");
+            await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+            expect(boxMemoryRequest).toHaveBeenCalledTimes(2);
+            expect(container.textContent).toContain("This box has no Claude Code memories.");
+        } finally {
+            visibility.mockRestore();
+        }
+    });
+
+    it("lists sleeping and outdated boxes by name without chips or reads for them", async () => {
+        const boxMemoryRequest = jest
+            .fn()
+            .mockImplementation(async (id: number) =>
+                id === 8 ? { ok: false, origin: "agent", code: "unknown_method" } : goodIndex,
+            );
+        render({
+            memories: undefined,
+            listStatus: { title: "Couldn't load memories" },
+            boxNotes: {
+                listDevices: async () => [agent(7, "box-a"), agent(8, "box-b"), agent(9, "box-c", false)],
+                boxMemoryRequest,
+            },
+        });
+        await clickAsync(boxTab());
+        expect(container.textContent).toContain("On your boxes");
+        expect(container.textContent).toContain("Asleep: box-c");
+        expect(container.textContent).toContain("Needs a bridge update: box-b");
+        expect($$('[aria-label="Box"] button').map((chip) => chip.textContent)).toEqual(["box-a · 0"]);
+        expect(boxMemoryRequest.mock.calls.map(([id]) => id)).toEqual([7, 8]);
+        expect($(".mn_MemNew")).toBeNull();
+    });
+
+    it("shows more rows, searches only the index, and cancels an open body on Back", async () => {
+        const files = Array.from({ length: 10 }, (_, i) => ({ file: `note-${i}.md`, title: `Note ${i}` }));
+        let deliver!: (reply: RpcReply) => void;
+        const boxMemoryRequest = jest
+            .fn()
+            .mockResolvedValueOnce({
+                ...goodIndex,
+                result: {
+                    claude_md: [],
+                    projects: [{ dir: "repo", memory_dir: "/workspace/memory", offset: 0, memories: files }],
+                },
+            })
+            .mockReturnValueOnce(
+                new Promise<RpcReply>((resolve) => {
+                    deliver = resolve;
+                }),
+            );
+        render({ boxNotes: { listDevices: async () => [agent(7, "box-a")], boxMemoryRequest } });
+        await clickAsync(boxTab());
+        expect($$(".mn_BoxNotes .mn_MemRow")).toHaveLength(8);
+        click($$(".mn_BoxNotes .mn_MemLink").find((button) => button.textContent?.startsWith("Show 2 more"))!);
+        expect($$(".mn_BoxNotes .mn_MemRow")).toHaveLength(10);
+
+        type($('input[aria-label="Memories search"]'), "note-9");
+        expect($$(".mn_BoxNotes .mn_MemRow")).toHaveLength(1);
+        expect(boxMemoryRequest).toHaveBeenCalledTimes(1);
+        await clickAsync($(".mn_BoxNotes .mn_MemRow"));
+        expect($(".mn_MemDetail").textContent).toContain("/workspace/memory/note-9.md");
+        const signal = boxMemoryRequest.mock.calls[1][3] as AbortSignal;
+        click($('[aria-label="Back to Memories"]'));
+        expect(signal.aborted).toBe(true);
+        await act(async () =>
+            deliver({
+                ok: true,
+                origin: "agent",
+                result: {
+                    path: "/workspace/memory/note-9.md",
+                    offset: 0,
+                    body: "late",
+                    next_offset: 4,
+                },
+            }),
+        );
+        expect(boxMemoryRequest).toHaveBeenCalledTimes(2);
+        expect($(".mn_BoxNotes .mn_MemRow").textContent).toContain("Note 9");
     });
 });

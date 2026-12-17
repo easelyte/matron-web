@@ -52,6 +52,23 @@ describe("JournalConnection RPC transport", () => {
         jest.useRealTimers();
     });
 
+    it("aborts pending RPCs, including not_ready retries, and ignores late replies", async () => {
+        const { connection, internal, socket } = harness();
+        const send = jest.spyOn(connection, "send").mockReturnValue(true);
+        const controller = new AbortController();
+        const reply = connection.agentRequest(7, "local_memories", {}, 15_000, controller.signal);
+        await frame(internal, socket, { kind: "control", op: "error", request_id: "request-1", code: "not_ready" });
+        controller.abort();
+        await expect(reply).resolves.toMatchObject({ ok: false, code: "aborted" });
+        await frame(internal, socket, {
+            kind: "rpc",
+            response: { request_id: "request-1", agent_device_id: 7, ok: true, result: {} },
+        });
+        jest.advanceTimersByTime(15_000);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
     it("correlates an rpc response and ignores a duplicate multicast response", async () => {
         const { connection, connectionCallbacks, internal, socket } = harness();
         const send = jest.spyOn(connection, "send").mockReturnValue(true);

@@ -48,9 +48,11 @@ const MemoriesMount = lazy(() => import("../new/memories/MemoriesMount"));
 export function TrackerPane({
     client,
     state,
+    visible = true,
 }: {
     client: MatronJournalClient;
     state: ClientState;
+    visible?: boolean;
 }): React.ReactElement {
     const view = state.trackerView?.view ?? "inbox";
     const selectedItemId = state.trackerView?.selectedItemId;
@@ -719,7 +721,7 @@ export function TrackerPane({
                             </div>
                         }
                     >
-                        <MemoriesMount client={client} state={state} />
+                        <MemoriesMount client={client} state={state} visible={visible} />
                     </Suspense>
                 </div>
             ) : forYouHostsDetail ? (

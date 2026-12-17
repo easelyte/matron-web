@@ -19,6 +19,8 @@ import path from "node:path";
 import { chromium, expect } from "@playwright/test";
 import { OUT, ensureDesign, openPage, serve } from "./lib.mjs";
 
+import { BOX_NOTES_CASES, boxNotesParams, showBoxNotes } from "./phone.mjs";
+
 const argv = process.argv.slice(2);
 const i = argv.indexOf("--look");
 const look = i >= 0 ? argv[i + 1] : "current";
@@ -79,6 +81,31 @@ try {
             }
         } finally {
             await context.close();
+        }
+        if (look === "new") {
+            for (const name of Object.keys(BOX_NOTES_CASES)) {
+                for (const [platform, viewport] of Object.entries({
+                    desktop: VIEWPORT,
+                    phone: { width: 390, height: 844 },
+                })) {
+                    const { context, page } = await openPage(browser, {
+                        viewport,
+                        theme,
+                        now: "2026-06-10T10:42:00Z",
+                        url: `${base}/?${boxNotesParams(name)}&theme=${theme}`,
+                    });
+                    try {
+                        await showBoxNotes(page, name);
+                        await page.screenshot({
+                            path: path.join(dir, `${name}--${platform}--${theme}.png`),
+                            animations: "disabled",
+                        });
+                        shots++;
+                    } finally {
+                        await context.close();
+                    }
+                }
+            }
         }
         for (const s of overlays) {
             const { context, page } = await openPage(browser, {

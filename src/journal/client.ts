@@ -6838,6 +6838,18 @@ export class MatronJournalClient {
         return this.setSynced("unread_marks", id, false);
     }
 
+    public boxMemoryRequest(
+        box: number,
+        method: "local_memories" | "local_memory_get",
+        params: object,
+        signal: AbortSignal,
+    ): Promise<RpcReply> {
+        return (
+            this.connection?.agentRequest(box, method, params, 15_000, signal) ??
+            Promise.resolve({ ok: false, origin: "relay", code: "not_connected" })
+        );
+    }
+
     private agentRpc(agentDeviceId: number, method: string, params: unknown): Promise<RpcReply> {
         return (
             this.connection?.agentRequest(agentDeviceId, method, params) ??
