@@ -1708,6 +1708,19 @@ Please see LICENSE files in the repository root for full details.
     border-left: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
+[data-look="new"] .mj_QuietFoldLine {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-2) var(--matron-space-4);
+}
+
+[data-look="new"] .mj_QuietFoldLine > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 [data-look="new"] .mj_SystemGroup > ol > .mj_EventTile[data-layout="bubble"] {
     margin: 0;
 }

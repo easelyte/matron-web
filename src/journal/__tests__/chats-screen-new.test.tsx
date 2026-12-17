@@ -1029,6 +1029,49 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
     });
 
+    it.each([false, true])("jumps from Quiet to Everything with Developer view set to %s", async (developer) => {
+        if (developer) localStorage.setItem("matron.showTheWork", "true");
+        await lookOn();
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 2000,
+                payload: { body: "Routine reply", turn_causes: [{ kind: "routine" }] },
+            },
+            { ...EVENTS[1], seq: 4, ts: T + 3000, payload: { body: "Alert reply", turn_causes: [{ kind: "alert" }] } },
+            {
+                ...EVENTS[1],
+                seq: 5,
+                ts: T + 4000,
+                payload: { body: "Your reply", turn_causes: [{ kind: "user_message", ref: "c1:1" }] },
+            },
+        ];
+        const client = await render({ coordinatorConvoId: CONVERSATION.id, events });
+        const fold = body().querySelector<HTMLDetailsElement>(".mj_SystemGroup")!;
+        expect(fold.querySelector("summary")?.textContent).toContain("2 background events");
+        expect(fold.open).toBe(false);
+        expect(fold.querySelectorAll(".mj_QuietFoldLine")).toHaveLength(2);
+        expect(fold.compareDocumentPosition(body().querySelector('[data-event-id="5"]')!)).toBe(
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+        await act(async () => {
+            await client.focusMessage(CONVERSATION.id, 5);
+        });
+        expect(fold.isConnected).toBe(true);
+        await act(async () => {
+            await client.focusMessage(CONVERSATION.id, 4, developer ? "link" : "search");
+        });
+        expect(localStorage.getItem("matron.coordinatorAllEvents")).toBe("true");
+        expect(localStorage.getItem("matron.showTheWork")).toBe(developer ? "true" : null);
+        expect(fold.isConnected).toBe(false);
+        const target = body().querySelector('[data-event-id="4"]');
+        expect(target?.textContent).toContain("Alert reply");
+        expect(target?.classList.contains("mj_EventTile_focused")).toBe(true);
+        expect(client.getSnapshot().focusTarget).toBeUndefined();
+    });
+
     it.each([390, 1440])(
         "shows the Coordinator actions first and includes relevant chat actions at %s",
         async (width) => {
@@ -1056,20 +1099,20 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(header().querySelector('[aria-label="Search in chat"]')).not.toBeNull();
             expect(await openMenu()).toEqual([
                 "Routines",
-                "Show all events",
+                "Everything",
                 ...(width === 390 ? ["Media", "Usage", "Compact context"] : []),
                 "Notifications",
                 "Model and effort…",
                 "Enable browser tools…",
                 "Mark as unread",
             ]);
-            expect(body().textContent).not.toContain("Daily routine");
-            await pickMenuItem("Show all events");
+            expect(body().querySelector(".mj_QuietFoldLine")?.textContent).toContain("Daily routine");
+            await pickMenuItem("Everything");
             expect(body().textContent).toContain("Daily routine");
             expect(localStorage.getItem("matron.coordinatorAllEvents")).toBe("true");
             await openMenu();
-            await pickMenuItem("Hide routine events");
-            expect(body().textContent).not.toContain("Daily routine");
+            await pickMenuItem("Quiet");
+            expect(body().querySelector(".mj_QuietFoldLine")?.textContent).toContain("Daily routine");
 
             await openMenu();
             await pickMenuItem("Mark as unread");

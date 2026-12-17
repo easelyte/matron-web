@@ -286,6 +286,48 @@ try {
             }
         }
     }
+    for (const [width, developer] of [
+        [1280, false],
+        [390, true],
+    ]) {
+        const { page, context, errors, blocked } = await openPage(browser, {
+            viewport: { width, height: 860 },
+            theme: "light",
+            now: Date.parse("2026-06-10T10:42:00Z"),
+            url: `${base}/?screen=chats&chat=c-coord&coordinatorQuiet=1&look.chats=new&look.shell=new&find=1${developer ? "&eventWork=1" : ""}`,
+        });
+        try {
+            const summary = page.getByText("6 background events", { exact: true });
+            const folded = page.locator(".mj_QuietFoldLine", { hasText: "Build monitor update" });
+            await summary.waitFor();
+            check(`${width} background reply collapsed`, await folded.isVisible(), false);
+            await summary.click();
+            await folded.waitFor();
+            await summary.click();
+            await folded.waitFor({ state: "hidden" });
+            await page.getByRole("button", { name: "Search in chat" }).click();
+            const input = page.locator(".mj_FindInChat_input");
+            await input.fill("cache refreshed");
+            await input.press("Enter");
+            await page
+                .locator('[data-find-match="current"]')
+                .getByText(/cache refreshed/i)
+                .waitFor();
+            check(
+                `${width} persisted Everything`,
+                await page.evaluate(() => localStorage.getItem("matron.coordinatorAllEvents")),
+                "true",
+            );
+            check(
+                `${width} Developer view`,
+                await page.evaluate(() => localStorage.getItem("matron.showTheWork")),
+                developer ? "true" : null,
+            );
+            check(`${width} network and page errors`, networkProblems(errors, blocked).join("; "), "");
+        } finally {
+            await context.close();
+        }
+    }
 } finally {
     await browser.close();
     server.close();
