@@ -34,7 +34,7 @@ it("uses the exact link with a credentialless preflighted GET and maps only the 
         method: "GET",
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         credentials: "omit",
-        redirect: "error",
+        redirect: "manual",
         cache: "no-store",
         referrerPolicy: "no-referrer",
         signal: expect.any(AbortSignal),
@@ -46,7 +46,9 @@ it.each([
     [Response.json({ label: "Missing token" }), "legacy"],
     [Response.json({ code: "answered" }, { status: 409 }), "answered"],
     [Response.json({ code: "expired" }, { status: 403 }), "expired"],
-    [Response.json({ error: "fixture internal text" }, { status: 502 }), "fallback"],
+    [Response.json({ error: "fixture internal text" }, { status: 502 }), "retry"],
+    [Response.json({ error: "fixture internal text" }, { status: 400 }), "HTTP 400"],
+    [Response.redirect(href, 307), "redirect"],
 ])("handles failed or terminal reads", async (response, result) => {
     jest.spyOn(globalThis, "fetch").mockResolvedValue(response);
     expect(await readSecret(href, signal)).toBe(result);
@@ -58,6 +60,7 @@ it.each([
     [Response.json({}, { status: 409 }), "answered"],
     [Response.json({}, { status: 403 }), "expired"],
     [new Response(null, { status: 413 }), "toolarge"],
+    [Response.redirect(href, 307), "redirect"],
     [Response.json({ error: "fixture internal text" }, { status: 502 }), "retry"],
 ])("posts only the token and unchanged value and maps the result", async (response, result) => {
     const fetch = jest.spyOn(globalThis, "fetch").mockResolvedValue(response);
@@ -69,7 +72,7 @@ it.each([
             method: "POST",
             body: JSON.stringify({ token: "fixture", value }),
             credentials: "omit",
-            redirect: "error",
+            redirect: "manual",
             cache: "no-store",
             referrerPolicy: "no-referrer",
         }),
