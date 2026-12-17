@@ -49,18 +49,17 @@ Three kinds of surface:
 - **secondary**: a screen opened from one, such as an item, a project or Settings;
 - **sheet**.
 
-On a phone, secondary screens and sheets are dense. They use a 13px body, and the only text
-above it is one 15px semibold title. That title can be the sheet's header, or the content's own
-title beside the header, at the same size.
+On a phone, secondary screens and sheets are dense. They use a 13px body, and the header title is the only text above it: 15px
+semibold. A content title inside, such as a request's own title, is body semibold.
 
-| Role      | Phone primary                                          | Phone secondary, sheet   | Desktop                                      | Used for                                                      |
-| --------- | ------------------------------------------------------ | ------------------------ | -------------------------------------------- | ------------------------------------------------------------- |
-| Title     | 28 `root-title` (root tab), 20 `page`, 16 `bar` (chat) | 15 `row-title`, semibold | 20 `page` (page), 15 (bar), 16 `bar` (sheet) | one per surface                                               |
-| Row title | 15 `row-title`, semibold                               | (none)                   | 15 `row-title`, semibold (not in sheets)     | list row titles                                               |
-| Reading   | 15 `row-title`                                         | (none)                   | (none)                                       | chat messages                                                 |
-| Body      | 13 `body`                                              | 13 `body`                | 13 `body`                                    | running text, emphasised lines, fields, buttons, links, chips |
-| Caption   | 12 `meta`                                              | 12 `meta`                | 12 `meta`                                    | secondary lines, notes, field and box labels                  |
-| Label     | 11 `label`                                             | 11 `label`               | 11 `label`                                   | small-caps section labels, timestamps, counts                 |
+| Role      | Phone primary                                          | Phone secondary, sheet                | Desktop                                      | Used for                                                      |
+| --------- | ------------------------------------------------------ | ------------------------------------- | -------------------------------------------- | ------------------------------------------------------------- |
+| Title     | 28 `root-title` (root tab), 20 `page`, 16 `bar` (chat) | 15 `row-title`, semibold, header only | 20 `page` (page), 15 (bar), 16 `bar` (sheet) | one per surface                                               |
+| Row title | 15 `row-title`, semibold                               | (none)                                | 15 `row-title`, semibold (not in sheets)     | list row titles                                               |
+| Reading   | 15 `row-title`                                         | (none)                                | (none)                                       | chat messages                                                 |
+| Body      | 13 `body`                                              | 13 `body`                             | 13 `body`                                    | running text, emphasised lines, fields, buttons, links, chips |
+| Caption   | 12 `meta`                                              | 12 `meta`                             | 12 `meta`                                    | secondary lines, notes, field and box labels                  |
+| Label     | 11 `label`                                             | 11 `label`                            | 11 `label`                                   | small-caps section labels, timestamps, counts                 |
 
 Tokens are `--matron-type-<name>`. A phone field is drawn at 16 `bar`, because iOS zooms into a
 field set smaller when it takes focus (see `src/journal/controls.pcss`). It reads as body

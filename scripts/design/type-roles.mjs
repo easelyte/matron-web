@@ -36,7 +36,7 @@ export const ROLES = {
     phone: {
         // 15: chat messages and list row titles; 13 body and controls; 12 captions; 11 labels.
         primary: { text: [15, 13, 12, 11], titles: [28, 20, 16] },
-        // Dense: a 15px semibold title (in the header, or the content's own title), 13 body.
+        // Dense: the header title is the only 15 (semibold); a content title is body semibold.
         secondary: { text: [13, 12, 11], titles: [15] },
         sheet: { text: [13, 12, 11], titles: [15] },
     },
@@ -54,17 +54,16 @@ const HEADING =
 
 /**
  * The findings for one surface's runs ([size, weight, field, heading, element, text]). A title
- * size counts as a title in a heading or a bar, or set semibold or bolder (a sheet's request
- * title); elsewhere it is an off-scale text size.
+ * size counts as a title only in a heading or a bar; elsewhere it is an off-scale text size.
  */
 export function findings(platform, runs, kind) {
     const { text, titles } = ROLES[platform][kind];
     const out = [];
     const titleSizes = new Set();
-    for (const [size, weight, field, heading, element, words] of runs) {
+    for (const [size, , field, heading, element, words] of runs) {
         const role = field && size === FIELD[platform] ? BODY : size;
         // A size that is both a title and a text role (desktop 15) is a title only as a heading.
-        const title = text.includes(role) ? /^h[1-3]\b/.test(element) : heading || weight >= 600;
+        const title = text.includes(role) ? /^h[1-3]\b/.test(element) : heading;
         if (titles.includes(role) && title) titleSizes.add(role);
         else if (!text.includes(role)) out.push(`size   ${size}px ${element} "${words}"`);
     }
