@@ -228,6 +228,7 @@ export function assembleTurns(
     events: readonly JournalEvent[],
     quiet?: (event: JournalEvent) => boolean,
     mediaMessage?: (event: JournalEvent) => boolean,
+    foldStart?: (event: JournalEvent) => boolean,
 ): Turn[] {
     const turns: Turn[] = [];
     let current: Turn | null = null;
@@ -252,6 +253,14 @@ export function assembleTurns(
     };
 
     for (const event of events) {
+        if (foldStart?.(event)) {
+            finish();
+            const fold = emptyTurn(event);
+            fold.notices.push(event);
+            turns.push(fold);
+            lastTs = event.ts;
+            continue;
+        }
         if (isTurnBoundary(event)) {
             finish();
             current = emptyTurn(event, event);
@@ -343,10 +352,14 @@ export function isCommandOnlyTurn(turn: Turn): boolean {
 
 /** The turn live state belongs to: the last one, skipping trailing command-only turns. */
 export function liveTurnOf(turns: readonly Turn[]): Turn | undefined {
+    let first: Turn | undefined;
     for (let index = turns.length - 1; index >= 0; index -= 1) {
-        if (index === 0 || !isCommandOnlyTurn(turns[index])) return turns[index];
+        const turn = turns[index];
+        if (!turn.operator && !turn.events.length) continue; // standalone disclosure
+        if (!isCommandOnlyTurn(turn)) return turn;
+        first = turn;
     }
-    return undefined;
+    return first;
 }
 
 /**

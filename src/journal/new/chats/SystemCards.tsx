@@ -8,7 +8,9 @@ Please see LICENSE files in the repository root for full details.
 import React, { useState, useRef, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { subagentStatus } from "../../subagent-card";
-import type { JournalEvent } from "../../types";
+import { asString, type JournalEvent } from "../../types";
+import { coordinatorEventNotice } from "../../coordinator-notices";
+import { systemNotice } from "../../system-notice";
 import { eventTime, RunningNotice } from "./QuietLine";
 
 export function SystemCard({
@@ -112,14 +114,16 @@ export function SystemGroup({
     count,
     ts,
     live,
-    failed,
+    failed = 0,
     children,
     expanded,
+    noun = "update",
 }: {
     count: number;
     ts: number;
     live?: JournalEvent;
-    failed: number;
+    failed?: number;
+    noun?: string;
     children: React.ReactNode;
     expanded?: boolean;
 }): React.ReactElement {
@@ -128,7 +132,8 @@ export function SystemGroup({
             <details className="mj_SystemGroup" open={expanded || undefined}>
                 <summary data-running={live ? "" : undefined}>
                     <span>
-                        {count} {count === 1 ? "update" : "updates"}
+                        {count} {noun}
+                        {count !== 1 && "s"}
                         {live && (
                             <>
                                 {" "}
@@ -142,5 +147,29 @@ export function SystemGroup({
                 <ol>{children}</ol>
             </details>
         </li>
+    );
+}
+
+export function QuietFold({ events }: { events: JournalEvent[] }): React.ReactElement {
+    return (
+        <SystemGroup count={events.length} ts={events[0].ts} noun="background event">
+            {events.map((event) => {
+                const p = event.payload;
+                const text =
+                    systemNotice(event)?.summary ||
+                    coordinatorEventNotice(event)?.text ||
+                    asString(p.body) ||
+                    asString(p.command) ||
+                    asString(p.filename) ||
+                    asString(p.display_path) ||
+                    event.type.replaceAll("_", " ");
+                return (
+                    <li key={event.seq} className="mj_QuietFoldLine" data-event-id={event.seq}>
+                        <span>{text.trim().split("\n", 1)[0].slice(0, 140)}</span>
+                        <time>{eventTime(event.ts)}</time>
+                    </li>
+                );
+            })}
+        </SystemGroup>
     );
 }

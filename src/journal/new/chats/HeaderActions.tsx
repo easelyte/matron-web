@@ -53,7 +53,7 @@ export function CoordinatorActions({
             </button>
             <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onAllEvents}>
                 {allEvents ? <MarkReadIcon /> : <CodeBracketsIcon />}
-                {allEvents ? "Hide routine events" : "Show all events"}
+                {allEvents ? "Quiet" : "Everything"}
             </button>
         </>
     );
