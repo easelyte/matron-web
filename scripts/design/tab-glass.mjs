@@ -8,19 +8,20 @@ Please see LICENSE files in the repository root for full details.
 import assert from "node:assert/strict";
 import { chromium, expect, webkit } from "@playwright/test";
 import { ensureDesign, serve } from "./lib.mjs";
-import { openPhone, PAGES, TAB_BAR_GAP } from "./phone.mjs";
+import { openPhone, PAGES, expectedTabBottom } from "./phone.mjs";
 
+const TAB_HEIGHT = 62;
 const lists = {
-    chats: [".mj_ConversationList", ".mj_ConversationListItem_wrapper", 112],
-    "for-you": [".mn_FyList", ".mn_FyRow", 112],
+    chats: [".mj_ConversationList", ".mj_ConversationListItem_wrapper", 10],
+    "for-you": [".mn_FyList", ".mn_FyRow", 10],
     // A short viewport makes the four real More rows overflow.
-    more: [".mn_ShellMore_rows", ".mn_ShellMore_row", 104],
-    coordinator: [".mj_ChatView_messagePanel", ".mj_ChatView_messageList > li:not(.mj_TimelineSpacer)", 182],
+    more: [".mn_ShellMore_rows", ".mn_ShellMore_row", 2],
+    // The composer adds 62px of height and an 8px gap above the bar.
+    coordinator: [".mj_ChatView_messagePanel", ".mj_ChatView_messageList > li:not(.mj_TimelineSpacer)", 80],
 };
 const host = ".mn_ShellTabBarHost";
 const composer = ".mj_Composer_wrapper";
 const now = "2026-06-10T10:42:00Z";
-const insets = { top: 0, bottom: 34, left: 0, right: 0 };
 
 async function glass(page) {
     return page.locator(host).evaluate((el) => {
@@ -49,7 +50,7 @@ async function glass(page) {
     });
 }
 
-async function checkList(page, name, [selector, row, installedPadding], standalone, label) {
+async function checkList(page, name, [selector, row, clearanceAboveBar], tabBottom, label) {
     const list = page.locator(selector + ":visible");
     const geometry = () =>
         list.evaluate(
@@ -96,7 +97,7 @@ async function checkList(page, name, [selector, row, installedPadding], standalo
             .toEqual({ remaining: 0, firstVisible: true, overlap: 0 });
     await scrollToEnd();
     const end = await geometry();
-    assert.equal(end.padding, installedPadding - (standalone ? 0 : insets.bottom), `${label}: scroll clearance`);
+    assert.equal(end.padding, tabBottom + TAB_HEIGHT + clearanceAboveBar, `${label}: scroll clearance`);
     assert.ok(end.viewport > end.barBottom, `${label}: the scroll viewport extends below the floating bar`);
     await expect
         .poll(
@@ -147,6 +148,8 @@ try {
         const browser = await engine.launch();
         try {
             for (const standalone of [true, false]) {
+                const insets = { top: 0, bottom: standalone ? 34 : 0, left: 0, right: 0 };
+                const tabBottom = expectedTabBottom(insets.bottom);
                 for (const [name, list] of Object.entries(lists)) {
                     const page =
                         name === "coordinator"
@@ -164,17 +167,14 @@ try {
                         now,
                         standalone,
                         theme: standalone ? "dark" : "light",
-                        insets: { ...insets, bottom: standalone ? 34 : 0 },
+                        insets,
                     });
                     try {
                         const label = `${engine.name()} ${standalone ? "standalone" : "web"} ${name}`;
-                        await checkList(tab, name, list, standalone, label);
+                        await checkList(tab, name, list, tabBottom, label);
                         const facts = await glass(tab);
                         assert.deepEqual(facts.layers, [[true, "blur(24px) saturate(1.8)"]]);
-                        assert.deepEqual(
-                            [facts.height, facts.bottom, facts.gap],
-                            [62, TAB_BAR_GAP + (standalone ? insets.bottom : 0), 8],
-                        );
+                        assert.deepEqual([facts.height, facts.bottom, facts.gap], [TAB_HEIGHT, tabBottom, 8]);
                         assert.deepEqual(facts.searchSize, [62, 62]);
                         assert.notEqual(facts.mask, "none");
                         assert.match(facts.tint, standalone ? /\/ 0\.46\)$/ : /\/ 0\.5\)$/);

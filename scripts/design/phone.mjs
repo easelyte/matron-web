@@ -17,7 +17,7 @@ Please see LICENSE files in the repository root for full details.
  *   overflow   the document wider than the window, or an element past its right edge
  *   tap        an interactive element whose hit area is under 44x44 (padding and pseudo-elements
  *              count: the hit area is probed with elementFromPoint, not read off the box)
- *   inset      the tab bar, page headers, sheets and fixed footers clear the safe-area insets
+ *   inset      the tab bar sits at the native offset, and headers and fixed controls respect the safe area
  *   clip       a title, label or badge cut or ellipsized
  *   zoom       a field whose text is under 16 (iOS zooms in on focus)
  *   dark       on dark pages, a colour that does not follow the theme (see darkAudit)
@@ -39,7 +39,7 @@ export const SIZES = [
 const THEMES = ["light", "dark"];
 /** An iPhone's portrait insets: the status bar with the Dynamic Island, and the home indicator. */
 export const INSETS = { top: 59, bottom: 34, left: 0, right: 0 };
-export const TAB_BAR_GAP = 6;
+export const expectedTabBottom = (bottomInset) => Math.max(6, bottomInset - 12);
 const TAP = 44;
 const LOOKS = ["for-you", "shell", "settings", "search", "memories", "chats", "mission", "projects"]
     .map((k) => `look.${k}=new`)
@@ -340,7 +340,7 @@ export const DARK_KNOWN = [[".mn_BxGauge_track", "a mix of the text and card tok
 /** Reads every problem off the page. */
 export async function audit(page, insets) {
     return page.evaluate(
-        ({ insets, tabBarGap, TAP, DESIGNED_ELLIPSIS, KNOWN }) => {
+        ({ insets, tabBottom, TAP, DESIGNED_ELLIPSIS, KNOWN }) => {
             const KNOWN_TAP = KNOWN;
             const vw = window.innerWidth;
             const vh = window.innerHeight;
@@ -504,7 +504,6 @@ export async function audit(page, insets) {
                 if (band !== pageFill) out.inset.push(`inset bands ${band}, the page below them ${pageFill}`);
             }
             // Safe-area insets.
-            const tabBottom = tabBarGap + insets.bottom;
             const bar = document.querySelector('[data-testid="shell-tab-bar"] .mn_ShellTabBar');
             if (bar && visible(bar)) {
                 const gap = vh - bar.getBoundingClientRect().bottom;
@@ -590,7 +589,7 @@ export async function audit(page, insets) {
             for (const k of Object.keys(out)) out[k] = [...new Set(out[k])];
             return out;
         },
-        { insets, tabBarGap: TAB_BAR_GAP, TAP, DESIGNED_ELLIPSIS, KNOWN: KNOWN_TAP },
+        { insets, tabBottom: expectedTabBottom(insets.bottom), TAP, DESIGNED_ELLIPSIS, KNOWN: KNOWN_TAP },
     );
 }
 
