@@ -6,12 +6,14 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React from "react";
+import { deferred } from "../../lazy";
+import { SheetFrame } from "../../deferred-ui";
 import type { MatronJournalClient } from "../../client";
 import type { ClientState } from "../../types";
 import type { ConversationRoom } from "../../conversation-rooms";
 import { NotifyMenuItems, RoomsMenuItems, onMenuKeyDown } from "../../ChatHeaderRooms";
 import { trackOpeningPointer } from "../../use-dismissable-popover";
-import { AlarmIcon, BellIcon, BellSlashIcon, CodeBracketsIcon, Icon, MarkReadIcon } from "../../icons";
+import { AlarmIcon, BellIcon, BellSlashIcon, CheckIcon, Icon } from "../../icons";
 
 export function NotificationAction({
     silenced,
@@ -43,7 +45,7 @@ export function CoordinatorActions({
 }: {
     allEvents: boolean;
     onRoutines: () => void;
-    onAllEvents: () => void;
+    onAllEvents: (value: boolean) => void;
 }) {
     return (
         <>
@@ -51,11 +53,68 @@ export function CoordinatorActions({
                 <AlarmIcon />
                 Routines
             </button>
-            <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onAllEvents}>
-                {allEvents ? <MarkReadIcon /> : <CodeBracketsIcon />}
-                {allEvents ? "Quiet" : "Everything"}
-            </button>
+            <div className="mn_CoordinatorMenuShow" role="group" aria-label="Show">
+                <div aria-hidden="true">Show</div>
+                {[false, true].map((showAll) => (
+                    <button
+                        key={String(showAll)}
+                        className="mj_ConversationMenu_item"
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={showAll === allEvents}
+                        onClick={() => onAllEvents(showAll)}
+                    >
+                        {showAll === allEvents ? <CheckIcon /> : <Icon />}
+                        {showAll ? "Everything" : "Quiet"}
+                    </button>
+                ))}
+            </div>
         </>
+    );
+}
+
+export function RequestsGlyph() {
+    return (
+        <Icon>
+            <path d="M3 11a9 9 0 1 1 2.7 7M3 5v6h6m3-4v5l3 2" />
+        </Icon>
+    );
+}
+
+type RequestsProps = React.ComponentProps<typeof import("./YourRequests").YourRequests>;
+export const RequestsBrowser = deferred<RequestsProps>(
+    () => import(/* webpackChunkName: "your-requests" */ "./YourRequests").then((module) => module.YourRequests),
+    ({ onClose }, failed) => (
+        <SheetFrame
+            label="Your requests"
+            scrimClassName="mj_UploadConfirm_scrim"
+            sheetClassName="mj_UploadConfirm"
+            newLook
+            failed={failed}
+            onClose={onClose}
+        />
+    ),
+    false,
+);
+
+export function QuietToggle({ allEvents, onToggle }: { allEvents: boolean; onToggle: () => void }) {
+    return (
+        <button
+            className="mj_IconButton"
+            type="button"
+            aria-label="Quiet view"
+            aria-pressed={!allEvents}
+            title={
+                allEvents
+                    ? "Showing everything. Click for Quiet view."
+                    : "Background events are folded. Click to show everything."
+            }
+            onClick={onToggle}
+        >
+            <Icon>
+                <path d="M4 6h16M7 12h10M10 18h4" />
+            </Icon>
+        </button>
     );
 }
 

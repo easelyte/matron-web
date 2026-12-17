@@ -297,7 +297,9 @@ try {
             url: `${base}/?screen=chats&chat=c-coord&coordinatorQuiet=1&look.chats=new&look.shell=new&find=1${developer ? "&eventWork=1" : ""}`,
         });
         try {
-            const summary = page.getByText("6 background events", { exact: true });
+            const summary = page.getByText("6 background events: 1 routine, 3 replies, 1 room message, 1 alert", {
+                exact: true,
+            });
             const folded = page.locator(".mj_QuietFoldLine", { hasText: "Build monitor update" });
             await summary.waitFor();
             check(`${width} background reply collapsed`, await folded.isVisible(), false);

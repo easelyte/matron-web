@@ -100,6 +100,9 @@ export { readerInput, followReaderScroll } from "./reader-input";
 export {
     NotificationAction,
     CoordinatorActions,
+    QuietToggle,
+    RequestsBrowser,
+    RequestsGlyph,
     ModelEffortAction,
     NotifyOverflowMenu,
     RoomsOverflowMenu,

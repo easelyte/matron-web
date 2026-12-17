@@ -1,0 +1,256 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import fs from "node:fs";
+import path from "node:path";
+import { chromium, devices, expect, webkit } from "@playwright/test";
+import { openPage, OUT, serve } from "./lib.mjs";
+import { openPhone } from "./phone.mjs";
+
+const { server, base } = await serve();
+const out = path.join(OUT, "coordinator-requests");
+fs.mkdirSync(out, { recursive: true });
+const shots = [
+    "quiet",
+    "expanded",
+    "everything",
+    "menu",
+    "list-loading",
+    "list",
+    "list-large",
+    "list-empty",
+    "list-error",
+    "answers-loading",
+    "answers",
+    "answers-empty",
+    "answers-error",
+    "hidden",
+    "visible",
+    "milestone",
+    "search-history",
+    "omitted",
+    "request-history",
+    "no-coordinator",
+];
+const menuButton = (page) => page.getByRole("button", { name: "Conversation actions" });
+const open = async (page, phone) => {
+    if (phone) {
+        await menuButton(page).click();
+        await page.getByRole("menuitem", { name: "Your requests" }).click();
+    } else await page.getByRole("button", { name: "Your requests" }).click();
+    const browser = page.locator("dialog").and(page.getByRole("dialog", { name: "Your requests" }));
+    await expect(browser).toBeVisible();
+    return browser;
+};
+
+async function check(browser, phone, theme, state, run, engine = "chromium") {
+    const viewport = phone ? { width: 390, height: 845 } : { width: 1440, height: 801 };
+    const fixtures = new URLSearchParams({
+        screen: "chats",
+        chat: "c-coord",
+        theme,
+        quietreq: state,
+        "look.chats": "new",
+        "look.shell": "new",
+    });
+    const now = Date.parse("2026-06-10T10:42:00Z");
+    const opened = phone
+        ? await openPhone(
+              browser,
+              base,
+              { params: fixtures.toString(), wait: '[data-ready="1"]' },
+              {
+                  size: viewport,
+                  theme,
+                  now,
+                  standalone: true,
+                  device: devices["iPhone 13"],
+              },
+          )
+        : await openPage(browser, { viewport, theme, now, url: `${base}/?${fixtures}` });
+    const page = opened.page ?? opened.tab;
+    const { context, errors, blocked = [] } = opened;
+    try {
+        const chunk =
+            state === "list" ? page.waitForRequest(/\/your-requests\.[^/]+\.js$/, { timeout: 10_000 }) : undefined;
+        await Promise.all([run(page, context), chunk]);
+        expect(errors).toEqual([]);
+        expect(
+            blocked.filter((request) => !/^GET https:\/\/journal\.example\/(notify|coordinator)$/.test(request)),
+        ).toEqual([]);
+        console.log(`PASS ${state} ${phone ? "phone" : "web"} ${theme} ${engine}`);
+    } finally {
+        await context.close();
+    }
+}
+
+async function shotState(page, state, phone) {
+    const header = page.locator(".mj_ChatHeader");
+    if (state === "no-coordinator") {
+        await expect(header.getByRole("button", { name: "Your requests" })).toHaveCount(0);
+        await expect(header.getByRole("button", { name: "Quiet view" })).toHaveCount(0);
+        return;
+    }
+    await expect(header).toBeVisible();
+    const fold = page.locator(".mj_QuietFold").filter({ hasText: "Daily briefing fired" }).first();
+    if (["quiet", "expanded", "everything", "menu"].includes(state)) {
+        if (state === "everything") {
+            await expect(page.locator(".mj_QuietFold")).toHaveCount(0);
+            await page.getByText("Daily briefing fired", { exact: true }).first().scrollIntoViewIfNeeded();
+        } else if (state === "menu") {
+            await menuButton(page).click();
+            await expect(page.getByRole("menuitemradio", { name: "Quiet" })).toHaveAttribute("aria-checked", "true");
+            await expect(page.getByRole("menuitemradio", { name: "Everything" })).toHaveAttribute(
+                "aria-checked",
+                "false",
+            );
+            if (phone) await expect(page.getByRole("menuitem", { name: "Your requests" })).toBeVisible();
+        } else {
+            const summary = fold.locator("summary");
+            await expect(summary).toContainText(/background events:.*1 routine/);
+            await expect(summary.locator("time")).toHaveAttribute(
+                "datetime",
+                await fold.locator("li time").first().getAttribute("datetime"),
+            );
+            await summary.scrollIntoViewIfNeeded();
+            if (state === "expanded") {
+                await summary.click();
+                await expect(fold.locator("li").first()).toBeVisible();
+            }
+        }
+        return;
+    }
+    if (!/^(list|answers)/.test(state)) {
+        if (state === "request-history") {
+            const dialog = await open(page, phone);
+            await dialog.getByText("Can you find the original release checklist?").click();
+            await dialog.getByRole("button", { name: "Show in chat" }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(page.locator('[data-event-id="101"].mj_EventTile_focused')).toBeInViewport();
+            await expect(page.locator(".mj_QuietFold").first()).toBeAttached();
+        } else {
+            const seq = { hidden: 114, visible: 123, milestone: 117, "search-history": 101, omitted: 122 }[state];
+            await page.evaluate(
+                ({ seq, search }) =>
+                    window.dispatchEvent(
+                        new CustomEvent("fixture-request-focus", {
+                            detail: { seq, owner: search ? "search" : undefined },
+                        }),
+                    ),
+                { seq, search: state === "search-history" },
+            );
+            await expect(page.locator(".mj_EventTile_focused").first()).toBeInViewport();
+        }
+        return;
+    }
+    const dialog = await open(page, phone);
+    const loading = dialog.getByRole("status", { name: "Loading" });
+    if (state === "list-large" && phone) {
+        const normal = (await dialog.boundingBox()).height;
+        await dialog.getByRole("button", { name: "Expand" }).click();
+        expect((await dialog.boundingBox()).height).toBeGreaterThan(normal);
+        await expect(dialog.getByRole("button", { name: "Collapse" })).toHaveAttribute("aria-expanded", "true");
+    }
+    if (state === "list-loading") await expect(loading).toBeVisible();
+    else if (state === "list-error")
+        await expect(dialog.getByRole("alert")).toContainText("Couldn't load the requests.");
+    else if (state === "list-empty") await expect(dialog.getByText("No requests yet")).toBeVisible();
+    else if (state.startsWith("list")) {
+        await expect(dialog.locator("[data-request-seq]").first()).toContainText("Can you run the checklist");
+    } else {
+        const request = state === "answers-empty" ? "Can you run the checklist" : "Can Alice review the report?";
+        await dialog.getByText(request, { exact: state !== "answers-empty" }).click();
+        if (state === "answers-loading") await expect(loading).toBeVisible();
+        else if (state === "answers-empty") await expect(dialog.getByText("No answer yet.")).toBeVisible();
+        else if (state === "answers-error")
+            await expect(dialog.getByRole("alert")).toContainText("Couldn't load the answers.");
+        else {
+            await expect(dialog.locator("article strong")).toHaveText("build-2");
+            await expect(dialog.locator("article").first()).toHaveCSS("user-select", "text");
+        }
+    }
+}
+
+const browser = await chromium.launch();
+try {
+    for (const phone of [true, false]) {
+        for (const theme of ["light", "dark"]) {
+            for (const state of shots) {
+                await check(browser, phone, theme, state, async (page) => {
+                    await shotState(page, state, phone);
+                    await page.screenshot({
+                        path: path.join(out, `quietreq-${state}-${phone ? "phone" : "web"}-${theme}.png`),
+                    });
+                });
+            }
+        }
+        await check(browser, phone, "light", "unsupported", async (page) => {
+            if (phone) await menuButton(page).click();
+            await expect(page.getByRole(phone ? "menuitem" : "button", { name: "Your requests" })).toHaveCount(0);
+            if (!phone) await expect(page.getByRole("button", { name: "Quiet view" })).toBeVisible();
+        });
+        await check(browser, phone, "light", "unsupported-on-open", async (page) => {
+            if (phone) {
+                await menuButton(page).click();
+                await page.getByRole("menuitem", { name: "Your requests" }).click();
+                await expect(menuButton(page)).toBeFocused();
+                await menuButton(page).click();
+            } else await page.getByRole("button", { name: "Your requests" }).click();
+            await expect(page.getByRole(phone ? "menuitem" : "button", { name: "Your requests" })).toHaveCount(0);
+        });
+    }
+    await check(browser, false, "light", "paging", async (page) => {
+        const dialog = await open(page, false);
+        await expect(dialog.locator("[data-request-seq]")).toHaveCount(50);
+        await dialog.getByRole("button", { name: "Load earlier requests" }).click();
+        const rows = dialog.locator("[data-request-seq]");
+        await expect(rows).toHaveCount(54);
+        const sequences = await rows.evaluateAll((elements) => elements.map((row) => Number(row.dataset.requestSeq)));
+        expect(sequences).toEqual([...new Set(sequences)].sort((a, b) => b - a));
+        await expect(dialog.getByRole("button", { name: "Load earlier requests" })).toHaveCount(0);
+    });
+    await check(browser, false, "light", "list-error", async (page) => {
+        const dialog = await open(page, false);
+        await dialog.getByRole("button", { name: "Try again" }).click();
+        await expect(dialog.locator("[data-request-seq]").first()).toBeVisible();
+        await dialog.press("Escape");
+        await expect(dialog).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Your requests" })).toBeFocused();
+    });
+    await check(browser, false, "light", "answers-error", async (page) => {
+        const dialog = await open(page, false);
+        const row = dialog.getByText("Can Alice review the report?", { exact: true });
+        await row.click();
+        await dialog.getByRole("button", { name: "Try again" }).click();
+        await expect(dialog.locator("article")).toHaveCount(2);
+        await dialog.getByRole("button", { name: "Refresh" }).click();
+        await expect(dialog.locator("article")).toHaveCount(2);
+        await dialog.getByRole("button", { name: "Back" }).click();
+        await expect(row.locator("xpath=ancestor::button")).toBeFocused();
+    });
+    const safari = await webkit.launch();
+    try {
+        await check(
+            safari,
+            true,
+            "light",
+            "list-large",
+            async (page) => {
+                await shotState(page, "list-large", true);
+                await page.getByRole("button", { name: "Collapse" }).click();
+                await page.getByRole("button", { name: "Close", exact: true }).click();
+                await expect(menuButton(page)).toBeFocused();
+            },
+            "webkit",
+        );
+    } finally {
+        await safari.close();
+    }
+} finally {
+    await browser.close();
+    server.close();
+}
