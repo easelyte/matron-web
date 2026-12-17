@@ -72,7 +72,7 @@ const MIME = {
 };
 
 /** Serves the harness build at / and the design checkout's fixtures and generated files under /design/. */
-export function serve() {
+export function serve({ productionWorker = false } = {}) {
     return new Promise((resolve) => {
         const server = http.createServer((req, res) => {
             const urlPath = decodeURIComponent(req.url.split("?")[0]);
@@ -93,6 +93,9 @@ export function serve() {
                     return;
                 }
                 file = path.join(DIST, rel);
+                if (productionWorker && (rel === "sw.js" || (rel.startsWith("assets/") && !fs.existsSync(file)))) {
+                    file = path.join(ROOT, "webapp", rel);
+                }
             }
             fs.readFile(file, (err, data) => {
                 if (err) {
