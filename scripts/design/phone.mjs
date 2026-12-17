@@ -39,6 +39,7 @@ export const SIZES = [
 const THEMES = ["light", "dark"];
 /** An iPhone's portrait insets: the status bar with the Dynamic Island, and the home indicator. */
 export const INSETS = { top: 59, bottom: 34, left: 0, right: 0 };
+export const TAB_BAR_GAP = 6;
 const TAP = 44;
 const LOOKS = ["for-you", "shell", "settings", "search", "memories", "chats", "mission", "projects"]
     .map((k) => `look.${k}=new`)
@@ -339,7 +340,7 @@ export const DARK_KNOWN = [[".mn_BxGauge_track", "a mix of the text and card tok
 /** Reads every problem off the page. */
 export async function audit(page, insets) {
     return page.evaluate(
-        ({ insets, TAP, DESIGNED_ELLIPSIS, KNOWN }) => {
+        ({ insets, tabBarGap, TAP, DESIGNED_ELLIPSIS, KNOWN }) => {
             const KNOWN_TAP = KNOWN;
             const vw = window.innerWidth;
             const vh = window.innerHeight;
@@ -355,6 +356,8 @@ export async function audit(page, insets) {
                 return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""}${name ? ` "${name.slice(0, 40)}"` : ""}`;
             };
             const visible = (el) => {
+                // Chromium can report boxes for the hidden contents of a closed details element.
+                if (!el.checkVisibility()) return false;
                 const b = el.getBoundingClientRect();
                 if (b.width === 0 || b.height === 0) return false;
                 const cs = getComputedStyle(el);
@@ -501,17 +504,18 @@ export async function audit(page, insets) {
                 if (band !== pageFill) out.inset.push(`inset bands ${band}, the page below them ${pageFill}`);
             }
             // Safe-area insets.
+            const tabBottom = tabBarGap + insets.bottom;
             const bar = document.querySelector('[data-testid="shell-tab-bar"] .mn_ShellTabBar');
             if (bar && visible(bar)) {
                 const gap = vh - bar.getBoundingClientRect().bottom;
-                if (Math.abs(gap - (8 + insets.bottom)) > 0.5)
-                    out.inset.push(`tab bar ${r(gap)} above the bottom, want ${8 + insets.bottom}`);
+                if (Math.abs(gap - tabBottom) > 0.5)
+                    out.inset.push(`tab bar ${r(gap)} above the bottom, want ${tabBottom}`);
             }
             const search = document.querySelector(".mn_ShellSearch");
             if (search && visible(search)) {
                 const gap = vh - search.getBoundingClientRect().bottom;
-                if (Math.abs(gap - (8 + insets.bottom)) > 0.5)
-                    out.inset.push(`search circle ${r(gap)} above the bottom, want ${8 + insets.bottom}`);
+                if (Math.abs(gap - tabBottom) > 0.5)
+                    out.inset.push(`search circle ${r(gap)} above the bottom, want ${tabBottom}`);
             }
             // Anything fixed or sticky at the top: its first interactive or text child below the inset.
             for (const el of document.body.querySelectorAll("*")) {
@@ -586,7 +590,7 @@ export async function audit(page, insets) {
             for (const k of Object.keys(out)) out[k] = [...new Set(out[k])];
             return out;
         },
-        { insets, TAP, DESIGNED_ELLIPSIS, KNOWN: KNOWN_TAP },
+        { insets, tabBarGap: TAB_BAR_GAP, TAP, DESIGNED_ELLIPSIS, KNOWN: KNOWN_TAP },
     );
 }
 

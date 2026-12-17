@@ -17,9 +17,9 @@ Please see LICENSE files in the repository root for full details.
  *            in a phone header which already has its own Back
  *   tabs     on every list screen the tab bar is the floating glass pill (rounded, translucent,
  *            shadowed, in from both sides) with the search circle as its own 62 circle, both
- *            ending 18px above the screen edge, not a flat strip across the screen
+ *            ending 6px above the bottom safe-area inset and sharing one translucent backdrop
  *   bar      the message bar of a chat and the reply bar of an item are as far above the bottom
- *            edge as in from the sides (within 1)
+ *            edge as in from the sides (within 1); the Coordinator's bar clears the tabs by 8px
  *   list     For you's first row starts the prototype's 8 under the tab underline
  *
  *   node scripts/design/phone-chrome.mjs [--shots dir] [--only name,name]   (after `pnpm build:design`)
@@ -31,7 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { DESIGN, ensureDesign, readJson, serve } from "./lib.mjs";
-import { INSETS, PAGES, openPhone } from "./phone.mjs";
+import { INSETS, PAGES, TAB_BAR_GAP, openPhone } from "./phone.mjs";
 
 const RUNS = [
     { size: { width: 390, height: 844 }, top: 59 },
@@ -44,7 +44,7 @@ export const HEADER_GAP = 4;
 /** The prototype's gap between For you's tab underline and its first row. */
 export const LIST_INSET = 8;
 const TAB_BAR = 62;
-const TAB_BOTTOM = 18;
+const TAB_ROOTS = new Set(["chats", "for-you", "more", "coordinator"]);
 
 /** The screens with a glass header: the title block sits under the status band. */
 const HEADERS = [
@@ -186,8 +186,9 @@ async function facts(tab) {
                 }
             }
             const rect = (el) => el?.getBoundingClientRect();
-            const tabs = document.querySelector('[data-testid="shell-tab-bar"] .mn_ShellTabBar');
-            const search = document.querySelector('[data-testid="shell-tab-bar"] .mn_ShellSearch');
+            const tabHost = document.querySelector('[data-testid="shell-tab-bar"]');
+            const tabs = tabHost?.querySelector(".mn_ShellTabBar");
+            const search = tabHost?.querySelector(".mn_ShellSearch");
             const tb = rect(tabs);
             const sb = rect(search);
             const tcs = tabs && getComputedStyle(tabs);
@@ -199,12 +200,7 @@ async function facts(tab) {
                 const m = /^rgba\(([^)]+)\)/.exec(c);
                 return m ? Number(m[1].split(",")[3]) : 1;
             };
-            const glass = (cs) => ({
-                alpha: alpha(cs.backgroundColor),
-                shadow: cs.boxShadow !== "none",
-                blur: cs.backdropFilter !== "none" && cs.backdropFilter !== "",
-                radius: parseFloat(cs.borderTopLeftRadius),
-            });
+            const backdrop = tabHost && getComputedStyle(tabHost, "::before");
             const barEl = bar ? [...document.querySelectorAll(bar.replace(":visible", ""))].find(shown) : null;
             const bb = rect(barEl);
             const rows = document.querySelector(".mn_FyRows");
@@ -288,12 +284,17 @@ async function facts(tab) {
                 top,
                 topName,
                 contentPadding: parseFloat(getComputedStyle(document.querySelector(".mj_App")).paddingBottom),
+                tabBackdrop: backdrop && {
+                    alpha: alpha(backdrop.backgroundColor),
+                    filter: backdrop.backdropFilter,
+                },
                 tabs: tb && {
                     left: tb.left,
                     right: vw - tb.right,
                     bottom: vh - tb.bottom,
                     height: tb.height,
-                    ...glass(tcs),
+                    shadow: tcs.boxShadow !== "none",
+                    radius: parseFloat(tcs.borderTopLeftRadius),
                 },
                 search: sb && {
                     width: sb.width,
@@ -301,7 +302,7 @@ async function facts(tab) {
                     left: sb.left,
                     right: vw - sb.right,
                     bottom: vh - sb.bottom,
-                    ...glass(scs),
+                    shadow: scs.boxShadow !== "none",
                 },
                 gapBetween: tb && sb ? sb.left - tb.right : null,
                 bar: bb && { left: bb.left, right: vw - bb.right, bottom: vh - bb.bottom, height: bb.height },
@@ -421,22 +422,28 @@ async function main() {
                         if (name === "for-you" && f.fyTabsTop !== top + 55)
                             bad(`For you tabs start at ${f.fyTabsTop}, want ${top + 55}`);
                         if (page.tabBar) {
-                            if (!near(f.contentPadding, TAB_BAR + TAB_BOTTOM))
-                                bad(`content padding ${f.contentPadding}, want ${TAB_BAR + TAB_BOTTOM}`);
+                            const tabBottom = insets.bottom + TAB_BAR_GAP;
+                            const contentPadding = TAB_ROOTS.has(name) ? 0 : TAB_BAR + tabBottom;
+                            if (!near(f.contentPadding, contentPadding))
+                                bad(`content padding ${f.contentPadding}, want ${contentPadding}`);
+                            const backdrop = f.tabBackdrop;
+                            if (
+                                !backdrop ||
+                                !(backdrop.alpha > 0 && backdrop.alpha < 1) ||
+                                !backdrop.filter.includes("blur(")
+                            )
+                                bad("missing translucent tab backdrop");
                             const t = f.tabs;
                             if (!t) bad("no tab bar");
                             else {
                                 if (!near(t.height, TAB_BAR)) bad(`tab bar ${t.height} high, want ${TAB_BAR}`);
                                 if (t.left < 16 || t.right < 16)
                                     bad(`tab bar not in from the sides (${t.left}, ${t.right})`);
-                                if (t.alpha >= 1 || !t.shadow || !t.blur)
-                                    bad(
-                                        `tab bar is a flat strip (alpha ${t.alpha}, shadow ${t.shadow}, blur ${t.blur}), want glass`,
-                                    );
+                                if (!t.shadow) bad("tab bar has no shadow");
                                 if (t.radius < TAB_BAR / 2 - 1)
                                     bad(`tab bar corner ${t.radius}, want a ${TAB_BAR / 2} pill`);
-                                if (!near(t.bottom, TAB_BOTTOM))
-                                    bad(`tab bar ${t.bottom} above the bottom, want ${TAB_BOTTOM}`);
+                                if (!near(t.bottom, tabBottom))
+                                    bad(`tab bar ${t.bottom} above the bottom, want ${tabBottom}`);
                                 if (t.left <= 0) bad("tab bar touches the left edge");
                             }
                             const s = f.search;
@@ -444,16 +451,21 @@ async function main() {
                             else {
                                 if (!near(s.width, TAB_BAR) || !near(s.height, TAB_BAR))
                                     bad(`search ${s.width}x${s.height}, want a ${TAB_BAR} circle`);
-                                if (s.alpha >= 1 || !s.shadow || !s.blur) bad("search circle is flat, want glass");
+                                if (!s.shadow) bad("search circle has no shadow");
                                 if (!(f.gapBetween > 0)) bad(`search circle is not separate (gap ${f.gapBetween})`);
-                                if (!near(s.bottom, TAB_BOTTOM))
-                                    bad(`search ${s.bottom} above the bottom, want ${TAB_BOTTOM}`);
+                                if (!near(s.bottom, tabBottom))
+                                    bad(`search ${s.bottom} above the bottom, want ${tabBottom}`);
                             }
                         }
                         if (BARS[name]) {
                             const b = f.bar;
                             if (!b) bad("no message bar");
-                            else if (!near(b.bottom, b.left) || !near(b.left, b.right))
+                            else if (name === "coordinator") {
+                                const t = f.tabs;
+                                const gap = t && b.bottom - t.bottom - t.height;
+                                if (!near(gap, 8)) bad(`Coordinator composer gap above the capsule ${gap}, want 8`);
+                                if (!near(b.left, b.right)) bad(`bar gaps left ${b.left} right ${b.right}, want equal`);
+                            } else if (!near(b.bottom, b.left) || !near(b.left, b.right))
                                 bad(`bar gaps left ${b.left} right ${b.right} bottom ${b.bottom}, want equal`);
                         }
                         if (name === "for-you" && !near(f.firstRowInset, LIST_INSET))

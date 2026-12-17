@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import assert from "node:assert/strict";
 import { chromium, expect, webkit } from "@playwright/test";
 import { ensureDesign, serve } from "./lib.mjs";
-import { openPhone, PAGES } from "./phone.mjs";
+import { openPhone, PAGES, TAB_BAR_GAP } from "./phone.mjs";
 
 const lists = {
     chats: [".mj_ConversationList", ".mj_ConversationListItem_wrapper", 112],
@@ -49,7 +49,7 @@ async function glass(page) {
     });
 }
 
-async function checkList(page, name, [selector, row, installedPadding], standalone) {
+async function checkList(page, name, [selector, row, installedPadding], standalone, label) {
     const list = page.locator(selector + ":visible");
     const geometry = () =>
         list.evaluate(
@@ -73,42 +73,71 @@ async function checkList(page, name, [selector, row, installedPadding], standalo
             },
             { row, host, composer },
         );
-    await expect.poll(async () => (await geometry()).range).toBeGreaterThan(0);
-    await expect
-        .poll(async () => {
-            await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
-            const { range, scroll, firstVisible, rowBottom, clearance } = await geometry();
-            return { remaining: Math.round(range - scroll), firstVisible, overlap: Math.max(0, rowBottom - clearance) };
-        })
-        .toEqual({ remaining: 0, firstVisible: true, overlap: 0 });
+    const scrollTo = (top) =>
+        list.evaluate((el, target) => {
+            el.scrollTop = target ?? el.scrollHeight;
+            return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }, top);
+    await expect.poll(async () => (await geometry()).range, { message: `${label}: scroll range` }).toBeGreaterThan(0);
+    const scrollToEnd = () =>
+        expect
+            .poll(
+                async () => {
+                    await scrollTo();
+                    const { range, scroll, firstVisible, rowBottom, clearance } = await geometry();
+                    return {
+                        remaining: Math.round(range - scroll),
+                        firstVisible,
+                        overlap: Math.max(0, rowBottom - clearance),
+                    };
+                },
+                { message: `${label}: last row clears the floating controls at the end` },
+            )
+            .toEqual({ remaining: 0, firstVisible: true, overlap: 0 });
+    await scrollToEnd();
     const end = await geometry();
-    assert.equal(end.padding, installedPadding - (standalone ? 0 : insets.bottom), "scroll clearance");
-    assert.ok(end.viewport > end.barBottom, "the scroll viewport extends below the floating bar");
+    assert.equal(end.padding, installedPadding - (standalone ? 0 : insets.bottom), `${label}: scroll clearance`);
+    assert.ok(end.viewport > end.barBottom, `${label}: the scroll viewport extends below the floating bar`);
+    await expect
+        .poll(
+            async () => {
+                // Chats can lay out more content-visibility rows after a scroll. Recompute the
+                // target from the live row position if that changes the scroll range.
+                const { scroll, rowBottom, barTop, barBottom } = await geometry();
+                const offset = (barTop + barBottom) / 2 - rowBottom;
+                await scrollTo(Math.max(0, scroll - offset));
+                const under = await geometry();
+                return {
+                    moved: under.scroll < under.range,
+                    underBar: under.rowBottom > under.barTop && under.rowBottom < under.barBottom,
+                    insideViewport: under.rowBottom < under.viewport,
+                };
+            },
+            { message: `${label}: the last row scrolls behind the capsule` },
+        )
+        .toEqual({ moved: true, underBar: true, insideViewport: true });
+    await scrollToEnd();
     if (name === "coordinator") {
-        assert.equal(end.composerGap, 8, "composer clears the capsule");
+        const rest = await geometry();
+        assert.equal(rest.composerGap, 8, `${label}: composer clears the capsule`);
         const input = page.locator(composer + " textarea");
         await input.fill("First line\nSecond line\nThird line");
         await expect
-            .poll(async () => {
-                const grown = await geometry();
-                return grown.composerGap === 8 && grown.clearance < end.clearance && grown.rowBottom <= grown.clearance;
-            })
+            .poll(
+                async () => {
+                    const grown = await geometry();
+                    return (
+                        grown.composerGap === 8 &&
+                        grown.clearance < rest.clearance &&
+                        grown.rowBottom <= grown.clearance
+                    );
+                },
+                { message: `${label}: the last row clears the expanded composer` },
+            )
             .toBe(true);
         await input.fill("");
         await input.blur();
     }
-    const offset = (end.barTop + end.barBottom) / 2 - end.rowBottom;
-    await list.evaluate((el, offset) => (el.scrollTop = Math.max(0, el.scrollTop - offset)), offset);
-    await expect
-        .poll(async () => {
-            const under = await geometry();
-            return {
-                moved: under.scroll < under.range,
-                underBar: under.rowBottom > under.barTop,
-                insideViewport: under.rowBottom < under.viewport,
-            };
-        })
-        .toEqual({ moved: true, underBar: true, insideViewport: true });
 }
 
 ensureDesign();
@@ -138,10 +167,14 @@ try {
                         insets: { ...insets, bottom: standalone ? 34 : 0 },
                     });
                     try {
-                        await checkList(tab, name, list, standalone);
+                        const label = `${engine.name()} ${standalone ? "standalone" : "web"} ${name}`;
+                        await checkList(tab, name, list, standalone, label);
                         const facts = await glass(tab);
                         assert.deepEqual(facts.layers, [[true, "blur(24px) saturate(1.8)"]]);
-                        assert.deepEqual([facts.height, facts.bottom, facts.gap], [62, standalone ? 40 : 6, 8]);
+                        assert.deepEqual(
+                            [facts.height, facts.bottom, facts.gap],
+                            [62, TAB_BAR_GAP + (standalone ? insets.bottom : 0), 8],
+                        );
                         assert.deepEqual(facts.searchSize, [62, 62]);
                         assert.notEqual(facts.mask, "none");
                         assert.match(facts.tint, standalone ? /\/ 0\.46\)$/ : /\/ 0\.5\)$/);
@@ -161,7 +194,7 @@ try {
                                 "both controls are opaque",
                             );
                         }
-                        console.log(`${engine.name()} ${standalone ? "standalone" : "web"} ${name} passed`);
+                        console.log(`${label} passed`);
                     } finally {
                         await context.close();
                     }
