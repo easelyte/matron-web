@@ -68,12 +68,28 @@ try {
             if (look === "new") {
                 const banner = page.getByRole("heading", { name: "Set up an approval key" });
                 await expect(banner).toHaveCount(0);
-                for (const mode of ["snoozed", "eligible", "keyed", "disabled", "unknown"]) {
+                const visible = ["eligible", "expired", "empty", "no-2fa", "revoked-only"];
+                const hidden = [
+                    "snoozed",
+                    "keyed",
+                    "disabled",
+                    "unknown",
+                    "detached",
+                    "malformed",
+                    "404",
+                    "401",
+                    "423",
+                    "offline",
+                ];
+                for (const mode of [...visible, ...hidden]) {
                     await page.goto(`${base}/?gallery&theme=${theme}&approval-setup=${mode}`);
                     await page.locator('html[data-ready="1"]').waitFor({ state: "attached" });
-                    await expect(banner).toHaveCount(mode === "eligible" ? 1 : 0);
+                    await expect(banner).toHaveCount(visible.includes(mode) ? 1 : 0);
+                    await expect(
+                        page.getByText("Turn on two-factor sign-in with an authenticator app before setting up a key."),
+                    ).toHaveCount(mode === "no-2fa" ? 1 : 0);
                     if (mode === "eligible") {
-                        await page.getByRole("button", { name: "Not now" }).press("Enter");
+                        await page.getByRole("button", { name: "Not Now", exact: true }).press("Enter");
                         await expect(banner).toHaveCount(0);
                         await expect(page.getByRole("tab", { name: /Needs you/, selected: true })).toBeFocused();
                     }

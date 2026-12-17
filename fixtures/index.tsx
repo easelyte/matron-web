@@ -1069,7 +1069,7 @@ const FIXTURE_FILES = [
 // ?screen=login mounts the signed-out sign-in screen instead (unify step 2); ?fixed adds a
 // config.json-style fixed server so the hidden-server-field variant can be shot too.
 const fixtureParams = new URLSearchParams(window.location.search);
-// ?approval-setup=eligible|keyed|disabled|unknown|snoozed exercises the For you invitation.
+// ?approval-setup selects the For you invitation fixture.
 Object.assign(state, approvalSetupFixture(fixtureParams.get("approval-setup"), state.session ?? SESSION));
 const signedOutState: ClientState = {
     ...client.getSnapshot(),
@@ -2675,7 +2675,7 @@ let opsMode: OpsFixtureMode | null = null;
     // Settings → Security: two-factor on, and Change Password… accepts "old-password" as the
     // current password (anything else is a wrong password), signing out the phone when asked.
     // ?tfa=off starts with it off (Set Up…); ?tfa=required has it required for everyone.
-    let tfaOn = fixtureParams.get("tfa") !== "off";
+    let tfaOn = fixtureParams.get("tfa") !== "off" && fixtureParams.get("approval-setup") !== "no-2fa";
     let tfaRequired = fixtureParams.get("tfa") === "required";
     stub.twoFactorStatus = async () => ({
         enabled: tfaOn,

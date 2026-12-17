@@ -17,7 +17,7 @@ import type { MatronJournalClient } from "../../client";
 import { copyFeedback, type Feedback } from "../../feedback";
 import { FeedbackToast } from "../primitives/primitives";
 import { copyText } from "../../clipboard";
-import type { ClientState, TrackerComment, TrackerItem, TrackerResolution } from "../../types";
+import type { ClientState, Session, TrackerComment, TrackerItem, TrackerResolution } from "../../types";
 import { fromTrackerItem, rowOffersItemAnswers, type ForYouItem, type ForYouTab } from "./model";
 import { ApprovalKeySetupBanner, approvalSetupStorageKey } from "./ApprovalKeySetupBanner";
 import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
@@ -102,23 +102,39 @@ export function ForYouMount({
     detail?: React.ReactNode;
 }): React.ReactElement {
     const [feedback, setFeedback] = useState<Feedback>();
+    const [twoFactorOffFor, setTwoFactorOffFor] = useState<Session>();
     const session = state.session;
     const setupKey = session && state.approvalSetupEligible ? approvalSetupStorageKey(session) : undefined;
     useEffect(() => {
         if (!session) return;
-        void client.loadApprovalKeys(true);
+        let revision = 0;
+        const refresh = async (): Promise<void> => {
+            const read = ++revision;
+            await client.loadApprovalKeys(true);
+            if (read !== revision || !client.getSnapshot().approvalSetupEligible) return;
+            let off = false;
+            try {
+                const status = await client.twoFactorStatus();
+                off = status.available === true && status.enabled === false;
+            } catch {
+                // The invitation still works when the authenticator status is unknown.
+            }
+            if (read === revision) setTwoFactorOffFor(off ? session : undefined);
+        };
+        void refresh();
         let timer: ReturnType<typeof setTimeout>;
         const onReturn = (): void => {
             if (document.visibilityState !== "visible") return;
             // The browser can dispatch focus and visibility changes in separate tasks.
             clearTimeout(timer);
             timer = setTimeout(() => {
-                if (document.visibilityState === "visible") void client.loadApprovalKeys(true);
+                if (document.visibilityState === "visible") void refresh();
             }, 50);
         };
         window.addEventListener("focus", onReturn);
         document.addEventListener("visibilitychange", onReturn);
         return () => {
+            revision++;
             clearTimeout(timer);
             window.removeEventListener("focus", onReturn);
             document.removeEventListener("visibilitychange", onReturn);
@@ -279,7 +295,15 @@ export function ForYouMount({
                 onMenu={onMenu}
                 onTabChange={onTabChange}
                 busy={busy}
-                needsYouBanner={setupKey && <ApprovalKeySetupBanner key={setupKey} storageKey={setupKey} />}
+                needsYouBanner={
+                    setupKey && (
+                        <ApprovalKeySetupBanner
+                            key={setupKey}
+                            storageKey={setupKey}
+                            twoFactorOff={twoFactorOffFor === session}
+                        />
+                    )
+                }
                 listStatus={listStatus}
                 notices={notices}
             />
