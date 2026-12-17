@@ -36,6 +36,8 @@ export interface MatronConfig {
     brand?: string;
     journal_server_url?: string;
     privacy_policy_url?: string;
+    /** Exact HTTPS viewer origins enrolled for in-app secret entry. */
+    secret_viewer_origins?: string[];
 }
 
 export interface Session {

@@ -28,6 +28,8 @@ Please see LICENSE files in the repository root for full details.
  *   &box-picture=1                                         give a fixture box a picture
  *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
+ *   &secret=opening|ready|multiline|sending|sent|retry|toolarge|answered|expired
+ *       Secret sheet on For you with &state=detail-question&look.for-you=new&look.shell=new
  *   &voiceReview=1|0                                      enable/disable the new chat recorder's review step
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
@@ -1070,6 +1072,10 @@ function mountChats(): void {
         },
     ];
     const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
+    if (secretState) {
+        Object.assign(taskItems[0], secretItem, { origin_convo_id: selected });
+        stubSecretViewer(CHATS_DEMO_NOW);
+    }
     if (params.get("railProjectBadge") === "1") taskItems[0] = { ...taskItems[0], mission_id: "rail-demo" };
     if (params.has("back-history")) {
         stub.loadItem = async (num: number) => {
@@ -1725,6 +1731,7 @@ function mountChats(): void {
             );
         };
     }
+    if (secretState) state.config = { secret_viewer_origins: [secretOrigin] };
     if (params.has("itemPanel") || params.has("replyCards") || params.get("parts") === "lane") {
         state.conversations = state.conversations.map((conversation) =>
             conversation.id === selected
@@ -1799,6 +1806,7 @@ function mountChats(): void {
             chosen_action: mode === "answered" ? "Approve" : null,
         };
         client.readItem = async (num) => {
+            if (secretState) return { item: { ...taskItems[0], num }, comments: [] };
             if (!params.has("itemPanel") || num === item.num) return { item, comments: [comment] };
             const id = `example-item-${num}`;
             return {
@@ -2401,6 +2409,79 @@ function mountMemories(): void {
     createRoot(document.getElementById("matron")!).render(<MatronApp client={client} />);
 }
 
+const secretState = params.get("secret");
+const secretOrigin = params.get("secret-viewer") ?? "https://box-a.example.com";
+const secretHref = `${secretOrigin}/secret?token=fixture`;
+const secretItem = {
+    title: "Verify webhook events",
+    body: "Use the secure form to share the requested value.",
+    kind: "question",
+    state: "open",
+    awaiting: "user",
+    created_by: "agent",
+    contributor: undefined,
+    step_up: false,
+    consent: null,
+    labels: ["secret"],
+    actions: [],
+    links: [{ title: "Enter secret", url: secretHref }],
+} satisfies Partial<TrackerItem>;
+
+function stubSecretViewer(now: number): void {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url === `${SESSION.serverUrl}/notify` || url === `${SESSION.serverUrl}/coordinator`) {
+            return Promise.resolve(Response.json({}));
+        }
+        if (url !== secretHref || params.has("secret-viewer")) return fetch(input, init);
+        if (secretState === "opening" || (secretState === "sending" && init?.method === "POST")) {
+            return new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
+                    once: true,
+                });
+            });
+        }
+        if (secretState === "answered") return Promise.resolve(Response.json({ code: "answered" }, { status: 409 }));
+        if (secretState === "expired") return Promise.resolve(Response.json({ code: "expired" }, { status: 403 }));
+        if (init?.method === "POST") {
+            if (secretState === "retry") return Promise.resolve(Response.json({}, { status: 502 }));
+            if (secretState === "toolarge") return Promise.resolve(Response.json({}, { status: 413 }));
+            return Promise.resolve(Response.json({ ok: true }));
+        }
+        return Promise.resolve(
+            Response.json({
+                token: "fixture",
+                label: secretState === "multiline" ? "Signing configuration" : "Webhook secret",
+                multiline: secretState === "multiline",
+                context: "The agent needs this value to verify incoming events.",
+                expires_at: now + 2 * 60 * 60_000,
+            }),
+        );
+    };
+}
+
+async function openSecretFixture(): Promise<void> {
+    if (!secretState || params.has("secret-manual")) return;
+    await waitFor(".mj_TrackerLinks button");
+    document.querySelector<HTMLButtonElement>(".mj_TrackerLinks button")!.click();
+    await waitFor('[role="dialog"]');
+    if (["opening", "answered", "expired"].includes(secretState)) return;
+    await waitFor(".mn_SecretEntry_field");
+    const multiline = secretState === "multiline";
+    const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(".mn_SecretEntry_field")!;
+    const prototype = multiline ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
+        field,
+        multiline ? '{\n  "example": true\n}' : "fixture value",
+    );
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    if (["ready", "multiline"].includes(secretState)) return;
+    const submit = '[role="dialog"] button[type="submit"]:enabled';
+    await waitFor(submit);
+    document.querySelector<HTMLButtonElement>(submit)!.click();
+}
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
     if (screen === "chats") return mountChats();
@@ -2447,6 +2528,10 @@ async function mountScreen(): Promise<void> {
     }
     const ctx = makeContext(data, now);
     const items = data.items.map((d, i) => toTrackerItem(d, i, ctx));
+    if (secretState && items[0]) {
+        Object.assign(items[0], secretItem);
+        stubSecretViewer(now);
+    }
     const byNum = new Map(items.map((it) => [it.num, it]));
     const open = items.filter((it) => it.state === "open");
     const done = items.filter((it) => it.state === "closed");
@@ -2479,7 +2564,7 @@ async function mountScreen(): Promise<void> {
         view === null &&
         st.selected_id != null &&
         (stateName.startsWith("detail") || (newLook && platform !== "iphone" && sideBySide));
-    const selectedItem = selected ? byNum.get(st.selected_id as number) : undefined;
+    const selectedItem = secretState ? items[0] : selected ? byNum.get(st.selected_id as number) : undefined;
     const state: ClientState = {
         ...client.getSnapshot(),
         phase: "signed-in",
@@ -2635,6 +2720,10 @@ async function mountScreen(): Promise<void> {
                 },
                 comments,
             };
+    }
+    if (secretState && selectedItem) {
+        state.config = { secret_viewer_origins: [secretOrigin] };
+        state.trackerItem = { item: selectedItem, comments: [] };
     }
     if (params.get("errors") === "inline" && selectedItem) {
         const detail = state.trackerItem;
@@ -2900,6 +2989,7 @@ async function mountErrorFixture(): Promise<void> {
             // The new frame's rail pins and tab bar are lazy chunks too.
             .then(() => preloadShellChunks())
             .then(() => shellChunksRendered())
+            .then(() => openSecretFixture())
 )
     .then(
         () =>

@@ -46,7 +46,10 @@ import {
     KebabIcon,
     SendIcon,
 } from "../icons";
-import { Sheet } from "../new/primitives/primitives";
+import { PillButton, Sheet } from "../new/primitives/primitives";
+import { deferred } from "../lazy";
+import { isSecretRequest, secretRequestLink, trustedSecretUrl } from "./secret-request-link";
+import type { SecretEntryProps } from "./SecretEntrySheet";
 import { itemLink, parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
 import { useMediaViewerState, MediaViewerContext } from "../media-viewer";
@@ -708,6 +711,22 @@ function CommentRow({
     return card;
 }
 
+const SecretEntry = deferred<SecretEntryProps>(
+    () => import(/* webpackChunkName: "secret-entry" */ "./SecretEntrySheet").then((module) => module.default),
+    ({ href, onClose }, failed) => (
+        <Sheet title="Secret" onClose={onClose}>
+            {failed ? (
+                <a href={href} target="_blank" rel="noreferrer noopener" onClick={onClose}>
+                    Open in browser
+                </a>
+            ) : (
+                <p role="status">Opening the request…</p>
+            )}
+        </Sheet>
+    ),
+    false,
+);
+
 /**
  * One `item.links[]` chip. The protocol lets a link carry any URL, including the in-app
  * `matron://` scheme, so this applies the SAME guard the markdown renderer does (parseTrackerHref):
@@ -1116,6 +1135,29 @@ export function ItemDetail({
 
     const snapshot = client.getSnapshot();
     const selectedConvoId = snapshot.selectedConversationId;
+    const variant = useDetailVariant();
+    const secretRequest = variant === "new" && isSecretRequest(item);
+    const secretLink = secretRequest ? secretRequestLink(item) : undefined;
+    const secretUrl = secretLink && trustedSecretUrl(secretLink, snapshot.config?.secret_viewer_origins);
+    const [activeSecret, setActiveSecret] = useState<{
+        itemId: string;
+        href: string;
+        host: string;
+        client: MatronJournalClient;
+        session: typeof snapshot.session;
+    }>();
+    const secretOpener = useRef<HTMLButtonElement>(null);
+    const showSecret =
+        activeSecret?.itemId === item.id &&
+        activeSecret.client === client &&
+        activeSecret.session === snapshot.session &&
+        variant === "new" &&
+        item.links.find(({ title }) => title === "Enter secret")?.url === activeSecret.href;
+    useLayoutEffect(() => {
+        if (activeSecret && !showSecret) setActiveSecret(undefined);
+    }, [activeSecret, showSecret]);
+    const [questionItem, setQuestionItem] = useState<string>();
+    const askOnly = secretRequest && questionItem !== item.id;
     // Keyed on the conversation list (replaced on a rename or load), so the line follows it live.
     const conversations = snapshot.conversations;
 
@@ -1150,9 +1192,8 @@ export function ItemDetail({
     const resolutions = item.state === "open" && !awaitingConsent ? availableResolutions(item, hasUserReply) : [];
     const agents = snapshot.agents;
     const originLabel = useMemo(() => itemOriginLabel(item, conversations, agents), [item, conversations, agents]);
-    const variant = useDetailVariant();
     const sharedComposer = variant === "new" && !inPreview;
-    const drop = useFileDrop(variant === "new" && !busy, addFiles, item.id);
+    const drop = useFileDrop(variant === "new" && !busy && !askOnly && !showSecret, addFiles, item.id);
     const actionFeedback = useFeedback(variant === "new");
     const originParts = useMemo(() => itemOriginParts(item, conversations, agents), [item, conversations, agents]);
     // The new look's reply box names who the reply goes to: the agent that wrote last, else the
@@ -2077,9 +2118,37 @@ export function ItemDetail({
 
                 {shownLinks.length > 0 ? (
                     <div className="mj_TrackerLinks">
-                        {shownLinks.map((link) => (
-                            <LinkChip key={link.url} link={link} onTrackerLink={onTrackerLink} />
-                        ))}
+                        {shownLinks.map((link, index) =>
+                            link === secretLink && secretUrl ? (
+                                <React.Fragment key={index}>
+                                    <button
+                                        type="button"
+                                        ref={secretOpener}
+                                        className="mn_PillButton mn_PillButton_filled"
+                                        onClick={() =>
+                                            setActiveSecret(
+                                                (current) =>
+                                                    current ?? {
+                                                        itemId: item.id,
+                                                        href: link.url,
+                                                        host: secretUrl.host,
+                                                        client,
+                                                        session: snapshot.session,
+                                                    },
+                                            )
+                                        }
+                                    >
+                                        Enter secret
+                                    </button>
+                                    <LinkChip
+                                        link={{ ...link, title: "Open in browser" }}
+                                        onTrackerLink={onTrackerLink}
+                                    />
+                                </React.Fragment>
+                            ) : (
+                                <LinkChip key={link.url} link={link} onTrackerLink={onTrackerLink} />
+                            ),
+                        )}
                     </div>
                 ) : null}
 
@@ -2203,7 +2272,18 @@ export function ItemDetail({
                         <PrototypeIcon name="arrdn" />
                     </JumpToBottom>
                 )}
-                {sharedComposer ? (
+                {secretRequest && <p>Use Enter secret to send the value securely.</p>}
+                {askOnly ? (
+                    <PillButton
+                        variant="outline"
+                        onClick={() => {
+                            setQuestionItem(item.id);
+                            requestAnimationFrame(() => replyBoxRef.current?.focus());
+                        }}
+                    >
+                        Ask a question
+                    </PillButton>
+                ) : sharedComposer ? (
                     <>
                         <WorkingIndicator label={working} floating />
                         <div className="mj_Composer_wrapper" data-look="new">
@@ -2214,6 +2294,16 @@ export function ItemDetail({
                     replyControls
                 )}
             </div>
+            {showSecret && (
+                <SecretEntry
+                    href={activeSecret.href}
+                    host={activeSecret.host}
+                    onClose={() => {
+                        setActiveSecret(undefined);
+                        secretOpener.current?.focus();
+                    }}
+                />
+            )}
             {/* Portalled to the body so the tracker pane's stacking context never caps the lightbox. */}
             {viewer && createPortal(viewer, document.body)}
         </div>

@@ -1,0 +1,257 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React, { useId, useLayoutEffect, useRef, useState } from "react";
+
+import { PillButton, Sheet } from "../new/primitives/primitives";
+import { readSecret, sendSecret, type SecretDetails, type SecretFailure } from "./secret-request-client";
+import "./secret-entry.pcss";
+
+const errors = {
+    answered: "This secret has already been sent, on this or another device.",
+    expired: "This request has expired. Ask the agent to request it again.",
+    toolarge: "That value is too big to send. Give the agent a file path instead.",
+    retry: "Couldn't reach the box that asked. Check your connection and try again.",
+};
+
+type Phase = SecretFailure | "opening" | "ready" | "sending" | "sent";
+
+function expiryText(expiresAt: number): string {
+    const minutes = Math.ceil((expiresAt - Date.now()) / 60_000);
+    if (minutes <= 0) return "less than a minute";
+    const [count, unit] = minutes >= 60 ? [Math.ceil(minutes / 60), "hour"] : [minutes, "minute"];
+    return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+export interface SecretEntryProps {
+    href: string;
+    host: string;
+    onClose: () => void;
+}
+
+export default function SecretEntrySheet({ href, host, onClose }: SecretEntryProps): React.ReactElement {
+    const formId = useId();
+    const [phase, setPhase] = useState<Phase>("opening");
+    const [details, setDetails] = useState<SecretDetails>();
+    const [filled, setFilled] = useState(false);
+    const [pasteHint, setPasteHint] = useState(false);
+    const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+    const send = useRef<AbortController | null>(null);
+
+    function clearField(): void {
+        if (field.current) field.current.value = "";
+    }
+
+    function clear(): void {
+        clearField();
+        setFilled(false);
+        setPasteHint(false);
+    }
+
+    useLayoutEffect(() => {
+        const opening = new AbortController();
+        const forget = (): void => {
+            clear();
+            if (send.current) {
+                send.current.abort();
+                send.current = null;
+                setPhase("retry");
+            }
+        };
+        const onVisibility = (): void => {
+            if (document.hidden) forget();
+        };
+        document.addEventListener("visibilitychange", onVisibility);
+        window.addEventListener("pagehide", forget);
+        void readSecret(href, opening.signal).then((result) => {
+            if (opening.signal.aborted) return;
+            if (typeof result === "object" && (!result.multiline || CSS.supports("-webkit-text-security", "disc"))) {
+                setDetails(result);
+                setPhase("ready");
+            } else if (result === "answered" || result === "expired") {
+                setPhase(result);
+            } else {
+                window.open(href, "_blank", "noopener,noreferrer");
+                setPhase(result === "legacy" ? "legacy" : "fallback");
+            }
+        });
+        return () => {
+            clearField();
+            opening.abort();
+            send.current?.abort();
+            window.removeEventListener("pagehide", forget);
+            document.removeEventListener("visibilitychange", onVisibility);
+        };
+    }, [href]);
+
+    const sending = phase === "sending";
+    const editable = phase === "ready" || phase === "retry" || phase === "toolarge";
+    const terminal =
+        phase === "sent" || phase === "answered" || phase === "expired" || phase === "fallback" || phase === "legacy";
+
+    async function submit(event: React.FormEvent): Promise<void> {
+        event.preventDefault();
+        if (!editable || !details || !field.current?.value || send.current) return;
+        const attempt = new AbortController();
+        send.current = attempt;
+        setPasteHint(false);
+        setPhase("sending");
+        let result: Phase = "retry";
+        const latest = phase === "retry" ? await readSecret(href, attempt.signal) : details;
+        if (attempt.signal.aborted) return;
+        if (latest === "answered" || latest === "expired") {
+            result = latest;
+        } else if (typeof latest === "object" && field.current?.value && !document.hidden) {
+            result = await sendSecret(href, latest.token, field.current.value, attempt.signal);
+        }
+        if (attempt.signal.aborted) return;
+        send.current = null;
+        if (result === "sent" || result === "expired" || result === "answered") clear();
+        setPhase(result);
+    }
+
+    function close(): void {
+        if (send.current) return;
+        clear();
+        onClose();
+    }
+
+    const fieldProps = {
+        className: "mn_SecretEntry_field",
+        ref: (node: HTMLInputElement | HTMLTextAreaElement | null) => {
+            field.current = node;
+        },
+        disabled: sending,
+        autoFocus: true,
+        autoComplete: "off",
+        autoCapitalize: "none",
+        autoCorrect: "off",
+        spellCheck: false,
+        onChange: () => setFilled(!!field.current?.value),
+    };
+
+    return (
+        <Sheet
+            title={details?.label || "Secret"}
+            busy={sending}
+            onClose={close}
+            footer={
+                <>
+                    {!sending && !terminal && (
+                        <a
+                            className="mn_SecretEntry_browser"
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            onClick={close}
+                        >
+                            Open in browser instead
+                        </a>
+                    )}
+                    {terminal ? (
+                        <PillButton autoFocus onClick={close}>
+                            Close
+                        </PillButton>
+                    ) : (
+                        <>
+                            <PillButton variant="outline" onClick={close} disabled={sending}>
+                                Cancel
+                            </PillButton>
+                            {details && (
+                                <PillButton form={formId} type="submit" disabled={!editable || !filled}>
+                                    {sending ? (
+                                        <>
+                                            <span className="mj_Spinner" aria-hidden="true" /> Sending…
+                                        </>
+                                    ) : (
+                                        "Send"
+                                    )}
+                                </PillButton>
+                            )}
+                        </>
+                    )}
+                </>
+            }
+        >
+            {phase === "opening" && (
+                <p role="status">
+                    <span className="mj_Spinner" aria-hidden="true" /> Opening the request…
+                </p>
+            )}
+            {(phase === "fallback" || phase === "legacy") && (
+                <div role="status">
+                    {phase === "legacy" && (
+                        <p>This box can't take secrets from the app yet. Open the request in the browser instead.</p>
+                    )}
+                    <a
+                        className="mn_SecretEntry_browser"
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        onClick={close}
+                    >
+                        Open in browser
+                    </a>
+                </div>
+            )}
+            {phase === "sent" && <p role="status">Sent securely to {host}.</p>}
+            {details && !terminal && (
+                <form id={formId} className="mn_SecretEntry" onSubmit={(event) => void submit(event)}>
+                    <p>
+                        Goes straight to <strong>{host}</strong>, the box that asked. It never passes through chat or
+                        the tracker, and the app keeps no copy.
+                    </p>
+                    {details.context && (
+                        <div>
+                            <strong>Agent’s explanation (not checked by the bridge)</strong>
+                            <p>{details.context}</p>
+                        </div>
+                    )}
+                    {details.expiresAt !== undefined && (
+                        <p>Expires in {expiryText(details.expiresAt)}. Only the first answer counts.</p>
+                    )}
+                    {details.multiline ? (
+                        <textarea {...fieldProps} aria-label="Secret value" rows={6} />
+                    ) : (
+                        <input
+                            {...fieldProps}
+                            type="password"
+                            aria-label="Paste or type the secret"
+                            placeholder="Paste or type the secret"
+                        />
+                    )}
+                    <div className="mn_SecretEntry_actions">
+                        <PillButton
+                            variant="outline"
+                            disabled={sending}
+                            onClick={() => {
+                                field.current?.focus();
+                                setPasteHint(true);
+                            }}
+                        >
+                            Paste
+                        </PillButton>
+                        {filled && (
+                            <PillButton
+                                variant="outline"
+                                disabled={sending}
+                                onClick={() => {
+                                    clear();
+                                    field.current?.focus();
+                                }}
+                            >
+                                Clear
+                            </PillButton>
+                        )}
+                    </div>
+                    {pasteHint && <p role="status">Use your keyboard or the field’s Paste menu.</p>}
+                </form>
+            )}
+            {phase in errors && <p role="alert">{errors[phase as keyof typeof errors]}</p>}
+        </Sheet>
+    );
+}

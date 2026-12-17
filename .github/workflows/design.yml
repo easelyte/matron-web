@@ -222,6 +222,7 @@ jobs:
             - run: pnpm design:header-baselines --strict
             - run: pnpm design:sharing --strict
             - run: pnpm design:share-sheet
+            - run: pnpm design:secret-entry
             # The production build: the manifest makes the app installable (Chrome's own verdict plus
             # the fields other platforms need), and the service worker never answers or stores API or
             # journal requests from a cache. Reported until the installable-app work lands; then drop

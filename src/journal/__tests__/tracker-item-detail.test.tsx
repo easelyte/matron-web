@@ -90,6 +90,214 @@ describe("ItemDetail", () => {
         (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     });
 
+    describe("secure entry", () => {
+        const href = "https://box-a.example.com/secret?token=fixture";
+        const request = trackerItem({
+            kind: "question",
+            state: "open",
+            created_by: "agent",
+            labels: ["secret"],
+            origin_convo_id: "fixture-origin",
+            links: [{ title: "Enter secret", url: href }],
+        });
+        let view: Awaited<ReturnType<typeof mount>>;
+        const originalFetch = globalThis.fetch;
+        const fetch = jest.fn();
+        const response = (data: unknown, status = 200) => ({ status, json: async () => data });
+        const metadata = { token: "fixture", label: "Webhook secret", context: "Verify incoming events." };
+
+        beforeEach(() => {
+            fetch.mockReset();
+            globalThis.fetch = fetch;
+        });
+
+        afterEach(async () => {
+            await act(async () => view?.root.unmount());
+            view?.container.remove();
+            globalThis.fetch = originalFetch;
+            jest.restoreAllMocks();
+        });
+
+        async function show(
+            item = request,
+            origins = ["https://box-a.example.com"],
+            variant: "new" | "current" = "new",
+        ) {
+            const client = fakeClient();
+            client.getSnapshot.mockReturnValue({
+                conversations: [],
+                config: { secret_viewer_origins: origins },
+            });
+            view = await mount(
+                <DetailVariantContext.Provider value={variant}>
+                    <ItemDetail
+                        item={item}
+                        comments={[]}
+                        client={client as unknown as MatronJournalClient}
+                        onBack={jest.fn()}
+                    />
+                </DetailVariantContext.Provider>,
+            );
+            return client;
+        }
+
+        function button(label: string, parent: ParentNode = document): HTMLButtonElement {
+            return [...parent.querySelectorAll("button")].find((node) => node.textContent === label)!;
+        }
+
+        async function click(label: string): Promise<void> {
+            await act(async () => button(label).click());
+        }
+
+        function enter(field: HTMLInputElement, value: string): void {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+
+        it.each([
+            ["unconfigured origin", {}, [], "new"],
+            ["current look", {}, ["https://box-a.example.com"], "current"],
+            ["closed", { state: "closed" }, ["https://box-a.example.com"], "new"],
+            ["user-created", { created_by: "user" }, ["https://box-a.example.com"], "new"],
+            ["wrong label", { labels: ["Secret"] }, ["https://box-a.example.com"], "new"],
+            ["no origin", { origin_convo_id: "" }, ["https://box-a.example.com"], "new"],
+            ["contributed", { contributor: {} }, ["https://box-a.example.com"], "new"],
+            ...[
+                "https://alice@box-a.example.com/secret?token=fixture",
+                "https://box-a.example.com/l/fixture",
+                "https://box-a.example.com/secret",
+            ].map((url) => [url, { links: [{ title: "Enter secret", url }] }, ["https://box-a.example.com"], "new"]),
+        ] as Array<[string, Partial<TrackerItem>, string[], "new" | "current"]>)(
+            "keeps the existing browser link for %s",
+            async (_reason, overrides, origins, variant) => {
+                await show({ ...request, ...overrides }, origins, variant);
+                expect(button("Enter secret")).toBeUndefined();
+                const link = view.container.querySelector<HTMLAnchorElement>(".mj_TrackerLinks a")!;
+                expect(link.href).toBe(overrides.links?.[0].url ?? href);
+                expect(link.target).toBe("_blank");
+                expect(link.rel).toBe("noreferrer noopener");
+                expect(fetch).not.toHaveBeenCalled();
+            },
+        );
+
+        it("opens clarification separately, focuses the field and the opener, and clears on request", async () => {
+            fetch.mockResolvedValue(response(metadata));
+            await show();
+            expect(view.container.querySelector(".mj_TrackerComposer textarea")).toBeNull();
+            expect(view.container.textContent).toContain("Use Enter secret to send the value securely.");
+            await click("Ask a question");
+            expect(view.container.querySelector(".mj_TrackerComposer textarea")).not.toBeNull();
+
+            const opener = button("Enter secret");
+            opener.focus();
+            await act(async () => {
+                opener.click();
+                opener.click();
+            });
+            expect(fetch).toHaveBeenCalledTimes(1);
+            const dialog = document.querySelector('[role="dialog"]')!;
+            expect(dialog.textContent).toContain("Agent’s explanation (not checked by the bridge)");
+            expect(dialog.textContent).toContain("Verify incoming events.");
+            const field = dialog.querySelector<HTMLInputElement>('input[type="password"]')!;
+            expect(document.activeElement).toBe(field);
+            expect(button("Send").disabled).toBe(true);
+            await act(async () => enter(field, "  fixture value  "));
+            expect(button("Send").disabled).toBe(false);
+            await click("Paste");
+            expect(dialog.textContent).toContain("Use your keyboard or the field’s Paste menu.");
+            await click("Clear");
+            expect(field.value).toBe("");
+            await act(async () => enter(field, "fixture value"));
+            await click("Cancel");
+            expect(field.value).toBe("");
+            expect(document.querySelector('[role="dialog"]')).toBeNull();
+            expect(document.activeElement).toBe(opener);
+        });
+
+        it("opens the original browser form after an unreadable GET", async () => {
+            fetch.mockRejectedValue(new TypeError("fetch failed"));
+            const open = jest.spyOn(window, "open").mockImplementation(() => null);
+            await show();
+            await click("Enter secret");
+            expect(open).toHaveBeenCalledWith(href, "_blank", "noopener,noreferrer");
+            expect(document.querySelector('[role="dialog"] a')?.getAttribute("href")).toBe(href);
+        });
+
+        it("keeps the value on recoverable failure, checks state before sending again, and clears on success", async () => {
+            fetch
+                .mockResolvedValueOnce(response(metadata))
+                .mockResolvedValueOnce(response({}, 502))
+                .mockResolvedValueOnce(response(metadata))
+                .mockResolvedValueOnce(response({ ok: true }));
+            const client = await show();
+            await click("Enter secret");
+            const field = document.querySelector<HTMLInputElement>('input[type="password"]')!;
+            await act(async () => enter(field, "  fixture value  "));
+            await click("Send");
+            expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+                "Couldn't reach the box that asked. Check your connection and try again.",
+            );
+            expect(field.value).toBe("  fixture value  ");
+            expect(fetch).toHaveBeenCalledTimes(2);
+            await click("Send");
+            expect(fetch.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET", "POST"]);
+            expect(JSON.parse(fetch.mock.calls[3][1].body).value).toBe("  fixture value  ");
+            expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+                "Sent securely to box-a.example.com.",
+            );
+            expect(field.value).toBe("");
+            expect(client.postTrackerComment).not.toHaveBeenCalled();
+        });
+
+        it("keeps the active sheet across a close marker and clears it when switching items", async () => {
+            fetch.mockResolvedValue(response(metadata));
+            const client = await show();
+            await click("Enter secret");
+            const field = document.querySelector<HTMLInputElement>('input[type="password"]')!;
+            await act(async () => enter(field, "fixture value"));
+            const rerender = (item: TrackerItem) =>
+                act(async () =>
+                    view.root.render(
+                        <DetailVariantContext.Provider value="new">
+                            <ItemDetail
+                                item={item}
+                                comments={[]}
+                                client={client as unknown as MatronJournalClient}
+                                onBack={jest.fn()}
+                            />
+                        </DetailVariantContext.Provider>,
+                    ),
+                );
+            await rerender({ ...request, state: "closed" });
+            expect(field.isConnected).toBe(true);
+            await rerender({ ...request, id: "another-item", num: request.num + 1 });
+            expect(field.value).toBe("");
+            expect(document.querySelector('[role="dialog"]')).toBeNull();
+        });
+
+        it("aborts a pending send and clears its field when the page is hidden", async () => {
+            let resolvePost!: (result: ReturnType<typeof response>) => void;
+            fetch.mockResolvedValueOnce(response(metadata)).mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolvePost = resolve;
+                }),
+            );
+            await show();
+            await click("Enter secret");
+            const field = document.querySelector<HTMLInputElement>('input[type="password"]')!;
+            await act(async () => enter(field, "fixture value"));
+            await click("Send");
+            expect(field.disabled).toBe(true);
+            expect(button("Cancel").disabled).toBe(true);
+            await act(async () => window.dispatchEvent(new Event("pagehide")));
+            expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+            expect(field.value).toBe("");
+            await act(async () => resolvePost(response({ ok: true })));
+            expect(button("Send").disabled).toBe(true);
+            expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Sent securely");
+        });
+    });
+
     describe("comment copy", () => {
         const attachment = { blob_ref: "fixture-file", mime: "text/plain", name: "notes.txt", size: 12 };
         let view: { container: HTMLDivElement; root: Root };
