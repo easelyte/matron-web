@@ -36,6 +36,10 @@ function fakeClient(): Record<string, unknown> & { commentItem: jest.Mock; postT
         spawnConsentRows: jest.fn().mockResolvedValue({ request: null, outcome: null }),
         answerSpawnConsent: jest.fn().mockResolvedValue(undefined),
         sendMessage: jest.fn().mockResolvedValue(true),
+        canReplyToQueue: () => false,
+        readQueueEvents: async () => [],
+        addLiveListener: () => () => undefined,
+        subscribe: () => () => undefined,
     };
 }
 

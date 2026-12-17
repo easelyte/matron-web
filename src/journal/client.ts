@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
+import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
 import type { SessionOptions } from "./new-session";
 import {
@@ -729,6 +731,7 @@ export function voiceNoteFile(blob: Blob): File {
 export interface LiveListener {
     frame?(frame: ServerFrame): void;
     journalEvent?(event: JournalEvent, previous: Conversation | undefined): void;
+    queuedRelease?(event: JournalEvent): void;
 }
 
 /**
@@ -2988,6 +2991,10 @@ export class MatronJournalClient {
     public sendPromptReply(targetSeq: number, choice?: string, text?: string): boolean {
         const conversationId = this.state.selectedConversationId;
         if (!conversationId) return false;
+        return this.sendPromptReplyIn(conversationId, targetSeq, choice, text);
+    }
+
+    private sendPromptReplyIn(conversationId: string, targetSeq: number, choice?: string, text?: string): boolean {
         if (this.isChildConvo(conversationId)) return false;
         const sent =
             this.connection?.send({
@@ -2999,6 +3006,48 @@ export class MatronJournalClient {
             }) ?? false;
         if (!sent) this.patch({ connectionError: "Reconnect before answering this prompt." });
         return sent;
+    }
+
+    public canReplyToQueue(convoId: string): boolean {
+        return (
+            this.state.phase === "signed-in" &&
+            this.state.connection === "online" &&
+            this.stagedConvoValid(convoId) &&
+            !this.isChildConvo(convoId)
+        );
+    }
+
+    public sendQueuedReply(card: QueueCard, choice: QueueChoice, text?: string): boolean {
+        const { event } = card;
+        if (
+            !Number.isSafeInteger(event.seq) ||
+            event.seq <= 0 ||
+            !this.canReplyToQueue(event.convo_id) ||
+            !queueAllows(card, choice)
+        )
+            return false;
+        if (choice === "edit_save" && !text?.trim()) return false;
+        return this.sendPromptReplyIn(event.convo_id, event.seq, choice, text);
+    }
+
+    public refreshQueuedItem(itemNum: number): void {
+        this.bumpTrackerItemRevision(itemNum);
+        this.refreshSelectedItem(itemNum);
+    }
+
+    public async readQueueEvents(
+        convoId: string,
+        page?: { before?: number; signal: AbortSignal },
+    ): Promise<JournalEvent[]> {
+        const { database, api, sessionGen } = this;
+        if (!database || !api) throw new Error("Queue history is unavailable.");
+        const events = page
+            ? (await api.messages(convoId, page.before, QUEUE_HISTORY_PAGE_SIZE, page.signal)).events
+            : await database.events(convoId);
+        if (this.sessionGen !== sessionGen || this.database !== database || page?.signal.aborted) {
+            throw new Error("Queue history changed.");
+        }
+        return events;
     }
 
     // House pattern: components talk to the client, not JournalApi directly. Errors (notably
@@ -7195,7 +7244,10 @@ export class MatronJournalClient {
         // never blocks (or is blocked by) timeline application. Non-tracker types return at once.
         this.handleTrackerMarker(event);
         this.handleCoordinatorMarker(event);
-        const applied = await this.database.applyJournal(event);
+        const database = this.database;
+        const applied = await database.applyJournal(event);
+        if (this.database !== database) return;
+        if (isQueueEvent(event)) this.emitLive((listener) => listener.queuedRelease?.(event));
         this.clearRpcCreateWatchdog(event.convo_id);
         const removed = await this.database.reconcileOwnMessage(event);
         if (removed) {
@@ -7297,6 +7349,7 @@ export class MatronJournalClient {
         let firstError: unknown;
         for (let index = 0; index < events.length; index++) {
             const event = events[index];
+            if (isQueueEvent(event)) this.emitLive((listener) => listener.queuedRelease?.(event));
             this.clearRpcCreateWatchdog(event.convo_id);
             let removed: string | null = null;
             try {

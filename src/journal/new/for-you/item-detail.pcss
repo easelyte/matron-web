@@ -422,6 +422,123 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
+/* The queued card and its reply share a column, with their right edges aligned. */
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_user:has(> .mj_ItemReplyDelivery) {
+    display: grid;
+    grid-template-columns: minmax(0, max-content);
+    box-sizing: border-box;
+    max-width: var(--matron-width-bubble-share-phone);
+    align-self: flex-end;
+    justify-content: end;
+    justify-items: end;
+    padding-inline: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_user:has(> .mj_ItemReplyDelivery) .mj_TrackerProse {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    opacity: 0.72;
+}
+
+[data-look="new"] .mj_ItemReplyDelivery {
+    justify-self: stretch;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_ItemReplyDelivery .mj_PromptHeader {
+    align-items: center;
+    gap: var(--matron-space-3);
+    margin: 0;
+    padding: var(--matron-space-2) var(--matron-space-compact-inline);
+    background: color-mix(
+        in srgb,
+        var(--matron-surface-sunken) var(--matron-tint-card-heading),
+        var(--matron-surface-card)
+    );
+    color: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--matron-tint-card-heading-ink),
+        var(--matron-surface-card)
+    );
+}
+
+[data-look="new"] .mj_ItemReplyDelivery .mj_PromptHeader svg {
+    width: var(--matron-size-glyph-compact);
+    height: var(--matron-size-glyph-compact);
+    flex: none;
+}
+
+[data-look="new"] .mj_ItemReplyDelivery .mj_PromptLabel {
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-weight: var(--matron-weight-semibold);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+[data-look="new"] .mj_ItemReplyDelivery .mj_AttachmentChip_spinner {
+    flex: none;
+    width: var(--matron-space-6);
+    height: var(--matron-space-6);
+    border: var(--matron-border-running-ring) solid var(--matron-line-default);
+    border-top-color: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_ItemReplyDelivery_body {
+    padding: var(--matron-space-small-gap) var(--matron-space-compact-inline);
+}
+
+[data-look="new"] .mj_ItemReplyDelivery .mj_PromptOptions {
+    gap: var(--matron-space-3);
+    margin-block-start: var(--matron-space-small-gap);
+}
+
+[data-look="new"] .mj_ItemReplyDelivery .mj_PromptOptions button {
+    min-height: var(--matron-height-compact-button);
+    padding: 0 var(--matron-space-compact-inline);
+    border: var(--matron-border-hair) solid
+        color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-button-ring), transparent);
+    border-radius: var(--matron-radius-button);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"] .mj_ItemReplyDelivery .mj_PromptOptions button[value="send"],
+[data-look="new"] .mj_ItemReplyDelivery .mj_PromptOptions:not(:has([value="send"])) button[value="send_one"] {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mj_ItemReplyDelivery .mj_PromptOptions button:is([value="cancel"], [value="edit_cancel"]) {
+    border-color: transparent;
+    background: transparent;
+    color: var(--matron-text-secondary);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mj_TrackerComment_user:has(> .mj_ItemReplyDelivery) .mj_TrackerComment_copy {
+        order: -1;
+        margin-inline-end: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mj_ItemReplyDelivery .mj_PromptOptions button {
+        min-height: var(--matron-height-phone-button);
+        font-size: var(--matron-type-body);
+        line-height: var(--matron-line-body-ratio);
+    }
+}
+
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_head {
     align-items: center;
     gap: var(--matron-space-2);
