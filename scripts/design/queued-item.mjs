@@ -21,6 +21,7 @@ const states = {
     cancelling: "Cancelling…",
     cancelled: "Cancelled: not sent to the agent",
     editing: "Editing: held until you send the edited reply or cancel the edit",
+    "edit-cancel-failed": "Could not cancel the edit. Reconnect and try Cancel edit again.",
     expired: "Not delivered: the session ended before the agent got it",
 };
 try {
@@ -52,10 +53,33 @@ try {
                     await context.close();
                 }
             }
+            const { context, page, errors } = await openPage(browser, {
+                url: `${base}/?screen=chats&parts=timeline&theme=${theme}&platform=${width === 390 ? "iphone" : "web"}&look.chats=new&look.shell=new`,
+                viewport: { width, height: 844 },
+                theme,
+                now: Date.parse("2026-06-10T10:42:00Z"),
+            });
+            try {
+                const editorChunk = "**/queue-edit.*.js";
+                const card = page
+                    .locator(".mj_QueuedReleaseCard")
+                    .filter({ has: page.getByRole("button", { name: "Edit", exact: true }) });
+                const edit = card.getByRole("button", { name: "Edit", exact: true });
+                await page.route(editorChunk, (route) => route.abort());
+                await edit.click();
+                await card.getByText("Could not load the editor. Try Edit again.", { exact: true }).waitFor();
+                await page.screenshot({ path: `${shots}/${width}-${theme}-chat-editor-failed.png` });
+                await page.unroute(editorChunk);
+                await edit.click();
+                await page.getByRole("textbox", { name: "Edit queued message" }).waitFor();
+                assert.deepEqual(errors, []);
+            } finally {
+                await context.close();
+            }
         }
     }
 } finally {
     await browser.close();
     server.close();
 }
-console.log("Captured all six item queue states at both widths and themes.");
+console.log("Captured item queue states and chat editor download recovery at both widths and themes.");

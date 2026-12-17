@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  * is read again whenever the sidebar's list reloads, which an item change on the journal causes.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { ChevronLeftIcon } from "../../icons";
@@ -43,6 +43,7 @@ export function TaskSidebarDetail({
     onBack,
     onClose,
 }: TaskSidebarDetailProps): React.ReactElement {
+    const itemRevision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
     const [record, setRecord] = useState<Record>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -66,7 +67,7 @@ export function TaskSidebarDetail({
         return () => {
             live = false;
         };
-    }, [client, num, revision, attempt]);
+    }, [client, num, revision, itemRevision, attempt]);
 
     // Only this item's record: a read for the one opened before may still be on screen.
     const shown = record?.item.num === num ? record : undefined;

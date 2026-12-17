@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { JournalApi, JournalApiError } from "../api";
 import { MatronJournalClient, type LiveListener } from "../client";
 import { resetSessionStops } from "../coordinator-consent";
+import { TaskSidebarDetail } from "../new/tasks/TaskSidebarDetail";
 import { readQueueCard } from "../queued-release";
 import type {
     JournalEvent,
@@ -50,6 +51,7 @@ interface FakeClient {
     subscribe: jest.Mock;
     readItem: jest.Mock;
     refreshQueuedItem: jest.Mock;
+    trackerItemRevision: jest.Mock;
 }
 
 function fakeClient(): FakeClient {
@@ -77,6 +79,7 @@ function fakeClient(): FakeClient {
         subscribe: jest.fn().mockReturnValue(() => undefined),
         readItem: jest.fn(),
         refreshQueuedItem: jest.fn(),
+        trackerItemRevision: jest.fn().mockReturnValue("0:0"),
     };
 }
 
@@ -112,12 +115,14 @@ describe("ItemDetail", () => {
         const now = 100_000;
         const client = fakeClient();
         let listener: LiveListener;
-        let connectionChanged: () => void;
+        const subscriptions = new Set<() => void>();
+        const connectionChanged = () => subscriptions.forEach((notify) => notify());
 
         async function show(
             state: QueuedReplyState = "queued",
             batch: boolean | "all" = false,
             media = false,
+            sidebar = false,
         ): Promise<JournalEvent> {
             const { card, comment, events } = queuedReplyFixture(item, now, state);
             if (batch) {
@@ -129,6 +134,13 @@ describe("ItemDetail", () => {
             }
             if (media)
                 comment.attachments.push({ blob_ref: "example-file", mime: "text/plain", name: "notes.txt", size: 12 });
+            client.getSnapshot.mockReturnValue({
+                conversations: [{ id: item.origin_convo_id, agent_device_id: 1, participants: [1, 2] }],
+                agents: [
+                    { device_id: 1, name: "alice" },
+                    { device_id: 2, name: "bob" },
+                ],
+            });
             client.canReplyToQueue.mockReturnValue(true);
             client.readQueueEvents.mockResolvedValue(events);
             client.readItem.mockResolvedValue({ item, comments: [{ ...comment, withdrawn_at: now }] });
@@ -137,17 +149,27 @@ describe("ItemDetail", () => {
                 return () => undefined;
             });
             client.subscribe.mockImplementation((fn: () => void) => {
-                connectionChanged = fn;
-                return () => undefined;
+                subscriptions.add(fn);
+                return () => subscriptions.delete(fn);
             });
             view = await mount(
                 <DetailVariantContext.Provider value="new">
-                    <ItemDetail
-                        item={item}
-                        comments={[comment]}
-                        client={client as unknown as MatronJournalClient}
-                        onBack={jest.fn()}
-                    />
+                    {sidebar ? (
+                        <TaskSidebarDetail
+                            num={item.num}
+                            revision={0}
+                            client={client as unknown as MatronJournalClient}
+                            onBack={jest.fn()}
+                            onClose={jest.fn()}
+                        />
+                    ) : (
+                        <ItemDetail
+                            item={item}
+                            comments={[comment]}
+                            client={client as unknown as MatronJournalClient}
+                            onBack={jest.fn()}
+                        />
+                    )}
                 </DetailVariantContext.Provider>,
             );
             return card;
@@ -162,7 +184,7 @@ describe("ItemDetail", () => {
                     kind: "queued_release",
                     prompt_id: card.payload.prompt_id,
                     action,
-                    released: ["example-entry"],
+                    released: readQueueCard(card)?.items.map(({ id }) => id),
                 },
             });
         const line = () => view.container.querySelector(".mj_ItemReplyDelivery");
@@ -172,10 +194,12 @@ describe("ItemDetail", () => {
                 Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input(), value);
                 input().dispatchEvent(new Event("input", { bubbles: true }));
             });
-        const click = async (label: string): Promise<void> => {
-            const button = [...view.container.querySelectorAll("button")].find(
+        const buttonFor = (label: string) =>
+            [...view.container.querySelectorAll("button")].find(
                 (node) => node.textContent === label || node.getAttribute("aria-label") === label,
             );
+        const click = async (label: string): Promise<void> => {
+            const button = buttonFor(label);
             expect(button).toBeDefined();
             await act(async () => button!.click());
         };
@@ -185,6 +209,9 @@ describe("ItemDetail", () => {
             view.container.remove();
             jest.useRealTimers();
             jest.clearAllMocks();
+            client.refreshQueuedItem.mockReset();
+            client.readItem.mockReset();
+            client.trackerItemRevision.mockReturnValue("0:0");
         });
 
         it.each([
@@ -196,13 +223,16 @@ describe("ItemDetail", () => {
             expect(line()?.textContent).toContain("Queued: the agent is mid-turn and hasn't seen this yet");
             expect(line()?.textContent).not.toContain("Edit");
             jest.useFakeTimers();
+            buttonFor(label)!.focus();
             await click(label);
+            expect(document.activeElement).toBe(line()?.querySelector('[role="status"]'));
             expect(client.sendQueuedReply).toHaveBeenCalledWith(readQueueCard(card), choice, undefined);
             expect(line()?.textContent).toBe(choice === "cancel" ? "Cancelling…" : "Sending now…");
             await act(async () => jest.advanceTimersByTime(20_000));
             expect(line()?.textContent).toContain("Still queued.");
             await act(async () => release(card, "cancel"));
             expect(line()?.textContent).toBe("Cancelled: not sent to the agent");
+            expect(client.refreshQueuedItem).toHaveBeenCalledWith(item.num);
             expect(client.sendQueuedReply).toHaveBeenCalledTimes(1);
         });
 
@@ -210,6 +240,126 @@ describe("ItemDetail", () => {
             const card = await show("queued", "all");
             await click("Send all now");
             expect(client.sendQueuedReply).toHaveBeenCalledWith(readQueueCard(card), "send", undefined);
+        });
+
+        it("relabels an earlier send when another reply arrives and hides send for an uncertain queue", async () => {
+            const card = await show();
+            const sibling: JournalEvent = {
+                ...card,
+                seq: card.seq + 1,
+                payload: {
+                    ...card.payload,
+                    prompt_id: "second-queue",
+                    item: undefined,
+                    items: [{ id: "second-entry", text: "Another queued reply" }],
+                    actions: [{ id: "send", label: "Send all now" }, { id: "send_one" }],
+                },
+            };
+            const oldSend = buttonFor("Send now");
+            expect(oldSend?.value).toBe("send");
+            await act(async () => {
+                listener.queuedRelease?.(sibling);
+                oldSend!.click();
+            });
+            expect(client.sendQueuedReply).not.toHaveBeenCalled();
+            expect(buttonFor("Send now")).toBeUndefined();
+            expect(buttonFor("Send all now")?.value).toBe("send");
+            await act(async () => release(sibling, "cancel"));
+            expect(buttonFor("Send now")?.value).toBe("send");
+            await act(async () =>
+                listener.queuedRelease?.({
+                    ...sibling,
+                    seq: sibling.seq + 1,
+                    payload: { ...sibling.payload, prompt_id: "other-queue", items: [] },
+                }),
+            );
+            expect(buttonFor("Send now")).toBeUndefined();
+            expect(buttonFor("Send all now")).toBeUndefined();
+            expect(buttonFor("Cancel")).toBeDefined();
+        });
+
+        it("settles an item reply included in a sibling card's batch release", async () => {
+            const card = await show();
+            await act(async () =>
+                listener.queuedRelease?.({
+                    ...card,
+                    seq: card.seq + 1,
+                    type: "prompt_reply",
+                    payload: {
+                        kind: "queued_release",
+                        prompt_id: "second-queue",
+                        action: "send",
+                        released: ["second-entry", "example-entry"],
+                    },
+                }),
+            );
+            expect(line()).toBeNull();
+        });
+
+        it("ignores a joined bridge's item card and releases", async () => {
+            const card = await show();
+            const sender = "agent:bob";
+            const peer = { ...card, sender, seq: card.seq + 2 };
+            await act(async () => {
+                release({ ...card, sender }, "expired");
+                release(
+                    { ...card, sender, seq: card.seq + 1, payload: { ...card.payload, prompt_id: undefined } },
+                    "cancel",
+                );
+                listener.queuedRelease?.(peer);
+            });
+            expect(buttonFor("Edit and resend")).toBeUndefined();
+            await click("Cancel");
+            expect(client.sendQueuedReply).toHaveBeenCalledWith(readQueueCard(card), "cancel", undefined);
+        });
+
+        it("refreshes the open task sidebar after a cross-device withdrawal is confirmed", async () => {
+            const { comment } = queuedReplyFixture(item, now, "queued");
+            const chosen = { ...item, actions: ["Use this wording"], chosen_action: "Use this wording" };
+            const stale = { item: chosen, comments: [{ ...comment, action: chosen.chosen_action }] };
+            client.readItem.mockResolvedValueOnce({ item: { ...chosen, chosen_action: null }, comments: [] });
+            const card = await show("queued", false, false, true);
+            await click("Use this wording");
+            client.readItem.mockResolvedValueOnce(stale);
+            await act(async () => {
+                client.trackerItemRevision.mockReturnValue("0:1");
+                connectionChanged();
+            });
+            client.refreshQueuedItem.mockImplementation(() => {
+                client.trackerItemRevision.mockReturnValue("0:2");
+                connectionChanged();
+            });
+            client.readItem.mockResolvedValueOnce(stale).mockResolvedValue({
+                item: { ...chosen, chosen_action: null },
+                comments: [{ ...stale.comments[0], withdrawn_at: now }],
+            });
+            jest.useFakeTimers();
+            expect(view.container.textContent).toContain("You chose: Use this wording");
+            await act(async () => release(card, "cancel"));
+            expect(client.refreshQueuedItem).not.toHaveBeenCalled();
+            expect(view.container.textContent).toContain("You chose: Use this wording");
+            await act(async () => jest.advanceTimersByTimeAsync(250));
+            expect(client.refreshQueuedItem).toHaveBeenCalledTimes(1);
+            expect(view.container.textContent).not.toContain("You chose: Use this wording");
+            expect(buttonFor("Use this wording")?.disabled).toBe(false);
+        });
+
+        it.each(["retry", "hold expiry"])("recovers from a failed Cancel edit after %s", async (recovery) => {
+            const card = await show();
+            jest.useFakeTimers();
+            await text("My prior draft");
+            await click("Edit");
+            await text("New wording");
+            client.sendQueuedReply.mockReturnValueOnce(false);
+            await click("Cancel edit");
+            expect(line()?.textContent).toContain("Could not cancel the edit.");
+            expect(input().value).toBe("New wording");
+            client.sendQueuedReply.mockClear();
+            if (recovery === "hold expiry") await act(async () => jest.advanceTimersByTime(600_000));
+            await click("Cancel edit");
+            if (recovery === "hold expiry") expect(client.sendQueuedReply).not.toHaveBeenCalled();
+            else expect(client.sendQueuedReply).toHaveBeenCalledWith(readQueueCard(card), "edit_cancel");
+            expect(input().value).toBe("My prior draft");
         });
 
         it("recovers the prior draft when cancelling an edit", async () => {
@@ -273,6 +423,61 @@ describe("ItemDetail", () => {
                 expect.any(String),
             );
             expect(client.sendQueuedReply).not.toHaveBeenCalled();
+        });
+
+        it("blocks cached expiry during reconnect and preserves an edit if history says it was sent", async () => {
+            const card = await show("expired");
+            const disconnect = () => {
+                client.canReplyToQueue.mockReturnValue(false);
+                connectionChanged();
+            };
+            let finishHistory!: (rows: JournalEvent[]) => void;
+            const reconnect = () => {
+                client.readQueueEvents.mockReturnValueOnce(
+                    new Promise<JournalEvent[]>((resolve) => {
+                        finishHistory = resolve;
+                    }),
+                );
+                client.canReplyToQueue.mockReturnValue(true);
+                connectionChanged();
+            };
+            await act(async () => disconnect());
+            await act(async () => reconnect());
+            expect(buttonFor("Edit and resend")).toBeUndefined();
+            await act(async () => finishHistory([]));
+            await click("Edit and resend");
+            await text("New wording");
+            await act(async () => disconnect());
+            await act(async () => reconnect());
+            await click("Send reply");
+            expect(client.postTrackerComment).not.toHaveBeenCalled();
+            await act(async () =>
+                finishHistory([
+                    {
+                        ...card,
+                        seq: card.seq + 2,
+                        type: "prompt_reply",
+                        payload: {
+                            kind: "queued_release",
+                            prompt_id: card.payload.prompt_id,
+                            action: "send",
+                            released: ["example-entry"],
+                        },
+                    },
+                ]),
+            );
+            expect(line()?.textContent).toContain("The original was sent.");
+            expect(input().value).toBe("New wording");
+            await click("Send reply");
+            expect(client.postTrackerComment).not.toHaveBeenCalled();
+        });
+
+        it("retries a transient history failure while staying online", async () => {
+            client.readQueueEvents.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("Connection lost"));
+            const card = await show();
+            expect(client.readQueueEvents).toHaveBeenCalledTimes(3);
+            await click("Cancel");
+            expect(client.sendQueuedReply).toHaveBeenCalledWith(readQueueCard(card), "cancel", undefined);
         });
 
         it("pages past the latest history window for an older reply card", async () => {

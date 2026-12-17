@@ -5,13 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { isQueueEvent, QUEUE_HISTORY_PAGE_SIZE, type QueueChoice } from "../queue-command";
 import { editAction, QueuedReplyButtons, QueuedReplyPending } from "../QueuedReplyControls";
 import { foldReleasedActions, readQueueCard, type QueueCard, type ReleasedAction } from "../queued-release";
-import type { JournalEvent, TrackerComment } from "../types";
+import type { ClientState, JournalEvent, TrackerComment } from "../types";
 
 export function isOwnReply(comment: TrackerComment): boolean {
     return comment.author === "user" && comment.kind === "comment" && !comment.contributor && !comment.attribution;
@@ -20,7 +20,15 @@ export function isOwnReply(comment: TrackerComment): boolean {
 export function useItemQueue(client: MatronJournalClient, convoId: string, itemId: string, oldestReplyAt: number) {
     const generation = client.sessionGeneration;
     const scope = JSON.stringify([generation, convoId, itemId, oldestReplyAt]);
-    const [feed, setFeed] = useState<{ scope: string; events: JournalEvent[]; live: boolean }>();
+    const [feed, setFeed] = useState<{
+        scope: string;
+        events: JournalEvent[];
+        live: boolean;
+        complete: boolean;
+        owner?: string;
+        signal?: AbortSignal;
+    }>();
+    const published = useRef<typeof feed>(undefined);
     useEffect(() => {
         if (!convoId || !Number.isFinite(oldestReplyAt)) return;
         const events = new Map<number, JournalEvent>();
@@ -28,6 +36,8 @@ export function useItemQueue(client: MatronJournalClient, convoId: string, itemI
         let online: boolean | undefined;
         let history: AbortController | undefined;
         let live = false;
+        let complete = false;
+        let owner: string | undefined;
         const owned = (): boolean => active && generation === client.sessionGeneration;
         const merge = (rows: JournalEvent[]): void => {
             for (const row of rows) {
@@ -35,7 +45,16 @@ export function useItemQueue(client: MatronJournalClient, convoId: string, itemI
             }
         };
         const publish = (): void => {
-            if (owned()) setFeed({ scope, events: [...events.values()].sort((a, b) => a.seq - b.seq), live });
+            if (!owned()) return;
+            published.current = {
+                scope,
+                events: [...events.values()].sort((a, b) => a.seq - b.seq),
+                live,
+                complete,
+                owner,
+                signal: history?.signal,
+            };
+            setFeed(published.current);
         };
         const unsubscribeEvents = client.addLiveListener({
             queuedRelease(event) {
@@ -54,11 +73,21 @@ export function useItemQueue(client: MatronJournalClient, convoId: string, itemI
         );
         const checkConnection = (): void => {
             if (!owned()) return;
+            const { conversations, agents } = client.getSnapshot();
+            const origin = conversations.find(({ id }) => id === convoId);
+            const name =
+                origin?.agent_device_id == null
+                    ? undefined
+                    : agents.find(({ device_id }) => device_id === origin.agent_device_id)?.name;
+            const sender = name ? `agent:${name}` : undefined;
+            const ownerChanged = sender !== owner;
+            owner = sender;
             const connected = client.canReplyToQueue(convoId);
-            if (connected === online) return;
+            if (connected === online && !ownerChanged) return;
             online = connected;
             history?.abort();
             live = false;
+            complete = false;
             publish();
             if (!connected) return;
             const { signal } = (history = new AbortController());
@@ -67,14 +96,19 @@ export function useItemQueue(client: MatronJournalClient, convoId: string, itemI
             void (async () => {
                 let before: number | undefined;
                 for (;;) {
-                    const page = await client.readQueueEvents(convoId, { before, signal });
+                    const read = () => client.readQueueEvents(convoId, { before, signal });
+                    const page = await read().catch((error: unknown) => {
+                        if (!owned() || signal.aborted) throw error;
+                        return read();
+                    });
                     if (!owned() || signal.aborted) return;
                     merge(page);
                     const first = page.reduce<JournalEvent | undefined>(
                         (oldest, row) => (!oldest || row.seq < oldest.seq ? row : oldest),
                         undefined,
                     );
-                    if (page.length < QUEUE_HISTORY_PAGE_SIZE || !first || first.ts < oldestReplyAt) break;
+                    complete = page.length < QUEUE_HISTORY_PAGE_SIZE;
+                    if (complete || !first || first.ts < oldestReplyAt) break;
                     if (before !== undefined && first.seq >= before) return;
                     before = first.seq;
                 }
@@ -93,14 +127,58 @@ export function useItemQueue(client: MatronJournalClient, convoId: string, itemI
     }, [client, convoId, generation, oldestReplyAt, scope]);
 
     return useMemo(() => {
-        const events = feed?.scope === scope ? feed.events : [];
+        const current = feed?.scope === scope ? feed : undefined;
+        const events = current?.events ?? [];
+        const resolve = foldReleasedActions(events);
         const cards = new Map<string, QueueCard>();
+        const entries = new Set<string>();
+        let latest: QueueCard | undefined;
+        let batch = false;
+        let uncertain = false;
         for (const event of events) {
+            if (event.sender !== current?.owner) continue;
             const card = readQueueCard(event);
-            if (card?.promptId && card.item?.itemId === itemId) cards.set(card.item.commentId, card);
+            if (!card) continue;
+            latest = card;
+            if (card.promptId && card.item?.itemId === itemId) cards.set(card.item.commentId, card);
+            if (resolve(card)) continue;
+            uncertain ||= !card.items.length;
+            for (const { id } of card.items) entries.add(id);
+            batch ||= card.actions.some(
+                ({ id, label }) => id === "send_one" || (id === "send" && label.endsWith("Send all now")),
+            );
         }
-        return { cards, resolve: foldReleasedActions(events), live: feed?.scope === scope && feed.live };
+        // A single-item label is evidence about the queue at publication. An earlier card
+        // cannot establish that scope when we only loaded part of the conversation history.
+        const sendLabel = (card: QueueCard): string | undefined => {
+            if (uncertain || !card.items.length) return undefined;
+            if (entries.size > 1 || batch) return "Send all now";
+            if (
+                entries.size === 1 &&
+                (current?.complete || card === latest) &&
+                card.actions.some(({ id, label }) => id === "send" && label.endsWith("Send now"))
+            )
+                return "Send now";
+        };
+        // A click can arrive before React commits a newer feed or a connection change.
+        const isLive = (): boolean => !!current?.live && current === published.current && !current.signal?.aborted;
+        return { cards, resolve, sendLabel, isLive, live: isLive() };
     }, [feed, itemId, scope]);
+}
+
+// The release is fanned out before the journal applies the withdrawal and rolls back the answer.
+export async function readQueuedWithdrawal(
+    client: MatronJournalClient,
+    itemNum: number,
+    commentId: string,
+    signal: AbortSignal,
+): Promise<ClientState["trackerItem"]> {
+    while (!signal.aborted) {
+        const detail = await client.readItem(itemNum, signal).catch(() => undefined);
+        if (detail === null || signal.aborted) return;
+        if (detail?.comments.some((row) => row.id === commentId && row.withdrawn_at != null)) return detail;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+    }
 }
 
 export function ItemReplyDeliveryLine({
@@ -112,6 +190,8 @@ export function ItemReplyDeliveryLine({
     holdExpired,
     writable,
     editable,
+    sendLabel,
+    editFailure,
     onAction,
 }: {
     card?: QueueCard;
@@ -122,22 +202,20 @@ export function ItemReplyDeliveryLine({
     holdExpired: boolean;
     writable: boolean;
     editable: boolean;
+    sendLabel?: string;
+    editFailure?: string;
     onAction: (choice: QueueChoice) => void;
 }): React.ReactElement | null {
+    const line = useRef<HTMLDivElement>(null);
     if (!editing && (resolution === "send" || resolution === "edited" || (!card && !resolution))) return null;
-    const batch =
-        !!card &&
-        (card.items.length > 1 ||
-            card.actions.some(
-                ({ id, label }) => id === "send_one" || (id === "send" && label.endsWith("Send all now")),
-            ));
-    const actions = (card?.actions ?? []).map((action) => ({
-        ...action,
-        label: action.id === "cancel" ? "Cancel" : action.id === "send" && batch ? "Send all now" : "Send now",
-    }));
+    const actions = (card?.actions ?? []).flatMap((action) => {
+        const label = action.id === "cancel" ? "Cancel" : action.id === "send_one" ? "Send now" : sendLabel;
+        return label ? [{ ...action, label }] : [];
+    });
     const holding = editing && !holdExpired && !resolution;
     const status =
-        resolution === "cancel"
+        (holding ? editFailure : undefined) ??
+        (resolution === "cancel"
             ? "Cancelled: not sent to the agent"
             : resolution === "expired"
               ? "Not delivered: the session ended before the agent got it"
@@ -149,7 +227,7 @@ export function ItemReplyDeliveryLine({
                     ? `Editing: held until you send the edited reply or cancel the edit (up to ${Math.ceil((card?.edit?.holdSeconds ?? 0) / 60)} min)`
                     : failure
                       ? `Still queued. ${failure}`
-                      : "Queued: the agent is mid-turn and hasn't seen this yet";
+                      : "Queued: the agent is mid-turn and hasn't seen this yet");
     const buttons = editing
         ? [{ ...editAction, id: "edit_cancel" as const, label: "Cancel edit" }]
         : resolution
@@ -161,9 +239,21 @@ export function ItemReplyDeliveryLine({
             : [];
     return (
         <div className="mj_ItemReplyDelivery">
-            {pending && !resolution ? <QueuedReplyPending choice={pending} /> : <div role="status">{status}</div>}
+            <div role="status" ref={line} tabIndex={-1}>
+                {pending && !resolution ? <QueuedReplyPending choice={pending} inline /> : status}
+            </div>
             {(!pending || resolution) && buttons.length > 0 && (
-                <QueuedReplyButtons actions={buttons} onAction={onAction} />
+                <QueuedReplyButtons
+                    actions={buttons}
+                    onAction={(choice) => {
+                        if (
+                            (choice === "send" || choice === "send_one" || choice === "cancel") &&
+                            line.current?.parentElement?.contains(document.activeElement)
+                        )
+                            line.current.focus({ preventScroll: true });
+                        onAction(choice);
+                    }}
+                />
             )}
         </div>
     );

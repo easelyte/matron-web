@@ -2743,7 +2743,12 @@ async function mountScreen(): Promise<void> {
         state.config = { secret_viewer_origins: [secretOrigin] };
         state.trackerItem = { item: selectedItem, comments: [] };
     }
-    if (queueState && selectedItem) state.trackerItem = queuedItem(client, selectedItem, now, queueState);
+    if (queueState && selectedItem) {
+        const origin = ctx.conversations.find(({ id }) => id === selectedItem.origin_convo_id);
+        if (origin) origin.agent_device_id = selectedItem.origin_device_id;
+        const box = ctx.agents.find(({ device_id }) => device_id === origin?.agent_device_id);
+        state.trackerItem = queuedItem(client, selectedItem, now, queueState, box?.name);
+    }
     if (params.get("errors") === "inline" && selectedItem) {
         const detail = state.trackerItem;
         state.trackerItem = undefined;

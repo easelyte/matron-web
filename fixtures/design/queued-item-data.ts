@@ -11,7 +11,7 @@ import fixture from "../../test/fixtures/design/for-you/queued-reply.json";
 export const queuedReplyStates = Object.keys(fixture.states) as QueuedReplyState[];
 export type QueuedReplyState = keyof typeof fixture.states;
 
-export function queuedReplyFixture(item: TrackerItem, now: number, state: QueuedReplyState) {
+export function queuedReplyFixture(item: TrackerItem, now: number, state: QueuedReplyState, box = "alice") {
     const comment: TrackerComment = {
         id: fixture.commentId,
         item_id: item.id,
@@ -25,7 +25,7 @@ export function queuedReplyFixture(item: TrackerItem, now: number, state: Queued
     };
     const card: JournalEvent = {
         convo_id: item.origin_convo_id,
-        sender: "agent:alice",
+        sender: `agent:${box}`,
         seq: 501,
         ts: now - 59_000,
         type: "prompt",
