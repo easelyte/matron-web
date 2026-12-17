@@ -93,7 +93,7 @@ describe("approval key setup invitation", () => {
 
     function dismiss(): void {
         const button = container.querySelector<HTMLButtonElement>(".mn_FyApprovalSetup button")!;
-        expect(button.textContent).toBe("Not now");
+        expect(button.textContent).toBe("Not Now");
         act(() => button.click());
     }
 
@@ -104,9 +104,9 @@ describe("approval key setup invitation", () => {
         expect(heading()).toBe("Set up an approval key");
         expect(text(".mn_FyApprovalSetup p")).toBe(
             "On your iPhone or Mac, open Matron and go to Settings › Approval keys. Use Face ID or Touch ID to open " +
-                "protected secrets and approve risky actions. If needed, turn on two-factor authentication with " +
-                "an authenticator app first.",
+                "protected secrets and approve risky actions.",
         );
+        expect(container.querySelectorAll(".mn_FyApprovalSetup p")).toHaveLength(1);
         expect(text(".mn_FyHeader .mn_CountBadge")).toBeUndefined();
         expect(container.querySelector(".mn_FyTabs")?.nextElementSibling?.className).toBe("mn_FyApprovalSetup");
         expect(container.querySelector(".mn_FyApprovalSetup")?.nextElementSibling?.className).toBe("mn_FyEmpty");
@@ -133,7 +133,7 @@ describe("approval key setup invitation", () => {
         expect(heading()).toBe(width === 390 ? undefined : "Set up an approval key");
     });
 
-    it("checks on entry, visible return, and account switch, then hides after enrollment elsewhere", () => {
+    it("checks on entry, visible return, and account switch, then hides after enrollment elsewhere", async () => {
         const client = new MatronJournalClient();
         const update = (patch: Partial<ClientState>): void =>
             (client as unknown as { patch(update: Partial<ClientState>): void }).patch(patch);
@@ -141,13 +141,24 @@ describe("approval key setup invitation", () => {
         const load = jest.spyOn(client, "loadApprovalKeys").mockImplementation(async () => {
             update({ approvalSetupEligible: eligible });
         });
+        const status = jest.spyOn(client, "twoFactorStatus").mockResolvedValue({
+            enabled: false,
+            enabled_at: null,
+            recovery_codes_left: 0,
+            required: false,
+            available: true,
+        });
         const Entry = (): React.ReactElement => (
             <ForYouMount client={client} state={useSyncExternalStore(client.subscribe, client.getSnapshot)} />
         );
         update({ session, inboxItems: [] });
-        act(() => root.render(<Entry />));
+        await act(async () => root.render(<Entry />));
         expect(load).toHaveBeenCalledTimes(1);
+        expect(status).toHaveBeenCalledTimes(1);
         expect(heading()).toBe("Set up an approval key");
+        expect(text(".mn_FyApprovalSetup p + p")).toBe(
+            "Turn on two-factor sign-in with an authenticator app before setting up a key.",
+        );
 
         const visibility = jest.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
         const returnEvents = (): void => {
@@ -155,19 +166,38 @@ describe("approval key setup invitation", () => {
             document.dispatchEvent(new Event("visibilitychange"));
             jest.runOnlyPendingTimers();
         };
-        act(returnEvents);
+        await act(async () => returnEvents());
         expect(load).toHaveBeenCalledTimes(1);
         visibility.mockReturnValue("visible");
-        eligible = false;
-        act(returnEvents);
+        status.mockResolvedValue({
+            enabled: true,
+            enabled_at: Date.now(),
+            recovery_codes_left: 8,
+            required: false,
+            available: true,
+        });
+        await act(async () => returnEvents());
         expect(load).toHaveBeenCalledTimes(2);
+        expect(status).toHaveBeenCalledTimes(2);
+        expect(heading()).toBe("Set up an approval key");
+        expect(text(".mn_FyApprovalSetup p + p")).toBeUndefined();
+
+        eligible = false;
+        await act(async () => returnEvents());
+        expect(load).toHaveBeenCalledTimes(3);
+        expect(status).toHaveBeenCalledTimes(2);
         expect(load).toHaveBeenLastCalledWith(true);
         expect(heading()).toBeUndefined();
 
         eligible = true;
-        act(() => update({ session: { ...session, userId: 2, username: "bob" }, approvalSetupEligible: undefined }));
-        expect(load).toHaveBeenCalledTimes(3);
+        status.mockRejectedValue(new Error("Unavailable"));
+        await act(async () =>
+            update({ session: { ...session, userId: 2, username: "bob" }, approvalSetupEligible: undefined }),
+        );
+        expect(load).toHaveBeenCalledTimes(4);
+        expect(status).toHaveBeenCalledTimes(3);
         expect(heading()).toBe("Set up an approval key");
+        expect(text(".mn_FyApprovalSetup p + p")).toBeUndefined();
     });
 
     it("snoozes immediately, persists through reload, and expires at exactly 14 days", () => {
@@ -208,6 +238,20 @@ describe("approval key setup invitation", () => {
         expect(heading()).toBe("Set up an approval key");
         expect(localStorage.getItem(storageKey)).toBeNull();
     });
+
+    it.each(["eligible", "expired", "empty", "no-2fa", "revoked-only"])("shows the %s fixture", (mode) => {
+        const fixture = approvalSetupFixture(mode, session);
+        expect(fixture.approvalSetupEligible).toBe(true);
+        renderBanner(approvalSetupStorageKey(fixture.session ?? session));
+        expect(heading()).toBe("Set up an approval key");
+    });
+
+    it.each(["keyed", "disabled", "unknown", "detached", "malformed", "404", "401", "423", "offline"])(
+        "hides the invitation in the %s fixture",
+        (mode) => {
+            expect(approvalSetupFixture(mode, session).approvalSetupEligible).toBeFalsy();
+        },
+    );
 
     it("scopes the dismissal to the normalized server and account in this browser profile", () => {
         renderBanner();

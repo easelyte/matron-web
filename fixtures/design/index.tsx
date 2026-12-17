@@ -176,8 +176,9 @@ const FIXTURE_IMAGE = URL.createObjectURL(
 );
 
 const params = new URLSearchParams(window.location.search);
+const approvalSetupMode = params.get("approval-setup");
 const theme = params.get("theme") === "dark" ? "dark" : "light";
-const requestedLook = params.get("look") ?? (params.has("gallery") && params.has("approval-setup") ? "new" : "current");
+const requestedLook = params.get("look") ?? (params.has("gallery") && approvalSetupMode ? "new" : "current");
 const look = requestedLook === "new" ? "new" : "current";
 const platform = params.get("platform") ?? "web";
 setTheme(theme);
@@ -2505,6 +2506,10 @@ async function mountScreen(): Promise<void> {
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
         getJson<DesignState>(`/design/fixtures/${screen}/state-${stateName}.json`),
     ]);
+    if (screen === "for-you" && approvalSetupMode === "empty") {
+        data.items = data.items.filter(({ status }) => status !== "needs-you" && status !== "read");
+        st.selected_id = null;
+    }
     if (params.has("row-cases")) {
         const body = "# **Verdict:** re-check `box_a` and [notes](https://example.com). " + "More context. ".repeat(40);
         const longLabel = "Go: re-check, then cut over after confirming all checks and reviewing the results ".repeat(
@@ -2554,6 +2559,16 @@ async function mountScreen(): Promise<void> {
     const client = new MatronJournalClient();
     stubClient(client);
     stubSpawnRequests(client, data);
+    if (approvalSetupMode) {
+        const enabled = approvalSetupMode !== "no-2fa";
+        client.twoFactorStatus = async () => ({
+            enabled,
+            enabled_at: enabled ? now : null,
+            recovery_codes_left: enabled ? 8 : 0,
+            required: false,
+            available: true,
+        });
+    }
     if (params.has("row-cases")) {
         client.readItem = async (num) => {
             const item = byNum.get(num);
@@ -2605,7 +2620,7 @@ async function mountScreen(): Promise<void> {
     }
     if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
-    Object.assign(state, approvalSetupFixture(params.get("approval-setup"), SESSION));
+    Object.assign(state, approvalSetupFixture(approvalSetupMode, SESSION));
     tracker.inboxItems = inboxItems;
     tracker.inboxDone = { items: st.item_ids.length === 0 ? [] : done, nextCursor: null, loading: false };
     tracker.missions = data.missions.map((m) => ({
@@ -2929,10 +2944,17 @@ async function mountGallery(): Promise<void> {
         if (!container) throw new Error("design container missing");
         container.classList.add("mdg_Host");
         document.documentElement.setAttribute("data-gallery", "1");
-        const approvalSetup = approvalSetupFixture(params.get("approval-setup"), SESSION);
+        const approvalSetup = approvalSetupFixture(approvalSetupMode, SESSION);
         const banner = approvalSetup.approvalSetupEligible && (
-            <ApprovalKeySetupBanner storageKey={approvalSetupStorageKey(approvalSetup.session ?? SESSION)} />
+            <ApprovalKeySetupBanner
+                storageKey={approvalSetupStorageKey(approvalSetup.session ?? SESSION)}
+                twoFactorOff={approvalSetupMode === "no-2fa"}
+            />
         );
+        if (approvalSetupMode === "empty") {
+            data.items = [];
+            list.tab_counts = { "needs-you": 0, "all-open": 0, done: 0, spare: 0 };
+        }
         createRoot(container).render(<NewGallery data={data} list={list} needsYouBanner={banner} />);
         return;
     }

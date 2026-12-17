@@ -173,12 +173,13 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_FyApprovalSetup {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     flex: none;
-    align-items: flex-start;
-    gap: var(--matron-space-3);
-    margin: var(--matron-space-4);
-    padding: var(--matron-space-4);
+    align-items: start;
+    gap: var(--matron-space-5);
+    margin: var(--matron-space-4) var(--matron-space-6);
+    padding: var(--matron-space-6);
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-card);
@@ -187,25 +188,47 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_FyApprovalSetup > svg {
-    flex: none;
-    width: var(--matron-size-glyph-control);
-    height: var(--matron-size-glyph-control);
+    width: var(--matron-size-glyph-message);
+    height: var(--matron-size-glyph-message);
     color: var(--matron-accent-fill);
 }
 
 [data-look="new"] .mn_FyApprovalSetup h2 {
     margin: 0;
-    font-size: inherit;
-    font-weight: var(--matron-weight-semibold);
+    font-size: var(--matron-type-row-title);
+    font-weight: calc((var(--matron-weight-semibold) + var(--matron-weight-bold)) / 2);
 }
 
 [data-look="new"] .mn_FyApprovalSetup p {
-    margin: var(--matron-space-2) 0 var(--matron-space-3);
+    margin: var(--matron-space-2) 0 0;
     color: var(--matron-text-secondary);
 }
 
-[data-look="new"] .mn_FyApprovalSetup .mn_PillButton {
+[data-look="new"] .mn_FyApprovalSetup button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: var(--matron-space-4);
+    padding-inline: calc((var(--matron-space-4) + var(--matron-space-5)) / 2);
     min-height: var(--matron-height-control);
+    border: var(--matron-border-hair) solid color-mix(in srgb, currentColor var(--matron-tint-button-ring), transparent);
+    border-radius: var(--matron-radius-button);
+    background: var(--matron-surface-raised);
+    color: inherit;
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FyApprovalSetup button:hover {
+    border-color: currentColor;
+}
+
+[data-look="new"] .mn_FyApprovalSetup button:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-space-1);
 }
 
 /* ---------- Rows (FY-4 to FY-13) ---------- */
@@ -219,8 +242,21 @@ Please see LICENSE files in the repository root for full details.
 /* On a phone the list starts 8 under the tab underline (the prototype's list top inset): the title
    and tabs are a glass header, and the first row clears it. */
 @media (max-width: 599px) {
+    [data-look="new"] .mn_FyApprovalSetup {
+        margin-top: var(--matron-space-7);
+        margin-inline: var(--matron-space-7);
+    }
+
+    [data-look="new"] .mn_FyApprovalSetup button {
+        font-size: inherit;
+    }
+
     [data-look="new"] .mn_FyRows {
         padding-top: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mn_FyApprovalSetup + .mn_FyRows {
+        padding-top: 0;
     }
 }
 
@@ -439,6 +475,10 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-empty-top) var(--matron-space-7) var(--matron-space-7);
     font-size: var(--matron-type-body);
     text-align: center;
+}
+
+[data-look="new"] .mn_FyApprovalSetup + .mn_FyEmpty {
+    padding-top: calc(var(--matron-space-empty-top) - var(--matron-space-4));
 }
 
 [data-look="new"] .mn_FyEmpty_title {
