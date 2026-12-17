@@ -11,9 +11,9 @@ Please see LICENSE files in the repository root for full details.
  * (390) and on desktop (1440), reads the computed font-size of every visible run of text inside
  * the surface (a screen's own pane, or the sheet), and reports
  *
- *   size    a size that is not a role size on that platform
+ *   size    a size that is not a role of that kind of surface (on a phone sheet or secondary
+ *           screen, anything above the 13px body other than the one 15px title)
  *   titles  a surface with more than one title size
- *   roles   a surface with more than MAX_TEXT text sizes besides its title
  *
  *   node scripts/design/type-roles.mjs [--only name,name] [--json file] [--strict]
  *
@@ -26,49 +26,49 @@ import { chromium } from "@playwright/test";
 import { ensureDesign, openPage, serve } from "./lib.mjs";
 
 /**
- * The role sizes in px, per platform. Emphasis inside a role is weight, never size. Fields and
- * buttons use body; on a phone a field is 16, as iOS zooms into a field set smaller.
+ * Role sizes in px, per platform and kind of surface. `primary` is a reading surface (a root
+ * tab's list, a chat); `secondary` a screen opened from one (an item, a project, Settings); a
+ * `sheet` is a sheet. Each kind's set is also its cap: a surface uses one title and these text
+ * sizes, nothing in between. Emphasis inside a role is weight, never size. Fields and buttons
+ * are body; a phone field is drawn at 16 (FIELD), as iOS zooms into a field set smaller.
  */
 export const ROLES = {
-    phone: { "row-title": 15, body: 15, caption: 12, label: 11 },
-    desktop: { "row-title": 15, body: 13, caption: 12, label: 11 },
+    phone: {
+        // 15: chat messages and list row titles; 13 body and controls; 12 captions; 11 labels.
+        primary: { text: [15, 13, 12, 11], titles: [28, 20, 16] },
+        // Dense: a 15px semibold title (in the header, or the content's own title), 13 body.
+        secondary: { text: [13, 12, 11], titles: [15] },
+        sheet: { text: [13, 12, 11], titles: [15] },
+    },
+    desktop: {
+        primary: { text: [15, 13, 12, 11], titles: [20, 15] },
+        secondary: { text: [15, 13, 12, 11], titles: [20, 15] },
+        sheet: { text: [13, 12, 11], titles: [16] },
+    },
 };
-/**
- * Title sizes. Phone: a root tab's large title, a screen or sheet title, a title in a bar (the
- * chat header, a sheet's Cancel/title bar). Desktop: a page title, a title in a bar, a sheet title.
- */
-export const TITLES = {
-    phone: { screen: [28, 20, 16], sheet: [20, 16] },
-    desktop: { screen: [20, 15], sheet: [16] },
-};
+export const BODY = 13;
+export const FIELD = { phone: 16, desktop: 13 };
 /** Where a title sits: a heading, or a header or bar. */
 const HEADING =
     'h1, h2, [role="heading"], header, [class*="Head"], [class*="_head"], [class*="Bar"]:not([class*="TabBar"])';
-export const FIELD = { phone: 16, desktop: 13 };
-/** At most this many text sizes besides the title on one surface. */
-export const MAX_TEXT = 3;
 
 /**
  * The findings for one surface's runs ([size, weight, field, heading, element, text]). A title
- * size counts as a title only in a heading or a bar; elsewhere it is an off-scale text size.
+ * size counts as a title in a heading or a bar, or set semibold or bolder (a sheet's request
+ * title); elsewhere it is an off-scale text size.
  */
-export function findings(platform, runs, sheet) {
-    const text = new Set(Object.values(ROLES[platform]));
-    const titles = new Set(TITLES[platform][sheet ? "sheet" : "screen"]);
+export function findings(platform, runs, kind) {
+    const { text, titles } = ROLES[platform][kind];
     const out = [];
-    const sizes = new Set();
     const titleSizes = new Set();
-    for (const [size, , field, heading, element, words] of runs) {
-        const role = field && size === FIELD[platform] ? ROLES[platform].body : size;
-        if (heading && titles.has(role)) titleSizes.add(role);
-        else if (text.has(role)) sizes.add(role);
-        else out.push(`size   ${size}px ${element} "${words}"`);
+    for (const [size, weight, field, heading, element, words] of runs) {
+        const role = field && size === FIELD[platform] ? BODY : size;
+        // A size that is both a title and a text role (desktop 15) is a title only as a heading.
+        const title = text.includes(role) ? /^h[1-3]\b/.test(element) : heading || weight >= 600;
+        if (titles.includes(role) && title) titleSizes.add(role);
+        else if (!text.includes(role)) out.push(`size   ${size}px ${element} "${words}"`);
     }
     if (titleSizes.size > 1) out.push(`titles ${[...titleSizes].sort((a, b) => b - a).join(" and ")}px on one surface`);
-    if (sizes.size > MAX_TEXT)
-        out.push(
-            `roles  ${sizes.size} text sizes (${[...sizes].sort((a, b) => b - a).join(", ")}px), at most ${MAX_TEXT}`,
-        );
     return out;
 }
 
@@ -116,21 +116,23 @@ const settings = async (page, group) => {
  */
 const SHEET = '[role="dialog"]';
 export const CASES = [
-    { name: "for-you", query: fy, scope: ".mn_FyHost, .mn_ForYou", ready: ".mn_FyRows" },
-    { name: "for-you-item", query: "screen=for-you&state=detail-question", scope: ".mn_FyDetail" },
-    { name: "chats-list", query: chats, scope: ".mj_ConversationListPanel" },
-    { name: "chat", query: "screen=chats", scope: ".mj_ChatView_body" },
-    { name: "coordinator", query: "screen=chats&coordinator=1", scope: ".mj_ChatView_body" },
+    { name: "for-you", kind: "primary", query: fy, scope: ".mn_FyHost, .mn_ForYou", ready: ".mn_FyRows" },
+    { name: "for-you-item", kind: "secondary", query: "screen=for-you&state=detail-question", scope: ".mn_FyDetail" },
+    { name: "chats-list", kind: "primary", query: chats, scope: ".mj_ConversationListPanel" },
+    { name: "chat", kind: "primary", query: "screen=chats", scope: ".mj_ChatView_body" },
+    { name: "coordinator", kind: "primary", query: "screen=chats&coordinator=1", scope: ".mj_ChatView_body" },
     {
         name: "projects",
+        kind: "primary",
         query: "screen=projects",
         scope: ".mn_PxHost",
         ready: ".mn_PxHost :is(.mn_PxCard, .mn_PxRow)",
     },
-    { name: "project", query: "screen=project", scope: ".mn_ProjectHost" },
-    { name: "mission", query: "screen=mission", scope: ".mn_MissionHost", ready: ".mn_ConvoRow" },
+    { name: "project", kind: "secondary", query: "screen=project", scope: ".mn_ProjectHost" },
+    { name: "mission", kind: "secondary", query: "screen=mission", scope: ".mn_MissionHost", ready: ".mn_ConvoRow" },
     {
         name: "memories",
+        kind: "primary",
         query: fy + "&memories=demo",
         open: (p) => navigate(p, "Memories"),
         scope: ".mn_Memories",
@@ -138,6 +140,7 @@ export const CASES = [
     },
     {
         name: "memory",
+        kind: "secondary",
         query: fy + "&memories=demo",
         open: async (p) => {
             await navigate(p, "Memories");
@@ -147,6 +150,7 @@ export const CASES = [
     },
     {
         name: "boxes",
+        kind: "primary",
         query: fy + "&ops=fleet",
         open: (p) => navigate(p, "Boxes"),
         scope: ".mn_BoxesHost",
@@ -154,6 +158,7 @@ export const CASES = [
     },
     {
         name: "box",
+        kind: "secondary",
         query: fy + "&ops=fleet",
         open: async (p) => {
             await navigate(p, "Boxes");
@@ -163,12 +168,14 @@ export const CASES = [
     },
     {
         name: "settings",
+        kind: "secondary",
         query: chats + "&people-settings=list",
         open: (p) => settings(p),
         scope: ".mn_SettingsScreen",
     },
     {
         name: "settings-appearance",
+        kind: "secondary",
         query: chats + "&people-settings=list",
         open: (p) => settings(p, "appearance"),
         scope: ".mn_SettingsScreen",
@@ -176,6 +183,7 @@ export const CASES = [
     },
     {
         name: "settings-people",
+        kind: "secondary",
         query: chats + "&people-settings=list",
         open: (p) => settings(p, "people"),
         scope: ".mn_SettingsScreen",
@@ -183,6 +191,7 @@ export const CASES = [
     },
     {
         name: "search",
+        kind: "primary",
         query: fy + "&search=demo",
         open: async (p) => {
             if (p.viewportSize().width < 600) await p.locator(".mn_ShellSearch").click();
@@ -196,6 +205,7 @@ export const CASES = [
     },
     {
         name: "secret-sheet",
+        kind: "sheet",
         query: "screen=for-you&state=detail-question&secret-sheet=masked",
         scope: ".mn_SecretEntry_sheet .mn_Sheet",
         ready: ".mn_SecretEntry_requestTitle",
@@ -203,6 +213,7 @@ export const CASES = [
     },
     {
         name: "new-session-sheet",
+        kind: "sheet",
         query: chats + "&boxPicker=ready",
         open: (p) => p.locator(".mn_ChatList_new").first().click(),
         scope: ".mn_Ns",
@@ -210,6 +221,7 @@ export const CASES = [
     },
     {
         name: "session-status-sheet",
+        kind: "sheet",
         query: "screen=chats&status=1&usage=1&title=short",
         open: (p) => p.getByRole("button", { name: "Session status", exact: true }).click(),
         scope: SHEET,
@@ -218,6 +230,7 @@ export const CASES = [
     },
     {
         name: "routines-sheet",
+        kind: "sheet",
         query: chats + "&people-settings=list",
         open: async (p) => {
             await settings(p, "coordinator");
@@ -228,6 +241,7 @@ export const CASES = [
     },
     {
         name: "invite-sheet",
+        kind: "sheet",
         query: chats + "&people-settings=list",
         open: async (p) => {
             await settings(p, "people");
@@ -238,6 +252,7 @@ export const CASES = [
     },
     {
         name: "shortcuts-sheet",
+        kind: "sheet",
         query: chats,
         open: (p) => p.keyboard.press("?"),
         scope: ".mn_ShortcutSheet",
@@ -246,6 +261,7 @@ export const CASES = [
     },
     {
         name: "projects-picker-sheet",
+        kind: "sheet",
         query: "screen=projects",
         open: (p) => p.getByRole("button", { name: "Choose a page" }).click(),
         scope: ".mn_PxSheet",
@@ -253,6 +269,7 @@ export const CASES = [
     },
     {
         name: "more",
+        kind: "primary",
         query: fy,
         open: (p) => p.getByTestId("shell-tab-bar").getByRole("button", { name: /^More/ }).click(),
         scope: ".mn_ShellMore",
@@ -260,6 +277,7 @@ export const CASES = [
     },
     {
         name: "tasks-sheet",
+        kind: "primary",
         query: "screen=chats&tasks=1&taskList=1&systemDay=1",
         scope: ".mj_ChatTasks",
         ready: ".mj_TrackerItemRow",
@@ -338,7 +356,7 @@ async function main() {
     const results = [];
     try {
         for (const [platform, width, height] of PLATFORMS) {
-            for (const { name, query, open, scope, ready, enforce, only: platformOnly } of CASES) {
+            for (const { name, kind, query, open, scope, ready, enforce, only: platformOnly } of CASES) {
                 if (only && !only.includes(name)) continue;
                 if (platformOnly && platformOnly !== platform) continue;
                 const key = `${platform} ${name}`;
@@ -365,7 +383,7 @@ async function main() {
                         name,
                         enforce,
                         runs,
-                        found: findings(platform, runs, name.endsWith("-sheet")),
+                        found: findings(platform, runs, kind),
                     });
                 } catch (error) {
                     results.push({ platform, name, error: error.message.split("\n")[0] });

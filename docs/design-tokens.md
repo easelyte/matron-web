@@ -40,22 +40,33 @@ A new file starts at zero.
 
 ## Type roles
 
-Every new-look screen and sheet sets its text in a few roles, one size each. A surface (a
-screen's own pane, or a sheet) uses one title size and at most three text sizes. No ad-hoc or
-in-between sizes; emphasis inside a role is weight, never size.
+Every new-look screen and sheet sets its text in a few roles, one size each. Emphasis inside a
+role is weight, never size, and nothing is bigger than its neighbours without being the title.
 
-| Role      | Phone                                                                            | Desktop                                           | Used for                                               |
-| --------- | -------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------ |
-| Title     | 28 `root-title` (root tab), 20 `page` (screen, sheet), 16 `bar` (title in a bar) | 20 `page` (page), 15 (chat bar), 16 `bar` (sheet) | one per surface                                        |
-| Row title | 15 `row-title`, semibold                                                         | 15 `row-title`, semibold                          | list row titles                                        |
-| Body      | 15 `row-title`; fields 16 `bar`                                                  | 13 `body`                                         | running text, emphasised lines, fields, buttons, links |
-| Caption   | 12 `meta`                                                                        | 12 `meta`                                         | secondary lines, notes, field and box labels           |
-| Label     | 11 `label`                                                                       | 11 `label`                                        | small-caps section labels, timestamps, counts          |
+Three kinds of surface:
 
-Tokens are `--matron-type-<name>`. A phone field is 16: iOS zooms into a field set smaller when it
-takes focus. Text drawn as part of a fixed shape (avatar initials, badges, gauge numbers) and code
-are not text roles.
+- **primary**: a reading surface, such as a root tab's list or a chat;
+- **secondary**: a screen opened from one, such as an item, a project or Settings;
+- **sheet**.
 
-`pnpm design:type-roles` opens the main screens and sheets at 390 and 1440 and reports every
-size outside the roles and every surface with too many sizes. It is report-only while screens
-move to the rule; surfaces already moved are enforced.
+On a phone, secondary screens and sheets are dense. They use a 13px body, and the only text
+above it is one 15px semibold title. That title can be the sheet's header, or the content's own
+title beside the header, at the same size.
+
+| Role      | Phone primary                                          | Phone secondary, sheet   | Desktop                                      | Used for                                                      |
+| --------- | ------------------------------------------------------ | ------------------------ | -------------------------------------------- | ------------------------------------------------------------- |
+| Title     | 28 `root-title` (root tab), 20 `page`, 16 `bar` (chat) | 15 `row-title`, semibold | 20 `page` (page), 15 (bar), 16 `bar` (sheet) | one per surface                                               |
+| Row title | 15 `row-title`, semibold                               | (none)                   | 15 `row-title`, semibold (not in sheets)     | list row titles                                               |
+| Reading   | 15 `row-title`                                         | (none)                   | (none)                                       | chat messages                                                 |
+| Body      | 13 `body`                                              | 13 `body`                | 13 `body`                                    | running text, emphasised lines, fields, buttons, links, chips |
+| Caption   | 12 `meta`                                              | 12 `meta`                | 12 `meta`                                    | secondary lines, notes, field and box labels                  |
+| Label     | 11 `label`                                             | 11 `label`               | 11 `label`                                   | small-caps section labels, timestamps, counts                 |
+
+Tokens are `--matron-type-<name>`. A phone field is drawn at 16 `bar`, because iOS zooms into a
+field set smaller when it takes focus (see `src/journal/controls.pcss`). It reads as body
+anyway: regular weight, body colour, and a placeholder in the caption colour. Text drawn as part
+of a fixed shape (avatar initials, badges, gauge numbers) and code are not text roles.
+
+`pnpm design:type-roles` opens the main screens and sheets at 390 and 1440. It reports every size
+outside the surface's roles, and every surface with more than one title size. It is report-only
+while screens move to the rule; surfaces already moved are enforced.
