@@ -349,12 +349,6 @@ const cases = [
             const trigger = page.getByRole("button", {
                 name: screen === "project" ? "Project actions" : "Mission actions",
             });
-            // Add a mission is a header button on Mac and web, and a menu row only on iPhone.
-            if (name === "add mission" && page.viewportSize().width >= 600) {
-                await page.locator(".mn_PjAdd").click();
-                await page.locator(".mn_Sheet_title").waitFor({ timeout: 3000 });
-                return;
-            }
             const item = page.getByRole("menuitem", { name: action, exact: true });
             for (let attempt = 0; attempt < 3; attempt++) {
                 try {

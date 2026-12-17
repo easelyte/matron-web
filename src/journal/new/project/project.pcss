@@ -116,7 +116,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PjSummaryHost .mn_Page {
     --project-gap: var(--matron-height-pill);
-    --project-sentence: calc(var(--matron-type-bar) + var(--matron-space-1));
     --project-dot: var(--matron-radius-chip);
     --project-rule: color-mix(in srgb, var(--matron-text-primary) 10%, transparent);
     --project-control: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
@@ -170,7 +169,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-root-title);
     font-weight: var(--matron-weight-bold);
     /* The prototype uses 1.16 for the project title. */
-    line-height: 1.16;
+    line-height: calc(var(--matron-line-tight-ratio) * 1.16);
     letter-spacing: normal;
     order: 0;
     padding: 0;
@@ -209,7 +208,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PjSentence {
-    font-size: var(--project-sentence);
+    font-size: var(--matron-type-item-title);
 }
 
 [data-look="new"] .mn_PjNext {
@@ -252,7 +251,7 @@ Please see LICENSE files in the repository root for full details.
     font: inherit;
     font-size: var(--matron-type-row-title);
     /* The prototype uses a slightly tighter ratio than the compact type token. */
-    line-height: 1.28;
+    line-height: calc(var(--matron-line-tight-ratio) * 1.28);
     text-align: start;
 }
 
@@ -433,7 +432,7 @@ Please see LICENSE files in the repository root for full details.
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--matron-type-page);
-    margin-block-start: var(--project-sentence);
+    margin-block-start: var(--matron-space-panel-inset);
 }
 
 @container page (min-width: 700px) {
@@ -463,7 +462,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-space-2);
     color: var(--matron-status-failed);
     font:
-        var(--matron-weight-bold) var(--matron-type-body) ui-monospace,
+        var(--matron-weight-bold) var(--matron-type-body)/var(--matron-line-composer) ui-monospace,
         monospace;
 }
 
@@ -499,7 +498,6 @@ Please see LICENSE files in the repository root for full details.
 @media (max-width: 599px) {
     [data-look="new"] .mn_PjSummaryHost .mn_Page {
         --project-gap: var(--matron-type-page);
-        --project-sentence: calc(var(--matron-type-row-title) + var(--matron-space-1));
         --project-dot: var(--matron-space-5);
         padding-block: 0 var(--matron-height-pill);
     }
@@ -517,8 +515,13 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
+    [data-look="new"] .mn_PjSentence {
+        font-size: var(--matron-type-bar);
+    }
+
     [data-look="new"] .mn_PjFiles {
         gap: var(--matron-space-7);
+        margin-block-start: calc(var(--matron-space-7) + var(--matron-space-optical-inset));
         font-size: var(--matron-type-meta);
     }
 }
