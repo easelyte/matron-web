@@ -124,7 +124,7 @@ async function checkGatesAndSend(browser) {
         });
         try {
             await page
-                .getByRole("heading", { name: "Send the North Studio webhook signing secret", exact: true })
+                .getByRole("heading", { name: "Send the example shop webhook signing secret", exact: true })
                 .waitFor();
             assert.equal(await page.getByRole("button", { name: "Enter secret", exact: true }).count(), 0, gate);
             assert.equal(await page.getByRole("dialog").count(), 0, gate);
@@ -178,7 +178,7 @@ async function checkOtherEntrypoints(browser) {
                 const tasks = page.locator(".mj_ChatTasks");
                 await tasks
                     .locator(".mj_TrackerItemRow")
-                    .filter({ hasText: "Send the North Studio webhook signing secret" })
+                    .filter({ hasText: "Send the example shop webhook signing secret" })
                     .click();
             } else {
                 await page.locator('a[href="matron://item/21"]').first().click();

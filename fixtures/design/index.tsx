@@ -2464,7 +2464,7 @@ const secretState = params.get("secret-sheet") ?? params.get("secret") ?? (secre
 const secretOrigin = params.get("secret-viewer") ?? "https://box-a.example.com";
 const secretHref = `${secretOrigin}/secret?token=fixture`;
 const secretLinks = (url: string, title = "Enter secret"): TrackerItem["links"] => [{ title, url }];
-const secretBody = "I need the webhook signing secret to verify North Studio’s invoice events.";
+const secretBody = "I need the webhook signing secret to verify the example shop’s invoice events.";
 const secretGates: Record<string, Partial<TrackerItem>> = {
     closed: { state: "closed" },
     task: { kind: "task" },
@@ -2485,7 +2485,7 @@ const secretGates: Record<string, Partial<TrackerItem>> = {
     },
 };
 const secretItem = {
-    title: "Send the North Studio webhook signing secret",
+    title: "Send the example shop webhook signing secret",
     body: secretBody,
     kind: "question",
     state: "open",
@@ -2512,8 +2512,8 @@ function stubSecretViewer(now: number): void {
         ...(secretState !== "no-metadata" && {
             context:
                 secretState === "multiline"
-                    ? "Paste the PEM certificate or the JSON configuration for North Studio’s webhook."
-                    : "I’ll use it to verify that invoice events came from North Studio.",
+                    ? "Paste the PEM certificate or the JSON configuration for the example shop’s webhook."
+                    : "I’ll use it to verify that invoice events came from the example shop.",
             expires_at: now + 2 * 60 * 60_000,
         }),
     };
