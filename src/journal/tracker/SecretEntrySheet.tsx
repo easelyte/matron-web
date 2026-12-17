@@ -30,13 +30,13 @@ function expiryText(remaining: number): string {
 export interface SecretEntryProps {
     href: string;
     host: string;
-    finishOpening: (open?: boolean) => void;
     onClose: () => void;
 }
 
-export default function SecretEntrySheet({ href, host, finishOpening, onClose }: SecretEntryProps): React.ReactElement {
+export default function SecretEntrySheet({ href, host, onClose }: SecretEntryProps): React.ReactElement {
     const formId = useId();
     const [phase, setPhase] = useState<Phase>("opening");
+    const [openingAttempt, setOpeningAttempt] = useState(0);
     const [details, setDetails] = useState<SecretDetails>();
     const [filled, setFilled] = useState(false);
     const [pasteHint, setPasteHint] = useState(false);
@@ -72,16 +72,17 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
         window.addEventListener("pagehide", forget);
         void readSecret(href, opening.signal).then((result) => {
             if (opening.signal.aborted) return;
-            if (typeof result === "object" && (!result.multiline || CSS.supports("-webkit-text-security", "disc"))) {
-                finishOpening();
-                setDetails(result);
-                setPhase("ready");
-            } else if (result === "answered" || result === "expired") {
-                finishOpening();
+            if (typeof result === "object") {
+                if (!result.multiline || CSS.supports("-webkit-text-security", "disc")) {
+                    setDetails(result);
+                    setPhase("ready");
+                } else {
+                    setPhase("fallback");
+                }
+            } else if (result === "answered" || result === "expired" || result === "legacy") {
                 setPhase(result);
             } else {
-                finishOpening(true);
-                setPhase(result === "legacy" ? "legacy" : "fallback");
+                setPhase("retry");
             }
         });
         return () => {
@@ -91,12 +92,12 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
             window.removeEventListener("pagehide", forget);
             document.removeEventListener("visibilitychange", onVisibility);
         };
-    }, [href, finishOpening]);
+    }, [href, openingAttempt]);
 
     const sending = phase === "sending";
-    const editable = phase === "ready" || phase === "retry" || phase === "toolarge";
-    const terminal =
-        phase === "sent" || phase === "answered" || phase === "expired" || phase === "fallback" || phase === "legacy";
+    const editable = !!details && (phase === "ready" || phase === "retry" || phase === "toolarge");
+    const finished = phase === "sent" || phase === "answered" || phase === "expired";
+    const terminal = finished || phase === "fallback" || phase === "legacy";
 
     const expiresAt = details?.expiresAt;
     const remaining = expiresAt === undefined ? 0 : expiresAt - Date.now();
@@ -155,7 +156,6 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
         if (attempt.signal.aborted) return;
         send.current = null;
         if (result === "sent" || result === "expired" || result === "answered" || result === "fallback") clear();
-        if (result === "fallback") window.open(href, "_blank", "noopener,noreferrer");
         setPhase(result);
     }
 
@@ -186,7 +186,7 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
             onClose={close}
             footer={
                 <>
-                    {!sending && !terminal && (
+                    {!sending && !finished && (
                         <a
                             className="mn_SecretEntry_browser"
                             href={href}
@@ -206,6 +206,17 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
                             <PillButton variant="outline" onClick={close} disabled={sending}>
                                 Cancel
                             </PillButton>
+                            {phase === "retry" && !details && (
+                                <PillButton
+                                    autoFocus
+                                    onClick={() => {
+                                        setPhase("opening");
+                                        setOpeningAttempt((attempt) => attempt + 1);
+                                    }}
+                                >
+                                    Try again
+                                </PillButton>
+                            )}
                             {details && (
                                 <PillButton form={formId} type="submit" disabled={!editable || !filled}>
                                     {sending ? (
@@ -227,21 +238,9 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
                     <span className="mj_Spinner" aria-hidden="true" /> Opening the request…
                 </p>
             )}
-            {(phase === "fallback" || phase === "legacy") && (
-                <div role="status">
-                    {phase === "legacy" && (
-                        <p>This box can't take secrets from the app yet. Open the request in the browser instead.</p>
-                    )}
-                    <a
-                        className="mn_SecretEntry_browser"
-                        href={href}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        onClick={close}
-                    >
-                        Open in browser
-                    </a>
-                </div>
+            {phase === "legacy" && <p role="status">This box can't take secrets from the app yet.</p>}
+            {phase === "fallback" && (
+                <p role="alert">Couldn't complete the request in the app. You can continue in the browser.</p>
             )}
             {sending && <span ref={status} role="status" tabIndex={-1} aria-label="Sending…" />}
             {phase === "sent" && <p role="status">Sent securely to {host}.</p>}

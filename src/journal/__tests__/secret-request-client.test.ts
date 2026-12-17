@@ -46,7 +46,7 @@ it.each([
     [Response.json({ label: "Missing token" }), "legacy"],
     [Response.json({ code: "answered" }, { status: 409 }), "answered"],
     [Response.json({ code: "expired" }, { status: 403 }), "expired"],
-    [Response.json({ error: "fixture internal text" }, { status: 502 }), "fallback"],
+    [Response.json({ error: "fixture internal text" }, { status: 502 }), "retry"],
 ])("handles failed or terminal reads", async (response, result) => {
     jest.spyOn(globalThis, "fetch").mockResolvedValue(response);
     expect(await readSecret(href, signal)).toBe(result);

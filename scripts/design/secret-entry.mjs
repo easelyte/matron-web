@@ -184,8 +184,6 @@ async function checkCors(browser, engine) {
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("Referrer-Policy", "no-referrer");
         if (req.method === "OPTIONS") {
-            // Let Chromium's transient activation expire before returning the denied preflight.
-            if (mode === "denied" && engine === "chromium") await new Promise((resolve) => setTimeout(resolve, 5_500));
             res.writeHead(204, {
                 "Access-Control-Allow-Methods": req.headers["access-control-request-method"],
                 "Access-Control-Allow-Headers": "Content-Type",
@@ -203,6 +201,7 @@ async function checkCors(browser, engine) {
             res.end('<title>External secret form</title><form><input type="password" name="value"></form>');
         } else if (req.method === "GET") {
             if (answered) send(409, { code: "answered" });
+            else if (mode === "unavailable") send(502, {});
             else send(200, { token: "fixture", label: "Webhook secret" });
         } else if (req.method === "POST") {
             const chunks = [];
@@ -288,6 +287,7 @@ async function checkCors(browser, engine) {
         ]);
         const first = await open();
         const second = await open();
+        assert.equal(context.pages().length, 2);
         for (const page of [first, second]) {
             await fill(page);
         }
@@ -332,17 +332,37 @@ async function checkCors(browser, engine) {
         assert.equal(received.filter((req) => req.method === "POST").length, 3);
         await retry.close();
 
+        mode = "unavailable";
+        answered = false;
+        const openingRetry = await open();
+        const openingDialog = sheet(openingRetry);
+        await openingDialog.getByText(cases.retry, { exact: true }).waitFor();
+        assert.equal(context.pages().length, 3);
+        await openingDialog.getByRole("link", { name: "Open in browser instead", exact: true }).waitFor();
+        assert.equal(await openingDialog.locator("input").count(), 0);
+        mode = "allowed";
+        await openingDialog.getByRole("button", { name: "Try again", exact: true }).click();
+        await openingDialog.getByRole("heading", { name: "Webhook secret" }).waitFor();
+        assert.equal(context.pages().length, 3);
+        await openingRetry.close();
+
         mode = "deny-post";
         answered = false;
         const startPost = received.length;
         const deniedPost = await open();
         await fill(deniedPost);
+        const postDialog = sheet(deniedPost);
+        await postDialog.getByRole("button", { name: "Send", exact: true }).click();
+        await postDialog
+            .getByText("Couldn't complete the request in the app. You can continue in the browser.")
+            .waitFor();
+        assert.equal(context.pages().length, 3);
+        assert.equal(await postDialog.locator("input").count(), 0);
         const [postFallback] = await Promise.all([
             context.waitForEvent("page"),
-            sheet(deniedPost).getByRole("button", { name: "Send", exact: true }).click(),
+            postDialog.getByRole("link", { name: "Open in browser instead", exact: true }).click(),
         ]);
         await checkForm(postFallback);
-        assert.equal(await sheet(deniedPost).locator("input").count(), 0);
         const deniedTraffic = received.slice(startPost);
         assert.equal(
             deniedTraffic.filter((req) => req.method === "GET" && req.headers.accept === "application/json").length,
@@ -357,22 +377,18 @@ async function checkCors(browser, engine) {
             mode = scenario;
             answered = false;
             const start = received.length;
-            const page = await preparePage();
-            const [fallback] = await Promise.all([context.waitForEvent("page"), enter(page)]);
-            await checkForm(fallback);
-            if (scenario === "denied" && engine === "chromium") {
-                const session = await context.newCDPSession(page);
-                const activation = await session.send("Runtime.evaluate", {
-                    expression: "[navigator.userActivation.isActive, window.open('about:blank') === null]",
-                    returnByValue: true,
-                });
-                assert.deepEqual(activation.result.value, [false, true]);
-                await session.detach();
-            }
-            const link = sheet(page).getByRole("link", { name: "Open in browser", exact: true });
+            const page = await open();
+            const dialog = sheet(page);
+            await dialog
+                .getByText(scenario === "html" ? "This box can't take secrets from the app yet." : cases.retry, {
+                    exact: true,
+                })
+                .waitFor();
+            assert.equal(context.pages().length, 3);
+            const link = dialog.getByRole("link", { name: "Open in browser instead", exact: true });
             assert.equal(await link.getAttribute("href"), href);
             assert.equal(await link.getAttribute("rel"), "noreferrer noopener");
-            assert.equal(await sheet(page).locator("input").count(), 0);
+            assert.equal(await dialog.locator("input").count(), 0);
             if (scenario === "denied") {
                 assert.ok(received.slice(start).some((req) => req.method === "OPTIONS"));
                 assert.ok(
@@ -384,6 +400,8 @@ async function checkCors(browser, engine) {
             if (scenario === "redirect") {
                 assert.ok(!received.slice(start).some((req) => req.path === "/redirect-target"));
             }
+            const [fallback] = await Promise.all([context.waitForEvent("page"), link.click()]);
+            await checkForm(fallback);
             await page.close();
         }
         for (const page of [first, second]) {

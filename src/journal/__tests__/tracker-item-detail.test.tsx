@@ -571,13 +571,14 @@ describe("ItemDetail", () => {
 
         async function show(
             item = request,
-            origins = ["https://box-a.example.com"],
+            origins: string[] | null = ["https://box-a.example.com"],
             variant: "new" | "current" = "new",
         ) {
             const client = fakeClient();
             client.getSnapshot.mockReturnValue({
                 conversations: [],
-                config: { secret_viewer_origins: origins },
+                phase: origins === null ? "loading" : "signed-in",
+                config: origins === null ? {} : { secret_viewer_origins: origins },
             });
             view = await mount(
                 <DetailVariantContext.Provider value={variant}>
@@ -668,23 +669,57 @@ describe("ItemDetail", () => {
             expect(document.activeElement).toBe(opener);
         });
 
-        it("reserves the browser tab before a delayed GET fails", async () => {
+        it("keeps the first tap in the sheet and retries a delayed metadata failure", async () => {
             let fail!: (error: Error) => void;
-            fetch.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+            fetch
+                .mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
+                .mockResolvedValueOnce(response(metadata));
             const fallbackDoc = document.implementation.createHTMLDocument();
             const navigate = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
             const tab = { opener: window, document: fallbackDoc, location: { href: "about:blank" } };
             const open = jest.mocked(window.open).mockReturnValue(tab as unknown as Window);
             await show();
             await click("Enter secret");
-            expect(open).toHaveBeenCalledWith("about:blank", "_blank");
-            expect(tab.opener).toBeNull();
-            expect(navigate).not.toHaveBeenCalled();
+            expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Opening the request…");
             await act(async () => fail(new TypeError("fetch failed")));
-            expect(open).toHaveBeenCalledTimes(1);
-            expect(navigate).toHaveBeenCalledTimes(1);
-            expect(fallbackDoc.querySelector("a")).toMatchObject({ href, rel: "noreferrer" });
-            expect(document.querySelector('[role="dialog"] a')?.getAttribute("href")).toBe(href);
+            expect(navigate).not.toHaveBeenCalled();
+            expect(open).not.toHaveBeenCalled();
+            expect(document.querySelector('[role="alert"]')?.textContent).toContain("Check your connection");
+            const link = document.querySelector('[role="dialog"] a');
+            expect(link).toMatchObject({ href, target: "_blank", textContent: "Open in browser instead" });
+            await click("Try again");
+            expect(fetch).toHaveBeenCalledTimes(2);
+            expect(document.querySelector('[role="dialog"] input[type="password"]')).not.toBeNull();
+            expect(open).not.toHaveBeenCalled();
+        });
+
+        it.each([true, false])("waits for config after the first tap (trusted: %s)", async (trusted) => {
+            fetch.mockResolvedValue(response(metadata));
+            const client = await show(request, null);
+            expect(button("Enter secret")).toBeDefined();
+            await click("Enter secret");
+            expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Opening the request…");
+            expect(document.querySelector(".mj_TrackerLinks a")).toBeNull();
+            expect(fetch).not.toHaveBeenCalled();
+            await act(async () => {
+                client.getSnapshot.mockReturnValue({
+                    ...client.getSnapshot(),
+                    phase: "signed-in",
+                    config: trusted ? { secret_viewer_origins: ["https://box-a.example.com"] } : {},
+                });
+                for (const [notify] of client.subscribe.mock.calls) notify();
+            });
+            expect(window.open).not.toHaveBeenCalled();
+            if (trusted) {
+                expect(fetch).toHaveBeenCalledTimes(1);
+                expect(document.querySelector('[role="dialog"] input[type="password"]')).not.toBeNull();
+            } else {
+                expect(fetch).not.toHaveBeenCalled();
+                expect(document.querySelector('[role="dialog"] a')).toMatchObject({
+                    href,
+                    textContent: "Open in browser instead",
+                });
+            }
         });
 
         it("updates the expiry, then rechecks and clears a value when the request expires", async () => {
@@ -779,7 +814,7 @@ describe("ItemDetail", () => {
             expect(field.value).toBe("");
             expect(dialog.querySelector("input")).toBeNull();
             expect(dialog.querySelector("a")).toMatchObject({ href, rel: "noreferrer noopener" });
-            expect(window.open).toHaveBeenLastCalledWith(href, "_blank", "noopener,noreferrer");
+            expect(window.open).not.toHaveBeenCalled();
         });
 
         it("aborts a pending send and clears its field when the page is hidden", async () => {
