@@ -1708,17 +1708,65 @@ Please see LICENSE files in the repository root for full details.
     border-left: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
-[data-look="new"] .mj_QuietFoldLine {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--matron-space-3);
-    padding: var(--matron-space-2) var(--matron-space-4);
+[data-look="new"] .mj_QuietFoldRow {
+    list-style: none;
+    min-width: 0;
+    margin-block: var(--matron-space-2);
 }
 
-[data-look="new"] .mj_QuietFoldLine > span {
+[data-look="new"] .mj_QuietFold {
+    border: 0;
+}
+
+[data-look="new"] .mj_QuietFold > summary {
+    align-items: center;
+    min-height: 0;
+    padding: var(--matron-space-3) var(--matron-space-4);
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"] .mj_QuietFold > summary:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mj_QuietFold > summary::before {
+    content: none;
+}
+
+[data-look="new"] .mj_QuietFold > summary > svg {
+    flex: none;
+    width: var(--matron-space-6);
+    height: var(--matron-space-6);
+}
+
+[data-look="new"] .mj_QuietFold[open] > summary > svg {
+    transform: rotate(90deg);
+}
+
+[data-look="new"] .mj_QuietFold > summary > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+[data-look="new"] .mj_QuietFold time {
+    white-space: nowrap;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_QuietFold > ol {
+    display: grid;
+    gap: var(--matron-space-3);
+    margin: 0 var(--matron-space-4) var(--matron-space-4) var(--matron-space-7);
+    padding: var(--matron-space-2) var(--matron-space-4);
+    user-select: text;
+}
+
+[data-look="new"] .mj_QuietFoldLine {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: var(--matron-space-3);
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_SystemGroup > ol > .mj_EventTile[data-layout="bubble"] {
@@ -2589,4 +2637,33 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_SenderInitial:has(> .mj_AvatarImage) {
     background: transparent;
     box-shadow: none;
+}
+
+[data-look="new"] .mn_CoordinatorHeaderOverflow {
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_CoordinatorHeaderActions {
+    display: inline-flex;
+    align-items: center;
+    padding-inline: var(--matron-space-1);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-glass);
+}
+
+[data-look="new"] .mn_CoordinatorHeaderActions button:is([aria-pressed="true"], [aria-expanded="true"]) {
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_CoordinatorMenuShow {
+    border-block: var(--matron-border-hair) solid var(--matron-line-default);
+    margin-block: var(--matron-space-2);
+    padding-block: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_CoordinatorMenuShow > div {
+    padding: var(--matron-space-2) var(--matron-space-5);
+    font-size: var(--matron-type-meta);
+    color: var(--matron-text-secondary);
 }

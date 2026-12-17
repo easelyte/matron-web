@@ -13,7 +13,7 @@ jobs:
     design:
         name: Design harness
         runs-on: ubuntu-latest
-        timeout-minutes: 25
+        timeout-minutes: 40
         steps:
             - uses: actions/checkout@v4
             - uses: pnpm/action-setup@v4
@@ -100,6 +100,7 @@ jobs:
             - run: pnpm design:toasts
             - run: pnpm design:chat-surfaces
             - run: pnpm design:chat-find
+            - run: pnpm design:coordinator-requests
             - run: pnpm design:chat-message-menu
             # The new-look chat header against the prototype at each width: baselines, gauge centring,
             # gaps, bar sizes, and a height that settles after a scroll.
@@ -135,7 +136,7 @@ jobs:
     design-checks:
         name: Design checks
         runs-on: ubuntu-latest
-        timeout-minutes: 25
+        timeout-minutes: 40
         steps:
             - uses: actions/checkout@v4
             - uses: pnpm/action-setup@v4

@@ -154,6 +154,14 @@ export function inertMediaType(contentType: string | null | undefined): string {
     return "application/octet-stream";
 }
 
+export interface CoordinatorRequestSummary {
+    seq: number;
+    ts: number;
+    text: string;
+}
+
+export const COORDINATOR_REQUEST_PAGE = 50;
+
 export class JournalApiError extends Error {
     public constructor(
         message: string,
@@ -1258,6 +1266,40 @@ export class JournalApi {
      */
     public async coordinator(): Promise<unknown> {
         return this.json<unknown>("/coordinator");
+    }
+
+    public async coordinatorRequests(
+        id: string,
+        beforeSeq?: number,
+        limit = COORDINATOR_REQUEST_PAGE,
+        signal?: AbortSignal,
+    ): Promise<CoordinatorRequestSummary[] | undefined> {
+        const query = new URLSearchParams({ limit: String(limit) });
+        if (beforeSeq !== undefined) query.set("before_seq", String(beforeSeq));
+        try {
+            const { requests } = await this.json<{ requests: CoordinatorRequestSummary[] }>(
+                `/convo/${encodeURIComponent(id)}/requests?${query}`,
+                { signal },
+            );
+            if (!Array.isArray(requests)) throw new Error("Invalid requests response.");
+            return requests;
+        } catch (error) {
+            if (error instanceof JournalApiError && error.status === 404) return undefined;
+            throw error;
+        }
+    }
+
+    public async coordinatorAnswers(
+        id: string,
+        seq: number,
+        signal?: AbortSignal,
+    ): Promise<CoordinatorRequestSummary[]> {
+        const { answers } = await this.json<{ answers: CoordinatorRequestSummary[] }>(
+            `/convo/${encodeURIComponent(id)}/requests/${seq}/answers`,
+            { signal },
+        );
+        if (!Array.isArray(answers)) throw new Error("Invalid answers response.");
+        return answers;
     }
 
     /** GET /approval-keys — `{enabled, journal, keys, requests}`. Unvalidated (parseApprovalKeyLock reads it). */
