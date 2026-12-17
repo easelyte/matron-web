@@ -2188,3 +2188,17 @@ button.mj_TrackerCard {
         border-left: 0;
     }
 }
+
+:is([data-look="new"], [data-tasks="new"], [data-shell="new"]) .mj_ItemReplyDelivery {
+    display: grid;
+    gap: var(--matron-space-3);
+    margin-block-start: var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+:is([data-look="new"], [data-tasks="new"], [data-shell="new"]) .mj_ItemReplyDelivery .mj_PromptOptions button {
+    min-height: var(--matron-height-button);
+    padding-inline: var(--matron-space-4);
+    border-radius: var(--matron-radius-chip);
+}

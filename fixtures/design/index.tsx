@@ -34,6 +34,8 @@ Please see LICENSE files in the repository root for full details.
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
  */
 
+import { queuedItem } from "./queued-item";
+import { queuedReplyStates } from "./queued-item-data";
 import { isBoxDevice } from "../../src/journal/devices";
 import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
@@ -759,6 +761,7 @@ function mountChats(): void {
     }
     const client = new MatronJournalClient();
     stubClient(client);
+    if (["timeline", "lane"].includes(params.get("parts") ?? "")) client.sendQueuedReply = () => true;
     const stub = client as unknown as Record<string, unknown>;
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
@@ -2407,9 +2410,10 @@ async function mountScreen(): Promise<void> {
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
     if (screen === "memories") return mountMemories();
     const stateName = params.get("state") ?? "list";
+    const queueState = queuedReplyStates.find((state) => stateName === `detail-queue-${state}`);
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
-        getJson<DesignState>(`/design/fixtures/${screen}/state-${stateName}.json`),
+        getJson<DesignState>(`/design/fixtures/${screen}/state-${queueState ? "detail-question" : stateName}.json`),
     ]);
     if (params.has("row-cases")) {
         const body = "# **Verdict:** re-check `box_a` and [notes](https://example.com). " + "More context. ".repeat(40);
@@ -2636,6 +2640,7 @@ async function mountScreen(): Promise<void> {
                 comments,
             };
     }
+    if (queueState && selectedItem) tracker.trackerItem = queuedItem(client, selectedItem, now, queueState);
     if (params.get("errors") === "inline" && selectedItem) {
         const detail = state.trackerItem;
         state.trackerItem = undefined;
