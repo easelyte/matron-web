@@ -179,13 +179,16 @@ export function answeredSet(set: {
 export function retiredActionSets(
     item: Pick<TrackerItem, "id" | "chosen_action" | "chosen_actions" | "retired">,
     thread: readonly TrackerComment[],
+    withdrawn?: Map<string, number>,
 ): Set<string> {
     const retired = new Set<string>();
     if (answeredSet(item)) retired.add(item.id);
     let current = item.id;
     for (const entry of thread) {
         if (entry.author === "user" && entry.kind === "comment") {
-            retired.add(entry.reply_to ?? (entry.action || entry.selected?.length ? item.id : current));
+            const id = entry.reply_to ?? (entry.action || entry.selected?.length ? item.id : current);
+            if (entry.withdrawn_at == null) retired.add(id);
+            else if (withdrawn) withdrawn.set(id, Math.max(withdrawn.get(id) ?? 0, entry.withdrawn_at));
         }
         if (entry.actions?.length) {
             current = entry.id;

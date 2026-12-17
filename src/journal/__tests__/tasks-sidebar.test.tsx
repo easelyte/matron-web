@@ -60,6 +60,7 @@ function paneClient(): MatronJournalClient & Record<string, jest.Mock> {
         setChatTasksScope: jest.fn(),
         openTrackerItem: jest.fn(),
         readItem: jest.fn(async (num: number) => ({ item: { ...TASK, num }, comments: [] })),
+        trackerItemRevision: () => "0:0",
         loadMissions: jest.fn().mockResolvedValue(undefined),
         spawnConsentRows: jest.fn().mockReturnValue(null),
         seen: { setItemOnScreen: jest.fn(), removeItem: jest.fn() },

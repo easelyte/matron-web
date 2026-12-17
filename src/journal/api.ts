@@ -1584,10 +1584,18 @@ export class JournalApi {
         });
     }
 
-    public messages(conversationId: string, beforeSeq?: number, limit = 80): Promise<MessagesResponse> {
+    public messages(
+        conversationId: string,
+        beforeSeq?: number,
+        limit = 80,
+        signal?: AbortSignal,
+    ): Promise<MessagesResponse> {
         const query = new URLSearchParams({ limit: String(limit) });
         if (beforeSeq !== undefined) query.set("before_seq", String(beforeSeq));
-        return this.json<MessagesResponse>(`/convo/${encodeURIComponent(conversationId)}/messages?${query.toString()}`);
+        return this.json<MessagesResponse>(
+            `/convo/${encodeURIComponent(conversationId)}/messages?${query.toString()}`,
+            { signal },
+        );
     }
 
     /**

@@ -16,6 +16,10 @@ Please see LICENSE files in the repository root for full details.
  * the thread live.
  */
 
+import { isOwnReply, ItemReplyDeliveryLine, readQueuedWithdrawal, useItemQueue } from "./ItemReplyDeliveryLine";
+import { QUEUE_TIMEOUT, useHoldExpired, useQueuedActions } from "../QueuedReplyControls";
+import { queueAllows, type QueueChoice } from "../queue-command";
+import type { QueueCard, ReleasedAction } from "../queued-release";
 import { ApprovalKeySheet } from "./ApprovalKeySheet";
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PrototypeIcon } from "../new/prototype-icon";
@@ -534,6 +538,7 @@ function CommentCard({
     actionsReplaced,
     onTap,
     onSendSelection,
+    delivery,
 }: {
     client: MatronJournalClient;
     /** The item the comment is on: its step-up mark covers the comment's buttons too. */
@@ -547,6 +552,7 @@ function CommentCard({
     actionsReplaced: boolean;
     onTap: TapAction;
     onSendSelection: SendSelection;
+    delivery?: React.ReactNode;
 }): React.ReactElement {
     // An agent's comment is headed with the box that wrote it and, when the journal knows it, the
     // conversation (which opens on click); "Agent" only when neither is known.
@@ -645,6 +651,7 @@ function CommentCard({
                 onTap={onTap}
                 onSendSelection={onSendSelection}
             />
+            {delivery}
         </div>
     );
 }
@@ -666,6 +673,7 @@ function CommentRow({
     actionsReplaced,
     onTap,
     onSendSelection,
+    delivery,
 }: {
     client: MatronJournalClient;
     /** The item the comment is on: its step-up mark covers the comment's buttons too. */
@@ -679,6 +687,7 @@ function CommentRow({
     actionsReplaced: boolean;
     onTap: TapAction;
     onSendSelection: SendSelection;
+    delivery?: React.ReactNode;
 }): React.ReactElement {
     const card = (
         <CommentCard
@@ -693,6 +702,7 @@ function CommentRow({
             actionsReplaced={actionsReplaced}
             onTap={onTap}
             onSendSelection={onSendSelection}
+            delivery={delivery}
         />
     );
     if (comment.kind === "status") {
@@ -996,7 +1006,16 @@ interface HeldVoiceNote {
     key: string;
 }
 
-export function ItemDetail({
+export function ItemDetail(props: React.ComponentProps<typeof ItemThread>): React.ReactElement {
+    return (
+        <ItemThread
+            key={JSON.stringify([props.client.sessionGeneration, props.item.id, props.item.origin_convo_id])}
+            {...props}
+        />
+    );
+}
+
+function ItemThread({
     item,
     comments,
     client,
@@ -1023,6 +1042,18 @@ export function ItemDetail({
     const [menuOpen, setMenuOpen] = useState(false);
     const [moveTo, setMoveTo] = useState<{ itemId: string; missions?: Mission[]; error?: string }>();
     const [itemActionStatus, setItemActionStatus] = useState<string>();
+
+    const [queueEdit, setQueueEdit] = useState<{
+        comment: TrackerComment;
+        card?: QueueCard;
+        deadline?: number;
+        previous: { reply: string; staged: StagedFile[]; failure: ReplyFailure | null };
+    }>();
+    const [cancelEditFailed, setCancelEditFailed] = useState(false);
+    const queueEditRef = useRef(queueEdit);
+    queueEditRef.current = queueEdit;
+    const editRequest = useRef<AbortController | undefined>(undefined);
+    const holdExpired = useHoldExpired(queueEdit?.deadline);
 
     // The voice-note path reads the draft and tray from a callback that outlives renders.
     const replyRef = useRef(reply);
@@ -1099,6 +1130,8 @@ export function ItemDetail({
         () => () => {
             stagedRef.current.forEach(releaseStaged);
             heldVoiceRef.current.forEach((held) => releaseStaged(held.entry));
+            queueEditRef.current?.previous.staged.forEach(releaseStaged);
+            editRequest.current?.abort();
         },
         [],
     );
@@ -1111,7 +1144,7 @@ export function ItemDetail({
         setReplyFailure(null);
     };
     const addFiles = (files: File[]): void => {
-        if (files.length === 0) return;
+        if (files.length === 0 || queueEditRef.current) return;
         setStaged((current) => [...current, ...files.map(stageFile)]);
         setReplyFailure(null);
     };
@@ -1217,7 +1250,10 @@ export function ItemDetail({
     };
 
     const urgent = needsUser(item);
-    const hasUserReply = useMemo(() => comments.some((comment) => comment.author === "user"), [comments]);
+    const hasUserReply = useMemo(
+        () => comments.some((comment) => comment.author === "user" && comment.withdrawn_at == null),
+        [comments],
+    );
     // A consent item still waiting for its answer offers no close: Approve and Decline are its only
     // honest ones, and dismissing it would hide an ask that stays open on the journal. The journal
     // closes the item itself once the ask is decided. One whose outcome is in has nothing to hide.
@@ -1226,7 +1262,53 @@ export function ItemDetail({
     const agents = snapshot.agents;
     const originLabel = useMemo(() => itemOriginLabel(item, conversations, agents), [item, conversations, agents]);
     const sharedComposer = variant === "new" && !inPreview;
-    const drop = useFileDrop(variant === "new" && !busy && !askOnly && !showSecret, addFiles, item.id);
+    const oldestOwnReply = useMemo(
+        () =>
+            thread.reduce(
+                (time, comment) => (isOwnReply(comment) ? Math.min(time, comment.created_at) : time),
+                Infinity,
+            ),
+        [thread],
+    );
+    const queueFeed = useItemQueue(client, variant === "new" ? item.origin_convo_id : "", item.id, oldestOwnReply);
+    const queueFeedRef = useRef(queueFeed);
+    queueFeedRef.current = queueFeed;
+    const queue = useQueuedActions(client, queueFeed.resolve);
+    const refreshedWithdrawals = useRef(new Set<string>());
+    const pendingWithdrawals = JSON.stringify(
+        comments.flatMap((comment) => {
+            if (comment.withdrawn_at != null || !isOwnReply(comment) || (busy && queueEdit?.comment.id === comment.id))
+                return [];
+            const card = queueFeed.cards.get(comment.id);
+            return card && queueFeed.resolve(card) === "cancel" ? [comment.id] : [];
+        }),
+    );
+    useEffect(() => {
+        const ids: string[] = JSON.parse(pendingWithdrawals);
+        if (!ids.length) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        const generation = client.sessionGeneration;
+        const timeout = setTimeout(() => controller.abort(), QUEUE_TIMEOUT);
+        void Promise.all(
+            ids
+                .filter((id) => !refreshedWithdrawals.current.has(id))
+                .map(async (id) => {
+                    const detail = await readQueuedWithdrawal(client, item.num, id, signal);
+                    if (detail && !signal.aborted && client.sessionGeneration === generation) {
+                        refreshedWithdrawals.current.add(id);
+                        client.refreshQueuedItem(item.num);
+                    }
+                }),
+        )
+            .catch(() => undefined)
+            .finally(() => clearTimeout(timeout));
+        return () => {
+            clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [client, item.num, pendingWithdrawals, queueFeed.live]);
+    const drop = useFileDrop(variant === "new" && !busy && !askOnly && !showSecret && !queueEdit, addFiles, item.id);
     const actionFeedback = useFeedback(variant === "new");
     const originParts = useMemo(() => itemOriginParts(item, conversations, agents), [item, conversations, agents]);
     // The new look's reply box names who the reply goes to: the agent that wrote last, else the
@@ -1266,6 +1348,185 @@ export function ItemDetail({
         void client.loadMissions();
     }, [client, missionNum, missions, missionListed]);
 
+    const restoreDraft = (): void => {
+        if (!queueEdit) return;
+        const { previous } = queueEdit;
+        queueEditRef.current = undefined;
+        setQueueEdit(undefined);
+        setCancelEditFailed(false);
+        setReply(previous.reply);
+        setStaged(previous.staged);
+        setReplyFailure(previous.failure);
+    };
+
+    const editResolution =
+        queueEdit?.comment.withdrawn_at != null ? "cancel" : queueEdit?.card && queueFeed.resolve(queueEdit.card);
+
+    const cancelEdit = (): void => {
+        if (!queueEdit || busyRef.current) return;
+        if (
+            queueEdit.card &&
+            queueEdit.deadline &&
+            Date.now() < queueEdit.deadline &&
+            !editResolution &&
+            !client.sendQueuedReply(queueEdit.card, "edit_cancel")
+        ) {
+            setCancelEditFailed(true);
+            return;
+        }
+        restoreDraft();
+        replyBoxRef.current?.focus();
+    };
+
+    const actOnReply = (
+        comment: TrackerComment,
+        card: QueueCard | undefined,
+        resolution: ReleasedAction | undefined,
+        choice: QueueChoice,
+    ): void => {
+        if (choice === "edit_cancel") {
+            cancelEdit();
+            return;
+        }
+        if (choice !== "edit") {
+            if (card && queueFeed.isLive()) void queue.run(card, choice);
+            return;
+        }
+        if (queueEditRef.current || busyRef.current || voice.voiceState !== "idle") return;
+        if (resolution === "expired" && !queueFeed.isLive()) return;
+        let deadline: number | undefined;
+        if (!resolution) {
+            if (!card?.edit || !queueFeed.isLive() || !client.sendQueuedReply(card, "edit")) return;
+            deadline = Date.now() + card.edit.holdSeconds * 1000;
+        }
+        const next = { comment, card, deadline, previous: { reply, staged, failure: replyFailure } };
+        queueEditRef.current = next;
+        setQueueEdit(next);
+        setReply(comment.body);
+        setStaged([]);
+        setReplyFailure(null);
+        replyBoxRef.current?.focus();
+    };
+
+    const sendEditedReply = async (body: string): Promise<void> => {
+        if (!queueEdit || !body) return;
+        const { card, comment } = queueEdit;
+        const generation = client.sessionGeneration;
+        const controller = new AbortController();
+        const { signal } = controller;
+        editRequest.current = controller;
+        const current = (): boolean => !signal.aborted && client.sessionGeneration === generation;
+        const failed = (reason: string): void => setReplyFailure({ reason, sentFiles: 0, unsentFiles: 0 });
+        busyRef.current = true;
+        setBusy(true);
+        setReplyFailure(null);
+        try {
+            let resolution = editResolution;
+            if (!resolution && card && queueFeed.isLive()) resolution = await queue.run(card, "cancel");
+            if (!current()) return;
+            if (resolution !== "cancel" && resolution !== "expired") {
+                failed(
+                    resolution
+                        ? "The original was already sent."
+                        : "Cancellation is unconfirmed. Your edit is still here.",
+                );
+                return;
+            }
+            if (
+                resolution === "expired" &&
+                (!queueFeedRef.current.isLive() ||
+                    !card ||
+                    queueFeedRef.current.cards.get(comment.id)?.event.sender !== card.event.sender ||
+                    queueFeedRef.current.resolve(card) !== "expired" ||
+                    !client.canReplyToQueue(item.origin_convo_id))
+            ) {
+                failed("Wait for the queue to reconnect and check delivery. Your edit is still here.");
+                return;
+            }
+            const replaces = resolution === "cancel" ? comment.id : undefined;
+            if (replaces) {
+                const timeout = setTimeout(() => controller.abort(), QUEUE_TIMEOUT);
+                try {
+                    const detail = await readQueuedWithdrawal(client, item.num, replaces, signal);
+                    if (!detail) {
+                        if (client.sessionGeneration === generation)
+                            failed("The journal has not confirmed withdrawal. Your edit is still here.");
+                        return;
+                    }
+                    if (!current()) return;
+                    if (!refreshedWithdrawals.current.has(replaces)) {
+                        refreshedWithdrawals.current.add(replaces);
+                        if (!comments.some((row) => row.id === replaces && row.withdrawn_at != null))
+                            client.refreshQueuedItem(item.num);
+                    }
+                    const replacement = detail.comments.find((row) => row.replaces === replaces);
+                    if (replacement) {
+                        if (replacement.body === body) restoreDraft();
+                        else failed("The original already has a replacement. Your edit is still here.");
+                        return;
+                    }
+                } finally {
+                    clearTimeout(timeout);
+                }
+            }
+            if (!current()) return;
+            const draft = JSON.stringify([comment.id, replaces, body]);
+            const write: TrackerCommentWrite = replaces ? { body, replaces } : { body };
+            const outcome = await client.postTrackerComment(item.num, write, keyFor(draft));
+            if (!current()) return;
+            if (outcome.ok) {
+                draftKeysRef.current.delete(draft);
+                restoreDraft();
+            } else {
+                failed(outcome.reason ?? "The edited reply did not go.");
+            }
+        } catch {
+            if (client.sessionGeneration === generation)
+                failed("Could not confirm the edited reply. Your edit is still here.");
+        } finally {
+            editRequest.current = undefined;
+            busyRef.current = false;
+            setBusy(false);
+        }
+    };
+
+    const deliveryFor = (comment: TrackerComment): React.ReactNode => {
+        if (variant !== "new" || !item.origin_convo_id || !isOwnReply(comment)) return null;
+        const card = queueFeed.cards.get(comment.id);
+        const resolution = comment.withdrawn_at != null ? "cancel" : card && queueFeed.resolve(card);
+        const writable = !!queueFeed.live && !!card;
+        const editing = queueEdit?.comment.id === comment.id;
+        const editable =
+            !queueEdit &&
+            !busy &&
+            voice.voiceState === "idle" &&
+            !!comment.body.trim() &&
+            !comment.attachments?.length &&
+            client.canReplyToQueue(item.origin_convo_id) &&
+            (resolution === "cancel" ||
+                (resolution === "expired" && queueFeed.live) ||
+                (writable && card?.edit?.mode === "resend" && queueAllows(card, "cancel")));
+        return (
+            <ItemReplyDeliveryLine
+                card={card}
+                resolution={resolution}
+                pending={card && queue.pending(card)}
+                failure={card && queue.failure(card)}
+                editing={editing}
+                holdExpired={holdExpired}
+                writable={writable}
+                editable={editable}
+                sendLabel={card && queueFeed.sendLabel(card)}
+                editFailure={
+                    editing && cancelEditFailed
+                        ? "Could not cancel the edit. Reconnect and try Cancel again."
+                        : undefined
+                }
+                onAction={(choice) => actOnReply(comment, card, resolution, choice)}
+            />
+        );
+    };
+
     // A typed reply is one comment, or — with more files than the journal takes on one — several,
     // in order: the text and the first JOURNAL_ATTACHMENTS_MAX files, then the rest in batches
     // with no text (planReply; a comment that failed before goes again exactly as it was). The tray is locked while they go, so the planned comments are
@@ -1280,7 +1541,11 @@ export function ItemDetail({
     const send = async (refocusAfter = false): Promise<void> => {
         const body = reply.trim();
         const files = staged;
-        if ((!body && files.length === 0) || busy || voice.voiceState === "requesting") return;
+        if ((!body && files.length === 0) || busyRef.current || voice.voiceState === "requesting") return;
+        if (queueEdit) {
+            await sendEditedReply(body);
+            return;
+        }
         // Only a send that actually starts may ask for the focus back; a keypress that sends nothing
         // must not leave the flag set for some later, unrelated busy cycle.
         if (refocusAfter) refocusReplyRef.current = item.id;
@@ -1343,7 +1608,8 @@ export function ItemDetail({
     // duplicated.
     const sendVoiceNote = async (blob: Blob): Promise<void> => {
         const recording = stageFile(voiceNoteFile(blob));
-        const takeDraft = !busyRef.current && stagedRef.current.length < JOURNAL_ATTACHMENTS_MAX;
+        const takeDraft =
+            !queueEditRef.current && !busyRef.current && stagedRef.current.length < JOURNAL_ATTACHMENTS_MAX;
         const body = takeDraft ? replyRef.current.trim() : "";
         const files = takeDraft ? stagedRef.current : [];
         if (takeDraft) {
@@ -1413,7 +1679,7 @@ export function ItemDetail({
         title: item.title || `#${item.num}`,
     });
 
-    const sharedReplyRef = useAutoGrow(replyBoxRef, reply, CHATS_FIELD_MAX_PX);
+    const growingReplyRef = useAutoGrow(replyBoxRef, reply, CHATS_FIELD_MAX_PX);
 
     // A tap on a comment's button is a comment whose body is the label, addressed to the asking
     // comment. Same retry rule as a typed reply: a tap that failed keeps its key, so tapping the same
@@ -1498,21 +1764,24 @@ export function ItemDetail({
         ) ?? null;
     // Retire only the answered set, including while its write is in flight. Keep successful
     // writes retired while a refetch catches up; a failed write restores the same set for retry.
-    const [optimisticallyRetired, setOptimisticallyRetired] = useState<ReadonlySet<string>>(() => new Set());
+    const [optimisticallyRetired, setOptimisticallyRetired] = useState<ReadonlyMap<string, number>>(() => new Map());
+    // A confirmed withdrawal supersedes the optimistic retirement for that answer set.
+    const withdrawals = new Map<string, number>();
+    const retired = retiredActionSets(item, thread, withdrawals);
     const beginRetirement = (id: string | null): ((ok: boolean) => void) => {
         if (variant !== "new" || !id) return () => undefined;
-        setOptimisticallyRetired((current) => new Set([...current, id]));
+        setOptimisticallyRetired((current) => new Map(current).set(id, withdrawals.get(id) ?? 0));
         return (ok) => {
             if (!ok)
                 setOptimisticallyRetired((current) => {
-                    const next = new Set(current);
+                    const next = new Map(current);
                     next.delete(id);
                     return next;
                 });
         };
     };
-    const retired = retiredActionSets(item, thread);
-    const isRetired = (id: string): boolean => variant === "new" && (retired.has(id) || optimisticallyRetired.has(id));
+    const isRetired = (id: string): boolean =>
+        variant === "new" && (retired.has(id) || optimisticallyRetired.get(id) === (withdrawals.get(id) ?? 0));
     const newest = newestActionSet(item, offeredActions, thread);
     const newestSet: string | null = newest?.id ?? null;
     const liveSet = newestSet && isRetired(newestSet) ? null : newestSet;
@@ -1716,7 +1985,7 @@ export function ItemDetail({
 
     const replyInput = (
         <textarea
-            ref={sharedComposer ? sharedReplyRef : replyBoxRef}
+            ref={variant === "new" ? growingReplyRef : replyBoxRef}
             autoFocus={secretRequest && !askOnly && !showSecret}
             className={sharedComposer ? "mj_TrackerComposer_input mj_ComposerInput_input" : "mj_TrackerComposer_input"}
             rows={1}
@@ -1796,12 +2065,17 @@ export function ItemDetail({
                         className="mj_TrackerComposer_failureDiscard"
                         aria-label="Discard the reply"
                         disabled={busy}
-                        onClick={discardReply}
+                        onClick={queueEdit ? cancelEdit : discardReply}
                     >
                         Discard
                     </button>
                 </div>
             ) : null}
+            {queueEdit && !thread.some(({ id }) => id === queueEdit.comment.id) && (
+                <button type="button" className="mj_TrackerTextButton" disabled={busy} onClick={cancelEdit}>
+                    Cancel edit
+                </button>
+            )}
             <StagedTray staged={staged} locked={busy} onRemove={removeStaged} />
             {reply.trim().length > JOURNAL_BODY_MAX ? (
                 <div className="mj_TrackerComposer_limit" role="status">
@@ -1826,7 +2100,7 @@ export function ItemDetail({
                         className="mj_TrackerComposer_attach"
                         inputClassName="mj_TrackerComposer_file"
                         label="Attach photos or files"
-                        disabled={busy}
+                        disabled={busy || !!queueEdit}
                         phoneMenu={sharedComposer}
                         contextKey={item.num}
                         glyph={
@@ -1845,6 +2119,7 @@ export function ItemDetail({
                         recorder={voice}
                         className="mj_ComposerControl mj_ComposerMic mj_TrackerComposer_mic"
                         label="Record a voice reply"
+                        disabled={!!queueEdit}
                         icon={
                             sharedComposer ? <MicGlyph /> : variant === "new" ? <PrototypeIcon name="mic" /> : undefined
                         }
@@ -2283,6 +2558,7 @@ export function ItemDetail({
                                 actionsReplaced={isSuperseded(comment.id)}
                                 onTap={tap}
                                 onSendSelection={sendSelection}
+                                delivery={deliveryFor(comment)}
                             />
                         ))}
                     </div>
