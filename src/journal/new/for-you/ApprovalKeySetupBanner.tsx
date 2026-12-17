@@ -56,13 +56,17 @@ export function ApprovalKeySetupBanner({ storageKey }: { storageKey: string }): 
         };
     }, [storageKey, snoozed]);
 
-    const dismiss = (): void => {
+    const dismiss = (event: React.MouseEvent<HTMLButtonElement>): void => {
         const expiry = Date.now() + APPROVAL_SETUP_SNOOZE_MS;
         try {
             localStorage.setItem(storageKey, String(expiry));
         } catch {
             localDismissals.set(storageKey, expiry);
         }
+        event.currentTarget
+            .closest(".mn_FyList")
+            ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+            ?.focus();
         setSnoozed(true);
     };
 

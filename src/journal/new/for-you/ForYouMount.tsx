@@ -106,14 +106,14 @@ export function ForYouMount({
     const setupKey = session && state.approvalSetupEligible ? approvalSetupStorageKey(session) : undefined;
     useEffect(() => {
         if (!session) return;
-        void client.loadApprovalKeys();
+        void client.loadApprovalKeys(true);
         let timer: ReturnType<typeof setTimeout>;
         const onReturn = (): void => {
             if (document.visibilityState !== "visible") return;
             // The browser can dispatch focus and visibility changes in separate tasks.
             clearTimeout(timer);
             timer = setTimeout(() => {
-                if (document.visibilityState === "visible") void client.loadApprovalKeys();
+                if (document.visibilityState === "visible") void client.loadApprovalKeys(true);
             }, 50);
         };
         window.addEventListener("focus", onReturn);

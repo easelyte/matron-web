@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { approvalSetupFixture } from "../../../fixtures/approval-setup";
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
 import { fixtureScreen, fixtureTrackerItem, type FixtureItems, type FixtureState } from "../new/for-you/fixtures";
@@ -160,6 +161,7 @@ describe("approval key setup invitation", () => {
         eligible = false;
         act(returnEvents);
         expect(load).toHaveBeenCalledTimes(2);
+        expect(load).toHaveBeenLastCalledWith(true);
         expect(heading()).toBeUndefined();
 
         eligible = true;
@@ -169,9 +171,12 @@ describe("approval key setup invitation", () => {
     });
 
     it("snoozes immediately, persists through reload, and expires at exactly 14 days", () => {
-        renderBanner();
+        renderState("empty", { needsYouBanner: <ApprovalKeySetupBanner storageKey={storageKey} /> });
+        const button = container.querySelector<HTMLButtonElement>(".mn_FyApprovalSetup button")!;
+        button.focus();
         dismiss();
         expect(heading()).toBeUndefined();
+        expect(document.activeElement).toBe(container.querySelector('[data-tab="needs-you"]'));
         expect(localStorage.getItem(storageKey)).toBe(String(Date.now() + APPROVAL_SETUP_SNOOZE_MS));
         act(() => root.unmount());
         root = createRoot(container);
@@ -191,6 +196,17 @@ describe("approval key setup invitation", () => {
         jest.setSystemTime(Date.now() + APPROVAL_SETUP_SNOOZE_MS);
         act(() => window.dispatchEvent(new Event("focus")));
         expect(heading()).toBe("Set up an approval key");
+    });
+
+    it("keeps the snoozed fixture from hiding the eligible fixture in the same profile", () => {
+        const snoozed = approvalSetupFixture("snoozed", session);
+        renderBanner(approvalSetupStorageKey(snoozed.session ?? session));
+        expect(heading()).toBeUndefined();
+
+        const eligible = approvalSetupFixture("eligible", session);
+        renderBanner(approvalSetupStorageKey(eligible.session ?? session));
+        expect(heading()).toBe("Set up an approval key");
+        expect(localStorage.getItem(storageKey)).toBeNull();
     });
 
     it("scopes the dismissal to the normalized server and account in this browser profile", () => {

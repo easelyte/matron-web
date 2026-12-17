@@ -11,10 +11,17 @@ import type { ClientState, Session } from "../src/journal/types";
 export function approvalSetupFixture(mode: string | null, session: Session): Partial<ClientState> {
     switch (mode) {
         case "snoozed":
-            localStorage.setItem(approvalSetupStorageKey(session), String(Date.now() + APPROVAL_SETUP_SNOOZE_MS));
-            return { approvalSetupEligible: true, approvalKeyLock: false };
-        case "eligible":
-            return { approvalSetupEligible: true, approvalKeyLock: false };
+        case "eligible": {
+            // Give each interactive mode its own fixture account for snooze storage.
+            const fixtureSession = { ...session, userId: mode === "snoozed" ? -1 : -2 };
+            if (mode === "snoozed") {
+                localStorage.setItem(
+                    approvalSetupStorageKey(fixtureSession),
+                    String(Date.now() + APPROVAL_SETUP_SNOOZE_MS),
+                );
+            }
+            return { session: fixtureSession, approvalSetupEligible: true, approvalKeyLock: false };
+        }
         case "keyed":
             return { approvalSetupEligible: false, approvalKeyLock: true };
         case "disabled":

@@ -206,6 +206,48 @@ describe("client approval-key lock", () => {
         expect(client.getSnapshot().approvalSetupEligible).toBe(false);
     });
 
+    it("queues a shared refresh behind a read that started before the return", async () => {
+        let answer!: (value: unknown) => void;
+        const approvalKeys = jest
+            .fn()
+            .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+            .mockResolvedValueOnce({ enabled: true, keys: [{ key_id: "a", revoked_at: null }] });
+        const client = clientWith({ approvalKeys });
+        const beforeReturn = client.loadApprovalKeys();
+        await Promise.resolve();
+
+        const refresh = client.loadApprovalKeys(true);
+        expect(client.loadApprovalKeys(true)).toBe(refresh);
+        expect(client.loadApprovalKeys()).toBe(refresh);
+        expect(approvalKeys).toHaveBeenCalledTimes(1);
+
+        answer({ enabled: true, keys: [] });
+        await beforeReturn;
+        expect(client.getSnapshot().approvalSetupEligible).toBeUndefined();
+        await refresh;
+        expect(approvalKeys).toHaveBeenCalledTimes(2);
+        expect(client.getSnapshot().approvalSetupEligible).toBe(false);
+    });
+
+    it("blocks approval-key refreshes while logout waits for the database reset", async () => {
+        let finishReset!: () => void;
+        const reset = jest.fn(() => new Promise<void>((resolve) => (finishReset = resolve)));
+        const approvalKeys = jest.fn().mockResolvedValue({ enabled: true, keys: [] });
+        const client = clientWith({ approvalKeys }, { approvalSetupEligible: true });
+        (client as unknown as { database: unknown }).database = { reset, close: jest.fn() };
+
+        const logout = client.logout();
+        try {
+            expect(reset).toHaveBeenCalledTimes(1);
+            await client.loadApprovalKeys(true);
+            expect(approvalKeys).not.toHaveBeenCalled();
+            expect(client.getSnapshot().approvalSetupEligible).toBeUndefined();
+        } finally {
+            finishReset();
+            await logout;
+        }
+    });
+
     it("refreshes after an invalid approval even when a read is already in flight", async () => {
         let answer!: (value: unknown) => void;
         const approvalKeys = jest

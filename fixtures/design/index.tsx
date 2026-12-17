@@ -87,6 +87,7 @@ import {
 } from "../../src/journal/new/chats/parts-fixtures-timeline";
 import { preloadShellChunks } from "../../src/journal/deferred-ui";
 import { getLook } from "../../src/journal/look";
+import { ApprovalKeySetupBanner, approvalSetupStorageKey } from "../../src/journal/new/for-you/ApprovalKeySetupBanner";
 import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
 import {
     fixtureScreen,
@@ -174,7 +175,8 @@ const FIXTURE_IMAGE = URL.createObjectURL(
 
 const params = new URLSearchParams(window.location.search);
 const theme = params.get("theme") === "dark" ? "dark" : "light";
-const look = params.get("look") === "new" ? "new" : "current";
+const requestedLook = params.get("look") ?? (params.has("gallery") && params.has("approval-setup") ? "new" : "current");
+const look = requestedLook === "new" ? "new" : "current";
 const platform = params.get("platform") ?? "web";
 setTheme(theme);
 // Not data-look: the app scopes new-look styles under [data-look="new"] on each screen's own root.
@@ -2749,7 +2751,15 @@ function Gallery({ items }: { items: TrackerItem[] }): React.ReactElement {
 /** The new look's gallery: the primitives' own entries (src/journal/new/primitives/gallery.tsx)
  *  plus the For you row, which is screen-local. Overlay states draw into document.body, so the
  *  page lists them and `?overlay=<entry>/<state>` shows one alone. */
-function NewGallery({ data, list }: { data: DesignItems; list: FixtureState }): React.ReactElement {
+function NewGallery({
+    data,
+    list,
+    needsYouBanner,
+}: {
+    data: DesignItems;
+    list: FixtureState;
+    needsYouBanner?: React.ReactNode;
+}): React.ReactElement {
     const overlay = params.get("overlay");
     if (overlay) {
         const [entryId, stateId] = overlay.split("/");
@@ -2779,6 +2789,7 @@ function NewGallery({ data, list }: { data: DesignItems; list: FixtureState }): 
                             items={screen.items}
                             now={screen.now}
                             counts={screen.counts}
+                            needsYouBanner={needsYouBanner}
                             onOpen={noop}
                             onAnswer={noop}
                             onMenu={noop}
@@ -2819,7 +2830,11 @@ async function mountGallery(): Promise<void> {
         if (!container) throw new Error("design container missing");
         container.classList.add("mdg_Host");
         document.documentElement.setAttribute("data-gallery", "1");
-        createRoot(container).render(<NewGallery data={data} list={list} />);
+        const approvalSetup = approvalSetupFixture(params.get("approval-setup"), SESSION);
+        const banner = approvalSetup.approvalSetupEligible && (
+            <ApprovalKeySetupBanner storageKey={approvalSetupStorageKey(approvalSetup.session ?? SESSION)} />
+        );
+        createRoot(container).render(<NewGallery data={data} list={list} needsYouBanner={banner} />);
         return;
     }
     const ctx = makeContext(data, Date.parse(data.clock.now));

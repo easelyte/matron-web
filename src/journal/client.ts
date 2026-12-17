@@ -936,6 +936,8 @@ export class MatronJournalClient {
     private defaultsSeq = 0;
     // The shared read doubles as its ownership check after a session change or approval refusal.
     private approvalKeysRead?: Promise<void>;
+    private approvalKeysScheduled?: Promise<void>;
+    private loggingOut = false;
     private defaultsViewers = 0;
     // Per-box defaults (Settings → Boxes). What the group shows for a box is its journal value
     // (`boxDefaultsServer`, from GET /devices, a PUT answer or a `box_defaults` frame) with the
@@ -1216,6 +1218,7 @@ export class MatronJournalClient {
 
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
+        this.loggingOut = true;
         this.approvalKeysRead = undefined;
         if (this.state.approvalSetupEligible) this.patch({ approvalSetupEligible: undefined });
         this.avatarPreviews?.clear();
@@ -1249,7 +1252,7 @@ export class MatronJournalClient {
         this.database?.close();
         this.database = undefined;
         this.api = undefined;
-        this.approvalKeysRead = undefined;
+        this.loggingOut = false;
         this.coordinatorConsentConfirmed = undefined;
         this.coordinatorTransferConfirmed = undefined;
         // A write still pending from this session must not hold up the next session's writes.
@@ -3901,13 +3904,17 @@ export class MatronJournalClient {
     }
 
     /** Share this read between Coordinator Settings and the For you setup invitation. */
-    public loadApprovalKeys(): Promise<void> {
+    public loadApprovalKeys(refresh = false): Promise<void> {
         const api = this.api;
-        if (!api) return Promise.resolve();
-        if (this.approvalKeysRead) return this.approvalKeysRead;
+        if (!api || this.loggingOut) return Promise.resolve();
+        const pending = this.approvalKeysRead;
+        if (pending && (!refresh || pending === this.approvalKeysScheduled)) return pending;
 
-        const read = Promise.resolve()
+        // A return needs an answer from a read that starts after it. Share a scheduled read
+        // with other callers and ignore any answer still on the wire from before the return.
+        const read = (pending ?? Promise.resolve())
             .then(async () => {
+                if (this.approvalKeysScheduled === read) this.approvalKeysScheduled = undefined;
                 const stale = (): boolean => this.api !== api || this.approvalKeysRead !== read;
                 for (let attempt = 0; attempt < 2 && !stale(); attempt += 1) {
                     try {
@@ -3949,7 +3956,7 @@ export class MatronJournalClient {
             .finally(() => {
                 if (this.approvalKeysRead === read) this.approvalKeysRead = undefined;
             });
-        this.approvalKeysRead = read;
+        this.approvalKeysRead = this.approvalKeysScheduled = read;
         if (this.state.approvalKeysError) this.patch({ approvalKeysError: undefined });
         return read;
     }
