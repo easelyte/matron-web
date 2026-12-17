@@ -19,6 +19,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { canOpen, NumberSearchResult, parseTrackerNumber } from "../goto-number";
+import { SEARCH_PLACEHOLDERS, useFittingPlaceholder } from "../fitting-placeholder";
 import { SearchField } from "../search-field";
 import { ConversationsIcon, DecisionsIcon, MemoriesIcon, ProjectsIcon } from "../icons";
 import { renderSnippet } from "../snippet";
@@ -98,6 +99,7 @@ export function SearchPage({ client, state }: { client: MatronJournalClient; sta
     const trimmed = query.trim();
     const [filter, setFilter] = useState<Filter>("all");
     const inputRef = useRef<HTMLInputElement>(null);
+    const placeholder = useFittingPlaceholder(inputRef, SEARCH_PLACEHOLDERS);
 
     // On mount, and again whenever ⌘K or ⌘J opens Search while it is already showing.
     useEffect(() => {
@@ -134,8 +136,8 @@ export function SearchPage({ client, state }: { client: MatronJournalClient; sta
                     value={query}
                     onChange={(next) => client.setGlobalSearchQuery(next)}
                     onEnter={() => void goToNumber(client, query)}
-                    placeholder="Search"
-                    label="Search everything"
+                    placeholder={placeholder}
+                    label={SEARCH_PLACEHOLDERS[0]}
                     maxLength={256}
                 />
             </div>
