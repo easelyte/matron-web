@@ -6809,7 +6809,7 @@ export class MatronJournalClient {
         signal: AbortSignal,
     ): Promise<RpcReply> {
         return (
-            this.connection?.agentRequest(box, method, params, 15_000, signal, true) ??
+            this.connection?.agentRequest(box, method, params, 15_000, signal) ??
             Promise.resolve({ ok: false, origin: "relay", code: "not_connected" })
         );
     }

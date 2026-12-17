@@ -52,16 +52,6 @@ describe("JournalConnection RPC transport", () => {
         jest.useRealTimers();
     });
 
-    it("only sends no-wake requests on a relay that advertised the guarantee", async () => {
-        const { connection, internal } = harness();
-        internal.welcomed = true;
-        const send = jest.spyOn(connection, "send").mockReturnValue(true);
-        const signal = new AbortController().signal;
-        const result = await connection.agentRequest(7, "local_memories", {}, 15_000, signal, true);
-        expect(result).toMatchObject({ ok: false, code: "box_memory_no_wake_unavailable" });
-        expect(send).not.toHaveBeenCalled();
-    });
-
     it("aborts pending RPCs, including not_ready retries, and ignores late replies", async () => {
         const { connection, internal, socket } = harness();
         const send = jest.spyOn(connection, "send").mockReturnValue(true);

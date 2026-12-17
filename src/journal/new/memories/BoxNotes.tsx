@@ -225,28 +225,20 @@ export default function BoxNotes({
     const statuses = [
         ["Asleep", (code: string) => code === "agent_unreachable"],
         ["Needs a bridge update", (code: string) => code === "unknown_method"],
-        [
-            "Didn't answer",
-            (code: string) => !["agent_unreachable", "unknown_method", "box_memory_no_wake_unavailable"].includes(code),
-        ],
+        ["Didn't answer", (code: string) => !["agent_unreachable", "unknown_method"].includes(code)],
     ] as const;
-    const unsupported = boxes.some(
-        (box) => box.index && "error" in box.index && box.index.error === "box_memory_no_wake_unavailable",
-    );
     const message =
         roster === "error"
             ? "Couldn't reach the journal to list your boxes."
             : !roster || (box && !index)
               ? "Asking your boxes…"
-              : unsupported
-                ? "Box notes need a journal update."
-                : !boxes.length
-                  ? "You have no boxes yet."
-                  : !box
-                    ? "No box notes are available."
-                    : search
-                      ? "No box notes match."
-                      : "This box has no Claude Code memories.";
+              : !boxes.length
+                ? "You have no boxes yet."
+                : !box
+                  ? "No box notes are available."
+                  : search
+                    ? "No box notes match."
+                    : "This box has no Claude Code memories.";
 
     return (
         <>
@@ -350,7 +342,6 @@ const BODY_ERRORS: Record<string, string> = {
     too_large: "That file is too large to show here.",
     page_limit: "That file is too long to show here.",
     malformed: "The box sent a file this app couldn’t read.",
-    box_memory_no_wake_unavailable: "Box notes need a journal update.",
 };
 
 function BoxNoteDetail({

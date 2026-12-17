@@ -65,7 +65,6 @@ export const OFFLINE_NOTICE = "Offline. Reconnecting when you're back online…"
 
 export class JournalConnection {
     private socket?: WebSocket;
-    private boxMemoryNoWake = false;
     private retryTimer?: number;
     private hiddenTimer?: number;
     // Closed on purpose because the tab was hidden: no retries until it is visible again.
@@ -186,13 +185,9 @@ export class JournalConnection {
         params: unknown,
         timeoutMs = 30_000,
         signal?: AbortSignal,
-        requireNoWake = false,
     ): Promise<RpcReply> {
         const aborted = { ok: false, origin: "teardown", code: "aborted" } as const;
         if (signal?.aborted) return aborted;
-        if (requireNoWake && this.welcomed && !this.boxMemoryNoWake) {
-            return { ok: false, origin: "relay", code: "box_memory_no_wake_unavailable" };
-        }
         const requestId = this.makeId();
         if (this.pendingRpc.has(requestId)) {
             return { ok: false, origin: "relay", code: "duplicate_request_id" };
@@ -204,7 +199,7 @@ export class JournalConnection {
             method,
             params,
         };
-        const send = (): boolean => (!requireNoWake || this.boxMemoryNoWake) && this.send(operation);
+        const send = (): boolean => this.send(operation);
         if (!send()) return { ok: false, origin: "relay", code: "not_connected" };
 
         return new Promise<RpcReply>((resolve) => {
@@ -559,7 +554,6 @@ export class JournalConnection {
 
         if (frame.kind === "control" && frame.op === "hello_ok" && socket === this.socket) {
             this.helloSocket = socket;
-            this.boxMemoryNoWake = frame.box_memory_no_wake === true;
             window.clearTimeout(this.welcomeTimer);
         }
 
@@ -609,7 +603,6 @@ export class JournalConnection {
         const socket = this.socket;
         this.socket = undefined;
         this.welcomed = false;
-        this.boxMemoryNoWake = false;
         window.clearTimeout(this.welcomeTimer);
         if (socket) this.abandonedSockets.add(socket);
         return socket;
