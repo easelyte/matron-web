@@ -79,7 +79,7 @@ import {
     chatsDemoTasks,
 } from "./chats-demo";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
-import { ORDERED_LISTS, overflowMarkdown, RICH_TEXT, TASK_LIST } from "./rich-text";
+import { INLINE_PILLS, ORDERED_LISTS, overflowMarkdown, RICH_TEXT, TASK_LIST } from "./rich-text";
 import { boxNotesDemo, demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
@@ -1355,6 +1355,7 @@ function mountChats(): void {
             ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED, params.get("mediaCases"))
             : params.has("richText") ||
                 params.has("richTextChips") ||
+                params.has("inlinePills") ||
                 params.has("scrollStress") ||
                 params.has("codeOverflow")
               ? [
@@ -1378,7 +1379,9 @@ function mountChats(): void {
                                     ].join("\n\n")
                                   : params.has("codeOverflow")
                                     ? overflowMarkdown(params.get("codeOverflow")!)
-                                    : RICH_TEXT,
+                                    : params.has("inlinePills")
+                                      ? INLINE_PILLS
+                                      : RICH_TEXT,
                             from: "assistant",
                         },
                     },

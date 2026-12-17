@@ -7,6 +7,14 @@ Please see LICENSE files in the repository root for full details.
 
 import icon from "../../res/icons/180.png";
 
+export const INLINE_PILLS = `See [Release desk](matron://convo/c-e1) for notes.
+
+See [#21](matron://item/21) before Friday.
+
+See the release notes before Friday.
+
+For the handoff, check [Release documentation and verification checklist](matron://convo/c-e1) for context. The next steps are in [#22](matron://item/22), with supplies to order before the weekend. Confirm the plan once both are ready.`;
+
 export const RICH_TEXT = `# Release readiness
 The **build is ready** for verification. The *remaining work* is in [#21](matron://item/21). The ~~old checklist~~ is superseded.
 

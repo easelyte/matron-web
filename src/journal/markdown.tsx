@@ -453,8 +453,8 @@ export function remarkBareItemLinks() {
     };
 }
 
-// Keep brackets and adjacent sentence punctuation outside the clickable anchor,
-// but inside its atomic inline run. This applies on every new rich-text surface.
+// Group brackets and adjacent punctuation outside the clickable anchor. Legacy
+// link targets use an atomic run, while chat pills flow with the surrounding text.
 function keepItemRefPunctuation() {
     return (tree: HighlightNode): void => {
         const pending = [tree];

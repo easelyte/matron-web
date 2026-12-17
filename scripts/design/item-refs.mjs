@@ -5,179 +5,155 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-// Reference: the prototype's Integrations .ichip (r27.css) at web and phone,
-// light and dark. The shared chip measures 12px/15.8px (leaving room for the border), weight 500, radius 9px,
-// baseline, secondary ink. The available snapshot has no inline item variant;
-// the item-specific outline, accent number and width cap are adaptations.
-// --shots records the legacy rendering and new rendering of the same fixture.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "@playwright/test";
-import { openPage, serve } from "./lib.mjs";
+import { chromium, webkit } from "@playwright/test";
+import { OUT, openPage, serve } from "./lib.mjs";
 import { networkProblems } from "./shell.mjs";
 
-const strict = process.argv.includes("--strict");
-const shots = process.argv.includes("--shots");
 const { server, base } = await serve();
-const browser = await chromium.launch();
-let failures = 0;
+const engine = process.argv.includes("--webkit") ? webkit : chromium;
+const browser = await engine.launch();
+const out = path.join(OUT, "item-refs");
+fs.mkdirSync(out, { recursive: true });
+
 try {
-    for (const [platform, width] of [
-        ["web", 1280],
-        ["iphone", 390],
-    ]) {
+    for (const width of [390, 1024, 1440]) {
         for (const theme of ["light", "dark"]) {
-            for (const look of shots ? ["current", "new"] : ["new"]) {
-                const { context, page, errors, blocked } = await openPage(browser, {
-                    viewport: { width, height: platform === "iphone" ? 844 : 860 },
-                    now: Date.parse("2026-06-10T10:42:00Z"),
-                    theme,
-                    url: `${base}/?screen=chats&parts=timeline&platform=${platform}&theme=${theme}&look.chats=${look}&look.shell=new`,
-                });
-                try {
-                    const paragraph = page.locator(".mj_Markdown p").filter({ hasText: "Garden checklist:" });
-                    await paragraph.waitFor();
-                    await paragraph
-                        .locator(look === "new" ? ".mn_ItemRef_title" : ".mj_TrackerLinkTarget")
-                        .last()
-                        .waitFor();
-                    if (shots) {
-                        const dir = ".superpowers/ref-shots";
-                        fs.mkdirSync(dir, { recursive: true });
-                        await paragraph.screenshot({
-                            path: path.join(dir, `${look === "new" ? "after" : "before"}-${platform}-${theme}.png`),
-                        });
-                    }
-                    if (look === "current") continue;
-                    const result = await paragraph.evaluate((p) => {
-                        const box = (e) => {
-                            const { x, y, width, height } = e.getBoundingClientRect();
-                            return { x, y, width, height, right: x + width, bottom: y + height };
-                        };
-                        const chips = Array.from(p.querySelectorAll(".mn_ItemRef"));
-                        // Measure actual rendered characters, treating each atomic chip as one box.
-                        const characters = chips.map((chip) => ({ ...box(chip), text: chip.textContent }));
-                        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            const name = `${width}-${theme}`;
+            const { context, page, errors, blocked } = await openPage(browser, {
+                viewport: { width, height: width === 390 ? 844 : 960 },
+                theme,
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&inlinePills=1&theme=${theme}`,
+            });
+            try {
+                const prose = page.locator(".mj_EventTile .mj_Markdown").filter({ hasText: "For the handoff" });
+                const pills = prose.locator(".mn_ItemRef");
+                await pills.last().locator(".mn_ItemRef_title").waitFor();
+                assert.equal(await pills.count(), 4);
+                await prose.screenshot({ path: path.join(out, `${name}.png`) });
+
+                const { plainHeight, references, wrapped } = await prose.evaluate((body) => {
+                    const [chatLine, itemLine, plainLine, wrapped] = body.querySelectorAll("p");
+                    function lines(paragraph) {
+                        const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
                         const range = document.createRange();
+                        const tops = new Set();
                         while (walker.nextNode()) {
                             const node = walker.currentNode;
-                            if (node.parentElement.closest(".mn_ItemRef")) continue;
-                            for (let i = 0; i < node.length; i++) {
-                                const text = node.data[i];
-                                if (/\s/.test(text)) continue;
-                                range.setStart(node, i);
-                                range.setEnd(node, i + 1);
-                                for (const rect of range.getClientRects()) {
-                                    characters.push({
-                                        x: rect.x,
-                                        y: rect.y,
-                                        right: rect.right,
-                                        bottom: rect.bottom,
-                                        text,
-                                    });
-                                }
-                            }
+                            if (!node.data.trim() || node.parentElement.closest(".mj_ScreenReaderOnly")) continue;
+                            range.selectNodeContents(node);
+                            for (const rect of range.getClientRects()) tops.add(rect.top);
                         }
-                        const orphanPunctuation = characters.filter(
-                            (c) =>
-                                /^[,.;:!?)\]”’"']/u.test(c.text) &&
-                                !characters.some(
-                                    (other) => other.x < c.x - 0.5 && other.y < c.bottom && other.bottom > c.y,
-                                ),
-                        );
-                        return {
-                            orphanPunctuation,
-                            paragraph: box(p),
-                            chips: chips.map((c) => {
-                                const s = getComputedStyle(c);
-                                const number = c.querySelector(".mn_ItemRef_number");
-                                const title = c.querySelector(".mn_ItemRef_title");
-                                return {
-                                    ...box(c),
-                                    anchor: box(c.parentElement),
-                                    number: box(number),
-                                    title: box(title),
-                                    size: s.fontSize,
-                                    weight: s.fontWeight,
-                                    radius: s.borderRadius,
-                                    vertical: s.verticalAlign,
-                                    padding: s.padding,
-                                    borderWidth: s.borderWidth,
-                                    line: s.lineHeight,
-                                    color: s.color,
-                                    numberColor: getComputedStyle(number).color,
-                                    background: s.backgroundColor,
-                                    border: s.borderColor,
-                                    truncated: title.scrollWidth > title.clientWidth,
-                                    ellipsis: getComputedStyle(title).textOverflow,
-                                    whitespace: s.whiteSpace,
-                                    oneLink:
-                                        c.parentElement.matches("a[href]") &&
-                                        c.parentElement.textContent === c.textContent,
-                                    lineBoxes: c.getClientRects().length,
-                                };
-                            }),
-                        };
-                    });
-                    const { chips, paragraph: p } = result;
-                    assert.equal(chips.length, 4);
-                    assert.deepEqual(result.orphanPunctuation, [], "no line starts with closing punctuation");
-                    assert.ok(
-                        chips.some((c) => c.truncated),
-                        "long title truncates",
-                    );
-                    assert.ok(new Set(chips.map((c) => c.y)).size > 1, "references wrap");
-                    for (const [i, c] of chips.entries()) {
-                        assert.ok(
-                            c.x >= p.x - 1 && c.right <= p.right + 1 && c.y >= p.y - 1 && c.bottom <= p.bottom + 1,
-                            "chip stays in paragraph",
-                        );
-                        assert.ok(
-                            c.oneLink && c.lineBoxes === 1 && Math.abs(c.number.y - c.title.y) < 1,
-                            "number and title share a line",
-                        );
-                        for (const other of chips.slice(i + 1)) {
-                            assert.ok(
-                                c.right <= other.x + 0.5 ||
-                                    other.right <= c.x + 0.5 ||
-                                    c.bottom <= other.y + 0.5 ||
-                                    other.bottom <= c.y + 0.5,
-                                "no overlap",
-                            );
-                        }
-                        assert.equal(c.size, "12px");
-                        assert.equal(c.color, theme === "light" ? "rgb(92, 87, 79)" : "rgb(175, 184, 198)");
-                        assert.equal(c.weight, "500");
-                        assert.equal(c.radius, "9px");
-                        assert.equal(c.line, "15.8px");
-                        assert.equal(c.vertical, "baseline");
-                        // The remaining measurements are the item-specific adaptation of the shared chip.
-                        assert.equal(c.padding, "0px 6px");
-                        assert.equal(c.borderWidth, "1px");
-                        assert.equal(c.numberColor, theme === "light" ? "rgb(10, 96, 109)" : "rgb(110, 205, 220)");
-                        assert.equal(c.background, theme === "light" ? "rgb(230, 228, 222)" : "rgb(15, 20, 28)");
-                        assert.equal(c.border, theme === "light" ? "rgb(216, 209, 197)" : "rgb(44, 54, 70)");
-                        assert.ok(c.width <= 240);
-                        assert.ok(Math.abs(c.anchor.width - c.width) < 1, "link hugs the chip");
-                        assert.equal(c.ellipsis, "ellipsis");
-                        assert.equal(c.whitespace, "nowrap");
-                        assert.ok(c.number.x >= c.x && c.title.right <= c.right + 0.5 && c.number.right <= c.title.x);
+                        return { height: paragraph.getBoundingClientRect().height, count: tops.size };
                     }
-                    const firstChip = paragraph.locator(".mn_ItemRef").first();
-                    await firstChip.hover();
-                    assert.equal(
-                        await firstChip.evaluate((c) => getComputedStyle(c).borderColor),
-                        chips[0].numberColor,
-                    );
-                    assert.deepEqual(networkProblems(errors, blocked), []);
-                    console.log(`${platform} ${theme}: pass`);
-                } catch (error) {
-                    failures++;
-                    console.error(`${platform} ${theme} ${look}:`, error.message);
-                } finally {
-                    await context.close();
+                    // The bottom of an empty inline block with baseline alignment is its baseline.
+                    function baseline(parent) {
+                        const marker = document.createElement("span");
+                        marker.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+                        parent.prepend(marker);
+                        const y = marker.getBoundingClientRect().bottom;
+                        marker.remove();
+                        return y;
+                    }
+                    return {
+                        plainHeight: lines(plainLine).height,
+                        wrapped: lines(wrapped),
+                        references: [chatLine, itemLine].map((line) => {
+                            const pill = line.querySelector(".mn_ItemRef");
+                            const title = pill.querySelector(".mn_ItemRef_title");
+                            const glyph = pill.querySelector("svg");
+                            const number = pill.querySelector(".mn_ItemRef_number");
+                            const bodyStyle = getComputedStyle(line);
+                            const style = getComputedStyle(pill);
+                            return {
+                                kind: pill.dataset.kind,
+                                ...lines(line),
+                                baselineOffset: baseline(title) - baseline(line),
+                                fontSize: style.fontSize,
+                                bodySize: bodyStyle.fontSize,
+                                lineHeight: style.lineHeight,
+                                bodyLineHeight: bodyStyle.lineHeight,
+                                display: style.display,
+                                padding: style.padding,
+                                ink: style.color,
+                                glyphInk: getComputedStyle(glyph).stroke,
+                                glyphHeight: glyph.getBoundingClientRect().height,
+                                numberInk: number && getComputedStyle(number).color,
+                                numberWeight: number && getComputedStyle(number).fontWeight,
+                            };
+                        }),
+                    };
+                });
+                assert.ok(plainHeight > 0);
+                assert.ok(wrapped.count > 1, `${name} wraps the longer message`);
+                assert.equal(wrapped.height, wrapped.count * plainHeight, `${name} wrapped line box height`);
+                assert.deepEqual(
+                    references.map((ref) => ref.kind),
+                    ["convo", "item"],
+                );
+                for (const ref of references) {
+                    const label = `${name} ${ref.kind}`;
+                    assert.equal(ref.height, ref.count * plainHeight, `${label} line box height`);
+                    assert.equal(ref.baselineOffset, 0, `${label} baseline offset`);
+                    assert.equal(ref.fontSize, ref.bodySize, `${label} font size`);
+                    assert.equal(ref.lineHeight, ref.bodyLineHeight, `${label} line height`);
+                    assert.equal(ref.display, "inline", `${label} display`);
+                    assert.equal(ref.padding, "1px 4px", `${label} padding`);
+                    assert.equal(ref.glyphInk, ref.ink, `${label} glyph ink`);
+                    assert.ok(ref.glyphHeight > 0 && ref.glyphHeight < parseFloat(ref.fontSize), `${label} glyph size`);
                 }
+                assert.equal(references[1].numberInk, references[1].ink);
+                assert.equal(references[1].numberWeight, "500");
+
+                for (const [index, visible, full] of [
+                    [0, "Release desk", "Release desk"],
+                    [1, "Paint the garden gate", "Paint the garden gate"],
+                    [2, "Release documentation and…", "Release documentation and verification checklist"],
+                    [
+                        3,
+                        "Choose a new colour for the…",
+                        "Choose a new colour for the garden shed and prepare a detailed list of supplies for the weekend",
+                    ],
+                ]) {
+                    const pill = pills.nth(index);
+                    assert.equal(await pill.locator(".mn_ItemRef_title").textContent(), visible);
+                    assert.equal(await pill.getAttribute("title"), full);
+                    const name = index === 1 ? `#21 ${full}` : index === 3 ? `#22 ${full}` : full;
+                    assert.equal(await prose.getByRole("link", { name, exact: true }).count(), 1);
+                }
+
+                const first = pills.first();
+                const link = first.locator("..");
+                const colours = (pill, tint) =>
+                    pill.evaluate((el, amount) => {
+                        const actual = getComputedStyle(el);
+                        const sample = document.createElement("span");
+                        sample.style.cssText = `color:var(--matron-text-primary);background:color-mix(in srgb,var(--matron-accent-fill) ${amount}%,transparent)`;
+                        el.append(sample);
+                        const expected = getComputedStyle(sample);
+                        const result = [
+                            actual.color === expected.color,
+                            actual.backgroundColor === expected.backgroundColor,
+                        ];
+                        sample.remove();
+                        return result;
+                    }, tint);
+                assert.deepEqual(await colours(first, 10), [true, true]);
+                await first.hover();
+                assert.deepEqual(await colours(first, 20), [true, true]);
+                await page.mouse.move(0, 0);
+                await page.keyboard.press("Tab");
+                await link.focus();
+                assert.ok(await link.evaluate((el) => el.matches(":focus-visible")));
+                assert.deepEqual(await colours(first, 20), [true, true]);
+                assert.deepEqual(networkProblems(errors, blocked), []);
+                console.log(
+                    `${engine.name()} ${name}: ${plainHeight}px line boxes, 0px chat and item baseline offsets`,
+                );
+            } finally {
+                await context.close();
             }
         }
     }
@@ -185,4 +161,3 @@ try {
     await browser.close();
     server.close();
 }
-if (strict && failures) process.exitCode = 1;

@@ -201,7 +201,7 @@ describe("inline item references", () => {
     });
 
     it.each([",", ".", ";", ":", "!", "?", ")", "]", "”", "’", '"', "'", "?!”,"])(
-        "keeps adjacent closing punctuation %s outside the link but inside its unbreakable run",
+        "keeps adjacent closing punctuation %s outside the link and inside its run",
         async (punctuation) => {
             const info = jest.fn().mockResolvedValue(found("item", "Paint the gate"));
             const view = await render(
@@ -248,7 +248,8 @@ describe("inline item references", () => {
     it("labels an untyped item URI as a mission when lookup resolves it", async () => {
         const info = jest.fn().mockResolvedValue(found("mission", "Release readiness"));
         const view = await render("[#12](matron://item/12)", info, true);
-        expect(view.querySelector("a")?.textContent).toBe("Mission #12 Release readiness");
+        expect(view.querySelector('[data-kind="mission"] svg')).not.toBeNull();
+        expect(view.querySelector("a")?.textContent).toBe("#12 Release readiness");
     });
 
     it("keeps punctuation with the new mission and conversation chips", async () => {
@@ -256,8 +257,20 @@ describe("inline item references", () => {
         const view = await render("([Release](matron://mission/12)) and [Daily desk](matron://convo/c2).", info, true);
         const runs = view.querySelectorAll(".mn_ItemRef_run");
         expect(runs).toHaveLength(2);
-        expect(runs[0].textContent).toBe("(Mission #12 Release readiness)");
-        expect(runs[1].textContent).toBe("Chat Daily desk.");
+        expect(runs[0].textContent).toBe("(#12 Release readiness)");
+        expect(runs[1].textContent).toBe("Daily desk.");
+    });
+
+    it.each([
+        ["Ready " + "🧪".repeat(26), "Ready " + "🧪".repeat(26)],
+        ["Ready " + "🧪".repeat(27), "Ready…"],
+        ["unbroken".repeat(5), "…"],
+    ])("caps the visible title %s by whole words", async (title, label) => {
+        const info = jest.fn().mockResolvedValue(found("item", title));
+        const view = await render("[#12](matron://item/12)", info, true);
+        const pill = view.querySelector(".mn_ItemRef");
+        expect(pill?.getAttribute("title")).toBe(title);
+        expect(pill?.querySelector(".mn_ItemRef_title")?.textContent).toBe(label);
     });
 
     it("leaves legacy item reference punctuation unchanged", async () => {
