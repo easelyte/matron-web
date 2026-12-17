@@ -444,7 +444,8 @@ describe("new chat screen", () => {
         });
         const prose = () => container.querySelector(".mj_Markdown")!;
         const currentTable = () => prose().querySelector("table")!;
-        expect(currentTable().parentElement).toBe(prose());
+        // Both looks scroll a wide table inside its own region.
+        expect(currentTable().parentElement?.className).toBe("mn_MarkdownTable");
         expect(prose().querySelector("img")).toBeNull();
         await lookOn();
         const region = currentTable().parentElement!;
@@ -466,7 +467,7 @@ describe("new chat screen", () => {
         ]);
         for (const img of prose().querySelectorAll("img")) expect(new URL(img.src).origin).toBe(window.location.origin);
         await act(async () => setLook("chats", "current"));
-        expect(currentTable().parentElement).toBe(prose());
+        expect(currentTable().parentElement?.className).toBe("mn_MarkdownTable");
         expect(prose().querySelector("img")).toBeNull();
     });
 

@@ -80,7 +80,7 @@ import {
     chatsDemoTasks,
 } from "./chats-demo";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
-import { INLINE_PILLS, ORDERED_LISTS, overflowMarkdown, RICH_TEXT, TASK_LIST } from "./rich-text";
+import { INLINE_PILLS, ORDERED_LISTS, overflowMarkdown, PHONE_TABLES, RICH_TEXT, TASK_LIST } from "./rich-text";
 import { boxNotesDemo, demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
@@ -633,6 +633,7 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     const { detail, others } = missionFixture(now);
     const project = projectFixture(now);
     const empty = params.get("empty");
+    if (params.has("mdTables")) detail.mission.body = PHONE_TABLES;
     if (empty === "mission-no-milestones") detail.milestones = [];
     if (empty === "mission-completed") {
         Object.assign(detail.mission, { state: "closed", close_summary: "Finished." });

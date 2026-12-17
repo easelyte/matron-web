@@ -282,13 +282,15 @@ try {
                                 }),
                         );
                         check(
-                            `${name} old look tables unchanged`,
+                            // Old look: same cell skin as before, but tables now scroll in a region and keep words whole.
+                            `${name} old look tables keep their skin and scroll`,
                             m.tables.length === 3 &&
                                 m.tables.every(
                                     (t) =>
-                                        !t.region &&
-                                        !t.tab &&
-                                        t.style.overflowWrap === "anywhere" &&
+                                        t.region === "region" &&
+                                        t.tab === "0" &&
+                                        t.regionStyle.overflowX === "auto" &&
+                                        t.style.overflowWrap === "normal" &&
                                         t.style.wordBreak === "normal" &&
                                         t.style.paddingLeft === "12px" &&
                                         t.style.borderBottomWidth === "1px" &&

@@ -26,7 +26,7 @@ try {
         const browser = await (phone ? webkit : chromium).launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
         try {
             for (const theme of ["light", "dark"]) {
-                for (const surface of ["chat", "item", "coordinator"]) {
+                for (const surface of ["chat", "chat-old", "item", "coordinator", "mission"]) {
                     const item = surface === "item";
                     const label = `${surface} ${theme} at ${width}×${height}`;
                     const before = failures.length;
@@ -34,11 +34,15 @@ try {
                         if (!condition) failures.push(`${label}: ${description}`);
                     };
                     const coordinator = surface === "coordinator";
+                    const mission = surface === "mission";
+                    const oldLook = surface === "chat-old";
                     const params = item
                         ? "screen=for-you&state=detail-question&look.for-you=new&look.chats=current"
                         : coordinator
                           ? "screen=chats&chat=c-coord&quietreq=answers-tables&look.chats=new"
-                          : "screen=chats&look.chats=new";
+                          : mission
+                            ? "screen=mission&look.mission=new&mdTables=1"
+                            : `screen=chats&look.chats=${oldLook ? "current" : "new"}`;
                     const { page, context, errors, blocked } = await openPage(browser, {
                         viewport: { width, height },
                         device: phone ? { hasTouch: true } : undefined,
@@ -49,9 +53,11 @@ try {
                     try {
                         const paneSelector = item
                             ? ".mj_TrackerDetail_scroll"
-                            : coordinator
-                              ? ".mn_Requests_body"
-                              : ".mj_ChatView_messagePanel";
+                            : mission
+                              ? ".mn_MissionHost"
+                              : coordinator
+                                ? ".mn_Requests_body"
+                                : ".mj_ChatView_messagePanel";
                         if (coordinator) {
                             if (phone) {
                                 await page.getByRole("button", { name: "Conversation actions" }).click();
@@ -62,14 +68,17 @@ try {
                                 .getByText("Can Alice review the report?")
                                 .click();
                         }
+                        if (mission) await page.locator(".mn_AboutCard > summary").click();
                         const bubble = page
                             .locator(paneSelector)
                             .locator(
                                 item
                                     ? ".mj_TrackerComment_agent .mj_TrackerProse"
-                                    : coordinator
-                                      ? ".mn_Requests_answer"
-                                      : ".mj_Markdown",
+                                    : mission
+                                      ? ".mn_Prose"
+                                      : coordinator
+                                        ? ".mn_Requests_answer"
+                                        : ".mj_Markdown",
                             )
                             .filter({ has: page.locator("table") });
                         await bubble.waitFor();
