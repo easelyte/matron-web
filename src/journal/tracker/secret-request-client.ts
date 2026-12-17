@@ -13,7 +13,8 @@ export interface SecretDetails {
     expiresAt?: number;
 }
 
-export type SecretFailure = "answered" | "expired" | "toolarge" | "retry" | "fallback" | "legacy";
+export type SecretFailure =
+    "answered" | "expired" | "toolarge" | "retry" | "fallback" | "legacy" | "redirect" | `HTTP ${number}`;
 
 async function request(url: string, signal: AbortSignal, body?: { token: string; value: string }): Promise<Response> {
     return fetch(url, {
@@ -22,7 +23,8 @@ async function request(url: string, signal: AbortSignal, body?: { token: string;
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         ...(body && { body: JSON.stringify(body) }),
         credentials: "omit",
-        redirect: "error",
+        // A manual redirect is opaque, but distinguishable from a failed CORS preflight.
+        redirect: "manual",
         cache: "no-store",
         referrerPolicy: "no-referrer",
         signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
@@ -30,17 +32,18 @@ async function request(url: string, signal: AbortSignal, body?: { token: string;
 }
 
 async function failure(response: Response): Promise<SecretFailure | undefined> {
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) return "redirect";
     const data = await response.json().catch(() => undefined);
     if (data?.code === "answered" || response.status === 409) return "answered";
     if (data?.code === "expired" || response.status === 410) return "expired";
     if (data?.code === "too_large" || response.status === 413) return "toolarge";
-    return undefined;
+    return response.ok ? undefined : response.status >= 500 ? "retry" : `HTTP ${response.status}`;
 }
 
 export async function readSecret(url: string, signal: AbortSignal): Promise<SecretDetails | SecretFailure> {
     try {
         const response = await request(url, signal);
-        if (response.status !== 200) return (await failure(response)) ?? "retry";
+        if (response.status !== 200) return (await failure(response)) ?? "legacy";
         const data = await response.json().catch(() => undefined);
         if (typeof data?.label !== "string" || typeof data.token !== "string" || !data.token) return "legacy";
         return {
@@ -72,5 +75,6 @@ export async function sendSecret(
         return data?.ok === true ? "sent" : "retry";
     }
     // The bridge uses 403 for both invalid and expired capabilities.
-    return (await failure(response)) ?? (response.status === 403 ? "expired" : "retry");
+    const result = await failure(response);
+    return result === "HTTP 403" ? "expired" : (result ?? "retry");
 }

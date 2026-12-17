@@ -5,67 +5,170 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/*
- * Mounts the new project page on the live client: the loaded project detail in, taps out to the
- * same client calls the current page makes, plus rename, close, "+ Mission" and asking the
- * Coordinator. Shown in place of the current page when `look.projects` is `new` (see TrackerPane).
- */
-
-import React, { useCallback } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
-import type { Mission, Project, ProjectDetail, ProjectFileRow } from "../../types";
+import { deferred, useDeferredStatus } from "../../lazy";
+import { ErrorView } from "../../error-view";
+import type { Mission, Project, ProjectDetail, ProjectSection, Session, TimelineProjectSummary } from "../../types";
+import { MoreNavigationContext } from "../shell/routes";
 import { ShareSurface } from "../sharing/entry";
 import { ProjectScreen } from "./ProjectScreen";
+import { ProjectSectionFrame } from "./ProjectSectionFrame";
+import type { ProjectSectionsProps } from "./ProjectSections";
+
+const Sections = deferred<ProjectSectionsProps>(
+    () => import(/* webpackChunkName: "project-sections" */ "./ProjectSections").then((m) => m.ProjectSections),
+    (props, failed) => (
+        <ProjectSectionFrame section={props.section} onBack={props.onBack}>
+            {failed ? (
+                <ErrorView retry={() => void Sections.preload().catch(() => undefined)} />
+            ) : (
+                <p role="status">Loading…</p>
+            )}
+        </ProjectSectionFrame>
+    ),
+    false,
+    true,
+);
 
 export function ProjectMount({
     client,
     detail,
+    session,
+    section,
     retryStatus,
     projects,
     missions,
     missionsError,
     loadingMore,
     onBack,
-    onOpenFile,
     now = Date.now(),
 }: {
     client: MatronJournalClient;
     detail: ProjectDetail;
+    session?: Session;
+    section?: ProjectSection;
     retryStatus?: () => void;
     projects?: Project[];
     missions?: Mission[];
     missionsError?: string;
     loadingMore?: boolean;
     onBack: () => void;
-    /** A file viewer's hook; without it a file on an item opens that item. */
-    onOpenFile?: (file: ProjectFileRow) => void;
     now?: number;
 }): React.ReactElement {
-    const { project } = detail;
+    const { project, needs_you: waits } = detail;
+    const { id, num } = project;
     const thumbUrl = useCallback((blobId: string) => client.mediaUrl(blobId), [client]);
+    const navigation = useContext(MoreNavigationContext);
+    const [transfer, setTransfer] = useState<string>();
+    const shareStatus = useDeferredStatus(ShareSurface);
+    const previousSection = useRef<ProjectSection | undefined>(section);
+    const [attempt, retry] = useState(0);
+    const [read, setRead] = useState<{
+        client: MatronJournalClient;
+        session?: Session;
+        id: string;
+        summary?: TimelineProjectSummary;
+        status?: "loading" | "error";
+    }>();
+    const current = read?.client === client && read.session === session && read.id === id ? read : undefined;
+
+    useEffect(() => {
+        let active = true;
+        const scope = { client, session, id };
+        setRead((last) => ({
+            ...scope,
+            summary: last?.client === client && last.session === session && last.id === id ? last.summary : undefined,
+            status: "loading",
+        }));
+        void client.fetchTimelineProject(id).then(
+            (summary) => {
+                if (!active) return;
+                if (summary.project.id !== id) {
+                    // The project merged after the detail read. Let the detail path follow the survivor.
+                    void client.loadProject(num);
+                    setRead({ ...scope, status: "error" });
+                } else setRead({ ...scope, summary });
+            },
+            () => {
+                if (active) setRead((last) => ({ ...scope, summary: last?.summary, status: "error" }));
+            },
+        );
+        return () => {
+            active = false;
+        };
+    }, [client, session, id, num, project, waits, attempt]);
+
+    useEffect(() => {
+        previousSection.current = section;
+    }, [section, id]);
+
+    const openMission = (missionId: number): void => client.openTrackerView({ view: "missions", missionId });
+    const openItem = (itemId: number): void => client.openTrackerItem(itemId, { keepProject: true });
+    if (section) {
+        return (
+            <Sections
+                key={id}
+                client={client}
+                session={session}
+                detail={detail}
+                section={section}
+                onBack={() => {
+                    if (navigation?.projectSummaryBack && navigation.canBack) navigation.back();
+                    else client.openTrackerView({ projectSection: null });
+                }}
+                retryStatus={retryStatus}
+                onOpenMission={openMission}
+                onOpenItem={openItem}
+                thumbUrl={thumbUrl}
+                loadingMore={loadingMore}
+                now={now}
+            />
+        );
+    }
+
     return (
         <ProjectScreen
-            key={project.id}
-            sharedWith={<ShareSurface key={project.id} client={client} kind="project" id={project.id} />}
+            key={id}
+            sharedWith={
+                <div className="mn_PjSharing">
+                    <ShareSurface
+                        key={id}
+                        client={client}
+                        kind="project"
+                        id={id}
+                        transfer={transfer === id}
+                        onTransferClose={() => setTransfer(undefined)}
+                    />
+                </div>
+            }
             detail={detail}
+            summary={current?.summary}
+            summaryStatus={current ? current.status : "loading"}
+            retrySummary={() => retry((value) => value + 1)}
+            onOpenSection={(projectSection) => client.openTrackerView({ projectSection })}
+            returnFocus={previousSection.current}
+            onTransfer={() => {
+                setTransfer(id);
+                void ShareSurface.preload().catch(() => undefined);
+            }}
+            transferStatus={transfer === id ? shareStatus : undefined}
+            loadingMore={loadingMore}
+            onLoadMoreDecisions={() => client.loadMoreProjectActivity("decisions")}
             retryStatus={retryStatus}
             now={now}
             projects={projects}
             missions={missions}
             missionsError={missionsError}
             onRetryMissions={() => void client.loadMissions()}
-            loadingMore={loadingMore}
             onBack={onBack}
-            onOpenMission={(num) => client.openTrackerView({ view: "missions", missionId: num })}
-            onOpenItem={(num) => client.openTrackerItem(num, { keepProject: true })}
-            onLoadMore={() => void client.loadMoreProjectActivity()}
-            onOpenFile={onOpenFile}
+            onOpenItem={openItem}
             thumbUrl={thumbUrl}
-            onAddMission={(missionId) => client.moveTrackerMission(missionId, project.id)}
-            onRename={(title) => client.renameTrackerProject(project.id, title)}
-            onMerge={(intoId) => client.mergeTrackerProject(project.id, intoId)}
-            onCloseProject={(summary) => client.closeTrackerProject(project.id, summary)}
+            onAddMission={(missionId) => client.moveTrackerMission(missionId, id)}
+            onRename={(title) => client.renameTrackerProject(id, title)}
+            onMerge={(intoId) => client.mergeTrackerProject(id, intoId)}
+            onCloseProject={(summary) => client.closeTrackerProject(id, summary)}
             onAskCoordinator={() => client.askCoordinatorAboutProject(project.title)}
         />
     );

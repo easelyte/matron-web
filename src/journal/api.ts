@@ -57,6 +57,8 @@ import {
     type ProjectFeedKind,
     type ProjectFeedPage,
     type TimelineFinishedPage,
+    type TimelineProjectHistoryPage,
+    type TimelineProjectSummary,
     type TimelineListRow,
     type TimelineWeek,
     type TimelineWeekSummary,
@@ -1040,6 +1042,23 @@ export class JournalApi {
             method: "POST",
             body: { summary },
         });
+    }
+
+    public timelineProject(id: string | number): Promise<TimelineProjectSummary> {
+        return this.json<TimelineProjectSummary>(`/timeline/projects/${encodeTrackerId(id)}`);
+    }
+
+    public timelineProjectHistory(
+        id: string | number,
+        before?: string | null,
+        limit?: number,
+    ): Promise<TimelineProjectHistoryPage> {
+        const query = new URLSearchParams();
+        if (before) query.set("before", before);
+        if (limit !== undefined) query.set("limit", String(limit));
+        const params = query.toString();
+        const suffix = params ? `?${params}` : "";
+        return this.json<TimelineProjectHistoryPage>(`/timeline/projects/${encodeTrackerId(id)}/history${suffix}`);
     }
 
     /** GET /timeline/weeks — weeks newest first from the current one; `before` a week key to page on. */

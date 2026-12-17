@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+/* global getComputedStyle */
+
 /*
  * The Projects page, the project page and the mission page in the new look, measured against the
  * prototype's pages.
@@ -13,8 +15,8 @@ Please see LICENSE files in the repository root for full details.
  *   node scripts/design/projects-pages.mjs --proto <file>     also measure the prototype page
  *   node scripts/design/projects-pages.mjs --proto <file> --write   rewrite the reference from the prototype
  *   add --strict to exit non-zero on any measure off by more than its tolerance, except the
- *   known differences in ACCEPTED; also fail when a part marked in ABSENT is shown only in the app
- *   add --screen <projects|project|mission> to run one screen
+ *   known differences in ACCEPTED
+ *   add --screen <projects|project|mission|summary> to run one screen
  *
  * Run after `pnpm build:design`. Each measure is read from layout boxes and computed styles of
  * the same part of the page on both sides (the selectors below), per screen, at four widths (web
@@ -25,8 +27,7 @@ Please see LICENSE files in the repository root for full details.
  * window, so 390 is its phone frame. The tracker header bar, the nav rail and the phone tab bar
  * are not parts here.
  *
- * A part found on one side only is reported as missing, not as a difference, unless ABSENT says
- * the design leaves it out there: then the app showing it fails. The reference holds only
+ * A part found on one side only is reported as missing. The reference holds only
  * numbers, so it can be committed; the prototype is not needed to run the comparison.
  * Writes .design-out/projects-pages/<screen>--<platform>.json, the report, and the full diff to
  * .superpowers/mp-diff.txt.
@@ -34,7 +35,7 @@ Please see LICENSE files in the repository root for full details.
 
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { OUT, openPage, serve } from "./lib.mjs";
 import { compareMeasures, readParts } from "./parts-lib.mjs";
 
@@ -46,9 +47,10 @@ const ONLY = value("--screen");
 const REFERENCE = path.join("design", "projects-pages-reference.json");
 const DIFF_FILE = path.join(".superpowers", "mp-diff.txt");
 const NOW = Date.parse("2026-06-10T10:42:00Z");
+const PROJECT_NOW = Date.parse("2026-11-11T10:42:00Z");
 
 /** The prototype's screen key for each page. */
-export const SCREENS = { projects: "weeks", project: "project", mission: "mission" };
+export const SCREENS = { projects: "weeks", mission: "mission" };
 
 const web = (width) => ({ viewport: { width, height: 860 }, app: "web", proto: "web", width });
 const iphone = { viewport: { width: 390, height: 844 }, app: "iphone", proto: "phone" };
@@ -81,9 +83,6 @@ export const PARTS = {
     newMission: { app: ".mn_PageHead .mn_PillButton", proto: ".dh2 button.b" },
     headIcon: { app: ".mn_PageHead .mn_IconButton", proto: ".dh2 .ib" },
     needPill: { app: ".mn_PageHead .mn_NeedPill", proto: ".dtitle .pill-n", protoPhone: ".pg2 .pill-n" },
-    pulse: { app: ".mn_PjPulse:not(.mn_PjPulse_meta)", proto: ".pulse:not(.pmeta)" },
-    pulseDot: { app: ".mn_PjPulse .mn_Dot", proto: ".pulse .rdot" },
-    pulseMeta: { app: ".mn_PjPulse_meta", proto: ".pulse.pmeta" },
     seg: { app: ".mn_PxHead .mn_Seg, .mn_PageHead .mn_Seg, .mn_Page .mn_Seg", proto: ".seg2" },
     segOn: { app: ".mn_Seg_item_on", proto: ".seg2 > .on" },
     segOff: { app: ".mn_Seg_item:not(.mn_Seg_item_on)", proto: ".seg2 > button:not(.on)" },
@@ -102,9 +101,6 @@ export const PARTS = {
     // Cards on the project and mission pages, found by their label
     cardStatus: { app: ".mn_Card", proto: ".cardx", label: "^Status" },
     cardNeeds: { app: ".mn_Card", proto: ".cardx", label: "^Needs you" },
-    cardLatest: { app: ".mn_Card", proto: ".cardx", label: "^Latest" },
-    cardMissions: { app: ".mn_Card", proto: ".cardx", label: "^Missions" },
-    cardFiles: { app: ".mn_Card", proto: ".cardx", label: "^Files" },
     cardChats: { app: ".mn_Card", proto: ".cardx", label: "^Chats" },
     cardMilestones: { app: ".mn_Card", proto: ".cardx", label: "^Milestones" },
     cardTasks: { app: ".mn_Card", proto: ".cardx", label: "^Open tasks" },
@@ -118,21 +114,7 @@ export const PARTS = {
     needTitle: { app: ".mn_NeedRow_title", proto: ".nrow2 .nt" },
     needAge: { app: ".mn_NeedRow_age", proto: ".nrow2 .nta" },
     needMore: { app: ".mn_Card_need > .mn_TextButton", proto: ".cardx.need > .bmore" },
-    daySection: { app: ".mn_PjDay .mn_Section, .mn_ChatsCard .mn_Section", proto: ".cardx > .sec" },
-    feedRow: { app: ".mn_PjFeed", proto: ".fe" },
-    feedTitle: { app: ".mn_PjFeed_title", proto: ".fe > span > div" },
-    feedTime: { app: ".mn_PjFeed_time", proto: ".fe .rr > small" },
-    feedDot: { app: ".mn_PjFeed_dot", proto: ".fe .fd" },
-    missionRow: { app: ".mn_PjMission", proto: ".pm" },
-    missionHead: { app: ".mn_PjMission_head", proto: ".pm .pjh" },
-    missionTitle: { app: ".mn_PjMission_title", proto: ".pm .pjt" },
-    missionText: { app: ".mn_PjMission_status", proto: ".pm .pjd" },
-    missionSessions: { app: ".mn_PjMission_sessions", proto: ".pm .sess" },
-    closedToggle: { app: ".mn_PjClosedToggle", proto: ".cardx > .fold" },
-    fileTile: { app: ".mn_PjFile", proto: ".fgrid > *" },
-    foldRow: { app: ".mn_PjFold_summary", proto: ".pfs .pf" },
-    foldTitle: { app: ".mn_PjFold_title", proto: ".pf b" },
-    foldCount: { app: ".mn_PjFold_count", proto: ".pf small" },
+    daySection: { app: ".mn_ChatsCard .mn_Section", proto: ".cardx > .sec" },
     chatRow: { app: ".mn_ConvoRow", proto: ".mrow3" },
     chatTitle: { app: ".mn_ConvoRow_title", proto: ".mrow3 b" },
     chatMeta: { app: ".mn_ConvoRow_meta", proto: ".mrow3 .mm" },
@@ -177,16 +159,6 @@ export const PARTS = {
     sideMore: { app: ".mn_PxNav_more", proto: ".pnav .pn.more", scope: "document", origin: "side" },
     sideGap: { app: ".mn_PxSide_gap", proto: ".pnav .pgap", scope: "document", origin: "side" },
 };
-
-/** Parts the design intentionally omits on specific platforms. */
-export const ABSENT = [
-    {
-        screen: "project",
-        parts: ["cardLatest", "foldRow", "feedRow", "daySection"],
-        platforms: /^iphone/,
-        why: "the design shows Latest and the folds on desktop only",
-    },
-];
 
 const TEXT = [
     ["fontSize", 0.5],
@@ -242,15 +214,7 @@ const LABEL = [
  */
 export const ACCEPTED = [
     // Data the app does not have yet.
-    {
-        screen: "project",
-        measure: "missionRow.height",
-        platforms: /./,
-        why: "no per-session lines on mission rows yet",
-    },
-    { screen: "project", measure: "missionSessions.height", platforms: /./, why: "no per-session lines yet" },
     { screen: "mission", measure: "needRow.height", platforms: /iphone/, why: "fixture titles wrap at 390" },
-    { screen: "project", measure: "needRow.height", platforms: /iphone/, why: "fixture titles wrap at 390" },
     { screen: "mission", measure: "miniRow.height", platforms: /iphone/, why: "fixture task title wraps at 390" },
     // Mock art and frame sizes in the prototype.
     {
@@ -266,10 +230,7 @@ export const ACCEPTED = [
         why: "the app's pane is 12 wider than the design's frame",
     },
     { screen: "projects", measure: "tile.height", platforms: /./, why: "the project-name line on tiles (kept extra)" },
-    { screen: "project", measure: "fileTile.height", platforms: /./, why: "the design's mock thumbnails" },
     // Extras kept by decision, and how the parts map.
-    { screen: "project", measure: "newMission", platforms: /^iphone/, why: "kept: a way to act" },
-    { screen: "project", measure: "headIcon", platforms: /^iphone/, why: "kept: a way to act" },
     { screen: "mission", measure: "newMission", platforms: /^iphone/, why: "kept: a way to act" },
     { screen: "mission", measure: "headIcon", platforms: /^iphone/, why: "kept: a way to act" },
     { screen: "mission", measure: "seg.right", platforms: /^web/, why: "the menu kept right of the switch" },
@@ -293,12 +254,6 @@ export const MEASURES = {
         ["colour", "colour"],
     ],
     needPill: [...CHIP, ["width", 3]],
-    pulse: [["left", 1], ["height", 1], ...SMALL],
-    pulseDot: [
-        ["width", 0.5],
-        ["background", "colour"],
-    ],
-    pulseMeta: [["left", 1], ["height", 1], ...SMALL],
     seg: [
         ["right", 1],
         ["height", 1],
@@ -342,9 +297,6 @@ export const MEASURES = {
     also: [["left", 1], ["height", 1], ["paddingLeft", 1], ["paddingTop", 1], ...SMALL],
     cardStatus: CARD,
     cardNeeds: CARD,
-    cardLatest: CARD,
-    cardMissions: CARD,
-    cardFiles: CARD,
     cardChats: CARD,
     cardMilestones: CARD,
     cardTasks: CARD,
@@ -367,38 +319,6 @@ export const MEASURES = {
     needAge: SMALL,
     needMore: [["height", 1], ...SMALL],
     daySection: LABEL,
-    feedRow: ROW,
-    feedTitle: [["left", 1], ...TEXT],
-    feedTime: SMALL,
-    feedDot: [
-        ["width", 0.5],
-        ["background", "colour"],
-    ],
-    missionRow: ROW,
-    missionHead: [
-        ["height", 1],
-        ["fontSize", 0.5],
-        ["colour", "colour"],
-    ],
-    missionTitle: [["left", 1], ...TEXT],
-    missionText: [["left", 1], ...TEXT],
-    missionSessions: [["height", 1], ...SMALL],
-    closedToggle: [["height", 1], ...SMALL],
-    fileTile: [
-        ["height", 2],
-        ["borderRadius", 1],
-        ["background", "colour"],
-        ["borderColour", "colour"],
-    ],
-    foldRow: [
-        ["left", 1],
-        ["right", 1],
-        ["height", 1],
-        ["borderRadius", 1],
-        ["background", "colour"],
-    ],
-    foldTitle: [...TEXT],
-    foldCount: SMALL,
     chatRow: ROW,
     chatTitle: [["left", 1], ...TEXT],
     chatMeta: SMALL,
@@ -485,6 +405,347 @@ const table = (rows) => {
     ];
 };
 
+const projectPlatforms = ["web", "iphone", "web-dark", "iphone-dark"];
+const projectTitle = [".mn_PjBody h1", ".r38b-body h1", [["left", 1], ...TEXT]];
+const projectActions = [
+    ".mn_PjTitle button",
+    ".r38b-title button",
+    [...CHIP.filter(([name]) => name !== "fontSize"), ["width", 1], ["right", 1]],
+];
+const projectBack = [
+    ".mn_PjBack",
+    ".r38b-backbar .back",
+    [
+        ["width", 1],
+        ["height", 1],
+        ["borderRadius", 1],
+        ["background", "colour"],
+        ["colour", "colour"],
+    ],
+];
+const projectRow = [
+    ["height", 1],
+    ["borderRadius", 1],
+    ["paddingLeft", 1],
+    ["paddingTop", 1],
+    ["background", "colour"],
+    ...TEXT,
+];
+const projectPicture = [
+    ["width", 2],
+    ["height", 2],
+    ["borderRadius", 1],
+];
+const projectGap = [["gapAbove", 1]];
+const projectViews = {
+    summary: {
+        title: projectTitle,
+        actions: projectActions,
+        cover: [".mn_PjPicture", ".r38b-picture", projectPicture],
+        titleArea: [".mn_PjTitle", ".r38b-title", projectGap],
+        sentence: [".mn_PjSentence", ".r38b-sentence", [...projectGap, ...TEXT]],
+        next: [".mn_PjNext", ".r38b-next", projectGap],
+        nextText: [".mn_PjNext p", ".r38b-next p", [...projectGap, ...TEXT]],
+        label: [".mn_PjLabel", ".r38b-heading", LABEL],
+        needs: [".mn_PjNeeds", ".r38b-needs", projectGap],
+        needRow: [".mn_PjNeeds button", ".r38b-needs button", [...projectGap, ...projectRow]],
+        links: [".mn_PjLinks", ".r38b-links", [...projectGap, ["columnGap", 1], ["paddingTop", 1]]],
+        link: [".mn_PjLinks button", ".r38b-links button", projectRow],
+        count: [".mn_PjCount", ".r38b-count", TEXT],
+    },
+    history: {
+        title: projectTitle,
+        back: projectBack,
+        week: [".mn_PjWeek", ".r38b-week", projectGap],
+        label: [".mn_PjLabel", ".r38b-heading", LABEL],
+        sentence: [".mn_PjWeek p", ".r38b-week p", [...projectGap, ...TEXT]],
+        picture: [".mn_PjWeek .mn_PjPicture", ".r38b-week .r38b-picture", [...projectGap, ...projectPicture]],
+        milestone: [".mn_PjMilestones button", ".r38b-milestones button", [["height", 1], ["paddingTop", 1], ...TEXT]],
+        weekday: [".mn_PjMilestones small", ".r38b-milestones small", TEXT],
+    },
+    missions: {
+        title: projectTitle,
+        back: projectBack,
+        open: ["[data-mission-state=open]", "[data-mission-state=open]", projectGap],
+        row: [
+            "[data-mission-state=open] button",
+            "[data-mission-state=open] button",
+            [
+                ["height", 1],
+                ["paddingTop", 1],
+            ],
+        ],
+        missionTitle: ["[data-mission-state=open] strong", "[data-mission-state=open] strong", TEXT],
+        status: ["[data-mission-state=open] small", "[data-mission-state=open] small", [...projectGap, ...TEXT]],
+        done: ["[data-mission-state=done]", "[data-mission-state=done]", projectGap],
+        doneLabel: ["[data-mission-state=done] h2", "[data-mission-state=done] h2", LABEL],
+    },
+    files: {
+        title: projectTitle,
+        back: projectBack,
+        grid: [".mn_PjFiles", ".r38b-file-grid", [...projectGap, ["width", 2], ["columns", 0], ["columnGap", 1]]],
+        picture: [".mn_PjFilePicture", ".r38b-file-picture", [...projectPicture, ["background", "colour"]]],
+        filename: [".mn_PjFileName", ".r38b-file-name", [...projectGap, ...TEXT]],
+        metadata: [".mn_PjFiles small", ".r38b-file-grid small", [...projectGap, ...TEXT]],
+    },
+    // The missing summary endpoint leaves the same project header and actions. The prototype's
+    // summary with optional data removed supplies that header without a cover above it.
+    compatibility: { title: projectTitle, actions: projectActions },
+};
+
+async function measureProject(browser, base, dir, reference, report, diffText) {
+    let failures = 0;
+    for (const [view, selectors] of Object.entries(projectViews)) {
+        const name = `project-${view}`;
+        const parts = { body: { app: ".mn_PjBody", proto: ".r38b-body" } };
+        const measures = {};
+        for (const [part, [app, proto, list]] of Object.entries(selectors)) {
+            parts[part] = { app, proto, ...(part === "back" ? { scope: "document" } : {}) };
+            measures[part] = list;
+        }
+        reference[name] ??= {};
+        report[name] = {};
+        for (const platform of projectPlatforms) {
+            const spec = PLATFORMS[platform];
+            const theme = spec.theme ?? "light";
+            const viewport = { ...spec.viewport, width: spec.app === "web" ? 1440 : spec.viewport.width };
+            const query = view === "summary" || view === "compatibility" ? "" : `&pview=${view}`;
+            const compatibility = view === "compatibility";
+            const appUrl = `${base}/?theme=${theme}&platform=${spec.app}#screen=project${query}${compatibility ? "&pcompat=1" : ""}`;
+            const { context, page } = await openPage(browser, { viewport, theme, now: PROJECT_NOW, url: appUrl });
+            const read = (page, side) => page.evaluate(readParts, { parts, measures, side, origin: "body" });
+            let app;
+            try {
+                const host = page.locator(".mn_PjBody");
+                await expect(
+                    host.locator(compatibility ? '[role="alert"]' : Object.values(selectors).at(-1)[0]).first(),
+                ).toBeVisible();
+                app = await read(page, "app");
+                if (compatibility) await host.screenshot({ path: path.join(dir, `${name}--${platform}.png`) });
+            } finally {
+                await context.close();
+            }
+            let prototype = reference[name][platform];
+            if (PROTO) {
+                const proto = await browser.newContext({ viewport, colorScheme: theme, reducedMotion: "reduce" });
+                try {
+                    const page = await proto.newPage();
+                    const optional = compatibility ? "&pempty=cover,status,next,needs,history,missions,files" : "";
+                    await page.goto(
+                        `file://${path.resolve(PROTO)}#screen=project&dev=${spec.proto}&mw=${viewport.width}&theme=${theme}&capfreeze=1&nofit=1&chrome=0${query}${optional}`,
+                    );
+                    await page.locator(".r38b-body h1").waitFor();
+                    await page.evaluate(() => document.fonts.ready);
+                    prototype = await read(page, "proto");
+                    if (flag("--write")) reference[name][platform] = prototype;
+                } finally {
+                    await proto.close();
+                }
+            }
+            fs.writeFileSync(path.join(dir, `${name}--${platform}.json`), JSON.stringify(app, null, 2) + "\n");
+            if (!prototype) {
+                console.log(`${name} ${platform}: no reference; run with --proto <file> --write`);
+                failures++;
+                continue;
+            }
+            const { rows, missing } = compareMeasures(app, prototype, measures);
+            const off = rows.filter((row) => row.off);
+            // Both sides must supply every measured part, including when a selector stops matching both.
+            const absent = Object.keys(measures).filter((part) => !app[part] || !prototype[part]);
+            failures += off.length + absent.length;
+            report[name][platform] = { measures: rows.length, off, missing, absent };
+            const lines = [`${name} ${platform}: ${rows.length - off.length}/${rows.length} measures match`];
+            if (off.length) lines.push(...table(off));
+            for (const part of absent) lines.push(`  missing measurement: ${part}`);
+            console.log(lines.join("\n"));
+            diffText.push(lines.join("\n"));
+        }
+    }
+    return failures;
+}
+
+async function checkProjectSummary(browser, base, dir) {
+    for (const platform of projectPlatforms) {
+        const { app, viewport, theme = "light" } = PLATFORMS[platform];
+        const width = app === "web" ? 1440 : viewport.width;
+        const url = `${base}/?theme=${theme}&platform=${app}`;
+        const { context, page, errors } = await openPage(browser, {
+            viewport: { ...viewport, width },
+            theme,
+            now: PROJECT_NOW,
+            url: `${url}#screen=project&pfilepage=1`,
+        });
+        const host = page.locator(".mn_PjSummaryHost");
+        try {
+            await expect(host.getByRole("heading", { name: "Docs site launch" })).toBeVisible();
+            await expect(host.getByRole("heading", { name: "Next" })).toBeVisible();
+            await expect(host.getByText("6 weeks", { exact: true })).toBeVisible();
+            await expect(host.getByText("Latest", { exact: true })).toHaveCount(0);
+            await host.locator(".mn_PjPicture img").waitFor();
+            await host.screenshot({ path: path.join(dir, `summary--${platform}.png`) });
+
+            await host.getByRole("button", { name: "This week and before" }).click();
+            await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+            await expect(host.getByRole("heading", { name: "This week", exact: true })).toBeVisible();
+            await host.screenshot({ path: path.join(dir, `history--${platform}.png`) });
+            await host.getByRole("button", { name: "Search page live on staging" }).click();
+            await expect(page.locator('[data-event-id="410"].mj_EventTile_focused')).toBeVisible();
+            if (app === "iphone") await page.getByRole("button", { name: "Back to project" }).click();
+            else await page.goBack();
+            await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+            await page.goForward();
+            await expect(page.locator('[data-event-id="410"]')).toBeVisible();
+            await page.goBack();
+            await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+            await host.getByRole("button", { name: "Back to project" }).click();
+            await expect(host.getByRole("button", { name: "This week and before" })).toBeFocused();
+            await expect(page).not.toHaveURL(/section=/);
+            await page.goForward();
+            await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+            await page.goBack();
+            await host.getByRole("button", { name: "Missions" }).click();
+            await expect(host.getByRole("heading", { name: "Done" })).toBeVisible();
+            await expect(host.getByText("No status yet", { exact: true })).toBeVisible();
+            await expect(host.getByText("Closed", { exact: true })).toBeVisible();
+            await host.screenshot({ path: path.join(dir, `missions--${platform}.png`) });
+            await host.getByRole("button", { name: "Faster pages" }).click();
+            await expect(page.locator(".mn_MissionHost").getByRole("heading", { name: "Faster pages" })).toBeVisible();
+            await page.goBack();
+            await expect(host.getByRole("heading", { name: "Missions" })).toBeVisible();
+            await host.getByRole("button", { name: "Back to project" }).click();
+            await host.getByRole("button", { name: "Files" }).click();
+            await expect(host.getByRole("heading", { name: "Files" })).toBeVisible();
+            await host.getByRole("button", { name: "Load more files" }).click();
+            await expect(host.getByRole("button", { name: /docs-outline.md/ })).toBeVisible();
+            const columns = await host
+                .locator(".mn_PjFiles")
+                .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+            expect(columns).toBe(app === "iphone" ? 2 : 3);
+            await expect(host.getByRole("button", { name: "Load more files" })).toHaveCount(0);
+            await host.screenshot({ path: path.join(dir, `files--${platform}.png`) });
+
+            if (errors.length) throw new Error(errors.join(" | "));
+            console.log(`project summary and drill-downs ${platform}: passed`);
+        } finally {
+            await context.close();
+        }
+    }
+
+    for (const [state, flags] of [
+        ["bare", "pempty=cover,status,next,needs,history,missions,files"],
+        ["waiting", "pneeds=many"],
+        ["waiting-count", "pneeds=unloaded"],
+        ["done-only", "pview=missions&pdone=1"],
+        ["empty-history", "pview=history&pempty=history"],
+        ["empty-missions", "pview=missions&pempty=missions"],
+        ["empty-files", "pview=files&pempty=files"],
+        ["summary-error", "perror=summary"],
+        ["history-error", "pview=history&perror=history"],
+        ["files-error", "pview=files&perror=files"],
+        ["summary-loading", "pload=summary"],
+        ["history-loading", "pview=history&pload=history"],
+        ["files-loading", "pview=files&pload=files"],
+        ["files-summary-error", "pview=files&perror=summary"],
+        ["decisions-more", "pdecisionpage=1"],
+        ["decisions-error", "pdecisionpage=1&perror=decisions"],
+        ["decisions-loading", "pdecisionpage=1&pload=decisions"],
+        ["transfer-loading", "pload=sharing"],
+        ["mission-milestone", "pview=missions&pmilestone=1"],
+        ["coordinator-jump", "pview=history&pcoordinator=1"],
+    ]) {
+        const { context, page } = await openPage(browser, {
+            viewport: iphone.viewport,
+            now: PROJECT_NOW,
+            theme: "light",
+            url: `${base}/?platform=iphone#screen=project&${flags}`,
+        });
+        const host = page.locator(".mn_PjSummaryHost");
+        let shot = host;
+        try {
+            if (state === "bare") {
+                const disabled = host.locator(".mn_PjRow:disabled");
+                await expect(disabled).toHaveText(["This week and before0 weeks", "Missions0 open, 0 done", "Files0"]);
+                for (const row of await disabled.all()) await expect(row).toHaveCSS("opacity", "0.45");
+                await expect(host.locator(".mn_PjPicture, .mn_PjSentence, .mn_PjLabel")).toHaveCount(0);
+            } else if (state === "waiting") {
+                await expect(host.getByRole("button", { name: "and 2 more" })).toBeVisible();
+                await host.screenshot({ path: path.join(dir, "waiting-more--iphone.png") });
+                const more = host.getByRole("button", { name: "and 2 more" });
+                await more.focus();
+                await more.press("Enter");
+                await expect(
+                    host.getByRole("button", { name: "Waiting for you: Confirm the rehearsal time" }),
+                ).toBeVisible();
+                await expect(
+                    host.getByRole("button", { name: "Waiting for you: Review the search help text" }),
+                ).toBeFocused();
+            } else if (state === "waiting-count") {
+                await expect(host.getByText("and 2 more", { exact: true })).toBeVisible();
+                await expect(host.getByRole("button", { name: "and 2 more" })).toHaveCount(0);
+            } else if (state.startsWith("decisions-")) {
+                await host.getByText("Decisions", { exact: true }).click();
+                const load = host.getByRole("button", { name: "Load more decisions" });
+                await expect(load).toBeVisible();
+                if (state !== "decisions-more") {
+                    await load.click();
+                    if (state === "decisions-error")
+                        await expect(host.getByRole("button", { name: "Retry" })).toBeVisible();
+                    else await expect(host.getByRole("button", { name: "Loading…" })).toBeDisabled();
+                }
+            } else if (state === "transfer-loading") {
+                await host.getByRole("button", { name: "Project actions" }).click();
+                await page.getByRole("menuitem", { name: "Transfer ownership" }).click();
+                shot = page.getByRole("dialog", { name: "Transfer ownership" });
+                await expect(shot.getByText("Updating sharing…")).toBeVisible();
+                await expect(shot.getByRole("button", { name: "Transfer ownership" })).toBeDisabled();
+            } else if (state === "mission-milestone") {
+                await expect(host.getByText("No status · last milestone 2h ago: “Published docs”")).toBeVisible();
+            } else if (state === "coordinator-jump") {
+                await host.getByRole("button", { name: "Search page live on staging" }).click();
+                await expect(page).toHaveURL(/\/app\/coordinator/);
+                await expect(page.getByRole("button", { name: "Back to project" })).toBeVisible();
+                await page.screenshot({ path: path.join(dir, `${state}--iphone.png`) });
+                await page.getByRole("button", { name: "Back to project" }).click();
+                await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+                continue;
+            } else if (state === "files-summary-error") {
+                await expect(host.getByRole("heading", { name: "Files" })).toBeVisible();
+                await expect(host.locator(".mn_PjFiles")).toBeVisible();
+            } else if (state.endsWith("-error")) {
+                if (state === "files-error") await host.getByRole("button", { name: "Load more files" }).click();
+                await expect(host.getByRole("button", { name: "Retry" })).toBeVisible();
+            } else if (state.endsWith("-loading")) {
+                if (state === "files-loading") await host.getByRole("button", { name: "Load more files" }).click();
+                const copy =
+                    state === "summary-loading"
+                        ? "Loading project summary…"
+                        : state === "history-loading"
+                          ? "Loading history…"
+                          : "Loading…";
+                await expect(host.getByText(copy, { exact: true })).toBeVisible();
+            } else if (state === "done-only") {
+                await expect(host.locator("[data-mission-state] button")).toHaveCount(1);
+            } else {
+                await expect(host.getByText(/^No .* yet$/)).toBeVisible();
+            }
+            await shot.screenshot({ path: path.join(dir, `${state}--iphone.png`) });
+            if (state === "decisions-more" || state === "decisions-error") {
+                await host
+                    .getByRole("button", { name: state === "decisions-more" ? "Load more decisions" : "Retry" })
+                    .click();
+                await expect(host.getByText("Pause only the animation for now?", { exact: false })).toBeVisible();
+                await expect(host.getByRole("button", { name: "Load more decisions" })).toHaveCount(0);
+            }
+            if (state === "summary-error") {
+                await host.getByRole("button", { name: "Retry" }).click();
+                await expect(host.getByRole("button", { name: "This week and before" })).toBeEnabled();
+            }
+        } finally {
+            await context.close();
+        }
+    }
+}
+
 const { server, base } = await serve();
 const browser = await chromium.launch();
 const reference = fs.existsSync(REFERENCE) ? JSON.parse(fs.readFileSync(REFERENCE, "utf8")) : {};
@@ -528,16 +789,7 @@ try {
             for (const row of known)
                 lines.push(`  accepted: ${row.measure} (${accepted(screen, platform, row.measure).why})`);
             for (const { part, where } of missing) {
-                const absent =
-                    where === "prototype" &&
-                    ABSENT.find(
-                        (entry) =>
-                            entry.screen === screen && entry.platforms.test(platform) && entry.parts.includes(part),
-                    );
-                if (absent) {
-                    failures++;
-                    lines.push(`  shown but absent in the design: ${part} (${absent.why})`);
-                } else if (["lede", "sideNavCount", "sideCaption"].includes(part)) {
+                if (["lede", "sideNavCount", "sideCaption"].includes(part)) {
                     failures++;
                     lines.push(`  missing in ${where === "app" ? "the app" : "the prototype"}: ${part}`);
                 } else if (where === "prototype" && accepted(screen, platform, part)) {
@@ -549,6 +801,10 @@ try {
             console.log(lines.join("\n"));
             diffText.push(lines.join("\n"));
         }
+    }
+    if (!ONLY || ONLY === "project" || ONLY === "summary") {
+        failures += await measureProject(browser, base, dir, reference, report, diffText);
+        await checkProjectSummary(browser, base, dir);
     }
     if (PROTO && flag("--write")) {
         fs.writeFileSync(REFERENCE, JSON.stringify(reference, null, 2) + "\n");

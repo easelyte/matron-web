@@ -7,7 +7,6 @@ Please see LICENSE files in the repository root for full details.
 
 import type { TrackerItem, TrackerLink } from "../types";
 
-/** Bridge secret requests can have only a body link when the structured URL is too long. */
 export function isSecretRequest(item: TrackerItem): boolean {
     return (
         item.state === "open" &&
@@ -19,9 +18,13 @@ export function isSecretRequest(item: TrackerItem): boolean {
     );
 }
 
+export function isHttpsSecretHref(href: string): boolean {
+    return /^https:\/\/[^/]/i.test(href) && URL.canParse(href);
+}
+
 export function secretRequestLink(item: TrackerItem): TrackerLink | undefined {
     const link = item.links.find(({ title }) => title === "Enter secret");
-    return link && /^https:\/\//i.test(link.url) && URL.canParse(link.url) ? link : undefined;
+    return link && isHttpsSecretHref(link.url) ? link : undefined;
 }
 
 export function trustedSecretUrl(link: TrackerLink, origins: unknown): URL | undefined {

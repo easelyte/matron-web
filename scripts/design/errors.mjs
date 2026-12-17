@@ -37,7 +37,12 @@ try {
         try {
             const selector =
                 mode === "approve" ? ".mn_ApprovalSheet" : mode === "chunk" ? ".mn_Toast" : ".mn_ErrorContent";
-            const actual = await page.locator(selector).evaluate((el) => {
+            const surface = page.locator(selector);
+            // The project error sits inline in the scrollable summary.
+            if (mode === "project") {
+                await surface.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+            }
+            const actual = await surface.evaluate((el) => {
                 const box = el.getBoundingClientRect();
                 const css = getComputedStyle(el);
                 const button = el.querySelector("button");
@@ -96,12 +101,10 @@ try {
                 }
             }
             if (mode !== "chunk") {
-                await page
-                    .locator(selector)
+                await surface
                     .getByRole("button", { name: mode === "approve" ? "Back" : mode === "page" ? "Reload" : "Retry" })
                     .click();
-                if (mode === "inline" || mode === "project")
-                    await page.locator(selector).waitFor({ state: "detached" });
+                if (mode === "inline" || mode === "project") await surface.waitFor({ state: "detached" });
                 else await page.getByText("Recovered", { exact: true }).waitFor();
             }
             console.log(key, JSON.stringify(actual));

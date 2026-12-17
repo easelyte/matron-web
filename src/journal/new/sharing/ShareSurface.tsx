@@ -31,6 +31,8 @@ export interface ShareSurfaceProps {
     /** Sessions open from a menu; missions and projects mount their section on the page. */
     initial?: "pick" | "info";
     onClose?: () => void;
+    transfer?: boolean;
+    onTransferClose?: () => void;
 }
 
 const recent = new WeakMap<MatronJournalClient, string[]>();
@@ -180,7 +182,15 @@ function ShareRow({
     );
 }
 
-export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfaceProps): React.ReactElement {
+export function ShareSurface({
+    client,
+    kind,
+    id,
+    initial,
+    onClose,
+    transfer,
+    onTransferClose,
+}: ShareSurfaceProps): React.ReactElement {
     const [mode, setMode] = useState<"pick" | "info" | "transfer" | "remove" | null>(initial || null);
     const [rows, setRows] = useState<Row[]>([]);
     const [loaded, setLoaded] = useState(false);
@@ -290,8 +300,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
         (target || shareButton.current)?.focus();
         returnFocus.current = null;
     }, [mode, loaded, busy]);
-    const open = (): void => {
-        if (mode === "info") returnFocus.current = "";
+    const open = useCallback((): void => {
         setContactsLoaded(false);
         setContactError("");
         setContacts([]);
@@ -303,19 +312,24 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
         setSent(false);
         setMode(kind === "project" ? "transfer" : "pick");
         void refresh();
-    };
+    }, [kind, refresh]);
+    useEffect(() => {
+        if (transfer) open();
+    }, [transfer, open]);
     const close = (): void => {
         setError("");
         setRemoving(undefined);
         if (kind === "session" && infoOpened && picker) setMode("info");
         else if (onClose) onClose();
         else setMode(null);
+        if (transfer) onTransferClose?.();
     };
     const backToList = (): void => {
         setError("");
         setRemoving(undefined);
         if (kind === "session") setInfoOpened(true);
         setMode(kind === "session" ? "info" : null);
+        if (transfer) onTransferClose?.();
     };
     const chosen = contacts.find((c) => c.id === picked);
     const available = contacts
@@ -403,7 +417,10 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                     type="button"
                     className="mn_ShareButton"
                     disabled={busy || (!loaded && !loadError)}
-                    onClick={open}
+                    onClick={() => {
+                        if (mode === "info") returnFocus.current = "";
+                        open();
+                    }}
                 >
                     {kind === "project" ? "Transfer ownership" : "Share"}
                 </button>

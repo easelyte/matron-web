@@ -52,8 +52,9 @@ import {
 } from "../icons";
 import { PillButton, Sheet } from "../new/primitives/primitives";
 import { deferred } from "../lazy";
-import { isSecretRequest, secretRequestLink, trustedSecretUrl } from "./secret-request-link";
+import { isHttpsSecretHref, isSecretRequest, secretRequestLink, trustedSecretUrl } from "./secret-request-link";
 import type { SecretEntryProps } from "./SecretEntrySheet";
+import "./secret-entry-frame.pcss";
 import { itemLink, parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
 import { useMediaViewerState, MediaViewerContext } from "../media-viewer";
@@ -723,14 +724,21 @@ function CommentRow({
 
 function SecretEntryPlaceholder({ href, onClose }: { href?: string; onClose: () => void }): React.ReactElement {
     return (
-        <Sheet title="Secret" onClose={onClose} footer={<PillButton onClick={onClose}>Cancel</PillButton>}>
+        <Sheet className="mn_SecretEntry_sheet" title="Secret" closeLabel="Cancel" onClose={onClose} footer={<></>}>
             {href ? (
-                <a href={href} target="_blank" rel="noreferrer noopener" onClick={onClose}>
+                <a
+                    className="mn_SecretEntry_browser"
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    onClick={onClose}
+                >
                     Open in browser instead
                 </a>
             ) : (
-                <p role="status">
-                    <span className="mj_Spinner" aria-hidden="true" /> Opening the request…
+                <p className="mn_SecretEntry_line" role="status">
+                    <span className="mj_Spinner mn_SecretEntry_spin" aria-hidden="true" />
+                    Opening the request…
                 </p>
             )}
         </Sheet>
@@ -1185,7 +1193,9 @@ function ItemThread({
         session: typeof snapshot.session;
     }>();
     // Keep an open sheet through the item's close marker so it can show the send result.
-    const secretLink = secretRequest || activeSecret ? secretRequestLink(item) : undefined;
+    const secretLink =
+        variant === "new" && (secretRequest || activeSecret?.itemId === item.id) ? secretRequestLink(item) : undefined;
+    const secretHost = secretLink && new URL(secretLink.url).hostname;
     const viewerOrigins = useSyncExternalStore(client.subscribe ?? noSubscription, () => {
         const { config, phase } = client.getSnapshot();
         return config?.secret_viewer_origins ?? (phase === "loading" ? null : undefined);
@@ -1210,7 +1220,7 @@ function ItemThread({
         secretOpener.current?.focus();
     }
     const [questionItem, setQuestionItem] = useState<string>();
-    const askOnly = secretRequest && questionItem !== item.id;
+    const askOnly = !!secretLink && questionItem !== item.id;
     // Keyed on the conversation list (replaced on a rename or load), so the line follows it live.
     const conversations = snapshot.conversations;
 
@@ -1742,7 +1752,7 @@ function ItemThread({
         !!spawnRequestId &&
         item.step_up !== true &&
         (spawnRows === undefined || (!!spawnRows.request && isAnswerableAgentSpawn(spawnRows.request.payload)));
-    const offeredActions = cardAnswers ? [] : offeredItemActions(item);
+    const offeredActions = cardAnswers || secretLink ? [] : offeredItemActions(item);
     const [sendingAction, setSendingAction] = useState<{ itemId: string; label: string } | null>(null);
     const itemTapKeyRef = useRef<{ itemId: string; label: string; key: string } | null>(null);
     const chosenAction =
@@ -1956,10 +1966,16 @@ function ItemThread({
             : "open";
     const headAge = detailAge(item.created_at);
     // A consent item's link names the ask it stands for; the new look shows the ask, not its address.
-    const shownLinks =
-        variant === "new" ? item.links.filter((link) => !String(link.url).startsWith("matron://consent/")) : item.links;
+    const shownLinks = item.links.filter(
+        (link) =>
+            link !== secretLink &&
+            (variant !== "new" || !String(link.url).startsWith("matron://consent/")) &&
+            (!secretRequest || link.title !== "Enter secret" || isHttpsSecretHref(link.url)),
+    );
     // The consent marker is what makes the item an approval (the kind word says so already).
-    const factLabels = item.labels.filter((label) => label !== ROUTE_ELSEWHERE_LABEL && label !== CONSENT_LABEL);
+    const factLabels = item.labels.filter(
+        (label) => label !== ROUTE_ELSEWHERE_LABEL && label !== CONSENT_LABEL && !(secretLink && label === "secret"),
+    );
     // Only when the item's own set is the newest and the thread runs on past the message that posed it.
     const choiceMark: "below" | { chose: string } | null =
         variant !== "new" || newestSet !== item.id || thread.length === 0 || spawnCardDrawn
@@ -1973,7 +1989,7 @@ function ItemThread({
     const replyInput = (
         <textarea
             ref={variant === "new" ? growingReplyRef : replyBoxRef}
-            autoFocus={secretRequest && !askOnly && !showSecret}
+            autoFocus={!!secretLink && !askOnly && !showSecret}
             className={sharedComposer ? "mj_TrackerComposer_input mj_ComposerInput_input" : "mj_TrackerComposer_input"}
             rows={1}
             enterKeyHint={variant === "new" ? replyEnterKeyHint : undefined}
@@ -2412,41 +2428,50 @@ function ItemThread({
                     </div>
                 ) : null}
 
-                {shownLinks.length > 0 ? (
+                {secretLink && (
+                    <section className="mj_TrackerLinks mn_SecretRequest" aria-label="Secret request">
+                        <div className="mn_SecretActions">
+                            {(secretUrl || waitingForConfig) && (
+                                <button
+                                    type="button"
+                                    className="mn_PillButton mn_PillButton_filled"
+                                    ref={secretOpener}
+                                    onClick={() => {
+                                        if (showSecret) return;
+                                        secretOpener.current?.focus();
+                                        setActiveSecret({
+                                            itemId: item.id,
+                                            href: secretLink.url,
+                                            client,
+                                            session: snapshot.session,
+                                        });
+                                    }}
+                                >
+                                    <PrototypeIcon name="lock" />
+                                    Enter secret
+                                </button>
+                            )}
+                            {!waitingForConfig && (
+                                <a
+                                    className="mn_PillButton mn_PillButton_outline"
+                                    href={secretLink.url}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                >
+                                    Open in browser
+                                </a>
+                            )}
+                        </div>
+                        <p>Goes straight to {secretHost}. Never through chat or the tracker.</p>
+                    </section>
+                )}
+                {shownLinks.length > 0 && (
                     <div className="mj_TrackerLinks">
-                        {shownLinks.map((link, index) =>
-                            secretRequest && link === secretLink && (secretUrl || waitingForConfig) ? (
-                                <React.Fragment key={index}>
-                                    <button
-                                        type="button"
-                                        ref={secretOpener}
-                                        className="mn_PillButton mn_PillButton_filled"
-                                        onClick={() => {
-                                            if (showSecret) return;
-                                            secretOpener.current?.focus();
-                                            setActiveSecret({
-                                                itemId: item.id,
-                                                href: link.url,
-                                                client,
-                                                session: snapshot.session,
-                                            });
-                                        }}
-                                    >
-                                        Enter secret
-                                    </button>
-                                    {secretUrl && (
-                                        <LinkChip
-                                            link={{ ...link, title: "Open in browser instead" }}
-                                            onTrackerLink={onTrackerLink}
-                                        />
-                                    )}
-                                </React.Fragment>
-                            ) : (
-                                <LinkChip key={link.url} link={link} onTrackerLink={onTrackerLink} />
-                            ),
-                        )}
+                        {shownLinks.map((link) => (
+                            <LinkChip key={link.url} link={link} onTrackerLink={onTrackerLink} />
+                        ))}
                     </div>
-                ) : null}
+                )}
 
                 {spawnRequestId && spawnRows ? (
                     <SpawnConsentCard
@@ -2569,12 +2594,21 @@ function ItemThread({
                         <PrototypeIcon name="arrdn" />
                     </JumpToBottom>
                 )}
-                {secretRequest && <p>Use Enter secret to send the value securely.</p>}
-                {askOnly ? (
-                    <PillButton variant="outline" onClick={() => setQuestionItem(item.id)}>
-                        Ask a question
-                    </PillButton>
-                ) : sharedComposer ? (
+                {secretLink && (
+                    <div className="mn_SecretClarify">
+                        <PillButton
+                            variant="outline"
+                            aria-expanded={!askOnly}
+                            onClick={() => setQuestionItem(askOnly ? item.id : undefined)}
+                        >
+                            Ask a question
+                        </PillButton>
+                        <p>
+                            Enter the secret in {secretUrl ? "the secure sheet or browser form" : "the browser form"}.
+                        </p>
+                    </div>
+                )}
+                {askOnly ? null : sharedComposer ? (
                     <>
                         <WorkingIndicator label={working} floating />
                         <div className="mj_Composer_wrapper" data-look="new">
@@ -2587,7 +2621,7 @@ function ItemThread({
             </div>
             {showSecret &&
                 (secretUrl ? (
-                    <SecretEntry href={activeSecret.href} host={secretUrl.host} onClose={closeSecret} />
+                    <SecretEntry href={activeSecret.href} host={secretUrl.hostname} onClose={closeSecret} />
                 ) : (
                     <SecretEntryPlaceholder
                         href={waitingForConfig ? undefined : activeSecret.href}

@@ -21,14 +21,19 @@ const now = Date.parse(readJson(path.join(DESIGN, "fixtures/for-you/state-detail
 const fixture = `${base}/?screen=for-you&state=detail-question&look.shell=new&look.for-you=new`;
 const cases = {
     opening: "Opening the request…",
-    ready: "Webhook secret",
-    multiline: "Signing configuration",
+    masked: "Webhook signing secret",
+    multiline: "TLS configuration",
+    "no-metadata": "Paste or type the secret",
     sending: "Sending…",
     sent: "Sent securely to box-a.example.com.",
-    retry: "Couldn't reach the box that asked. Check your connection and try again.",
-    toolarge: "That value is too big to send. Give the agent a file path instead.",
+    "open-retry": "Couldn't reach the box that asked. Check your connection and try again.",
+    "send-retry": "Couldn't reach the box that asked. Check your connection and try again.",
+    "too-large": "That value is too big to send. Give the agent a file path instead.",
     answered: "This secret has already been sent, on this or another device.",
     expired: "This request has expired. Ask the agent to request it again.",
+    "old-box": "This box can't take secrets from the app yet. Open the request in the browser instead.",
+    redirect: "The box answered with a redirect, so nothing was sent. Open the request in the browser instead.",
+    "http-error": "The box answered with an error (HTTP 400).",
 };
 const sheet = (page) => page.locator(".mn_Sheet_scrim").filter({ has: page.locator(".mn_Sheet_title") });
 const value = "  fixture-webhook-value  ";
@@ -44,13 +49,25 @@ async function capture(browser) {
                     viewport: { width, height },
                     theme,
                     now,
-                    url: `${fixture}&secret=${state}&theme=${theme}`,
+                    url: `${fixture}&secret-sheet=${state}&theme=${theme}`,
                 });
                 try {
                     const dialog = sheet(page);
-                    await dialog.getByText(copy, { exact: true }).waitFor();
+                    if (state === "no-metadata") {
+                        await dialog.getByPlaceholder(copy).waitFor();
+                        assert.equal(
+                            await dialog.getByText("Agent’s explanation (not checked by the bridge)").count(),
+                            0,
+                        );
+                        assert.equal(
+                            await dialog.getByText("Only the first answer counts.", { exact: false }).count(),
+                            0,
+                        );
+                    } else {
+                        await dialog.getByText(copy, { exact: true }).waitFor();
+                    }
                     if (state === "opening") await dialog.getByRole("button", { name: "Cancel" }).waitFor();
-                    if (state === "ready") {
+                    if (state === "masked") {
                         assert.equal(await dialog.locator("input").getAttribute("type"), "password");
                         assert.equal(
                             await dialog.locator("input").evaluate((node) => node === document.activeElement),
@@ -81,6 +98,70 @@ async function capture(browser) {
     }
 }
 
+async function checkGatesAndSend(browser) {
+    for (const gate of [
+        "closed",
+        "task",
+        "human",
+        "shared",
+        "no-origin",
+        "wrong-label",
+        "wrong-title",
+        "body-only",
+        "http",
+        "no-host",
+        "untrusted",
+        "short",
+        "no-token",
+        "credentials",
+        "first-link",
+    ]) {
+        const { page, context, errors, blocked } = await openPage(browser, {
+            viewport: { width: 390, height: 844 },
+            theme: "light",
+            now,
+            url: `${fixture}&secret-gate=${gate}`,
+        });
+        try {
+            await page
+                .getByRole("heading", { name: "Send the example shop webhook signing secret", exact: true })
+                .waitFor();
+            assert.equal(await page.getByRole("button", { name: "Enter secret", exact: true }).count(), 0, gate);
+            assert.equal(await page.getByRole("dialog").count(), 0, gate);
+            assert.deepEqual(errors, []);
+            assert.deepEqual(blocked, []);
+        } finally {
+            await context.close();
+        }
+    }
+
+    for (const outcome of ["send-retry", "answered", "expired"]) {
+        const { page, context, errors, blocked } = await openPage(browser, {
+            viewport: { width: 390, height: 844 },
+            theme: "light",
+            now,
+            url: `${fixture}&secret-sheet=masked&secret-send=${outcome}`,
+        });
+        try {
+            const dialog = sheet(page);
+            const field = dialog.getByLabel("Paste or type the secret");
+            await field.fill(value);
+            await dialog.getByRole("button", { name: "Send", exact: true }).click();
+            await dialog.getByText(cases[outcome], { exact: true }).waitFor();
+            if (outcome === "send-retry") {
+                assert.ok((await field.inputValue()) === value, "The field should retain the value for a retry");
+                await dialog.getByRole("button", { name: "Send", exact: true }).click();
+                await dialog.getByText(cases.sent, { exact: true }).waitFor();
+            }
+            assert.equal(await field.count(), 0);
+            assert.deepEqual(errors, []);
+            assert.deepEqual(blocked, []);
+        } finally {
+            await context.close();
+        }
+    }
+}
+
 async function checkOtherEntrypoints(browser) {
     for (const surface of ["tasks", "preview"]) {
         const { page, context, errors, blocked } = await openPage(browser, {
@@ -88,19 +169,22 @@ async function checkOtherEntrypoints(browser) {
             theme: "light",
             now: Date.parse("2026-06-10T10:42:00Z"),
             url:
-                `${base}/?screen=chats&look.shell=new&look.chats=new&look.tasks=new&secret=ready&secret-manual=1&` +
+                `${base}/?screen=chats&look.shell=new&look.chats=new&look.tasks=new&secret-sheet=masked&secret-manual=1&` +
                 (surface === "tasks" ? "taskList=1" : "itemPanel=1"),
         });
         try {
             if (surface === "tasks") {
                 await page.locator(".mj_ChatTasksToggle").click();
                 const tasks = page.locator(".mj_ChatTasks");
-                await tasks.locator(".mj_TrackerItemRow").filter({ hasText: "Verify webhook events" }).click();
+                await tasks
+                    .locator(".mj_TrackerItemRow")
+                    .filter({ hasText: "Send the example shop webhook signing secret" })
+                    .click();
             } else {
                 await page.locator('a[href="matron://item/21"]').first().click();
             }
             await page.getByRole("button", { name: "Enter secret", exact: true }).click();
-            await sheet(page).getByRole("heading", { name: "Webhook secret" }).waitFor();
+            await sheet(page).getByRole("heading", { name: "Webhook signing secret" }).waitFor();
             assert.deepEqual(errors, []);
             assert.deepEqual(blocked, []);
         } finally {
@@ -116,7 +200,7 @@ async function checkBusyEscape(browser) {
         now: Date.parse("2026-06-10T10:42:00Z"),
         url:
             `${base}/?screen=chats&look.shell=new&look.chats=new&look.tasks=new` +
-            "&secret=sending&secret-manual=1&secret-child=1&itemPanel=1&tap=1",
+            "&secret-sheet=sending&secret-manual=1&secret-child=1&itemPanel=1&tap=1",
     });
     try {
         const child = page.getByRole("button", { name: "Back to parent" });
@@ -202,7 +286,7 @@ async function checkCors(browser, engine) {
         } else if (req.method === "GET") {
             if (answered) send(409, { code: "answered" });
             else if (mode === "unavailable") send(502, {});
-            else send(200, { token: "fixture", label: "Webhook secret" });
+            else send(200, { token: "fixture", label: "Webhook signing secret" });
         } else if (req.method === "POST") {
             const chunks = [];
             for await (const chunk of req) chunks.push(chunk);
@@ -217,7 +301,7 @@ async function checkCors(browser, engine) {
     await new Promise((resolve) => viewer.listen(0, "127.0.0.1", resolve));
     const origin = `https://127.0.0.1:${viewer.address().port}`;
     const href = `${origin}/secret?token=fixture`;
-    const url = `${fixture}&secret=ready&secret-manual=1&secret-viewer=${encodeURIComponent(origin)}`;
+    const url = `${fixture}&secret-sheet=masked&secret-manual=1&secret-viewer=${encodeURIComponent(origin)}`;
     const consoleMessages = [];
     const otherTraffic = [];
     async function preparePage() {
@@ -245,7 +329,7 @@ async function checkCors(browser, engine) {
     });
     async function checkForm(page) {
         await page.waitForURL(href);
-        assert.equal(await page.locator("form input").inputValue(), "");
+        assert.ok(!(await page.locator("form input").inputValue()), "The browser form should open with an empty field");
         assert.equal(await page.title(), "External secret form");
         assert.deepEqual(await page.evaluate(() => [window.opener === null, document.referrer]), [true, ""]);
         const navigation = received.findLast(
@@ -296,7 +380,7 @@ async function checkCors(browser, engine) {
         await fill(first);
         await sheet(first).getByRole("button", { name: "Send", exact: true }).click();
         await sheet(first)
-            .getByText(`Sent securely to ${new URL(origin).host}.`, { exact: true })
+            .getByText(`Sent securely to ${new URL(origin).hostname}.`, { exact: true })
             .waitFor();
         await second.bringToFront();
         await fill(second);
@@ -304,7 +388,12 @@ async function checkCors(browser, engine) {
         await sheet(second).getByText(cases.answered, { exact: true }).waitFor();
         const posts = received.filter((req) => req.method === "POST");
         assert.equal(posts.length, 2);
-        for (const req of posts) assert.deepEqual(req.body, { token: "fixture", value });
+        for (const req of posts) {
+            assert.ok(
+                req.body.token === "fixture" && req.body.value === value && Object.keys(req.body).length === 2,
+                "The viewer should receive only the fixture token and unchanged value",
+            );
+        }
         for (const method of ["GET", "POST"]) {
             assert.ok(
                 received.some(
@@ -326,7 +415,7 @@ async function checkCors(browser, engine) {
         const retry = await open();
         await fill(retry);
         await sheet(retry).getByRole("button", { name: "Send", exact: true }).click();
-        await sheet(retry).getByText(cases.retry, { exact: true }).waitFor();
+        await sheet(retry).getByText(cases["send-retry"], { exact: true }).waitFor();
         await sheet(retry).getByRole("button", { name: "Send", exact: true }).click();
         await sheet(retry).getByText(cases.answered, { exact: true }).waitFor();
         assert.equal(received.filter((req) => req.method === "POST").length, 3);
@@ -336,13 +425,13 @@ async function checkCors(browser, engine) {
         answered = false;
         const openingRetry = await open();
         const openingDialog = sheet(openingRetry);
-        await openingDialog.getByText(cases.retry, { exact: true }).waitFor();
+        await openingDialog.getByText(cases["open-retry"], { exact: true }).waitFor();
         assert.equal(context.pages().length, 3);
         await openingDialog.getByRole("link", { name: "Open in browser instead", exact: true }).waitFor();
         assert.equal(await openingDialog.locator("input").count(), 0);
         mode = "allowed";
         await openingDialog.getByRole("button", { name: "Try again", exact: true }).click();
-        await openingDialog.getByRole("heading", { name: "Webhook secret" }).waitFor();
+        await openingDialog.getByRole("heading", { name: "Webhook signing secret" }).waitFor();
         assert.equal(context.pages().length, 3);
         await openingRetry.close();
 
@@ -379,12 +468,10 @@ async function checkCors(browser, engine) {
             const start = received.length;
             const page = await open();
             const dialog = sheet(page);
-            await dialog
-                .getByText(scenario === "html" ? "This box can't take secrets from the app yet." : cases.retry, {
-                    exact: true,
-                })
-                .waitFor();
+            const state = scenario === "html" ? "old-box" : scenario === "redirect" ? "redirect" : "open-retry";
+            await dialog.getByText(cases[state], { exact: true }).waitFor();
             assert.equal(context.pages().length, 3);
+            await dialog.getByRole("button", { name: "Try again", exact: true }).waitFor();
             const link = dialog.getByRole("link", { name: "Open in browser instead", exact: true });
             assert.equal(await link.getAttribute("href"), href);
             assert.equal(await link.getAttribute("rel"), "noreferrer noopener");
@@ -402,6 +489,7 @@ async function checkCors(browser, engine) {
             }
             const [fallback] = await Promise.all([context.waitForEvent("page"), link.click()]);
             await checkForm(fallback);
+            await dialog.waitFor({ state: "detached" });
             await page.close();
         }
         for (const page of [first, second]) {
@@ -462,6 +550,7 @@ try {
         try {
             if (engine === chromium) {
                 await capture(browser);
+                await checkGatesAndSend(browser);
                 await checkOtherEntrypoints(browser);
                 await checkBusyEscape(browser);
             }

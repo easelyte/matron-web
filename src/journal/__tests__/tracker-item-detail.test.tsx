@@ -608,6 +608,8 @@ describe("ItemDetail", () => {
 
         it.each([
             ["unconfigured origin", {}, [], "new"],
+            ["task", { kind: "task" }, ["https://box-a.example.com"], "new"],
+            ["wrong title", { links: [{ title: "Enter Secret", url: href }] }, ["https://box-a.example.com"], "new"],
             ["current look", {}, ["https://box-a.example.com"], "current"],
             ["closed", { state: "closed" }, ["https://box-a.example.com"], "new"],
             ["user-created", { created_by: "user" }, ["https://box-a.example.com"], "new"],
@@ -632,14 +634,33 @@ describe("ItemDetail", () => {
             },
         );
 
+        it.each(["https://", href.replace("https:", "http:")])(
+            "skips a malformed or insecure secret link without using a later link for the sheet",
+            async (url) => {
+                await show({ ...request, links: [{ title: "Enter secret", url }] });
+                expect(view.container.querySelector(".mj_TrackerLinks")).toBeNull();
+                await act(async () => view.root.unmount());
+                view.container.remove();
+                await show({ ...request, links: [{ title: "Enter secret", url }, ...request.links] });
+                expect(button("Enter secret")).toBeUndefined();
+                expect(view.container.querySelector<HTMLAnchorElement>(".mj_TrackerLinks a")?.href).toBe(href);
+                expect(fetch).not.toHaveBeenCalled();
+            },
+        );
+
         it("opens clarification separately, focuses the field and the opener, and clears on request", async () => {
             fetch.mockResolvedValue(response(metadata));
             await show();
             expect(view.container.querySelector(".mj_TrackerComposer textarea")).toBeNull();
-            expect(view.container.textContent).toContain("Use Enter secret to send the value securely.");
+            expect(view.container.textContent).toContain(
+                "Goes straight to box-a.example.com. Never through chat or the tracker.",
+            );
+            expect(view.container.textContent).toContain("Enter the secret in the secure sheet or browser form.");
+            expect(button("Ask a question").getAttribute("aria-expanded")).toBe("false");
             const frames: FrameRequestCallback[] = [];
             jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
             await click("Ask a question");
+            expect(button("Ask a question").getAttribute("aria-expanded")).toBe("true");
             expect(document.activeElement).toBe(view.container.querySelector(".mj_TrackerComposer textarea"));
 
             const opener = button("Enter secret");
@@ -658,8 +679,6 @@ describe("ItemDetail", () => {
             expect(button("Send").disabled).toBe(true);
             await act(async () => enter(field, "  fixture value  "));
             expect(button("Send").disabled).toBe(false);
-            await click("Paste");
-            expect(dialog.textContent).toContain("Use your keyboard or the field’s Paste menu.");
             await click("Clear");
             expect(field.value).toBe("");
             await act(async () => enter(field, "fixture value"));
@@ -720,6 +739,28 @@ describe("ItemDetail", () => {
                     textContent: "Open in browser instead",
                 });
             }
+        });
+
+        it.each([
+            [502, "Couldn't reach the box that asked. Check your connection and try again."],
+            [400, "The box answered with an error (HTTP 400)."],
+            [413, "That value is too big to send. Give the agent a file path instead."],
+        ])("lets the user retry a failed opening (HTTP %s)", async (code, copy) => {
+            fetch.mockResolvedValueOnce(response({}, code)).mockResolvedValueOnce(response(metadata));
+            await show();
+            await click("Enter secret");
+            const dialog = document.querySelector('[role="dialog"]')!;
+            expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(copy);
+            expect(dialog.querySelector("input")).toBeNull();
+            const browserLink = dialog.querySelector("a");
+            expect(browserLink).toMatchObject({ href, textContent: "Open in browser instead" });
+            document.activeElement?.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }),
+            );
+            expect(document.activeElement).toBe(browserLink);
+            await click("Try again");
+            expect(fetch.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "GET"]);
+            expect(dialog.querySelector('input[type="password"]')).toBe(document.activeElement);
         });
 
         it("updates the expiry, then rechecks and clears a value when the request expires", async () => {
@@ -834,7 +875,8 @@ describe("ItemDetail", () => {
             const onEscape = jest.fn();
             document.addEventListener("keydown", onEscape);
             try {
-                expect(document.activeElement).toBe(document.querySelector('[role="status"][tabindex="-1"]'));
+                expect(document.activeElement).toBe(document.querySelector(".mn_Sheet_title"));
+                expect(document.querySelector('[aria-disabled="true"]')?.getAttribute("href")).toBeNull();
                 document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
                 expect(onEscape).not.toHaveBeenCalled();
                 expect(field.isConnected).toBe(true);

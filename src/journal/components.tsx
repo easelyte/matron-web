@@ -4425,12 +4425,14 @@ function ChatHeader({
     );
     const rowMeters =
         skin?.visibleHeaderMeters(meters, narrow, step, fit?.vitalsHidden ?? collapse.vitalsHidden) ?? meters;
+    const shellNavigation = useContext(MoreNavigationContext);
+    const backToProject = shellNavigation?.projectChatBack && shellNavigation.canBack;
     return (
         <HeaderShell
             mode="parent"
             elementRef={headerRef}
-            onBack={rootPage ? undefined : () => client.clearSelection()}
-            backLabel="Back to conversations"
+            onBack={rootPage ? undefined : backToProject ? shellNavigation.back : () => client.clearSelection()}
+            backLabel={backToProject ? "Back to project" : "Back to conversations"}
             title={title}
             // The new look's avatar carries the box, so its title goes without the box tag and the
             // bridge's marker emoji.

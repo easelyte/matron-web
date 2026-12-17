@@ -11,7 +11,16 @@ Please see LICENSE files in the repository root for full details.
  * Latest feed over two days, files, decisions and sessions on two boxes.
  */
 
-import type { Milestone, Mission, Project, ProjectDetail } from "../../types";
+import type {
+    Milestone,
+    Mission,
+    Project,
+    ProjectDetail,
+    ProjectFeedPage,
+    ProjectFileRow,
+    TimelineProjectHistoryPage,
+    TimelineProjectSummary,
+} from "../../types";
 import { missionFixture } from "../mission/fixtures";
 
 const MIN = 60_000;
@@ -191,4 +200,173 @@ export function projectFixture(now: number): { detail: ProjectDetail; projects: 
         mission(205, "Retire the old status page", { project_id: null, project_num: null }),
     ];
     return { detail, projects: others, missions: [...missions, ...outside] };
+}
+
+export function projectSummaryFixture(
+    now: number,
+    detail: ProjectDetail,
+    empty = new Set<string>(),
+    many = false,
+    doneOnly = false,
+): {
+    summary: TimelineProjectSummary;
+    history: TimelineProjectHistoryPage;
+    earlier: TimelineProjectHistoryPage;
+    moreFiles: ProjectFeedPage<ProjectFileRow>;
+} {
+    const next = "A rehearsal on Monday, then the switch-over and launch on Wednesday 11 November.";
+    const project = detail.project;
+    project.title = "Docs site launch";
+    project.status =
+        "Search is live on staging, pages load in under a second, and the getting-started guide is drafted.";
+    const tasks = [
+        "Approve the getting-started copy",
+        "Pick the default theme",
+        "Approve the launch checklist",
+        "Confirm the search results order",
+        "Choose the screenshot for the launch post",
+        "Review the keyboard shortcuts",
+        "Check the installation example",
+        "Approve the release notes",
+        "Pick a title for the walkthrough",
+        "Confirm the sidebar order",
+        "Review the search help text",
+        "Confirm the rehearsal time",
+    ];
+    const waits = tasks.map((title, offset) => ({
+        ...detail.needs_you[0],
+        id: `wait-${offset}`,
+        num: 330 + offset,
+        title,
+    }));
+    detail.needs_you = empty.has("needs") ? [] : many ? [...waits, waits[10]] : waits.slice(0, 1);
+
+    const missionRows = [
+        ["Getting-started guide", "Drafted. The copy waits on your approval."],
+        ["Launch day", ""],
+        ["Search on the docs site", "Live on staging. The index rebuilds on every publish."],
+        ["Faster pages", "Pages load in 0.8 s, down from 2.1 s."],
+        ["Docs colour palette", "The palette was chosen and applied."],
+        ["Themes walkthrough", "The walkthrough was filmed and added to the guide."],
+        ["Move the old pages across", ""],
+    ];
+    const missions: Mission[] = missionRows.map(([name, status], index) => ({
+        ...detail.missions[0],
+        id: `docs-${index}`,
+        num: 38000 + index,
+        name,
+        title: name,
+        state: index < 3 ? "open" : "closed",
+        status: index < 3 ? status : "",
+        close_summary: index < 3 ? null : status,
+        needs_you: index === 0 ? 1 : 0,
+        activity: "idle",
+        last_activity_at: now - index * HOUR,
+    }));
+    detail.missions = empty.has("missions") ? [] : doneOnly ? missions.slice(3, 4) : missions;
+
+    const day = 24 * HOUR;
+    const weekMs = 7 * day;
+    const date = new Date(now);
+    const monday = Date.UTC(
+        date.getUTCFullYear(),
+        date.getUTCMonth(),
+        date.getUTCDate() - ((date.getUTCDay() + 6) % 7),
+    );
+    const week = (
+        offset: number,
+        milestones: [string, number][] = [],
+        card: TimelineProjectHistoryPage["weeks"][number]["card"] = null,
+        more_milestones = 0,
+    ) => {
+        const start = monday - offset * weekMs;
+        return {
+            week: new Date(start).toISOString().slice(0, 10),
+            start,
+            end: start + weekMs,
+            card,
+            more_milestones,
+            milestones: milestones.map(([title, weekday], index) => ({
+                ...detail.recent_milestones[0],
+                id: `milestone-${offset}-${index}`,
+                seq: 410 + 3 * offset + index,
+                title,
+                created_at: start + weekday * day + 12 * HOUR,
+            })),
+        };
+    };
+    const media = { blob_id: "fixture-docs-cover", content_type: "image/svg+xml", name: "Project cover" };
+    const latest = week(
+        0,
+        [
+            ["Search page live on staging", 2],
+            ["Pages load in 0.8 s, down from 2.1 s", 1],
+            ["Launch checklist written", 0],
+        ],
+        { sentence: "Search is live on staging, and pages now load in under a second.", media },
+        4,
+    );
+    const last = week(
+        1,
+        [
+            ["Getting-started guide drafted", 4],
+            ["Themes walkthrough recorded", 3],
+        ],
+        {
+            sentence: "The getting-started guide was drafted and the themes page filmed.",
+            media: null,
+        },
+    );
+    const earlier = [
+        week(2),
+        week(3, [["Docs colour palette chosen", 2]]),
+        week(4, [["Previous docs pages migrated", 4]]),
+        week(5, [["Search index built on box-a", 3]]),
+    ];
+    const history = empty.has("history")
+        ? { weeks: [], next_before: null }
+        : { weeks: [latest, last], next_before: last.week };
+
+    const fileRows = [
+        ["docs-search.png", "fixture-docs-tile", "image/svg+xml", 1],
+        ["load-times.png", "fixture-docs-chart", "image/svg+xml", 2],
+        ["launch-checklist.pdf", "fixture-docs-checklist", "application/pdf", 3],
+        ["docs-guide.png", "fixture-docs-tile", "image/svg+xml", 5],
+        ["screen-recording.mp4", "fixture-clip-1", "video/mp4", 6],
+        ["palette.png", "fixture-docs-palette", "image/svg+xml", 7],
+        ["docs-outline.md", "fixture-item-notes", "text/markdown", 7],
+    ] as const;
+    const files: ProjectFileRow[] = fileRows.map(([name, blob_id, content_type, days], index) => ({
+        name,
+        blob_id,
+        content_type,
+        mission_num: index === 5 ? 38005 : null,
+        source: index === 6 ? { item_num: 301 } : { convo_id: "c-191", seq: 4 + index },
+        posted_at: now - days * day,
+    }));
+    detail.files = empty.has("files")
+        ? { total: 0, rows: [], next_before: null }
+        : { total: files.length, rows: files.slice(0, 3), next_before: "older-files" };
+
+    const open = detail.missions.filter((mission) => mission.state === "open").length;
+    return {
+        summary: {
+            project: { id: project.id, num: project.num, title: project.title, state: project.state, live: open > 0 },
+            media: empty.has("cover") ? null : media,
+            sentence: empty.has("status") ? null : project.status,
+            sentence_source: empty.has("status") ? null : "status",
+            next: empty.has("next") ? null : next,
+            needs_you: detail.needs_you.slice(0, 10),
+            needs_you_total: empty.has("needs") ? 0 : many ? waits.length : 1,
+            counts: {
+                weeks: empty.has("history") ? 0 : history.weeks.length + earlier.length,
+                missions_open: open,
+                missions_done: detail.missions.length - open,
+                files: detail.files.total,
+            },
+        },
+        history,
+        earlier: { weeks: earlier, next_before: null },
+        moreFiles: { total: files.length, rows: files.slice(3), next_before: null },
+    };
 }

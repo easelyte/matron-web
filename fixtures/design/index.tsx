@@ -14,7 +14,12 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
  *   ?gallery=1&theme=light                                 one entry per shared component
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
- *   ?screen=project&look.projects=new                      the project page, likewise
+ *   #screen=project                                       the project summary
+ *   &pview=history|missions|files                          a project drill-down
+ *   &pempty=next,needs,history,missions,files &pneeds=many    empty sections or extra waits
+ *   &pload=summary|history|files|decisions|sharing           loading reads
+ *   &perror=summary|history|files|decisions &pcompat=1        errors, including the missing summary endpoint
+ *   &pdecisionpage=1 &pmilestone=1 &pcoordinator=1             decision paging, status fallback, chat destination
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
@@ -30,7 +35,9 @@ Please see LICENSE files in the repository root for full details.
  *       Coordinator requests data and deterministic read states, opened by the design driver
  *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
- *   &secret=opening|ready|multiline|sending|sent|retry|toolarge|answered|expired
+ *   &secret-sheet=card|opening|masked|multiline|no-metadata|sending|sent|open-retry|send-retry|too-large|answered|expired|old-box|redirect|http-error
+ *   &secret-gate=closed|task|human|shared|no-origin|wrong-label|wrong-title|body-only|http|no-host|untrusted|short|no-token|credentials|first-link
+ *   &secret-send=send-retry|answered|expired
  *       Secret sheet on For you with &state=detail-question&look.for-you=new&look.shell=new
  *   &voiceReview=1|0                                      enable/disable the new chat recorder's review step
  *
@@ -39,6 +46,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { approvalSetupFixture } from "../approval-setup";
+import { projectArtwork } from "./project-art";
 import { queuedItem } from "./queued-item";
 import { queuedReplyStates } from "./queued-item-data";
 import { isBoxDevice } from "../../src/journal/devices";
@@ -94,7 +102,7 @@ import {
     timelinePartsToolStream,
 } from "../../src/journal/new/chats/parts-fixtures-timeline";
 import { preloadShellChunks } from "../../src/journal/deferred-ui";
-import { getLook } from "../../src/journal/look";
+import { getLook, setLook } from "../../src/journal/look";
 import { ApprovalKeySetupBanner, approvalSetupStorageKey } from "../../src/journal/new/for-you/ApprovalKeySetupBanner";
 import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
 import {
@@ -104,7 +112,7 @@ import {
     type FixtureState,
 } from "../../src/journal/new/for-you/fixtures";
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
-import { projectFixture } from "../../src/journal/new/project/fixtures";
+import { projectFixture, projectSummaryFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
@@ -182,6 +190,13 @@ const FIXTURE_IMAGE = URL.createObjectURL(
 );
 
 const params = new URLSearchParams(window.location.search);
+const projectHash = new URLSearchParams(window.location.hash.slice(1));
+if (projectHash.get("screen") === "project") {
+    for (const [key, value] of projectHash) params.set(key, value);
+    for (const look of ["shell", "projects", "mission"] as const) {
+        if (!params.has(`look.${look}`)) setLook(look, "new");
+    }
+}
 const approvalSetupMode = params.get("approval-setup");
 const theme = params.get("theme") === "dark" ? "dark" : "light";
 const requestedLook = params.get("look") ?? (params.has("gallery") && approvalSetupMode ? "new" : "current");
@@ -617,24 +632,6 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     const { detail, others } = missionFixture(now);
     const project = projectFixture(now);
     const empty = params.get("empty");
-    if (empty?.startsWith("project-")) {
-        const d = project.detail;
-        Object.assign(d, {
-            missions: [],
-            needs_you: [],
-            recent_milestones: [],
-            sessions_by_box: {},
-            files: undefined,
-            decisions: undefined,
-            milestones: undefined,
-        });
-        Object.assign(d.project, {
-            missions: { running: 0, waiting: 0, idle: 0, quiet: 0, closed: 0 },
-            needs_you: 0,
-            open_items: 0,
-        });
-        if (empty === "project-brand-new") Object.assign(d.project, { status: null, body: "", title: "New project" });
-    }
     if (empty === "mission-no-milestones") detail.milestones = [];
     if (empty === "mission-completed") {
         Object.assign(detail.mission, { state: "closed", close_summary: "Finished." });
@@ -682,21 +679,19 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     tracker.inboxItems = [];
     tracker.missions = screen === "mission" ? [] : project.missions;
     tracker.projects = screen === "projects" ? project.projects : others;
-    {
-        // The Projects sidebar stands beside the mission and project pages too.
-        const timeline = timelineFixture(now);
-        const timelineStub = client as unknown as Record<string, unknown>;
-        // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
-        timelineStub.fetchTimelineWeeks = async (before?: string) =>
-            before ? { weeks: [], next_before: null } : { weeks: timeline.weeks, next_before: "older" };
-        timelineStub.fetchTimelineWeek = async (week: string) => {
-            const page = timeline.pages[week];
-            if (!page) throw new Error("no such week");
-            return page;
-        };
-        timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
-        timelineStub.fetchTimelineFinished = async () => timeline.finished;
-    }
+    // The Projects sidebar stands beside the mission and project pages too.
+    const timeline = timelineFixture(now);
+    const timelineStub = client as unknown as Record<string, unknown>;
+    // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
+    timelineStub.fetchTimelineWeeks = async (before?: string) =>
+        before ? { weeks: [], next_before: null } : { weeks: timeline.weeks, next_before: "older" };
+    timelineStub.fetchTimelineWeek = async (week: string) => {
+        const page = timeline.pages[week];
+        if (!page) throw new Error("no such week");
+        return page;
+    };
+    timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
+    timelineStub.fetchTimelineFinished = async () => timeline.finished;
     if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };
         // A background tracker read must not reintroduce a shell bar above Projects.
@@ -704,6 +699,154 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
+        const patch = (change: Partial<ClientState>): void =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch(change);
+        const emptySummary = new Set(params.get("pempty")?.split(","));
+        const fixture = projectSummaryFixture(
+            now,
+            project.detail,
+            emptySummary,
+            params.has("pneeds"),
+            params.has("pdone"),
+        );
+        const selected = project.detail.project;
+        selected.needs_you = fixture.summary.needs_you_total;
+        state.projects = state.projects?.map((row) => (row.id === selected.id ? selected : row));
+        for (const { stories, also } of Object.values(timeline.pages)) {
+            for (const row of [...stories.flatMap(({ project, projects }) => [project, ...projects]), ...also]) {
+                if (row.id === selected.id) row.title = selected.title;
+            }
+        }
+        const pview = params.get("pview");
+        const mediaUrl = client.mediaUrl;
+        client.mediaUrl = (id, preview) =>
+            projectArtwork[id] ? Promise.resolve(projectArtwork[id]) : mediaUrl(id, preview);
+        if (
+            project.detail.files?.next_before &&
+            !params.has("pfilepage") &&
+            params.get("perror") !== "files" &&
+            params.get("pload") !== "files"
+        ) {
+            project.detail.files = {
+                ...fixture.moreFiles,
+                rows: [...project.detail.files.rows, ...fixture.moreFiles.rows],
+            };
+        }
+        if (pview === "history" || pview === "missions" || pview === "files") {
+            state.trackerView = { ...state.trackerView!, projectSection: pview };
+        }
+        if (params.get("pneeds") === "unloaded") project.detail.needs_you = project.detail.needs_you.slice(0, 10);
+        const errorPart = params.get("perror");
+        const decisions = project.detail.decisions;
+        const earlierDecision = params.has("pdecisionpage") ? decisions?.rows.pop() : undefined;
+        if (earlierDecision && decisions) decisions.next_before = "earlier";
+        if (params.has("pmilestone")) {
+            const mission = project.detail.missions.find((row) => row.state === "open" && !row.status);
+            if (mission) {
+                mission.last_milestone = {
+                    num: 3,
+                    title: "Published docs",
+                    kind: "progress",
+                    created_at: now - 7_200_000,
+                };
+            }
+        }
+        if (params.get("pload") === "sharing") {
+            client.listSubjectShares = () => new Promise(() => undefined);
+            client.listContacts = async () => [];
+        }
+        let retried = false;
+        if (errorPart)
+            document.addEventListener(
+                "click",
+                (event) => {
+                    if ((event.target as HTMLElement).closest("button")?.textContent?.trim() === "Retry")
+                        retried = true;
+                },
+                true,
+            );
+        const read = async (part: string): Promise<void> => {
+            if (params.get("pload") === part) await new Promise<void>(() => undefined);
+            if (errorPart === part && !retried) throw new Error("Fixture load failed");
+        };
+        client.fetchTimelineProject = async () => {
+            await read("summary");
+            if (params.has("pcompat")) throw new JournalApiError("Not found", 404);
+            return fixture.summary;
+        };
+        client.fetchTimelineProjectHistory = async (_id, before) => {
+            await read("history");
+            return before ? fixture.earlier : fixture.history;
+        };
+        client.loadMoreProjectActivity = async (kind = "files") => {
+            patch({ trackerProjectFeedLoading: true });
+            try {
+                await read(kind);
+            } finally {
+                patch({ trackerProjectFeedLoading: false });
+            }
+            const shown = client.getSnapshot().trackerProject;
+            if (kind === "decisions" && shown?.decisions && earlierDecision) {
+                patch({
+                    trackerProject: {
+                        ...shown,
+                        decisions: {
+                            ...shown.decisions,
+                            rows: [...shown.decisions.rows, earlierDecision],
+                            next_before: null,
+                        },
+                    },
+                });
+            } else if (shown?.files?.next_before)
+                patch({
+                    trackerProject: {
+                        ...shown,
+                        files: { ...fixture.moreFiles, rows: [...shown.files.rows, ...fixture.moreFiles.rows] },
+                    },
+                });
+        };
+        client.loadProject = async () => {
+            if (!client.getSnapshot().trackerProject) patch({ trackerProject: project.detail });
+        };
+        client.loadMission = async (id) => {
+            const mission = project.detail.missions.find((row) => row.num === Number(id));
+            if (mission)
+                patch({ trackerMission: { ...detail, mission, items: [], milestones: [], conversations: [] } });
+        };
+        const milestone = fixture.history.weeks[0]?.milestones[0];
+        if (milestone) {
+            const event: JournalEvent = {
+                convo_id: milestone.convo_id,
+                seq: milestone.seq,
+                ts: milestone.created_at,
+                sender: "agent:alice",
+                type: "text",
+                payload: { body: "Search is live on staging." },
+            };
+            state.conversations = [
+                {
+                    id: milestone.convo_id,
+                    title: "Search rehearsal",
+                    session_state: "done",
+                    last_seq: milestone.seq,
+                    unread_count: 0,
+                    read_up_to_seq: milestone.seq,
+                    snippet: "Search is live on staging.",
+                    created_at: milestone.created_at,
+                },
+            ];
+            if (params.has("pcoordinator")) state.coordinatorConvoId = milestone.convo_id;
+            client.selectConversation = async (id) => {
+                patch({
+                    trackerView: undefined,
+                    trackerProject: null,
+                    trackerMission: null,
+                    trackerItem: null,
+                    selectedConversationId: id,
+                    events: [event],
+                });
+            };
+        }
         if (params.get("errors") === "project") {
             state.projectLoadError = { id: String(project.detail.project.num), message: "Fixture load failed" };
             let attempts = 0;
@@ -718,10 +861,11 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
     }
-    // Open an actual mission item through the live navigation path.
+    // Open the selected project or mission item through the live navigation path.
     if (params.has("edge-nav"))
         client.loadItem = async (num) => {
-            const ref = detail.items.find((item) => item.num === Number(num));
+            const projectItem = state.trackerProject?.needs_you.find((item) => item.num === Number(num));
+            const ref = projectItem ?? detail.items.find((item) => item.num === Number(num));
             if (!ref) return;
             const item: TrackerItem = {
                 ...ref,
@@ -734,8 +878,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
                 created_by: "agent",
                 created_at: ref.updated_at,
                 closed_at: null,
-                mission_id: detail.mission.id,
-                mission_num: detail.mission.num,
+                mission_id: projectItem?.mission_id ?? detail.mission.id,
+                mission_num: projectItem?.mission_num ?? detail.mission.num,
                 comment_count: 0,
                 last_comment_at: null,
                 attachments: [],
@@ -1102,7 +1246,7 @@ function mountChats(): void {
         ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
     ];
     if (secretState) {
-        Object.assign(taskItems[0], secretItem, { origin_convo_id: selected });
+        Object.assign(taskItems[0], { origin_convo_id: selected }, secretItem);
         stubSecretViewer(CHATS_DEMO_NOW);
     }
     if (params.get("railProjectBadge") === "1") taskItems[0] = { ...taskItems[0], mission_id: "rail-demo" };
@@ -2456,12 +2600,35 @@ function mountMemories(): void {
     createRoot(document.getElementById("matron")!).render(<MatronApp client={client} />);
 }
 
-const secretState = params.get("secret");
+const secretGate = params.get("secret-gate");
+const secretSend = params.get("secret-send");
+const secretState = params.get("secret-sheet") ?? params.get("secret") ?? (secretGate || secretSend ? "card" : null);
 const secretOrigin = params.get("secret-viewer") ?? "https://box-a.example.com";
 const secretHref = `${secretOrigin}/secret?token=fixture`;
+const secretLinks = (url: string, title = "Enter secret"): TrackerItem["links"] => [{ title, url }];
+const secretBody = "I need the webhook signing secret to verify the example shop’s invoice events.";
+const secretGates: Record<string, Partial<TrackerItem>> = {
+    closed: { state: "closed" },
+    task: { kind: "task" },
+    human: { created_by: "user" },
+    shared: { contributor: { name: "alice", via: "agent" } },
+    "no-origin": { origin_convo_id: "" },
+    "wrong-label": { labels: ["Secret"] },
+    "wrong-title": { links: secretLinks(secretHref, "Enter Secret") },
+    "body-only": { links: [], body: `${secretBody} [Enter secret](${secretHref})` },
+    http: { links: secretLinks(secretHref.replace("https:", "http:")) },
+    "no-host": { links: secretLinks("https://") },
+    untrusted: { links: secretLinks("https://example.com/secret?token=fixture") },
+    short: { links: secretLinks(`${secretOrigin}/l/fixture`) },
+    "no-token": { links: secretLinks(`${secretOrigin}/secret`) },
+    credentials: { links: secretLinks(secretHref.replace("https://", "https://alice@")) },
+    "first-link": {
+        links: [...secretLinks(`${secretOrigin.replace("https:", "http:")}/secret`), ...secretLinks(secretHref)],
+    },
+};
 const secretItem = {
-    title: "Verify webhook events",
-    body: "Use the secure form to share the requested value.",
+    title: "Send the example shop webhook signing secret",
+    body: secretBody,
     kind: "question",
     state: "open",
     awaiting: "user",
@@ -2471,59 +2638,86 @@ const secretItem = {
     consent: null,
     labels: ["secret"],
     actions: [],
-    links: [{ title: "Enter secret", url: secretHref }],
+    links: secretLinks(secretHref),
+    ...(secretGate && secretGates[secretGate]),
 } satisfies Partial<TrackerItem>;
 
 function stubSecretViewer(now: number): void {
     const fetch = window.fetch.bind(window);
+    let read = false;
+    let sent = false;
+    let outcome = secretSend ?? secretState;
+    const metadata = {
+        token: "fixture",
+        label: secretState === "multiline" ? "TLS configuration" : "Webhook signing secret",
+        multiline: secretState === "multiline",
+        ...(secretState !== "no-metadata" && {
+            context:
+                secretState === "multiline"
+                    ? "Paste the PEM certificate or the JSON configuration for the example shop’s webhook."
+                    : "I’ll use it to verify that invoice events came from the example shop.",
+            expires_at: now + 2 * 60 * 60_000,
+        }),
+    };
     window.fetch = (input, init) => {
         const url = input instanceof Request ? input.url : String(input);
         if (url === `${SESSION.serverUrl}/notify` || url === `${SESSION.serverUrl}/coordinator`) {
             return Promise.resolve(Response.json({}));
         }
         if (url !== secretHref || params.has("secret-viewer")) return fetch(input, init);
-        if (secretState === "opening" || (secretState === "sending" && init?.method === "POST")) {
+        const post = init?.method === "POST";
+        if (secretState === "opening" || (secretState === "sending" && post)) {
             return new Promise((_resolve, reject) => {
                 init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
                     once: true,
                 });
             });
         }
-        if (secretState === "answered") return Promise.resolve(Response.json({ code: "answered" }, { status: 409 }));
-        if (secretState === "expired") return Promise.resolve(Response.json({ code: "expired" }, { status: 403 }));
-        if (init?.method === "POST") {
-            if (secretState === "retry") return Promise.resolve(Response.json({}, { status: 502 }));
-            if (secretState === "toolarge") return Promise.resolve(Response.json({}, { status: 413 }));
+        if (sent || (outcome === "answered" && (post || !secretSend))) {
+            sent = true;
+            return Promise.resolve(Response.json({ code: "answered" }, { status: 409 }));
+        }
+        if (outcome === "expired" && (post || !secretSend)) {
+            return Promise.resolve(Response.json({ code: "expired" }, { status: 403 }));
+        }
+        if (post) {
+            if (outcome === "retry" || outcome === "send-retry") {
+                outcome = null;
+                return Promise.resolve(Response.json({}, { status: 502 }));
+            }
+            if (outcome === "toolarge" || outcome === "too-large") {
+                outcome = null;
+                return Promise.resolve(Response.json({}, { status: 413 }));
+            }
+            sent = true;
             return Promise.resolve(Response.json({ ok: true }));
         }
-        return Promise.resolve(
-            Response.json({
-                token: "fixture",
-                label: secretState === "multiline" ? "Signing configuration" : "Webhook secret",
-                multiline: secretState === "multiline",
-                context: "The agent needs this value to verify incoming events.",
-                expires_at: now + 2 * 60 * 60_000,
-            }),
-        );
+        if (!read) {
+            read = true;
+            switch (secretState) {
+                case "open-retry":
+                    return Promise.resolve(Response.json({}, { status: 502 }));
+                case "old-box":
+                    return Promise.resolve(new Response("<form/>"));
+                case "redirect":
+                    return Promise.resolve(Response.redirect(secretHref, 307));
+                case "http-error":
+                    return Promise.resolve(Response.json({}, { status: 400 }));
+            }
+        }
+        return Promise.resolve(Response.json(metadata));
     };
 }
 
 async function openSecretFixture(): Promise<void> {
-    if (!secretState || params.has("secret-manual")) return;
-    await waitFor(".mj_TrackerLinks button");
-    document.querySelector<HTMLButtonElement>(".mj_TrackerLinks button")!.click();
-    await waitFor('[role="dialog"]');
-    if (["opening", "answered", "expired"].includes(secretState)) return;
+    if (!secretState || secretGate || secretState === "card" || params.has("secret-manual")) return;
+    await waitFor(".mn_SecretRequest button");
+    document.querySelector<HTMLButtonElement>(".mn_SecretRequest button")!.click();
+    if (!["sending", "sent", "retry", "send-retry", "toolarge", "too-large"].includes(secretState)) return;
     await waitFor(".mn_SecretEntry_field");
-    const multiline = secretState === "multiline";
-    const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(".mn_SecretEntry_field")!;
-    const prototype = multiline ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
-        field,
-        multiline ? '{\n  "example": true\n}' : "fixture value",
-    );
+    const field = document.querySelector<HTMLInputElement>(".mn_SecretEntry_field")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "fixture value saved");
     field.dispatchEvent(new Event("input", { bubbles: true }));
-    if (["ready", "multiline"].includes(secretState)) return;
     const submit = '[role="dialog"] button[type="submit"]:enabled';
     await waitFor(submit);
     document.querySelector<HTMLButtonElement>(submit)!.click();

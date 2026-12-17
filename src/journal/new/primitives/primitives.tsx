@@ -259,12 +259,18 @@ export function Sheet({
     footer,
     confirmation = false,
     busy = false,
+    className,
+    closeLabel,
+    titleRef,
 }: Children & {
     title: string;
     onClose: () => void;
     footer?: React.ReactNode;
     confirmation?: boolean;
     busy?: boolean;
+    className?: string;
+    closeLabel?: string;
+    titleRef?: React.Ref<HTMLHeadingElement>;
 }): React.ReactElement {
     const scrim = useRef<HTMLDivElement>(null);
     const titleId = useId();
@@ -273,7 +279,7 @@ export function Sheet({
         <div
             {...NEW_LOOK}
             ref={scrim}
-            className={cx("mn_Sheet_scrim", confirmation && "mn_Sheet_confirm")}
+            className={cx("mn_Sheet_scrim", confirmation && "mn_Sheet_confirm", className)}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
@@ -289,18 +295,24 @@ export function Sheet({
         >
             <div className="mn_Sheet">
                 <header className="mn_Sheet_header">
-                    <h2 id={titleId} className="mn_Sheet_title">
+                    <h2 id={titleId} className="mn_Sheet_title" ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
                         {title}
                     </h2>
-                    <button
-                        type="button"
-                        className="mn_Sheet_close"
-                        aria-label="Close"
-                        disabled={busy}
-                        onClick={onClose}
-                    >
-                        <CloseIcon />
-                    </button>
+                    {closeLabel ? (
+                        <PillButton className="mn_Sheet_textClose" variant="outline" disabled={busy} onClick={onClose}>
+                            {closeLabel}
+                        </PillButton>
+                    ) : (
+                        <button
+                            type="button"
+                            className="mn_Sheet_close"
+                            aria-label="Close"
+                            disabled={busy}
+                            onClick={onClose}
+                        >
+                            <CloseIcon />
+                        </button>
+                    )}
                 </header>
                 <div className="mn_Sheet_body">{children}</div>
                 {footer && <footer className="mn_Sheet_footer">{footer}</footer>}

@@ -86,16 +86,18 @@ const cases = [
     {
         name: "project-desktop",
         query: "screen=project",
-        head: ".mn_ProjectHost .mn_PageHead",
+        head: ".mn_ProjectHost .mn_PjTitle",
         title: ".mn_PageTitle",
-        sub: ".mn_NeedPill",
+        right: '[aria-label="Project actions"]',
+        controlBaseline: true,
     },
     {
         name: "project-phone",
         query: "screen=project",
-        head: ".mn_ProjectHost .mn_PageHead",
+        head: ".mn_ProjectHost .mn_PjTitle",
         title: ".mn_PageTitle",
-        right: ".mn_IconButton",
+        right: '[aria-label="Project actions"]',
+        controlBaseline: true,
         widths: [390],
     },
     {
@@ -255,7 +257,7 @@ try {
                         } else await header.screenshot({ path: shotPath });
                     }
                     const result = await header.evaluate(
-                        (head, { title, sub, right, name, centreSubtitle }) => {
+                        (head, { title, sub, right, name, centreSubtitle, controlBaseline }) => {
                             const visible = (e) =>
                                 e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0;
                             const select = (s) => (s ? [...head.querySelectorAll(s)].filter(visible) : []);
@@ -313,7 +315,10 @@ try {
                                 : tb.y + parseFloat(getComputedStyle(t).paddingTop) + tb.line / 2;
                             const controls = select(right).map((e) => {
                                 const b = box(e);
-                                return { ...b, delta: b.y + b.h / 2 - blockCentre };
+                                const delta = controlBaseline
+                                    ? e.querySelector("svg")?.getBoundingClientRect().bottom - base
+                                    : b.y + b.h / 2 - blockCentre;
+                                return { ...b, delta };
                             });
                             const out = { title: tb, baseline: base, subtitles, controls, head: box(head) };
                             if (name === "settings") {
@@ -335,6 +340,7 @@ try {
                             right: spec.right,
                             name: spec.name,
                             centreSubtitle: spec.name === "for-you" && width < 600,
+                            controlBaseline: spec.controlBaseline,
                         },
                     );
                     const problems = [];
@@ -344,7 +350,8 @@ try {
                     const off = ({ delta }) => !Number.isFinite(delta) || Math.abs(delta) > 0.5;
                     if (result.subtitles.some(off))
                         problems.push(spec.name === "for-you" && width < 600 ? "badge centre" : "baseline");
-                    if (result.controls.some(off)) problems.push("button centre");
+                    if (result.controls.some(off))
+                        problems.push(spec.controlBaseline ? "button baseline" : "button centre");
                     if (errors.length) problems.push(...errors);
                     if (spec.name === "settings") {
                         // Desktop prototype: relative to the page header, not the window.

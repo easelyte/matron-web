@@ -4,6 +4,8 @@ Copyright 2026 Matron Contributors.
 SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
+
+/* global getComputedStyle */
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -18,8 +20,6 @@ const reference = write ? {} : JSON.parse(fs.readFileSync(file, "utf8"));
 const shots = process.env.MATRON_EMPTY_SHOTS ?? ".superpowers/shots/empty-states";
 fs.mkdirSync(shots, { recursive: true });
 const states = [
-    "project-brand-new",
-    "project-empty-panels",
     "mission-no-milestones",
     "mission-completed",
     "projects-no-projects",
