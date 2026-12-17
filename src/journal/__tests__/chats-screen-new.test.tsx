@@ -930,13 +930,17 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () =>
             container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
         );
-        return [...document.body.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
-            (item) => item.textContent ?? "",
-        );
+        return [
+            ...document.body.querySelectorAll('.mj_ConversationMenu :is([role="menuitem"], [role="menuitemradio"])'),
+        ].map((item) => item.textContent ?? "");
     };
     const pickMenuItem = async (name: string): Promise<void> => {
         await act(async () =>
-            [...document.body.querySelectorAll<HTMLButtonElement>('.mj_ConversationMenu [role="menuitem"]')]
+            [
+                ...document.body.querySelectorAll<HTMLButtonElement>(
+                    '.mj_ConversationMenu :is([role="menuitem"], [role="menuitemradio"])',
+                ),
+            ]
                 .find((item) => item.textContent === name)!
                 .click(),
         );
@@ -1050,7 +1054,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         ];
         const client = await render({ coordinatorConvoId: CONVERSATION.id, events });
         const fold = body().querySelector<HTMLDetailsElement>(".mj_SystemGroup")!;
-        expect(fold.querySelector("summary")?.textContent).toContain("2 background events");
+        expect(fold.querySelector("summary")?.textContent).toContain("2 background events: 2 replies");
         expect(fold.open).toBe(false);
         expect(fold.querySelectorAll(".mj_QuietFoldLine")).toHaveLength(2);
         expect(fold.compareDocumentPosition(body().querySelector('[data-event-id="5"]')!)).toBe(
@@ -1099,6 +1103,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(header().querySelector('[aria-label="Search in chat"]')).not.toBeNull();
             expect(await openMenu()).toEqual([
                 "Routines",
+                "Quiet",
                 "Everything",
                 ...(width === 390 ? ["Media", "Usage", "Compact context"] : []),
                 "Notifications",

@@ -11,6 +11,9 @@ import { subagentStatus } from "../../subagent-card";
 import { asString, type JournalEvent } from "../../types";
 import { coordinatorEventNotice } from "../../coordinator-notices";
 import { systemNotice } from "../../system-notice";
+import { eventToStep } from "../../turn-assembly";
+import { ChevronRightIcon } from "../../icons";
+import { quietSystemEvent } from "./quiet-system";
 import { eventTime, RunningNotice } from "./QuietLine";
 
 export function SystemCard({
@@ -150,26 +153,63 @@ export function SystemGroup({
     );
 }
 
+const foldCategories: Record<string, [string, string, string?]> = {
+    routine: ["routine", "◷"],
+    room_message: ["room message", "▣"],
+    alert: ["alert", "⚑"],
+    queue: ["queue notice", "◷"],
+    spawn: ["session start", "↗"],
+    consent: ["request", "◇"],
+    invite: ["request", "◇"],
+};
+
+function foldCategory(event: JournalEvent): [string, string, string?] {
+    const notice = systemNotice(event);
+    if (notice) return Object.hasOwn(foldCategories, notice.kind) ? foldCategories[notice.kind] : ["notice", "·"];
+    if (eventToStep(event)) return ["tool run", "⚙"];
+    if (["text", "image", "file"].includes(event.type) && !quietSystemEvent(event))
+        return ["reply", event.type === "file" ? "📎" : "💬", "replies"];
+    return Object.hasOwn(foldCategories, event.type) ? foldCategories[event.type] : ["update", "·"];
+}
+
 export function QuietFold({ events }: { events: JournalEvent[] }): React.ReactElement {
+    const counts = new Map<string, { count: number; plural: string }>();
+    const rows = events.map((event) => {
+        const [noun, glyph, plural = noun + "s"] = foldCategory(event);
+        const existing = counts.get(noun);
+        if (existing) existing.count++;
+        else counts.set(noun, { count: 1, plural });
+        const p = event.payload;
+        const text =
+            systemNotice(event)?.summary ||
+            coordinatorEventNotice(event)?.text ||
+            asString(p.body) ||
+            asString(p.command) ||
+            asString(p.filename) ||
+            asString(p.display_path) ||
+            event.type.replaceAll("_", " ");
+        return (
+            <li key={event.seq} className="mj_QuietFoldLine" data-event-id={event.seq}>
+                <time dateTime={new Date(event.ts).toISOString()}>{eventTime(event.ts)}</time>
+                <span aria-hidden="true">{glyph}</span>
+                <span>{text.trim().split("\n", 1)[0].slice(0, 140)}</span>
+            </li>
+        );
+    });
+    const breakdown = Array.from(counts, ([noun, { count, plural }]) => `${count} ${count === 1 ? noun : plural}`);
+    const first = events[0];
     return (
-        <SystemGroup count={events.length} ts={events[0].ts} noun="background event">
-            {events.map((event) => {
-                const p = event.payload;
-                const text =
-                    systemNotice(event)?.summary ||
-                    coordinatorEventNotice(event)?.text ||
-                    asString(p.body) ||
-                    asString(p.command) ||
-                    asString(p.filename) ||
-                    asString(p.display_path) ||
-                    event.type.replaceAll("_", " ");
-                return (
-                    <li key={event.seq} className="mj_QuietFoldLine" data-event-id={event.seq}>
-                        <span>{text.trim().split("\n", 1)[0].slice(0, 140)}</span>
-                        <time>{eventTime(event.ts)}</time>
-                    </li>
-                );
-            })}
-        </SystemGroup>
+        <li className="mj_QuietFoldRow">
+            <details className="mj_SystemGroup mj_QuietFold">
+                <summary title={breakdown.join(", ")}>
+                    <ChevronRightIcon />
+                    <span>
+                        {events.length} background {events.length === 1 ? "event" : "events"}: {breakdown.join(", ")}
+                    </span>
+                    <time dateTime={new Date(first.ts).toISOString()}>{eventTime(first.ts)}</time>
+                </summary>
+                <ol>{rows}</ol>
+            </details>
+        </li>
     );
 }

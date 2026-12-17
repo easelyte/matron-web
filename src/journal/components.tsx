@@ -3469,7 +3469,7 @@ function HeaderOverflowMenu({
         portal ? createPortal(menu, document.body) : menu;
     return (
         <div
-            className="mj_HeaderOverflow"
+            className={"mj_HeaderOverflow" + (coordinator && !phone && !row ? " mn_CoordinatorHeaderOverflow" : "")}
             tabIndex={portal && row ? -1 : undefined}
             onKeyDown={(event) => {
                 if (!portal || event.key !== "Tab") return;
@@ -3521,6 +3521,11 @@ function HeaderOverflowMenu({
                 }
             }}
         >
+            {coordinator && chatsSkin && !phone && !row && (
+                <span className="mn_CoordinatorHeaderActions">
+                    <chatsSkin.QuietToggle allEvents={allEvents} onToggle={() => setAllEvents(!allEvents)} />
+                </span>
+            )}
             {!row && (
                 <button
                     ref={openerRef}
@@ -3604,7 +3609,7 @@ function HeaderOverflowMenu({
                                     openerRef.current?.focus({ preventScroll: true });
                                     setRoutinesOpen(true);
                                 }}
-                                onAllEvents={() => act(() => setAllEvents(!allEvents))}
+                                onAllEvents={(value) => act(() => setAllEvents(value))}
                             />
                         )}
                         {row &&
