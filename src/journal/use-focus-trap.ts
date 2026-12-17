@@ -51,10 +51,10 @@ export function useFocusTrap(rootRef: RefObject<HTMLElement | null>): void {
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
             const active = document.activeElement as HTMLElement | null;
-            if (!active || !root.contains(active)) {
+            if (!active || !focusable.includes(active)) {
                 event.preventDefault();
                 (event.shiftKey ? last : first).focus();
-            } else if (event.shiftKey && (active === first || active === root)) {
+            } else if (event.shiftKey && active === first) {
                 event.preventDefault();
                 last.focus();
             } else if (!event.shiftKey && active === last) {
