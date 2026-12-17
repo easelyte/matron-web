@@ -1519,7 +1519,7 @@ function ItemThread({
                 sendLabel={card && queueFeed.sendLabel(card)}
                 editFailure={
                     editing && cancelEditFailed
-                        ? "Could not cancel the edit. Reconnect and try Cancel edit again."
+                        ? "Could not cancel the edit. Reconnect and try Cancel again."
                         : undefined
                 }
                 onAction={(choice) => actOnReply(comment, card, resolution, choice)}
@@ -1985,7 +1985,7 @@ function ItemThread({
 
     const replyInput = (
         <textarea
-            ref={sharedComposer ? growingReplyRef : replyBoxRef}
+            ref={variant === "new" ? growingReplyRef : replyBoxRef}
             autoFocus={secretRequest && !askOnly && !showSecret}
             className={sharedComposer ? "mj_TrackerComposer_input mj_ComposerInput_input" : "mj_TrackerComposer_input"}
             rows={1}

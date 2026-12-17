@@ -20,14 +20,14 @@ export function queuedReplyFixture(item: TrackerItem, now: number, state: Queued
         kind: "comment",
         body: fixture.body,
         attachments: [],
-        created_at: now - 60_000,
+        created_at: now - 1000,
         ...(state === "cancelled" ? { withdrawn_at: now } : {}),
     };
     const card: JournalEvent = {
         convo_id: item.origin_convo_id,
         sender: `agent:${box}`,
         seq: 501,
-        ts: now - 59_000,
+        ts: now,
         type: "prompt",
         payload: {
             kind: "queued_release",

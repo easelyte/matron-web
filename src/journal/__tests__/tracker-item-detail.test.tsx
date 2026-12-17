@@ -188,6 +188,8 @@ describe("ItemDetail", () => {
                 },
             });
         const line = () => view.container.querySelector(".mj_ItemReplyDelivery");
+        const status = () => line()?.querySelector('[role="status"]')?.textContent;
+        const actions = () => [...(line()?.querySelectorAll("button") ?? [])].map((button) => button.textContent);
         const input = () => view.container.querySelector("textarea")!;
         const text = async (value: string): Promise<void> =>
             act(async () => {
@@ -227,11 +229,13 @@ describe("ItemDetail", () => {
             await click(label);
             expect(document.activeElement).toBe(line()?.querySelector('[role="status"]'));
             expect(client.sendQueuedReply).toHaveBeenCalledWith(readQueueCard(card), choice, undefined);
-            expect(line()?.textContent).toBe(choice === "cancel" ? "Cancelling…" : "Sending now…");
+            expect(status()).toBe(choice === "cancel" ? "Cancelling…" : "Sending now…");
+            expect(actions()).toEqual([]);
+            expect(line()?.querySelector(".mj_PromptHeader .mj_AttachmentChip_spinner")).not.toBeNull();
             await act(async () => jest.advanceTimersByTime(20_000));
             expect(line()?.textContent).toContain("Still queued.");
             await act(async () => release(card, "cancel"));
-            expect(line()?.textContent).toBe("Cancelled: not sent to the agent");
+            expect(status()).toBe("Cancelled: not sent to the agent");
             expect(client.refreshQueuedItem).toHaveBeenCalledWith(item.num);
             expect(client.sendQueuedReply).toHaveBeenCalledTimes(1);
         });
@@ -344,19 +348,19 @@ describe("ItemDetail", () => {
             expect(buttonFor("Use this wording")?.disabled).toBe(false);
         });
 
-        it.each(["retry", "hold expiry"])("recovers from a failed Cancel edit after %s", async (recovery) => {
+        it.each(["retry", "hold expiry"])("recovers from a failed edit cancellation after %s", async (recovery) => {
             const card = await show();
             jest.useFakeTimers();
             await text("My prior draft");
             await click("Edit");
             await text("New wording");
             client.sendQueuedReply.mockReturnValueOnce(false);
-            await click("Cancel edit");
+            await click("Cancel");
             expect(line()?.textContent).toContain("Could not cancel the edit.");
             expect(input().value).toBe("New wording");
             client.sendQueuedReply.mockClear();
             if (recovery === "hold expiry") await act(async () => jest.advanceTimersByTime(600_000));
-            await click("Cancel edit");
+            await click("Cancel");
             if (recovery === "hold expiry") expect(client.sendQueuedReply).not.toHaveBeenCalled();
             else expect(client.sendQueuedReply).toHaveBeenCalledWith(readQueueCard(card), "edit_cancel");
             expect(input().value).toBe("My prior draft");
@@ -365,15 +369,32 @@ describe("ItemDetail", () => {
         it("recovers the prior draft when cancelling an edit", async () => {
             const card = await show();
             await text("My prior draft");
+            expect(line()?.querySelector(".mj_PromptHeader")?.textContent).toBe("Queued message");
+            expect(actions()).toEqual(["Edit", "Send now", "Cancel"]);
             await click("Edit");
-            expect(input().value).toBe("Please add the test results to the release notes.");
-            expect(line()?.textContent).toContain("Editing: held until");
-            await click("Cancel edit");
+            expect(input().value).toBe("Please send alice the draft release notes.");
+            expect(status()).toBe("Queued: the agent is mid-turn and hasn't seen this yet");
+            expect(actions()).toEqual(["Cancel"]);
+            await click("Cancel");
             expect(client.sendQueuedReply.mock.calls).toEqual([
                 [readQueueCard(card), "edit"],
                 [readQueueCard(card), "edit_cancel"],
             ]);
             expect(input().value).toBe("My prior draft");
+        });
+
+        it("opens a cancelled reply in the composer without sending a bridge hold", async () => {
+            await show("cancelled");
+            expect(status()).toBe("Cancelled: not sent to the agent");
+            expect(actions()).toEqual(["Edit"]);
+            await click("Edit");
+            expect(input().value).toBe("Please send alice the draft release notes.");
+            expect(status()).toBe("Cancelled: not sent to the agent");
+            expect(actions()).toEqual(["Cancel"]);
+            await click("Cancel");
+            expect(client.sendQueuedReply).not.toHaveBeenCalled();
+            expect(input().value).toBe("");
+            expect(actions()).toEqual(["Edit"]);
         });
 
         it("waits for withdrawal and retries a replacement with the same idempotency key", async () => {
@@ -385,7 +406,7 @@ describe("ItemDetail", () => {
             await click("Edit");
             await text("New wording");
             await click("Send reply");
-            expect(line()?.textContent).toBe("Cancelling…");
+            expect(status()).toBe("Cancelling…");
             expect(client.postTrackerComment).not.toHaveBeenCalled();
             await act(async () => release(card, "cancel"));
             expect(client.readItem).toHaveBeenCalledTimes(1);
@@ -419,7 +440,7 @@ describe("ItemDetail", () => {
             await click("Send reply");
             expect(client.postTrackerComment).toHaveBeenCalledWith(
                 item.num,
-                { body: "Please add the test results to the release notes." },
+                { body: "Please send alice the draft release notes." },
                 expect.any(String),
             );
             expect(client.sendQueuedReply).not.toHaveBeenCalled();

@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import type { MatronJournalClient } from "../../src/journal/client";
-import type { TrackerItem } from "../../src/journal/types";
+import type { Mission, TrackerComment, TrackerItem } from "../../src/journal/types";
 import { queuedReplyFixture, type QueuedReplyState } from "./queued-item-data";
 
 export function queuedItem(
@@ -17,6 +17,38 @@ export function queuedItem(
     box?: string,
 ) {
     const { card, comment, events } = queuedReplyFixture(item, now, state, box);
+    const agent: TrackerComment = {
+        ...comment,
+        id: "example-agent-reply",
+        author: "agent",
+        device_id: item.origin_device_id,
+        device_name: "Sonnet",
+        convo_id: item.origin_convo_id,
+        body: "Started. I will post here when it is ready.",
+        created_at: now - 60 * 60_000,
+        withdrawn_at: undefined,
+    };
+    const mission: Mission = {
+        id: "example-release-mission",
+        num: 25,
+        state: "open",
+        title: "Ship 0.14 to TestFlight",
+        body: "",
+        close_summary: null,
+        closed_by: null,
+        closed_over_open_items: 0,
+        origin_convo_id: item.origin_convo_id,
+        created_by: "agent",
+        created_at: agent.created_at,
+        updated_at: now,
+        last_milestone_at: null,
+        closed_at: null,
+        open_items: 1,
+        needs_you: 0,
+        conversations: 1,
+        milestones: 0,
+        last_milestone: null,
+    };
     const failed = state === "edit-cancel-failed";
     client.canReplyToQueue = (id) => id === card.convo_id;
     client.readQueueEvents = async () => events;
@@ -55,13 +87,21 @@ export function queuedItem(
     return {
         item: {
             ...item,
-            title: "Review the release notes",
-            body: "The draft is ready. Anything else to include?",
+            kind: "task" as const,
+            awaiting: "agent" as const,
+            title: "Write the 0.14 release notes",
+            body: "Drafted; attached to the build.",
+            origin_convo_title: "Release desk",
+            mission_id: mission.id,
+            mission_num: mission.num,
+            created_at: agent.created_at,
+            working: { state: "running" as const, since: now, until: null },
             actions: [],
             attachments: [],
-            comment_count: 1,
+            comment_count: 2,
             last_comment_at: comment.created_at,
         },
-        comments: [comment],
+        comments: [agent, comment],
+        mission,
     };
 }

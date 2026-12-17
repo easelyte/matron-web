@@ -20,8 +20,8 @@ const states = {
     sending: "Sending now…",
     cancelling: "Cancelling…",
     cancelled: "Cancelled: not sent to the agent",
-    editing: "Editing: held until you send the edited reply or cancel the edit",
-    "edit-cancel-failed": "Could not cancel the edit. Reconnect and try Cancel edit again.",
+    editing: "Queued: the agent is mid-turn and hasn't seen this yet",
+    "edit-cancel-failed": "Could not cancel the edit. Reconnect and try Cancel again.",
     expired: "Not delivered: the session ended before the agent got it",
 };
 try {
@@ -37,12 +37,12 @@ try {
                 });
                 try {
                     const line = page.locator(".mj_ItemReplyDelivery");
-                    await line.getByText(copy, { exact: state !== "editing" }).waitFor({ timeout: 5000 });
+                    await line.getByText(copy, { exact: true }).waitFor({ timeout: 5000 });
                     if (state === "sending" || state === "cancelling")
                         assert.equal(await line.getByRole("button").count(), 0);
                     await page.screenshot({ path: `${shots}/${width}-${theme}-${state}.png` });
                     if (state === "editing") {
-                        await line.getByRole("button", { name: "Cancel edit" }).click();
+                        await line.getByRole("button", { name: "Cancel", exact: true }).click();
                         assert.equal(
                             await page.locator(".mj_TrackerComposer_input").inputValue(),
                             "Check the summary after the notes are ready.",

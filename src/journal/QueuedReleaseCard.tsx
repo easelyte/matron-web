@@ -9,7 +9,13 @@ import React, { useEffect, useState } from "react";
 
 import type { MatronJournalClient } from "./client";
 import { formatClockTime } from "./date-format";
-import { editAction, QueuedReplyButtons, QueuedReplyPending, useQueuedActions } from "./QueuedReplyControls";
+import {
+    editAction,
+    QueuedReplyButtons,
+    QueuedReplyCard,
+    QueuedReplyPending,
+    useQueuedActions,
+} from "./QueuedReplyControls";
 import type { QueueChoice } from "./queue-command";
 import { foldReleasedActions, readQueueCard } from "./queued-release";
 import { asString, type JournalEvent } from "./types";
@@ -78,13 +84,14 @@ export function QueuedReleaseCard({
     };
 
     return (
-        <div className="mj_PromptCard mj_QueuedReleaseCard">
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">Queued message</span>
+        <QueuedReplyCard
+            className="mj_PromptCard mj_QueuedReleaseCard"
+            trailing={
                 <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
                     {formatClockTime(event.ts)}
                 </time>
-            </div>
+            }
+        >
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     {mailGlyph}
@@ -144,6 +151,6 @@ export function QueuedReleaseCard({
                     </span>
                 </div>
             )}
-        </div>
+        </QueuedReplyCard>
     );
 }

@@ -1,6 +1,6 @@
 {
     "commentId": "example-reply",
-    "body": "Please add the test results to the release notes.",
+    "body": "Please send alice the draft release notes.",
     "states": {
         "queued": { "release": null },
         "sending": { "release": null },

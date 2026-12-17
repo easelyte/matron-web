@@ -8,8 +8,9 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
+import { PrototypeIcon } from "../new/prototype-icon";
 import { isQueueEvent, QUEUE_HISTORY_PAGE_SIZE, type QueueChoice } from "../queue-command";
-import { editAction, QueuedReplyButtons, QueuedReplyPending } from "../QueuedReplyControls";
+import { editAction, QueuedReplyButtons, QueuedReplyCard, queuedPendingText } from "../QueuedReplyControls";
 import { foldReleasedActions, readQueueCard, type QueueCard, type ReleasedAction } from "../queued-release";
 import type { ClientState, JournalEvent, TrackerComment } from "../types";
 
@@ -208,9 +209,10 @@ export function ItemReplyDeliveryLine({
 }): React.ReactElement | null {
     const line = useRef<HTMLDivElement>(null);
     if (!editing && (resolution === "send" || resolution === "edited" || (!card && !resolution))) return null;
-    const actions = (card?.actions ?? []).flatMap((action) => {
-        const label = action.id === "cancel" ? "Cancel" : action.id === "send_one" ? "Send now" : sendLabel;
-        return label ? [{ ...action, label }] : [];
+    const actions = (["send", "send_one", "cancel"] as const).flatMap((id) => {
+        const action = card?.actions.find((action) => action.id === id);
+        const label = id === "cancel" ? "Cancel" : id === "send_one" ? "Send now" : sendLabel;
+        return action && label ? [{ ...action, label }] : [];
     });
     const holding = editing && !holdExpired && !resolution;
     const status =
@@ -223,38 +225,43 @@ export function ItemReplyDeliveryLine({
                 ? "The original was sent. Your edit is still in the reply box."
                 : editing && holdExpired
                   ? "The hold ended. Your edit is still in the reply box."
-                  : holding
-                    ? `Editing: held until you send the edited reply or cancel the edit (up to ${Math.ceil((card?.edit?.holdSeconds ?? 0) / 60)} min)`
-                    : failure
-                      ? `Still queued. ${failure}`
-                      : "Queued: the agent is mid-turn and hasn't seen this yet");
+                  : !holding && failure
+                    ? `Still queued. ${failure}`
+                    : "Queued: the agent is mid-turn and hasn't seen this yet");
     const buttons = editing
-        ? [{ ...editAction, id: "edit_cancel" as const, label: "Cancel edit" }]
+        ? [{ ...editAction, id: "edit_cancel" as const, label: "Cancel" }]
         : resolution
           ? editable
-              ? [{ ...editAction, label: "Edit and resend" }]
+              ? [resolution === "expired" ? { ...editAction, label: "Edit and resend" } : editAction]
               : []
           : writable
-            ? [...actions, ...(editable ? [editAction] : [])]
+            ? [...(editable ? [editAction] : []), ...actions]
             : [];
+    const active = !resolution && pending;
     return (
-        <div className="mj_ItemReplyDelivery">
-            <div role="status" ref={line} tabIndex={-1}>
-                {pending && !resolution ? <QueuedReplyPending choice={pending} inline /> : status}
+        <QueuedReplyCard
+            className="mj_ItemReplyDelivery"
+            leading={<PrototypeIcon name="clock" />}
+            trailing={active && <span className="mj_AttachmentChip_spinner" aria-hidden="true" />}
+        >
+            <div className="mj_ItemReplyDelivery_body">
+                <div role="status" ref={line} tabIndex={-1}>
+                    {active ? queuedPendingText(active) : status}
+                </div>
+                {!active && buttons.length > 0 && (
+                    <QueuedReplyButtons
+                        actions={buttons}
+                        onAction={(choice) => {
+                            if (
+                                (choice === "send" || choice === "send_one" || choice === "cancel") &&
+                                line.current?.parentElement?.contains(document.activeElement)
+                            )
+                                line.current.focus({ preventScroll: true });
+                            onAction(choice);
+                        }}
+                    />
+                )}
             </div>
-            {(!pending || resolution) && buttons.length > 0 && (
-                <QueuedReplyButtons
-                    actions={buttons}
-                    onAction={(choice) => {
-                        if (
-                            (choice === "send" || choice === "send_one" || choice === "cancel") &&
-                            line.current?.parentElement?.contains(document.activeElement)
-                        )
-                            line.current.focus({ preventScroll: true });
-                        onAction(choice);
-                    }}
-                />
-            )}
-        </div>
+        </QueuedReplyCard>
     );
 }

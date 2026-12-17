@@ -1077,7 +1077,25 @@ function mountChats(): void {
             payload: sharePayload,
         },
     ];
-    const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
+    const taskState = params.get("taskState");
+    const queueState = queuedReplyStates.find((state) => taskState === `detail-queue-${state}`);
+    const queueOrigin = CHATS_DEMO_CONVERSATIONS.find(({ id }) => id === selected);
+    const queueAgent = CHATS_DEMO_AGENTS.find(({ device_id }) => device_id === queueOrigin?.agent_device_id);
+    const queuedTask =
+        queueState && queueAgent
+            ? queuedItem(
+                  client,
+                  { ...chatsDemoTasks()[0], origin_convo_id: selected, origin_device_id: queueAgent.device_id },
+                  CHATS_DEMO_NOW,
+                  queueState,
+                  "box-a",
+              )
+            : undefined;
+    const taskItems = [
+        ...(queuedTask ? [queuedTask.item] : []),
+        ...chatsDemoItems(),
+        ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
+    ];
     if (secretState) {
         Object.assign(taskItems[0], secretItem, { origin_convo_id: selected });
         stubSecretViewer(CHATS_DEMO_NOW);
@@ -1098,12 +1116,12 @@ function mountChats(): void {
             taskItems[index] = { ...item, working: { state: "running", since: CHATS_DEMO_NOW, until: null } };
         }
     }
-    const taskState = params.get("taskState");
     if (params.get("tasks") === "1" || params.get("taskList") === "1") {
         stub.loadChatTasks = async () => undefined;
         stub.readItem = async (num: number) => {
             if (taskState === "detail-loading") return new Promise(() => undefined);
             if (taskState === "detail-failure") throw new Error("Item unavailable");
+            if (num === queuedTask?.item.num) return queuedTask;
             const item = taskItems.find((entry) => entry.num === num);
             return item ? { item, comments: [] } : null;
         };
@@ -1151,6 +1169,7 @@ function mountChats(): void {
                             }
                           : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
+                      ...(queuedTask ? { title: "Release desk" } : {}),
                       ...(params.has("richTextChips")
                           ? {
                                 summary:
@@ -1169,12 +1188,14 @@ function mountChats(): void {
                   },
         ),
         agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) =>
-            agent.device_id === 11 && params.get("parts") === "steps"
+            (queuedTask && agent.device_id === queueAgent?.device_id) ||
+            (agent.device_id === 11 && params.get("parts") === "steps")
                 ? { ...agent, name: "box-a" }
                 : params.get("header") === "reference" && agent.device_id === 11
                   ? { ...agent, name: "box-blue" }
                   : agent,
         ),
+        ...(queuedTask ? { missions: [queuedTask.mission] } : {}),
         ...(params.get("box-picture") === "1" ? { boxAvatars: { 11: BOX_PICTURE } } : {}),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17).map((agent) =>
             agent.device_id === 11 && params.get("parts") === "steps" ? { ...agent, name: "box-a" } : agent,
@@ -2696,7 +2717,7 @@ async function mountScreen(): Promise<void> {
             const body = codeOverflow ? overflowMarkdown(codeOverflow) : answerBodies[answerCase!];
             const opening = !codeOverflow && params.get("answer-at") === "opening";
             const actions = codeOverflow ? [] : ["Keep it", "Split it"];
-            state.trackerItem = {
+            tracker.trackerItem = {
                 item: {
                     ...selectedItem,
                     body: opening ? body : "Initial context.",
@@ -2721,7 +2742,7 @@ async function mountScreen(): Promise<void> {
                       ],
             };
         } else
-            state.trackerItem = {
+            tracker.trackerItem = {
                 item: {
                     ...selectedItem,
                     ...(params.get("composer-state") === "working"
@@ -2745,9 +2766,16 @@ async function mountScreen(): Promise<void> {
     }
     if (queueState && selectedItem) {
         const origin = ctx.conversations.find(({ id }) => id === selectedItem.origin_convo_id);
-        if (origin) origin.agent_device_id = selectedItem.origin_device_id;
-        const box = ctx.agents.find(({ device_id }) => device_id === origin?.agent_device_id);
-        state.trackerItem = queuedItem(client, selectedItem, now, queueState, box?.name);
+        if (origin) {
+            origin.agent_device_id = selectedItem.origin_device_id;
+            origin.title = "Release desk";
+        }
+        const box = ctx.agents.find(({ device_id }) => device_id === selectedItem.origin_device_id);
+        if (box) box.name = "box-a";
+        const { item, comments, mission } = queuedItem(client, selectedItem, now, queueState, box?.name);
+        state.trackerItem = { item, comments };
+        tracker.missions = [...(state.missions ?? []).filter(({ num }) => num !== mission.num), mission];
+        tracker.inboxItems = inboxItems.map((row) => (row.id === item.id ? item : row));
     }
     if (params.get("errors") === "inline" && selectedItem) {
         const detail = state.trackerItem;
