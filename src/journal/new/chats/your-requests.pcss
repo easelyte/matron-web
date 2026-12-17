@@ -5,13 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-.mn_Requests_overlay:not([data-phone]) {
+[data-look="new"].mn_Requests_overlay:not([data-phone]) {
     position: fixed;
     inset: 0;
     z-index: var(--matron-layer-sheet);
 }
 
-.mn_Requests[open] {
+[data-look="new"] .mn_Requests[open] {
     position: fixed;
     margin: 0;
     inset: calc(var(--requests-top) + var(--matron-space-3)) max(var(--matron-space-4), var(--requests-right)) auto auto;
@@ -32,7 +32,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
 }
 
-[data-phone] > .mn_Requests[open] {
+[data-look="new"][data-phone] > .mn_Requests[open] {
     inset: auto 0 0;
     width: 100%;
     height: 62dvh;
@@ -40,16 +40,16 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-glass) var(--matron-radius-glass) 0 0;
 }
 
-[data-phone] > .mn_Requests[data-large][open] {
+[data-look="new"][data-phone] > .mn_Requests[data-large][open] {
     height: 94dvh;
 }
 
-.mn_Requests::backdrop {
+[data-look="new"] .mn_Requests::backdrop {
     background: var(--matron-surface-scrim);
 }
 
-.mn_Requests_handle,
-.mn_Requests_row {
+[data-look="new"] .mn_Requests_handle,
+[data-look="new"] .mn_Requests_row {
     border: 0;
     background: transparent;
     color: inherit;
@@ -57,14 +57,14 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 
-.mn_Requests_handle {
+[data-look="new"] .mn_Requests_handle {
     display: grid;
     place-items: center;
     flex: none;
     height: var(--matron-space-7);
 }
 
-.mn_Requests_handle::before {
+[data-look="new"] .mn_Requests_handle::before {
     content: "";
     width: var(--matron-height-control);
     height: var(--matron-space-2);
@@ -72,7 +72,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-full);
 }
 
-.mn_Requests header {
+[data-look="new"] .mn_Requests header {
     display: flex;
     align-items: center;
     gap: var(--matron-space-2);
@@ -86,12 +86,12 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-button);
 }
 
-[data-phone] .mn_Requests header .mj_IconButton {
+[data-look="new"][data-phone] .mn_Requests header .mj_IconButton {
     width: var(--matron-height-control);
     height: var(--matron-height-control);
 }
 
-.mn_Requests h2 {
+[data-look="new"] .mn_Requests h2 {
     flex: 1;
     margin: 0;
     outline: none;
@@ -99,19 +99,19 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--matron-weight-semibold);
 }
 
-.mn_Requests_body {
+[data-look="new"] .mn_Requests_body {
     flex: 1;
     overflow: auto;
     overscroll-behavior: contain;
 }
 
-.mn_Requests_body > ul {
+[data-look="new"] .mn_Requests_body > ul {
     list-style: none;
     margin: 0;
     padding: 0;
 }
 
-.mn_Requests_row {
+[data-look="new"] .mn_Requests_row {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -123,20 +123,20 @@ Please see LICENSE files in the repository root for full details.
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
-.mn_Requests_row:hover {
+[data-look="new"] .mn_Requests_row:hover {
     background: var(--matron-surface-sunken);
 }
 
-.mn_Requests :is(button:focus-visible, a:focus-visible) {
+[data-look="new"] .mn_Requests :is(button:focus-visible, a:focus-visible) {
     outline: var(--matron-border-hair) solid var(--matron-accent-fill);
     outline-offset: calc(-1 * var(--matron-space-1));
 }
 
-.mn_Requests_row > span {
+[data-look="new"] .mn_Requests_row > span {
     min-width: 0;
 }
 
-.mn_Requests_row > span > span {
+[data-look="new"] .mn_Requests_row > span > span {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -144,20 +144,22 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
-.mn_Requests_row svg {
+[data-look="new"] .mn_Requests_row svg {
     flex: none;
     color: var(--matron-text-tertiary);
 }
 
-.mn_Requests time {
+[data-look="new"] .mn_Requests time {
     font-size: var(--matron-type-label);
 }
 
-.mn_Requests :is(time, .mn_Requests_muted, .mn_Requests_empty, .mn_Requests_error, .mn_Requests_question) {
+[data-look="new"]
+    .mn_Requests
+    :is(time, .mn_Requests_muted, .mn_Requests_empty, .mn_Requests_error, .mn_Requests_question) {
     color: var(--matron-text-secondary);
 }
 
-.mn_Requests :is(.mn_Requests_empty, .mn_Requests_loading) {
+[data-look="new"] .mn_Requests :is(.mn_Requests_empty, .mn_Requests_loading) {
     display: grid;
     justify-items: center;
     align-content: center;
@@ -167,27 +169,27 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
 }
 
-.mn_Requests_loading .mj_Spinner {
+[data-look="new"] .mn_Requests_loading .mj_Spinner {
     width: var(--matron-space-7);
     height: var(--matron-space-7);
     border-color: var(--matron-line-default);
     border-top-color: var(--matron-accent-fill);
 }
 
-.mn_Requests :is(.mn_Requests_empty, .mn_Requests_error, .mn_Requests_detail) {
+[data-look="new"] .mn_Requests :is(.mn_Requests_empty, .mn_Requests_error, .mn_Requests_detail) {
     padding: var(--matron-space-7);
 }
 
-.mn_Requests_empty {
+[data-look="new"] .mn_Requests_empty {
     text-align: center;
 }
 
-.mn_Requests_empty strong,
-.mn_Requests_question p {
+[data-look="new"] .mn_Requests_empty strong,
+[data-look="new"] .mn_Requests_question p {
     color: var(--matron-text-primary);
 }
 
-.mn_Requests :is(.mn_Requests_empty, .mn_Requests_error, .mn_Requests_detail) p {
+[data-look="new"] .mn_Requests :is(.mn_Requests_empty, .mn_Requests_error, .mn_Requests_detail) p {
     margin: 0;
 }
 
@@ -197,75 +199,75 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
-[data-phone] .mn_Requests_detail > button {
+[data-look="new"][data-phone] .mn_Requests_detail > button {
     min-height: var(--matron-height-button);
 }
 
-[data-phone] .mn_Requests_answer {
+[data-look="new"][data-phone] .mn_Requests_answer {
     font-size: var(--matron-type-row-title);
 }
 
-.mn_Requests_answer p {
+[data-look="new"] .mn_Requests_answer p {
     white-space: pre-wrap;
 }
 
-.mn_Requests_error button {
+[data-look="new"] .mn_Requests_error button {
     margin-top: var(--matron-space-3);
 }
 
-.mn_Requests_detail,
-.mn_Requests_question,
-.mn_Requests_answers {
+[data-look="new"] .mn_Requests_detail,
+[data-look="new"] .mn_Requests_question,
+[data-look="new"] .mn_Requests_answers {
     display: grid;
     gap: var(--matron-space-6);
 }
 
-.mn_Requests_detail > button {
+[data-look="new"] .mn_Requests_detail > button {
     justify-self: start;
 }
 
-.mn_Requests_question {
+[data-look="new"] .mn_Requests_question {
     gap: var(--matron-space-2);
     padding-bottom: var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     font-size: var(--matron-type-meta);
 }
 
-.mn_Requests_question p {
+[data-look="new"] .mn_Requests_question p {
     white-space: pre-wrap;
     font-size: var(--matron-type-title);
     font-weight: var(--matron-weight-semibold);
 }
 
-.mn_Requests_answers {
+[data-look="new"] .mn_Requests_answers {
     gap: var(--matron-space-4);
     min-width: 0;
 }
 
-.mn_Requests_answers .mn_Requests_error {
+[data-look="new"] .mn_Requests_answers .mn_Requests_error {
     padding: 0;
 }
 
-.mn_Requests_answer {
+[data-look="new"] .mn_Requests_answer {
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-sunken);
     padding: var(--matron-space-5);
 }
 
-.mn_Requests_answer time {
+[data-look="new"] .mn_Requests_answer time {
     display: block;
     margin-top: var(--matron-space-2);
 }
 
-.mn_Requests_answer a {
+[data-look="new"] .mn_Requests_answer a {
     color: var(--matron-accent-fill);
 }
 
-.mn_Requests_answer pre {
+[data-look="new"] .mn_Requests_answer pre {
     overflow: auto;
 }
 
-.mn_Requests :is(.mn_Requests_question, .mn_Requests_answer) {
+[data-look="new"] .mn_Requests :is(.mn_Requests_question, .mn_Requests_answer) {
     overflow-wrap: anywhere;
     user-select: text;
 }
