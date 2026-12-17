@@ -399,18 +399,40 @@ describe("ShellHistory", () => {
         stop();
     });
 
-    it("keeps the previous project drill-down available to the chat's Back control", async () => {
+    it.each(["c-1", "coord"])("keeps the previous project drill-down available from %s", async (destination) => {
         goTo("/app/projects");
         const client = new FakeClient();
         const history = new ShellHistory(client.shell);
         const stop = history.start();
         await settle();
         client.patch({ trackerView: { open: true, view: "missions", selectedProjectId: 12, projectSection: "files" } });
-        await client.selectConversation("c-1");
+        client.patch({ coordinatorConvoId: "coord" });
+        await client.selectConversation(destination);
         expect(history.getSnapshot()).toMatchObject({ canBack: true, projectChatBack: true });
+        expect(window.location.pathname).toBe(destination === "coord" ? "/app/coordinator" : "/app/chats/c-1");
         await client.selectConversation("a b/c");
         expect(history.getSnapshot().projectChatBack).toBeUndefined();
         stop();
+    });
+
+    it("offers project-summary Back only when the previous entry is the same project's summary", async () => {
+        goTo("/app/projects");
+        const client = new FakeClient();
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        try {
+            await settle();
+            const project = { open: true, view: "missions", selectedProjectId: 12 } as const;
+            client.patch({ trackerView: { ...project, projectSection: "files" } });
+            expect(history.getSnapshot().projectSummaryBack).toBeUndefined();
+            client.patch({ trackerView: project });
+            client.patch({ trackerView: { ...project, projectSection: "history" } });
+            expect(history.getSnapshot()).toMatchObject({ projectSummaryBack: true, canBack: true });
+            client.patch({ trackerView: { ...project, selectedProjectId: 13, projectSection: "files" } });
+            expect(history.getSnapshot().projectSummaryBack).toBeUndefined();
+        } finally {
+            stop();
+        }
     });
 
     it("leaves the first /u/ address to the client's openPathLink", async () => {

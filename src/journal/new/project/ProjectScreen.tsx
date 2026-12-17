@@ -26,6 +26,7 @@ import { mergeTargets } from "../../tracker/ProjectFiling";
 import { DetailBack } from "../shell/BackHistory";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
 import { Card, shortAge } from "../page/parts";
+import type { DeferredStatus } from "../../lazy";
 import type { Feedback } from "../../feedback";
 import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { addableMissions, decisionWord } from "./model";
@@ -40,7 +41,10 @@ export interface ProjectScreenProps {
     retrySummary?: () => void;
     onOpenSection?: (section: ProjectSection) => void;
     returnFocus?: ProjectSection;
-    onShare?: () => void;
+    onTransfer?: () => void;
+    transferStatus?: DeferredStatus;
+    loadingMore?: boolean;
+    onLoadMoreDecisions?: () => Promise<void>;
     detail: ProjectDetail;
     retryStatus?: () => void;
     now: number;
@@ -382,13 +386,14 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                       : []),
               ] as MenuItem[])
             : []),
-        ...(props.onShare ? [{ label: "Share…", onSelect: props.onShare }] : []),
+        ...(props.onTransfer ? [{ label: "Transfer ownership", onSelect: props.onTransfer }] : []),
     ];
 
+    const [decisionsFailed, setDecisionsFailed] = useState(false);
     const decisions = detail.decisions;
     const folds = (
         <div className="mn_PjFolds">
-            {decisions && decisions.rows.length > 0 ? (
+            {decisions && (decisions.rows.length > 0 || decisions.next_before) ? (
                 <Fold title="Decisions" count={String(decisions.total)} icon={<ProjectsIcon />}>
                     {decisions.rows.map((decision) => (
                         <button
@@ -405,6 +410,20 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                             </span>
                         </button>
                     ))}
+                    {decisionsFailed && decisions.next_before && <p role="alert">Couldn’t load more decisions.</p>}
+                    {decisions.next_before && props.onLoadMoreDecisions && (
+                        <button
+                            type="button"
+                            className="mn_TextButton"
+                            disabled={props.loadingMore}
+                            onClick={() => {
+                                setDecisionsFailed(false);
+                                void props.onLoadMoreDecisions?.().catch(() => setDecisionsFailed(true));
+                            }}
+                        >
+                            {props.loadingMore ? "Loading…" : decisionsFailed ? "Retry" : "Load more decisions"}
+                        </button>
+                    )}
                 </Fold>
             ) : null}
             {boxEntries.length === 0 ? (
@@ -456,11 +475,21 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                         <span className="mn_Back_label">Projects</span>
                     </DetailBack>
                     <TrackerHeadArrows />
-                    {asked === "asking" ? (
+                    {asked === "asking" && (
                         <p className="mn_PjNote" role="status">
                             Asking…
                         </p>
-                    ) : null}
+                    )}
+                    {props.transferStatus === "loading" && (
+                        <p className="mn_PjNote" role="status">
+                            Loading sharing…
+                        </p>
+                    )}
+                    {props.transferStatus === "failed" && (
+                        <p className="mn_PjNote" role="alert">
+                            Unable to load sharing.
+                        </p>
+                    )}
                 </header>
                 <div className="mn_PjBody" data-project-view="summary">
                     {props.summary ? (

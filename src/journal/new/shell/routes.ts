@@ -439,6 +439,7 @@ export interface ShellHistorySnapshot {
     addressTab: string | undefined;
     /** The chat was reached from a project drill-down one entry back. */
     projectChatBack?: true;
+    projectSummaryBack?: true;
 }
 
 interface EntryState {
@@ -446,6 +447,7 @@ interface EntryState {
     numberKind?: NumberKind;
     projectOrigin?: ProjectOrigin;
     projectChatBack?: true;
+    projectSummaryBack?: true;
 }
 
 /** What a user's move changes: a new value in any of these is a step, even to the same address. */
@@ -945,11 +947,20 @@ export class ShellHistory {
             this.max = this.index;
         }
         const previous = this.shown?.route;
+        const entry = entryState(this.win.history.state);
         const chatFromProject =
-            next.route.kind === "chat" &&
+            (next.route.kind === "chat" || (next.route.kind === "screen" && next.route.screen === "coordinator")) &&
+            (how === "push" ? previous?.kind === "number" && previous.projectSection : entry?.projectChatBack);
+        const summaryBeforeSection =
+            next.route.kind === "number" &&
+            next.route.projectSection &&
             (how === "push"
-                ? previous?.kind === "number" && previous.projectSection
-                : entryState(this.win.history.state)?.projectChatBack);
+                ? previous?.kind === "number" &&
+                  previous.numberKind === "project" &&
+                  !previous.projectSection &&
+                  previous.num === next.route.num &&
+                  previous.user === next.route.user
+                : entry?.projectSummaryBack);
         const state: EntryState = {
             shellIndex: this.index,
             ...(next.route.kind === "number" && next.route.numberKind ? { numberKind: next.route.numberKind } : {}),
@@ -957,6 +968,7 @@ export class ShellHistory {
                 ? { projectOrigin: next.route.projectOrigin }
                 : {}),
             ...(chatFromProject ? { projectChatBack: true } : {}),
+            ...(summaryBeforeSection ? { projectSummaryBack: true } : {}),
         };
         const url = joinPath(this.base, next.path);
         if (how === "push") this.win.history.pushState(state, "", url);
@@ -992,7 +1004,8 @@ export class ShellHistory {
             more: this.moreBase !== undefined,
             unresolved,
             addressTab,
-            ...(entryState(this.win.history.state)?.projectChatBack ? { projectChatBack: true as const } : {}),
+            projectChatBack: entryState(this.win.history.state)?.projectChatBack,
+            projectSummaryBack: entryState(this.win.history.state)?.projectSummaryBack,
         };
     }
 
@@ -1005,7 +1018,8 @@ export class ShellHistory {
             prev.canForward === next.canForward &&
             prev.unresolved === next.unresolved &&
             prev.addressTab === next.addressTab &&
-            prev.projectChatBack === next.projectChatBack
+            prev.projectChatBack === next.projectChatBack &&
+            prev.projectSummaryBack === next.projectSummaryBack
         )
             return;
         this.snapshot = next;

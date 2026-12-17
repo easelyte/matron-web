@@ -158,12 +158,18 @@ export function appendFeedPage(
             if (!have) return detail;
             const next = page as ProjectFeedPage<ProjectDecisionRow>;
             const seen = new Set(have.rows.map((row) => row.id));
+            const rows = [...have.rows];
+            for (const row of next.rows) {
+                if (seen.has(row.id)) continue;
+                seen.add(row.id);
+                rows.push(row);
+            }
             return {
                 ...detail,
                 decisions: {
-                    total: have.total,
-                    rows: [...have.rows, ...next.rows.filter((row) => !seen.has(row.id))],
-                    next_before: next.next_before,
+                    ...have,
+                    rows,
+                    next_before: next.next_before === have.next_before ? null : next.next_before,
                 },
             };
         }

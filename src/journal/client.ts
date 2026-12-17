@@ -5061,11 +5061,11 @@ export class MatronJournalClient {
     /** The project page's "Show more" once every loaded row of its Latest feed shows: the next page
      *  of every roll-up kind that still has one, fetched together and appended. A page that lands
      *  after the page moved to another project is dropped; a failed fetch keeps the list as it is. */
-    public async loadMoreProjectActivity(only?: "files"): Promise<void> {
+    public async loadMoreProjectActivity(only?: "files" | "decisions"): Promise<void> {
         const api = this.api;
         const detail = this.state.trackerProject;
         if (!api || !detail || this.trackerProjectFeedRequest === detail) return;
-        const kinds = only ? (detail.files?.next_before ? [only] : []) : kindsWithMore(detail);
+        const kinds = only ? (detail[only]?.next_before ? [only] : []) : kindsWithMore(detail);
         if (kinds.length === 0) return;
         const gen = this.trackerProjectGen;
         this.trackerProjectFeedRequest = detail;

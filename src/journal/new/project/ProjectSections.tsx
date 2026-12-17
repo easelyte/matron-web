@@ -5,9 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
+import { ErrorView } from "../../error-view";
 import { mediaRenderKind, useMediaViewerState, type MediaItem } from "../../media-viewer";
 import { oneLine } from "../../tracker/format";
 import { fileRowId } from "../../tracker/projectActivity";
@@ -19,6 +20,7 @@ import type {
     Session,
     TimelineProjectHistoryPage,
 } from "../../types";
+import { shortAge } from "../page/parts";
 import { weekRange } from "../projects/model";
 import { FileTile } from "./FileTile";
 import { ProjectPicture } from "./ProjectSummary";
@@ -35,72 +37,103 @@ export interface ProjectSectionsProps {
     onOpenItem: (num: number) => void;
     thumbUrl: (id: string) => Promise<string>;
     loadingMore?: boolean;
+    retryStatus?: () => void;
 }
 
 const weekMs = 7 * 86_400_000;
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long" });
-const historyCache = new WeakMap<
-    MatronJournalClient,
-    { session?: Session; id: string; page: TimelineProjectHistoryPage }
->();
+const milestoneDate = new Intl.DateTimeFormat("en-US", { dateStyle: "short" });
+interface HistoryRead {
+    client: MatronJournalClient;
+    session?: Session;
+    project: ProjectDetail["project"];
+    missions: ProjectDetail["missions"];
+    first: TimelineProjectHistoryPage;
+    page: TimelineProjectHistoryPage;
+}
+
+const historyCache = new WeakMap<MatronJournalClient, HistoryRead>();
 
 function History({ client, session, detail, thumbUrl, now }: ProjectSectionsProps): React.ReactElement {
-    const id = detail.project.id;
-    const [page, setPage] = useState(() => {
-        const saved = historyCache.get(client);
-        return saved?.session === session && saved?.id === id ? saved.page : undefined;
-    });
+    const { project, missions } = detail;
+    const { id } = project;
+    const [saved, setSaved] = useState(() => historyCache.get(client));
+    const cached = saved?.client === client && saved.session === session && saved.project.id === id ? saved : undefined;
+    const page = cached?.page;
+    const refresh = cached?.project !== project || cached?.missions !== missions;
     const [loading, setLoading] = useState(false);
     const [failed, setFailed] = useState(false);
-    const active = useRef(false);
     const pending = useRef<Promise<TimelineProjectHistoryPage> | undefined>(undefined);
     const more = useRef<HTMLButtonElement>(null);
     const cursor = page?.next_before;
     const load = useCallback(() => {
-        if (pending.current || cursor === null) return;
+        if (pending.current || (!refresh && !cursor)) return;
         setLoading(true);
         setFailed(false);
-        const request = client.fetchTimelineProjectHistory(id, cursor);
+        const before = refresh ? undefined : (cursor ?? undefined);
+        const request = client.fetchTimelineProjectHistory(id, before);
         pending.current = request;
         void request
             .then(
                 (next) => {
-                    if (!active.current || pending.current !== request || client.getSnapshot().session !== session)
-                        return;
-                    const weeks = [...(page?.weeks ?? [])];
+                    if (pending.current !== request || client.getSnapshot().session !== session) return;
+                    const first = refresh ? next : cached!.first;
+                    const keepOlder =
+                        refresh && next.next_before !== null && next.next_before === cached?.first.next_before;
+                    const weeks = refresh ? [...next.weeks] : [...page!.weeks];
+                    const appended = keepOlder
+                        ? page!.weeks.slice(cached!.first.weeks.length)
+                        : refresh
+                          ? []
+                          : next.weeks;
                     const seen = new Set(weeks.map((week) => week.week));
-                    for (const week of next.weeks) {
+                    for (const week of appended) {
                         if (seen.has(week.week)) continue;
                         seen.add(week.week);
                         weeks.push(week);
                     }
-                    const result = { weeks, next_before: next.next_before === cursor ? null : next.next_before };
-                    historyCache.set(client, { id, session, page: result });
-                    setPage(result);
+                    const nextBefore = keepOlder ? page!.next_before : next.next_before;
+                    const result = {
+                        client,
+                        session,
+                        project,
+                        missions,
+                        first,
+                        page: { weeks, next_before: nextBefore === before ? null : nextBefore },
+                    };
+                    historyCache.set(client, result);
+                    setSaved(result);
                 },
                 () => {
-                    if (active.current && pending.current === request) setFailed(true);
+                    if (pending.current === request) setFailed(true);
                 },
             )
             .finally(() => {
                 if (pending.current !== request) return;
                 pending.current = undefined;
-                if (active.current) setLoading(false);
+                setLoading(false);
             });
-    }, [client, session, id, cursor, page]);
+    }, [client, session, id, project, missions, refresh, cursor, cached, page]);
 
+    const revalidate = useEffectEvent(() => {
+        if (refresh) load();
+    });
     useEffect(() => {
-        active.current = true;
+        revalidate();
         return () => {
-            active.current = false;
             pending.current = undefined;
         };
-    }, []);
+    }, [client, session, project, missions]);
     useEffect(() => {
-        if (!page && !failed && !loading) load();
-    }, [page, failed, loading, load]);
-    useEffect(() => {
-        if (!page || !cursor || failed || loading || !more.current || typeof IntersectionObserver === "undefined")
+        if (
+            refresh ||
+            !page ||
+            !cursor ||
+            failed ||
+            loading ||
+            !more.current ||
+            typeof IntersectionObserver === "undefined"
+        )
             return;
         const observer = new IntersectionObserver(
             (entries) => {
@@ -110,7 +143,7 @@ function History({ client, session, detail, thumbUrl, now }: ProjectSectionsProp
         );
         observer.observe(more.current);
         return () => observer.disconnect();
-    }, [page, cursor, failed, loading, load]);
+    }, [page, cursor, failed, loading, load, refresh]);
 
     return (
         <>
@@ -153,7 +186,7 @@ function History({ client, session, detail, thumbUrl, now }: ProjectSectionsProp
                     {loading ? "Loading…" : failed ? "Retry" : "Load earlier weeks"}
                 </button>
             )}
-            {!page && !failed && <p role="status">Loading history…</p>}
+            {refresh && !cursor && !failed && <p role="status">Loading history…</p>}
         </>
     );
 }
@@ -191,6 +224,12 @@ function sortMissions(detail: ProjectDetail, now: number): Mission[] {
         .map(({ mission }) => mission);
 }
 
+function milestoneAge(at: number, now: number): string {
+    if (now - at >= weekMs) return `on ${milestoneDate.format(at)}`;
+    const age = shortAge(at, now);
+    return age === "now" ? "just now" : `${age} ago`;
+}
+
 function Missions({ detail, now, onOpenMission }: ProjectSectionsProps): React.ReactElement {
     const open = sortMissions(detail, now);
     const done = detail.missions.filter((mission) => mission.state === "closed");
@@ -204,7 +243,13 @@ function Missions({ detail, now, onOpenMission }: ProjectSectionsProps): React.R
         <>
             {open.length > 0 && (
                 <section data-mission-state="open">
-                    {open.map((mission) => row(mission, oneLine(mission.status?.trim() ?? "") || "No status yet"))}
+                    {open.map((mission) => {
+                        const last = mission.last_milestone;
+                        const fallback = last
+                            ? `No status · last milestone ${milestoneAge(last.created_at, now)}: “${oneLine(last.title)}”`
+                            : "No status yet";
+                        return row(mission, oneLine(mission.status?.trim() ?? "") || fallback);
+                    })}
                 </section>
             )}
             {done.length > 0 && (
@@ -299,6 +344,7 @@ export function ProjectSections(props: ProjectSectionsProps): React.ReactElement
             ) : (
                 <Files {...props} />
             )}
+            {props.retryStatus && <ErrorView retry={props.retryStatus} />}
         </ProjectSectionFrame>
     );
 }

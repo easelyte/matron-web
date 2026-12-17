@@ -5,12 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
-import { deferred } from "../../lazy";
+import { deferred, useDeferredStatus } from "../../lazy";
 import { ErrorView } from "../../error-view";
 import type { Mission, Project, ProjectDetail, ProjectSection, Session, TimelineProjectSummary } from "../../types";
+import { MoreNavigationContext } from "../shell/routes";
 import { ShareSurface } from "../sharing/entry";
 import { ProjectScreen } from "./ProjectScreen";
 import { ProjectSectionFrame } from "./ProjectSectionFrame";
@@ -59,7 +60,9 @@ export function ProjectMount({
     const { project, needs_you: waits } = detail;
     const { id, num } = project;
     const thumbUrl = useCallback((blobId: string) => client.mediaUrl(blobId), [client]);
-    const share = useRef<HTMLDivElement>(null);
+    const navigation = useContext(MoreNavigationContext);
+    const [transfer, setTransfer] = useState<string>();
+    const shareStatus = useDeferredStatus(ShareSurface);
     const previousSection = useRef<ProjectSection | undefined>(section);
     const [attempt, retry] = useState(0);
     const [read, setRead] = useState<{
@@ -89,7 +92,7 @@ export function ProjectMount({
                 } else setRead({ ...scope, summary });
             },
             () => {
-                if (active) setRead({ ...scope, status: "error" });
+                if (active) setRead((last) => ({ ...scope, summary: last?.summary, status: "error" }));
             },
         );
         return () => {
@@ -103,7 +106,7 @@ export function ProjectMount({
 
     const openMission = (missionId: number): void => client.openTrackerView({ view: "missions", missionId });
     const openItem = (itemId: number): void => client.openTrackerItem(itemId, { keepProject: true });
-    if (section && current?.summary) {
+    if (section) {
         return (
             <Sections
                 key={id}
@@ -111,7 +114,11 @@ export function ProjectMount({
                 session={session}
                 detail={detail}
                 section={section}
-                onBack={() => client.openTrackerView({ projectSection: null })}
+                onBack={() => {
+                    if (navigation?.projectSummaryBack && navigation.canBack) navigation.back();
+                    else client.openTrackerView({ projectSection: null });
+                }}
+                retryStatus={retryStatus}
                 onOpenMission={openMission}
                 onOpenItem={openItem}
                 thumbUrl={thumbUrl}
@@ -125,8 +132,15 @@ export function ProjectMount({
         <ProjectScreen
             key={id}
             sharedWith={
-                <div ref={share} className="mn_PjSharing">
-                    <ShareSurface client={client} kind="project" id={id} />
+                <div className="mn_PjSharing">
+                    <ShareSurface
+                        key={id}
+                        client={client}
+                        kind="project"
+                        id={id}
+                        transfer={transfer === id}
+                        onTransferClose={() => setTransfer(undefined)}
+                    />
                 </div>
             }
             detail={detail}
@@ -135,7 +149,13 @@ export function ProjectMount({
             retrySummary={() => retry((value) => value + 1)}
             onOpenSection={(projectSection) => client.openTrackerView({ projectSection })}
             returnFocus={previousSection.current}
-            onShare={() => share.current?.querySelector<HTMLButtonElement>("header button")?.click()}
+            onTransfer={() => {
+                setTransfer(id);
+                void ShareSurface.preload().catch(() => undefined);
+            }}
+            transferStatus={transfer === id ? shareStatus : undefined}
+            loadingMore={loadingMore}
+            onLoadMoreDecisions={() => client.loadMoreProjectActivity("decisions")}
             retryStatus={retryStatus}
             now={now}
             projects={projects}

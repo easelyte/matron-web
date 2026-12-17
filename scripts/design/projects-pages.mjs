@@ -405,8 +405,167 @@ const table = (rows) => {
     ];
 };
 
+const projectPlatforms = ["web", "iphone", "web-dark", "iphone-dark"];
+const projectTitle = [".mn_PjBody h1", ".r38b-body h1", [["left", 1], ...TEXT]];
+const projectActions = [
+    ".mn_PjTitle button",
+    ".r38b-title button",
+    [...CHIP.filter(([name]) => name !== "fontSize"), ["width", 1], ["right", 1]],
+];
+const projectBack = [
+    ".mn_PjBack",
+    ".r38b-backbar .back",
+    [
+        ["width", 1],
+        ["height", 1],
+        ["borderRadius", 1],
+        ["background", "colour"],
+        ["colour", "colour"],
+    ],
+];
+const projectRow = [
+    ["height", 1],
+    ["borderRadius", 1],
+    ["paddingLeft", 1],
+    ["paddingTop", 1],
+    ["background", "colour"],
+    ...TEXT,
+];
+const projectPicture = [
+    ["width", 2],
+    ["height", 2],
+    ["borderRadius", 1],
+];
+const projectGap = [["gapAbove", 1]];
+const projectViews = {
+    summary: {
+        title: projectTitle,
+        actions: projectActions,
+        cover: [".mn_PjPicture", ".r38b-picture", projectPicture],
+        titleArea: [".mn_PjTitle", ".r38b-title", projectGap],
+        sentence: [".mn_PjSentence", ".r38b-sentence", [...projectGap, ...TEXT]],
+        next: [".mn_PjNext", ".r38b-next", projectGap],
+        nextText: [".mn_PjNext p", ".r38b-next p", [...projectGap, ...TEXT]],
+        label: [".mn_PjLabel", ".r38b-heading", LABEL],
+        needs: [".mn_PjNeeds", ".r38b-needs", projectGap],
+        needRow: [".mn_PjNeeds button", ".r38b-needs button", [...projectGap, ...projectRow]],
+        links: [".mn_PjLinks", ".r38b-links", [...projectGap, ["columnGap", 1], ["paddingTop", 1]]],
+        link: [".mn_PjLinks button", ".r38b-links button", projectRow],
+        count: [".mn_PjCount", ".r38b-count", TEXT],
+    },
+    history: {
+        title: projectTitle,
+        back: projectBack,
+        week: [".mn_PjWeek", ".r38b-week", projectGap],
+        label: [".mn_PjLabel", ".r38b-heading", LABEL],
+        sentence: [".mn_PjWeek p", ".r38b-week p", [...projectGap, ...TEXT]],
+        picture: [".mn_PjWeek .mn_PjPicture", ".r38b-week .r38b-picture", [...projectGap, ...projectPicture]],
+        milestone: [".mn_PjMilestones button", ".r38b-milestones button", [["height", 1], ["paddingTop", 1], ...TEXT]],
+        weekday: [".mn_PjMilestones small", ".r38b-milestones small", TEXT],
+    },
+    missions: {
+        title: projectTitle,
+        back: projectBack,
+        open: ["[data-mission-state=open]", "[data-mission-state=open]", projectGap],
+        row: [
+            "[data-mission-state=open] button",
+            "[data-mission-state=open] button",
+            [
+                ["height", 1],
+                ["paddingTop", 1],
+            ],
+        ],
+        missionTitle: ["[data-mission-state=open] strong", "[data-mission-state=open] strong", TEXT],
+        status: ["[data-mission-state=open] small", "[data-mission-state=open] small", [...projectGap, ...TEXT]],
+        done: ["[data-mission-state=done]", "[data-mission-state=done]", projectGap],
+        doneLabel: ["[data-mission-state=done] h2", "[data-mission-state=done] h2", LABEL],
+    },
+    files: {
+        title: projectTitle,
+        back: projectBack,
+        grid: [".mn_PjFiles", ".r38b-file-grid", [...projectGap, ["width", 2], ["columns", 0], ["columnGap", 1]]],
+        picture: [".mn_PjFilePicture", ".r38b-file-picture", [...projectPicture, ["background", "colour"]]],
+        filename: [".mn_PjFileName", ".r38b-file-name", [...projectGap, ...TEXT]],
+        metadata: [".mn_PjFiles small", ".r38b-file-grid small", [...projectGap, ...TEXT]],
+    },
+    // The missing summary endpoint leaves the same project header and actions. The prototype's
+    // summary with optional data removed supplies that header without a cover above it.
+    compatibility: { title: projectTitle, actions: projectActions },
+};
+
+async function measureProject(browser, base, dir, reference, report, diffText) {
+    let failures = 0;
+    for (const [view, selectors] of Object.entries(projectViews)) {
+        const name = `project-${view}`;
+        const parts = { body: { app: ".mn_PjBody", proto: ".r38b-body" } };
+        const measures = {};
+        for (const [part, [app, proto, list]] of Object.entries(selectors)) {
+            parts[part] = { app, proto, ...(part === "back" ? { scope: "document" } : {}) };
+            measures[part] = list;
+        }
+        reference[name] ??= {};
+        report[name] = {};
+        for (const platform of projectPlatforms) {
+            const spec = PLATFORMS[platform];
+            const theme = spec.theme ?? "light";
+            const viewport = { ...spec.viewport, width: spec.app === "web" ? 1440 : spec.viewport.width };
+            const query = view === "summary" || view === "compatibility" ? "" : `&pview=${view}`;
+            const compatibility = view === "compatibility";
+            const appUrl = `${base}/?theme=${theme}&platform=${spec.app}#screen=project${query}${compatibility ? "&pcompat=1" : ""}`;
+            const { context, page } = await openPage(browser, { viewport, theme, now: PROJECT_NOW, url: appUrl });
+            const read = (page, side) => page.evaluate(readParts, { parts, measures, side, origin: "body" });
+            let app;
+            try {
+                const host = page.locator(".mn_PjBody");
+                await expect(
+                    host.locator(compatibility ? '[role="alert"]' : Object.values(selectors).at(-1)[0]).first(),
+                ).toBeVisible();
+                app = await read(page, "app");
+                if (compatibility) await host.screenshot({ path: path.join(dir, `${name}--${platform}.png`) });
+            } finally {
+                await context.close();
+            }
+            let prototype = reference[name][platform];
+            if (PROTO) {
+                const proto = await browser.newContext({ viewport, colorScheme: theme, reducedMotion: "reduce" });
+                try {
+                    const page = await proto.newPage();
+                    const optional = compatibility ? "&pempty=cover,status,next,needs,history,missions,files" : "";
+                    await page.goto(
+                        `file://${path.resolve(PROTO)}#screen=project&dev=${spec.proto}&mw=${viewport.width}&theme=${theme}&capfreeze=1&nofit=1&chrome=0${query}${optional}`,
+                    );
+                    await page.locator(".r38b-body h1").waitFor();
+                    await page.evaluate(() => document.fonts.ready);
+                    prototype = await read(page, "proto");
+                    if (flag("--write")) reference[name][platform] = prototype;
+                } finally {
+                    await proto.close();
+                }
+            }
+            fs.writeFileSync(path.join(dir, `${name}--${platform}.json`), JSON.stringify(app, null, 2) + "\n");
+            if (!prototype) {
+                console.log(`${name} ${platform}: no reference; run with --proto <file> --write`);
+                failures++;
+                continue;
+            }
+            const { rows, missing } = compareMeasures(app, prototype, measures);
+            const off = rows.filter((row) => row.off);
+            // Both sides must supply every measured part, including when a selector stops matching both.
+            const absent = Object.keys(measures).filter((part) => !app[part] || !prototype[part]);
+            failures += off.length + absent.length;
+            report[name][platform] = { measures: rows.length, off, missing, absent };
+            const lines = [`${name} ${platform}: ${rows.length - off.length}/${rows.length} measures match`];
+            if (off.length) lines.push(...table(off));
+            for (const part of absent) lines.push(`  missing measurement: ${part}`);
+            console.log(lines.join("\n"));
+            diffText.push(lines.join("\n"));
+        }
+    }
+    return failures;
+}
+
 async function checkProjectSummary(browser, base, dir) {
-    for (const platform of ["web", "iphone", "web-dark", "iphone-dark"]) {
+    for (const platform of projectPlatforms) {
         const { app, viewport, theme = "light" } = PLATFORMS[platform];
         const width = app === "web" ? 1440 : viewport.width;
         const url = `${base}/?theme=${theme}&platform=${app}`;
@@ -440,6 +599,10 @@ async function checkProjectSummary(browser, base, dir) {
             await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
             await host.getByRole("button", { name: "Back to project" }).click();
             await expect(host.getByRole("button", { name: "This week and before" })).toBeFocused();
+            await expect(page).not.toHaveURL(/section=/);
+            await page.goForward();
+            await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+            await page.goBack();
             await host.getByRole("button", { name: "Missions" }).click();
             await expect(host.getByRole("heading", { name: "Done" })).toBeVisible();
             await expect(host.getByText("No status yet", { exact: true })).toBeVisible();
@@ -482,6 +645,13 @@ async function checkProjectSummary(browser, base, dir) {
         ["summary-loading", "pload=summary"],
         ["history-loading", "pview=history&pload=history"],
         ["files-loading", "pview=files&pload=files"],
+        ["files-summary-error", "pview=files&perror=summary"],
+        ["decisions-more", "pdecisionpage=1"],
+        ["decisions-error", "pdecisionpage=1&perror=decisions"],
+        ["decisions-loading", "pdecisionpage=1&pload=decisions"],
+        ["transfer-loading", "pload=sharing"],
+        ["mission-milestone", "pview=missions&pmilestone=1"],
+        ["coordinator-jump", "pview=history&pcoordinator=1"],
     ]) {
         const { context, page } = await openPage(browser, {
             viewport: iphone.viewport,
@@ -490,6 +660,7 @@ async function checkProjectSummary(browser, base, dir) {
             url: `${base}/?platform=iphone#screen=project&${flags}`,
         });
         const host = page.locator(".mn_PjSummaryHost");
+        let shot = host;
         try {
             if (state === "bare") {
                 const disabled = host.locator(".mn_PjRow:disabled");
@@ -499,13 +670,47 @@ async function checkProjectSummary(browser, base, dir) {
             } else if (state === "waiting") {
                 await expect(host.getByRole("button", { name: "and 2 more" })).toBeVisible();
                 await host.screenshot({ path: path.join(dir, "waiting-more--iphone.png") });
-                await host.getByRole("button", { name: "and 2 more" }).click();
+                const more = host.getByRole("button", { name: "and 2 more" });
+                await more.focus();
+                await more.press("Enter");
                 await expect(
                     host.getByRole("button", { name: "Waiting for you: Confirm the rehearsal time" }),
                 ).toBeVisible();
+                await expect(
+                    host.getByRole("button", { name: "Waiting for you: Review the search help text" }),
+                ).toBeFocused();
             } else if (state === "waiting-count") {
                 await expect(host.getByText("and 2 more", { exact: true })).toBeVisible();
                 await expect(host.getByRole("button", { name: "and 2 more" })).toHaveCount(0);
+            } else if (state.startsWith("decisions-")) {
+                await host.getByText("Decisions", { exact: true }).click();
+                const load = host.getByRole("button", { name: "Load more decisions" });
+                await expect(load).toBeVisible();
+                if (state !== "decisions-more") {
+                    await load.click();
+                    if (state === "decisions-error")
+                        await expect(host.getByRole("button", { name: "Retry" })).toBeVisible();
+                    else await expect(host.getByRole("button", { name: "Loading…" })).toBeDisabled();
+                }
+            } else if (state === "transfer-loading") {
+                await host.getByRole("button", { name: "Project actions" }).click();
+                await page.getByRole("menuitem", { name: "Transfer ownership" }).click();
+                shot = page.getByRole("dialog", { name: "Transfer ownership" });
+                await expect(shot.getByText("Updating sharing…")).toBeVisible();
+                await expect(shot.getByRole("button", { name: "Transfer ownership" })).toBeDisabled();
+            } else if (state === "mission-milestone") {
+                await expect(host.getByText("No status · last milestone 2h ago: “Published docs”")).toBeVisible();
+            } else if (state === "coordinator-jump") {
+                await host.getByRole("button", { name: "Search page live on staging" }).click();
+                await expect(page).toHaveURL(/\/app\/coordinator/);
+                await expect(page.getByRole("button", { name: "Back to project" })).toBeVisible();
+                await page.screenshot({ path: path.join(dir, `${state}--iphone.png`) });
+                await page.getByRole("button", { name: "Back to project" }).click();
+                await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+                continue;
+            } else if (state === "files-summary-error") {
+                await expect(host.getByRole("heading", { name: "Files" })).toBeVisible();
+                await expect(host.locator(".mn_PjFiles")).toBeVisible();
             } else if (state.endsWith("-error")) {
                 if (state === "files-error") await host.getByRole("button", { name: "Load more files" }).click();
                 await expect(host.getByRole("button", { name: "Retry" })).toBeVisible();
@@ -523,7 +728,14 @@ async function checkProjectSummary(browser, base, dir) {
             } else {
                 await expect(host.getByText(/^No .* yet$/)).toBeVisible();
             }
-            await host.screenshot({ path: path.join(dir, `${state}--iphone.png`) });
+            await shot.screenshot({ path: path.join(dir, `${state}--iphone.png`) });
+            if (state === "decisions-more" || state === "decisions-error") {
+                await host
+                    .getByRole("button", { name: state === "decisions-more" ? "Load more decisions" : "Retry" })
+                    .click();
+                await expect(host.getByText("Pause only the animation for now?", { exact: false })).toBeVisible();
+                await expect(host.getByRole("button", { name: "Load more decisions" })).toHaveCount(0);
+            }
             if (state === "summary-error") {
                 await host.getByRole("button", { name: "Retry" }).click();
                 await expect(host.getByRole("button", { name: "This week and before" })).toBeEnabled();
@@ -590,7 +802,10 @@ try {
             diffText.push(lines.join("\n"));
         }
     }
-    if (!ONLY || ONLY === "project" || ONLY === "summary") await checkProjectSummary(browser, base, dir);
+    if (!ONLY || ONLY === "project" || ONLY === "summary") {
+        failures += await measureProject(browser, base, dir, reference, report, diffText);
+        await checkProjectSummary(browser, base, dir);
+    }
     if (PROTO && flag("--write")) {
         fs.writeFileSync(REFERENCE, JSON.stringify(reference, null, 2) + "\n");
         console.log(`wrote ${REFERENCE}`);

@@ -17,7 +17,9 @@ Please see LICENSE files in the repository root for full details.
  *   #screen=project                                       the project summary
  *   &pview=history|missions|files                          a project drill-down
  *   &pempty=next,needs,history,missions,files &pneeds=many    empty sections or extra waits
- *   &pload=summary|history|files &perror=summary|history|files  loading or retry
+ *   &pload=summary|history|files|decisions|sharing           loading reads
+ *   &perror=summary|history|files|decisions &pcompat=1        errors, including the missing summary endpoint
+ *   &pdecisionpage=1 &pmilestone=1 &pcoordinator=1             decision paging, status fallback, chat destination
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
@@ -726,6 +728,24 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         }
         if (params.get("pneeds") === "unloaded") project.detail.needs_you = project.detail.needs_you.slice(0, 10);
         const errorPart = params.get("perror");
+        const decisions = project.detail.decisions;
+        const earlierDecision = params.has("pdecisionpage") ? decisions?.rows.pop() : undefined;
+        if (earlierDecision && decisions) decisions.next_before = "earlier";
+        if (params.has("pmilestone")) {
+            const mission = project.detail.missions.find((row) => row.state === "open" && !row.status);
+            if (mission) {
+                mission.last_milestone = {
+                    num: 3,
+                    title: "Published docs",
+                    kind: "progress",
+                    created_at: now - 7_200_000,
+                };
+            }
+        }
+        if (params.get("pload") === "sharing") {
+            client.listSubjectShares = () => new Promise(() => undefined);
+            client.listContacts = async () => [];
+        }
         let retried = false;
         if (errorPart)
             document.addEventListener(
@@ -742,21 +762,33 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         };
         client.fetchTimelineProject = async () => {
             await read("summary");
+            if (params.has("pcompat")) throw new JournalApiError("Not found", 404);
             return fixture.summary;
         };
         client.fetchTimelineProjectHistory = async (_id, before) => {
             await read("history");
             return before ? fixture.earlier : fixture.history;
         };
-        client.loadMoreProjectActivity = async () => {
+        client.loadMoreProjectActivity = async (kind = "files") => {
             patch({ trackerProjectFeedLoading: true });
             try {
-                await read("files");
+                await read(kind);
             } finally {
                 patch({ trackerProjectFeedLoading: false });
             }
             const shown = client.getSnapshot().trackerProject;
-            if (shown?.files?.next_before)
+            if (kind === "decisions" && shown?.decisions && earlierDecision) {
+                patch({
+                    trackerProject: {
+                        ...shown,
+                        decisions: {
+                            ...shown.decisions,
+                            rows: [...shown.decisions.rows, earlierDecision],
+                            next_before: null,
+                        },
+                    },
+                });
+            } else if (shown?.files?.next_before)
                 patch({
                     trackerProject: {
                         ...shown,
@@ -794,6 +826,7 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
                     created_at: milestone.created_at,
                 },
             ];
+            if (params.has("pcoordinator")) state.coordinatorConvoId = milestone.convo_id;
             client.selectConversation = async (id) => {
                 patch({
                     trackerView: undefined,

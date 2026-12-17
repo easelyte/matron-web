@@ -63,6 +63,10 @@ export function ProjectSummary({
     returnFocus?: ProjectSection;
 }): React.ReactElement {
     const [expanded, setExpanded] = useState(false);
+    const firstRevealed = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (expanded) firstRevealed.current?.focus();
+    }, [expanded]);
     const sectionList = useRef<HTMLDivElement>(null);
     const title = useRef<HTMLHeadingElement>(null);
     useEffect(() => {
@@ -111,11 +115,12 @@ export function ProjectSummary({
             {waiting.length > 0 && (
                 <section className="mn_PjNeeds mn_PjRows">
                     <h2 className="mn_PjLabel">Needs you</h2>
-                    {shown.map(({ id, num, title }) => (
+                    {shown.map(({ id, num, title }, index) => (
                         <button
                             type="button"
                             className="mn_PjRow"
                             key={id}
+                            ref={index === waiting.length ? firstRevealed : undefined}
                             aria-label={`Waiting for you: ${title}`}
                             onClick={() => onOpenItem(num)}
                         >
