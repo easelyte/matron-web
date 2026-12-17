@@ -19,6 +19,7 @@ const errors = {
     toolarge: "That value is too big to send. Give the agent a file path instead.",
     retry: connectionError,
     "open-retry": connectionError,
+    fallback: "Couldn't complete the request in the app. You can continue in the browser.",
     legacy: "This box can't take secrets from the app yet. Open the request in the browser instead.",
     redirect: "The box answered with a redirect, so nothing was sent. Open the request in the browser instead.",
 };
@@ -35,11 +36,10 @@ function expiryText(remaining: number): string {
 export interface SecretEntryProps {
     href: string;
     host: string;
-    finishOpening: (open?: boolean) => void;
     onClose: () => void;
 }
 
-export default function SecretEntrySheet({ href, host, finishOpening, onClose }: SecretEntryProps): React.ReactElement {
+export default function SecretEntrySheet({ href, host, onClose }: SecretEntryProps): React.ReactElement {
     const formId = useId();
     const [phase, setPhase] = useState<Phase>("opening");
     const [openAttempt, setOpenAttempt] = useState(0);
@@ -76,9 +76,6 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
         window.addEventListener("pagehide", forget);
         void readSecret(href, opening.signal).then((result) => {
             if (opening.signal.aborted) return;
-            // A failed CORS preflight and an unreachable viewer both surface as a fetch error.
-            // Keep the existing browser fallback for that indistinguishable case.
-            finishOpening(result === "fallback");
             if (typeof result === "object") {
                 if (result.multiline && !CSS.supports("-webkit-text-security", "disc")) {
                     setPhase("legacy");
@@ -87,7 +84,7 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
                 setDetails(result);
                 setPhase("ready");
             } else {
-                setPhase(result === "retry" || result === "fallback" ? "open-retry" : result);
+                setPhase(result === "retry" ? "open-retry" : result);
             }
         });
         return () => {
@@ -97,7 +94,7 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
             window.removeEventListener("pagehide", forget);
             document.removeEventListener("visibilitychange", onVisibility);
         };
-    }, [href, finishOpening, openAttempt]);
+    }, [href, openAttempt]);
 
     const sending = phase === "sending";
     const editable = !!details && (phase === "ready" || phase === "retry" || phase === "toolarge");
@@ -163,8 +160,7 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
         if (attempt.signal.aborted) return;
         send.current = null;
         if (result !== "retry" && result !== "toolarge") clear();
-        if (result === "fallback") window.open(href, "_blank", "noopener,noreferrer");
-        setPhase(result === "fallback" ? "open-retry" : result);
+        setPhase(result);
     }
 
     function close(): void {
@@ -299,7 +295,7 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
                                 onClick={() => {
                                     setDetails(undefined);
                                     setPhase("opening");
-                                    setOpenAttempt(openAttempt + 1);
+                                    setOpenAttempt((attempt) => attempt + 1);
                                 }}
                             >
                                 Try again
@@ -311,7 +307,7 @@ export default function SecretEntrySheet({ href, host, finishOpening, onClose }:
                                 rel="noreferrer noopener"
                                 onClick={() => setTimeout(close)}
                             >
-                                Open in browser
+                                Open in browser instead
                             </a>
                         </div>
                     )}

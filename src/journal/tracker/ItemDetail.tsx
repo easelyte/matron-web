@@ -21,7 +21,7 @@ import { QUEUE_TIMEOUT, useHoldExpired, useQueuedActions } from "../QueuedReplyC
 import { queueAllows, type QueueChoice } from "../queue-command";
 import type { QueueCard, ReleasedAction } from "../queued-release";
 import { ApprovalKeySheet } from "./ApprovalKeySheet";
-import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PrototypeIcon } from "../new/prototype-icon";
 import { AttachGlyph, MicGlyph, SendGlyph } from "../new/composer-glyphs";
 import { createPortal } from "react-dom";
@@ -722,38 +722,18 @@ function CommentRow({
     return card;
 }
 
-function reserveSecretTab(href: string): (open?: boolean) => void {
-    let tab = window.open("about:blank", "_blank");
-    if (tab) tab.opener = null;
-    return (open = false) => {
-        const reserved = tab;
-        tab = null;
-        if (!reserved || reserved.closed) return;
-        try {
-            // Leave a tab the user has already navigated alone.
-            if (reserved.location.href !== "about:blank") return;
-            if (open) {
-                const link = reserved.document.createElement("a");
-                link.href = href;
-                link.rel = "noreferrer";
-                reserved.document.body.append(link);
-                link.click();
-            } else {
-                reserved.close();
-            }
-        } catch {
-            // The tab has navigated cross-origin. The sheet still offers the browser link.
-        }
-    };
-}
-
-const SecretEntry = deferred<SecretEntryProps>(
-    () => import(/* webpackChunkName: "secret-entry" */ "./SecretEntrySheet").then((module) => module.default),
-    ({ href, onClose }, failed) => (
+function SecretEntryPlaceholder({ href, onClose }: { href?: string; onClose: () => void }): React.ReactElement {
+    return (
         <Sheet className="mn_SecretEntry_sheet" title="Secret" closeLabel="Cancel" onClose={onClose} footer={<></>}>
-            {failed ? (
-                <a href={href} target="_blank" rel="noreferrer noopener" onClick={onClose}>
-                    Open in browser
+            {href ? (
+                <a
+                    className="mn_SecretEntry_browser"
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    onClick={onClose}
+                >
+                    Open in browser instead
                 </a>
             ) : (
                 <p className="mn_SecretEntry_line" role="status">
@@ -762,7 +742,14 @@ const SecretEntry = deferred<SecretEntryProps>(
                 </p>
             )}
         </Sheet>
-    ),
+    );
+}
+
+const noSubscription = (): (() => void) => () => {};
+
+const SecretEntry = deferred<SecretEntryProps>(
+    () => import(/* webpackChunkName: "secret-entry" */ "./SecretEntrySheet").then((module) => module.default),
+    ({ href, onClose }, failed) => <SecretEntryPlaceholder href={failed ? href : undefined} onClose={onClose} />,
     false,
 );
 
@@ -1199,34 +1186,39 @@ function ItemThread({
     const selectedConvoId = snapshot.selectedConversationId;
     const variant = useDetailVariant();
     const secretRequest = variant === "new" && isSecretRequest(item);
-    const secretLink = secretRequest ? secretRequestLink(item) : undefined;
-    const secretHost = secretLink && new URL(secretLink.url).hostname;
-    const secretUrl = secretLink && trustedSecretUrl(secretLink, snapshot.config?.secret_viewer_origins);
     const [activeSecret, setActiveSecret] = useState<{
         itemId: string;
         href: string;
-        host: string;
-        finishOpening: ReturnType<typeof reserveSecretTab>;
         client: MatronJournalClient;
         session: typeof snapshot.session;
     }>();
+    // Keep an open sheet through the item's close marker so it can show the send result.
+    const secretLink =
+        variant === "new" && (secretRequest || activeSecret?.itemId === item.id) ? secretRequestLink(item) : undefined;
+    const secretHost = secretLink && new URL(secretLink.url).hostname;
+    const viewerOrigins = useSyncExternalStore(client.subscribe ?? noSubscription, () => {
+        const { config, phase } = client.getSnapshot();
+        return config?.secret_viewer_origins ?? (phase === "loading" ? null : undefined);
+    });
+    const waitingForConfig = viewerOrigins === null;
+    const secretUrl = secretLink && trustedSecretUrl(secretLink, viewerOrigins);
     const secretOpener = useRef<HTMLButtonElement>(null);
-    const secretTab = useRef<ReturnType<typeof reserveSecretTab>>(null);
     const showSecret =
         activeSecret?.itemId === item.id &&
         activeSecret.client === client &&
         activeSecret.session === snapshot.session &&
         variant === "new" &&
-        item.links.find(({ title }) => title === "Enter secret")?.url === activeSecret.href;
+        secretLink?.url === activeSecret.href;
     useLayoutEffect(() => {
         if (activeSecret && !showSecret) setActiveSecret(undefined);
-        if (showSecret) {
-            return () => {
-                secretTab.current?.();
-                secretTab.current = null;
-            };
-        }
     }, [activeSecret, showSecret]);
+    useEffect(() => {
+        if (showSecret && secretUrl) void SecretEntry.preload().catch(() => undefined);
+    }, [showSecret, secretUrl?.href]);
+    function closeSecret(): void {
+        setActiveSecret(undefined);
+        secretOpener.current?.focus();
+    }
     const [questionItem, setQuestionItem] = useState<string>();
     const askOnly = !!secretLink && questionItem !== item.id;
     // Keyed on the conversation list (replaced on a rename or load), so the line follows it live.
@@ -2439,39 +2431,36 @@ function ItemThread({
                 {secretLink && (
                     <section className="mj_TrackerLinks mn_SecretRequest" aria-label="Secret request">
                         <div className="mn_SecretActions">
-                            {secretUrl && (
+                            {(secretUrl || waitingForConfig) && (
                                 <button
                                     type="button"
                                     className="mn_PillButton mn_PillButton_filled"
                                     ref={secretOpener}
                                     onClick={() => {
-                                        if (secretTab.current) return;
+                                        if (showSecret) return;
                                         secretOpener.current?.focus();
-                                        const finish = reserveSecretTab(secretLink.url);
-                                        secretTab.current = finish;
                                         setActiveSecret({
                                             itemId: item.id,
                                             href: secretLink.url,
-                                            host: secretUrl.hostname,
-                                            finishOpening: finish,
                                             client,
                                             session: snapshot.session,
                                         });
-                                        void SecretEntry.preload().catch(() => finish(true));
                                     }}
                                 >
                                     <PrototypeIcon name="lock" />
                                     Enter secret
                                 </button>
                             )}
-                            <a
-                                className="mn_PillButton mn_PillButton_outline"
-                                href={secretLink.url}
-                                target="_blank"
-                                rel="noreferrer noopener"
-                            >
-                                Open in browser
-                            </a>
+                            {!waitingForConfig && (
+                                <a
+                                    className="mn_PillButton mn_PillButton_outline"
+                                    href={secretLink.url}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                >
+                                    Open in browser
+                                </a>
+                            )}
                         </div>
                         <p>Goes straight to {secretHost}. Never through chat or the tracker.</p>
                     </section>
@@ -2630,17 +2619,15 @@ function ItemThread({
                     replyControls
                 )}
             </div>
-            {showSecret && (
-                <SecretEntry
-                    href={activeSecret.href}
-                    host={activeSecret.host}
-                    finishOpening={activeSecret.finishOpening}
-                    onClose={() => {
-                        setActiveSecret(undefined);
-                        secretOpener.current?.focus();
-                    }}
-                />
-            )}
+            {showSecret &&
+                (secretUrl ? (
+                    <SecretEntry href={activeSecret.href} host={secretUrl.hostname} onClose={closeSecret} />
+                ) : (
+                    <SecretEntryPlaceholder
+                        href={waitingForConfig ? undefined : activeSecret.href}
+                        onClose={closeSecret}
+                    />
+                ))}
             {/* Portalled to the body so the tracker pane's stacking context never caps the lightbox. */}
             {viewer && createPortal(viewer, document.body)}
         </div>

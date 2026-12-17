@@ -19,7 +19,7 @@ export type SecretFailure =
 async function request(url: string, signal: AbortSignal, body?: { token: string; value: string }): Promise<Response> {
     return fetch(url, {
         method: body ? "POST" : "GET",
-        // Preflight even the first read so viewers lacking the CORS grant fall back before entry.
+        // Verify the CORS grant before offering a field for the value.
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         ...(body && { body: JSON.stringify(body) }),
         credentials: "omit",
@@ -54,7 +54,7 @@ export async function readSecret(url: string, signal: AbortSignal): Promise<Secr
             expiresAt: Number.isFinite(data.expires_at) ? data.expires_at : undefined,
         };
     } catch {
-        return "fallback";
+        return "retry";
     }
 }
 
