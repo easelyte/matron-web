@@ -3220,18 +3220,17 @@ function useCoordinatorEvents(): [boolean, (value: boolean) => void] {
         },
         () => false,
     );
-    return [
-        value,
-        (next) => {
-            coordinatorEventsOverride = next;
-            try {
-                localStorage.setItem("matron.coordinatorAllEvents", String(next));
-            } catch {
-                /* in-memory fallback */
-            }
-            coordinatorEventListeners.forEach((listener) => listener());
-        },
-    ];
+    return [value, writeCoordinatorEvents];
+}
+
+function writeCoordinatorEvents(next: boolean): void {
+    try {
+        localStorage.setItem("matron.coordinatorAllEvents", String(next));
+        coordinatorEventsOverride = undefined;
+    } catch {
+        coordinatorEventsOverride = next;
+    }
+    coordinatorEventListeners.forEach((listener) => listener());
 }
 
 function HeaderOverflowMenu({
@@ -7402,6 +7401,7 @@ type TimelineRow =
     // Show the work OFF: one agent tile per operator turn, and a bridge notice as a one-line row.
     | { key: string; kind: "turn"; turn: Turn; header?: JournalEvent | null }
     | { key: string; kind: "notice"; event: JournalEvent }
+    | { key: string; kind: "quietFold"; events: JournalEvent[] }
     | { key: string; kind: "systemGroup"; events: JournalEvent[]; live?: JournalEvent; failed: number; ts: number }
     // Developer view: a helper's card, after the event it started at.
     | { key: string; kind: "helper"; child: Conversation };
@@ -7546,10 +7546,16 @@ function Timeline({
         !!state.coordinatorConvoId &&
         state.selectedConversationId === state.coordinatorConvoId &&
         !allCoordinatorEvents;
-    const visibleEvents = useMemo(
-        () => chatsSkin?.quietTranscript(unfoldedEvents, quietCoordinator) ?? unfoldedEvents,
-        [unfoldedEvents, chatsSkin, quietCoordinator],
+    const transcript = useMemo(
+        () => chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents,
+        [unfoldedEvents, chatsSkin],
     );
+    const username = state.session?.username;
+    const quietPlan = useMemo(
+        () => (quietCoordinator ? chatsSkin.coordinatorQuiet(transcript, username) : undefined),
+        [quietCoordinator, chatsSkin, transcript, username],
+    );
+    const visibleEvents = quietPlan?.events ?? transcript;
     // Side labels (ours / theirs) only make sense once another person has written into the room;
     // two of the user's own agents keep their box names. Computed once per event list, not per row.
     const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
@@ -7607,8 +7613,16 @@ function Timeline({
 
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
     const turns = useMemo(
-        () => (showTheWork ? [] : assembleTurns(visibleEvents, chatsSkin?.quietSystemEvent, chatsSkin?.mediaMessage)),
-        [showTheWork, visibleEvents, chatsSkin],
+        () =>
+            showTheWork
+                ? []
+                : assembleTurns(
+                      visibleEvents,
+                      chatsSkin?.quietSystemEvent,
+                      chatsSkin?.mediaMessage,
+                      quietPlan && ((event) => quietPlan.folded.has(event.seq)),
+                  ),
+        [showTheWork, visibleEvents, chatsSkin, quietPlan],
     );
     turnsRef.current = turns;
     // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
@@ -7790,12 +7804,15 @@ function Timeline({
         }
         return out;
     }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
-    const displayRows = useMemo(
-        () =>
-            chatsSkin?.groupTimelineRows(unfoldedRows, visibleEvents, state.events, client, sessionRunning) ??
-            unfoldedRows,
-        [chatsSkin, unfoldedRows, visibleEvents, state.events, client, sessionRunning],
-    );
+    const displayRows = useMemo(() => {
+        const rows = quietPlan
+            ? unfoldedRows.map((row): TimelineRow => {
+                  const events = row.kind === "event" ? quietPlan.folded.get(row.event.seq) : undefined;
+                  return events ? { key: `${row.key}:fold`, kind: "quietFold", events } : row;
+              })
+            : unfoldedRows;
+        return chatsSkin?.groupTimelineRows(rows, visibleEvents, state.events, client, sessionRunning) ?? rows;
+    }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning]);
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const cancelPendingScrollFrame = useCallback((): void => {
         if (pendingScrollFrame.current === undefined) return;
@@ -8123,6 +8140,10 @@ function Timeline({
     useLayoutEffect(() => {
         const node = scrollRef.current;
         if (!node || !focusTarget || focusTarget.conversationId !== state.selectedConversationId) return;
+        if (quietPlan?.folded.has(focusTarget.seq)) {
+            writeCoordinatorEvents(true);
+            return;
+        }
         client.clearFocusTarget(focusTarget.token);
         const seq = landingSeq(
             visibleEvents.map((event) => event.seq),
@@ -8205,6 +8226,7 @@ function Timeline({
     }, [
         client,
         focusTarget,
+        quietPlan,
         displayRows,
         state.selectedConversationId,
         visibleEvents,
@@ -8314,6 +8336,9 @@ function Timeline({
                         }
                         if (row.kind === "helper") {
                             return <DevHelperRow key={row.key} client={client} child={row.child} />;
+                        }
+                        if (row.kind === "quietFold") {
+                            return chatsSkin && <chatsSkin.QuietFold key={row.key} events={row.events} />;
                         }
                         if (row.kind === "systemGroup") {
                             if (!chatsSkin) return null;

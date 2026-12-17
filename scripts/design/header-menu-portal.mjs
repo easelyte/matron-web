@@ -210,9 +210,9 @@ async function check(page, scenario) {
             case "Routines":
                 await sheet(page, ".mn_Cs");
                 break;
-            case "Show all events":
+            case "Everything":
                 assert.equal(await page.evaluate(() => localStorage.getItem("matron.coordinatorAllEvents")), "true");
-                await activate(page, trigger, "Hide routine events");
+                await activate(page, trigger, "Quiet");
                 assert.equal(await page.evaluate(() => localStorage.getItem("matron.coordinatorAllEvents")), "false");
                 break;
             case "Mark as unread":

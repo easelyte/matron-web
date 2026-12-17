@@ -80,7 +80,7 @@ export function quietNoticeFailure(event: JournalEvent): boolean {
 }
 
 /** Only remove a duplicate when its identity can be established from a visible card. */
-export function quietTranscript(events: readonly JournalEvent[], quietCoordinator = false): JournalEvent[] {
+export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[] {
     const keys = new Set<string>();
     const key = (e: JournalEvent, kind: string, value: unknown) => JSON.stringify([e.convo_id, kind, value]);
     const add = (e: JournalEvent, kind: string, value: unknown) => {
@@ -110,7 +110,7 @@ export function quietTranscript(events: readonly JournalEvent[], quietCoordinato
             if (p.kind === "agent_chat" && p.from_name && p.topic) add(e, "invitebody", [p.from_name, p.topic]);
         }
     }
-    const transcript = events.filter((e) => {
+    return events.filter((e) => {
         const p = e.payload;
         if (e.type === "spawn_outcome") return !has(e, "spawnask", p.request_id);
         if (e.type === "consent_decision") {
@@ -127,16 +127,65 @@ export function quietTranscript(events: readonly JournalEvent[], quietCoordinato
         if (kind === "spawn") return !has(e, "spawnbody", /Spawn (.+?):/.exec(body)?.[1]);
         return kind !== "invite" || !has(e, "invitebody", /Agent "([^"]+)".*about "([^"]+)"/s.exec(body)?.slice(1));
     });
-    return quietCoordinator
-        ? transcript.filter(
-              (event) =>
-                  !quietSystemEvent(event) ||
-                  event.type === "permission_request" ||
-                  event.type === "spawn_outcome" ||
-                  event.type === "item" ||
-                  quietNoticeFailure(event),
-          )
-        : transcript;
+}
+
+/** Each hidden seq maps to its run, whose first event anchors the disclosure. */
+export function coordinatorQuiet(transcript: readonly JournalEvent[], username?: string) {
+    const events: JournalEvent[] = [];
+    const folded = new Map<number, JournalEvent[]>();
+    const ownSender = `user:${username}`;
+    // A window can start mid-turn, with no preceding input loaded yet.
+    let lastInputWasUser = true;
+    let run: JournalEvent[] | undefined;
+    for (const event of transcript) {
+        const message = ["text", "image", "file"].includes(event.type);
+        const own = event.sender === ownSender;
+        const operator = isOperatorEvent(event);
+        const notice = systemNotice(event);
+        const quiet = quietSystemEvent(event);
+        const reply = message && !operator && !quiet && !eventToStep(event);
+        if (operator && message) lastInputWasUser = own;
+        else if (
+            event.type === "text" &&
+            quiet &&
+            notice?.kind !== "queue" &&
+            (notice || !/^[⚡📬]\s*(Sending|No queued)/u.test(asString(event.payload.body)))
+        )
+            lastInputWasUser = false;
+
+        if (
+            own ||
+            (reply && (userTurn(event.payload.turn_causes) ?? lastInputWasUser)) ||
+            event.type === "prompt" ||
+            event.type === "item" ||
+            (event.type === "permission_request" && !malformedAgentRequest(event)) ||
+            needsUser(event)
+        ) {
+            run = undefined;
+            events.push(event);
+        } else {
+            if (!run) {
+                run = [];
+                events.push(event);
+            }
+            run.push(event);
+            folded.set(event.seq, run);
+        }
+    }
+    return { events, folded };
+}
+
+// A valid tag takes precedence over position. Older bridges and malformed lists have no tag.
+function userTurn(value: unknown): boolean | undefined {
+    if (!Array.isArray(value)) return;
+    let tagged: boolean | undefined;
+    for (const entry of value.slice(0, 16)) {
+        const kind: unknown = entry?.kind;
+        if (typeof kind !== "string" || !kind.length || kind.length > 64) continue;
+        if (kind === "user_message" || kind === "item_reply" || kind === "item_tap") return true;
+        tagged = false;
+    }
+    return tagged;
 }
 
 /** Only delivery and resume failures carry an instruction to the user. Automatic
@@ -287,7 +336,7 @@ export function groupSystemRows<
                 }
             }
         }
-        if (row.kind === "divider" || row.kind === "pending") continues();
+        if (row.kind === "divider" || row.kind === "pending" || row.kind === "quietFold") continues();
         if (row.kind === "event" && row.event) {
             const continuation = continues(row.event, sameSection(rows[index - 1]?.event, row.event));
             const lastInSection = !sameSection(row.event, rows[index + 1]?.event);
@@ -411,6 +460,7 @@ export function systemThreadRows(turns: readonly Turn[], liveLastTurn: boolean):
     return turns.flatMap((turn) => {
         if (
             turn === live ||
+            !turn.events.length ||
             turn.items.length ||
             turn.replies.length ||
             (!turn.notices.length && !turn.events.some(mediaMessage))

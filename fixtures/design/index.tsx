@@ -65,6 +65,7 @@ import {
     CHATS_DEMO_SELECTED,
     chatsDemoEvents,
     coordinatorIdentityEvents,
+    coordinatorQuietEvents,
     ITEM_REF_TITLES,
     itemRefsEvent,
     chatsDemoHeaderData,
@@ -1375,6 +1376,7 @@ function mountChats(): void {
         ...(params.has("coordinatorIdentity")
             ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
             : {}),
+        ...(params.has("coordinatorQuiet") ? { events: coordinatorQuietEvents(selected, SESSION.username) } : {}),
         pendingMessages: [],
         connection: "online",
         journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
@@ -1412,7 +1414,8 @@ function mountChats(): void {
                   },
               }
             : {}),
-        coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
+        coordinatorConvoId:
+            params.has("coordinator") || params.has("coordinatorQuiet") ? selected : CHATS_DEMO_COORDINATOR,
         ...(coordinatorPicture
             ? {
                   userSettings: { notices: false, coordinator_avatar: pictureId },
@@ -1574,6 +1577,7 @@ function mountChats(): void {
         }
         if (params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
     }
+    if (params.has("coordinatorQuiet") && params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
     if (params.has("sidebarSubagents")) {
         const template = state.conversations.find((conversation) => conversation.id === selected)!;
         const rows = [

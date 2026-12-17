@@ -74,7 +74,7 @@ export { askCardClass, consentDecisions, spawnDenyLabel } from "./AskCards";
 export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
-export { quietSystemEvent, quietTranscript } from "./quiet-system";
+export { coordinatorQuiet, quietSystemEvent, quietTranscript } from "./quiet-system";
 export { eventRowDecoration, quietLine, quietNoticePresentation } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, namedChatTitle, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
@@ -84,7 +84,7 @@ export { withBlockedLinks } from "./markdown-parts";
 export { VoicePlayer } from "./VoicePlayer";
 export { NewVoiceRecordingBar } from "./NewVoiceRecordingBar";
 export { groupTimelineRows, systemThreadRows } from "./quiet-system";
-export { SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
+export { QuietFold, SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
 
 export { EmptyState } from "../primitives/EmptyState";
 

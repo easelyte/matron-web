@@ -230,6 +230,39 @@ function demoQuestion(
     } as unknown as TrackerItem;
 }
 
+export function coordinatorQuietEvents(convoId: string, username: string): JournalEvent[] {
+    const reply = (body: string, ...kinds: string[]): JournalEvent["payload"] => ({
+        body,
+        from: "assistant",
+        ...(kinds.length && {
+            turn_causes: kinds.map((kind) => ({ kind, ...(kind === "user_message" && { ref: `${convoId}:1` }) })),
+        }),
+    });
+    const notice = (kind: string, summary: string) => ({ body: summary, notice: { kind, summary } });
+    const rows: [string, JournalEvent["payload"], string?][] = [
+        ["text", { body: "How is the release review going?" }, `user:${username}`],
+        ["text", notice("queue", "Sent 1 queued message")],
+        ["text", reply("The checklist is ready for review.")],
+        ["text", notice("routine", "Daily briefing fired")],
+        ["text", reply("Routine briefing: no open decisions.", "routine")],
+        ["text", notice("room_message", "Review room sent a message")],
+        ["text", reply("Legacy relay reply from the review room.")],
+        ["text", notice("alert", "Build monitor raised an alert")],
+        ["text", reply("Build monitor update: cache refreshed.", "alert")],
+        ["text", reply("I also checked the release notes. They’re ready to share.", "routine", "user_message")],
+        ["text", notice("error", "Message not delivered · try again")],
+        ["prompt", { question: "Share the release notes?", options: ["Share", "Wait"] }],
+    ];
+    return rows.map(([type, payload, sender = "agent:alice"], index) => ({
+        convo_id: convoId,
+        seq: index + 1,
+        ts: CHATS_DEMO_NOW - (rows.length - index) * MIN,
+        sender,
+        type,
+        payload,
+    }));
+}
+
 /** A short Coordinator transcript with both bridge notices and actionable system cards. */
 export function coordinatorIdentityEvents(convoId: string, origin: string): JournalEvent[] {
     const events: Pick<JournalEvent, "type" | "payload">[] = [
