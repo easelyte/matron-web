@@ -62,7 +62,10 @@ export const EDGE_PAGES = {
         go: async (page) => {
             const project = phoneDetail(page, ".mn_ProjectHost");
             await project.waitFor();
-            await project.locator(".mn_PjNeedsCard .mn_NeedRow").first().tap();
+            await project
+                .getByRole("button", { name: /^Waiting for you:/ })
+                .first()
+                .tap();
         },
         wait: ".mj_TrackerDetail_head",
     },

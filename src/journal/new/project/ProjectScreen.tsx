@@ -17,6 +17,7 @@ import {
     FileEditIcon,
     FileIcon,
     KebabIcon,
+    PersonCheckIcon,
     PlusCircleIcon,
     ProjectsIcon,
 } from "../../icons";
@@ -386,7 +387,9 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                       : []),
               ] as MenuItem[])
             : []),
-        ...(props.onTransfer ? [{ label: "Transfer ownership", onSelect: props.onTransfer }] : []),
+        ...(props.onTransfer
+            ? [{ label: "Transfer ownership", icon: <PersonCheckIcon />, onSelect: props.onTransfer }]
+            : []),
     ];
 
     const [decisionsFailed, setDecisionsFailed] = useState(false);

@@ -470,11 +470,19 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PjFileVideo {
     display: grid;
     place-items: center;
-    /* Fixed video placeholder from the prototype palette. */
-    --project-video-ink: #444;
-    background: var(--project-video-ink);
-    color: white;
+    background: var(--matron-surface-media-scrim);
+    color: var(--matron-accent-on);
     font-size: var(--matron-type-page);
+}
+
+:root[data-theme="dark"] [data-look="new"] .mn_PjFileVideo {
+    color: var(--matron-text-primary);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"] .mn_PjFileVideo {
+        color: var(--matron-text-primary);
+    }
 }
 
 [data-look="new"] .mn_PjFiles :is(.mn_PjFileName, small) {

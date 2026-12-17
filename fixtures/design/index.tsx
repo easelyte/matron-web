@@ -853,10 +853,11 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
     }
-    // Open an actual mission item through the live navigation path.
+    // Open the selected project or mission item through the live navigation path.
     if (params.has("edge-nav"))
         client.loadItem = async (num) => {
-            const ref = detail.items.find((item) => item.num === Number(num));
+            const projectItem = state.trackerProject?.needs_you.find((item) => item.num === Number(num));
+            const ref = projectItem ?? detail.items.find((item) => item.num === Number(num));
             if (!ref) return;
             const item: TrackerItem = {
                 ...ref,
@@ -869,8 +870,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
                 created_by: "agent",
                 created_at: ref.updated_at,
                 closed_at: null,
-                mission_id: detail.mission.id,
-                mission_num: detail.mission.num,
+                mission_id: projectItem?.mission_id ?? detail.mission.id,
+                mission_num: projectItem?.mission_num ?? detail.mission.num,
                 comment_count: 0,
                 last_comment_at: null,
                 attachments: [],

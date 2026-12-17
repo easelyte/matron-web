@@ -494,7 +494,9 @@ describe("project summary", () => {
             expect(onOpenSection).toHaveBeenLastCalledWith(section);
         }
         click(container.querySelector('[aria-label="Project actions"]'));
-        click(byText('[role="menuitem"]', "Transfer ownership"));
+        const transfer = byText('[role="menuitem"]', "Transfer ownership");
+        expect(transfer.querySelector('[aria-hidden="true"] svg')).toBeTruthy();
+        click(transfer);
         expect(onTransfer).toHaveBeenCalledTimes(1);
     });
 
