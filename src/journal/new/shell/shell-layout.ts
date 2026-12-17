@@ -17,6 +17,7 @@ Please see LICENSE files in the repository root for full details.
 import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { getLook } from "../../look";
+import { chatSidePane } from "../../subtask";
 import type { ClientState } from "../../types";
 import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN } from "./split";
 
@@ -127,10 +128,9 @@ export function isPhoneHomeScreen(): boolean {
 }
 
 /**
- * Whether the phone tab bar shows (SH-5): on the tab roots and list pages (a mission and a project
- * among them). It hides on every chat (including Coordinator), an
- * item, a memory and the new-memory form (an empty memory name), where the page's own Back leads
- * out.
+ * The phone tab bar shows on the tab roots and list pages (SH-5), including missions and
+ * projects. The Coordinator is a tab root. Chats, items, memories and the new-memory
+ * form (an empty memory name) use their own Back navigation.
  */
 export function shellTabBarVisible(state: ClientState): boolean {
     const tracker = state.trackerView;
@@ -138,7 +138,7 @@ export function shellTabBarVisible(state: ClientState): boolean {
         return tracker.view !== "settings" && !tracker.selectedItemId && tracker.selectedMemoryName === undefined;
     }
     if (state.opsView?.open) return true;
-    return !state.selectedConversationId;
+    return !state.selectedConversationId || (coordinatorOnScreen(state) && !chatSidePane(state));
 }
 
 /**

@@ -721,18 +721,22 @@ try {
                                 continue;
                             }
                             checks++;
-                            // The item sheet's native prototype heading is 17px;
-                            // the approved typography snap uses the 16px bar token.
-                            // Keep the exported prototype measurements intact, but
-                            // require the new exact size rather than widen a tolerance.
-                            const measured = expected[role];
-                            const want =
-                                screen === "item" &&
-                                platform === "iphone" &&
-                                (role === "title" || role === "sheet-title") &&
-                                measured?.fontSize === 17
-                                    ? { ...measured, fontSize: 16 }
-                                    : measured;
+                            let want = expected[role];
+                            if (platform === "iphone" && want) {
+                                // The approved item heading uses the 16px bar token.
+                                if (
+                                    screen === "item" &&
+                                    (role === "title" || role === "sheet-title") &&
+                                    want.fontSize === 17
+                                )
+                                    want = { ...want, fontSize: 16 };
+                                // This fixture has no bottom inset. Leave room for the floating
+                                // tabs and composer (182px with the 34px iPhone inset).
+                                if (screen === "coordinator" && role === "lane") {
+                                    const [top, right, , left] = want.padding;
+                                    want = { ...want, padding: [top, right, 148, left] };
+                                }
+                            }
                             const got = actual[role];
                             if (!want || !got) {
                                 failures.push({

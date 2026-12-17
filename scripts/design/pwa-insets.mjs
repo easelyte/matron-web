@@ -100,7 +100,7 @@ try {
                 return {
                     headerTop: rect(box(".mj_ChatHeader, .mj_ConversationListHeader"))?.top,
                     tabHeight: bar?.height,
-                    tabColor: bar && getComputedStyle(box(".mn_ShellTabBar")).backgroundColor,
+                    tabColor: bar && getComputedStyle(box(".mn_ShellTabBarHost"), "::before").backgroundColor,
                     composerHeight: composer?.height,
                     fieldHeight: rect(field)?.height,
                     composerPaddingTop: composer && getComputedStyle(box(".mj_Composer_wrapper")).paddingTop,
@@ -162,9 +162,9 @@ try {
                     problems.push(theme + " " + name + ": " + error.message);
                 }
             };
-            if (name === "chats") {
-                check(() => assert.equal(facts.bottom, 18, "tab bottom"));
-                check(() => assert.equal(facts.searchBottom, 18, "search bottom"));
+            if (name !== "chat") {
+                check(() => assert.equal(facts.bottom, 40, "tab bottom"));
+                check(() => assert.equal(facts.searchBottom, 40, "search bottom"));
                 check(() => assert.equal(facts.tabHeight, 62, "tab height"));
                 check(() =>
                     assert.match(
@@ -187,11 +187,11 @@ try {
                 check(() =>
                     assert.equal(
                         facts.composerBottom,
-                        16,
-                        "message bar as far above the bottom edge as in from the sides",
+                        name === "coordinator" ? 110 : 16,
+                        "composer clearance at the bottom of the viewport",
                     ),
                 );
-                check(() => assert.equal(facts.composerHeight, 60, "composer height"));
+                check(() => assert.equal(facts.composerHeight, name === "coordinator" ? 62 : 60, "composer height"));
                 check(() => assert.equal(facts.fieldHeight, 44, "field height"));
                 check(() => assert.equal(facts.composerPaddingTop, "8px"));
                 check(() => assert.equal(facts.composerPaddingBottom, "8px"));
@@ -247,7 +247,13 @@ try {
                     window.visualViewport.dispatchEvent(new Event("resize"));
                 });
                 const visible = await page.locator(".mn_ShellTabBar").isVisible();
-                check(() => assert.ok(!visible, "tabs remain hidden on keyboard close"));
+                check(() =>
+                    assert.equal(
+                        visible,
+                        name === "coordinator",
+                        "tabs restore on the Coordinator after keyboard close",
+                    ),
+                );
                 console.log(theme, name, { keyboardGap, tabsHidden: hidden, tabsVisibleAfterKeyboard: visible });
             }
             if (name === "chats") {

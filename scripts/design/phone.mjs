@@ -196,7 +196,7 @@ export const PAGES = {
     },
     chats: { params: "screen=chats&list=1", wait: '.mj_ConversationListPanel[data-look="new"]', tabBar: true },
     chat: { params: "screen=chats", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
-    coordinator: { params: "screen=chats&coordinator=1", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
+    coordinator: { params: "screen=chats&coordinator=1", wait: '.mj_ChatView_body[data-look="new"]', tabBar: true },
     room: { params: "screen=chats&chat=r-1", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
     mission: { params: "screen=mission", wait: ".mj_TrackerPane_body .mn_ConvoRow", tabBar: true },
     // Wait on the loaded screens, not the pane: the pane holds a "Loading…" placeholder until the
@@ -867,19 +867,13 @@ async function main() {
                             return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
                         });
                         if (
-                            [
-                                "chat",
-                                "coordinator",
-                                "room",
-                                "for-you-item",
-                                "viewer-image",
-                                "viewer-notes",
-                                "viewer-wide",
-                            ].includes(name)
+                            ["chat", "room", "for-you-item", "viewer-image", "viewer-notes", "viewer-wide"].includes(
+                                name,
+                            )
                         ) {
                             if (await tabBar(tab).isVisible()) found.inset.push("detail tab bar still laid out");
                         }
-                        if (["chat", "coordinator", "room"].includes(name)) {
+                        if (["chat", "room"].includes(name)) {
                             const gap = await tab
                                 .locator(".mj_Composer_wrapper:visible")
                                 .evaluate((el) => innerHeight - el.getBoundingClientRect().bottom);

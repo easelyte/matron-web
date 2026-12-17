@@ -81,6 +81,7 @@
         "design:phone": "node scripts/design/phone.mjs",
         "design:phone-chrome": "node scripts/design/phone-chrome.mjs",
         "design:phone-scroll": "node scripts/design/phone-scroll.mjs",
+        "design:tab-glass": "node scripts/design/tab-glass.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
         "conformance": "node scripts/conformance/replay.mjs",

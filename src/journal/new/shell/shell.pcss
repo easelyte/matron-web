@@ -37,7 +37,8 @@ Please see LICENSE files in the repository root for full details.
         black
     );
     --mn-pending-pin-popover-max: 100vh;
-    --mn-pending-tab-bar-bottom: calc(var(--matron-space-4) + env(safe-area-inset-bottom, 0px));
+    --mn-pending-tab-bar-bottom: calc(var(--matron-space-3) + env(safe-area-inset-bottom, 0px));
+    --mn-tab-top: calc(var(--matron-height-tab-bar) + var(--mn-pending-tab-bar-bottom));
     /* Keep a little room between the scrolling content and the floating tabs. */
     --mn-pending-tab-content-gap: var(--matron-space-5);
     /* The chat's back button and the header room it needs, as the phone layout has them. */
@@ -797,7 +798,7 @@ Please see LICENSE files in the repository root for full details.
 
     /* A live voice note's bar sits above the tab bar, not under it. */
     [data-shell="new"][data-tabbar="on"] .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {
-        bottom: calc(var(--matron-height-tab-bar) + var(--mn-pending-tab-bar-bottom));
+        bottom: var(--mn-tab-top);
     }
 
     /* With a page open the sidebar shows nothing but the tab bar, which is fixed to the window. */
@@ -806,13 +807,30 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-shell="new"][data-tabbar="on"] .mj_App {
-        padding-bottom: calc(
-            var(--matron-height-tab-bar) + var(--mn-pending-tab-bar-bottom) + var(--mn-pending-tab-content-gap)
-        );
+        padding-bottom: calc(var(--mn-tab-top) + var(--mn-pending-tab-content-gap));
     }
 
-    /* More participates in the content layout, with the same bottom space as other phone
-       destinations. Its tab bar remains fixed; the previous destination is not interactive. */
+    /* Tab roots scroll behind the glass. Put their clearance in each scroll range. */
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open])
+        .mj_App:has(.mj_Sidebar_outerWrapper:not(.mj_Sidebar_mobileHidden)),
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mj_App:has(.mn_FyList),
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mj_App:has(.mn_ShellMore),
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mj_App:has(.mj_ChatView_body[data-coordinator]) {
+        padding-bottom: 0;
+    }
+
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mj_ConversationList,
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mn_FyList {
+        padding-bottom: calc(var(--mn-tab-top) + var(--matron-space-5));
+        scroll-padding-bottom: var(--mn-tab-top);
+    }
+
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) [data-look="new"] .mn_ShellMore_rows {
+        padding-bottom: calc(var(--mn-tab-top) + var(--matron-space-1));
+        scroll-padding-bottom: var(--mn-tab-top);
+    }
+
+    /* More occupies the content area while the previous destination is hidden. */
     [data-shell="new"] .mj_App:has(.mn_ShellMore[data-look="new"]) > .mj_Sidebar_outerWrapper {
         display: contents;
     }
@@ -830,6 +848,7 @@ Please see LICENSE files in the repository root for full details.
         bottom: var(--mn-pending-tab-bar-bottom);
         left: var(--matron-space-page-end);
         gap: var(--matron-space-4);
+        pointer-events: none;
     }
 }
 
@@ -837,9 +856,9 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mn_ShellSearch {
     height: var(--matron-height-tab-bar);
     border: 0;
-    background: color-mix(in srgb, var(--matron-surface-raised) var(--mn-shell-glass-tint), transparent);
+    background: var(--matron-surface-raised);
     box-shadow: var(--matron-shadow-glass);
-    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    pointer-events: auto;
 }
 
 [data-shell="new"] .mn_ShellTabBar {
