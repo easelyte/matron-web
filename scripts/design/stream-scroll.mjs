@@ -57,6 +57,17 @@ try {
                     const frames = [];
                     const shifts = PerformanceObserver.supportedEntryTypes?.includes("layout-shift") ? [] : null;
                     let phase = "bottom";
+                    let nextWheelPhase;
+                    // Playwright may queue the wheel behind a stream update. Start measuring
+                    // the gesture when the browser delivers it to the transcript.
+                    node.addEventListener(
+                        "wheel",
+                        () => {
+                            if (nextWheelPhase) phase = nextWheelPhase;
+                            nextWheelPhase = undefined;
+                        },
+                        { capture: true, passive: true },
+                    );
                     const time = () => performance.now();
                     const tick = () => Number(document.documentElement.dataset.streamTick || 0);
                     const distance = () => node.scrollHeight - node.clientHeight - node.scrollTop;
@@ -122,6 +133,10 @@ try {
                         writes,
                         frames,
                         shifts,
+                        armWheelPhase: (next) => {
+                            nextWheelPhase = next;
+                            phase = "await-wheel";
+                        },
                         setPhase: (next) => {
                             phase = next;
                         },
@@ -138,10 +153,10 @@ try {
                 await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
                 // WebKit does not support wheel input in isMobile contexts; hasTouch plus the phone
                 // viewport still exercises its native scrolling and the phone layout.
-                await page.evaluate(() => window.streamProbe.setPhase("small-scroll"));
+                await page.evaluate(() => window.streamProbe.armWheelPhase("small-scroll"));
                 await page.mouse.wheel(0, -60);
                 await page.waitForTimeout(350);
-                await page.evaluate(() => window.streamProbe.setPhase("scroll"));
+                await page.evaluate(() => window.streamProbe.armWheelPhase("scroll"));
                 for (let i = 0; i < 4; i++) {
                     await page.mouse.wheel(0, -180);
                     await page.waitForTimeout(100);

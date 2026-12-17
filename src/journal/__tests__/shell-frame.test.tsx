@@ -245,7 +245,7 @@ describe("the Chats list column", () => {
             expect(container.querySelector(".mj_ChatHeader .mj_BackButton")).toBeNull();
             await act(async () => width.resize(390));
             expect(container.querySelector(".mj_ChatHeader .mj_BackButton")).not.toBeNull();
-            expect(wrapper().dataset.tabbar).toBeUndefined();
+            expect(wrapper().dataset.tabbar).toBe("on");
         } finally {
             width.restore();
         }
@@ -477,7 +477,7 @@ describe("the phone tab bar", () => {
         const client = signedInClient([convo("c1"), convo("coord")], coordinatorOpen);
         await render(client);
         expect(tab("coordinator").getAttribute("aria-current")).toBe("page");
-        expect(wrapper().dataset.tabbar).toBeUndefined();
+        expect(wrapper().dataset.tabbar).toBe("on");
         await act(async () => container.querySelector<HTMLButtonElement>(".mj_ChatHeader .mj_BackButton")!.click());
         expect(client.getSnapshot().selectedConversationId).toBeUndefined();
         expect(tab("chats").getAttribute("aria-current")).toBe("page");
@@ -733,13 +733,13 @@ describe("shell layout rules", () => {
 
     it("shows the tab bar on roots and lists", () => {
         expect(shellTabBarVisible(at({}))).toBe(true);
+        expect(shellTabBarVisible(at({ coordinatorConvoId: "coord", selectedConversationId: "coord" }))).toBe(true);
         expect(shellTabBarVisible(at(tracker({})))).toBe(true);
         expect(shellTabBarVisible(at(tracker({ view: "missions" })))).toBe(true);
     });
 
     it("hides it on chats, items and memories, but not mission or project lists", () => {
         expect(shellTabBarVisible(at({ selectedConversationId: "c1" }))).toBe(false);
-        expect(shellTabBarVisible(at({ coordinatorConvoId: "coord", selectedConversationId: "coord" }))).toBe(false);
         expect(shellTabBarVisible(at(tracker({ selectedItemId: 4 })))).toBe(false);
         // A mission and a project are list pages: the tab bar stays (SH-5).
         expect(shellTabBarVisible(at(tracker({ view: "missions", selectedMissionId: 4 })))).toBe(true);

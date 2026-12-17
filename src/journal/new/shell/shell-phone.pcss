@@ -91,15 +91,88 @@ Please see LICENSE files in the repository root for full details.
         padding-bottom: 0;
     }
 
-    /* The installed page keeps the status bar's inset: where the system draws its status band over
-       the page (env top above 0), the frame's own padding (mobile.pcss) leaves the headers below
-       it; where the band is outside the viewport the inset is 0 and nothing changes. Only the
-       bottom is the page's: the floating tab bar overlaps the home-indicator inset, and the message bar
-       has its own side-equal gap. The tab bar and the search circle stay the floating glass
-       pill and circle, as on the Chats list. */
-    .mj_App_wrapper[data-shell="new"][data-phone-home-screen] {
-        --mn-pending-tab-bar-bottom: var(--mn-phone-tab-bottom);
+    [data-shell="new"][data-phone-home-screen] {
         --mn-pending-tab-content-gap: 0px;
+    }
+
+    @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        [data-shell="new"] .mn_ShellTabBarHost {
+            --mn-tab-size: var(--matron-height-tab-bar);
+            --mn-tab-pill-end: calc(var(--mn-tab-size) + var(--matron-space-4));
+            --mn-tab-mask-circle: radial-gradient(closest-side, currentColor calc(100% - 1px), transparent);
+        }
+
+        /* One backdrop draws both shapes. Mask it to the pill's round ends and middle
+           and to the search circle using the controls' dimensions and gap. */
+        [data-shell="new"] .mn_ShellTabBarHost::before {
+            content: "";
+            position: absolute;
+            z-index: -1;
+            inset: 0;
+            background: color-mix(in srgb, var(--matron-surface-raised) var(--mn-shell-glass-tint), transparent);
+            -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+            backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+            mask:
+                var(--mn-tab-mask-circle) left / var(--mn-tab-size) 100% no-repeat,
+                linear-gradient(currentColor, currentColor) left calc(var(--mn-tab-size) / 2) top /
+                    calc(100% - var(--mn-tab-pill-end) - var(--mn-tab-size)) 100% no-repeat,
+                var(--mn-tab-mask-circle) right var(--mn-tab-pill-end) top / var(--mn-tab-size) 100% no-repeat,
+                var(--mn-tab-mask-circle) right / var(--mn-tab-size) 100% no-repeat;
+        }
+
+        [data-shell="new"] :is(.mn_ShellTabBar, .mn_ShellSearch) {
+            background: transparent;
+        }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+        [data-shell="new"] .mn_ShellTabBarHost::before {
+            content: none;
+        }
+
+        [data-shell="new"] :is(.mn_ShellTabBar, .mn_ShellSearch) {
+            background: var(--matron-surface-raised);
+        }
+    }
+
+    /* Offset the Coordinator composer into the timeline. A growing composer still
+       takes up extra flex space, so the timeline's last row clears it at any height. */
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mj_ChatView_body[data-coordinator] {
+        --mn-coordinator-composer-bottom: calc(var(--mn-tab-top) + var(--matron-space-4));
+        --mn-coordinator-composer-top: calc(var(--mn-coordinator-composer-bottom) + var(--matron-height-tab-bar));
+        --mn-coordinator-timeline-end: calc(var(--mn-coordinator-composer-top) + var(--matron-space-5));
+    }
+
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) [data-coordinator] > .mj_Composer {
+        margin-top: calc(-1 * var(--mn-coordinator-composer-top));
+        pointer-events: none;
+    }
+
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) [data-coordinator] .mj_Composer_wrapper {
+        min-height: var(--matron-height-tab-bar);
+        margin-bottom: var(--mn-coordinator-composer-bottom);
+        pointer-events: auto;
+    }
+
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) [data-coordinator] .mj_Composer_wrapper::before {
+        background: var(--matron-surface-card);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) [data-coordinator] .mj_Composer::before {
+        content: none;
+    }
+
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) [data-coordinator] .mj_ChatView_messageList {
+        padding-bottom: var(--mn-coordinator-timeline-end);
+    }
+
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open])
+        [data-coordinator]
+        .mj_ChatView_timeline
+        > :is(.mj_Activity, .mj_StopTurn, .mj_JumpToBottom, .mj_JumpToLastOwn) {
+        bottom: calc(var(--mn-coordinator-composer-top) + var(--matron-space-4));
     }
 
     [data-shell="new"][data-phone-home-screen][data-keyboard-open] {
@@ -113,14 +186,6 @@ Please see LICENSE files in the repository root for full details.
 
     [data-shell="new"][data-phone-home-screen][data-keyboard-open] .mn_ShellTabBarHost {
         display: none;
-    }
-
-    /* The native iPhone floating capsule in the prototype ends 18px from the
-       screen edge (the PWA strip instead ends at 34px). Keep the floating
-       treatment, without adding space if the browser owns the inset already.
-       Define the offset on the document so portalled bottom toasts can share it. */
-    :root:has(.mj_App_wrapper[data-shell="new"][data-phone-home-screen]) {
-        --mn-phone-tab-bottom: min(var(--matron-space-tab-safe-area-cap), env(safe-area-inset-bottom, 0px));
     }
 
     /* Installed root headers share the prototype's 8 + 44px row, measured
@@ -240,7 +305,7 @@ Please see LICENSE files in the repository root for full details.
 @media (max-width: 599px) {
     [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]):has(.mn_Settings[data-page="list"])
         .mj_SettingsScrim {
-        bottom: calc(var(--matron-height-tab-bar) + var(--mn-pending-tab-bar-bottom));
+        bottom: var(--mn-tab-top);
         background: var(--matron-surface-page);
     }
 
