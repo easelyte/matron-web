@@ -883,15 +883,23 @@ async function main() {
                                 const FULL = "Search chats, items, missions and memories";
                                 const input = document.querySelector("#global-search-input");
                                 const text = input.placeholder;
-                                const ALLOWED = [FULL, "Search chats, items, missions…", "Search chats and items…", "Search"];
+                                const ALLOWED = [
+                                    FULL,
+                                    "Search chats, items, missions…",
+                                    "Search chats and items…",
+                                    "Search",
+                                ];
                                 if (!ALLOWED.includes(text)) return `placeholder "${text}" is not a whole-word cut`;
                                 const st = getComputedStyle(input);
                                 const ctx = document.createElement("canvas").getContext("2d");
                                 ctx.font = st.font;
-                                const avail = input.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+                                const avail =
+                                    input.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
                                 const w = ctx.measureText(text).width;
-                                if (w > avail * 0.75) return `placeholder "${text}" is clipped (${w.toFixed(0)} > ${avail.toFixed(0)})`;
-                                if (input.getAttribute("aria-label") !== FULL) return "accessible name is not the full text";
+                                if (w > avail * 0.75)
+                                    return `placeholder "${text}" is clipped (${w.toFixed(0)} > ${avail.toFixed(0)})`;
+                                if (input.getAttribute("aria-label") !== FULL)
+                                    return "accessible name is not the full text";
                                 return null;
                             });
                             if (bad) found.clip.push(bad);
