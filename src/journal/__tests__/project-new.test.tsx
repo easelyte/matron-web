@@ -9,14 +9,17 @@ import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
-import { projectFixture } from "../new/project/fixtures";
+import { projectFixture, projectSummaryFixture } from "../new/project/fixtures";
 import { addableMissions, decisionWord, fileBadge, missionDot } from "../new/project/model";
 import { ShellHistoryContext, TrackerHeadHost } from "../new/shell/HistoryArrows";
+import { ProjectMount } from "../new/project/ProjectMount";
+import { ProjectSections } from "../new/project/ProjectSections";
 import { ProjectScreen, type ProjectScreenProps } from "../new/project/ProjectScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
-import type { ClientState } from "../types";
+import type { ClientState, ProjectDetail, TimelineProjectHistoryPage, TimelineProjectSummary } from "../types";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -606,5 +609,226 @@ describe("TrackerPane with look.projects", () => {
         act(() => setLook("projects", "current"));
         expect(container.querySelector(".mn_ProjectHost")).toBeNull();
         expect(container.querySelector(".mj_ProjectPage")).not.toBeNull();
+    });
+});
+
+describe("project summary", () => {
+    it("uses the timeline copy, shares through the action menu, and opens an item or section", () => {
+        const { detail } = projectFixture(NOW);
+        const { summary } = projectSummaryFixture(NOW, detail);
+        const onOpenSection = jest.fn();
+        const onShare = jest.fn();
+        const props = render({ detail, summary, onOpenSection, onShare });
+        expect(text("h1")).toEqual(["Docs site launch"]);
+        expect(text(".mn_PjSentence")).toEqual([summary.sentence]);
+        expect(text(".mn_PjLabel")).toEqual(["Next", "Needs you"]);
+        expect(text("[data-section] .mn_PjRowTitle")).toEqual(["This week and before", "Missions", "Files"]);
+        expect(text("[data-section] .mn_PjCount")).toEqual(["4 weeks", "3 open, 1 done", "5"]);
+        expect(text(".mn_PjLatestCard, .mn_StatusCard, .mn_PjMissionsCard, .mn_PjFilesCard")).toEqual([]);
+        expect(container.querySelector(".mn_PjPicture")).toBeTruthy();
+        expect(text(".mn_PjFold_title")).toEqual(["Decisions", "Sessions on it now", "About this project"]);
+        click(container.querySelector('[aria-label="Waiting for you: Approve the getting-started copy"]'));
+        expect(props.onOpenItem).toHaveBeenCalledWith(detail.needs_you[0].num);
+        for (const section of ["history", "missions", "files"]) {
+            click(container.querySelector(`[data-section="${section}"]`));
+            expect(onOpenSection).toHaveBeenLastCalledWith(section);
+        }
+        click(container.querySelector('[aria-label="Project actions"]'));
+        click(byText('[role="menuitem"]', "Share…"));
+        expect(onShare).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps all zero rows visible and disabled, while a done-only project can open Missions", () => {
+        const { detail } = projectFixture(NOW);
+        const { summary } = projectSummaryFixture(
+            NOW,
+            detail,
+            new Set(["next", "needs", "history", "missions", "files"]),
+        );
+        const onOpenSection = jest.fn();
+        const props = render({ detail, summary, onOpenSection });
+        expect(text(".mn_PjLabel, .mn_PjSentence, .mn_PjPicture")).toEqual([]);
+        expect(text("[data-section]:disabled .mn_PjCount")).toEqual(["0 weeks", "0 open, 0 done", "0"]);
+        click(container.querySelector('[data-section="files"]'));
+        expect(onOpenSection).not.toHaveBeenCalled();
+        render({ ...props, summary: { ...summary, counts: { ...summary.counts, missions_done: 1 } } });
+        click(container.querySelector('[data-section="missions"]'));
+        expect(onOpenSection).toHaveBeenCalledWith("missions");
+    });
+
+    it("shows a plain overflow until detail arrives, then appends unique waits without a collapse control", () => {
+        const { detail } = projectFixture(NOW);
+        const { summary } = projectSummaryFixture(NOW, detail, new Set(), true);
+        const props = render({ detail: { ...detail, needs_you: detail.needs_you.slice(0, 10) }, summary });
+        expect(text("p.mn_PjMore")).toEqual(["and 2 more"]);
+        expect(text('[aria-label^="Waiting for you:"]')).toHaveLength(10);
+        render({ ...props, detail });
+        click(container.querySelector("button.mn_PjMore"));
+        expect(text(".mn_PjMore")).toEqual([]);
+        expect(text('[aria-label^="Waiting for you:"]').slice(-2)).toEqual([
+            "Approve the help links",
+            "Review the fallback page",
+        ]);
+        click(container.querySelector('[aria-label="Waiting for you: Review the fallback page"]'));
+        expect(props.onOpenItem).toHaveBeenCalledWith(340);
+    });
+});
+
+describe("project timeline reads", () => {
+    it("retries a transient summary failure, then uses the compatibility page on a 404", async () => {
+        const client = new MatronJournalClient();
+        const { detail } = projectFixture(NOW);
+        const summary = jest
+            .spyOn(client, "fetchTimelineProject")
+            .mockRejectedValueOnce(new JournalApiError("Unavailable", 503))
+            .mockRejectedValueOnce(new JournalApiError("Not found", 404));
+        const history = jest.spyOn(client, "fetchTimelineProjectHistory");
+        await act(async () => root.render(<ProjectMount client={client} detail={detail} onBack={jest.fn()} />));
+        expect(text('[role="alert"]')[0]).toContain("Couldn't load this part");
+        expect(container.querySelector(".mn_PjLatestCard")).toBeNull();
+        await act(async () => byText("button", "Retry").click());
+        expect(summary).toHaveBeenCalledTimes(2);
+        expect(container.querySelector(".mn_PjLatestCard")).toBeTruthy();
+        expect(history).not.toHaveBeenCalled();
+    });
+
+    it("follows a merge through the detail reader and ignores an earlier project's summary", async () => {
+        const client = new MatronJournalClient();
+        const first = projectFixture(NOW).detail;
+        const second = projectFixture(NOW).detail;
+        second.project = { ...second.project, id: "project-b", num: 45 };
+        const { summary } = projectSummaryFixture(NOW, second);
+        let resolveFirst!: (summary: TimelineProjectSummary) => void;
+        const request = jest
+            .spyOn(client, "fetchTimelineProject")
+            .mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveFirst = resolve;
+                    }),
+            )
+            .mockResolvedValueOnce({ ...summary, project: { ...summary.project, id: "project-c", num: 46 } });
+        const load = jest.spyOn(client, "loadProject").mockResolvedValue(undefined);
+        const mount = (detail: ProjectDetail) => <ProjectMount client={client} detail={detail} onBack={jest.fn()} />;
+        await act(async () => root.render(mount(first)));
+        await act(async () => root.render(mount(second)));
+        await act(async () => resolveFirst(summary));
+        expect(request.mock.calls).toEqual([[first.project.id], [second.project.id]]);
+        expect(load.mock.calls).toEqual([[second.project.num]]);
+        expect(text("h1")).toEqual([second.project.title]);
+        expect(text("[data-section]")).toEqual([]);
+    });
+
+    it("opens History on demand, retries a cursor, appends unique weeks, and keeps them on return", async () => {
+        const client = new MatronJournalClient();
+        const { detail } = projectFixture(NOW);
+        const fixture = projectSummaryFixture(NOW, detail);
+        jest.spyOn(client, "fetchTimelineProject").mockResolvedValue(fixture.summary);
+        const history = jest
+            .spyOn(client, "fetchTimelineProjectHistory")
+            .mockResolvedValueOnce(fixture.history)
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({ weeks: [fixture.history.weeks[1], ...fixture.earlier.weeks], next_before: null });
+        const focus = jest.spyOn(client, "focusMessage").mockResolvedValue(true);
+        const renderMount = (section?: "history") =>
+            root.render(
+                <ProjectMount client={client} detail={detail} onBack={jest.fn()} section={section} now={NOW} />,
+            );
+        await act(async () => renderMount());
+        expect(history).not.toHaveBeenCalled();
+        await act(async () => renderMount("history"));
+        await act(async () => {});
+        expect(text(".mn_PjWeek .mn_PjLabel")).toEqual(["This week", "Last week"]);
+        expect(text(".mn_PjMore")).toEqual(["4 more"]);
+        click(byText(".mn_PjRowTitle", "Search is live on staging").parentElement);
+        const milestone = fixture.history.weeks[0].milestones[0];
+        expect(focus).toHaveBeenCalledWith(milestone.convo_id, milestone.seq);
+        await act(async () => byText("button", "Load earlier weeks").click());
+        expect(text(".mn_PjWeek .mn_PjLabel")).toHaveLength(2);
+        await act(async () => byText("button", "Retry").click());
+        expect(text(".mn_PjWeek .mn_PjLabel")).toHaveLength(4);
+        expect(text(".mn_TextButton")).not.toContain("Load earlier weeks");
+        await act(async () => renderMount());
+        expect(document.activeElement).toBe(container.querySelector('[data-section="history"]'));
+        await act(async () => renderMount("history"));
+        expect(text(".mn_PjWeek .mn_PjLabel")).toHaveLength(4);
+        expect(history.mock.calls).toEqual([
+            [detail.project.id, undefined],
+            [detail.project.id, fixture.history.next_before],
+            [detail.project.id, fixture.history.next_before],
+        ]);
+    });
+
+    it("discards a pending History page when the project changes", async () => {
+        const client = new MatronJournalClient();
+        const { detail } = projectFixture(NOW);
+        const fixture = projectSummaryFixture(NOW, detail);
+        const another = { ...detail, project: { ...detail.project, id: "project-b" } };
+        let resolve!: (page: TimelineProjectHistoryPage) => void;
+        jest.spyOn(client, "fetchTimelineProjectHistory")
+            .mockImplementationOnce(
+                () =>
+                    new Promise((done) => {
+                        resolve = done;
+                    }),
+            )
+            .mockResolvedValueOnce({ weeks: [], next_before: null });
+        const props = {
+            client,
+            section: "history" as const,
+            now: NOW,
+            onBack: jest.fn(),
+            onOpenItem: jest.fn(),
+            onOpenMission: jest.fn(),
+            thumbUrl: jest.fn(),
+        };
+        await act(async () => root.render(<ProjectSections {...props} detail={detail} key={detail.project.id} />));
+        await act(async () => root.render(<ProjectSections {...props} detail={another} key={another.project.id} />));
+        await act(async () => resolve(fixture.history));
+        expect(text(".mn_PjWeek")).toEqual([]);
+        expect(text("p")).toContain("No weeks yet");
+    });
+
+    it("fetches only file pages, drops duplicate rows, and exhausts the cursor", async () => {
+        const client = new MatronJournalClient();
+        const { detail } = projectFixture(NOW);
+        const fixture = projectSummaryFixture(NOW, detail);
+        const row = fixture.moreFiles.rows[0];
+        const projectFeed = jest
+            .fn()
+            .mockResolvedValue({ ...fixture.moreFiles, rows: [detail.files!.rows[0], row, row] });
+        Object.assign(client, { api: { projectFeed }, state: { ...client.getSnapshot(), trackerProject: detail } });
+        await Promise.all([client.loadMoreProjectActivity("files"), client.loadMoreProjectActivity("files")]);
+        await client.loadMoreProjectActivity("files");
+        expect(projectFeed.mock.calls).toEqual([[detail.project.id, "files", detail.files!.next_before]]);
+        expect(client.getSnapshot().trackerProject?.files?.rows).toEqual([...detail.files!.rows, row]);
+        expect(client.getSnapshot().trackerProject?.files?.next_before).toBeNull();
+    });
+
+    it("opens Done missions and routes non-media files to their item or chat", async () => {
+        const client = new MatronJournalClient();
+        const { detail } = projectFixture(NOW);
+        const fixture = projectSummaryFixture(NOW, detail, new Set(), false, true);
+        detail.files!.rows.push(...fixture.moreFiles.rows);
+        const focus = jest.spyOn(client, "focusMessage").mockResolvedValue(true);
+        const props = {
+            client,
+            detail,
+            now: NOW,
+            onBack: jest.fn(),
+            onOpenItem: jest.fn(),
+            onOpenMission: jest.fn(),
+            thumbUrl: jest.fn(),
+        };
+        await act(async () => root.render(<ProjectSections {...props} section="missions" />));
+        expect(text(".mn_PjLabel")).toEqual(["Done"]);
+        expect(text(".mn_PjCount")).toEqual(["Shipped with the last release."]);
+        click(container.querySelector(".mn_PjRow"));
+        expect(props.onOpenMission).toHaveBeenCalledWith(172);
+        await act(async () => root.render(<ProjectSections {...props} section="files" />));
+        click(container.querySelector('[title="Review notes.md"]'));
+        expect(props.onOpenItem).toHaveBeenCalledWith(301);
+        click(container.querySelector('[title="soak-report.md"]'));
+        expect(focus).toHaveBeenCalledWith("c-191", 4);
     });
 });

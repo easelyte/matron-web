@@ -32,7 +32,14 @@ import {
     PlusCircleIcon,
     ProjectsIcon,
 } from "../../icons";
-import type { Mission, Project, ProjectDetail, ProjectFileRow } from "../../types";
+import type {
+    Mission,
+    Project,
+    ProjectDetail,
+    ProjectFileRow,
+    ProjectSection,
+    TimelineProjectSummary,
+} from "../../types";
 import { formatRelativeTime, oneLine, plural } from "../../tracker/format";
 import {
     activityDays,
@@ -43,10 +50,8 @@ import {
     canOpen,
     decisionAt,
     FIRST_PAGE_LIMIT,
-    fileName,
     fileRowId,
     headlineText,
-    isImage,
     missionParts,
     sessionsLine,
     SHOW_MORE_STEP,
@@ -57,16 +62,23 @@ import {
 import { mergeTargets } from "../../tracker/ProjectFiling";
 import { DetailBack } from "../shell/BackHistory";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
-import { useLazyMediaUrl } from "../page/lazy-media";
 import { Card, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
 import type { Feedback } from "../../feedback";
 import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
-import { addableMissions, decisionWord, feedDot, fileBadge, missionDot, NEEDS_SHOWN } from "./model";
+import { addableMissions, decisionWord, feedDot, missionDot, NEEDS_SHOWN } from "./model";
 import "../legacy-palette.pcss";
 import "./project.pcss";
+import { FileTile } from "./FileTile";
+import { ProjectSummary } from "./ProjectSummary";
 
 export interface ProjectScreenProps {
     sharedWith?: React.ReactNode;
+    summary?: TimelineProjectSummary;
+    summaryStatus?: "loading" | "error";
+    retrySummary?: () => void;
+    onOpenSection?: (section: ProjectSection) => void;
+    returnFocus?: ProjectSection;
+    onShare?: () => void;
     detail: ProjectDetail;
     retryStatus?: () => void;
     now: number;
@@ -159,45 +171,6 @@ function MissionRow({
                     {[chats, mission.state === "open" ? mission.activity : null].filter(Boolean).join(" · ")}
                 </span>
             ) : null}
-        </button>
-    );
-}
-
-function FileTile({
-    file,
-    now,
-    thumbUrl,
-    onOpen,
-}: {
-    file: ProjectFileRow;
-    now: number;
-    thumbUrl?: (blobId: string) => Promise<string>;
-    onOpen?: (file: ProjectFileRow) => void;
-}): React.ReactElement {
-    const tile = useRef<HTMLButtonElement>(null);
-    const src = useLazyMediaUrl(tile, isImage(file) ? file.blob_id : null, thumbUrl);
-    const origin = [file.mission_num != null ? `#${file.mission_num}` : "chat", shortAge(file.posted_at, now)]
-        .filter(Boolean)
-        .join(" · ");
-    return (
-        <button
-            type="button"
-            ref={tile}
-            className="mn_PjFile"
-            disabled={!onOpen}
-            title={fileName(file)}
-            onClick={() => onOpen?.(file)}
-        >
-            <span className="mn_PjFile_thumb">
-                {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <FileIcon aria-hidden="true" />}
-            </span>
-            <span className="mn_PjFile_caption">
-                <span className="mn_PjFile_meta">
-                    <span className="mn_PjFile_badge">{fileBadge(file)}</span>
-                    <span className="mn_PjFile_origin">{origin}</span>
-                </span>
-                <span className="mn_PjFile_name">{fileName(file)}</span>
-            </span>
         </button>
     );
 }
@@ -409,46 +382,25 @@ function ActionSheet({
     );
 }
 
-export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
-    const {
-        detail,
-        now,
-        projects,
-        missions,
-        loadingMore = false,
-        onBack,
-        onOpenMission,
-        onOpenItem,
-        onLoadMore,
-        onOpenFile,
-        thumbUrl,
-        onAddMission,
-        onRename,
-        onMerge,
-        onCloseProject,
-        onAskCoordinator,
-    } = props;
-    const { project, needs_you: needsYou, sessions_by_box: boxes } = detail;
-    const open = project.state === "open";
+function CompatibilityCards({
+    detail,
+    now,
+    loadingMore = false,
+    onOpenItem,
+    onOpenMission,
+    onLoadMore,
+    onOpenFile,
+    thumbUrl,
+    sharedWith,
+    folds,
+}: ProjectScreenProps & { folds: React.ReactNode }): React.ReactElement {
+    const { needs_you: needsYou } = detail;
     const [allNeeds, setAllNeeds] = useState(false);
     const [showClosed, setShowClosed] = useState(false);
     const [limit, setLimit] = useState<number | null>(FIRST_PAGE_LIMIT);
-    const menuTrigger = useRef<HTMLButtonElement>(null);
-    const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
-    const [sheet, setSheet] = useState<SheetKind | null>(null);
-    const [asked, setAsked] = useState<"no" | "asking" | "yes" | "failed">("no");
-    const [feedback, setFeedback] = useState<Feedback>();
-    const relative = (ms: number): string => formatRelativeTime(ms, now);
-
     const openMissions = detail.missions.filter((mission) => mission.state === "open");
     const closedMissions = detail.missions.filter((mission) => mission.state !== "open");
-    const boxEntries = useMemo(
-        () => Object.entries(boxes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
-        [boxes],
-    );
-    const sessionCount = boxEntries.reduce((total, [, count]) => total + count, 0);
     const rows = activityRows(detail, limit);
-    const merges = mergeTargets(project, projects);
 
     const showMore = (): void => {
         const loaded = activityRows(detail, null).length;
@@ -475,52 +427,6 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                 onOpenItem(event.item.num);
         }
     };
-
-    const ask = async (): Promise<void> => {
-        if (!onAskCoordinator || (asked !== "no" && asked !== "failed")) return;
-        setAsked("asking");
-        const ok = await onAskCoordinator();
-        setAsked(ok ? "yes" : "failed");
-        setFeedback({ message: ok ? "Asked the Coordinator." : "Couldn't reach the Coordinator.", failed: !ok });
-    };
-
-    const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
-    const menuItems: MenuItem[] = open
-        ? [
-              ...(phone && onAddMission
-                  ? [{ label: "Add a mission", icon: <PlusCircleIcon />, onSelect: () => setSheet("add") }]
-                  : []),
-              ...(onAskCoordinator
-                  ? [
-                        {
-                            label:
-                                asked === "asking"
-                                    ? "Asking…"
-                                    : asked === "yes"
-                                      ? "Asked the Coordinator"
-                                      : "Ask the Coordinator about this",
-                            icon: <ConversationsIcon />,
-                            onSelect: () => void ask(),
-                        },
-                    ]
-                  : []),
-              ...(onRename ? [{ label: "Rename…", icon: <FileEditIcon />, onSelect: () => setSheet("rename") }] : []),
-              ...(onMerge && merges.length > 0
-                  ? [{ label: "Merge into…", icon: <SwapIcon />, onSelect: () => setSheet("merge") }]
-                  : []),
-              ...(onCloseProject
-                  ? [
-                        {
-                            label: "Close project…",
-                            destructive: true,
-                            separated: true,
-                            icon: <CloseIcon />,
-                            onSelect: () => setSheet("close"),
-                        },
-                    ]
-                  : []),
-          ]
-        : [];
 
     const needsShown = allNeeds ? needsYou : needsYou.slice(0, NEEDS_SHOWN);
     const needsCard = (
@@ -636,10 +542,11 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                             now={now}
                             thumbUrl={thumbUrl}
                             onOpen={
-                                onOpenFile ??
-                                ("item_num" in file.source
-                                    ? () => onOpenItem((file.source as { item_num: number }).item_num)
-                                    : undefined)
+                                onOpenFile
+                                    ? (row) => onOpenFile(row)
+                                    : "item_num" in file.source
+                                      ? () => onOpenItem((file.source as { item_num: number }).item_num)
+                                      : undefined
                             }
                         />
                     ))}
@@ -650,6 +557,111 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                 <ScreenEmpty icon="image">No files yet</ScreenEmpty>
             </Card>
         );
+
+    return (
+        <div className="mn_Cols">
+            <div className="mn_Col">
+                {needsCard}
+                {latestCard}
+            </div>
+            <div className="mn_Col">
+                {missionsCard}
+                {filesCard}
+                {sharedWith}
+                {folds}
+            </div>
+        </div>
+    );
+}
+
+export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
+    const {
+        detail,
+        now,
+        projects,
+        missions,
+        onBack,
+        onOpenItem,
+        thumbUrl,
+        onAddMission,
+        onRename,
+        onMerge,
+        onCloseProject,
+        onAskCoordinator,
+    } = props;
+    const { project, needs_you: needsYou, sessions_by_box: boxes } = detail;
+    const open = project.state === "open";
+    const menuTrigger = useRef<HTMLButtonElement>(null);
+    const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+    const [sheet, setSheet] = useState<SheetKind | null>(null);
+    const [asked, setAsked] = useState<"no" | "asking" | "yes" | "failed">("no");
+    const [feedback, setFeedback] = useState<Feedback>();
+    const relative = (ms: number): string => formatRelativeTime(ms, now);
+
+    const boxEntries = useMemo(
+        () => Object.entries(boxes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+        [boxes],
+    );
+    const sessionCount = boxEntries.reduce((total, [, count]) => total + count, 0);
+    const merges = mergeTargets(project, projects);
+
+    const ask = async (): Promise<void> => {
+        if (!onAskCoordinator || (asked !== "no" && asked !== "failed")) return;
+        setAsked("asking");
+        const ok = await onAskCoordinator();
+        setAsked(ok ? "yes" : "failed");
+        setFeedback({ message: ok ? "Asked the Coordinator." : "Couldn't reach the Coordinator.", failed: !ok });
+    };
+
+    const compatibility = !props.summary && !props.summaryStatus;
+    const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
+    const menuItems: MenuItem[] = [
+        ...(open
+            ? ([
+                  ...((!compatibility || phone) && onAddMission
+                      ? [
+                            {
+                                label: compatibility ? "Add a mission" : "+ Mission",
+                                icon: <PlusCircleIcon />,
+                                onSelect: () => setSheet("add"),
+                            },
+                        ]
+                      : []),
+                  ...(onAskCoordinator
+                      ? [
+                            {
+                                label:
+                                    asked === "asking"
+                                        ? "Asking…"
+                                        : asked === "yes"
+                                          ? "Asked the Coordinator"
+                                          : "Ask the Coordinator about this",
+                                icon: <ConversationsIcon />,
+                                onSelect: () => void ask(),
+                            },
+                        ]
+                      : []),
+                  ...(onRename
+                      ? [{ label: "Rename…", icon: <FileEditIcon />, onSelect: () => setSheet("rename") }]
+                      : []),
+                  ...(onMerge && merges.length > 0
+                      ? [{ label: "Merge into…", icon: <SwapIcon />, onSelect: () => setSheet("merge") }]
+                      : []),
+                  ...(onCloseProject
+                      ? [
+                            {
+                                label: "Close project…",
+                                destructive: true,
+                                separated: true,
+                                icon: <CloseIcon />,
+                                onSelect: () => setSheet("close"),
+                            },
+                        ]
+                      : []),
+              ] as MenuItem[])
+            : []),
+        ...(!compatibility && props.onShare ? [{ label: "Share…", onSelect: props.onShare }] : []),
+    ];
 
     const decisions = detail.decisions;
     const folds = (
@@ -688,7 +700,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     </p>
                 </Fold>
             )}
-            {showsAboutFold(project) ? (
+            {(compatibility ? showsAboutFold(project) : project.body.trim()) ? (
                 <Fold title="About this project" icon={<FileIcon />}>
                     <p className="mn_PjAbout">{project.body}</p>
                 </Fold>
@@ -696,15 +708,31 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
         </div>
     );
 
+    const actions =
+        menuItems.length > 0 ? (
+            <button
+                type="button"
+                className="mn_IconButton"
+                ref={menuTrigger}
+                aria-label="Project actions"
+                aria-haspopup="menu"
+                onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setMenuAt({ x: rect.left, y: rect.bottom });
+                }}
+            >
+                <KebabIcon />
+            </button>
+        ) : null;
     return (
-        <div className="mn_PageHost mn_ProjectHost">
+        <div className={`mn_PageHost mn_ProjectHost${compatibility ? "" : " mn_PjSummaryHost"}`}>
             <div className="mn_Page">
                 <header className="mn_PageHead">
                     <DetailBack className="mn_Back" onClick={onBack}>
                         <ChevronLeftIcon aria-hidden="true" />
                         <span className="mn_Back_label">Projects</span>
                     </DetailBack>
-                    {open && !phone && onAddMission ? (
+                    {compatibility && open && !phone && onAddMission ? (
                         <PillButton
                             variant="outline"
                             className="mn_PillButton_quiet mn_PjAdd"
@@ -713,79 +741,90 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                             + Mission
                         </PillButton>
                     ) : null}
-                    {menuItems.length > 0 ? (
-                        <button
-                            type="button"
-                            className="mn_IconButton"
-                            ref={menuTrigger}
-                            aria-label="Project actions"
-                            aria-haspopup="menu"
-                            onClick={(event) => {
-                                const rect = event.currentTarget.getBoundingClientRect();
-                                setMenuAt({ x: rect.left, y: rect.bottom });
-                            }}
-                        >
-                            <KebabIcon />
-                        </button>
-                    ) : null}
+                    {compatibility ? actions : null}
                     <TrackerHeadArrows />
-                    <span className="mn_Break mn_Break_top" aria-hidden="true" />
-                    <h1 className="mn_PageTitle">{project.title}</h1>
-                    <NeedsYouPill count={needsYou.length} />
-                    {open ? null : <span className="mn_StateTag">Closed</span>}
-                    <p className="mn_PjPulse">
-                        {missionParts(project.missions).map((part) => (
-                            <span key={part.text} className="mn_PjPulse_part">
-                                {part.activity ? (
-                                    <span
-                                        className={`mn_Dot mn_Dot_${missionDot({ activity: part.activity })}`}
-                                        aria-hidden="true"
-                                    />
-                                ) : null}
-                                {part.text}
-                            </span>
-                        ))}
-                    </p>
-                    <span className="mn_Break mn_Break_mid" aria-hidden="true" />
-                    <p className="mn_PjPulse mn_PjPulse_meta">{sessionsLine(detail, relative)}</p>
+                    {compatibility ? (
+                        <>
+                            <span className="mn_Break mn_Break_top" aria-hidden="true" />
+                            <h1 className="mn_PageTitle">{project.title}</h1>
+                            <NeedsYouPill count={needsYou.length} />
+                            {open ? null : <span className="mn_StateTag">Closed</span>}
+                            <p className="mn_PjPulse">
+                                {missionParts(project.missions).map((part) => (
+                                    <span key={part.text} className="mn_PjPulse_part">
+                                        {part.activity ? (
+                                            <span
+                                                className={`mn_Dot mn_Dot_${missionDot({ activity: part.activity })}`}
+                                                aria-hidden="true"
+                                            />
+                                        ) : null}
+                                        {part.text}
+                                    </span>
+                                ))}
+                            </p>
+                            <span className="mn_Break mn_Break_mid" aria-hidden="true" />
+                            <p className="mn_PjPulse mn_PjPulse_meta">{sessionsLine(detail, relative)}</p>
+                        </>
+                    ) : null}
                     {asked === "asking" ? (
                         <p className="mn_PjNote" role="status">
                             Asking…
                         </p>
                     ) : null}
                 </header>
-                <Card
-                    title={project.status || props.retryStatus || !project.body.trim() ? "Status" : "About"}
-                    trailing={
-                        project.status && project.status_updated_at ? (
-                            <span className="mn_Card_by">
-                                Updated {relative(project.status_updated_at)} by{" "}
-                                {project.status_by === "user" ? "you" : "an agent"}
-                            </span>
-                        ) : undefined
-                    }
-                    className="mn_StatusCard"
-                >
-                    {props.retryStatus ? (
-                        <ErrorView retry={props.retryStatus} />
-                    ) : project.status?.trim() || project.body.trim() ? (
-                        <div className="mn_Prose mn_PjStatus">{headlineText(project)}</div>
-                    ) : (
-                        <ScreenEmpty icon="file">No status yet.</ScreenEmpty>
-                    )}
-                </Card>
-                <div className="mn_Cols">
-                    <div className="mn_Col">
-                        {needsCard}
-                        {latestCard}
-                    </div>
-                    <div className="mn_Col">
-                        {missionsCard}
-                        {filesCard}
+                {compatibility ? (
+                    <>
+                        <Card
+                            title={project.status || props.retryStatus || !project.body.trim() ? "Status" : "About"}
+                            trailing={
+                                project.status && project.status_updated_at ? (
+                                    <span className="mn_Card_by">
+                                        Updated {relative(project.status_updated_at)} by{" "}
+                                        {project.status_by === "user" ? "you" : "an agent"}
+                                    </span>
+                                ) : undefined
+                            }
+                            className="mn_StatusCard"
+                        >
+                            {props.retryStatus ? (
+                                <ErrorView retry={props.retryStatus} />
+                            ) : project.status?.trim() || project.body.trim() ? (
+                                <div className="mn_Prose mn_PjStatus">{headlineText(project)}</div>
+                            ) : (
+                                <ScreenEmpty icon="file">No status yet.</ScreenEmpty>
+                            )}
+                        </Card>
+                        <CompatibilityCards {...props} folds={folds} />
+                    </>
+                ) : (
+                    <>
+                        {props.summary ? (
+                            <ProjectSummary
+                                summary={props.summary}
+                                waits={needsYou}
+                                actions={actions}
+                                thumbUrl={thumbUrl}
+                                onOpenItem={onOpenItem}
+                                onOpenSection={props.onOpenSection}
+                                returnFocus={props.returnFocus}
+                            />
+                        ) : (
+                            <div className="mn_PjTitle">
+                                <h1 className="mn_PageTitle">{project.title}</h1>
+                                {actions}
+                            </div>
+                        )}
+                        {props.summaryStatus === "loading" && !props.summary && (
+                            <p role="status">Loading project summary…</p>
+                        )}
+                        {props.summaryStatus === "error" && props.retrySummary && (
+                            <ErrorView retry={props.retrySummary} />
+                        )}
+                        {props.retryStatus && <ErrorView retry={props.retryStatus} />}
                         {props.sharedWith}
                         {folds}
-                    </div>
-                </div>
+                    </>
+                )}
             </div>
             {feedback && <FeedbackToast feedback={feedback} onExpire={() => setFeedback(undefined)} />}
             {menuAt ? (

@@ -48,6 +48,29 @@ const base: RouteState = {
 const tracker = (view: TrackerViewState): Partial<RouteState> => ({ trackerView: view });
 const at = (over: Partial<RouteState>) => routeFromState({ ...base, ...over }, "alice");
 
+it("stores the project drill-down as a separate Back and Forward destination", async () => {
+    const summary = at(tracker({ open: true, view: "missions", selectedProjectId: 12 }));
+    const history = at(tracker({ open: true, view: "missions", selectedProjectId: 12, projectSection: "history" }));
+    expect(history.path).toBe("/u/alice/12?section=history");
+    expect(pushOrReplace(summary, history)).toBe("push");
+    const route = parseRoute(history.path, "alice")!;
+    expect(route).toEqual(history.route);
+    const client = new MatronJournalClient();
+    await expect(applyRoute(route, client)).resolves.toEqual({ ok: true });
+    expect(client.getSnapshot().trackerView?.projectSection).toBe("history");
+    client.openTrackerView({ view: "missions", missionId: 31 });
+    const child = routeFromState(client.getSnapshot(), "alice");
+    client.openTrackerProject(12, "history");
+    await expect(applyRoute(child.route, client)).resolves.toEqual({ ok: true });
+    expect(client.getSnapshot().trackerView).toMatchObject({
+        selectedMissionId: 31,
+        selectedProjectId: 12,
+        projectSection: "history",
+    });
+    client.openTrackerProject(13);
+    expect(client.getSnapshot().trackerView?.projectSection).toBeUndefined();
+});
+
 type FakeState = RouteState & Pick<ClientState, "session" | "controlError">;
 
 /** A client with the real setters' effect on the fields the shell reads. */
@@ -373,6 +396,20 @@ describe("ShellHistory", () => {
         expect(window.history.state).toEqual({ shellIndex: 0 });
         expect(document.title).toBe("Projects — Matron");
         expect(history.getSnapshot()).toMatchObject({ canBack: false, canForward: false });
+        stop();
+    });
+
+    it("keeps the previous project drill-down available to the chat's Back control", async () => {
+        goTo("/app/projects");
+        const client = new FakeClient();
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        client.patch({ trackerView: { open: true, view: "missions", selectedProjectId: 12, projectSection: "files" } });
+        await client.selectConversation("c-1");
+        expect(history.getSnapshot()).toMatchObject({ canBack: true, projectChatBack: true });
+        await client.selectConversation("a b/c");
+        expect(history.getSnapshot().projectChatBack).toBeUndefined();
         stop();
     });
 

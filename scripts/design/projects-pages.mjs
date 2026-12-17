@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
  *   node scripts/design/projects-pages.mjs --proto <file> --write   rewrite the reference from the prototype
  *   add --strict to exit non-zero on any measure off by more than its tolerance, except the
  *   known differences in ACCEPTED; also fail when a part marked in ABSENT is shown only in the app
- *   add --screen <projects|project|mission> to run one screen
+ *   add --screen <projects|project|mission|summary> to run one screen
  *
  * Run after `pnpm build:design`. Each measure is read from layout boxes and computed styles of
  * the same part of the page on both sides (the selectors below), per screen, at four widths (web
@@ -34,7 +34,7 @@ Please see LICENSE files in the repository root for full details.
 
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { OUT, openPage, serve } from "./lib.mjs";
 import { compareMeasures, readParts } from "./parts-lib.mjs";
 
@@ -485,6 +485,128 @@ const table = (rows) => {
     ];
 };
 
+async function checkProjectSummary(browser, base, dir) {
+    for (const platform of ["web", "iphone", "web-dark", "iphone-dark"]) {
+        const { app, viewport, theme = "light" } = PLATFORMS[platform];
+        const url = `${base}/?theme=${theme}&platform=${app}`;
+        const { context, page, errors } = await openPage(browser, {
+            viewport,
+            theme,
+            now: NOW,
+            url: `${url}#screen=project`,
+        });
+        const host = page.locator(".mn_PjSummaryHost");
+        try {
+            await expect(host.getByRole("heading", { name: "Docs site launch" })).toBeVisible();
+            await expect(host.getByRole("heading", { name: "Next" })).toBeVisible();
+            await expect(host.getByText("4 weeks", { exact: true })).toBeVisible();
+            await expect(host.getByText("Latest", { exact: true })).toHaveCount(0);
+            await host.locator(".mn_PjPicture img").waitFor();
+            await host.screenshot({ path: path.join(dir, `summary--${platform}.png`) });
+
+            await host.getByRole("button", { name: "This week and before" }).click();
+            await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+            await expect(host.getByRole("heading", { name: "This week", exact: true })).toBeVisible();
+            await host.screenshot({ path: path.join(dir, `history--${platform}.png`) });
+            await host.getByRole("button", { name: "Search is live on staging" }).click();
+            await expect(page.locator('[data-event-id="410"].mj_EventTile_focused')).toBeVisible();
+            if (app === "iphone") await page.getByRole("button", { name: "Back to project" }).click();
+            else await page.goBack();
+            await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+            await page.goForward();
+            await expect(page.locator('[data-event-id="410"]')).toBeVisible();
+            await page.goBack();
+            await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
+            await host.getByRole("button", { name: "Back to project" }).click();
+            await expect(host.getByRole("button", { name: "This week and before" })).toBeFocused();
+            await host.getByRole("button", { name: "Missions" }).click();
+            await expect(host.getByRole("heading", { name: "Done" })).toBeVisible();
+            await host.screenshot({ path: path.join(dir, `missions--${platform}.png`) });
+            await host.getByRole("button", { name: "Fix hidden-tab battery drain" }).click();
+            await expect(
+                page.locator(".mn_MissionHost").getByRole("heading", { name: "Fix hidden-tab battery drain" }),
+            ).toBeVisible();
+            await page.goBack();
+            await expect(host.getByRole("heading", { name: "Missions" })).toBeVisible();
+            await host.getByRole("button", { name: "Back to project" }).click();
+            await host.getByRole("button", { name: "Files" }).click();
+            await expect(host.getByRole("heading", { name: "Files" })).toBeVisible();
+            await host.getByRole("button", { name: "Load more files" }).click();
+            await expect(host.getByRole("button", { name: /Review notes.md/ })).toBeVisible();
+            await expect(host.getByRole("button", { name: "Load more files" })).toHaveCount(0);
+            await host.screenshot({ path: path.join(dir, `files--${platform}.png`) });
+
+            if (errors.length) throw new Error(errors.join(" | "));
+            console.log(`project summary and drill-downs ${platform}: passed`);
+        } finally {
+            await context.close();
+        }
+    }
+
+    for (const [state, flags] of [
+        ["bare", "pempty=next,needs,history,missions,files"],
+        ["waiting", "pneeds=many"],
+        ["waiting-count", "pneeds=count"],
+        ["done-only", "pview=missions&pdone=1"],
+        ["empty-history", "pview=history&pempty=history"],
+        ["empty-missions", "pview=missions&pempty=missions"],
+        ["empty-files", "pview=files&pempty=files"],
+        ["summary-error", "perror=summary"],
+        ["history-error", "pview=history&perror=history"],
+        ["files-error", "pview=files&perror=files"],
+        ["summary-loading", "pload=summary"],
+        ["history-loading", "pview=history&pload=history"],
+        ["files-loading", "pview=files&pload=files"],
+    ]) {
+        const { context, page } = await openPage(browser, {
+            viewport: iphone.viewport,
+            now: NOW,
+            theme: "light",
+            url: `${base}/?platform=iphone#screen=project&${flags}`,
+        });
+        const host = page.locator(".mn_PjSummaryHost");
+        try {
+            if (state === "bare") {
+                await expect(host.locator(".mn_PjRow:disabled")).toHaveCount(3);
+                await expect(host.locator(".mn_PjPicture, .mn_PjSentence, .mn_PjLabel")).toHaveCount(0);
+            } else if (state === "waiting") {
+                await expect(host.getByRole("button", { name: "and 2 more" })).toBeVisible();
+                await host.screenshot({ path: path.join(dir, "waiting-more--iphone.png") });
+                await host.getByRole("button", { name: "and 2 more" }).click();
+                await expect(
+                    host.getByRole("button", { name: "Waiting for you: Review the fallback page" }),
+                ).toBeVisible();
+            } else if (state === "waiting-count") {
+                await expect(host.getByText("and 2 more", { exact: true })).toBeVisible();
+                await expect(host.getByRole("button", { name: "and 2 more" })).toHaveCount(0);
+            } else if (state.endsWith("-error")) {
+                if (state === "files-error") await host.getByRole("button", { name: "Load more files" }).click();
+                await expect(host.getByRole("button", { name: "Retry" })).toBeVisible();
+            } else if (state.endsWith("-loading")) {
+                if (state === "files-loading") await host.getByRole("button", { name: "Load more files" }).click();
+                const copy =
+                    state === "summary-loading"
+                        ? "Loading project summary…"
+                        : state === "history-loading"
+                          ? "Loading history…"
+                          : "Loading…";
+                await expect(host.getByText(copy, { exact: true })).toBeVisible();
+            } else if (state === "done-only") {
+                await expect(host.locator(".mn_PjRow")).toHaveCount(1);
+            } else {
+                await expect(host.getByText(/^No .* yet$/)).toBeVisible();
+            }
+            await host.screenshot({ path: path.join(dir, `${state}--iphone.png`) });
+            if (state === "summary-error") {
+                await host.getByRole("button", { name: "Retry" }).click();
+                await expect(host.getByRole("button", { name: "This week and before" })).toBeEnabled();
+            }
+        } finally {
+            await context.close();
+        }
+    }
+}
+
 const { server, base } = await serve();
 const browser = await chromium.launch();
 const reference = fs.existsSync(REFERENCE) ? JSON.parse(fs.readFileSync(REFERENCE, "utf8")) : {};
@@ -501,7 +623,7 @@ try {
         report[screen] = {};
         for (const [platform, spec] of Object.entries(PLATFORMS)) {
             const theme = spec.theme ?? "light";
-            const appUrl = `${base}/?screen=${screen}&theme=${theme}&platform=${spec.app}&look.shell=new&look.projects=new&look.mission=new`;
+            const appUrl = `${base}/?screen=${screen}&theme=${theme}&platform=${spec.app}&look.shell=new&look.projects=new&look.mission=new${screen === "project" ? "&pcompat=1" : ""}`;
             const app = await measure(browser, appUrl, platform, "app", screen);
             if (PROTO) {
                 const mw = spec.width ? `&mw=${spec.width}` : "";
@@ -550,6 +672,7 @@ try {
             diffText.push(lines.join("\n"));
         }
     }
+    if (!ONLY || ONLY === "project" || ONLY === "summary") await checkProjectSummary(browser, base, dir);
     if (PROTO && flag("--write")) {
         fs.writeFileSync(REFERENCE, JSON.stringify(reference, null, 2) + "\n");
         console.log(`wrote ${REFERENCE}`);

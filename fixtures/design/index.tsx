@@ -14,7 +14,10 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
  *   ?gallery=1&theme=light                                 one entry per shared component
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
- *   ?screen=project&look.projects=new                      the project page, likewise
+ *   #screen=project                                       the project summary
+ *   &pview=history|missions|files                          a project drill-down
+ *   &pempty=next,needs,history,missions,files &pneeds=many    empty sections or extra waits
+ *   &pload=summary|history|files &perror=summary|history|files  loading or retry
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
@@ -88,7 +91,7 @@ import {
     timelinePartsToolStream,
 } from "../../src/journal/new/chats/parts-fixtures-timeline";
 import { preloadShellChunks } from "../../src/journal/deferred-ui";
-import { getLook } from "../../src/journal/look";
+import { getLook, setLook } from "../../src/journal/look";
 import { ApprovalKeySetupBanner, approvalSetupStorageKey } from "../../src/journal/new/for-you/ApprovalKeySetupBanner";
 import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
 import {
@@ -98,7 +101,7 @@ import {
     type FixtureState,
 } from "../../src/journal/new/for-you/fixtures";
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
-import { projectFixture } from "../../src/journal/new/project/fixtures";
+import { projectFixture, projectSummaryFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
@@ -176,6 +179,13 @@ const FIXTURE_IMAGE = URL.createObjectURL(
 );
 
 const params = new URLSearchParams(window.location.search);
+const projectHash = new URLSearchParams(window.location.hash.slice(1));
+if (projectHash.get("screen") === "project") {
+    for (const [key, value] of projectHash) params.set(key, value);
+    for (const look of ["shell", "projects", "mission"] as const) {
+        if (!params.has(`look.${look}`)) setLook(look, "new");
+    }
+}
 const theme = params.get("theme") === "dark" ? "dark" : "light";
 const requestedLook = params.get("look") ?? (params.has("gallery") && params.has("approval-setup") ? "new" : "current");
 const look = requestedLook === "new" ? "new" : "current";
@@ -697,6 +707,109 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
+        const patch = (change: Partial<ClientState>): void =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch(change);
+        const compatibility =
+            params.has("pcompat") || empty?.startsWith("project-") || params.get("errors") === "project";
+        if (compatibility) {
+            client.fetchTimelineProject = async () => {
+                throw new JournalApiError("Not found", 404);
+            };
+        } else {
+            const emptySummary = new Set(params.get("pempty")?.split(","));
+            const fixture = projectSummaryFixture(
+                now,
+                project.detail,
+                emptySummary,
+                params.has("pneeds"),
+                params.has("pdone"),
+            );
+            const pview = params.get("pview");
+            if (pview === "history" || pview === "missions" || pview === "files") {
+                state.trackerView = { ...state.trackerView!, projectSection: pview };
+            }
+            if (params.get("pneeds") === "count") project.detail.needs_you = project.detail.needs_you.slice(0, 10);
+            const errorPart = params.get("perror");
+            let retried = false;
+            if (errorPart)
+                document.addEventListener(
+                    "click",
+                    (event) => {
+                        if ((event.target as HTMLElement).closest("button")?.textContent?.trim() === "Retry")
+                            retried = true;
+                    },
+                    true,
+                );
+            const read = async (part: string): Promise<void> => {
+                if (params.get("pload") === part) await new Promise<void>(() => undefined);
+                if (errorPart === part && !retried) throw new Error("Fixture load failed");
+            };
+            client.fetchTimelineProject = async () => {
+                await read("summary");
+                return fixture.summary;
+            };
+            client.fetchTimelineProjectHistory = async (_id, before) => {
+                await read("history");
+                return before ? fixture.earlier : fixture.history;
+            };
+            client.loadMoreProjectActivity = async () => {
+                patch({ trackerProjectFeedLoading: true });
+                try {
+                    await read("files");
+                } finally {
+                    patch({ trackerProjectFeedLoading: false });
+                }
+                const shown = client.getSnapshot().trackerProject;
+                if (shown?.files?.next_before)
+                    patch({
+                        trackerProject: {
+                            ...shown,
+                            files: { ...fixture.moreFiles, rows: [...shown.files.rows, ...fixture.moreFiles.rows] },
+                        },
+                    });
+            };
+            client.loadProject = async () => {
+                if (!client.getSnapshot().trackerProject) patch({ trackerProject: project.detail });
+            };
+            client.loadMission = async (id) => {
+                const mission = project.detail.missions.find((row) => row.num === Number(id));
+                if (mission)
+                    patch({ trackerMission: { ...detail, mission, items: [], milestones: [], conversations: [] } });
+            };
+            const milestone = fixture.history.weeks[0]?.milestones[0];
+            if (milestone) {
+                const event: JournalEvent = {
+                    convo_id: milestone.convo_id,
+                    seq: milestone.seq,
+                    ts: milestone.created_at,
+                    sender: "agent:alice",
+                    type: "text",
+                    payload: { body: "Search is live on staging." },
+                };
+                state.conversations = [
+                    {
+                        id: milestone.convo_id,
+                        title: "Search rehearsal",
+                        session_state: "done",
+                        last_seq: milestone.seq,
+                        unread_count: 0,
+                        read_up_to_seq: milestone.seq,
+                        snippet: "Search is live on staging.",
+                        created_at: milestone.created_at,
+                    },
+                ];
+                client.selectConversation = async (id) => {
+                    patch({
+                        trackerView: undefined,
+                        trackerProject: null,
+                        trackerMission: null,
+                        trackerItem: null,
+                        selectedConversationId: id,
+                        events: [event],
+                    });
+                };
+            }
+        }
         if (params.get("errors") === "project") {
             state.projectLoadError = { id: String(project.detail.project.num), message: "Fixture load failed" };
             let attempts = 0;

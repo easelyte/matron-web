@@ -550,3 +550,177 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_ProjectHost .mn_Cols:has(.mn_PjLatestCard .mn_ScreenEmpty) .mn_PjMissionsCard {
     order: 3;
 }
+
+[data-look="new"] .mn_PjSummaryHost .mn_Page {
+    max-width: 66ch;
+    gap: var(--matron-space-section-inset);
+    padding-inline: var(--matron-space-page-inset-wide);
+}
+
+[data-look="new"]
+    [data-side="on"]
+    .mn_PjSummaryHost
+    .mn_PageHead:has(> .mn_Back):not(:has(.mn_PjNote, .mn_ShellHistory)) {
+    display: none;
+}
+
+[data-look="new"] :is(.mn_PjWords, .mn_PjNext, .mn_PjWeek) p,
+[data-look="new"] p.mn_PjMore {
+    margin: 0;
+}
+
+[data-look="new"] .mn_PjTitle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_PjTitle .mn_IconButton {
+    flex: none;
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_PjWords,
+[data-look="new"] .mn_PjWeek {
+    display: grid;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_PjTitle .mn_PageTitle {
+    font-size: var(--matron-type-root-title);
+    font-weight: var(--matron-weight-bold);
+}
+
+[data-look="new"] .mn_PjSentence {
+    font-size: var(--matron-type-item-title);
+}
+
+[data-look="new"] .mn_PjNext {
+    font-size: var(--matron-type-row-title);
+}
+
+[data-look="new"] .mn_PjRow .mn_Dot_waiting {
+    background: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_PjLabel {
+    margin: 0 0 var(--matron-space-2);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--matron-weight-semibold);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_PjRows {
+    display: grid;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PjRows:empty {
+    display: none;
+}
+
+[data-look="new"] .mn_PjRow {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: var(--matron-height-glass);
+    padding: var(--matron-space-2) var(--matron-space-panel-gutter);
+    gap: var(--matron-space-3);
+    border: 0;
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-sunken);
+    color: inherit;
+    font: inherit;
+    font-size: var(--matron-type-row-title);
+    text-align: left;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_PjRow:enabled:hover {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_PjRow:disabled {
+    opacity: var(--matron-opacity-disabled-ratio);
+    cursor: default;
+}
+
+[data-look="new"] .mn_PjRowTitle {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_PjRowTitle .mn_PjCount {
+    display: block;
+}
+
+[data-look="new"] :is(.mn_PjCount, .mn_PjMore) {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_PjMore {
+    justify-self: start;
+}
+
+[data-look="new"] :is(.mn_PjRow, .mn_PjBack, .mn_PjMore) svg {
+    flex: none;
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_PjBack {
+    display: flex;
+    align-items: center;
+    min-height: var(--matron-height-glass);
+    gap: var(--matron-space-2);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_PjPicture {
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 12 / 5;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_PjPicture :is(img, video) {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: cover;
+}
+
+[data-look="new"] .mn_PjPicture video {
+    object-fit: contain;
+}
+
+[data-look="new"] .mn_PjSummaryHost .mn_PjFolds {
+    display: block;
+}
+
+[data-look="new"] .mn_ProjectHost .mn_PjSectionFiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_ProjectHost .mn_PjSectionFiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+[data-look="new"] .mn_PjSharing {
+    display: contents;
+}

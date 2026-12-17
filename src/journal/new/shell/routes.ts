@@ -45,12 +45,14 @@ import { createContext, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { parseTrackerLinkPath } from "../../link-path";
-import type { ClientState } from "../../types";
+import type { ClientState, ProjectSection } from "../../types";
 import { isInstalledWindow, subscribeInstalledWindow } from "./installed-window";
 
 export type ShellScreen =
     "coordinator" | "projects" | "for-you" | "chats" | "memories" | "search" | "ops" | "settings" | "more";
 export type NumberKind = "item" | "mission" | "project";
+
+type ProjectOrigin = { num: number; section: ProjectSection };
 
 /** What an address names. `tab` is the tab inside the screen, when the address carries one. */
 export type Route = (
@@ -65,6 +67,8 @@ export type Route = (
           own: boolean;
           /** What the number is, when known (an entry the shell wrote says); else it is looked up. */
           numberKind?: NumberKind;
+          projectSection?: ProjectSection;
+          projectOrigin?: ProjectOrigin;
       }
 ) & { tab?: string };
 
@@ -139,6 +143,12 @@ function numberLocation(
     screen: ShellScreen,
     tab: string | undefined,
 ): ShellLocation {
+    const projectSection = state.trackerView?.projectSection;
+    const projectNum = state.trackerView?.selectedProjectId;
+    const section = numberKind === "project" ? projectSection : undefined;
+    const projectOrigin =
+        !section && projectSection && projectNum != null ? { num: projectNum, section: projectSection } : undefined;
+    const path = withTab(`/u/${encodeURIComponent(username)}/${num}`, tab);
     let name: string | undefined;
     if (numberKind === "item" && state.trackerItem?.item.num === num) name = state.trackerItem.item.title;
     if (numberKind === "mission" && state.trackerMission?.mission?.num === num)
@@ -146,11 +156,20 @@ function numberLocation(
     if (numberKind === "project" && state.trackerProject?.project.num === num)
         name = state.trackerProject.project.title;
     return {
-        path: withTab(`/u/${encodeURIComponent(username)}/${num}`, tab),
+        path: section ? `${path}${tab ? "&" : "?"}section=${section}` : path,
         title: windowTitle(name?.trim() || `#${num}`),
         screen,
-        pane: `number:${num}`,
-        route: { kind: "number", user: username, num, own: true, numberKind, ...(tab ? { tab } : {}) },
+        pane: section ? `number:${num}:${section}` : `number:${num}`,
+        route: {
+            kind: "number",
+            user: username,
+            num,
+            own: true,
+            numberKind,
+            ...(section ? { projectSection: section } : {}),
+            ...(projectOrigin ? { projectOrigin } : {}),
+            ...(tab ? { tab } : {}),
+        },
     };
 }
 
@@ -227,13 +246,19 @@ function decode(part: string): string | null {
 export function parseRoute(path: string, username: string): Route | null {
     const queryAt = path.indexOf("?");
     const pathname = queryAt < 0 ? path : path.slice(0, queryAt);
-    const tab = queryAt < 0 ? null : new URLSearchParams(path.slice(queryAt + 1)).get("tab");
+    const query = new URLSearchParams(queryAt < 0 ? "" : path.slice(queryAt + 1));
+    const tab = query.get("tab");
     const extra = tab ? { tab } : {};
 
     const link = parseTrackerLinkPath(pathname);
     if (link) {
         const own = Boolean(username) && link.user === username;
-        return { kind: "number", user: link.user, num: link.num, own, ...extra };
+        const section = query.get("section");
+        const project =
+            section === "history" || section === "missions" || section === "files"
+                ? ({ numberKind: "project", projectSection: section } as const)
+                : {};
+        return { kind: "number", user: link.user, num: link.num, own, ...extra, ...project };
     }
     const match = /(?:^|\/)app\/(.*)$/.exec(pathname);
     if (!match) return null;
@@ -322,8 +347,18 @@ export async function applyRoute(
             return { ok: true };
         case "number": {
             if (!route.own) return { ok: false, reason: "others" };
-            if (route.numberKind === "item") client.openTrackerItem(route.num);
+            if (route.projectOrigin && (route.numberKind === "item" || route.numberKind === "mission")) {
+                const item = route.numberKind === "item";
+                client.openTrackerView({
+                    view: item ? "inbox" : "missions",
+                    itemId: item ? route.num : null,
+                    missionId: item ? null : route.num,
+                    projectId: route.projectOrigin.num,
+                    projectSection: route.projectOrigin.section,
+                });
+            } else if (route.numberKind === "item") client.openTrackerItem(route.num);
             else if (route.numberKind === "mission") client.openTrackerMission(route.num);
+            else if (route.projectSection) client.openTrackerProject(route.num, route.projectSection);
             else if (route.numberKind === "project") client.openTrackerProject(route.num);
             else {
                 const result = await client.openLinkedNumber(route.num, current, opened);
@@ -402,11 +437,15 @@ export interface ShellHistorySnapshot {
     unresolved: { route: Route; reason: ApplyFailure } | null;
     /** The tab the address names (on load, Back or Forward), for the screen to select. */
     addressTab: string | undefined;
+    /** The chat was reached from a project drill-down one entry back. */
+    projectChatBack?: true;
 }
 
 interface EntryState {
     shellIndex: number;
     numberKind?: NumberKind;
+    projectOrigin?: ProjectOrigin;
+    projectChatBack?: true;
 }
 
 /** What a user's move changes: a new value in any of these is a step, even to the same address. */
@@ -706,7 +745,7 @@ export class ShellHistory {
             }
         };
         const opening =
-            loaded && route.kind === "number" && this.client.hasPendingPathLink()
+            loaded && route.kind === "number" && !route.projectSection && this.client.hasPendingPathLink()
                 ? this.openLoadedLink(current, opened)
                 : this.applyWhenListed(route, current, opened);
         void opening
@@ -772,7 +811,13 @@ export class ShellHistory {
             return;
         }
         const route: Route =
-            parsed.kind === "number" && entry?.numberKind ? { ...parsed, numberKind: entry.numberKind } : parsed;
+            parsed.kind === "number" && entry?.numberKind
+                ? {
+                      ...parsed,
+                      numberKind: entry.numberKind,
+                      ...(entry.projectOrigin ? { projectOrigin: entry.projectOrigin } : {}),
+                  }
+                : parsed;
         if (this.moreBase !== undefined && routeTarget(route, user) === pathOnly(this.moreBase)) {
             this.moreBase = undefined;
             this.shown = null;
@@ -899,9 +944,19 @@ export class ShellHistory {
             this.index += 1;
             this.max = this.index;
         }
+        const previous = this.shown?.route;
+        const chatFromProject =
+            next.route.kind === "chat" &&
+            (how === "push"
+                ? previous?.kind === "number" && previous.projectSection
+                : entryState(this.win.history.state)?.projectChatBack);
         const state: EntryState = {
             shellIndex: this.index,
             ...(next.route.kind === "number" && next.route.numberKind ? { numberKind: next.route.numberKind } : {}),
+            ...(next.route.kind === "number" && next.route.projectOrigin
+                ? { projectOrigin: next.route.projectOrigin }
+                : {}),
+            ...(chatFromProject ? { projectChatBack: true } : {}),
         };
         const url = joinPath(this.base, next.path);
         if (how === "push") this.win.history.pushState(state, "", url);
@@ -937,6 +992,7 @@ export class ShellHistory {
             more: this.moreBase !== undefined,
             unresolved,
             addressTab,
+            ...(entryState(this.win.history.state)?.projectChatBack ? { projectChatBack: true as const } : {}),
         };
     }
 
@@ -948,7 +1004,8 @@ export class ShellHistory {
             prev.canBack === next.canBack &&
             prev.canForward === next.canForward &&
             prev.unresolved === next.unresolved &&
-            prev.addressTab === next.addressTab
+            prev.addressTab === next.addressTab &&
+            prev.projectChatBack === next.projectChatBack
         )
             return;
         this.snapshot = next;

@@ -11,7 +11,16 @@ Please see LICENSE files in the repository root for full details.
  * Latest feed over two days, files, decisions and sessions on two boxes.
  */
 
-import type { Milestone, Mission, Project, ProjectDetail } from "../../types";
+import type {
+    Milestone,
+    Mission,
+    Project,
+    ProjectDetail,
+    ProjectFeedPage,
+    ProjectFileRow,
+    TimelineProjectHistoryPage,
+    TimelineProjectSummary,
+} from "../../types";
 import { missionFixture } from "../mission/fixtures";
 
 const MIN = 60_000;
@@ -191,4 +200,127 @@ export function projectFixture(now: number): { detail: ProjectDetail; projects: 
         mission(205, "Retire the old status page", { project_id: null, project_num: null }),
     ];
     return { detail, projects: others, missions: [...missions, ...outside] };
+}
+
+export function projectSummaryFixture(
+    now: number,
+    detail: ProjectDetail,
+    empty = new Set<string>(),
+    many = false,
+    doneOnly = false,
+): {
+    summary: TimelineProjectSummary;
+    history: TimelineProjectHistoryPage;
+    earlier: TimelineProjectHistoryPage;
+    moreFiles: ProjectFeedPage<ProjectFileRow>;
+} {
+    const next = "A rehearsal on Monday, then the switch-over and launch on Wednesday.";
+    const project = detail.project;
+    project.title = "Docs site launch";
+    project.status =
+        "Search is live on staging, pages load in under a second, and the getting-started guide is drafted.";
+    const wait = { ...detail.needs_you[0], title: "Approve the getting-started copy" };
+    const tasks = [
+        "Check the redirect list",
+        "Review the launch checklist",
+        "Choose the search placeholder",
+        "Confirm the rehearsal time",
+        "Approve the changelog",
+        "Review the onboarding examples",
+        "Check the mobile navigation",
+        "Pick the release date",
+        "Review the accessibility notes",
+        "Approve the help links",
+        "Review the fallback page",
+    ];
+    const waits = [
+        wait,
+        ...tasks.map((title, offset) => ({ ...wait, id: `wait-${offset}`, num: 330 + offset, title })),
+    ];
+    detail.needs_you = empty.has("needs") ? [] : many ? [...waits, waits[10]] : [wait];
+
+    if (empty.has("missions")) detail.missions = [];
+    else {
+        const closed = detail.missions.find((mission) => mission.state === "closed")!;
+        closed.close_summary = "Shipped with the last release.";
+        if (doneOnly) detail.missions = [closed];
+    }
+
+    const weekMs = 7 * 24 * HOUR;
+    const date = new Date(now);
+    const monday = Date.UTC(
+        date.getUTCFullYear(),
+        date.getUTCMonth(),
+        date.getUTCDate() - ((date.getUTCDay() + 6) % 7),
+    );
+    const week = (start: number) => ({
+        week: new Date(start).toISOString().slice(0, 10),
+        start,
+        end: start + weekMs,
+        card: null,
+        milestones: [],
+        more_milestones: 0,
+    });
+    const media = { blob_id: "fixture-trace", content_type: "image/png", name: "Search preview" };
+    const clip = { blob_id: "fixture-clip-1", content_type: "video/mp4", name: "Rehearsal.mp4" };
+    const latest = {
+        ...week(monday),
+        card: { sentence: project.status, media },
+        milestones: [
+            {
+                ...detail.recent_milestones[0],
+                title: "Search is live on staging",
+                created_at: monday + 25 * HOUR,
+            },
+        ],
+        more_milestones: 4,
+    };
+    const last = { ...week(monday - weekMs), card: { sentence: "The first rehearsal ran on staging.", media: clip } };
+    let monthCrossing = monday - 2 * weekMs;
+    while (new Date(monthCrossing).getUTCMonth() === new Date(monthCrossing + 6 * 24 * HOUR).getUTCMonth()) {
+        monthCrossing -= weekMs;
+    }
+    const older = [week(monthCrossing), week(monthCrossing - weekMs)];
+    const history = empty.has("history")
+        ? { weeks: [], next_before: null }
+        : { weeks: [latest, last], next_before: last.week };
+
+    const extraFiles: ProjectFileRow[] = [
+        { ...clip, source: { convo_id: "c-191", seq: 5 } },
+        {
+            blob_id: "fixture-item-notes",
+            name: "Review notes.md",
+            content_type: "text/markdown",
+            source: { item_num: 301 },
+        },
+    ];
+    const firstFiles = detail.files?.rows ?? [];
+    const fileCursor = "older-files";
+    const total = firstFiles.length + extraFiles.length;
+    detail.files = empty.has("files")
+        ? { total: 0, rows: [], next_before: null }
+        : { total, rows: firstFiles, next_before: fileCursor };
+
+    const open = detail.missions.filter((mission) => mission.state === "open").length;
+    const bare = ["next", "needs", "history", "missions", "files"].every((key) => empty.has(key));
+    return {
+        summary: {
+            project: { id: project.id, num: project.num, title: project.title, state: project.state, live: open > 0 },
+            media: bare ? null : media,
+            sentence: bare ? null : project.status,
+            sentence_source: bare ? null : "status",
+            next: empty.has("next") ? null : next,
+            needs_you: detail.needs_you.slice(0, 10),
+            needs_you_total: empty.has("needs") ? 0 : many ? waits.length : 1,
+            counts: {
+                weeks: empty.has("history") ? 0 : history.weeks.length + older.length,
+                missions_open: open,
+                missions_done: detail.missions.length - open,
+                files: detail.files.total,
+            },
+        },
+        history,
+        earlier: { weeks: older, next_before: null },
+        moreFiles: { total, rows: extraFiles, next_before: null },
+    };
 }

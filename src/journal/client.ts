@@ -131,6 +131,7 @@ import {
     type NewSessionOffer,
     type PendingMessage,
     type Project,
+    type ProjectDetail,
     type RecentFolder,
     rendersAsTopLevelRow,
     type RpcReply,
@@ -164,6 +165,9 @@ import {
     type AccountEmail,
     utf8Length,
     type TimelineFinishedPage,
+    type TimelineProjectHistoryPage,
+    type TimelineProjectSummary,
+    type ProjectSection,
     type TimelineListRow,
     type TimelineWeek,
     type TimelineWeekSummary,
@@ -852,6 +856,7 @@ export class MatronJournalClient {
     // reconnect replay; `left` then `current_changed`) costs one GET.
     private conversationMissionsRefetchTimer?: number;
     private trackerProjectGen = 0;
+    private trackerProjectFeedRequest?: ProjectDetail;
     // Pending marker-driven inbox refetch. A burst of `item` markers (a reconnect replay, a batch of
     // agent writes) coalesces into ONE inbox walk instead of one per marker.
     private trackerInboxRefetchTimer?: number;
@@ -3182,6 +3187,7 @@ export class MatronJournalClient {
             missionId?: number | null;
             memoryName?: string | null;
             projectId?: number | null;
+            projectSection?: ProjectSection | null;
             /** true opens the latest briefing in full (Projects view); false closes it. */
             briefing?: boolean;
         } = {},
@@ -3196,7 +3202,8 @@ export class MatronJournalClient {
             opts.itemId !== undefined ||
             opts.missionId !== undefined ||
             opts.memoryName !== undefined ||
-            opts.projectId !== undefined;
+            opts.projectId !== undefined ||
+            opts.projectSection !== undefined;
         const briefingOpen =
             opts.briefing !== undefined
                 ? opts.briefing || undefined
@@ -3212,6 +3219,10 @@ export class MatronJournalClient {
             selectedProjectId: opts.projectId === null ? undefined : (opts.projectId ?? prev?.selectedProjectId),
             ...(briefingOpen ? { briefingOpen } : {}),
         };
+        const section =
+            opts.projectSection ??
+            (opts.projectSection === undefined && opts.projectId === undefined ? prev?.projectSection : undefined);
+        if (next.selectedProjectId != null && section) next.projectSection = section;
         // Omit an absent selection rather than carrying `key: undefined`.
         if (next.selectedMemoryName === undefined) delete next.selectedMemoryName;
         // The tracker covers the transcript: a jump still paging history is dropped, and a target
@@ -3469,13 +3480,13 @@ export class MatronJournalClient {
     }
 
     /** Opens a project page on the Projects view (the tracker's "missions" view key). */
-    public openTrackerProject(num: number): void {
+    public openTrackerProject(num: number, projectSection?: ProjectSection): void {
         if (this.state.trackerProject && this.state.trackerProject.project.num !== num) {
             this.patch({ trackerProject: null });
         }
         if (this.state.trackerItem) this.patch({ trackerItem: null });
         if (this.state.trackerMission) this.patch({ trackerMission: null });
-        this.openTrackerView({ view: "missions", projectId: num, missionId: null, itemId: null });
+        this.openTrackerView({ view: "missions", projectId: num, projectSection, missionId: null, itemId: null });
     }
 
     public openTrackerMission(num: number): void {
@@ -5033,8 +5044,10 @@ export class MatronJournalClient {
             const view = this.state.trackerView;
             const followMerge =
                 detail.merged_from && view?.selectedProjectId === Number(key) && detail.project.num !== Number(key);
+            this.trackerProjectFeedRequest = undefined;
             this.patch({
                 trackerProject: detail,
+                ...(this.state.trackerProjectFeedLoading ? { trackerProjectFeedLoading: false } : {}),
                 projectLoadError: undefined,
                 ...(followMerge && view ? { trackerView: { ...view, selectedProjectId: detail.project.num } } : {}),
             });
@@ -5048,13 +5061,14 @@ export class MatronJournalClient {
     /** The project page's "Show more" once every loaded row of its Latest feed shows: the next page
      *  of every roll-up kind that still has one, fetched together and appended. A page that lands
      *  after the page moved to another project is dropped; a failed fetch keeps the list as it is. */
-    public async loadMoreProjectActivity(): Promise<void> {
+    public async loadMoreProjectActivity(only?: "files"): Promise<void> {
         const api = this.api;
         const detail = this.state.trackerProject;
-        if (!api || !detail || this.state.trackerProjectFeedLoading) return;
-        const kinds = kindsWithMore(detail);
+        if (!api || !detail || this.trackerProjectFeedRequest === detail) return;
+        const kinds = only ? (detail.files?.next_before ? [only] : []) : kindsWithMore(detail);
         if (kinds.length === 0) return;
         const gen = this.trackerProjectGen;
+        this.trackerProjectFeedRequest = detail;
         this.patch({ trackerProjectFeedLoading: true });
         try {
             const pages = await Promise.all(
@@ -5070,10 +5084,14 @@ export class MatronJournalClient {
             let current = detail;
             for (const [kind, page] of pages) current = appendFeedPage(current, kind, page);
             this.patch({ trackerProject: current });
-        } catch {
+        } catch (error) {
+            if (only && this.api === api && this.trackerProjectFeedRequest === detail) throw error;
             // The rows already on the page stay; the button offers the fetch again.
         } finally {
-            if (this.api === api) this.patch({ trackerProjectFeedLoading: false });
+            if (this.api === api && this.trackerProjectFeedRequest === detail) {
+                this.trackerProjectFeedRequest = undefined;
+                this.patch({ trackerProjectFeedLoading: false });
+            }
         }
     }
 
@@ -6046,6 +6064,14 @@ export class MatronJournalClient {
 
     /** The projects timeline (Projects in the new look). Each read throws when signed out or on a
      *  failed request; the screen that asked shows the failure and offers a retry. */
+    public async fetchTimelineProject(id: string): Promise<TimelineProjectSummary> {
+        return this.timelineApi().timelineProject(id);
+    }
+
+    public async fetchTimelineProjectHistory(id: string, before?: string): Promise<TimelineProjectHistoryPage> {
+        return this.timelineApi().timelineProjectHistory(id, before);
+    }
+
     public async fetchTimelineWeeks(
         before?: string | null,
     ): Promise<{ weeks: TimelineWeekSummary[]; next_before: string | null }> {
