@@ -119,6 +119,8 @@ import {
 } from "./item-context";
 import { buildTrackerMediaCorpus, InlineBody } from "./ItemAttachments";
 import { hidingReplacedComments } from "./replaced-comments";
+import { hidingAutoApprovedReplies } from "./auto-approved";
+import { useDisplayMode } from "../display-mode";
 import { useWorkingLabel, WorkingIndicator } from "./working";
 import { DetailBack } from "../new/shell/BackHistory";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
@@ -1110,10 +1112,6 @@ function ItemThread({
         if (ids.length > 0) attemptedRef.current = [...attemptedRef.current, { body, ids }];
     };
 
-    // The thread as shown: a reply the user cancelled and then sent again edited is left out, so the
-    // edit stands alone in its place.
-    const thread = useMemo(() => hidingReplacedComments(comments), [comments]);
-
     // Read state: an open item counts as seen, with its comments up to the newest one rendered, and
     // is reported again whenever a newer comment renders.
     const newestCommentAt = comments.reduce((newest, comment) => Math.max(newest, comment.created_at), 0);
@@ -1234,6 +1232,14 @@ function ItemThread({
     const spawnRequestId = spawnConsentRequestId(item);
     const originSeq = conversations.find((conversation) => conversation.id === item.origin_convo_id)?.last_seq;
     const spawnRows = useSpawnConsentRows(client, item.origin_convo_id, spawnRequestId, originSeq);
+    // The thread as shown: a reply the user cancelled and then sent again edited is left out, so the
+    // edit stands alone in its place. Quiet and Standard also leave out the agent's replies on a
+    // request the Coordinator approved by itself, unless it failed.
+    const displayMode = useDisplayMode(client);
+    const thread = useMemo(
+        () => hidingAutoApprovedReplies(hidingReplacedComments(comments), displayMode, spawnRows),
+        [comments, displayMode, spawnRows],
+    );
     // The full card, task and all, is on the page: the body would repeat it. A read-only card (no
     // task) or a body with attachments keeps the body.
     const spawnCardDrawn =

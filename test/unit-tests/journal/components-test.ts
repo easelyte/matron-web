@@ -6,7 +6,6 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { readQueueCard } from "../../../src/journal/queued-release";
-import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY } from "../../../src/journal/show-the-work";
 import { loadChatsSkin } from "../../../src/journal/chats-look";
 import { reloadLooks, setLook } from "../../../src/journal/look";
 import React, { act } from "react";
@@ -83,6 +82,7 @@ function signedInClient(
     const client = new MatronJournalClient();
     internals(client).state = {
         ...client.getSnapshot(),
+        userSettings: { notices: true, display_mode: "developer" },
         phase: "signed-in",
         session: SESSION,
         conversations: [CONVERSATION],
@@ -145,10 +145,8 @@ async function openMenu(container: HTMLElement): Promise<void> {
 
 beforeEach(() => {
     localStorage.clear();
-    // These suites pin the per-event thread (Show the work ON = the pre-v6 rendering). The v6
-    // default (OFF: one Under-the-hood card per turn) is covered in __tests__/turn-thread.test.tsx.
-    localStorage.setItem(SHOW_THE_WORK_KEY, "true");
-    resetShowTheWorkForTests();
+    // These suites pin the per-event thread (Developer mode = the pre-v6 rendering, set in
+    // signedInClient). The default per-turn card is covered in __tests__/turn-thread.test.tsx.
 });
 
 describe("startup file deep link", () => {

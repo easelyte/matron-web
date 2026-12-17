@@ -25,7 +25,6 @@ import {
     resetRememberedToggles,
 } from "../headline-list";
 import { reloadLooks, setLook } from "../look";
-import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY } from "../show-the-work";
 import type { Step, TurnItem } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
@@ -36,6 +35,7 @@ jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 const SESSION: Session = { serverUrl: "https://journal.example", token: "t", deviceId: 1, userId: 2, username: "op" };
 const T0 = 1_790_000_000_000;
 
+let developer = false;
 let stepSeq = 0;
 const read = (path: string): Step => ({
     kind: "step",
@@ -245,7 +245,7 @@ describe("helper thread in the app (Developer view off)", () => {
 
     beforeEach(() => {
         localStorage.clear();
-        resetShowTheWorkForTests();
+        developer = false;
         resetRememberedToggles();
         container = document.createElement("div");
         document.body.append(container);
@@ -255,7 +255,7 @@ describe("helper thread in the app (Developer view off)", () => {
         await act(async () => root.unmount());
         container.remove();
         localStorage.clear();
-        resetShowTheWorkForTests();
+        developer = false;
     });
 
     function setup(selected: "parent" | "child", turns = EXPANDED_HELPER_TURNS + 1): MatronJournalClient {
@@ -273,6 +273,7 @@ describe("helper thread in the app (Developer view off)", () => {
         const instance = new MatronJournalClient();
         (instance as unknown as { state: ClientState }).state = {
             ...instance.getSnapshot(),
+            userSettings: { notices: true, display_mode: developer ? "developer" : "standard" },
             phase: "signed-in",
             session: SESSION,
             conversations: [convo("p", { title: "Parent", created_at: T0 - 1000 }), child],
@@ -332,7 +333,7 @@ describe("helper thread in the app (Developer view off)", () => {
 
     it("new Chats developer helper opens its raw steps and result", async () => {
         setLook("chats", "new");
-        localStorage.setItem(SHOW_THE_WORK_KEY, "true");
+        developer = true;
         const client = setup("parent");
         try {
             await act(async () => root.render(<MatronApp client={client} />));
@@ -350,7 +351,7 @@ describe("helper thread in the app (Developer view off)", () => {
     });
 
     it("Developer view on keeps today's flat timeline in the helper thread", async () => {
-        localStorage.setItem(SHOW_THE_WORK_KEY, "true");
+        developer = true;
         const client = setup("child");
         await act(async () => root.render(<MatronApp client={client} />));
         expect(container.querySelector(".mj_Headlines")).toBeNull();

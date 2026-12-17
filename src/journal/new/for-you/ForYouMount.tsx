@@ -20,6 +20,7 @@ import { copyText } from "../../clipboard";
 import type { ClientState, Session, TrackerComment, TrackerItem, TrackerResolution } from "../../types";
 import { fromTrackerItem, rowOffersItemAnswers, type ForYouItem, type ForYouTab } from "./model";
 import { ApprovalKeySetupBanner, approvalSetupStorageKey } from "./ApprovalKeySetupBanner";
+import { parseDisplayMode } from "../../display-mode";
 import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
 
 export { itemLink } from "../../link-path";
@@ -102,6 +103,8 @@ export function ForYouMount({
     detail?: React.ReactNode;
 }): React.ReactElement {
     const [feedback, setFeedback] = useState<Feedback>();
+    // Quiet opens on what needs the person; the other modes open on everything that is open.
+    const startTab = parseDisplayMode(state.userSettings?.display_mode) === "quiet" ? "needs-you" : "all-open";
     const [twoFactorOffFor, setTwoFactorOffFor] = useState<Session>();
     const session = state.session;
     const setupKey = session && state.approvalSetupEligible ? approvalSetupStorageKey(session) : undefined;
@@ -286,6 +289,7 @@ export function ForYouMount({
             <ForYouScreen
                 items={items}
                 doneItems={doneItems}
+                initialTab={startTab}
                 counts={doneItems ? undefined : { done: null }}
                 now={Date.now()}
                 selectedNum={state.trackerView?.selectedItemId ?? null}
