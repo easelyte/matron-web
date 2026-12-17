@@ -42,7 +42,8 @@ export const TITLES = {
     desktop: { screen: [20, 15], sheet: [16] },
 };
 /** Where a title sits: a heading, or a header or bar. */
-const HEADING = 'h1, h2, [role="heading"], header, [class*="Header"], [class*="Bar"]:not([class*="TabBar"])';
+const HEADING =
+    'h1, h2, [role="heading"], header, [class*="Head"], [class*="_head"], [class*="Bar"]:not([class*="TabBar"])';
 export const FIELD = { phone: 16, desktop: 13 };
 /** At most this many text sizes besides the title on one surface. */
 export const MAX_TEXT = 3;
