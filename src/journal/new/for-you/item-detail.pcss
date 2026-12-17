@@ -1142,3 +1142,82 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-primary);
 }
+
+[data-look="new"] .mn_SecretRequest {
+    display: grid;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-6);
+    margin: var(--matron-space-3) 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+
+/* The detail stack already contributes its grid gap on both sides of the card. */
+[data-look="new"] .mn_FyDetail .mj_TrackerLinks.mn_SecretRequest {
+    margin: calc(var(--matron-space-3) - var(--matron-space-4)) 0 calc(var(--matron-space-6) - var(--matron-space-4));
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerFields:has(~ .mn_SecretRequest) {
+    margin-block-end: 0;
+}
+
+[data-look="new"] :is(.mn_SecretActions, .mn_SecretClarify) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_SecretClarify {
+    align-items: center;
+    padding: var(--matron-space-3) var(--matron-space-7);
+}
+
+[data-look="new"] :is(.mn_SecretRequest, .mn_SecretClarify) p {
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+:is([data-look="new"] :is(.mn_SecretActions, .mn_SecretClarify), [data-look="new"].mn_SecretEntry_sheet)
+    .mn_PillButton {
+    min-height: var(--matron-height-control);
+    gap: var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
+    text-decoration: none;
+}
+
+:is([data-look="new"] :is(.mn_SecretActions, .mn_SecretClarify), [data-look="new"].mn_SecretEntry_sheet)
+    .mn_PillButton_outline {
+    border-color: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-button-ring), transparent);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+}
+
+:is([data-look="new"] .mn_SecretActions, [data-look="new"].mn_SecretEntry_sheet) .mn_PillButton_filled {
+    border-color: var(--matron-accent-fill);
+    box-shadow: var(--matron-shadow-button);
+}
+
+[data-look="new"] .mn_SecretActions .mn_PillButton svg {
+    width: var(--matron-size-glyph-search);
+    height: var(--matron-size-glyph-search);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer:has(.mn_SecretClarify) {
+    inset-inline: 0;
+    bottom: 0;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer:has(.mn_SecretClarify) .mj_Composer_wrapper {
+    padding: 0 var(--matron-space-7) var(--matron-space-7);
+}
+
+@media (max-width: 599px) {
+    :is([data-look="new"] :is(.mn_SecretActions, .mn_SecretClarify), [data-look="new"].mn_SecretEntry_sheet)
+        .mn_PillButton {
+        font-size: var(--matron-type-body);
+        line-height: var(--matron-line-body-ratio);
+    }
+}

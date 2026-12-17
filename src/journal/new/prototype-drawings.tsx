@@ -67,6 +67,12 @@ export const prototypeDrawings = {
     clip: path(
         "M19.5 11.5l-7.6 7.6a4.5 4.5 0 0 1-6.4-6.4l7.6-7.6a3 3 0 0 1 4.3 4.3l-7.6 7.6a1.5 1.5 0 0 1-2.1-2.1l7-7",
     ),
+    lock: (
+        <>
+            <rect x="5.5" y="10.5" width="13" height="9" rx="2.5" />
+            <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+        </>
+    ),
     clock: (
         <>
             {circle("12", "12", "8")}

@@ -54,35 +54,38 @@ try {
                                 brackets.push({ top, bottom, left, right });
                             }
                         }
-                        const { top, bottom, left, right } = chip.getBoundingClientRect();
+                        const fragments = Array.from(chip.getClientRects(), ({ top, bottom, left, right }) => ({
+                            top,
+                            bottom,
+                            left,
+                            right,
+                        }));
+                        const bounds = li.getBoundingClientRect();
                         let opacity = 1;
                         for (let el = chip; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
                         return {
                             brackets,
-                            chip: { top, bottom, left, right },
+                            fragments,
                             opacity,
-                            within: right <= li.getBoundingClientRect().right + 1,
-                            lineHeight: parseFloat(getComputedStyle(li).lineHeight),
-                            chipLineBoxes: chip.getClientRects().length,
-                            linkDisplay: getComputedStyle(link).display,
+                            within: fragments.every(
+                                ({ left, right }) => left >= bounds.left - 1 && right <= bounds.right + 1,
+                            ),
                         };
                     });
                     const [open, close] = metrics.brackets;
-                    const chip = metrics.chip;
+                    const first = metrics.fragments[0];
+                    const last = metrics.fragments.at(-1);
+                    const onLine = (bracket, fragment) =>
+                        bracket.bottom > fragment.top && bracket.top < fragment.bottom;
                     console.log(name, specimen, JSON.stringify(metrics));
                     check(
-                        `${name} brackets share one line with chip`,
+                        `${name} brackets stay beside the first and last chip fragments`,
                         metrics.brackets.length === 2 &&
-                            metrics.chipLineBoxes === 1 &&
-                            open &&
-                            close &&
-                            Math.abs(open.top - close.top) < 1 &&
-                            open.bottom > chip.top &&
-                            close.bottom > chip.top &&
-                            open.top < chip.bottom &&
-                            close.top < chip.bottom &&
-                            open.right <= chip.left + 1 &&
-                            chip.right <= close.left + 1,
+                            first &&
+                            onLine(open, first) &&
+                            onLine(close, last) &&
+                            Math.abs(open.right - first.left) <= 1 &&
+                            Math.abs(last.right - close.left) <= 1,
                     );
                     check(`${name} chip bounded and fully opaque`, metrics.within && metrics.opacity === 1);
                     const bar = page.locator(".mj_PinnedSummary_bar");

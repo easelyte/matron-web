@@ -35,7 +35,9 @@ Please see LICENSE files in the repository root for full details.
  *       Coordinator requests data and deterministic read states, opened by the design driver
  *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
- *   &secret=opening|ready|multiline|sending|sent|retry|toolarge|answered|expired
+ *   &secret-sheet=card|opening|masked|multiline|no-metadata|sending|sent|open-retry|send-retry|too-large|answered|expired|old-box|redirect|http-error
+ *   &secret-gate=closed|task|human|shared|no-origin|wrong-label|wrong-title|body-only|http|no-host|untrusted|short|no-token|credentials|first-link
+ *   &secret-send=send-retry|answered|expired
  *       Secret sheet on For you with &state=detail-question&look.for-you=new&look.shell=new
  *   &voiceReview=1|0                                      enable/disable the new chat recorder's review step
  *
@@ -77,7 +79,7 @@ import {
     chatsDemoTasks,
 } from "./chats-demo";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
-import { ORDERED_LISTS, overflowMarkdown, RICH_TEXT, TASK_LIST } from "./rich-text";
+import { INLINE_PILLS, ORDERED_LISTS, overflowMarkdown, RICH_TEXT, TASK_LIST } from "./rich-text";
 import { boxNotesDemo, demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
@@ -1244,7 +1246,7 @@ function mountChats(): void {
         ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
     ];
     if (secretState) {
-        Object.assign(taskItems[0], secretItem, { origin_convo_id: selected });
+        Object.assign(taskItems[0], { origin_convo_id: selected }, secretItem);
         stubSecretViewer(CHATS_DEMO_NOW);
     }
     if (params.get("railProjectBadge") === "1") taskItems[0] = { ...taskItems[0], mission_id: "rail-demo" };
@@ -1353,6 +1355,7 @@ function mountChats(): void {
             ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED, params.get("mediaCases"))
             : params.has("richText") ||
                 params.has("richTextChips") ||
+                params.has("inlinePills") ||
                 params.has("scrollStress") ||
                 params.has("codeOverflow")
               ? [
@@ -1376,7 +1379,9 @@ function mountChats(): void {
                                     ].join("\n\n")
                                   : params.has("codeOverflow")
                                     ? overflowMarkdown(params.get("codeOverflow")!)
-                                    : RICH_TEXT,
+                                    : params.has("inlinePills")
+                                      ? INLINE_PILLS
+                                      : RICH_TEXT,
                             from: "assistant",
                         },
                     },
@@ -2598,12 +2603,35 @@ function mountMemories(): void {
     createRoot(document.getElementById("matron")!).render(<MatronApp client={client} />);
 }
 
-const secretState = params.get("secret");
+const secretGate = params.get("secret-gate");
+const secretSend = params.get("secret-send");
+const secretState = params.get("secret-sheet") ?? params.get("secret") ?? (secretGate || secretSend ? "card" : null);
 const secretOrigin = params.get("secret-viewer") ?? "https://box-a.example.com";
 const secretHref = `${secretOrigin}/secret?token=fixture`;
+const secretLinks = (url: string, title = "Enter secret"): TrackerItem["links"] => [{ title, url }];
+const secretBody = "I need the webhook signing secret to verify the example shop’s invoice events.";
+const secretGates: Record<string, Partial<TrackerItem>> = {
+    closed: { state: "closed" },
+    task: { kind: "task" },
+    human: { created_by: "user" },
+    shared: { contributor: { name: "alice", via: "agent" } },
+    "no-origin": { origin_convo_id: "" },
+    "wrong-label": { labels: ["Secret"] },
+    "wrong-title": { links: secretLinks(secretHref, "Enter Secret") },
+    "body-only": { links: [], body: `${secretBody} [Enter secret](${secretHref})` },
+    http: { links: secretLinks(secretHref.replace("https:", "http:")) },
+    "no-host": { links: secretLinks("https://") },
+    untrusted: { links: secretLinks("https://example.com/secret?token=fixture") },
+    short: { links: secretLinks(`${secretOrigin}/l/fixture`) },
+    "no-token": { links: secretLinks(`${secretOrigin}/secret`) },
+    credentials: { links: secretLinks(secretHref.replace("https://", "https://alice@")) },
+    "first-link": {
+        links: [...secretLinks(`${secretOrigin.replace("https:", "http:")}/secret`), ...secretLinks(secretHref)],
+    },
+};
 const secretItem = {
-    title: "Verify webhook events",
-    body: "Use the secure form to share the requested value.",
+    title: "Send the example shop webhook signing secret",
+    body: secretBody,
     kind: "question",
     state: "open",
     awaiting: "user",
@@ -2613,59 +2641,86 @@ const secretItem = {
     consent: null,
     labels: ["secret"],
     actions: [],
-    links: [{ title: "Enter secret", url: secretHref }],
+    links: secretLinks(secretHref),
+    ...(secretGate && secretGates[secretGate]),
 } satisfies Partial<TrackerItem>;
 
 function stubSecretViewer(now: number): void {
     const fetch = window.fetch.bind(window);
+    let read = false;
+    let sent = false;
+    let outcome = secretSend ?? secretState;
+    const metadata = {
+        token: "fixture",
+        label: secretState === "multiline" ? "TLS configuration" : "Webhook signing secret",
+        multiline: secretState === "multiline",
+        ...(secretState !== "no-metadata" && {
+            context:
+                secretState === "multiline"
+                    ? "Paste the PEM certificate or the JSON configuration for the example shop’s webhook."
+                    : "I’ll use it to verify that invoice events came from the example shop.",
+            expires_at: now + 2 * 60 * 60_000,
+        }),
+    };
     window.fetch = (input, init) => {
         const url = input instanceof Request ? input.url : String(input);
         if (url === `${SESSION.serverUrl}/notify` || url === `${SESSION.serverUrl}/coordinator`) {
             return Promise.resolve(Response.json({}));
         }
         if (url !== secretHref || params.has("secret-viewer")) return fetch(input, init);
-        if (secretState === "opening" || (secretState === "sending" && init?.method === "POST")) {
+        const post = init?.method === "POST";
+        if (secretState === "opening" || (secretState === "sending" && post)) {
             return new Promise((_resolve, reject) => {
                 init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
                     once: true,
                 });
             });
         }
-        if (secretState === "answered") return Promise.resolve(Response.json({ code: "answered" }, { status: 409 }));
-        if (secretState === "expired") return Promise.resolve(Response.json({ code: "expired" }, { status: 403 }));
-        if (init?.method === "POST") {
-            if (secretState === "retry") return Promise.resolve(Response.json({}, { status: 502 }));
-            if (secretState === "toolarge") return Promise.resolve(Response.json({}, { status: 413 }));
+        if (sent || (outcome === "answered" && (post || !secretSend))) {
+            sent = true;
+            return Promise.resolve(Response.json({ code: "answered" }, { status: 409 }));
+        }
+        if (outcome === "expired" && (post || !secretSend)) {
+            return Promise.resolve(Response.json({ code: "expired" }, { status: 403 }));
+        }
+        if (post) {
+            if (outcome === "retry" || outcome === "send-retry") {
+                outcome = null;
+                return Promise.resolve(Response.json({}, { status: 502 }));
+            }
+            if (outcome === "toolarge" || outcome === "too-large") {
+                outcome = null;
+                return Promise.resolve(Response.json({}, { status: 413 }));
+            }
+            sent = true;
             return Promise.resolve(Response.json({ ok: true }));
         }
-        return Promise.resolve(
-            Response.json({
-                token: "fixture",
-                label: secretState === "multiline" ? "Signing configuration" : "Webhook secret",
-                multiline: secretState === "multiline",
-                context: "The agent needs this value to verify incoming events.",
-                expires_at: now + 2 * 60 * 60_000,
-            }),
-        );
+        if (!read) {
+            read = true;
+            switch (secretState) {
+                case "open-retry":
+                    return Promise.resolve(Response.json({}, { status: 502 }));
+                case "old-box":
+                    return Promise.resolve(new Response("<form/>"));
+                case "redirect":
+                    return Promise.resolve(Response.redirect(secretHref, 307));
+                case "http-error":
+                    return Promise.resolve(Response.json({}, { status: 400 }));
+            }
+        }
+        return Promise.resolve(Response.json(metadata));
     };
 }
 
 async function openSecretFixture(): Promise<void> {
-    if (!secretState || params.has("secret-manual")) return;
-    await waitFor(".mj_TrackerLinks button");
-    document.querySelector<HTMLButtonElement>(".mj_TrackerLinks button")!.click();
-    await waitFor('[role="dialog"]');
-    if (["opening", "answered", "expired"].includes(secretState)) return;
+    if (!secretState || secretGate || secretState === "card" || params.has("secret-manual")) return;
+    await waitFor(".mn_SecretRequest button");
+    document.querySelector<HTMLButtonElement>(".mn_SecretRequest button")!.click();
+    if (!["sending", "sent", "retry", "send-retry", "toolarge", "too-large"].includes(secretState)) return;
     await waitFor(".mn_SecretEntry_field");
-    const multiline = secretState === "multiline";
-    const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(".mn_SecretEntry_field")!;
-    const prototype = multiline ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
-        field,
-        multiline ? '{\n  "example": true\n}' : "fixture value",
-    );
+    const field = document.querySelector<HTMLInputElement>(".mn_SecretEntry_field")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "fixture value saved");
     field.dispatchEvent(new Event("input", { bubbles: true }));
-    if (["ready", "multiline"].includes(secretState)) return;
     const submit = '[role="dialog"] button[type="submit"]:enabled';
     await waitFor(submit);
     document.querySelector<HTMLButtonElement>(submit)!.click();

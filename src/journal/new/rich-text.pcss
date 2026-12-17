@@ -132,9 +132,8 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-fill);
 }
 
-/* Brackets and adjacent punctuation travel with the link, even in a narrow
-   bullet. An inline flex box breaks only at its outer edges, not around the chip. */
-[data-look="new"] .mn_ItemRef_run:has(> .mj_TrackerLink) {
+/* Keep punctuation with legacy link targets in item detail and memory prose. */
+[data-look="new"] .mn_ItemRef_run:has(> .mj_TrackerLink):not(:has(.mn_ItemRef)) {
     display: inline-flex;
     align-items: baseline;
     max-width: 100%;
@@ -156,49 +155,47 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
 }
 
-/* Atomic inline references: the title can shrink, but the number stays with it. */
-[data-look="new"] .mn_ItemRef {
-    display: inline-flex;
-    align-items: baseline;
-    vertical-align: baseline;
-    max-width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-    gap: var(--matron-space-1);
-    padding: 0 var(--matron-space-3);
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--matron-radius-chip);
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-secondary);
-    font-size: var(--matron-type-meta);
-    font-weight: var(--matron-weight-medium);
-    line-height: calc(var(--matron-line-meta) - var(--matron-border-hair));
-    white-space: nowrap;
-}
-[data-look="new"] .mn_ItemRef:not([data-kind="item"]) {
-    gap: var(--matron-space-2);
-}
-[data-look="new"] .mn_ItemRef_number {
-    flex: none;
-    color: var(--matron-accent-fill);
-}
-[data-look="new"] .mn_ItemRef_title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
 [data-look="new"] .mj_TrackerLink:has(> .mn_ItemRef) {
-    display: inline-flex;
-    max-width: min(100%, var(--matron-width-item-reference));
-    white-space: nowrap;
-    vertical-align: baseline;
+    font: inherit;
+    color: var(--matron-text-primary);
     text-decoration: none;
-    opacity: 1;
 }
-/* A percentage cap inside an intrinsic flex run reserves the untruncated title width. */
-[data-look="new"] .mn_ItemRef_run > .mj_TrackerLink:has(> .mn_ItemRef) {
-    max-width: var(--matron-width-item-reference);
+
+/* Inline padding paints around each fragment without changing the line box. */
+[data-look="new"] .mn_ItemRef {
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    vertical-align: baseline;
+    padding: var(--matron-border-hair) var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
+    background: color-mix(in srgb, var(--matron-accent-fill) 10%, transparent);
+    overflow-wrap: anywhere;
 }
+
+[data-look="new"] .mj_TrackerLink:is(:hover, :focus-visible) > .mn_ItemRef {
+    background: color-mix(in srgb, var(--matron-accent-fill) 20%, transparent);
+}
+
+[data-look="new"] .mn_ItemRef_number {
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"] .mn_ItemRef_glyph {
+    display: inline-block;
+    position: relative;
+    inline-size: 1.1em;
+    block-size: 0;
+    vertical-align: baseline;
+}
+
+[data-look="new"] .mn_ItemRef_glyph svg {
+    position: absolute;
+    top: -0.76em;
+    inset-inline-start: 0;
+    inline-size: 0.85em;
+    block-size: 0.85em;
+}
+
 /* Prototype r8/r10: links underline in accent; clickable chips use the line fill. */
 [data-look="new"] a[href]:not(.mj_TrackerLinkChip):not(:has(> .mn_ItemRef)):hover,
 [data-look="new"] .mj_MissionChip_trigger:hover,
@@ -213,11 +210,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"]
-    :is(
-        .mj_TrackerLink:hover > :is(.mn_ItemRef, .mj_TrackerLinkTarget),
-        a.mj_TrackerLinkChip:hover,
-        .mj_SubagentPill:hover
-    ) {
+    :is(.mj_TrackerLink:hover > .mj_TrackerLinkTarget, a.mj_TrackerLinkChip:hover, .mj_SubagentPill:hover) {
     background: var(--matron-line-default);
     border-color: var(--matron-accent-fill);
 }
