@@ -737,6 +737,8 @@ function SecretEntryPlaceholder({ href, onClose }: { href?: string; onClose: () 
     );
 }
 
+const noSubscription = (): (() => void) => () => {};
+
 const SecretEntry = deferred<SecretEntryProps>(
     () => import(/* webpackChunkName: "secret-entry" */ "./SecretEntrySheet").then((module) => module.default),
     ({ href, onClose }, failed) => <SecretEntryPlaceholder href={failed ? href : undefined} onClose={onClose} />,
@@ -1184,7 +1186,7 @@ function ItemThread({
     }>();
     // Keep an open sheet through the item's close marker so it can show the send result.
     const secretLink = secretRequest || activeSecret ? secretRequestLink(item) : undefined;
-    const viewerOrigins = useSyncExternalStore(client.subscribe, () => {
+    const viewerOrigins = useSyncExternalStore(client.subscribe ?? noSubscription, () => {
         const { config, phase } = client.getSnapshot();
         return config?.secret_viewer_origins ?? (phase === "loading" ? null : undefined);
     });
