@@ -75,3 +75,17 @@ it.each([
         }),
     );
 });
+
+it.each([
+    [Response.json({ token: "fixture", label: "Webhook secret" }), "fallback"],
+    [Response.json({}, { status: 409 }), "answered"],
+    [Response.json({}, { status: 410 }), "expired"],
+])("rechecks the viewer after a POST transport failure", async (response, result) => {
+    const fetch = jest
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValueOnce(new TypeError("fetch failed"))
+        .mockResolvedValueOnce(response);
+    expect(await sendSecret(href, "fixture", "fixture value", signal)).toBe(result);
+    expect(fetch).toHaveBeenLastCalledWith(href, expect.objectContaining({ method: "GET" }));
+    expect(fetch.mock.calls[1][1]?.body).toBeUndefined();
+});

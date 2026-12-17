@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { PillButton, Sheet } from "../new/primitives/primitives";
 import { readSecret, sendSecret, type SecretDetails, type SecretFailure } from "./secret-request-client";
@@ -20,9 +20,9 @@ const errors = {
 
 type Phase = SecretFailure | "opening" | "ready" | "sending" | "sent";
 
-function expiryText(expiresAt: number): string {
-    const minutes = Math.ceil((expiresAt - Date.now()) / 60_000);
-    if (minutes <= 0) return "less than a minute";
+function expiryText(remaining: number): string {
+    if (remaining <= 60_000) return "less than a minute";
+    const minutes = Math.ceil(remaining / 60_000);
     const [count, unit] = minutes >= 60 ? [Math.ceil(minutes / 60), "hour"] : [minutes, "minute"];
     return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
@@ -30,10 +30,11 @@ function expiryText(expiresAt: number): string {
 export interface SecretEntryProps {
     href: string;
     host: string;
+    finishOpening: (open?: boolean) => void;
     onClose: () => void;
 }
 
-export default function SecretEntrySheet({ href, host, onClose }: SecretEntryProps): React.ReactElement {
+export default function SecretEntrySheet({ href, host, finishOpening, onClose }: SecretEntryProps): React.ReactElement {
     const formId = useId();
     const [phase, setPhase] = useState<Phase>("opening");
     const [details, setDetails] = useState<SecretDetails>();
@@ -41,6 +42,8 @@ export default function SecretEntrySheet({ href, host, onClose }: SecretEntryPro
     const [pasteHint, setPasteHint] = useState(false);
     const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
     const send = useRef<AbortController | null>(null);
+    const status = useRef<HTMLSpanElement>(null);
+    const [, setClock] = useState(0);
 
     function clearField(): void {
         if (field.current) field.current.value = "";
@@ -70,12 +73,14 @@ export default function SecretEntrySheet({ href, host, onClose }: SecretEntryPro
         void readSecret(href, opening.signal).then((result) => {
             if (opening.signal.aborted) return;
             if (typeof result === "object" && (!result.multiline || CSS.supports("-webkit-text-security", "disc"))) {
+                finishOpening();
                 setDetails(result);
                 setPhase("ready");
             } else if (result === "answered" || result === "expired") {
+                finishOpening();
                 setPhase(result);
             } else {
-                window.open(href, "_blank", "noopener,noreferrer");
+                finishOpening(true);
                 setPhase(result === "legacy" ? "legacy" : "fallback");
             }
         });
@@ -86,12 +91,51 @@ export default function SecretEntrySheet({ href, host, onClose }: SecretEntryPro
             window.removeEventListener("pagehide", forget);
             document.removeEventListener("visibilitychange", onVisibility);
         };
-    }, [href]);
+    }, [href, finishOpening]);
 
     const sending = phase === "sending";
     const editable = phase === "ready" || phase === "retry" || phase === "toolarge";
     const terminal =
         phase === "sent" || phase === "answered" || phase === "expired" || phase === "fallback" || phase === "legacy";
+
+    const expiresAt = details?.expiresAt;
+    const remaining = expiresAt === undefined ? 0 : expiresAt - Date.now();
+
+    useLayoutEffect(() => {
+        if (sending) status.current?.focus();
+        else if (editable) field.current?.focus();
+    }, [sending, editable, phase]);
+
+    useEffect(() => {
+        if (!editable || expiresAt === undefined) return;
+        const check = new AbortController();
+        let timer: ReturnType<typeof setTimeout>;
+        const update = (): void => {
+            const left = expiresAt - Date.now();
+            if (left > 0) {
+                // Pick the next point at which the rounded number of minutes can change.
+                timer = setTimeout(
+                    () => {
+                        setClock(Date.now());
+                        update();
+                    },
+                    Math.min(left, (left % 60_000 || 60_000) + 1),
+                );
+            } else {
+                void readSecret(href, check.signal).then((result) => {
+                    if (!check.signal.aborted && !send.current && (result === "answered" || result === "expired")) {
+                        clear();
+                        setPhase(result);
+                    }
+                });
+            }
+        };
+        update();
+        return () => {
+            clearTimeout(timer);
+            check.abort();
+        };
+    }, [editable, expiresAt, href]);
 
     async function submit(event: React.FormEvent): Promise<void> {
         event.preventDefault();
@@ -110,7 +154,8 @@ export default function SecretEntrySheet({ href, host, onClose }: SecretEntryPro
         }
         if (attempt.signal.aborted) return;
         send.current = null;
-        if (result === "sent" || result === "expired" || result === "answered") clear();
+        if (result === "sent" || result === "expired" || result === "answered" || result === "fallback") clear();
+        if (result === "fallback") window.open(href, "_blank", "noopener,noreferrer");
         setPhase(result);
     }
 
@@ -198,6 +243,7 @@ export default function SecretEntrySheet({ href, host, onClose }: SecretEntryPro
                     </a>
                 </div>
             )}
+            {sending && <span ref={status} role="status" tabIndex={-1} aria-label="Sending…" />}
             {phase === "sent" && <p role="status">Sent securely to {host}.</p>}
             {details && !terminal && (
                 <form id={formId} className="mn_SecretEntry" onSubmit={(event) => void submit(event)}>
@@ -212,7 +258,7 @@ export default function SecretEntrySheet({ href, host, onClose }: SecretEntryPro
                         </div>
                     )}
                     {details.expiresAt !== undefined && (
-                        <p>Expires in {expiryText(details.expiresAt)}. Only the first answer counts.</p>
+                        <p>{remaining > 0 && `Expires in ${expiryText(remaining)}. `}Only the first answer counts.</p>
                     )}
                     {details.multiline ? (
                         <textarea {...fieldProps} aria-label="Secret value" rows={6} />

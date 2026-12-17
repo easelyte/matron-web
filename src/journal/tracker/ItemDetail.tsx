@@ -711,6 +711,31 @@ function CommentRow({
     return card;
 }
 
+function reserveSecretTab(href: string): (open?: boolean) => void {
+    let tab = window.open("about:blank", "_blank");
+    if (tab) tab.opener = null;
+    return (open = false) => {
+        const reserved = tab;
+        tab = null;
+        if (!reserved || reserved.closed) return;
+        try {
+            // Leave a tab the user has already navigated alone.
+            if (reserved.location.href !== "about:blank") return;
+            if (open) {
+                const link = reserved.document.createElement("a");
+                link.href = href;
+                link.rel = "noreferrer";
+                reserved.document.body.append(link);
+                link.click();
+            } else {
+                reserved.close();
+            }
+        } catch {
+            // The tab has navigated cross-origin. The sheet still offers the browser link.
+        }
+    };
+}
+
 const SecretEntry = deferred<SecretEntryProps>(
     () => import(/* webpackChunkName: "secret-entry" */ "./SecretEntrySheet").then((module) => module.default),
     ({ href, onClose }, failed) => (
@@ -1143,10 +1168,12 @@ export function ItemDetail({
         itemId: string;
         href: string;
         host: string;
+        finishOpening: ReturnType<typeof reserveSecretTab>;
         client: MatronJournalClient;
         session: typeof snapshot.session;
     }>();
     const secretOpener = useRef<HTMLButtonElement>(null);
+    const secretTab = useRef<ReturnType<typeof reserveSecretTab>>(null);
     const showSecret =
         activeSecret?.itemId === item.id &&
         activeSecret.client === client &&
@@ -1155,6 +1182,12 @@ export function ItemDetail({
         item.links.find(({ title }) => title === "Enter secret")?.url === activeSecret.href;
     useLayoutEffect(() => {
         if (activeSecret && !showSecret) setActiveSecret(undefined);
+        if (showSecret) {
+            return () => {
+                secretTab.current?.();
+                secretTab.current = null;
+            };
+        }
     }, [activeSecret, showSecret]);
     const [questionItem, setQuestionItem] = useState<string>();
     const askOnly = secretRequest && questionItem !== item.id;
@@ -1684,6 +1717,7 @@ export function ItemDetail({
     const replyInput = (
         <textarea
             ref={sharedComposer ? sharedReplyRef : replyBoxRef}
+            autoFocus={secretRequest && !askOnly && !showSecret}
             className={sharedComposer ? "mj_TrackerComposer_input mj_ComposerInput_input" : "mj_TrackerComposer_input"}
             rows={1}
             enterKeyHint={variant === "new" ? replyEnterKeyHint : undefined}
@@ -2125,18 +2159,21 @@ export function ItemDetail({
                                         type="button"
                                         ref={secretOpener}
                                         className="mn_PillButton mn_PillButton_filled"
-                                        onClick={() =>
-                                            setActiveSecret(
-                                                (current) =>
-                                                    current ?? {
-                                                        itemId: item.id,
-                                                        href: link.url,
-                                                        host: secretUrl.host,
-                                                        client,
-                                                        session: snapshot.session,
-                                                    },
-                                            )
-                                        }
+                                        onClick={() => {
+                                            if (secretTab.current) return;
+                                            secretOpener.current?.focus();
+                                            const finish = reserveSecretTab(link.url);
+                                            secretTab.current = finish;
+                                            setActiveSecret({
+                                                itemId: item.id,
+                                                href: link.url,
+                                                host: secretUrl.host,
+                                                finishOpening: finish,
+                                                client,
+                                                session: snapshot.session,
+                                            });
+                                            void SecretEntry.preload().catch(() => finish(true));
+                                        }}
                                     >
                                         Enter secret
                                     </button>
@@ -2274,13 +2311,7 @@ export function ItemDetail({
                 )}
                 {secretRequest && <p>Use Enter secret to send the value securely.</p>}
                 {askOnly ? (
-                    <PillButton
-                        variant="outline"
-                        onClick={() => {
-                            setQuestionItem(item.id);
-                            requestAnimationFrame(() => replyBoxRef.current?.focus());
-                        }}
-                    >
+                    <PillButton variant="outline" onClick={() => setQuestionItem(item.id)}>
                         Ask a question
                     </PillButton>
                 ) : sharedComposer ? (
@@ -2298,6 +2329,7 @@ export function ItemDetail({
                 <SecretEntry
                     href={activeSecret.href}
                     host={activeSecret.host}
+                    finishOpening={activeSecret.finishOpening}
                     onClose={() => {
                         setActiveSecret(undefined);
                         secretOpener.current?.focus();

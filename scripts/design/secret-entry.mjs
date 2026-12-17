@@ -11,10 +11,10 @@ import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
 import { chromium, webkit } from "@playwright/test";
-import { DESIGN, openPage, readJson, serve } from "./lib.mjs";
+import { DESIGN, OUT, openPage, readJson, serve } from "./lib.mjs";
 
-const { server, base } = await serve();
-const shots = ".superpowers/secret-entry";
+const { server, base } = await serve({ productionWorker: true });
+const shots = path.join(OUT, "secret-entry");
 fs.mkdirSync(shots, { recursive: true });
 
 const now = Date.parse(readJson(path.join(DESIGN, "fixtures/for-you/state-detail-question.json")).clock.now);
@@ -109,8 +109,40 @@ async function checkOtherEntrypoints(browser) {
     }
 }
 
-async function checkCors(browser) {
-    const keys = fs.mkdtempSync(path.join(shots, "tls-"));
+async function checkBusyEscape(browser) {
+    const { page, context, errors, blocked } = await openPage(browser, {
+        viewport: { width: 1440, height: 900 },
+        theme: "light",
+        now: Date.parse("2026-06-10T10:42:00Z"),
+        url:
+            `${base}/?screen=chats&look.shell=new&look.chats=new&look.tasks=new` +
+            "&secret=sending&secret-manual=1&secret-child=1&itemPanel=1&tap=1",
+    });
+    try {
+        const child = page.getByRole("button", { name: "Back to parent" });
+        await child.waitFor();
+        await page.locator('a[href="matron://item/21"]').first().click();
+        await page.getByRole("button", { name: "Enter secret", exact: true }).click();
+        const dialog = sheet(page);
+        await dialog.locator('input[type="password"]').fill(value);
+        await dialog.getByRole("button", { name: "Send", exact: true }).click();
+        await page.keyboard.press("Escape");
+        assert.ok(await dialog.isVisible());
+        assert.ok(await child.isVisible());
+        // Prove the document shortcut is active in this fixture.
+        await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+        await child.waitFor({ state: "hidden" });
+        assert.deepEqual(errors, []);
+        assert.deepEqual(blocked, []);
+    } finally {
+        await context.close();
+    }
+}
+
+async function checkCors(browser, engine) {
+    const checkWorker = engine === "chromium";
+    fs.mkdirSync(".superpowers", { recursive: true });
+    const keys = fs.mkdtempSync(".superpowers/secret-entry-");
     const key = path.join(keys, "key.pem");
     const cert = path.join(keys, "cert.pem");
     execFileSync(
@@ -143,13 +175,17 @@ async function checkCors(browser) {
             res.writeHead(status, { "content-type": "application/json" });
             res.end(JSON.stringify(data));
         };
-        if (mode !== "denied" && req.headers.origin === base) {
+        const preflight = req.headers["access-control-request-method"];
+        const denyPost = mode === "deny-post" && preflight === "POST";
+        if (mode !== "denied" && !denyPost && req.headers.origin === base) {
             res.setHeader("Access-Control-Allow-Origin", base);
             res.setHeader("Vary", "Origin");
         }
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("Referrer-Policy", "no-referrer");
         if (req.method === "OPTIONS") {
+            // Let Chromium's transient activation expire before returning the denied preflight.
+            if (mode === "denied" && engine === "chromium") await new Promise((resolve) => setTimeout(resolve, 5_500));
             res.writeHead(204, {
                 "Access-Control-Allow-Methods": req.headers["access-control-request-method"],
                 "Access-Control-Allow-Headers": "Content-Type",
@@ -164,7 +200,7 @@ async function checkCors(browser) {
             res.end();
         } else if (req.headers.accept !== "application/json" || mode === "html") {
             res.writeHead(200, { "content-type": "text/html" });
-            res.end("<title>External secret form</title><form></form>");
+            res.end('<title>External secret form</title><form><input type="password" name="value"></form>');
         } else if (req.method === "GET") {
             if (answered) send(409, { code: "answered" });
             else send(200, { token: "fixture", label: "Webhook secret" });
@@ -185,37 +221,85 @@ async function checkCors(browser) {
     const url = `${fixture}&secret=ready&secret-manual=1&secret-viewer=${encodeURIComponent(origin)}`;
     const consoleMessages = [];
     const otherTraffic = [];
-    async function open(context) {
+    async function preparePage() {
         const page = await context.newPage();
         page.on("console", (message) => consoleMessages.push(message.text()));
         page.on("pageerror", (error) => consoleMessages.push(String(error)));
-        page.on("request", (req) => {
-            if (new URL(req.url()).origin !== origin) otherTraffic.push(req.url() + (req.postData() ?? ""));
-        });
         await page.clock.setFixedTime(now);
         await page.goto(url);
-        await page.getByRole("button", { name: "Enter secret", exact: true }).click();
+        if (checkWorker) {
+            await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+        }
         return page;
     }
-    const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
+    const enter = (page) => page.getByRole("button", { name: "Enter secret", exact: true }).click();
+    async function open() {
+        const page = await preparePage();
+        await enter(page);
+        return page;
+    }
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "allow" });
+    context.on("request", (req) => {
+        if (new URL(req.url()).origin !== origin) {
+            otherTraffic.push(JSON.stringify([req.url(), req.headers(), req.postData()]));
+        }
+    });
+    async function checkForm(page) {
+        await page.waitForURL(href);
+        assert.equal(await page.locator("form input").inputValue(), "");
+        assert.equal(await page.title(), "External secret form");
+        assert.deepEqual(await page.evaluate(() => [window.opener === null, document.referrer]), [true, ""]);
+        const navigation = received.findLast(
+            ({ method, headers }) => method === "GET" && headers.accept?.includes("text/html"),
+        );
+        assert.ok(navigation);
+        assert.equal(navigation.headers.referer ?? "", "");
+        await page.close();
+    }
     try {
+        if (checkWorker) {
+            const bootstrap = await context.newPage();
+            await bootstrap.goto(base);
+            await bootstrap.evaluate(() => {
+                void navigator.serviceWorker.register("/sw.js");
+            });
+            await bootstrap.waitForFunction(
+                async () => (await navigator.serviceWorker.getRegistration())?.active?.state === "activated",
+            );
+            await bootstrap.close();
+        }
+        await context.addInitScript(
+            ({ origin, value }) => {
+                if (location.origin !== origin) return;
+                document.addEventListener("fixture-fill-secret", ({ target }) => {
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(target, value);
+                    target.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+            },
+            { origin: base, value },
+        );
+        // Snapshots include field values and raw viewer POST bodies. Record actions and console
+        // events here, and check network payloads independently below.
+        await context.tracing.start({ snapshots: false, screenshots: false });
+        const fill = (page) =>
+            sheet(page).locator('input[type="password"]').dispatchEvent("fixture-fill-secret", { bubbles: true });
         await context.addCookies([
             { name: "fixtureCookie", value: "fixture", url: origin, secure: true, sameSite: "None" },
         ]);
-        const first = await open(context);
-        const second = await open(context);
+        const first = await open();
+        const second = await open();
         for (const page of [first, second]) {
-            await sheet(page).locator('input[type="password"]').fill(value);
+            await fill(page);
         }
         await first.bringToFront();
         // Filling just before Send also exercises visibility clearing in engines that background tabs.
-        await sheet(first).locator('input[type="password"]').fill(value);
+        await fill(first);
         await sheet(first).getByRole("button", { name: "Send", exact: true }).click();
         await sheet(first)
             .getByText(`Sent securely to ${new URL(origin).host}.`, { exact: true })
             .waitFor();
         await second.bringToFront();
-        await sheet(second).locator('input[type="password"]').fill(value);
+        await fill(second);
         await sheet(second).getByRole("button", { name: "Send", exact: true }).click();
         await sheet(second).getByText(cases.answered, { exact: true }).waitFor();
         const posts = received.filter((req) => req.method === "POST");
@@ -236,24 +320,11 @@ async function checkCors(browser) {
             assert.equal(req.headers.authorization, undefined);
             assert.equal(req.headers.referer, undefined);
         }
-        for (const page of [first, second]) {
-            assert.equal(await sheet(page).locator("input").count(), 0);
-            const stored = await page.evaluate(async () =>
-                JSON.stringify({
-                    local: { ...localStorage },
-                    session: { ...sessionStorage },
-                    caches: await caches.keys(),
-                    body: document.body.innerHTML,
-                    url: location.href,
-                }),
-            );
-            assert.ok(!stored.includes(value.trim()));
-        }
 
         mode = "ambiguous";
         answered = false;
-        const retry = await open(context);
-        await sheet(retry).locator('input[type="password"]').fill(value);
+        const retry = await open();
+        await fill(retry);
         await sheet(retry).getByRole("button", { name: "Send", exact: true }).click();
         await sheet(retry).getByText(cases.retry, { exact: true }).waitFor();
         await sheet(retry).getByRole("button", { name: "Send", exact: true }).click();
@@ -261,13 +332,44 @@ async function checkCors(browser) {
         assert.equal(received.filter((req) => req.method === "POST").length, 3);
         await retry.close();
 
+        mode = "deny-post";
+        answered = false;
+        const startPost = received.length;
+        const deniedPost = await open();
+        await fill(deniedPost);
+        const [postFallback] = await Promise.all([
+            context.waitForEvent("page"),
+            sheet(deniedPost).getByRole("button", { name: "Send", exact: true }).click(),
+        ]);
+        await checkForm(postFallback);
+        assert.equal(await sheet(deniedPost).locator("input").count(), 0);
+        const deniedTraffic = received.slice(startPost);
+        assert.equal(
+            deniedTraffic.filter((req) => req.method === "GET" && req.headers.accept === "application/json").length,
+            2,
+        );
+        assert.ok(deniedTraffic.some(({ headers }) => headers["access-control-request-method"] === "POST"));
+        assert.ok(deniedTraffic.every((req) => req.method !== "POST"));
+        assert.ok(!JSON.stringify(deniedTraffic).includes(value.trim()));
+        await deniedPost.close();
+
         for (const scenario of ["denied", "html", "redirect"]) {
             mode = scenario;
             answered = false;
             const start = received.length;
-            const page = await open(context);
+            const page = await preparePage();
+            const [fallback] = await Promise.all([context.waitForEvent("page"), enter(page)]);
+            await checkForm(fallback);
+            if (scenario === "denied" && engine === "chromium") {
+                const session = await context.newCDPSession(page);
+                const activation = await session.send("Runtime.evaluate", {
+                    expression: "[navigator.userActivation.isActive, window.open('about:blank') === null]",
+                    returnByValue: true,
+                });
+                assert.deepEqual(activation.result.value, [false, true]);
+                await session.detach();
+            }
             const link = sheet(page).getByRole("link", { name: "Open in browser", exact: true });
-            await link.waitFor();
             assert.equal(await link.getAttribute("href"), href);
             assert.equal(await link.getAttribute("rel"), "noreferrer noopener");
             assert.equal(await sheet(page).locator("input").count(), 0);
@@ -284,7 +386,44 @@ async function checkCors(browser) {
             }
             await page.close();
         }
+        for (const page of [first, second]) {
+            assert.equal(await sheet(page).locator("input").count(), 0);
+            const stored = await page.evaluate(async (inspectCache) => {
+                const names = inspectCache ? await caches.keys() : [];
+                const entries = [];
+                for (const name of names) {
+                    const cache = await caches.open(name);
+                    for (const request of await cache.keys()) {
+                        const response = await cache.match(request);
+                        entries.push([
+                            request.url,
+                            [...request.headers],
+                            response.url,
+                            [...response.headers],
+                            await response.text(),
+                        ]);
+                    }
+                }
+                if (inspectCache && (!names.some((name) => name.startsWith("matron-shell-")) || entries.length === 0)) {
+                    throw new Error("Expected the active production shell cache to contain entries");
+                }
+                return JSON.stringify({
+                    local: { ...localStorage },
+                    session: { ...sessionStorage },
+                    names,
+                    entries,
+                    body: document.body.innerHTML,
+                    url: location.href,
+                });
+            }, checkWorker);
+            assert.ok(!stored.includes(value.trim()));
+        }
         assert.ok(![...consoleMessages, ...otherTraffic].some((entry) => entry.includes(value.trim())));
+        const trace = path.join(keys, "trace.zip");
+        await context.tracing.stop({ path: trace });
+        const contents = execFileSync("unzip", ["-p", trace], { maxBuffer: 16 * 1024 * 1024 });
+        assert.ok(contents.includes("Enter secret"));
+        assert.ok(!contents.includes(value.trim()), "The exported trace contains the secret");
     } finally {
         try {
             await context.close();
@@ -298,13 +437,17 @@ async function checkCors(browser) {
 
 try {
     for (const engine of [chromium, webkit]) {
-        const browser = await engine.launch();
+        const browser = await engine.launch(
+            // The headless shell allows popups even without the flag. Use full Chromium here.
+            engine === chromium ? { channel: "chromium", ignoreDefaultArgs: ["--disable-popup-blocking"] } : {},
+        );
         try {
             if (engine === chromium) {
                 await capture(browser);
                 await checkOtherEntrypoints(browser);
+                await checkBusyEscape(browser);
             }
-            await checkCors(browser);
+            await checkCors(browser, engine.name());
             console.log(`Secret entry passed in ${engine.name()}.`);
         } finally {
             await browser.close();

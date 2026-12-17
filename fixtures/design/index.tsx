@@ -2099,6 +2099,14 @@ function mountChats(): void {
             ];
         }
     }
+    if (secretState && params.has("secret-child")) {
+        const parent = state.conversations.find((conversation) => conversation.id === selected)!;
+        const id = "fixture-secret-child";
+        state.conversations.push({ ...parent, id, parent_convo_id: selected, title: "Verify incoming events" });
+        state.selectedConversationId = id;
+        state.events = state.events.map((event) => ({ ...event, convo_id: id }));
+        taskItems[0].origin_convo_id = id;
+    }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {
         const record = (action: string): void => {

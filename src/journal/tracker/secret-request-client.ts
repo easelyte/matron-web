@@ -61,14 +61,16 @@ export async function sendSecret(
     value: string,
     signal: AbortSignal,
 ): Promise<"sent" | SecretFailure> {
-    try {
-        const response = await request(url, signal, { token, value });
-        if (response.status === 200) {
-            return (await response.json())?.ok === true ? "sent" : "retry";
-        }
-        // The bridge uses 403 for both invalid and expired capabilities.
-        return (await failure(response)) ?? (response.status === 403 ? "expired" : "retry");
-    } catch {
-        return "retry";
+    const response = await request(url, signal, { token, value }).catch(() => undefined);
+    if (!response) {
+        if (signal.aborted) return "retry";
+        const latest = await readSecret(url, signal);
+        return latest === "answered" || latest === "expired" ? latest : "fallback";
     }
+    if (response.status === 200) {
+        const data = await response.json().catch(() => undefined);
+        return data?.ok === true ? "sent" : "retry";
+    }
+    // The bridge uses 403 for both invalid and expired capabilities.
+    return (await failure(response)) ?? (response.status === 403 ? "expired" : "retry");
 }

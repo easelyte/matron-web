@@ -109,6 +109,7 @@ describe("ItemDetail", () => {
         beforeEach(() => {
             fetch.mockReset();
             globalThis.fetch = fetch;
+            jest.spyOn(window, "open").mockReturnValue(null);
         });
 
         afterEach(async () => {
@@ -185,8 +186,10 @@ describe("ItemDetail", () => {
             await show();
             expect(view.container.querySelector(".mj_TrackerComposer textarea")).toBeNull();
             expect(view.container.textContent).toContain("Use Enter secret to send the value securely.");
+            const frames: FrameRequestCallback[] = [];
+            jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
             await click("Ask a question");
-            expect(view.container.querySelector(".mj_TrackerComposer textarea")).not.toBeNull();
+            expect(document.activeElement).toBe(view.container.querySelector(".mj_TrackerComposer textarea"));
 
             const opener = button("Enter secret");
             opener.focus();
@@ -199,6 +202,7 @@ describe("ItemDetail", () => {
             expect(dialog.textContent).toContain("Agent’s explanation (not checked by the bridge)");
             expect(dialog.textContent).toContain("Verify incoming events.");
             const field = dialog.querySelector<HTMLInputElement>('input[type="password"]')!;
+            await act(async () => frames.splice(0).forEach((frame) => frame(0)));
             expect(document.activeElement).toBe(field);
             expect(button("Send").disabled).toBe(true);
             await act(async () => enter(field, "  fixture value  "));
@@ -214,13 +218,48 @@ describe("ItemDetail", () => {
             expect(document.activeElement).toBe(opener);
         });
 
-        it("opens the original browser form after an unreadable GET", async () => {
-            fetch.mockRejectedValue(new TypeError("fetch failed"));
-            const open = jest.spyOn(window, "open").mockImplementation(() => null);
+        it("reserves the browser tab before a delayed GET fails", async () => {
+            let fail!: (error: Error) => void;
+            fetch.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+            const fallbackDoc = document.implementation.createHTMLDocument();
+            const navigate = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+            const tab = { opener: window, document: fallbackDoc, location: { href: "about:blank" } };
+            const open = jest.mocked(window.open).mockReturnValue(tab as unknown as Window);
             await show();
             await click("Enter secret");
-            expect(open).toHaveBeenCalledWith(href, "_blank", "noopener,noreferrer");
+            expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+            expect(tab.opener).toBeNull();
+            expect(navigate).not.toHaveBeenCalled();
+            await act(async () => fail(new TypeError("fetch failed")));
+            expect(open).toHaveBeenCalledTimes(1);
+            expect(navigate).toHaveBeenCalledTimes(1);
+            expect(fallbackDoc.querySelector("a")).toMatchObject({ href, rel: "noreferrer" });
             expect(document.querySelector('[role="dialog"] a')?.getAttribute("href")).toBe(href);
+        });
+
+        it("updates the expiry, then rechecks and clears a value when the request expires", async () => {
+            await show();
+            jest.useFakeTimers({ doNotFake: ["requestAnimationFrame", "performance"] });
+            try {
+                fetch
+                    .mockResolvedValueOnce(response({ ...metadata, expires_at: Date.now() + 61_000 }))
+                    .mockResolvedValueOnce(response({ code: "expired" }, 410));
+                await click("Enter secret");
+                const dialog = document.querySelector('[role="dialog"]')!;
+                const field = dialog.querySelector<HTMLInputElement>('input[type="password"]')!;
+                await act(async () => enter(field, "fixture value"));
+                expect(dialog.textContent).toContain("Expires in 2 minutes.");
+                await act(async () => jest.advanceTimersByTime(1_001));
+                expect(dialog.textContent).toContain("Expires in less than a minute.");
+                expect(fetch).toHaveBeenCalledTimes(1);
+                await act(async () => jest.advanceTimersByTime(59_999));
+                expect(fetch).toHaveBeenCalledTimes(2);
+                expect(dialog.textContent).toContain("This request has expired. Ask the agent to request it again.");
+                expect(dialog.textContent).not.toContain("Expires in");
+                expect(field.value).toBe("");
+            } finally {
+                jest.useRealTimers();
+            }
         });
 
         it("keeps the value on recoverable failure, checks state before sending again, and clears on success", async () => {
@@ -275,6 +314,24 @@ describe("ItemDetail", () => {
             expect(document.querySelector('[role="dialog"]')).toBeNull();
         });
 
+        it("clears the value and offers the original form after a transport failure with a pending request", async () => {
+            fetch
+                .mockResolvedValueOnce(response(metadata))
+                .mockRejectedValueOnce(new TypeError("fetch failed"))
+                .mockResolvedValueOnce(response(metadata));
+            await show();
+            await click("Enter secret");
+            const dialog = document.querySelector('[role="dialog"]')!;
+            const field = dialog.querySelector<HTMLInputElement>('input[type="password"]')!;
+            await act(async () => enter(field, "fixture value"));
+            await click("Send");
+            expect(fetch.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET"]);
+            expect(field.value).toBe("");
+            expect(dialog.querySelector("input")).toBeNull();
+            expect(dialog.querySelector("a")).toMatchObject({ href, rel: "noreferrer noopener" });
+            expect(window.open).toHaveBeenLastCalledWith(href, "_blank", "noopener,noreferrer");
+        });
+
         it("aborts a pending send and clears its field when the page is hidden", async () => {
             let resolvePost!: (result: ReturnType<typeof response>) => void;
             fetch.mockResolvedValueOnce(response(metadata)).mockReturnValueOnce(
@@ -289,6 +346,16 @@ describe("ItemDetail", () => {
             await click("Send");
             expect(field.disabled).toBe(true);
             expect(button("Cancel").disabled).toBe(true);
+            const onEscape = jest.fn();
+            document.addEventListener("keydown", onEscape);
+            try {
+                expect(document.activeElement).toBe(document.querySelector('[role="status"][tabindex="-1"]'));
+                document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+                expect(onEscape).not.toHaveBeenCalled();
+                expect(field.isConnected).toBe(true);
+            } finally {
+                document.removeEventListener("keydown", onEscape);
+            }
             await act(async () => window.dispatchEvent(new Event("pagehide")));
             expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
             expect(field.value).toBe("");
