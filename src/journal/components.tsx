@@ -7738,18 +7738,24 @@ function Timeline({
         const sameSenderAs = (candidate: ThreadRow | undefined, row: ThreadRow): boolean =>
             candidate?.kind === "operator" && row.kind === "operator" && candidate.event.sender === row.event.sender;
         turnRows.forEach((row, index) => {
+            // Quiet leaves a row out before its day divider, so no divider is left with nothing under it.
+            if (
+                quietMode &&
+                (row.kind === "turn"
+                    ? !helperThread && quietTurnEmpty(row.turn)
+                    : !quietPlan?.folded.has(row.event.seq) && quietHidden(row.event))
+            )
+                return;
             const ts = row.kind === "turn" ? (row.turn.events[0]?.ts ?? row.turn.startTs) : row.event.ts;
             divide(ts);
             const previous = turnRows[index - 1];
             const next = turnRows[index + 1];
             const newDay = lastTs === undefined || !sameCalendarDay(ts, lastTs);
             if (row.kind === "turn") {
-                if (quietMode && !helperThread && quietTurnEmpty(row.turn)) return;
                 out.push({ key: `${conversation}:t-${row.turn.key}`, kind: "turn", turn: row.turn });
                 lastTs = row.turn.events.at(-1)?.ts ?? row.turn.endTs;
                 return;
             }
-            if (quietMode && !quietPlan?.folded.has(row.event.seq) && quietHidden(row.event)) return;
             lastTs = row.event.ts;
             if (row.kind === "notice" && !chatsSkin) {
                 out.push({ key: `${conversation}:e-${row.event.seq}`, kind: "notice", event: row.event });

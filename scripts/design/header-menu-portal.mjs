@@ -211,9 +211,9 @@ async function check(page, scenario) {
                 await sheet(page, ".mn_Cs");
                 break;
             case "Everything":
-                assert.equal(await page.evaluate(() => localStorage.getItem("matron.coordinatorAllEvents")), "true");
+                // The view switch is a per-session override of the display mode: nothing is stored.
                 await activate(page, trigger, "Quiet");
-                assert.equal(await page.evaluate(() => localStorage.getItem("matron.coordinatorAllEvents")), "false");
+                assert.equal(await page.evaluate(() => localStorage.getItem("matron.coordinatorAllEvents")), null);
                 break;
             case "Mark as unread":
             case "Mark as read": {

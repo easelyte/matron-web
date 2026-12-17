@@ -185,7 +185,7 @@ for (const [width, height, engine] of [
                     await page.locator(".mn_SetResult").first().waitFor();
                     await checkRows("search results", page.locator(".mn_SetResult"));
                     await search.fill("developer");
-                    await page.locator('.mn_SetGroup[data-group="developer"] .mj_SettingsSheet_row').waitFor();
+                    await page.locator('.mn_SetGroup[data-group="developer"] .mj_SettingsSheet_row').first().waitFor();
                     await checkRows("Developer (search)", paneRows);
                     await back.click();
                 } else {
