@@ -17,7 +17,8 @@ Please see LICENSE files in the repository root for full details.
  *            in a phone header which already has its own Back
  *   tabs     on every list screen the tab bar is the floating glass pill (rounded, translucent,
  *            shadowed, in from both sides) with the search circle as its own 62 circle, both
- *            ending 6px above the bottom safe-area inset and sharing one translucent backdrop
+ *            ending 12px inside the bottom safe area (at least 6px from the screen edge) and
+ *            sharing one translucent backdrop
  *   bar      the message bar of a chat and the reply bar of an item are as far above the bottom
  *            edge as in from the sides (within 1); the Coordinator's bar clears the tabs by 8px
  *   list     For you's first row starts the prototype's 8 under the tab underline
@@ -31,7 +32,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { DESIGN, ensureDesign, readJson, serve } from "./lib.mjs";
-import { INSETS, PAGES, TAB_BAR_GAP, openPhone } from "./phone.mjs";
+import { INSETS, PAGES, expectedTabBottom, openPhone } from "./phone.mjs";
 
 const RUNS = [
     { size: { width: 390, height: 844 }, top: 59 },
@@ -422,7 +423,7 @@ async function main() {
                         if (name === "for-you" && f.fyTabsTop !== top + 55)
                             bad(`For you tabs start at ${f.fyTabsTop}, want ${top + 55}`);
                         if (page.tabBar) {
-                            const tabBottom = insets.bottom + TAB_BAR_GAP;
+                            const tabBottom = expectedTabBottom(insets.bottom);
                             const contentPadding = TAB_ROOTS.has(name) ? 0 : TAB_BAR + tabBottom;
                             if (!near(f.contentPadding, contentPadding))
                                 bad(`content padding ${f.contentPadding}, want ${contentPadding}`);

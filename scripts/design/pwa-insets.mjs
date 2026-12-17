@@ -11,6 +11,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { webkit, devices } from "@playwright/test";
 import { ensureDesign, serve } from "./lib.mjs";
+import { expectedTabBottom } from "./phone.mjs";
 
 // This is the installed page's native chrome contract; the harness cannot
 // render the actual iOS status bar. Verify the real entry document too.
@@ -23,6 +24,9 @@ assert.match(entry, /viewport-fit=cover/);
 // the top env inset is zero, while the bottom 34px remains inside the page.
 const screenHeight = 852;
 const statusHeight = 54;
+const insets = { top: 0, bottom: 34, left: 0, right: 0 };
+const tabBottom = expectedTabBottom(insets.bottom);
+const tabHeight = 62;
 const shots = process.argv.slice(2).find((arg) => !arg.startsWith("--"));
 if (shots) fs.mkdirSync(shots, { recursive: true });
 ensureDesign();
@@ -60,7 +64,7 @@ await context.route("**/*", async (route) => {
     const response = await route.fetch();
     const body = (await response.text()).replace(
         /env\(safe-area-inset-(top|right|bottom|left)(?:\s*,[^)]*)?\)/g,
-        (_, side) => ({ top: "0px", bottom: "34px", left: "0px", right: "0px" })[side],
+        (_, side) => `${insets[side]}px`,
     );
     return route.fulfill({ response, body });
 });
@@ -163,9 +167,9 @@ try {
                 }
             };
             if (name !== "chat") {
-                check(() => assert.equal(facts.bottom, 40, "tab bottom"));
-                check(() => assert.equal(facts.searchBottom, 40, "search bottom"));
-                check(() => assert.equal(facts.tabHeight, 62, "tab height"));
+                check(() => assert.equal(facts.bottom, tabBottom, "tab bottom"));
+                check(() => assert.equal(facts.searchBottom, tabBottom, "search bottom"));
+                check(() => assert.equal(facts.tabHeight, tabHeight, "tab height"));
                 check(() =>
                     assert.match(
                         facts.tabColor,
@@ -187,7 +191,7 @@ try {
                 check(() =>
                     assert.equal(
                         facts.composerBottom,
-                        name === "coordinator" ? 110 : 16,
+                        name === "coordinator" ? tabBottom + tabHeight + 8 : 16,
                         "composer clearance at the bottom of the viewport",
                     ),
                 );

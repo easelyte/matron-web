@@ -11,6 +11,15 @@ Please see LICENSE files in the repository root for full details.
    so only where the new frame is on. Media conditions cannot read custom properties, so the
    phone step, under 600, is written here. */
 
+:root:has(.mj_App_wrapper[data-shell="new"]) {
+    /* Share the offset with the shell and portalled controls. */
+    --mn-pending-tab-bar-bottom: max(
+        var(--matron-space-3),
+        calc(env(safe-area-inset-bottom, 0px) - var(--matron-space-6))
+    );
+    --mn-tab-top: calc(var(--matron-height-tab-bar) + var(--mn-pending-tab-bar-bottom));
+}
+
 /* The frame's glass tint follows the system's dark theme too (the explicit theme is in shell.pcss). */
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) [data-shell="new"] {
@@ -85,10 +94,14 @@ Please see LICENSE files in the repository root for full details.
         overscroll-behavior-x: none;
     }
 
-    /* The app reserves the tab bar and bottom inset together. Do not reserve
-       either a second time in the outer frame, even with a hidden composer. */
+    /* The tab bar's offset already accounts for the home-indicator area. */
     .mj_App_wrapper[data-shell="new"][data-tabbar="on"] {
         padding-bottom: 0;
+    }
+
+    :root:has(.mj_App_wrapper[data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]))
+        [data-look="new"].mn_ToastRegion_bottom {
+        bottom: calc(var(--mn-tab-top) + var(--matron-space-6) + var(--matron-space-4));
     }
 
     [data-shell="new"][data-phone-home-screen] {

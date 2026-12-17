@@ -91,8 +91,9 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   project) and Boxes on Ops (fleet, history, a box)) at 390x844 and 430x932, light and dark, with an iPhone's
   safe-area insets emulated, and fails on: the page or an element past the window's right edge; an
   interactive element whose hit area (probed with elementFromPoint, so padding and pseudo-elements
-  count) is under 44 either way; the tab bar, a header or a fixed footer in an inset band, or a
-  band in another colour than the page; text cut where the prototype shows it whole; a field
+  count) is under 44 either way; the tab bar or search circle outside its expected bottom offset
+  (the bottom inset minus 12px, with a 6px minimum); a header or fixed footer in an inset band;
+  a band in another colour than the page; text cut where the prototype shows it whole; a field
   whose text is under 16 (iOS zooms in on focus). On dark pages it also fails on a colour that
   does not follow the theme: every theme colour the page declares is resolved dark and light, and
   an element fails whose fill, text, border or SVG paint is a light-only value, whose fill is pale

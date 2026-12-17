@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { ensureDesign, openPage, serve } from "./lib.mjs";
-import { openPhone, PAGES } from "./phone.mjs";
+import { expectedTabBottom, openPhone, PAGES } from "./phone.mjs";
 
 if (process.argv.length !== 2)
     throw new Error("This check accepts no options; re-export the reference from the prototype.");
@@ -730,11 +730,14 @@ try {
                                     want.fontSize === 17
                                 )
                                     want = { ...want, fontSize: 16 };
-                                // This fixture has no bottom inset. Leave room for the floating
-                                // tabs and composer (182px with the 34px iPhone inset).
+                                // This fixture has no bottom inset. Reserve two 62px bars,
+                                // the 8px gap between them and 10px above the composer.
                                 if (screen === "coordinator" && role === "lane") {
                                     const [top, right, , left] = want.padding;
-                                    want = { ...want, padding: [top, right, 148, left] };
+                                    want = {
+                                        ...want,
+                                        padding: [top, right, expectedTabBottom(0) + 2 * 62 + 8 + 10, left],
+                                    };
                                 }
                             }
                             const got = actual[role];
