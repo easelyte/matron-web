@@ -78,13 +78,15 @@ export const BOX_NOTES_CASES = {
 };
 
 export async function showBoxNotes(page, name) {
-    await page.getByRole("tab", { name: /^Box notes/ }).click();
+    // The fixture reaches both the Memories chunk and the nested Box notes chunk.
+    const options = { timeout: 30_000 };
+    await page.getByRole("tab", { name: /^Box notes/ }).click(options);
     if (name === "box-note" || name === "box-note-error") {
-        await page.getByRole("button", { name: /Run checks before publishing/ }).click();
+        await page.getByRole("button", { name: /Run checks before publishing/ }).click(options);
     } else if (name === "box-notes-status") {
-        await page.getByRole("button", { name: /box-b · 1/ }).click();
+        await page.getByRole("button", { name: /box-b · 1/ }).click(options);
     }
-    await page.getByText(BOX_NOTES_CASES[name], { exact: true }).waitFor();
+    await page.getByText(BOX_NOTES_CASES[name], { exact: true }).waitFor(options);
 }
 
 export function boxNotesParams(name) {
