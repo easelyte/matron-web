@@ -4142,6 +4142,16 @@ export class MatronJournalClient {
         }
     }
 
+    public async coordinatorRequests(...args: Parameters<JournalApi["coordinatorRequests"]>) {
+        if (!this.api) throw new Error("Not signed in.");
+        return this.api.coordinatorRequests(...args);
+    }
+
+    public async coordinatorAnswers(...args: Parameters<JournalApi["coordinatorAnswers"]>) {
+        if (!this.api) throw new Error("Not signed in.");
+        return this.api.coordinatorAnswers(...args);
+    }
+
     // hello_ok's `coordinator_convo_id` is the journal's word on connect; it supersedes any GET in
     // flight. An older journal leaves the key out, and a GET asks instead.
     private applyHelloCoordinator(hello: JournalControlFrame): void {

@@ -101,6 +101,8 @@ export {
     NotificationAction,
     CoordinatorActions,
     QuietToggle,
+    RequestsBrowser,
+    RequestsGlyph,
     ModelEffortAction,
     NotifyOverflowMenu,
     RoomsOverflowMenu,

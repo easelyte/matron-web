@@ -118,6 +118,7 @@
         "design:all-projects-tiles": "node scripts/design/all-projects-tiles.mjs",
         "design:settings-screen": "node scripts/design/settings-screen.mjs",
         "design:share-sheet": "node scripts/design/share-sheet.mjs",
+        "design:coordinator-requests": "node scripts/design/coordinator-requests.mjs",
         "design:secret-entry": "node scripts/design/secret-entry.mjs"
     },
     "dependencies": {

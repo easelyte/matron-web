@@ -26,6 +26,8 @@ Please see LICENSE files in the repository root for full details.
  *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
  *   &box-picture=1                                         give a fixture box a picture
+ *   &quietreq=menu|list-loading|list|list-large|list-empty|list-error|answers-loading|answers|answers-empty|answers-error
+ *       Coordinator requests data and deterministic read states, opened by the design driver
  *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
  *   &secret=opening|ready|multiline|sending|sent|retry|toolarge|answered|expired
@@ -66,6 +68,7 @@ import {
     chatsDemoItems,
     chatsDemoTasks,
 } from "./chats-demo";
+import { coordinatorRequestsFixture } from "./coordinator-requests";
 import { ORDERED_LISTS, overflowMarkdown, RICH_TEXT, TASK_LIST } from "./rich-text";
 import { boxNotesDemo, demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
@@ -2115,6 +2118,8 @@ function mountChats(): void {
         state.events = state.events.map((event) => ({ ...event, convo_id: id }));
         taskItems[0].origin_convo_id = id;
     }
+    const requestsCase = params.get("quietreq");
+    if (requestsCase) coordinatorRequestsFixture(client, state, selected, requestsCase);
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {
         const record = (action: string): void => {

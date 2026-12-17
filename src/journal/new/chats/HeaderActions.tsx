@@ -6,6 +6,8 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React from "react";
+import { deferred } from "../../lazy";
+import { SheetFrame } from "../../deferred-ui";
 import type { MatronJournalClient } from "../../client";
 import type { ClientState } from "../../types";
 import type { ConversationRoom } from "../../conversation-rooms";
@@ -70,6 +72,30 @@ export function CoordinatorActions({
         </>
     );
 }
+
+export function RequestsGlyph() {
+    return (
+        <Icon>
+            <path d="M3 11a9 9 0 1 1 2.7 7M3 5v6h6m3-4v5l3 2" />
+        </Icon>
+    );
+}
+
+type RequestsProps = React.ComponentProps<typeof import("./YourRequests").YourRequests>;
+export const RequestsBrowser = deferred<RequestsProps>(
+    () => import(/* webpackChunkName: "your-requests" */ "./YourRequests").then((module) => module.YourRequests),
+    ({ onClose }, failed) => (
+        <SheetFrame
+            label="Your requests"
+            scrimClassName="mj_UploadConfirm_scrim"
+            sheetClassName="mj_UploadConfirm"
+            newLook
+            failed={failed}
+            onClose={onClose}
+        />
+    ),
+    false,
+);
 
 export function QuietToggle({ allEvents, onToggle }: { allEvents: boolean; onToggle: () => void }) {
     return (

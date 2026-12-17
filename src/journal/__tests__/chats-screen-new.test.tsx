@@ -1105,7 +1105,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 "Routines",
                 "Quiet",
                 "Everything",
-                ...(width === 390 ? ["Media", "Usage", "Compact context"] : []),
+                ...(width === 390 ? ["Your requests", "Media", "Usage", "Compact context"] : []),
                 "Notifications",
                 "Model and effort…",
                 "Enable browser tools…",

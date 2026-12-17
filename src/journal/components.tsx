@@ -3396,6 +3396,27 @@ function HeaderOverflowMenu({
     }, [portal, row, open, targetStatus, shareEligible]);
 
     const [allEvents, setAllEvents] = useCoordinatorEvents();
+    const [requestsAvailable, setRequestsAvailable] = useState(false);
+    const [requestsOpener, setRequestsOpener] = useState<HTMLButtonElement | null>(null);
+    const canProbeRequests = coordinator && !row;
+    useEffect(() => {
+        if (!canProbeRequests) {
+            setRequestsAvailable(false);
+            setRequestsOpener(null);
+            return;
+        }
+        const controller = new AbortController();
+        const setAvailable = (available: boolean): void => {
+            if (!controller.signal.aborted) setRequestsAvailable(available);
+        };
+        // The journal has no capability flag. A one-row read detects an older journal
+        // without fetching the browser chunk or the full list.
+        void client.coordinatorRequests(id, undefined, 1, controller.signal).then(
+            (rows) => setAvailable(rows !== undefined),
+            () => setAvailable(true),
+        );
+        return () => controller.abort();
+    }, [client, id, canProbeRequests]);
     useEffect(() => {
         if (
             row &&
@@ -3428,24 +3449,24 @@ function HeaderOverflowMenu({
     useEffect(() => {
         void BrowserToolsMenuRow.preload().catch(() => undefined);
     }, []);
-    const act = (run: () => void): void => {
-        const opener = openerRef.current;
-        close();
-        run();
-        // Defer past the re-render: a non-navigating action (pin/favorite/read) keeps the
-        // opener mounted → restore focus to it; archiving the selected conversation clears
-        // selection and unmounts this whole header, so skip rather than focus a dead node.
-        // Cancel any in-flight frame before scheduling a new one and clear the ref when it
-        // runs, so rapid actions can't leave a stale callback to fire after unmount.
-        if (row) {
-            row.restoreFocus();
-            return;
-        }
+    const restoreHeaderFocus = (opener: HTMLButtonElement | null): void => {
+        // Wait until the menu or modal has unmounted, and skip dead openers.
         if (restoreFrameRef.current != null) cancelAnimationFrame(restoreFrameRef.current);
         restoreFrameRef.current = requestAnimationFrame(() => {
             restoreFrameRef.current = undefined;
             if (opener?.isConnected) opener.focus();
         });
+    };
+    const closeRequests = (focus = requestsOpener?.isConnected ? requestsOpener : openerRef.current): void => {
+        setRequestsOpener(null);
+        if (focus) restoreHeaderFocus(focus);
+    };
+    const act = (run: () => void): void => {
+        const opener = openerRef.current;
+        close();
+        run();
+        if (row) row.restoreFocus();
+        else restoreHeaderFocus(opener);
     };
 
     // Opening a pin sheet skips act()'s focus restore: the sheet's field takes focus instead.
@@ -3524,6 +3545,19 @@ function HeaderOverflowMenu({
             {coordinator && chatsSkin && !phone && !row && (
                 <span className="mn_CoordinatorHeaderActions">
                     <chatsSkin.QuietToggle allEvents={allEvents} onToggle={() => setAllEvents(!allEvents)} />
+                    {requestsAvailable && (
+                        <button
+                            className="mj_IconButton"
+                            type="button"
+                            aria-label="Your requests"
+                            aria-haspopup="dialog"
+                            aria-expanded={requestsOpener !== null}
+                            title="Your requests"
+                            onClick={(event) => setRequestsOpener(event.currentTarget)}
+                        >
+                            <chatsSkin.RequestsGlyph />
+                        </button>
+                    )}
                 </span>
             )}
             {!row && (
@@ -3544,6 +3578,23 @@ function HeaderOverflowMenu({
                 >
                     {glyph ?? <KebabIcon aria-hidden />}
                 </button>
+            )}
+            {coordinator && chatsSkin && requestsOpener && (
+                <chatsSkin.RequestsBrowser
+                    client={client}
+                    id={id}
+                    phone={phone}
+                    anchor={requestsOpener}
+                    onClose={() => closeRequests()}
+                    onUnavailable={() => {
+                        setRequestsAvailable(false);
+                        closeRequests(openerRef.current);
+                    }}
+                    onShowInChat={(seq) => {
+                        closeRequests(null);
+                        void client.focusMessage(id, seq);
+                    }}
+                />
             )}
             {chatsOn && shareMode && (
                 <ShareSurface
@@ -3611,6 +3662,21 @@ function HeaderOverflowMenu({
                                 }}
                                 onAllEvents={(value) => act(() => setAllEvents(value))}
                             />
+                        )}
+                        {coordinator && chatsSkin && phone && !row && requestsAvailable && (
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitem"
+                                aria-haspopup="dialog"
+                                onClick={() => {
+                                    close();
+                                    setRequestsOpener(openerRef.current);
+                                }}
+                            >
+                                <chatsSkin.RequestsGlyph />
+                                Your requests
+                            </button>
                         )}
                         {row &&
                             chatsSkin &&

@@ -21,6 +21,45 @@ function jsonResponse(body: unknown, status = 200): Pick<Response, "status" | "h
     };
 }
 
+describe("Coordinator requests", () => {
+    const api = new JournalApi("https://journal.example", "token");
+    const request = { seq: 51, ts: 1000, text: "Check the release" };
+    const answer = { seq: 52, ts: 2000, text: "**Ready**" };
+    beforeEach(() => {
+        globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+        fetchMock.mockReset();
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        delete (window as Window & { electron?: unknown }).electron;
+    });
+
+    it("reads newest-first pages with an exclusive cursor, and answers at the request anchor", async () => {
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse({ requests: [request] }))
+            .mockResolvedValueOnce(jsonResponse({ requests: [] }))
+            .mockResolvedValueOnce(jsonResponse({ answers: [answer] }));
+        const page = await api.coordinatorRequests("c/one");
+        expect(page).toEqual([request]);
+        await expect(api.coordinatorRequests("c/one", page?.at(-1)?.seq, 200)).resolves.toEqual([]);
+        await expect(api.coordinatorAnswers("c/one", request.seq)).resolves.toEqual([answer]);
+        expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+            "https://journal.example/convo/c%2Fone/requests?limit=50",
+            "https://journal.example/convo/c%2Fone/requests?limit=200&before_seq=51",
+            "https://journal.example/convo/c%2Fone/requests/51/answers",
+        ]);
+        expect(new Headers(fetchMock.mock.calls[0][1].headers).get("authorization")).toBe("Bearer token");
+    });
+
+    it("signals unavailable on a list 404 and preserves answer and other list errors", async () => {
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse({ error: "not_found" }, 404))
+            .mockResolvedValueOnce(jsonResponse({ error: "not_found" }, 404))
+            .mockResolvedValueOnce(jsonResponse({ error: "forbidden" }, 403));
+        await expect(api.coordinatorRequests("c_one")).resolves.toBeUndefined();
+        await expect(api.coordinatorAnswers("c_one", 1)).rejects.toMatchObject({ status: 404 });
+        await expect(api.coordinatorRequests("c_one")).rejects.toMatchObject({ status: 403 });
+    });
+});
+
 describe("JournalApi settings", () => {
     beforeEach(() => {
         globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
