@@ -156,7 +156,7 @@ describe("the mounted For you list follows the thread live", () => {
     });
 });
 
-describe("the For you list's first tab follows the display mode", () => {
+describe("the For you list opens on Needs you in every display mode", () => {
     let container: HTMLDivElement;
     let root: Root;
 
@@ -197,7 +197,7 @@ describe("the For you list's first tab follows the display mode", () => {
         expect(await selectedTab(undefined)).toBe("needs-you");
     });
 
-    it.each(["standard", "developer"] as const)("opens on All open in %s mode", async (mode) => {
-        expect(await selectedTab({ notices: true, display_mode: mode })).toBe("all-open");
+    it.each(["standard", "developer"] as const)("opens on Needs you in %s mode", async (mode) => {
+        expect(await selectedTab({ notices: true, display_mode: mode })).toBe("needs-you");
     });
 });
