@@ -1,8 +1,22 @@
 diff --git a/build/pdf.mjs b/build/pdf.mjs
-index 184f0cfc3275aff6d68b8abce5c6344d39887399..f6ad63753fd64ac3095bc6b1e7404e3c5c11bd81 100644
+index 184f0cfc3275aff6d68b8abce5c6344d39887399..c330bb34acd89f69671b4b79cc25b086c9f32d30 100644
 --- a/build/pdf.mjs
 +++ b/build/pdf.mjs
-@@ -27913,75 +27913,7 @@ class TextLayerImages {
+@@ -26486,7 +26486,12 @@ class AnnotationEditorLayer {
+   #lastPointerDownTimestamp = -1;
+   #uiManager;
+   static _initialized = false;
+-  static #editorTypes = new Map([FreeTextEditor, InkEditor, StampEditor, HighlightEditor, SignatureEditor].map(type => [type._editorType, type]));
++  // Building this private registry only reads static editor IDs. Mark the
++  // initializer pure so bundlers can discard the unused annotation editor.
++  static #editorTypes = /*#__PURE__*/ (() => {
++    const types = [FreeTextEditor, InkEditor, StampEditor, HighlightEditor, SignatureEditor];
++    return new Map(types.map(type => [type._editorType, type]));
++  })();
+   constructor({
+     uiManager,
+     pageIndex,
+@@ -27913,75 +27918,7 @@ class TextLayerImages {
  
  
  
