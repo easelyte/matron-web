@@ -36,6 +36,7 @@ Please see LICENSE files in the repository root for full details.
  *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
  *   &secret-sheet=card|opening|masked|multiline|no-metadata|sending|sent|open-retry|send-retry|too-large|answered|expired|old-box|redirect|http-error
+ *   &secret-label=... overrides the mock request title
  *   &secret-gate=closed|task|human|shared|no-origin|wrong-label|wrong-title|body-only|http|no-host|untrusted|short|no-token|credentials|first-link
  *   &secret-send=send-retry|answered|expired
  *       Secret sheet on For you with &state=detail-question&look.for-you=new&look.shell=new
@@ -2652,7 +2653,9 @@ function stubSecretViewer(now: number): void {
     let outcome = secretSend ?? secretState;
     const metadata = {
         token: "fixture",
-        label: secretState === "multiline" ? "TLS configuration" : "Webhook signing secret",
+        label:
+            params.get("secret-label") ??
+            (secretState === "multiline" ? "TLS configuration" : "Webhook signing secret"),
         multiline: secretState === "multiline",
         ...(secretState !== "no-metadata" && {
             context:

@@ -134,7 +134,7 @@ export function SearchPage({ client, state }: { client: MatronJournalClient; sta
                     value={query}
                     onChange={(next) => client.setGlobalSearchQuery(next)}
                     onEnter={() => void goToNumber(client, query)}
-                    placeholder="Search conversations, items, missions, memories…"
+                    placeholder="Search"
                     label="Search everything"
                     maxLength={256}
                 />

@@ -724,7 +724,13 @@ function CommentRow({
 
 function SecretEntryPlaceholder({ href, onClose }: { href?: string; onClose: () => void }): React.ReactElement {
     return (
-        <Sheet className="mn_SecretEntry_sheet" title="Secret" closeLabel="Cancel" onClose={onClose} footer={<></>}>
+        <Sheet
+            className="mn_SecretEntry_sheet"
+            title="Enter secret"
+            closeLabel="Cancel"
+            onClose={onClose}
+            footer={<></>}
+        >
             {href ? (
                 <a
                     className="mn_SecretEntry_browser"
@@ -2603,9 +2609,7 @@ function ItemThread({
                         >
                             Ask a question
                         </PillButton>
-                        <p>
-                            Enter the secret in {secretUrl ? "the secure sheet or browser form" : "the browser form"}.
-                        </p>
+                        <p>{`For questions only. The secret goes in the ${secretUrl ? "secure sheet" : "browser form"}.`}</p>
                     </div>
                 )}
                 {askOnly ? null : sharedComposer ? (

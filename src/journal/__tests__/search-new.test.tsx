@@ -179,6 +179,9 @@ describe("SearchScreen", () => {
 
     it("renders the sections, highlights the matches and tags a fuzzy hit", () => {
         renderScreen();
+        const field = container.querySelector<HTMLInputElement>(".mn_Search_input")!;
+        expect(field.placeholder).toBe("Search");
+        expect(field.getAttribute("aria-label")).toBe("Search everything");
         expect(container.querySelector('[data-look="new"]')).not.toBeNull();
         expect(headings()).toEqual(["Chats", "Items", "Missions", "Projects", "Memories", "Messages"]);
         const marks = [...container.querySelectorAll(".mn_Search_mark")].map((m) => m.textContent);
@@ -521,6 +524,7 @@ describe("TrackerPane with the Search look switch", () => {
         const client = render();
         act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
         expect(container.querySelector(".mj_SearchPage")).not.toBeNull();
+        expect(container.querySelector<HTMLInputElement>("#global-search-input")?.placeholder).toBe("Search");
         expect(container.querySelector(".mn_SearchHost")).toBeNull();
         expect(container.querySelector(".mn_EmptyState")).toBeNull();
         expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBeNull();

@@ -37,6 +37,7 @@ const cases = {
 };
 const sheet = (page) => page.locator(".mn_Sheet_scrim").filter({ has: page.locator(".mn_Sheet_title") });
 const value = "  fixture-webhook-value  ";
+const longLabel = "Webhook signing secret for the example shop invoice events and production payment integration";
 
 async function capture(browser) {
     for (const [platform, width, height] of [
@@ -45,14 +46,18 @@ async function capture(browser) {
     ]) {
         for (const theme of ["light", "dark"]) {
             for (const [state, copy] of Object.entries(cases)) {
+                const longTitle = platform === "phone" && state === "masked";
                 const { page, context, errors, blocked } = await openPage(browser, {
                     viewport: { width, height },
                     theme,
                     now,
-                    url: `${fixture}&secret-sheet=${state}&theme=${theme}`,
+                    url:
+                        `${fixture}&secret-sheet=${state}&theme=${theme}` +
+                        (longTitle ? `&secret-label=${encodeURIComponent(longLabel)}` : ""),
                 });
                 try {
                     const dialog = sheet(page);
+                    await dialog.getByRole("heading", { name: "Enter secret", exact: true }).waitFor();
                     if (state === "no-metadata") {
                         await dialog.getByPlaceholder(copy).waitFor();
                         assert.equal(
@@ -64,7 +69,33 @@ async function capture(browser) {
                             0,
                         );
                     } else {
-                        await dialog.getByText(copy, { exact: true }).waitFor();
+                        await dialog.getByText(longTitle ? longLabel : copy, { exact: true }).waitFor();
+                    }
+                    if (longTitle) {
+                        const cancel = await dialog.getByRole("button", { name: "Cancel" }).boundingBox();
+                        const heading = await dialog.getByRole("heading", { name: "Enter secret" }).boundingBox();
+                        assert.ok(cancel.x + cancel.width <= heading.x, "Cancel has its own header column");
+                        const title = dialog.locator(".mn_Sheet_body").getByText(longLabel, { exact: true });
+                        assert.ok(
+                            await title.evaluate((node) => {
+                                const range = document.createRange();
+                                range.selectNodeContents(node);
+                                const lines = [...range.getClientRects()];
+                                const body = node.parentElement.getBoundingClientRect();
+                                return (
+                                    getComputedStyle(node).userSelect === "text" &&
+                                    lines.length > 1 &&
+                                    lines.every(
+                                        (line) =>
+                                            line.top >= body.top &&
+                                            line.bottom <= body.bottom &&
+                                            line.left >= body.left &&
+                                            line.right <= body.right,
+                                    )
+                                );
+                            }),
+                            "The full title wraps within the sheet body and can be selected",
+                        );
                     }
                     if (state === "opening") await dialog.getByRole("button", { name: "Cancel" }).waitFor();
                     if (state === "masked") {
@@ -184,7 +215,8 @@ async function checkOtherEntrypoints(browser) {
                 await page.locator('a[href="matron://item/21"]').first().click();
             }
             await page.getByRole("button", { name: "Enter secret", exact: true }).click();
-            await sheet(page).getByRole("heading", { name: "Webhook signing secret" }).waitFor();
+            await sheet(page).getByRole("heading", { name: "Enter secret", exact: true }).waitFor();
+            await sheet(page).locator(".mn_Sheet_body").getByText(cases.masked, { exact: true }).waitFor();
             assert.deepEqual(errors, []);
             assert.deepEqual(blocked, []);
         } finally {
@@ -431,7 +463,7 @@ async function checkCors(browser, engine) {
         assert.equal(await openingDialog.locator("input").count(), 0);
         mode = "allowed";
         await openingDialog.getByRole("button", { name: "Try again", exact: true }).click();
-        await openingDialog.getByRole("heading", { name: "Webhook signing secret" }).waitFor();
+        await openingDialog.locator(".mn_Sheet_body").getByText(cases.masked, { exact: true }).waitFor();
         assert.equal(context.pages().length, 3);
         await openingRetry.close();
 

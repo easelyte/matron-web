@@ -9068,11 +9068,7 @@ function Composer({
                                             client.stageFiles(files);
                                         }
                                     }}
-                                    placeholder={
-                                        state.connection === "online"
-                                            ? "Message…"
-                                            : "Messages will send when reconnected"
-                                    }
+                                    placeholder={state.connection === "online" ? "Message…" : "Reconnecting…"}
                                     aria-label="Message your agent"
                                     aria-describedby="mj-composer-hint"
                                     role="combobox"

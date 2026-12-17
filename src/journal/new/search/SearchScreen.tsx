@@ -198,7 +198,7 @@ export function SearchScreen({
                             onChange={onQueryChange}
                             // Go to belongs to All: under another chip Enter leaves the results be.
                             onEnter={filter === "all" ? onEnter : undefined}
-                            placeholder="Search conversations, items, missions, memories…"
+                            placeholder="Search"
                             label="Search everything"
                             maxLength={256}
                             autoComplete="off"

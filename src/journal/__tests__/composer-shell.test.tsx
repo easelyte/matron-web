@@ -33,7 +33,7 @@ const CONVERSATION: Conversation = {
     read_up_to_seq: 1,
 };
 
-function signedInClient(): MatronJournalClient {
+function signedInClient(connection: ClientState["connection"] = "online"): MatronJournalClient {
     const client = new MatronJournalClient();
     (client as unknown as { state: ClientState }).state = {
         ...client.getSnapshot(),
@@ -43,7 +43,7 @@ function signedInClient(): MatronJournalClient {
         selectedConversationId: "c1",
         events: [],
         pendingMessages: [],
-        connection: "online",
+        connection,
         archivedIds: new Set(),
         pinnedIds: pinnedStore.read(SESSION).ids,
         favoriteIds: favoriteStore.read(SESSION).ids,
@@ -106,6 +106,11 @@ describe("composer shell (Mac layout)", () => {
         expect(sendButton()!.classList.contains("mj_ComposerSend")).toBe(true);
         await act(async () => type(textarea(), "   "));
         expect(sendButton()).toBeNull();
+    });
+
+    it.each(["connecting", "offline"] as const)("uses the short reconnect placeholder when %s", async (connection) => {
+        await render(signedInClient(connection));
+        expect(textarea().placeholder).toBe("Reconnecting…");
     });
 
     it("keeps attach and mic outside the field, as siblings of it", async () => {
