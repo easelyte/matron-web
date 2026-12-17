@@ -42,6 +42,26 @@ describe("JournalApi tracker routes", () => {
 
     const api = (): JournalApi => new JournalApi("https://journal.example", "token");
 
+    it("reads a canonical project summary with auth and preserves the merge reference", async () => {
+        const body = { project: { id: "project-b", num: 2 }, merged_from: { id: "project/a", num: 1 } };
+        fetchMock.mockResolvedValue(jsonResponse(body));
+        const journal = new JournalApi("https://example.com/journal", "token");
+        expect(await journal.timelineProject("project/a")).toEqual(body);
+        expect(url()).toBe("https://example.com/journal/timeline/projects/project%2Fa");
+        expect(init().headers).toEqual(expect.objectContaining({ Authorization: "Bearer token" }));
+    });
+
+    it("pages project history using encoded optional parameters and the same auth", async () => {
+        const journal = new JournalApi("https://example.com/journal", "token");
+        await journal.timelineProjectHistory("#12");
+        await journal.timelineProjectHistory("project/a", "2026-03-30+test", 8);
+        expect(url()).toBe("https://example.com/journal/timeline/projects/12/history");
+        expect(url(1)).toBe(
+            "https://example.com/journal/timeline/projects/project%2Fa/history?before=2026-03-30%2Btest&limit=8",
+        );
+        expect(init(1).headers).toEqual(expect.objectContaining({ Authorization: "Bearer token" }));
+    });
+
     // ── Missions ──────────────────────────────────────────────────────────────────────────────
 
     it("GET /missions with no state filter", async () => {

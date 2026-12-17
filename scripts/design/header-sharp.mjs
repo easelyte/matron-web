@@ -28,7 +28,7 @@ const titles = [
     ["memory", ".mn_MemBar_title", [".mn_MemBar_back", ".mn_MemBar_actions"]],
     ["settings", ".mn_SetHead_title", [".mn_SetScreenBack"]],
     ["projects", ".mn_PxBar_title", [".mn_PxBar_back"]],
-    ["project", ".mn_PageTitle", [".mn_PageHead .mn_Back", ".mn_PageHead > .mn_IconButton"]],
+    ["project", ".mn_PageTitle", [".mn_PageHead .mn_Back"], ['.mn_PjTitle button[aria-label="Project actions"]']],
     ["mission", ".mn_PageTitle", [".mn_PageHead .mn_Back", ".mn_PageHead > .mn_IconButton"]],
     ["viewer-wide", ".mj_MediaViewer_name", [".mj_MediaViewer_download", ".mj_MediaViewer_close"]],
     ["for-you-item-opened", ".mj_TrackerItemHead_kind", [".mj_TrackerBack", ".mj_TrackerMenu_button"]],
@@ -65,7 +65,7 @@ async function worker() {
         const next = queue.shift();
         if (!next) return;
         const [name, fixture] = next;
-        const [, title, pills = []] = titles.find(([key]) => key === name) || [];
+        const [, title, pills = [], controls = []] = titles.find(([key]) => key === name) || [];
         if (only && !only.includes(name)) continue;
         const topInsets = process.argv.includes("--zero-top")
             ? [0]
@@ -99,7 +99,7 @@ async function worker() {
                 const edge = await checkStatusEdge(tab);
                 console.log(`${key}: sample ${edge.winner}, page ${edge.expected}`);
                 const problems = await tab.evaluate(
-                    ({ title, pills, nativeEdge }) => {
+                    ({ title, pills, controls, nativeEdge }) => {
                         const issues = [];
                         if (!title) return issues;
                         const filtered = (css) =>
@@ -294,9 +294,10 @@ async function worker() {
                             check(".mj_TrackerDetail_head .mj_TrackerItemHead_age", false);
                         }
                         pills.forEach((selector) => check(selector, true));
+                        controls.forEach((selector) => check(selector, false));
                         return issues;
                     },
-                    { title, pills, nativeEdge: overlapTitles.has(name) },
+                    { title, pills, controls, nativeEdge: overlapTitles.has(name) },
                 );
                 assert.deepEqual([...edge.problems, ...problems, ...errors], []);
                 if (name === "chats" || name === "for-you") {

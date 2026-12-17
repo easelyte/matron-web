@@ -1133,6 +1133,8 @@ export interface BriefingState {
 // (number). Titles can be absent across a privacy boundary — bind defensively at render.
 
 /** Which tracker surface the pane shows; `selected*Id` are #num values (integers). */
+export type ProjectSection = "history" | "missions" | "files";
+
 export interface TrackerViewState {
     open: boolean;
     view?: "missions" | "inbox" | "memories" | "search" | "settings";
@@ -1140,6 +1142,7 @@ export interface TrackerViewState {
     selectedMissionId?: number;
     /** Projects view: the open project's number; undefined = the dashboard. */
     selectedProjectId?: number;
+    projectSection?: ProjectSection;
     /** Memories view: the open memory's name, or "" for the new-memory form. Undefined = the list. */
     selectedMemoryName?: string;
     /** Missions (Projects) view: the latest briefing is open in full. */
@@ -1626,6 +1629,38 @@ export interface TimelineMedia {
     blob_id: string;
     content_type: string | null;
     name: string | null;
+}
+
+/** GET /timeline/projects/:id */
+export interface TimelineProjectSummary {
+    project: TimelineProjectRef & { state: Project["state"]; live: boolean };
+    sentence: string | null;
+    sentence_source: "status" | "milestone" | null;
+    next: string | null;
+    needs_you: Array<
+        TimelineProjectRef & {
+            source?: { type: "integration"; slug: string | null; display_name: string; device_id?: number };
+        }
+    >;
+    needs_you_total: number;
+    media: TimelineMedia | null;
+    counts: { weeks: number; missions_open: number; missions_done: number; files: number };
+    merged_from?: { id: string; num: number };
+}
+
+export interface TimelineProjectWeek {
+    week: string;
+    start: number;
+    end: number;
+    card: { sentence: string | null; media: TimelineMedia | null } | null;
+    milestones: Array<Milestone & { mission_num: number }>;
+    more_milestones: number;
+}
+
+/** GET /timeline/projects/:id/history */
+export interface TimelineProjectHistoryPage {
+    weeks: TimelineProjectWeek[];
+    next_before: string | null;
 }
 
 /** One story card on a week's page. */

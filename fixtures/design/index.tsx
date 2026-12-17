@@ -14,7 +14,12 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
  *   ?gallery=1&theme=light                                 one entry per shared component
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
- *   ?screen=project&look.projects=new                      the project page, likewise
+ *   #screen=project                                       the project summary
+ *   &pview=history|missions|files                          a project drill-down
+ *   &pempty=next,needs,history,missions,files &pneeds=many    empty sections or extra waits
+ *   &pload=summary|history|files|decisions|sharing           loading reads
+ *   &perror=summary|history|files|decisions &pcompat=1        errors, including the missing summary endpoint
+ *   &pdecisionpage=1 &pmilestone=1 &pcoordinator=1             decision paging, status fallback, chat destination
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
@@ -39,6 +44,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { approvalSetupFixture } from "../approval-setup";
+import { projectArtwork } from "./project-art";
 import { queuedItem } from "./queued-item";
 import { queuedReplyStates } from "./queued-item-data";
 import { isBoxDevice } from "../../src/journal/devices";
@@ -94,7 +100,7 @@ import {
     timelinePartsToolStream,
 } from "../../src/journal/new/chats/parts-fixtures-timeline";
 import { preloadShellChunks } from "../../src/journal/deferred-ui";
-import { getLook } from "../../src/journal/look";
+import { getLook, setLook } from "../../src/journal/look";
 import { ApprovalKeySetupBanner, approvalSetupStorageKey } from "../../src/journal/new/for-you/ApprovalKeySetupBanner";
 import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
 import {
@@ -104,7 +110,7 @@ import {
     type FixtureState,
 } from "../../src/journal/new/for-you/fixtures";
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
-import { projectFixture } from "../../src/journal/new/project/fixtures";
+import { projectFixture, projectSummaryFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
@@ -182,6 +188,13 @@ const FIXTURE_IMAGE = URL.createObjectURL(
 );
 
 const params = new URLSearchParams(window.location.search);
+const projectHash = new URLSearchParams(window.location.hash.slice(1));
+if (projectHash.get("screen") === "project") {
+    for (const [key, value] of projectHash) params.set(key, value);
+    for (const look of ["shell", "projects", "mission"] as const) {
+        if (!params.has(`look.${look}`)) setLook(look, "new");
+    }
+}
 const approvalSetupMode = params.get("approval-setup");
 const theme = params.get("theme") === "dark" ? "dark" : "light";
 const requestedLook = params.get("look") ?? (params.has("gallery") && approvalSetupMode ? "new" : "current");
@@ -617,24 +630,6 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     const { detail, others } = missionFixture(now);
     const project = projectFixture(now);
     const empty = params.get("empty");
-    if (empty?.startsWith("project-")) {
-        const d = project.detail;
-        Object.assign(d, {
-            missions: [],
-            needs_you: [],
-            recent_milestones: [],
-            sessions_by_box: {},
-            files: undefined,
-            decisions: undefined,
-            milestones: undefined,
-        });
-        Object.assign(d.project, {
-            missions: { running: 0, waiting: 0, idle: 0, quiet: 0, closed: 0 },
-            needs_you: 0,
-            open_items: 0,
-        });
-        if (empty === "project-brand-new") Object.assign(d.project, { status: null, body: "", title: "New project" });
-    }
     if (empty === "mission-no-milestones") detail.milestones = [];
     if (empty === "mission-completed") {
         Object.assign(detail.mission, { state: "closed", close_summary: "Finished." });
@@ -682,21 +677,19 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     tracker.inboxItems = [];
     tracker.missions = screen === "mission" ? [] : project.missions;
     tracker.projects = screen === "projects" ? project.projects : others;
-    {
-        // The Projects sidebar stands beside the mission and project pages too.
-        const timeline = timelineFixture(now);
-        const timelineStub = client as unknown as Record<string, unknown>;
-        // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
-        timelineStub.fetchTimelineWeeks = async (before?: string) =>
-            before ? { weeks: [], next_before: null } : { weeks: timeline.weeks, next_before: "older" };
-        timelineStub.fetchTimelineWeek = async (week: string) => {
-            const page = timeline.pages[week];
-            if (!page) throw new Error("no such week");
-            return page;
-        };
-        timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
-        timelineStub.fetchTimelineFinished = async () => timeline.finished;
-    }
+    // The Projects sidebar stands beside the mission and project pages too.
+    const timeline = timelineFixture(now);
+    const timelineStub = client as unknown as Record<string, unknown>;
+    // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
+    timelineStub.fetchTimelineWeeks = async (before?: string) =>
+        before ? { weeks: [], next_before: null } : { weeks: timeline.weeks, next_before: "older" };
+    timelineStub.fetchTimelineWeek = async (week: string) => {
+        const page = timeline.pages[week];
+        if (!page) throw new Error("no such week");
+        return page;
+    };
+    timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
+    timelineStub.fetchTimelineFinished = async () => timeline.finished;
     if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };
         // A background tracker read must not reintroduce a shell bar above Projects.
@@ -704,6 +697,154 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
+        const patch = (change: Partial<ClientState>): void =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch(change);
+        const emptySummary = new Set(params.get("pempty")?.split(","));
+        const fixture = projectSummaryFixture(
+            now,
+            project.detail,
+            emptySummary,
+            params.has("pneeds"),
+            params.has("pdone"),
+        );
+        const selected = project.detail.project;
+        selected.needs_you = fixture.summary.needs_you_total;
+        state.projects = state.projects?.map((row) => (row.id === selected.id ? selected : row));
+        for (const { stories, also } of Object.values(timeline.pages)) {
+            for (const row of [...stories.flatMap(({ project, projects }) => [project, ...projects]), ...also]) {
+                if (row.id === selected.id) row.title = selected.title;
+            }
+        }
+        const pview = params.get("pview");
+        const mediaUrl = client.mediaUrl;
+        client.mediaUrl = (id, preview) =>
+            projectArtwork[id] ? Promise.resolve(projectArtwork[id]) : mediaUrl(id, preview);
+        if (
+            project.detail.files?.next_before &&
+            !params.has("pfilepage") &&
+            params.get("perror") !== "files" &&
+            params.get("pload") !== "files"
+        ) {
+            project.detail.files = {
+                ...fixture.moreFiles,
+                rows: [...project.detail.files.rows, ...fixture.moreFiles.rows],
+            };
+        }
+        if (pview === "history" || pview === "missions" || pview === "files") {
+            state.trackerView = { ...state.trackerView!, projectSection: pview };
+        }
+        if (params.get("pneeds") === "unloaded") project.detail.needs_you = project.detail.needs_you.slice(0, 10);
+        const errorPart = params.get("perror");
+        const decisions = project.detail.decisions;
+        const earlierDecision = params.has("pdecisionpage") ? decisions?.rows.pop() : undefined;
+        if (earlierDecision && decisions) decisions.next_before = "earlier";
+        if (params.has("pmilestone")) {
+            const mission = project.detail.missions.find((row) => row.state === "open" && !row.status);
+            if (mission) {
+                mission.last_milestone = {
+                    num: 3,
+                    title: "Published docs",
+                    kind: "progress",
+                    created_at: now - 7_200_000,
+                };
+            }
+        }
+        if (params.get("pload") === "sharing") {
+            client.listSubjectShares = () => new Promise(() => undefined);
+            client.listContacts = async () => [];
+        }
+        let retried = false;
+        if (errorPart)
+            document.addEventListener(
+                "click",
+                (event) => {
+                    if ((event.target as HTMLElement).closest("button")?.textContent?.trim() === "Retry")
+                        retried = true;
+                },
+                true,
+            );
+        const read = async (part: string): Promise<void> => {
+            if (params.get("pload") === part) await new Promise<void>(() => undefined);
+            if (errorPart === part && !retried) throw new Error("Fixture load failed");
+        };
+        client.fetchTimelineProject = async () => {
+            await read("summary");
+            if (params.has("pcompat")) throw new JournalApiError("Not found", 404);
+            return fixture.summary;
+        };
+        client.fetchTimelineProjectHistory = async (_id, before) => {
+            await read("history");
+            return before ? fixture.earlier : fixture.history;
+        };
+        client.loadMoreProjectActivity = async (kind = "files") => {
+            patch({ trackerProjectFeedLoading: true });
+            try {
+                await read(kind);
+            } finally {
+                patch({ trackerProjectFeedLoading: false });
+            }
+            const shown = client.getSnapshot().trackerProject;
+            if (kind === "decisions" && shown?.decisions && earlierDecision) {
+                patch({
+                    trackerProject: {
+                        ...shown,
+                        decisions: {
+                            ...shown.decisions,
+                            rows: [...shown.decisions.rows, earlierDecision],
+                            next_before: null,
+                        },
+                    },
+                });
+            } else if (shown?.files?.next_before)
+                patch({
+                    trackerProject: {
+                        ...shown,
+                        files: { ...fixture.moreFiles, rows: [...shown.files.rows, ...fixture.moreFiles.rows] },
+                    },
+                });
+        };
+        client.loadProject = async () => {
+            if (!client.getSnapshot().trackerProject) patch({ trackerProject: project.detail });
+        };
+        client.loadMission = async (id) => {
+            const mission = project.detail.missions.find((row) => row.num === Number(id));
+            if (mission)
+                patch({ trackerMission: { ...detail, mission, items: [], milestones: [], conversations: [] } });
+        };
+        const milestone = fixture.history.weeks[0]?.milestones[0];
+        if (milestone) {
+            const event: JournalEvent = {
+                convo_id: milestone.convo_id,
+                seq: milestone.seq,
+                ts: milestone.created_at,
+                sender: "agent:alice",
+                type: "text",
+                payload: { body: "Search is live on staging." },
+            };
+            state.conversations = [
+                {
+                    id: milestone.convo_id,
+                    title: "Search rehearsal",
+                    session_state: "done",
+                    last_seq: milestone.seq,
+                    unread_count: 0,
+                    read_up_to_seq: milestone.seq,
+                    snippet: "Search is live on staging.",
+                    created_at: milestone.created_at,
+                },
+            ];
+            if (params.has("pcoordinator")) state.coordinatorConvoId = milestone.convo_id;
+            client.selectConversation = async (id) => {
+                patch({
+                    trackerView: undefined,
+                    trackerProject: null,
+                    trackerMission: null,
+                    trackerItem: null,
+                    selectedConversationId: id,
+                    events: [event],
+                });
+            };
+        }
         if (params.get("errors") === "project") {
             state.projectLoadError = { id: String(project.detail.project.num), message: "Fixture load failed" };
             let attempts = 0;
@@ -718,10 +859,11 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
     }
-    // Open an actual mission item through the live navigation path.
+    // Open the selected project or mission item through the live navigation path.
     if (params.has("edge-nav"))
         client.loadItem = async (num) => {
-            const ref = detail.items.find((item) => item.num === Number(num));
+            const projectItem = state.trackerProject?.needs_you.find((item) => item.num === Number(num));
+            const ref = projectItem ?? detail.items.find((item) => item.num === Number(num));
             if (!ref) return;
             const item: TrackerItem = {
                 ...ref,
@@ -734,8 +876,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
                 created_by: "agent",
                 created_at: ref.updated_at,
                 closed_at: null,
-                mission_id: detail.mission.id,
-                mission_num: detail.mission.num,
+                mission_id: projectItem?.mission_id ?? detail.mission.id,
+                mission_num: projectItem?.mission_num ?? detail.mission.num,
                 comment_count: 0,
                 last_comment_at: null,
                 attachments: [],

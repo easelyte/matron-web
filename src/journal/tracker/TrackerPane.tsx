@@ -147,10 +147,16 @@ export function TrackerPane({
         client.openTrackerProject(num);
         void client.loadProject(num);
     };
+    const backFromProjectChild = (num: number): void => {
+        const section = state.trackerView?.projectSection;
+        if (!section) return backToProject(num);
+        client.openTrackerProject(num, section);
+        void client.loadProject(num);
+    };
     const backFromMission = (): void =>
-        selectedProjectId != null ? backToProject(selectedProjectId) : switchView("missions");
+        selectedProjectId != null ? backFromProjectChild(selectedProjectId) : switchView("missions");
     const backFromItem = (): void =>
-        selectedProjectId != null ? backToProject(selectedProjectId) : switchView("inbox");
+        selectedProjectId != null ? backFromProjectChild(selectedProjectId) : switchView("inbox");
 
     // Did the last load of the selected item fail? The error is keyed to the item, so a failure
     // for an earlier selection never shows against this one.
@@ -424,6 +430,8 @@ export function TrackerPane({
                             <ProjectMount
                                 client={client}
                                 detail={state.trackerProject}
+                                section={state.trackerView?.projectSection}
+                                session={state.session}
                                 retryStatus={
                                     state.projectLoadError?.id === String(selectedProjectId)
                                         ? () => void client.loadProject(selectedProjectId)
