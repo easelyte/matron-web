@@ -56,8 +56,12 @@ export function readQueueCard(event: JournalEvent) {
 export type QueueCard = NonNullable<ReturnType<typeof readQueueCard>>;
 export type QueueResolution = (card: QueueCard) => ReleasedAction | undefined;
 
+function queueEventKey(event: JournalEvent, id: string | number): string {
+    return JSON.stringify([event.convo_id, event.sender, id]);
+}
+
 export function queueKey(card: QueueCard): string {
-    return JSON.stringify([card.event.convo_id, card.promptId || card.event.seq]);
+    return queueEventKey(card.event, card.promptId || card.event.seq);
 }
 
 const resolutions = new WeakMap<readonly JournalEvent[], QueueResolution>();
@@ -86,11 +90,11 @@ export function foldReleasedActions(events: readonly JournalEvent[]): QueueResol
         if (!ids.length) continue;
         const entry: Release = { action, seq: event.seq, prompt: text(prompt_id) };
         if (entry.prompt) {
-            const key = JSON.stringify([event.convo_id, entry.prompt]);
+            const key = queueEventKey(event, entry.prompt);
             byPrompt.set(key, preferred(byPrompt.get(key), entry));
         }
         for (const id of ids) {
-            const key = JSON.stringify([event.convo_id, id]);
+            const key = queueEventKey(event, id);
             const previous = byEntry.get(key);
             if (previous) previous.push(entry);
             else byEntry.set(key, [entry]);
@@ -100,10 +104,12 @@ export function foldReleasedActions(events: readonly JournalEvent[]): QueueResol
         let match = byPrompt.get(queueKey(card));
         if (match && match.action !== "expired") return match.action;
         for (const { id } of card.items) {
-            for (const entry of byEntry.get(JSON.stringify([card.event.convo_id, id])) ?? []) {
+            for (const entry of byEntry.get(queueEventKey(card.event, id)) ?? []) {
                 if (entry.seq <= card.event.seq) continue;
-                // Item cards name the row they control even if they preview a batch.
-                if (entry.prompt && card.promptId && (card.item || entry.action !== "send")) continue;
+                // A batch send can include a sibling card's entry. An item card that
+                // previews multiple entries needs its own prompt's release instead.
+                if (entry.prompt && card.promptId && (entry.action !== "send" || (card.item && card.items.length > 1)))
+                    continue;
                 match = preferred(match, entry);
             }
         }

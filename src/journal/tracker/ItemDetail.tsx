@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * the thread live.
  */
 
-import { isOwnReply, ItemReplyDeliveryLine, useItemQueue } from "./ItemReplyDeliveryLine";
+import { isOwnReply, ItemReplyDeliveryLine, readQueuedWithdrawal, useItemQueue } from "./ItemReplyDeliveryLine";
 import { QUEUE_TIMEOUT, useHoldExpired, useQueuedActions } from "../QueuedReplyControls";
 import { queueAllows, type QueueChoice } from "../queue-command";
 import type { QueueCard, ReleasedAction } from "../queued-release";
@@ -1005,6 +1005,7 @@ function ItemThread({
         deadline?: number;
         previous: { reply: string; staged: StagedFile[]; failure: ReplyFailure | null };
     }>();
+    const [cancelEditFailed, setCancelEditFailed] = useState(false);
     const queueEditRef = useRef(queueEdit);
     queueEditRef.current = queueEdit;
     const editRequest = useRef<AbortController | undefined>(undefined);
@@ -1174,7 +1175,10 @@ function ItemThread({
     };
 
     const urgent = needsUser(item);
-    const hasUserReply = useMemo(() => comments.some((comment) => comment.author === "user"), [comments]);
+    const hasUserReply = useMemo(
+        () => comments.some((comment) => comment.author === "user" && comment.withdrawn_at == null),
+        [comments],
+    );
     // A consent item still waiting for its answer offers no close: Approve and Decline are its only
     // honest ones, and dismissing it would hide an ask that stays open on the journal. The journal
     // closes the item itself once the ask is decided. One whose outcome is in has nothing to hide.
@@ -1193,7 +1197,43 @@ function ItemThread({
         [thread],
     );
     const queueFeed = useItemQueue(client, variant === "new" ? item.origin_convo_id : "", item.id, oldestOwnReply);
+    const queueFeedRef = useRef(queueFeed);
+    queueFeedRef.current = queueFeed;
     const queue = useQueuedActions(client, queueFeed.resolve);
+    const refreshedWithdrawals = useRef(new Set<string>());
+    const pendingWithdrawals = JSON.stringify(
+        comments.flatMap((comment) => {
+            if (comment.withdrawn_at != null || !isOwnReply(comment) || (busy && queueEdit?.comment.id === comment.id))
+                return [];
+            const card = queueFeed.cards.get(comment.id);
+            return card && queueFeed.resolve(card) === "cancel" ? [comment.id] : [];
+        }),
+    );
+    useEffect(() => {
+        const ids: string[] = JSON.parse(pendingWithdrawals);
+        if (!ids.length) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        const generation = client.sessionGeneration;
+        const timeout = setTimeout(() => controller.abort(), QUEUE_TIMEOUT);
+        void Promise.all(
+            ids
+                .filter((id) => !refreshedWithdrawals.current.has(id))
+                .map(async (id) => {
+                    const detail = await readQueuedWithdrawal(client, item.num, id, signal);
+                    if (detail && !signal.aborted && client.sessionGeneration === generation) {
+                        refreshedWithdrawals.current.add(id);
+                        client.refreshQueuedItem(item.num);
+                    }
+                }),
+        )
+            .catch(() => undefined)
+            .finally(() => clearTimeout(timeout));
+        return () => {
+            clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [client, item.num, pendingWithdrawals, queueFeed.live]);
     const drop = useFileDrop(variant === "new" && !busy && !queueEdit, addFiles, item.id);
     const actionFeedback = useFeedback(variant === "new");
     const originParts = useMemo(() => itemOriginParts(item, conversations, agents), [item, conversations, agents]);
@@ -1239,6 +1279,7 @@ function ItemThread({
         const { previous } = queueEdit;
         queueEditRef.current = undefined;
         setQueueEdit(undefined);
+        setCancelEditFailed(false);
         setReply(previous.reply);
         setStaged(previous.staged);
         setReplyFailure(previous.failure);
@@ -1249,8 +1290,15 @@ function ItemThread({
 
     const cancelEdit = (): void => {
         if (!queueEdit || busyRef.current) return;
-        if (queueEdit.card && queueEdit.deadline && !editResolution && !holdExpired) {
-            client.sendQueuedReply(queueEdit.card, "edit_cancel");
+        if (
+            queueEdit.card &&
+            queueEdit.deadline &&
+            Date.now() < queueEdit.deadline &&
+            !editResolution &&
+            !client.sendQueuedReply(queueEdit.card, "edit_cancel")
+        ) {
+            setCancelEditFailed(true);
+            return;
         }
         restoreDraft();
         replyBoxRef.current?.focus();
@@ -1267,20 +1315,14 @@ function ItemThread({
             return;
         }
         if (choice !== "edit") {
-            if (card && queueFeed.live) {
-                const generation = client.sessionGeneration;
-                void queue.run(card, choice).then((result) => {
-                    if (result === "cancel" && client.sessionGeneration === generation) {
-                        client.refreshQueuedItem(item.num);
-                    }
-                });
-            }
+            if (card && queueFeed.isLive()) void queue.run(card, choice);
             return;
         }
         if (queueEditRef.current || busyRef.current || voice.voiceState !== "idle") return;
+        if (resolution === "expired" && !queueFeed.isLive()) return;
         let deadline: number | undefined;
         if (!resolution) {
-            if (!card?.edit || !queueFeed.live || !client.sendQueuedReply(card, "edit")) return;
+            if (!card?.edit || !queueFeed.isLive() || !client.sendQueuedReply(card, "edit")) return;
             deadline = Date.now() + card.edit.holdSeconds * 1000;
         }
         const next = { comment, card, deadline, previous: { reply, staged, failure: replyFailure } };
@@ -1306,7 +1348,7 @@ function ItemThread({
         setReplyFailure(null);
         try {
             let resolution = editResolution;
-            if (!resolution && card && queueFeed.live) resolution = await queue.run(card, "cancel");
+            if (!resolution && card && queueFeed.isLive()) resolution = await queue.run(card, "cancel");
             if (!current()) return;
             if (resolution !== "cancel" && resolution !== "expired") {
                 failed(
@@ -1316,32 +1358,41 @@ function ItemThread({
                 );
                 return;
             }
+            if (
+                resolution === "expired" &&
+                (!queueFeedRef.current.isLive() ||
+                    !card ||
+                    queueFeedRef.current.cards.get(comment.id)?.event.sender !== card.event.sender ||
+                    queueFeedRef.current.resolve(card) !== "expired" ||
+                    !client.canReplyToQueue(item.origin_convo_id))
+            ) {
+                failed("Wait for the queue to reconnect and check delivery. Your edit is still here.");
+                return;
+            }
             const replaces = resolution === "cancel" ? comment.id : undefined;
             if (replaces) {
-                // Journal fans out the release before applying withdrawal. Read until it appears
-                // before sending a replacement, or the server can silently drop the replaces ID.
                 const timeout = setTimeout(() => controller.abort(), QUEUE_TIMEOUT);
-                let withdrawn = false;
                 try {
-                    while (current()) {
-                        const detail = await client.readItem(item.num, signal);
-                        if (!current()) break;
-                        const replacement = detail?.comments.find((row) => row.replaces === replaces);
-                        if (replacement) {
-                            if (replacement.body === body) restoreDraft();
-                            else failed("The original already has a replacement. Your edit is still here.");
-                            return;
-                        }
-                        withdrawn = !!detail?.comments.some((row) => row.id === replaces && row.withdrawn_at != null);
-                        if (withdrawn || !detail) break;
-                        await new Promise((resolve) => setTimeout(resolve, 250));
+                    const detail = await readQueuedWithdrawal(client, item.num, replaces, signal);
+                    if (!detail) {
+                        if (client.sessionGeneration === generation)
+                            failed("The journal has not confirmed withdrawal. Your edit is still here.");
+                        return;
+                    }
+                    if (!current()) return;
+                    if (!refreshedWithdrawals.current.has(replaces)) {
+                        refreshedWithdrawals.current.add(replaces);
+                        if (!comments.some((row) => row.id === replaces && row.withdrawn_at != null))
+                            client.refreshQueuedItem(item.num);
+                    }
+                    const replacement = detail.comments.find((row) => row.replaces === replaces);
+                    if (replacement) {
+                        if (replacement.body === body) restoreDraft();
+                        else failed("The original already has a replacement. Your edit is still here.");
+                        return;
                     }
                 } finally {
                     clearTimeout(timeout);
-                }
-                if (!withdrawn) {
-                    failed("The journal has not confirmed withdrawal. Your edit is still here.");
-                    return;
                 }
             }
             if (!current()) return;
@@ -1379,7 +1430,7 @@ function ItemThread({
             !comment.attachments?.length &&
             client.canReplyToQueue(item.origin_convo_id) &&
             (resolution === "cancel" ||
-                resolution === "expired" ||
+                (resolution === "expired" && queueFeed.live) ||
                 (writable && card?.edit?.mode === "resend" && queueAllows(card, "cancel")));
         return (
             <ItemReplyDeliveryLine
@@ -1391,6 +1442,12 @@ function ItemThread({
                 holdExpired={holdExpired}
                 writable={writable}
                 editable={editable}
+                sendLabel={card && queueFeed.sendLabel(card)}
+                editFailure={
+                    editing && cancelEditFailed
+                        ? "Could not cancel the edit. Reconnect and try Cancel edit again."
+                        : undefined
+                }
                 onAction={(choice) => actOnReply(comment, card, resolution, choice)}
             />
         );
@@ -1633,21 +1690,24 @@ function ItemThread({
         ) ?? null;
     // Retire only the answered set, including while its write is in flight. Keep successful
     // writes retired while a refetch catches up; a failed write restores the same set for retry.
-    const [optimisticallyRetired, setOptimisticallyRetired] = useState<ReadonlySet<string>>(() => new Set());
+    const [optimisticallyRetired, setOptimisticallyRetired] = useState<ReadonlyMap<string, number>>(() => new Map());
+    // A confirmed withdrawal supersedes the optimistic retirement for that answer set.
+    const withdrawals = new Map<string, number>();
+    const retired = retiredActionSets(item, thread, withdrawals);
     const beginRetirement = (id: string | null): ((ok: boolean) => void) => {
         if (variant !== "new" || !id) return () => undefined;
-        setOptimisticallyRetired((current) => new Set([...current, id]));
+        setOptimisticallyRetired((current) => new Map(current).set(id, withdrawals.get(id) ?? 0));
         return (ok) => {
             if (!ok)
                 setOptimisticallyRetired((current) => {
-                    const next = new Set(current);
+                    const next = new Map(current);
                     next.delete(id);
                     return next;
                 });
         };
     };
-    const retired = retiredActionSets(item, thread);
-    const isRetired = (id: string): boolean => variant === "new" && (retired.has(id) || optimisticallyRetired.has(id));
+    const isRetired = (id: string): boolean =>
+        variant === "new" && (retired.has(id) || optimisticallyRetired.get(id) === (withdrawals.get(id) ?? 0));
     const newest = newestActionSet(item, offeredActions, thread);
     const newestSet: string | null = newest?.id ?? null;
     const liveSet = newestSet && isRetired(newestSet) ? null : newestSet;

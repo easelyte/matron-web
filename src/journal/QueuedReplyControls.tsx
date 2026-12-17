@@ -98,9 +98,9 @@ export function useHoldExpired(deadline?: number): boolean {
     return deadline !== undefined && expired === deadline;
 }
 
-export function QueuedReplyPending({ choice }: { choice: QueueChoice }): React.ReactElement {
+export function QueuedReplyPending({ choice, inline }: { choice: QueueChoice; inline?: boolean }): React.ReactElement {
     return (
-        <div className="mj_AttachmentChip_status" role="status">
+        <div className="mj_AttachmentChip_status" role={inline ? undefined : "status"}>
             <span className="mj_AttachmentChip_spinner" aria-hidden="true" />
             {choice === "cancel" ? "Cancelling…" : choice === "edit_save" ? "Saving…" : "Sending now…"}
         </div>

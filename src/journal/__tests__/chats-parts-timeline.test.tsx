@@ -26,6 +26,12 @@ import type { JournalEvent } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
+const mockLoadEditor = jest.fn();
+jest.mock("../QueuedChatEditor", () => {
+    mockLoadEditor();
+    return jest.requireActual("../QueuedChatEditor");
+});
+
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("new Chats timeline parts", () => {
@@ -106,6 +112,30 @@ describe("new Chats timeline parts", () => {
             expect(container.textContent).not.toContain("Sending now…");
             await act(async () => root.render(<QueuedReleaseCard client={client} event={event} isReadOnly />));
             expect(container.querySelector("button")).toBeNull();
+        } finally {
+            await act(async () => root.unmount());
+        }
+    });
+
+    it("retries a failed editor download before asking the bridge to hold the original", async () => {
+        mockLoadEditor.mockImplementationOnce(() => {
+            throw new Error("Editor download failed");
+        });
+        const sendQueuedReply = jest.fn().mockReturnValue(true);
+        const client = { canReplyToQueue: () => true, sendQueuedReply } as unknown as MatronJournalClient;
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const event = timelinePartsEvents(Date.now(), "example-chat").find((row) => row.type === "prompt")!;
+        const edit = () => container.querySelector<HTMLButtonElement>('button[value="edit"]')!.click();
+        try {
+            await act(async () => root.render(<QueuedReleaseCard client={client} event={event} />));
+            await act(async () => edit());
+            expect(container.textContent).toContain("Could not load the editor. Try Edit again.");
+            expect(sendQueuedReply).not.toHaveBeenCalled();
+            await act(async () => edit());
+            expect(container.querySelector("textarea")).not.toBeNull();
+            expect(sendQueuedReply).toHaveBeenCalledTimes(1);
+            expect(sendQueuedReply).toHaveBeenCalledWith(readQueueCard(event), "edit");
         } finally {
             await act(async () => root.unmount());
         }
