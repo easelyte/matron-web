@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import {
+    coordinatorQuiet,
     quietTranscript,
     authorRun,
     quietSystemEvent,
@@ -29,6 +30,65 @@ test("transcript keeps events for folding in rendered order", () => {
         event(3, "text", { body: "📬 Sending 2 queued messages:" }),
     ];
     expect(quietTranscript(events)).toEqual(events);
+});
+
+test("Coordinator Quiet uses causes before the legacy input heuristic", () => {
+    const text = (seq: number, turn_causes?: unknown) => event(seq, "text", { body: "Reply", turn_causes });
+    const own = (seq: number) => ({ ...text(seq), sender: "user:alice" });
+    const notice = (seq: number, kind: string) => event(seq, "text", { notice: { kind, summary: kind } });
+    const transcript = [
+        text(1),
+        own(2),
+        notice(3, "queue"),
+        text(4),
+        text(5, [{ kind: "routine" }]),
+        notice(6, "room_message"),
+        text(7),
+        text(8, [{ kind: "room_message" }]),
+        text(9, [{ kind: "alert" }]),
+        text(10, [{ kind: "future" }]),
+        own(11),
+        notice(12, "alert"),
+        text(13, [null, { kind: 42 }]),
+        text(14, [{ kind: "routine" }, { kind: "user_message", ref: "example:2" }]),
+        text(15, [{ kind: "item_tap" }]),
+        text(16, [{ kind: "item_reply" }]),
+        event(17, "file", { turn_causes: [{ kind: "user_message", ref: "example:11" }] }),
+        own(18),
+        text(19, [{ kind: "" }]),
+        { ...text(20), sender: "user:bob" },
+        text(21),
+    ];
+    const plan = coordinatorQuiet(transcript, "alice");
+    expect(plan.events.map((row) => row.seq)).toEqual([1, 2, 3, 4, 5, 11, 12, 14, 15, 16, 17, 18, 19, 20]);
+    expect([...plan.folded.keys()]).toEqual([3, 5, 6, 7, 8, 9, 10, 12, 13, 20, 21]);
+    expect(plan.folded.get(9)?.map((row) => row.seq)).toEqual([5, 6, 7, 8, 9, 10]);
+    expect(plan.folded.get(12)?.map((row) => row.seq)).toEqual([12, 13]);
+});
+
+test("Coordinator Quiet keeps action cards and actionable failures between folds", () => {
+    const events = [
+        event(1, "tool_output", { command: "git status" }),
+        event(2, "prompt", { prompt: "Continue?" }),
+        event(3, "permission_request", { kind: "agent_spawn", request_id: "example", task: "Review" }),
+        event(4, "permission_request", {
+            kind: "agent_chat",
+            room_id: "room",
+            request: "invite",
+            from_device_id: 1,
+            target_device_id: 2,
+            from_name: "bob",
+            topic: "Review",
+        }),
+        event(5, "item", { action: "created", num: 12 }),
+        event(6, "text", { body: "⚠️ Could not deliver your message" }),
+        event(7, "text", { body: "[Session ended (exit 1)]" }),
+        event(8, "spawn_outcome", { status: "failed" }),
+        event(9, "text", { body: "Quiet reply", turn_causes: [{ kind: "room_message" }] }),
+    ];
+    const plan = coordinatorQuiet(events, "alice");
+    expect(plan.events.map((row) => row.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect([...plan.folded.keys()]).toEqual([1, 7, 8, 9]);
 });
 
 test("only matched notices disappear", () => {
