@@ -322,13 +322,14 @@ Please see LICENSE files in the repository root for full details.
         height: var(--matron-height-glass);
     }
     [data-look="new"] .mj_SubChatPane_title {
-        font-size: var(--matron-type-page);
+        font-size: var(--matron-type-row-title);
     }
     [data-look="new"] .mj_SubChatPane_header {
         min-height: 82px;
     }
     [data-look="new"].mj_SubChatPane_covering {
-        height: min(59dvh, 540px);
+        /* Same top inset as the item sheet: a strip of the chat stays visible below the status area. */
+        height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--matron-height-tab));
     }
     [data-look="new"] .mj_SubChatPane_body {
         padding-bottom: max(var(--matron-space-6), env(safe-area-inset-bottom, 0px));
