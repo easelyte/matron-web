@@ -104,7 +104,7 @@ try {
     for (const width of [1280, 1440, 390]) {
         for (const theme of ["light", "dark"]) {
             const { page, context, errors } = await openPage(browser, {
-                viewport: { width, height: 900 },
+                viewport: { width, height: width === 390 ? 844 : 900 },
                 theme,
                 installed: true,
                 now: Date.parse("2026-06-10T10:42:00Z"),
@@ -155,6 +155,9 @@ try {
                 const switchRun = await chipRun(pane.locator(".mn_HelperSwitch"));
                 const switchProviders = await providerChips(pane.locator(".mn_HelperSwitch"), width === 390);
                 const closeBox = await pane.locator(".mj_SubChatPane_close").boundingBox();
+                const phoneTitle = await pane
+                    .locator(".mj_SubChatPane_title")
+                    .evaluate((el) => getComputedStyle(el).fontSize + " " + getComputedStyle(el).fontWeight);
                 const handle = await pane.evaluate((el) => {
                     const style = getComputedStyle(el, "::before");
                     return style.content !== "none" && parseFloat(style.width) >= 32 && parseFloat(style.height) >= 4;
@@ -251,10 +254,11 @@ try {
                     ],
                     [
                         width === 390
-                            ? box.y > 300 && box.height <= 550
+                            ? Math.abs(box.y - 56) <= 1 && Math.abs(box.y + box.height - 844) <= 1
                             : box.width >= 350 && box.width <= 390 && box.x > 800,
                         "sheet placement",
                     ],
+                    [width !== 390 || phoneTitle === "15px 600", "phone sheet title 15px semibold"],
                     [(await pane.locator(".mn_HelperSwitch button").count()) === 3, "sibling chips"],
                     [sidebarCount, "sidebar count"],
                     [hasGauge && hasReadOnly, "sheet context and read-only"],
