@@ -24,7 +24,10 @@ Please see LICENSE files in the repository root for full details.
    primitive and the hand-built ones alike (sidebar search 13px, the composer 14px). The fix is the
    type size, never the viewport: maximum-scale=1 / user-scalable=no would also stop pinch-zoom,
    which is an accessibility failure. `:root` lifts this over single-class component rules that set
-   the `font` shorthand. Heights come from the control scale, so the 44px touch rows hold. */
+   the `font` shorthand. Heights come from the control scale, so the 44px touch rows hold.
+   A field may opt in to body size under :root[data-field-zoom="safe"]: ios-field-zoom.ts sets it
+   off iOS, and on iOS only in Safari and the installed app, where maximum-scale=1 stops the focus
+   zoom and Safari still lets the user pinch-zoom. */
 @media (max-width: 700px), (pointer: coarse) {
     :root
         :is(

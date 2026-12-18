@@ -61,9 +61,17 @@ semibold. A content title inside, such as a request's own title, is body semibol
 | Caption   | 12 `meta`                                              | 12 `meta`                             | 12 `meta`                                    | secondary lines, notes, field and box labels                  |
 | Label     | 11 `label`                                             | 11 `label`                            | 11 `label`                                   | small-caps section labels, timestamps, counts                 |
 
-Tokens are `--matron-type-<name>`. A phone field is drawn at 16 `bar`, because iOS zooms into a
-field set smaller when it takes focus (see `src/journal/controls.pcss`). It reads as body
-anyway: regular weight, body colour, and a placeholder in the caption colour. Text drawn as part
+Tokens are `--matron-type-<name>`. Fields are body size where focus cannot zoom. iOS zooms into a
+field under 16px when it takes focus (see `src/journal/controls.pcss`). `src/journal/ios-field-zoom.ts`
+marks the page `data-field-zoom="safe"` in two cases:
+
+- off iOS;
+- on iOS, in Safari and the installed app, after adding `maximum-scale=1` to the viewport. Safari
+  still lets the user pinch-zoom, and Android never gets the limit.
+
+A field that opts in under that attribute is 13 `body`; the secret entry sheet does today.
+Everywhere else a phone field stays 16 `bar`, in regular weight and the body colour, with a
+placeholder in the caption colour. Text drawn as part
 of a fixed shape (avatar initials, badges, gauge numbers) and code are not text roles.
 
 `pnpm design:type-roles` opens the main screens and sheets at 390 and 1440. It reports every size

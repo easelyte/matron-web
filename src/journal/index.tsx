@@ -29,6 +29,14 @@ import { getLook } from "./look";
 import { reportChunkError } from "./chunk-error";
 import { ChunkUpdatePrompt } from "./update-check";
 import { debugTapsEnabled } from "./debug-taps-flag";
+import { installFieldZoomGuard } from "./ios-field-zoom";
+
+// Before the first render: where focus cannot zoom, fields that opt in are set at body size.
+installFieldZoomGuard(document, {
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints,
+    standalone: runsInstalled(window),
+});
 
 if (debugTapsEnabled(location.search)) {
     void import(/* webpackChunkName: "debug-taps" */ "./debug-taps").then(

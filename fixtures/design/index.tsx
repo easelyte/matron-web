@@ -53,6 +53,7 @@ import { queuedReplyStates } from "./queued-item-data";
 import { isBoxDevice } from "../../src/journal/devices";
 import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
+import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
@@ -138,6 +139,13 @@ import "../../src/journal/subagents.pcss";
 import "../../src/journal/mobile.pcss";
 import "../../src/journal/coordinator.pcss";
 import "./gallery.css";
+
+// As the app does at startup (src/journal/index.tsx).
+installFieldZoomGuard(document, {
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints,
+    standalone: false,
+});
 
 // ---- design fixture shapes (fixtures/schema in the design repo) ----
 
