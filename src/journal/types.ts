@@ -967,6 +967,8 @@ export interface ClientState {
     userSettingsError?: string;
     /** The last failed save of the auto-archive setting (shown in Settings → Archive). */
     autoArchiveError?: string;
+    /** The last failed save of the display mode (the value has already reverted). */
+    displayModeError?: string;
     /** The last failed save of the Coordinator spawn auto-approval setting. */
     spawnApprovalError?: string;
     coordinatorAvatarSaving?: boolean;
@@ -1056,9 +1058,14 @@ export interface BoxDefaultsState {
     error?: string;
 }
 
+/** How much of the agents' work a person sees: answers only, a short line per action, or everything. */
+export type DisplayMode = "quiet" | "standard" | "developer";
+
 /** Per-user journal settings. `notices`: agents file things to read as notice items. */
 export interface UserSettings {
     notices: boolean;
+    /** Absent on a journal without the setting; read it through `parseDisplayMode` (absent = quiet). */
+    display_mode?: DisplayMode;
     /** Auto-archive idle conversations after this many days (0 = off); absent on an older journal. */
     auto_archive_days?: number;
     /** Start sessions the Coordinator requests on the user's own online boxes without a consent card

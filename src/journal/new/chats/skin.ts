@@ -74,7 +74,7 @@ export { askCardClass, consentDecisions, spawnDenyLabel } from "./AskCards";
 export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
-export { coordinatorQuiet, quietSystemEvent, quietTranscript } from "./quiet-system";
+export { coordinatorQuiet, quietNoticeFailure, quietSystemEvent, quietTranscript } from "./quiet-system";
 export { eventRowDecoration, quietLine, quietNoticePresentation } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, namedChatTitle, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";

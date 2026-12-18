@@ -91,5 +91,4 @@ export function coordinatorRequestsFixture(client: MatronJournalClient, state: C
         const { seq, owner } = (event as CustomEvent<{ seq: number; owner?: "search" }>).detail;
         void client.focusMessage(id, seq, owner);
     });
-    if (mode === "everything") localStorage.setItem("matron.coordinatorAllEvents", "true");
 }

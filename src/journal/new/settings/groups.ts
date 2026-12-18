@@ -76,7 +76,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
     },
     { key: "people", label: "People", keywords: "contacts invite link other journals" },
     { key: "users", label: "Users", keywords: "admin users accounts" },
-    { key: "developer", label: "Developer", keywords: "developer view tool calls commands" },
+    { key: "developer", label: "Display mode", keywords: "quiet standard developer tool steps commands" },
 ];
 
 /** The group the side list opens on. */

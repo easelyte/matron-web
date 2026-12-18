@@ -217,7 +217,56 @@ async function checkQuiet(name, platform, viewport, theme) {
     await context.close();
 }
 
+// Quiet mode: system lines and step rows stay out of the thread (a failure still shows), while the
+// answer and the working pill remain.
+async function openMode(mode, query) {
+    const { context, page } = await openPage(browser, {
+        viewport: { width: 390, height: 844 },
+        theme: "light",
+        now: Date.parse("2026-06-10T10:42:00Z"),
+        url: `${base}/?screen=chats&look.shell=new&look.chats=new&platform=iphone&theme=light&mode=${mode}&${query}`,
+    });
+    await page.locator(".mj_ChatView_messageList").waitFor();
+    await page.waitForTimeout(300);
+    return { context, page };
+}
+async function checkQuietMode() {
+    const lines = ".mj_QuietLine, .mj_SystemNotice, .mj_TrackerMissionNotice";
+    const counts = {};
+    for (const mode of ["standard", "quiet"]) {
+        const { context, page } = await openMode(mode, "quiet=1");
+        await page.locator(".mj_SystemGroup").evaluateAll((groups) => groups.forEach((group) => (group.open = true)));
+        counts[mode] = await page.locator(`.mj_ChatView_messageList ${lines}`).count();
+        if (mode === "quiet" && (await page.locator(".mj_ChatView_messageList > .mj_DateDivider").count()) > 1) {
+            console.log("quiet mode", "day dividers left with nothing under them");
+            failures++;
+        }
+        await context.close();
+    }
+    // The fixture is all system lines: Quiet keeps only its failures.
+    if (!(counts.quiet > 0 && counts.quiet * 4 < counts.standard)) {
+        console.log("quiet mode", "system lines", JSON.stringify(counts));
+        failures++;
+    }
+    const { context, page } = await openMode("quiet", "eventRows=live");
+    const steps = await page.locator(".mj_ToolCard, .mj_TurnCard, .mj_SystemGroup").count();
+    if (steps) {
+        console.log("quiet mode working", "still shows", steps, "step or system rows");
+        failures++;
+    }
+    if (!(await page.locator(".mj_ChatView_messageList .mj_EventTile").first().isVisible())) {
+        console.log("quiet mode working", "answer missing");
+        failures++;
+    }
+    if (!(await page.locator('[data-spec="chat.activity"]').isVisible())) {
+        console.log("quiet mode working", "working pill missing");
+        failures++;
+    }
+    await context.close();
+}
+
 try {
+    await checkQuietMode();
     for (const [platform, width, height, dev] of [
         ["web", 1280, 860, "web"],
         ["iphone", 390, 844, "phone"],

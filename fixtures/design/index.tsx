@@ -121,6 +121,7 @@ import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
 import { NeedsYouBadge, TrackerGlyph } from "../../src/journal/tracker/glyphs";
 import type {
     ClientState,
+    DisplayMode,
     Conversation,
     Grant,
     JournalEvent,
@@ -191,6 +192,13 @@ const FIXTURE_IMAGE = URL.createObjectURL(
 );
 
 const params = new URLSearchParams(window.location.search);
+// The fixtures render Standard (today's look) unless a check asks for `mode=quiet` or `mode=developer`;
+// `eventWork` and `helperCard` + `subagents` are the older Developer-view fixtures.
+const fixtureMode = ((): "quiet" | "standard" | "developer" => {
+    const mode = params.get("mode");
+    if (mode === "quiet" || mode === "standard" || mode === "developer") return mode;
+    return params.has("eventWork") || (params.has("helperCard") && params.has("subagents")) ? "developer" : "standard";
+})();
 const projectHash = new URLSearchParams(window.location.hash.slice(1));
 if (projectHash.get("screen") === "project") {
     for (const [key, value] of projectHash) params.set(key, value);
@@ -596,6 +604,14 @@ function stubClient(client: MatronJournalClient): void {
         };
     }
     // The New Chat sheet's offer: made-up folders, both agents, the model and effort pickers.
+    // The Display mode picker saves in memory, as the journal would answer.
+    stub.setDisplayMode = async (mode: DisplayMode) => {
+        const state = client.getSnapshot();
+        (client as unknown as { patch(update: Partial<ClientState>): void }).patch({
+            userSettings: { notices: false, ...state.userSettings, display_mode: mode },
+        });
+        return true;
+    };
     stub.sessionOptions = async () => parseSessionOptions(newSessionDemo(Date.now()));
 }
 
@@ -669,6 +685,7 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     stubClient(client);
     const state: ClientState = {
         ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
         phase: "signed-in",
         session: SESSION,
         conversations: [],
@@ -943,7 +960,6 @@ function mountChats(): void {
             });
         };
     }
-    if (params.has("coordinatorIdentity")) localStorage.setItem("matron.coordinatorAllEvents", "true");
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
         if ((params.has("coordinatorIdentity") || params.has("itemLinkAny")) && num === 12)
             return { status: "found", hit: { kind: "mission", id: "mission_12", num, title: "Release readiness" } };
@@ -1279,6 +1295,7 @@ function mountChats(): void {
     }
     const state: ClientState = {
         ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
         phase: "signed-in",
         session: params.has("settings-screen")
             ? { ...SESSION, username: "alice", serverUrl: "https://example.com" }
@@ -1454,7 +1471,7 @@ function mountChats(): void {
             params.has("coordinator") || params.has("coordinatorQuiet") ? selected : CHATS_DEMO_COORDINATOR,
         ...(coordinatorPicture
             ? {
-                  userSettings: { notices: false, coordinator_avatar: pictureId },
+                  userSettings: { notices: false, display_mode: fixtureMode, coordinator_avatar: pictureId },
                   approvalKeyLock: false,
                   coordinatorConsent: { enabled: false },
                   coordinatorTransferConsent: { enabled: false },
@@ -1611,9 +1628,7 @@ function mountChats(): void {
                 state.events = state.events.map((e) => ({ ...e, ts: e.ts + offset }));
             }
         }
-        if (params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
     }
-    if (params.has("coordinatorQuiet") && params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
     if (params.has("sidebarSubagents")) {
         const template = state.conversations.find((conversation) => conversation.id === selected)!;
         const rows = [
@@ -1741,7 +1756,6 @@ function mountChats(): void {
             id.startsWith("fixture-header-helper-") ? { model: "Sonnet" } : undefined;
     }
     if (params.has("helperCard")) {
-        if (params.has("subagents")) localStorage.setItem("matron.showTheWork", "true");
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
         const childId = "fixture-helper";
         const ts = CHATS_DEMO_NOW - 10000;
@@ -2586,6 +2600,7 @@ function mountMemories(): void {
     if (params.has("taskBox")) memories[0].body = TASK_LIST;
     const state: ClientState = {
         ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
         phase: "signed-in",
         session: SESSION,
         conversations: [],
@@ -2830,6 +2845,7 @@ async function mountScreen(): Promise<void> {
     const selectedItem = secretState ? items[0] : selected ? byNum.get(st.selected_id as number) : undefined;
     const state: ClientState = {
         ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
         phase: "signed-in",
         session: SESSION,
         conversations: ctx.conversations,

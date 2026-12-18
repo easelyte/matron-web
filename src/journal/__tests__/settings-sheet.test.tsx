@@ -14,7 +14,6 @@ import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "..
 import { MatronApp } from "../components";
 import { reloadLooks } from "../look";
 import { getSnapshot, setTheme } from "../theme";
-import { plainToolCards } from "../step-phrases";
 import type { ClientState, Conversation, DeviceDTO, ServerFrame, Session, UserDefaults } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -139,7 +138,7 @@ describe("Settings sheet (Mac grouped form)", () => {
             "Devices",
             "People",
             "Notifications",
-            "Developer",
+            "Display mode",
             "New chats",
         ]);
         expect(dialog.querySelector('button[data-action="sign-out"]')?.textContent).toBe("Sign out");
@@ -157,16 +156,9 @@ describe("Settings sheet (Mac grouped form)", () => {
         expect(getSnapshot()).toBeNull();
     });
 
-    it("turns Plain tool cards on and off, starting off", async () => {
+    it("has no Plain tool cards switch", async () => {
         await openSettings();
-        const toggle = (): HTMLButtonElement =>
-            sheet()!.querySelector<HTMLButtonElement>('button[data-setting="plain-tool-cards"]')!;
-        expect(toggle().getAttribute("aria-checked")).toBe("false");
-        await act(async () => toggle().click());
-        expect(toggle().getAttribute("aria-checked")).toBe("true");
-        expect(plainToolCards()).toBe(true);
-        await act(async () => toggle().click());
-        expect(plainToolCards()).toBe(false);
+        expect(sheet()!.querySelector('[data-setting="plain-tool-cards"]')).toBeNull();
     });
 
     it("does not offer a look switch in Appearance", async () => {
@@ -354,6 +346,72 @@ describe("Settings sheet (Mac grouped form)", () => {
             expect(sheet()?.querySelector<HTMLSelectElement>('select[data-setting="auto_archive_days"]')?.value).toBe(
                 "30",
             );
+        });
+
+        describe("Display mode", () => {
+            const radio = (value: string): HTMLInputElement | null =>
+                sheet()?.querySelector<HTMLInputElement>(`input[data-setting="display-mode"][value="${value}"]`) ??
+                null;
+            const checked = (): string[] =>
+                [...sheet()!.querySelectorAll<HTMLInputElement>('input[data-setting="display-mode"]')]
+                    .filter((input) => input.checked)
+                    .map((input) => input.value);
+
+            it("offers the three modes with their descriptions, Quiet when the journal sends none", async () => {
+                await openSettings(withApi({ settings: jest.fn().mockResolvedValue({ notices: true }) }));
+                expect(
+                    [...sheet()!.querySelectorAll<HTMLInputElement>('input[data-setting="display-mode"]')].map(
+                        (input) => input.value,
+                    ),
+                ).toEqual(["quiet", "standard", "developer"]);
+                expect(checked()).toEqual(["quiet"]);
+                const text = sheet()!.textContent ?? "";
+                expect(text).toContain("Answers only. Tool steps and system lines stay folded away.");
+                expect(text).toContain("Answers, with a short line for what the agent did.");
+                expect(text).toContain("Everything: tool steps, system events and raw details.");
+                expect(sheet()!.querySelector('[data-setting="developer-view"]')).toBeNull();
+            });
+
+            it("reads an unknown mode as Quiet", async () => {
+                await openSettings(
+                    withApi({ settings: jest.fn().mockResolvedValue({ notices: true, display_mode: "loud" }) }),
+                );
+                expect(checked()).toEqual(["quiet"]);
+            });
+
+            it("shows the pick at once and saves it with PATCH /settings", async () => {
+                let release!: (value: unknown) => void;
+                const patchSettings = jest.fn(() => new Promise((resolve) => (release = resolve)));
+                await openSettings(
+                    withApi({
+                        settings: jest.fn().mockResolvedValue({ notices: true, display_mode: "quiet" }),
+                        patchSettings,
+                    }),
+                );
+                await act(async () => radio("developer")!.click());
+                expect(patchSettings).toHaveBeenCalledWith({ display_mode: "developer" });
+                expect(checked()).toEqual(["developer"]);
+                await act(async () => release({ notices: true, display_mode: "developer" }));
+                expect(checked()).toEqual(["developer"]);
+            });
+
+            it("puts the old mode back and says why when the save fails", async () => {
+                const patchSettings = jest.fn().mockRejectedValue(new Error("offline"));
+                await openSettings(
+                    withApi({
+                        settings: jest.fn().mockResolvedValue({ notices: true, display_mode: "standard" }),
+                        patchSettings,
+                    }),
+                );
+                await act(async () => radio("developer")!.click());
+                expect(checked()).toEqual(["standard"]);
+                const group = sheet()!.querySelector('section[aria-labelledby="mj-settings-display-mode"]')!;
+                expect(group.querySelector('[role="alert"]')?.textContent).toContain("offline");
+                // The For you switch keeps its own error line.
+                expect(
+                    sheet()!.querySelector('section[aria-labelledby="mj-settings-foryou"] [role="alert"]'),
+                ).toBeNull();
+            });
         });
 
         it("sends auto-archive picks in order and shows a failure in the Archive group", async () => {
@@ -1168,7 +1226,7 @@ describe("Settings sheet: Boxes defaults", () => {
             "Devices",
             "People",
             "Notifications",
-            "Developer",
+            "Display mode",
             "New chats",
             "Boxes",
         ]);

@@ -11,10 +11,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
-import { setLook } from "../look";
-import { setPlainToolCards } from "../step-phrases";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
-import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY } from "../show-the-work";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
@@ -51,6 +48,7 @@ function clientWith(events: JournalEvent[]): MatronJournalClient {
     const client = new MatronJournalClient();
     (client as unknown as { state: ClientState }).state = {
         ...client.getSnapshot(),
+        userSettings: { notices: true, display_mode: "developer" },
         phase: "signed-in",
         session: SESSION,
         conversations: [CONVERSATION],
@@ -77,9 +75,7 @@ describe("tool card summary", () => {
 
     beforeEach(() => {
         localStorage.clear();
-        // Tool cards render inline only with Developer view on (the fork's default is off).
-        localStorage.setItem(SHOW_THE_WORK_KEY, "true");
-        resetShowTheWorkForTests();
+        // Tool cards render inline only in Developer mode (set in clientWith).
         container = document.createElement("div");
         document.body.append(container);
         root = createRoot(container);
@@ -109,39 +105,10 @@ describe("tool card summary", () => {
         expect(card.querySelector(".mj_ToolCard_meta")?.textContent).toMatch(/^exit 0 · \d/);
     });
 
-    it("shows the command as typed while Plain tool cards is off, the default", async () => {
+    it("shows the command as typed", async () => {
         const card = await render({ command: "npm test", exit_code: 0, snippet: "ok" });
         expect(card.querySelector("summary .mj_ToolCard_cmd")?.textContent).toBe("npm");
         expect(card.querySelector("summary .mj_ToolCard_args")?.textContent?.trim()).toBe("test");
-    });
-
-    it("keeps a mixed command as typed even with Plain tool cards on", async () => {
-        setPlainToolCards(true);
-        const card = await render({ command: "git status && rm -rf build", exit_code: 0, snippet: "" });
-        expect(card.querySelector("summary .mj_ToolCard_cmd")?.textContent).toBe("git");
-    });
-
-    it("reads a recognised command as a plain sentence and keeps the exact command available", async () => {
-        setPlainToolCards(true);
-        const card = await render({ command: "cd /srv/app && npm test -- --watch=false", exit_code: 0, snippet: "ok" });
-        const summary = card.querySelector("summary")!;
-        expect(summary.querySelector(".mj_ToolCard_cmd")?.textContent).toBe("Ran the tests");
-        expect(summary.querySelector(".mj_ToolCard_args")).toBeNull();
-        expect(summary.getAttribute("title")).toBe("cd /srv/app && npm test -- --watch=false");
-        expect(summary.getAttribute("aria-label")).toBe("cd /srv/app && npm test -- --watch=false, exit 0");
-        expect(card.querySelector(".mj_ToolCommand")?.textContent).toBe("cd /srv/app && npm test -- --watch=false");
-    });
-
-    it("ignores a stored Plain tool cards in the new Settings look, which has no switch for it", async () => {
-        setPlainToolCards(true);
-        setLook("settings", "new");
-        try {
-            const card = await render({ command: "npm test", exit_code: 0, snippet: "ok" });
-            expect(card.querySelector("summary .mj_ToolCard_cmd")?.textContent).toBe("npm");
-            expect(card.querySelector("summary .mj_ToolCard_args")?.textContent?.trim()).toBe("test");
-        } finally {
-            setLook("settings", "current");
-        }
     });
 
     it("shows a red glyph and says failed for a non-zero exit", async () => {
