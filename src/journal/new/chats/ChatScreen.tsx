@@ -109,58 +109,61 @@ export function PhoneStatusAvatar({
 }
 
 /**
- * The header's second line: the box chip, "Opus · high" and the working folder. A room says
- * "Agent room" when no model is reported, but still identifies its owning box.
+ * The header's second line: the box chip, the agent, "Opus · high" and the working folder. A room
+ * says "Agent room" when no model is reported, but still identifies its owning box. On the desktop
+ * row each field is a fit item (`data-header-item`): `hidden` lists the fields that have left, and
+ * `tail` the last one, which ends in an ellipsis when cut.
  */
 export function ChatHeaderMeta({
     boxName,
+    agent,
     model,
     effort,
     workdir,
     room = false,
+    hidden,
+    tail,
 }: {
     boxName?: string;
+    /** "Claude" or "Codex"; the desktop row only. */
+    agent?: string;
     model?: string;
     effort?: string | null;
     workdir?: string;
     room?: boolean;
+    hidden?: ReadonlySet<string>;
+    tail?: string;
 }): React.ReactElement {
+    const fit = (key: string): { "data-header-item"?: string; "data-header-tail"?: string; hidden?: boolean } =>
+        hidden
+            ? { "data-header-item": key, "data-header-tail": tail === key ? "" : undefined, hidden: hidden.has(key) }
+            : {};
+    const modelText = model ? modelEffortLine(model, effort) : room ? "Agent room" : undefined;
     return (
         <>
             {boxName && (
-                <span className="mn_ChatMeta_box" data-box={boxSlot(boxName)}>
+                <span className="mn_ChatMeta_box" data-box={boxSlot(boxName)} title={boxName} {...fit("box")}>
                     <span className="mn_ChatMeta_dot" aria-hidden="true" />
-                    {boxName}
+                    <span className="mn_ChatMeta_boxName">{boxName}</span>
                 </span>
             )}
-            {(model || room) && (
-                <span className="mn_ChatMeta_part">{model ? modelEffortLine(model, effort) : "Agent room"}</span>
+            {agent && hidden && !room && (
+                <span className="mn_ChatMeta_part mn_ChatMeta_agent" title={agent} {...fit("agent")}>
+                    {agent}
+                </span>
             )}
-            {workdir && <FolderPath path={workdir} />}
+            {modelText && (
+                <span className="mn_ChatMeta_part" title={modelText} {...fit("model")}>
+                    {modelText}
+                </span>
+            )}
+            {workdir && (
+                <span className="mn_ChatMeta_part mn_ChatMeta_path" title={workdir} {...fit("folder")}>
+                    {workdir}
+                </span>
+            )}
         </>
     );
-}
-
-/**
- * The working folder in mono: the prefix truncates first, the last segment stays whole
- * ("~/wo…matron-web").
- */
-function FolderPath({ path }: { path: string }): React.ReactElement {
-    const { head, tail } = splitFolderPath(path);
-    return (
-        <span className="mn_ChatMeta_part mn_ChatMeta_path" title={path}>
-            {head && <span className="mn_ChatMeta_pathHead">{head}</span>}
-            <span className="mn_ChatMeta_pathTail">{tail}</span>
-        </span>
-    );
-}
-
-/** Splits a folder path into everything up to its last segment and that segment. */
-export function splitFolderPath(path: string): { head: string; tail: string } {
-    const trimmed = path.replace(/\/+$/, "");
-    const cut = trimmed.lastIndexOf("/");
-    if (cut < 0 || cut === trimmed.length - 1) return { head: "", tail: path };
-    return { head: trimmed.slice(0, cut + 1), tail: trimmed.slice(cut + 1) };
 }
 
 /**
@@ -308,14 +311,18 @@ export function SenderInitial({
 }
 
 /**
- * The ⋯ menu's first items when the new look's header is phone-narrow: Files, Compact and Usage,
- * with the names and actions of the buttons they stand in for. A missing handler hides its item.
+ * The ⋯ menu's first items: the header actions that have moved out of the row, with the names and
+ * actions of the buttons they stand in for. A missing handler hides its item. The desktop lists
+ * them in the row's priority order (Tasks, Media, Compact, Rooms, the mission, then Session status
+ * once its gauge has left); the phone keeps Rooms, Media, Usage and Compact.
  */
 export function NarrowHeaderItems({
     onFiles,
     onRooms,
     onCompact,
     onUsage,
+    onTasks,
+    mission,
     phone,
     roomCount,
 }: {
@@ -323,6 +330,8 @@ export function NarrowHeaderItems({
     onRooms?: (event: React.MouseEvent) => void;
     onCompact?: () => void;
     onUsage?: (event: React.MouseEvent) => void;
+    onTasks?: () => void;
+    mission?: { label: string; open: () => void };
     phone: boolean;
     roomCount: number;
 }): React.ReactElement {
@@ -354,40 +363,59 @@ export function NarrowHeaderItems({
             onPointerCancel={trackOpeningPointer}
             onClick={onUsage}
         >
-            <RingIcon />
-            Usage
+            {phone ? <RingIcon /> : <GaugeGlyph />}
+            {phone ? "Usage" : "Session status"}
+        </button>
+    );
+    const rooms = onRooms && (
+        <button
+            className="mj_ConversationMenu_item"
+            type="button"
+            role="menuitem"
+            aria-haspopup="menu"
+            onPointerDown={trackOpeningPointer}
+            onPointerCancel={trackOpeningPointer}
+            onClick={onRooms}
+        >
+            <RoomsGlyph />
+            Rooms · {roomCount}
         </button>
     );
     return (
         <>
-            {onRooms && (
-                <button
-                    className="mj_ConversationMenu_item"
-                    type="button"
-                    role="menuitem"
-                    aria-haspopup="menu"
-                    onPointerDown={trackOpeningPointer}
-                    onPointerCancel={trackOpeningPointer}
-                    onClick={onRooms}
-                >
-                    <RoomsGlyph />
-                    Rooms · {roomCount}
-                </button>
-            )}
             {phone ? (
                 <>
+                    {rooms}
                     {files}
                     {usage}
                     {compact}
                 </>
             ) : (
                 <>
-                    {compact}
+                    {onTasks && (
+                        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onTasks}>
+                            <TasksGlyph />
+                            Tasks and decisions
+                        </button>
+                    )}
                     {files}
+                    {compact}
+                    {rooms}
+                    {mission && (
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={mission.open}
+                        >
+                            <MissionGlyph />
+                            {mission.label}
+                        </button>
+                    )}
                     {usage}
                 </>
             )}
-            {!phone && (onRooms || onCompact || onFiles || onUsage) && (
+            {!phone && (onRooms || onCompact || onFiles || onUsage || onTasks || mission) && (
                 <div className="mj_OverflowSection_separator" role="separator" />
             )}
         </>
@@ -531,7 +559,11 @@ export function UsagePanel({
     boxStatuses,
     boxId = -1,
     agentKind,
+    details,
 }: {
+    /** The session's subtitle in full (box, agent, model and effort, working folder): the
+     *  header's row may have shed any of them. */
+    details?: ReadonlyArray<readonly [string, string]>;
     boxStatus?: BoxStatus;
     boxStatuses?: Record<number, BoxStatus>;
     boxId?: number;
@@ -614,6 +646,16 @@ export function UsagePanel({
                         ))}
                     </div>
                 )}
+                {details && details.length > 0 && (
+                    <dl className="mn_UsagePanel_details" aria-label="Session">
+                        {details.map(([term, value]) => (
+                            <React.Fragment key={term}>
+                                <dt>{term}</dt>
+                                <dd title={value}>{value}</dd>
+                            </React.Fragment>
+                        ))}
+                    </dl>
+                )}
             </div>
         </div>
     );
@@ -677,23 +719,35 @@ export const findGlyphs = {
     ),
 };
 
-/** The new look's Usage details button: a gauge that opens every meter, as the bars' popover does. */
+/**
+ * The new look's Session status button: a gauge that opens every meter, the box vitals and the
+ * session's details, as the meters' popover does. On the desktop row it is the `gauge` fit item.
+ */
 export function UsageGaugeButton({
     Disclosure,
     panel,
+    hidden,
 }: {
     Disclosure: React.ComponentType<React.ComponentProps<typeof import("../../components").HeaderDisclosure>>;
     /** What the popover shows: every meter, as the new look's usage details. */
     panel: React.ReactNode;
+    /** Set on the desktop row: whether the fit has moved it into ⋯. */
+    hidden?: boolean;
 }): React.ReactElement {
     const ref = useRef<HTMLSpanElement>(null);
     return (
-        <span ref={ref} className="mn_UsageGauge" tabIndex={-1}>
+        <span
+            ref={ref}
+            className="mn_UsageGauge"
+            tabIndex={-1}
+            data-header-item={hidden === undefined ? undefined : "gauge"}
+            hidden={hidden}
+        >
             <Disclosure
                 className="mj_HeaderUsageDisclosure mn_UsageGauge_disclosure"
                 triggerClassName="mj_IconButton mn_UsageGauge_trigger"
                 panelClassName="mj_HeaderMenu mj_UsagePopover mn_UsagePopover"
-                label="Usage details"
+                label="Session status"
                 headerRef={ref}
                 trigger={<GaugeGlyph />}
             >
@@ -710,16 +764,20 @@ export function headerUsageCompact(client: MatronJournalClient, hasContext: bool
         : undefined;
 }
 
-/** Bind the folded controls (and phone-only Usage entry) to the ⋯ menu. */
+/**
+ * Bind the actions that have left the row (and the phone-only Usage entry) to the ⋯ menu. `hidden`
+ * is the fit's list (the phone's steps map onto Rooms, Compact and Media; see phoneHiddenItems).
+ */
 export function narrowHeaderItems(
     client: MatronJournalClient,
     conversationId: string | undefined,
-    step: number,
+    hidden: readonly string[],
     hasCompact: boolean,
     hasUsage: boolean,
     openFiles: (id: string) => void,
     phone: boolean,
     roomCount: number,
+    desktop: { onTasks?: () => void; mission?: { label: string; open: () => void } } = {},
 ):
     | ((
           pick: (run: () => void) => void,
@@ -730,15 +788,24 @@ export function narrowHeaderItems(
           },
       ) => React.ReactNode)
     | undefined {
-    const foldRooms = step >= 3 && roomCount > 0;
-    const foldCompact = step >= 4 && hasCompact;
-    const foldFiles = step >= 5;
-    if (!conversationId || !(foldRooms || foldFiles || foldCompact || hasUsage)) return undefined;
+    const moved = new Set(hidden);
+    const foldRooms = moved.has("rooms") && roomCount > 0;
+    const foldCompact = moved.has("compact") && hasCompact;
+    const foldFiles = moved.has("media");
+    const foldTasks = !phone && moved.has("tasks") && desktop.onTasks;
+    const foldMission = !phone && moved.has("mission") && desktop.mission;
+    const foldUsage = hasUsage || (!phone && moved.has("gauge"));
+    if (!conversationId || !(foldRooms || foldFiles || foldCompact || foldUsage || foldTasks || foldMission))
+        return undefined;
     return (pick, menu) => (
         <NarrowHeaderItems
             phone={phone}
             roomCount={roomCount}
             onRooms={foldRooms ? menu.openRooms : undefined}
+            onTasks={foldTasks ? () => pick(desktop.onTasks!) : undefined}
+            mission={
+                foldMission ? { label: desktop.mission!.label, open: () => pick(desktop.mission!.open) } : undefined
+            }
             onFiles={
                 foldFiles
                     ? () => {
@@ -758,7 +825,7 @@ export function narrowHeaderItems(
                           )
                     : undefined
             }
-            onUsage={hasUsage ? menu.openUsage : undefined}
+            onUsage={foldUsage ? menu.openUsage : undefined}
         />
     );
 }

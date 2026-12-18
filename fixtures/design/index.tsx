@@ -77,6 +77,7 @@ import {
     coordinatorQuietEvents,
     ITEM_REF_TITLES,
     itemRefsEvent,
+    chatsDemoCodexLines,
     chatsDemoHeaderData,
     chatsDemoItems,
     chatsDemoTasks,
@@ -1346,6 +1347,11 @@ function mountChats(): void {
                             }
                           : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
+                      // `&title=long`: the header ladder's long title, cut at every narrow width.
+                      ...(params.get("title") === "long"
+                          ? { title: "Port the digest prompt to v2 and rerun the 20-digest eval on the studio box" }
+                          : {}),
+                      ...(params.has("codex") ? { agent_kind: "codex" as const } : {}),
                       ...(queuedTask ? { title: "Release desk" } : {}),
                       ...(params.has("richTextChips")
                           ? {
@@ -1450,8 +1456,12 @@ function mountChats(): void {
             params.get("taskBadge") === "1"
                 ? [...taskItems, { ...taskItems[0], id: "it_demo_badge", num: 45, origin_convo_id: selected }]
                 : taskItems,
-        ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED
-            ? chatsDemoHeaderData(params.get("usage") === "1", params.get("header") === "reference")
+        // `&status=1` gives the open chat (or, with `&chat=c-coord`, the Coordinator) its session status.
+        ...(params.get("status") === "1" && (selected === CHATS_DEMO_SELECTED || selected === CHATS_DEMO_COORDINATOR)
+            ? chatsDemoHeaderData(params.get("usage") === "1", params.get("header") === "reference", {
+                  ladder: params.has("ladder"),
+                  codex: params.has("codex") && selected === CHATS_DEMO_SELECTED,
+              })
             : {}),
         ...(params.get("usage") === "1"
             ? {
@@ -1459,6 +1469,13 @@ function mountChats(): void {
                       11: {
                           reported_at: CHATS_DEMO_NOW,
                           vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: CHATS_DEMO_NOW },
+                          ...(params.has("codex") && {
+                              limits: {
+                                  as_of: CHATS_DEMO_NOW,
+                                  codex: CHATS_DEMO_NOW,
+                                  lines: chatsDemoCodexLines(params.get("codex") !== "weekly"),
+                              },
+                          }),
                           ...(params.has("boxUsage") && {
                               limits: {
                                   as_of: CHATS_DEMO_NOW,

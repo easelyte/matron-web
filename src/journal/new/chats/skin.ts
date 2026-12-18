@@ -77,7 +77,16 @@ export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 export { coordinatorQuiet, quietNoticeFailure, quietSystemEvent, quietTranscript } from "./quiet-system";
 export { eventRowDecoration, quietLine, quietNoticePresentation } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
-export { headerBoxName, namedChatTitle, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
+export {
+    estimateHeaderFit,
+    headerBoxName,
+    headerMeterColumns,
+    headerMeterWord,
+    namedChatTitle,
+    newHeaderMeters,
+    observeHeaderFit,
+    phoneHiddenItems,
+} from "./header-fit";
 export { ItemRef } from "./item-ref";
 export { SummaryBody, summaryBlocks } from "./SummaryBody";
 export { withBlockedLinks } from "./markdown-parts";

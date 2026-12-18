@@ -656,13 +656,18 @@ describe("new chat screen", () => {
         });
         expect(body().getAttribute("data-look")).toBe("new");
 
-        // Header: avatar with the box initial and the running ring, then box · model · folder.
+        // Header: avatar with the box initial and the running ring, then box · agent · model · folder.
         const avatar = container.querySelector(".mj_ChatHeader .mn_ChatAvatar")!;
         expect(avatar.textContent).toBe("B");
         expect(avatar.classList.contains("mn_RunRing")).toBe(true);
         expect(avatar.getAttribute("data-box")).toMatch(/^[1-7]$/);
         const meta = container.querySelector(".mj_ChatHeader .mj_HeaderMeta")!;
-        expect([...meta.children].map((part) => part.textContent)).toEqual(["box-a", "Opus · high", "/srv/app"]);
+        expect([...meta.children].map((part) => part.textContent)).toEqual([
+            "box-a",
+            "Claude",
+            "Opus · high",
+            "/srv/app",
+        ]);
 
         // Controls in the new order, search first.
         const controls = [...container.querySelectorAll(".mj_HeaderControls button")].map((button) =>
@@ -739,7 +744,7 @@ describe("new chat screen", () => {
         expect(heading()).toBe("Child desk");
     });
 
-    it("lays the header out as the design: folder tail kept, meters in words, controls in order", async () => {
+    it("lays the header out as the design: one folder string, meters in words, controls in order", async () => {
         await render({
             conversations: [{ ...CONVERSATION, title: "🐣 [3b] Release checklist" }],
             sessionStatus: {
@@ -757,11 +762,12 @@ describe("new chat screen", () => {
             "Release checklist",
         );
 
-        // The folder's prefix can truncate on its own; the last segment is a separate, whole part.
+        // The folder is one string: the last field of the line, which ends in an ellipsis when cut.
         const path = container.querySelector(".mj_ChatHeader .mn_ChatMeta_path")!;
         expect(path.getAttribute("title")).toBe("~/work/web-client");
-        expect(path.querySelector(".mn_ChatMeta_pathHead")!.textContent).toBe("~/work/");
-        expect(path.querySelector(".mn_ChatMeta_pathTail")!.textContent).toBe("web-client");
+        expect(path.textContent).toBe("~/work/web-client");
+        expect(path.getAttribute("data-header-item")).toBe("folder");
+        expect(path.hasAttribute("data-header-tail")).toBe(true);
 
         // The usage meters say "Context" and "Week", not the short tags; names for assistive tech stay.
         const labels = [...container.querySelectorAll(".mj_ChatHeader .mj_UsageLabel")].map((l) => l.textContent);
@@ -770,14 +776,13 @@ describe("new chat screen", () => {
             container.querySelector('.mj_ChatHeader [role="progressbar"][aria-label="weekly, all models"]'),
         ).not.toBeNull();
 
-        // Find in chat, Tasks, Media, Compact, then the rest, More last. The full usage grid is in
-        // the row, so no gauge button stands for it.
+        // Find in chat, the Session status gauge, Tasks, Media, Compact, then the rest, More last.
         const controls = [...container.querySelectorAll(".mj_HeaderControls button")]
             .map((button) => button.getAttribute("aria-label"))
             .filter((label) =>
                 [
                     "Search in chat",
-                    "Usage details",
+                    "Session status",
                     "Tasks and decisions",
                     "Media, files and links",
                     "Compact conversation",
@@ -786,6 +791,7 @@ describe("new chat screen", () => {
             );
         expect(controls).toEqual([
             "Search in chat",
+            "Session status",
             "Tasks and decisions",
             "Media, files and links",
             "Compact conversation",
@@ -1203,7 +1209,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 "Routines",
                 "Quiet",
                 "Everything",
-                ...(width === 390 ? ["Your requests", "Media", "Usage", "Compact context"] : []),
+                // The desktop Coordinator row has no Compact; it is always in the menu.
+                ...(width === 390 ? ["Your requests", "Media", "Usage", "Compact context"] : ["Compact context"]),
                 "Notifications",
                 "Model and effort…",
                 "Enable browser tools…",
@@ -1337,11 +1344,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     it("does not add a status avatar to the current look or a desktop header", async () => {
         setPane(390, 390);
         await render({ sessionStatus: STATUS });
-        expect(header().querySelector('[aria-label="Session status"]')).toBeNull();
+        expect(header().querySelector(".mn_ChatStatusAvatar")).toBeNull();
         setPane(1440, 1440);
         await lookOn();
         await settle();
-        expect(header().querySelector('[aria-label="Session status"]')).toBeNull();
+        expect(header().querySelector(".mn_ChatStatusAvatar")).toBeNull();
     });
 
     // A conversation in one agent room, and notification settings loaded, so the bell and the rooms exist.
@@ -1370,7 +1377,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     });
 
     it("lists no rooms or notification choices at the top of the ⋯ menu in the new look", async () => {
-        setPane(500);
+        // A phone, where Rooms folds by step without a measured row.
+        setPane(390, 390);
         await withRoomAndSettings();
         await settle();
         // The current look folds Rooms and the bell into the menu on a narrow header.
@@ -1393,7 +1401,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 .click();
         });
         expect(document.body.querySelector(".mj_ConversationMenu")).toBeNull();
-        expect(container.querySelector('.mj_RoomsMenu[aria-label="Agent chat rooms"]')?.textContent).toContain(
+        expect(document.body.querySelector('.mj_RoomsMenu[aria-label="Agent chat rooms"]')?.textContent).toContain(
             "Planning room",
         );
         await openMenu();
@@ -1403,7 +1411,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 .click(),
         );
         expect(
-            container.querySelector('[role="menu"][aria-label="Notifications"] [role="menuitemradio"]'),
+            document.body.querySelector('[role="menu"][aria-label="Notifications"] [role="menuitemradio"]'),
         ).not.toBeNull();
     });
 
@@ -1474,33 +1482,35 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(header().querySelector(".mj_HeaderTitleDisclosure")).not.toBeNull();
     });
 
-    it("sheds the header's parts as the pane narrows: grid, Context and gauge, gauge, then the controls", async () => {
-        const gauge = (): boolean => header().querySelector('button[aria-label="Usage details"]') !== null;
-        const rows = (): number => header().querySelectorAll(".mj_HeaderControls .mj_UsageRow").length;
-        const rooms = (): boolean => header().querySelector(".mj_RoomsControl") !== null;
-        const compact = (): boolean => header().querySelector(".mj_CompactButton") !== null;
-        const files = (): boolean => header().querySelector(".mj_MediaBrowserToggle") !== null;
+    it("gates the meter columns by pane width and keeps every action until the row is measured", async () => {
+        const gauge = (): boolean => header().querySelector('button[aria-label="Session status"]') !== null;
+        const columns = (): string[] =>
+            Array.from(header().querySelectorAll(".mn_UsageColumn:not([hidden])"), (column) =>
+                column.getAttribute("data-header-item")!,
+            );
+        const items = (): string[] =>
+            Array.from(header().querySelectorAll("[data-header-item]:not([hidden])"), (item) =>
+                item.getAttribute("data-header-item")!,
+            );
         await withRoomAndSettings();
         await lookOn();
 
+        await resizeTo(1000);
+        expect(columns()).toEqual(["col1"]);
+        expect(gauge()).toBe(true);
         await resizeTo(900);
-        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([false, 2, true, true, true]);
+        expect(columns()).toEqual(["col1"]);
         await resizeTo(800);
-        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 1, true, true, true]);
-        await resizeTo(700);
-        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, true, true, true]);
-        await resizeTo(590);
-        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, true, true]);
-        expect(await openMenu()).toContain("Rooms · 1");
-        await act(async () =>
-            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        expect(columns()).toEqual([]);
+        // Without layout nothing else moves: the fit needs measured widths (design checks cover it).
+        expect(items()).toEqual(
+            expect.arrayContaining(["box", "agent", "model", "folder", "gauge", "tasks", "media", "compact", "rooms"]),
         );
-        await resizeTo(550);
-        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, true]);
-        await resizeTo(500);
-        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, false]);
-        const items = await openMenu();
-        expect(items.slice(0, 3)).toEqual(["Rooms · 1", "Compact context", "Media, files & links"]);
+        // No action has moved, so ⋯ lists none of them.
+        const menu = await openMenu();
+        expect(menu).not.toContain("Rooms · 1");
+        expect(menu).not.toContain("Media, files & links");
+        expect(menu).not.toContain("Session status");
     });
 
     it("hydrates the new header's box name and persisted vitals after a cold sign-in", async () => {
@@ -1530,9 +1540,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
         expect(Array.from(header().querySelectorAll(".mj_UsageLabel"), (el) => el.textContent)).toEqual([
             "Context",
-            "Session",
-            "CPU",
-            "RAM",
+            "5h",
         ]);
     });
 
@@ -1573,7 +1581,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(header().querySelector(".mn_ChatMeta_part")?.textContent).toBe("Opus · high");
     });
 
-    it("keeps context first, puts box vitals last, and sheds vitals before the account limits", async () => {
+    it("shows Context over 5h, then Week over Fable, never the box vitals, which stay in Session status", async () => {
         await render({
             sessionStatus: {
                 ...STATUS,
@@ -1588,14 +1596,26 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await lookOn();
         const labels = () =>
             Array.from(header().querySelectorAll(".mj_HeaderControls .mj_UsageLabel"), (el) => el.textContent);
+        // The fit sets `hidden` on a column that has left the row.
+        const shown = () =>
+            Array.from(
+                header().querySelectorAll(".mj_HeaderControls .mn_UsageColumn:not([hidden]) .mj_UsageLabel"),
+                (el) => el.textContent,
+            );
+        expect(labels()).toEqual(["Context", "5h", "Week", "Fable"]);
         await resizeTo(1000);
-        expect(labels()).toEqual(["Context", "Session", "Week", "Fable", "CPU", "RAM"]);
-        await resizeTo(900);
-        expect(labels()).toEqual(["Context", "Session", "Week", "Fable"]);
+        expect(shown()).toEqual(["Context", "5h", "Week", "Fable"]);
+        await resizeTo(999);
+        expect(shown()).toEqual(["Context", "5h"]);
         expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
-        await resizeTo(800);
-        expect(labels()).toEqual(["Context"]);
-        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        await resizeTo(860);
+        expect(shown()).toEqual(["Context", "5h"]);
+        await resizeTo(859);
+        expect(shown()).toEqual([]);
+        expect(header().querySelector("[data-header-usage]")?.hasAttribute("hidden")).toBe(true);
+        await act(async () =>
+            header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
+        );
         expect(Array.from(header().querySelectorAll(".mn_UsageDetail_head > b"), (el) => el.textContent)).toEqual([
             "Context",
             "Session",
@@ -1627,7 +1647,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         await lookOn();
         await settle();
-        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        await act(async () =>
+            header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
+        );
         const panel = header().querySelector(".mn_UsagePanel")!;
         const labels = Array.from(panel.querySelectorAll(".mn_UsageDetail_head > b"), (label) => label.textContent);
         expect(labels).toEqual(["Context", "Session", "Week", "Fable"]);
@@ -1661,7 +1683,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await lookOn();
             await settle();
             await act(async () =>
-                header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click(),
+                header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
             );
             const panel = header().querySelector(".mn_UsagePanel")!;
             expect([...panel.querySelectorAll(".mn_UsageDetail_head > b")].map((e) => e.textContent)).toEqual([
@@ -1686,7 +1708,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         await lookOn();
         await settle();
-        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        await act(async () =>
+            header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
+        );
         const panel = header().querySelector(".mn_UsagePanel")!;
         expect([...panel.querySelectorAll(".mn_UsageDetail_head > b")].map((e) => e.textContent)).toEqual([
             "Context",
@@ -1722,7 +1746,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         await lookOn();
         await settle();
-        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        await act(async () =>
+            header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
+        );
         const panel = header().querySelector(".mn_UsagePanel")!;
         expect(panel.querySelector('[aria-label="Weekly"]')?.getAttribute("aria-valuenow")).toBe("0");
         expect(panel.querySelector('[aria-label="Codex · 5-hour"]')?.getAttribute("aria-valuenow")).toBe("12");
