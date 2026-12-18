@@ -63,6 +63,42 @@ Please see LICENSE files in the repository root for full details.
     margin-left: auto;
 }
 
+/* The owner chat after the age: the facts' link (a chat glyph, the chat's title, a chevron), or the
+   age's plain meta text when the chat cannot be opened. A long title gives way first. */
+[data-look="new"] .mn_FyDetail .mj_TrackerDetail_head .mn_FyOwnerChat {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    min-width: 0;
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_FyDetail button.mn_FyOwnerChat {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_FyDetail span.mn_FyOwnerChat .mj_TrackerContext_glyph {
+    color: inherit;
+}
+
+[data-look="new"] .mn_FyDetail .mn_FyOwnerChat_title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FyDetail .mn_FyOwnerChat_chevron {
+    flex: none;
+    color: var(--matron-text-tertiary);
+}
+
+/* Plain text has no link look. */
+[data-look="new"] .mn_FyDetail span.mj_TrackerFields_link .mj_TrackerFields_box {
+    text-decoration: none;
+}
+
 /* The back chevron is for the narrow layout only, where the item replaces the list. */
 [data-look="new"] .mn_FyDetail .mj_TrackerBack {
     display: none;
@@ -994,6 +1030,24 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_ago {
         display: none;
+    }
+
+    /* The owner chat takes its own line under the header row: centred like For you's header,
+       at the start in a chat's item sheet, whose header starts at the left. */
+    [data-look="new"] .mn_FyDetail .mj_TrackerDetail_head:has(.mn_FyOwnerChat) {
+        flex-wrap: wrap;
+        row-gap: var(--matron-space-1);
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerDetail_head .mn_FyOwnerChat {
+        order: 1;
+        flex-basis: 100%;
+        justify-content: flex-start;
+        font-size: var(--matron-type-meta);
+    }
+
+    [data-look="new"].mn_ForYouHost .mn_FyDetail .mj_TrackerDetail_head .mn_FyOwnerChat {
+        justify-content: center;
     }
 
     [data-look="new"] .mn_FyDetail .mj_TrackerBack,

@@ -194,6 +194,44 @@ try {
                 check(result.emptyPreview === (i === 2), `${label}: row ${i + 1} preview fixture`);
             }
         };
+        // The opened item's header names its owner chat after the age (its own line on a phone).
+        // It never overlaps the header's other parts and never pushes the header wider than the
+        // detail; a long title is cut with an ellipsis.
+        const checkOwnerChat = async (state) => {
+            const label = `${width} viewport, ${state}: owner chat`;
+            const head = detail.locator(".mj_TrackerDetail_head");
+            const result = await head.evaluate((h) => {
+                const owner = h.querySelector(".mn_FyOwnerChat");
+                if (!owner) return null;
+                const o = owner.getBoundingClientRect();
+                const k = h.querySelector(".mj_TrackerItemHead_kind").getBoundingClientRect();
+                const parts = [...h.children].filter((e) => e !== owner && e.getBoundingClientRect().width > 0);
+                const overlaps = parts.some((e) => {
+                    const r = e.getBoundingClientRect();
+                    return (
+                        Math.min(r.right, o.right) - Math.max(r.left, o.left) > 0.5 &&
+                        Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 0.5
+                    );
+                });
+                const title = owner.querySelector(".mn_FyOwnerChat_title");
+                return {
+                    sameRow: Math.abs(o.top + o.height / 2 - (k.top + k.height / 2)) < 2,
+                    below: o.top >= k.bottom - 1,
+                    overlaps,
+                    fits: h.scrollWidth <= h.clientWidth + 1,
+                    clipped:
+                        title.scrollWidth <= title.clientWidth + 1 ||
+                        getComputedStyle(title).textOverflow === "ellipsis",
+                    size: getComputedStyle(owner).fontSize,
+                };
+            });
+            check(result !== null, label + " shown");
+            if (!result) return;
+            check(phone ? result.below : result.sameRow, label + (phone ? " on its own line" : " on the header row"));
+            check(!result.overlaps, label + " overlaps the header");
+            check(result.fits && result.clipped, label + " fits the header");
+            check(result.size === "12px", label + " meta size " + result.size);
+        };
         const resize = async (x) => {
             const box = await divider.boundingBox();
             await page.mouse.move(box.x + box.width / 2, box.y + 40);
@@ -227,6 +265,7 @@ try {
         await rows.nth(1).locator(".mn_FyRow_open").click();
         await page.locator(".mn_ForYou[data-has-detail]").waitFor();
         await detail.locator(".mj_TrackerDetail_head").waitFor();
+        await checkOwnerChat("open");
         if (phone) {
             check(!(await list.isVisible()), width + ": item replaces list on phone");
             await page.getByRole("button", { name: "Back to For you" }).click();
@@ -238,6 +277,7 @@ try {
             await resize(width - 1);
             check((await list.boundingBox()).width > 280, width + ": expanded list");
             await checkRows("open expanded");
+            await checkOwnerChat("open expanded");
             if (shots && width === 1440) await screenshot("1440-open");
         }
         check(errors.length === 0, width + ": no page errors");

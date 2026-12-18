@@ -115,6 +115,40 @@ try {
                     await style(".mj_TrackerFields", "alignItems", "center");
                     check(label + " mission", (await panel.getByText("Mission", { exact: true }).count()) === 1);
                     check(label + " origin", (await panel.getByText("Origin", { exact: true }).count()) === 1);
+                    // The owner chat in the header: the facts' link look at meta size, a chat glyph,
+                    // the title (cut with an ellipsis, never over the More button), a chevron. On a
+                    // phone it takes its own line under the header row.
+                    const owner = panel.locator(".mj_TrackerDetail_head button.mn_FyOwnerChat");
+                    check(label + " owner chat link", (await owner.count()) === 1);
+                    check(
+                        label + " owner chat name",
+                        (await owner.getAttribute("aria-label")) === "Open the chat Example release",
+                    );
+                    await style(".mn_FyOwnerChat", "fontSize", "12px");
+                    await style(".mn_FyOwnerChat", "fontWeight", "500");
+                    await style(".mn_FyOwnerChat_title", "textOverflow", "ellipsis");
+                    check(
+                        label + " owner chat glyph",
+                        (await owner.locator(".mj_TrackerContext_glyph svg").count()) === 1,
+                    );
+                    check(
+                        label + " owner chat chevron",
+                        (await owner.locator(".mn_FyOwnerChat_chevron").count()) === 1,
+                    );
+                    const ownerBox = await owner.boundingBox();
+                    const kindBox = await panel.locator(".mj_TrackerItemHead_kind").boundingBox();
+                    const moreBox = await panel.locator(".mj_TrackerMenu_button").boundingBox();
+                    check(
+                        label + " owner chat row",
+                        phone
+                            ? ownerBox.y >= kindBox.y + kindBox.height - 1
+                            : Math.abs(ownerBox.y + ownerBox.height / 2 - (kindBox.y + kindBox.height / 2)) < 2,
+                    );
+                    check(label + " owner chat clear of More", phone || ownerBox.x + ownerBox.width <= moreBox.x + 0.5);
+                    check(
+                        label + " owner chat inside panel",
+                        ownerBox.x >= frame.x && ownerBox.x + ownerBox.width <= frame.x + frame.width + 0.5,
+                    );
                     check(label + " no duplicate title", (await panel.locator(".mj_TrackerItemTitle").count()) === 0);
                     const composer = await panel.locator(".mj_TrackerComposer_row").boundingBox();
                     check(label + " composer height", Math.abs(composer.height - 60) < 1);

@@ -42,6 +42,7 @@ import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../fil
 import {
     ChevronDownIcon,
     ChevronLeftIcon,
+    ChevronRightIcon,
     ClipboardIcon,
     CloseIcon,
     CheckIcon,
@@ -126,6 +127,7 @@ import { useWorkingLabel, WorkingIndicator } from "./working";
 import { DetailBack } from "../new/shell/BackHistory";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 import { StatusGlyph } from "../new/primitives/primitives";
+import { ChatBubbleIcon } from "../new/shell/rail-icons";
 
 /** Answers one of a comment's buttons; resolves once the tap is sent (or has failed). */
 type TapAction = (comment: TrackerComment, label: string) => Promise<void>;
@@ -1353,6 +1355,10 @@ function ItemThread({
     // The new tasks look's detail has no kind word and no origin row.
     const tasksDetail = useContext(TasksDetailContext);
     const fieldOrigin = showOrigin && !tasksDetail;
+    // The new look heads the item with its owner chat. It links only when that chat is in this
+    // account's conversation list; a deleted chat, or one this account cannot open, reads as plain text.
+    const ownerChat = fieldOrigin && variant === "new" ? (originParts.title ?? originLabel) : null;
+    const ownerChatOpen = conversations.some((conversation) => conversation.id === item.origin_convo_id);
     const filedBy = contributorWords(item.contributor);
     const handoverCaption = useHandoverCaption(item.handover);
 
@@ -2242,6 +2248,32 @@ function ItemThread({
                         {headAge.ago ? <span className="mj_TrackerItemHead_ago"> ago</span> : null}
                     </span>
                 ) : null}
+                {ownerChat !== null && ownerChatOpen ? (
+                    <button
+                        type="button"
+                        className="mj_TrackerFields_link mn_FyOwnerChat"
+                        aria-label={`Open the chat ${ownerChat}`}
+                        title={ownerChat}
+                        onClick={openToConvo}
+                    >
+                        <span className="mj_TrackerContext_glyph" aria-hidden="true">
+                            <ChatBubbleIcon />
+                        </span>
+                        <span className="mn_FyOwnerChat_title">{ownerChat}</span>
+                        <ChevronRightIcon className="mn_FyOwnerChat_chevron" aria-hidden="true" />
+                    </button>
+                ) : null}
+                {ownerChat !== null && !ownerChatOpen ? (
+                    <span
+                        className="mj_TrackerItemHead_age mn_FyOwnerChat"
+                        title={`${ownerChat} cannot be opened here`}
+                    >
+                        <span className="mj_TrackerContext_glyph" aria-hidden="true">
+                            <ChatBubbleIcon />
+                        </span>
+                        <span className="mn_FyOwnerChat_title">{ownerChat}</span>
+                    </span>
+                ) : null}
                 {showMenu ? (
                     <div className="mj_TrackerMenu">
                         <button
@@ -2343,7 +2375,8 @@ function ItemThread({
                 ref={scrollRef}
                 onScroll={variant === "new" ? updateJump : undefined}
             >
-                {variant === "new" && (missionNum || fieldOrigin || filedBy || factLabels.length > 0) ? (
+                {variant === "new" &&
+                (missionNum || (fieldOrigin && originParts.box) || filedBy || factLabels.length > 0) ? (
                     <dl className="mj_TrackerFields">
                         {missionNum ? (
                             <div className="mj_TrackerFields_row">
@@ -2363,24 +2396,31 @@ function ItemThread({
                                 </dd>
                             </div>
                         ) : null}
-                        {fieldOrigin ? (
+                        {/* The header names the owner chat, so the Origin fact keeps the box only. */}
+                        {fieldOrigin && originParts.box ? (
                             <div className="mj_TrackerFields_row">
                                 <dt>Origin</dt>
                                 <dd>
-                                    <button
-                                        type="button"
-                                        className="mj_TrackerFields_link"
-                                        aria-label={`Opened from ${originLabel}, open the conversation`}
-                                        onClick={openToConvo}
-                                    >
-                                        {originParts.box ? (
+                                    {ownerChatOpen ? (
+                                        <button
+                                            type="button"
+                                            className="mj_TrackerFields_link"
+                                            aria-label={`Opened from ${originLabel}, open the conversation`}
+                                            onClick={openToConvo}
+                                        >
                                             <span className="mj_TrackerFields_box">
                                                 <span className="mj_TrackerFields_dot" aria-hidden="true" />
                                                 {originParts.box}
                                             </span>
-                                        ) : null}
-                                        {originParts.title ?? (originParts.box ? null : originLabel)}
-                                    </button>
+                                        </button>
+                                    ) : (
+                                        <span className="mj_TrackerFields_link">
+                                            <span className="mj_TrackerFields_box">
+                                                <span className="mj_TrackerFields_dot" aria-hidden="true" />
+                                                {originParts.box}
+                                            </span>
+                                        </span>
+                                    )}
                                 </dd>
                             </div>
                         ) : null}

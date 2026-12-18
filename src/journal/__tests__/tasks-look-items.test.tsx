@@ -274,7 +274,10 @@ describe("the tasks look's detail drops two parts For you's detail keeps", () =>
     const parts = (element: HTMLElement): Record<string, boolean> => ({
         kindWord: element.querySelector(".mj_TrackerItemHead_kindWord") !== null,
         arrows: element.querySelector(".mj_TrackerDetail_head .mn_ShellHistory") !== null,
-        origin: [...element.querySelectorAll(".mj_TrackerFields dt")].some((dt) => dt.textContent === "Origin"),
+        // The origin: the owner chat in the header, and the Origin fact when the box is known.
+        origin:
+            element.querySelector(".mj_TrackerDetail_head .mn_FyOwnerChat") !== null ||
+            [...element.querySelectorAll(".mj_TrackerFields dt")].some((dt) => dt.textContent === "Origin"),
     });
 
     it("keeps the kind word, the arrows and the origin row in For you's detail", async () => {

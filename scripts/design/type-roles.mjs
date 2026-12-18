@@ -121,6 +121,8 @@ export const CASES = [
         kind: "secondary",
         query: "screen=for-you&state=detail-question",
         scope: ".mn_FyDetail",
+        // Measured with the owner chat in the header, so its meta text is held to the roles.
+        ready: ".mn_FyDetail .mn_FyOwnerChat",
         enforce: true,
     },
     { name: "chats-list", kind: "primary", query: chats, scope: ".mj_ConversationListPanel" },
