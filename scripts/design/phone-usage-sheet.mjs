@@ -157,7 +157,11 @@ try {
             await bars.hover();
             const popover = page.locator(".mn_UsagePopover");
             await popover.waitFor();
-            assert.equal(await page.getByRole("button", { name: "Session status", exact: true }).count(), 0);
+            // Desktop's only Session status button is the header gauge, which opens the popover,
+            // not the phone's sheet (the approved header names the gauge Session status).
+            const status = page.getByRole("button", { name: "Session status", exact: true });
+            assert.equal(await status.count(), 1);
+            assert.ok(await status.evaluate((el) => el.classList.contains("mn_UsageGauge_trigger")));
             assert.equal(await page.getByRole("dialog", { name: "Session status" }).count(), 0);
             assert.ok(await popover.getByRole("progressbar", { name: "Context" }).isVisible());
             await bars.click();

@@ -97,9 +97,19 @@ export const RequestsBrowser = deferred<RequestsProps>(
     false,
 );
 
-export function QuietToggle({ allEvents, onToggle }: { allEvents: boolean; onToggle: () => void }) {
+export function QuietToggle({
+    allEvents,
+    onToggle,
+    fit,
+}: {
+    allEvents: boolean;
+    onToggle: () => void;
+    /** The desktop row's fit attributes (see header-fit). */
+    fit?: { "data-header-item"?: string; hidden?: boolean };
+}) {
     return (
         <button
+            {...fit}
             className="mj_IconButton"
             type="button"
             aria-label="Quiet view"

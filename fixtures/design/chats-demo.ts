@@ -607,9 +607,20 @@ export function chatsDemoEvents(quiet = false, previewImage = false, systemDay =
  * `&status=1`: the selected chat's session status (model, effort, folder, context and two limits)
  * and its current mission, so the header shows every part it can carry.
  */
+/**
+ * The header ladder's session (`&ladder=1`): a 5-hour window beside the weeks, as a Claude
+ * session reports it, and a longer working folder. `&codex=1` makes it a Codex session, whose
+ * account lines come from the box report instead (see chatsDemoCodexLines).
+ */
+export interface HeaderLadderOptions {
+    ladder?: boolean;
+    codex?: boolean;
+}
+
 export function chatsDemoHeaderData(
     full = false,
     reference = false,
+    { ladder = false, codex = false }: HeaderLadderOptions = {},
 ): {
     sessionStatus: SessionStatus;
     conversationMissions: ConversationMissions;
@@ -618,6 +629,17 @@ export function chatsDemoHeaderData(
     const day = 24 * HOUR;
     // `&usage=1`: a 1m window, resets on a weekday and the box's CPU and RAM, as the usage details show them.
     const resets_at = full ? new Date(now + 5 * day).toISOString() : undefined;
+    if (codex) {
+        return {
+            sessionStatus: {
+                model: "gpt-codex",
+                effort: "high",
+                workdir: "~/work/web-client",
+                context: { tokens: 69_000, window: 256_000, pct: 27 },
+            } as SessionStatus,
+            conversationMissions: { convoId: CHATS_DEMO_SELECTED, links: [] },
+        };
+    }
     return {
         sessionStatus: {
             model: "claude-opus",
@@ -634,47 +656,75 @@ export function chatsDemoHeaderData(
                       ],
                   }
                 : {}),
-            workdir: reference ? "/srv/demo-webapp1" : "/srv/web-client",
+            workdir: ladder ? "~/work/studio-digest" : reference ? "/srv/demo-webapp1" : "/srv/web-client",
             context: full
                 ? { tokens: 410_000, window: 1_000_000, pct: 41 }
                 : { tokens: 82_000, window: 200_000, pct: 41 },
             limits: [
+                ...(ladder
+                    ? [
+                          {
+                              id: "session",
+                              label: "Session",
+                              percent: 34,
+                              resets: "2h 10m",
+                              resets_at: new Date(now + 130 * 60_000).toISOString(),
+                          },
+                      ]
+                    : []),
                 { id: "week_all", label: "Week (all models)", percent: 63, resets: "4d", resets_at },
                 { id: "week_fable", label: "Week (Fable)", percent: full ? 18 : 22, resets: "4d", resets_at },
             ],
         } as SessionStatus,
         conversationMissions: {
             convoId: CHATS_DEMO_SELECTED,
-            links: [
-                {
-                    id: "ms_2193",
-                    num: 2193,
-                    state: "open",
-                    title: reference ? "Prepare the release" : "Ship 0.14 to the beta testers",
-                    body: "",
-                    close_summary: null,
-                    closed_by: null,
-                    closed_over_open_items: 0,
-                    origin_convo_id: CHATS_DEMO_SELECTED,
-                    created_by: "agent",
-                    created_at: now - 3 * day,
-                    updated_at: now,
-                    last_milestone_at: now,
-                    closed_at: null,
-                    open_items: 1,
-                    needs_you: 0,
-                    conversations: 1,
-                    milestones: 2,
-                    last_milestone: null,
-                    current: true,
-                    active: true,
-                    how: "joined",
-                    joined_at: now - 3 * day,
-                    ended_at: null,
-                } as unknown as ConversationMissionLink,
-            ],
+            // The ladder's session has no mission, as the design's ladder draws it.
+            links: ladder
+                ? []
+                : [
+                      {
+                          id: "ms_2193",
+                          num: 2193,
+                          state: "open",
+                          title: reference ? "Prepare the release" : "Ship 0.14 to the beta testers",
+                          body: "",
+                          close_summary: null,
+                          closed_by: null,
+                          closed_over_open_items: 0,
+                          origin_convo_id: CHATS_DEMO_SELECTED,
+                          created_by: "agent",
+                          created_at: now - 3 * day,
+                          updated_at: now,
+                          last_milestone_at: now,
+                          closed_at: null,
+                          open_items: 1,
+                          needs_you: 0,
+                          conversations: 1,
+                          milestones: 2,
+                          last_milestone: null,
+                          current: true,
+                          active: true,
+                          how: "joined",
+                          joined_at: now - 3 * day,
+                          ended_at: null,
+                      } as unknown as ConversationMissionLink,
+                  ],
         },
     };
+}
+
+/**
+ * A Codex box's account lines, as the bridge reports them: the window is in the label's suffix.
+ * `fiveHour` adds the 5-hour window some plans have.
+ */
+export function chatsDemoCodexLines(
+    fiveHour: boolean,
+): Array<{ id: string; label: string; percent: number; resets_at: string }> {
+    const at = (minutes: number): string => new Date(CHATS_DEMO_NOW + minutes * 60_000).toISOString();
+    return [
+        ...(fiveHour ? [{ id: "codex:codex:primary", label: "Codex · 5-hour", percent: 52, resets_at: at(65) }] : []),
+        { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 6, resets_at: at(3 * 24 * 60) },
+    ];
 }
 
 export const ITEM_REF_TITLES: Record<number, string> = {

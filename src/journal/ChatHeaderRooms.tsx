@@ -194,7 +194,10 @@ export function RoomsControl({
     state,
     conversation,
     glyph,
+    fit,
 }: {
+    /** The new look's desktop fit attributes (see header-fit). */
+    fit?: { "data-header-item"?: string; hidden?: boolean };
     client: MatronJournalClient;
     state: ClientState;
     conversation: Conversation;
@@ -208,6 +211,7 @@ export function RoomsControl({
     return (
         <div
             className="mj_RoomsControl"
+            {...fit}
             onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close();
             }}

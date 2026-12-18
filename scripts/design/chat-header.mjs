@@ -44,217 +44,67 @@ const WIDTHS = [1440, 1280, 1100, 1000, 900, 778, 700, 390];
  * positions are not compared. The gap is from the end of the visible title text to the mission chip; the
  * phone puts the chip on the second line instead.
  */
+/*
+ * The header's fixed geometry, unchanged from the prototype's measurements: the title, avatar and
+ * second line, the meter bars, the 32px buttons and the paddings.
+ */
+const GEOMETRY = {
+    hdrH: 61,
+    titleFs: 15,
+    titleFw: 600,
+    titleBase: 25.25,
+    avatarW: 36,
+    boxBase: 44.75,
+    dotW: 6,
+    modelBase: 44.75,
+    modelGap: 8,
+    metaFs: 12,
+    btnW: 32,
+    btnH: 32,
+    btnRad: 6,
+    svgW: 22,
+    btnGap: 4,
+    btnCy: -0.5,
+    rightPad: 12,
+};
+// A shown meter column: the prototype's bar, label and percent geometry; 18px on to the buttons.
+const BARS = { barW: 44, barH: 5, barR: 3, labelBar: 8, barPct: 8, labelFs: 12, pctFs: 12, pctFw: 500, usageToBtn: 18 };
+const FOLDER = { folderBase: 43.75, folderGap: 8 };
+const CHIP = { titleChipGap: 8, chipNameVisible: true };
+const NO_CHIP = { titleChipGap: null, chipNameVisible: false };
+
+/*
+ * What shows at each window width follows the approved header ladder (header-fit.ts), not the
+ * earlier prototype's bands: the meter columns show from a 1000px (Week over Fable) and an 860px
+ * (Context over 5h) pane, never CPU and RAM; the Session status gauge is always in the row; the
+ * other actions and the subtitle fields leave by priority as the pane narrows (the mission chip,
+ * then Rooms, Compact, Media, the folder, the model). This fixture has no 5-hour window, so
+ * Context stands alone in its column. Pane widths: the window less the 517px rail and list
+ * (never under the 416px detail), or less the 82px rail once stacked (700).
+ */
 const EXPECTED = {
+    // 923px pane: Context; every action and the mission chip.
     1440: {
-        titleChipGap: 8,
-        chipNameVisible: true,
-        hdrH: 61,
-        titleFs: 15,
-        titleFw: 600,
-        titleBase: 25.25,
-        avatarW: 36,
-        boxBase: 44.75,
-        dotW: 6,
-        modelBase: 44.75,
-        modelGap: 8,
-        metaFs: 12,
-        folderBase: 43.75,
-        folderGap: 8,
-        groups: 3,
-        gridHeight: 35.59,
-        gaugeVisible: false,
-        barW: 44,
-        barH: 5,
-        barR: 3,
-        barCy: [-0.5, -9.91, 8.89],
-        labelBar: 8,
-        barPct: 8,
-        labelFs: 12,
-        pctFs: 12,
-        pctFw: 500,
-        colGap: 24,
-        usageToBtn: 18,
-        btnN: 6,
-        btnW: 32,
-        btnH: 32,
-        btnRad: 6,
-        svgW: 22,
-        btnGap: 4,
-        btnCy: -0.5,
-        rightPad: 12,
-    },
-    1280: {
-        titleChipGap: 8,
-        chipNameVisible: true,
-        hdrH: 61,
-        titleFs: 15,
-        titleFw: 600,
-        titleBase: 25.25,
-        avatarW: 36,
-        boxBase: 44.75,
-        dotW: 6,
-        modelBase: 44.75,
-        modelGap: 8,
-        metaFs: 12,
-        folderBase: 43.75,
-        folderGap: 8,
+        ...GEOMETRY,
+        ...BARS,
+        ...FOLDER,
+        ...CHIP,
         groups: 1,
         gridHeight: 16.8,
-        gaugeVisible: true,
-        barW: 44,
-        barH: 5,
-        barR: 3,
         barCy: [-0.52],
-        labelBar: 8,
-        barPct: 8,
-        labelFs: 12,
-        pctFs: 12,
-        pctFw: 500,
-        usageToBtn: 18,
-        btnN: 7,
-        btnW: 32,
-        btnH: 32,
-        btnRad: 6,
-        svgW: 22,
-        btnGap: 4,
-        btnCy: -0.5,
-        rightPad: 12,
-    },
-    1100: {
-        titleChipGap: 8,
-        chipNameVisible: false,
-        hdrH: 61,
-        titleFs: 15,
-        titleFw: 600,
-        titleBase: 25.25,
-        avatarW: 36,
-        boxBase: 44.75,
-        dotW: 6,
-        modelBase: 44.75,
-        modelGap: 8,
-        metaFs: 12,
-        folderBase: 43.75,
-        folderGap: 8,
-        groups: 0,
-        gridHeight: 0,
-        gaugeVisible: true,
-        btnN: 6,
-        btnW: 32,
-        btnH: 32,
-        btnRad: 6,
-        svgW: 22,
-        btnGap: 4,
-        btnCy: -0.5,
-        rightPad: 12,
-    },
-    1000: {
-        titleChipGap: 8,
-        chipNameVisible: false,
-        hdrH: 61,
-        titleFs: 15,
-        titleFw: 600,
-        titleBase: 25.25,
-        avatarW: 36,
-        boxBase: 44.75,
-        dotW: 6,
-        modelBase: 44.75,
-        modelGap: 8,
-        metaFs: 12,
-        folderBase: 43.75,
-        folderGap: 8,
-        groups: 0,
-        gridHeight: 0,
-        gaugeVisible: true,
-        btnN: 4,
-        btnW: 32,
-        btnH: 32,
-        btnRad: 6,
-        svgW: 22,
-        btnGap: 4,
-        btnCy: -0.5,
-        rightPad: 12,
-    },
-    900: {
-        titleChipGap: 8,
-        chipNameVisible: false,
-        hdrH: 61,
-        titleFs: 15,
-        titleFw: 600,
-        titleBase: 25.25,
-        avatarW: 36,
-        boxBase: 44.75,
-        dotW: 6,
-        modelBase: 44.75,
-        modelGap: 8,
-        metaFs: 12,
-        folderBase: 43.75,
-        folderGap: 8,
-        groups: 0,
-        gridHeight: 0,
-        gaugeVisible: true,
-        btnN: 4,
-        btnW: 32,
-        btnH: 32,
-        btnRad: 6,
-        svgW: 22,
-        btnGap: 4,
-        btnCy: -0.5,
-        rightPad: 12,
-    },
-    778: {
-        titleChipGap: 8,
-        chipNameVisible: false,
-        hdrH: 61,
-        titleFs: 15,
-        titleFw: 600,
-        titleBase: 25.25,
-        avatarW: 36,
-        boxBase: 44.75,
-        dotW: 6,
-        modelBase: 44.75,
-        modelGap: 8,
-        metaFs: 12,
-        folderBase: 43.75,
-        folderGap: 8,
-        groups: 0,
-        gridHeight: 0,
-        gaugeVisible: true,
-        btnN: 4,
-        btnW: 32,
-        btnH: 32,
-        btnRad: 6,
-        svgW: 22,
-        btnGap: 4,
-        btnCy: -0.5,
-        rightPad: 12,
-    },
-    700: {
-        titleChipGap: 8,
-        chipNameVisible: false,
-        hdrH: 61,
-        titleFs: 15,
-        titleFw: 600,
-        titleBase: 25.25,
-        avatarW: 36,
-        boxBase: 44.75,
-        dotW: 6,
-        modelBase: 44.75,
-        modelGap: 8,
-        metaFs: 12,
-        folderBase: 43.75,
-        folderGap: 8,
-        groups: 0,
-        gridHeight: 0,
         gaugeVisible: true,
         btnN: 7,
-        btnW: 32,
-        btnH: 32,
-        btnRad: 6,
-        svgW: 22,
-        btnGap: 4,
-        btnCy: -0.5,
-        rightPad: 12,
     },
+    // 763px pane: no meters.
+    1280: { ...GEOMETRY, ...FOLDER, ...CHIP, groups: 0, gridHeight: 0, gaugeVisible: true, btnN: 7 },
+    // 583px pane: the mission chip, Rooms and Compact have moved into ⋯.
+    1100: { ...GEOMETRY, ...FOLDER, ...NO_CHIP, groups: 0, gridHeight: 0, gaugeVisible: true, btnN: 5 },
+    // 483px and 416px panes: Media and the folder too.
+    1000: { ...GEOMETRY, ...NO_CHIP, groups: 0, gridHeight: 0, gaugeVisible: true, btnN: 4 },
+    900: { ...GEOMETRY, ...NO_CHIP, groups: 0, gridHeight: 0, gaugeVisible: true, btnN: 4 },
+    778: { ...GEOMETRY, ...NO_CHIP, groups: 0, gridHeight: 0, gaugeVisible: true, btnN: 4 },
+    // 618px stacked pane with Back in the row: Media has left as well, the folder stays.
+    700: { ...GEOMETRY, ...FOLDER, ...NO_CHIP, groups: 0, gridHeight: 0, gaugeVisible: true, btnN: 4 },
     390: {
         hdrH: 58,
         titleFs: 16,
@@ -399,6 +249,8 @@ const METRICS = // evaluated in page: (cfg) => metrics. cfg = selector map
               }
             : null;
         o.meta = box(q(h, ".mj_HeaderMeta")[0]);
+        const agent = q(h, cfg.agent)[0];
+        o.agent = agent ? box(agent) : null;
         const mdl = q(h, cfg.model)[0];
         o.model = mdl ? { ...box(mdl), t: text(mdl) } : null;
         const fol = q(h, cfg.folder)[0];
@@ -470,7 +322,8 @@ function summarize(m) {
     }
     if (m.model) {
         o.modelBase = r(m.model.t.base);
-        o.modelGap = r(m.model.x - m.boxChip.r);
+        // The agent sits between the box and the model, with the same gap.
+        o.modelGap = r(m.model.x - (m.agent ?? m.boxChip).r);
         o.metaFs = m.model.t.fs;
     }
     if (m.folder) {
@@ -547,7 +400,8 @@ const APP = {
     chipName: ".mj_MissionChip_name",
     boxChip: ".mn_ChatMeta_box",
     dot: ".mn_ChatMeta_dot",
-    model: ".mj_HeaderMeta .mn_ChatMeta_part:not(.mn_ChatMeta_path)",
+    model: ".mj_HeaderMeta .mn_ChatMeta_part:not(.mn_ChatMeta_path, .mn_ChatMeta_agent)",
+    agent: ".mj_HeaderMeta .mn_ChatMeta_agent",
     folder: ".mn_ChatMeta_path",
     usageRow: ".mj_UsageRow",
     usageLabel: ".mj_UsageLabel",
@@ -755,7 +609,7 @@ for (const theme of ["light", "dark"])
                     );
             }
         if (width !== 390) {
-            const trigger = page.locator(actual.gaugeVisible ? ".mn_UsageGauge_trigger" : ".mn_UsageGridTrigger");
+            const trigger = page.locator(".mn_UsageGauge_trigger");
             await trigger.click();
             const popup = await page.locator(".mn_UsagePopover").evaluate((el) => ({
                 below: el.getBoundingClientRect().top >= el.closest(".mj_ChatHeader").getBoundingClientRect().bottom,
@@ -775,71 +629,40 @@ for (const theme of ["light", "dark"])
         await context.close();
     }
 
-// Prototype r28.css and r23a.js: the Claude grid's contents need 940px for
-// CPU/RAM, >810px for the account grid; below that the Context + gauge and
-// then each icon is tested with 16px of clearance after the natural meta line.
-// The two 12px header paddings are outside those container widths.
-// The reference fixture uses invented box/path text of the same measured width.
+/*
+ * Which items show at a pane width (the approved header ladder, header-fit.ts), measured on this
+ * fixture. Each threshold is the narrowest pane that still shows the item:
+ *   Week over Fable 1000, Context 860 (CPU and RAM never show in the row);
+ *   the mission chip and Rooms 655, Compact 619, Media 583, the folder 547, the model 416.
+ * Session status (the gauge), Find and Tasks stay at every desktop width here. These replace the
+ * earlier prototype's bands, whose meter grid kept CPU and RAM and swapped Week for a gauge.
+ */
 const BUTTONS = [
     "Search in chat",
+    "Session status",
     "Tasks and decisions",
     "Media, files and links",
     "Compact conversation",
     "2 agent chat rooms",
     "Conversation actions",
 ];
-const withGauge = (buttons) => [buttons[0], "Usage details", ...buttons.slice(1)];
-const fullLabels = ["Context", "Week", "Fable", "CPU", "RAM"];
-// Non-coordinate full-usage expectations; geometry is measured into the reference JSON.
-const FULL_EXPECTED = {
-    1500: {
-        labels: fullLabels,
-        labelWidths: [45, 32, 32, 27, 27],
-        labelBases: [33.59, 24.2, 43, 24.2, 43],
-        labelTextGaps: [8, 8, 9, 9, 8],
-        buttonLabels: BUTTONS,
-        chipNameVisible: true,
-    },
-    1440: {
-        labels: fullLabels.slice(0, 3),
-        labelWidths: [45, 32, 32],
-        labelBases: [33.59, 24.2, 43],
-        labelTextGaps: [8, 8, 9],
-        buttonLabels: BUTTONS,
-        chipNameVisible: true,
-    },
-    1280: {
-        labels: ["Context"],
-        labelWidths: [45],
-        labelBases: [33.59],
-        labelTextGaps: [8],
-        buttonLabels: withGauge(BUTTONS),
-        chipNameVisible: true,
-    },
-    1100: {
-        labels: [],
-        buttonLabels: withGauge(BUTTONS.filter((b) => b !== "2 agent chat rooms")),
-        chipNameVisible: false,
-    },
-    1000: {
-        labels: [],
-        buttonLabels: withGauge([BUTTONS[0], BUTTONS[1], BUTTONS[5]]),
-        chipNameVisible: false,
-    },
-    900: {
-        labels: [],
-        buttonLabels: withGauge([BUTTONS[0], BUTTONS[1], BUTTONS[5]]),
-        chipNameVisible: false,
-    },
-    778: {
-        labels: [],
-        buttonLabels: withGauge([BUTTONS[0], BUTTONS[1], BUTTONS[5]]),
-        chipNameVisible: false,
-    },
-    // Back is in the header in the app, above it in the prototype: it takes
-    // 50px of the name block. The box/model still fit; only the path clips.
-    700: { labels: [], buttonLabels: withGauge(BUTTONS), chipNameVisible: false },
-};
+function ladder(pane) {
+    const gone = new Set();
+    if (pane < 655) gone.add("2 agent chat rooms");
+    if (pane < 619) gone.add("Compact conversation");
+    if (pane < 583) gone.add("Media, files and links");
+    return {
+        labels: pane >= 1000 ? ["Context", "Week", "Fable"] : pane >= 860 ? ["Context"] : [],
+        buttonLabels: BUTTONS.filter((label) => !gone.has(label)),
+        chipNameVisible: pane >= 655,
+        folderVisible: pane >= 547,
+        modelVisible: pane >= 416,
+    };
+}
+const paneOf = (width) => (width >= 778 ? Math.max(416, width - 517) : width - 82);
+// At 700px and below the stacked header puts Back (32px and an 18px gap) in the row before the
+// avatar, so the title and actions share 50px less.
+const rowOf = (width, pane) => (width <= 700 ? pane - 50 : pane);
 
 function check(name, actual, want) {
     for (const [key, value] of Object.entries(want)) {
@@ -870,24 +693,14 @@ for (const theme of ["light", "dark"]) {
     for (const width of FULL_WIDTHS) {
         const name = `${width} ${theme} (full usage)`;
         const actual = await read(width);
-        const { hdrW, labelXs, trackXs, titleX, ...leftGeometry } = fullGeometry[width];
-        // The grid is right-aligned: its header-relative x shifts by the
-        // change in available header width, not by the header's page position.
-        const dx = actual.hdrW - hdrW;
+        // Left-hand positions still come from the prototype. The meter columns are laid out by the
+        // ladder, so they are checked as columns below rather than against it; the folder is now
+        // the subtitle's shrinking tail, so its prototype width no longer applies.
+        const { hdrW, labelXs, trackXs, titleX, folderW, ...leftGeometry } = fullGeometry[width];
         const want = {
-            ...FULL_EXPECTED[width],
+            ...ladder(rowOf(width, paneOf(width))),
             ...leftGeometry,
-            // The shared dot token is 6px; the prototype drew 7px, so the box chip is
-            // 1px narrower. A truncated folder chip beside it takes that pixel; one at
-            // its natural width does not.
-            ...("folderW" in leftGeometry &&
-            actual.folderW >= leftGeometry.folderW &&
-            actual.folderW <= leftGeometry.folderW + 1 + TOLERANCE
-                ? { folderW: actual.folderW }
-                : {}),
             ...(width === 700 ? {} : { titleX }),
-            labelXs: labelXs.map((x) => x + dx),
-            trackXs: trackXs.map((x) => x + dx),
         };
         const n = want.labels.length;
         check(name, actual, {
@@ -899,9 +712,7 @@ for (const theme of ["light", "dark"]) {
             labelAligns: Array(n).fill("left"),
             boxVisible: true,
             dotMatchesAvatar: true,
-            modelVisible: true,
-            folderVisible: true,
-            chipPartsVisible: true,
+            chipPartsVisible: rowOf(width, paneOf(width)) >= 655,
             boxTitleOffset: 0,
             boxW: 62,
             boxGap: 5,
@@ -911,6 +722,8 @@ for (const theme of ["light", "dark"]) {
             boxBase: 44.75,
             dotW: 6,
         });
+        // Week sits over Fable: the two rows of a column share their track's left edge.
+        if (n === 3) check(name + " columns", { aligned: actual.trackXs[1] === actual.trackXs[2] }, { aligned: true });
         check(name + " summary", actual.summary, {
             collapsed: true,
             singleLine: true,
@@ -930,7 +743,7 @@ for (const theme of ["light", "dark"]) {
             { background: await summaryBar.evaluate((el) => getComputedStyle(el).backgroundColor) },
             { background: light ? "rgb(230, 228, 222)" : "rgb(15, 20, 28)" },
         );
-        const trigger = page.locator(actual.gaugeVisible ? ".mn_UsageGauge_trigger" : ".mn_UsageGridTrigger");
+        const trigger = page.locator(".mn_UsageGauge_trigger");
         await trigger.click();
         const popup = await page.locator(".mn_UsagePopover").evaluate((el) => ({
             labels: [...el.querySelectorAll(".mn_UsageDetail_head > b")].map((label) => label.textContent),
@@ -944,32 +757,12 @@ for (const theme of ["light", "dark"]) {
         await page.keyboard.press("Escape");
         await page.mouse.move(0, 0);
     }
-    // Sweep the prototype's window widths, plus each measured one-pixel
-    // transition. Below 778 the layout stacks: the same header grows from a
-    // 416px detail pane to window width - 82, so the icons return.
-    // Window cutoff (pane cutoff): 1481 (964) CPU/RAM; 1352 (835)
-    // Week/Fable -> Context + gauge; 1273 (756) Context and mission name;
-    // 1122 (605) Rooms; 1086 (569) Compact; 1050 (533) Files;
-    // 778 split/stack. Check exact edges in both directions.
-    const widths = [
-        ...new Set([
-            ...Array.from({ length: 81 }, (_, i) => 1500 - i * 10),
-            1481,
-            1480,
-            1352,
-            1351,
-            1273,
-            1272,
-            1122,
-            1121,
-            1086,
-            1085,
-            1050,
-            1049,
-            778,
-            777,
-        ]),
-    ].sort((a, b) => b - a);
+    // Sweep the window widths, plus each one-pixel ladder edge (window = pane + 517). Below 778
+    // the layout stacks: the same header grows from a 416px detail pane to window width - 82.
+    const edges = [1000, 860, 655, 619, 583, 547].flatMap((pane) => [pane + 517, pane + 516]);
+    const widths = [...new Set([...Array.from({ length: 81 }, (_, i) => 1500 - i * 10), ...edges, 778, 777])].sort(
+        (a, b) => b - a,
+    );
     // Start the sweep from a fresh default divider. The shell clamps the
     // list width on resize, retaining that clamped width when growing again.
     // The way back therefore checks the *pane* thresholds, irrespective of
@@ -981,21 +774,10 @@ for (const theme of ["light", "dark"]) {
             const actual = await read(width);
             const pane =
                 direction === "shrink" ? (width >= 778 ? Math.max(416, width - 517) : width - 82) : actual.hdrW;
-            const labels =
-                pane >= 964 ? fullLabels : pane >= 835 ? fullLabels.slice(0, 3) : pane >= 756 ? ["Context"] : [];
-            let buttons = pane >= 835 ? BUTTONS : withGauge(BUTTONS);
-            if (pane < 605) buttons = buttons.filter((b) => b !== BUTTONS[4]);
-            if (pane < 569) buttons = buttons.filter((b) => b !== BUTTONS[3]);
-            if (pane < 533) buttons = buttons.filter((b) => b !== BUTTONS[2]);
             check(`sweep ${direction} ${width} ${theme}`, actual, {
                 hdrW: pane,
-                labels,
-                buttonLabels: buttons,
-                chipNameVisible: pane >= 756,
-                chipPartsVisible: true,
+                ...ladder(rowOf(width, pane)),
                 boxVisible: true,
-                modelVisible: true,
-                folderVisible: true,
             });
         }
     }
