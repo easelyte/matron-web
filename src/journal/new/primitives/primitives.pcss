@@ -721,24 +721,27 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 50%;
 }
 
-/* The pill after a send from a scrolled-up place: centred over the message bar, in the jump
-   button's row. The extra class and ancestors outrank each surface's own slot for the circle. */
-[data-look="new"] .mj_ChatView_timeline .mj_JumpToBottom.mj_JumpToBottom_pill,
-[data-look="new"] .mn_FyDetail .mj_TrackerComposer .mj_JumpToBottom.mj_JumpToBottom_pill,
-[data-look="new"] .mj_TrackerComposer .mj_JumpToBottom.mj_JumpToBottom_pill {
-    right: auto;
-    left: 50%;
+/* The pill after a send from a scrolled-up place: the Jump circle grown into a pill, at the same
+   right-aligned anchor (the floating row in chats, over Send in item threads), so it never floats
+   free in the middle. The extra class outranks each surface's own slot for the circle. */
+[data-look="new"] .mj_JumpToBottom.mj_JumpToBottom_pill {
+    left: auto;
     width: auto;
-    max-width: calc(100% - 2 * var(--matron-space-5));
+    max-width: 100%;
     height: var(--matron-height-glass);
     padding: 0 var(--matron-space-5);
     border-radius: var(--matron-radius-full);
-    transform: translateX(-50%);
+    transform: none;
     font-size: var(--matron-type-meta);
     font-weight: var(--matron-weight-medium);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+[data-look="new"] {
+    /* The one gap between floating controls above the message bar. */
+    --mn-float-gap: var(--matron-space-4);
 }
 
 /* Shared title treatment, including the new-look portals outside the shell. */

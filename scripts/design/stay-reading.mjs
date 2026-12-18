@@ -35,6 +35,71 @@ async function readUp(page, panel) {
 const metrics = (panel) =>
     panel.evaluate((n) => ({ top: n.scrollTop, gap: n.scrollHeight - n.clientHeight - n.scrollTop }));
 
+// The floating controls above the bar share ONE row: the pill first, then the round buttons, one
+// token gap (--mn-float-gap) between them, no overlap, the row ending over Send and clear of the bar.
+async function rowChecks(page, tag) {
+    const r = await page.evaluate(() => {
+        const R = (e) => {
+            const b = e.getBoundingClientRect();
+            return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+        };
+        const row = document.querySelector(".mj_FloatRow");
+        const probe = document.createElement("div");
+        probe.style.cssText = "position:absolute;visibility:hidden;width:var(--mn-float-gap)";
+        row.appendChild(probe);
+        const gap = probe.getBoundingClientRect().width;
+        probe.remove();
+        const kids = [...row.children]
+            .filter((e) => e.getClientRects().length && !e.matches(".mj_JumpToBottom_live"))
+            .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        const activity = document.querySelector(".mj_ChatView_timeline > .mj_Activity");
+        return {
+            gap,
+            names: kids.map((e) => e.className.split(" ")[0] + (e.matches(".mj_JumpToBottom_pill") ? "_pill" : "")),
+            boxes: kids.map(R),
+            send: R(document.querySelector(".mj_ComposerSend")),
+            bar: R(document.querySelector(".mj_Composer")),
+            activity: activity ? R(activity) : null,
+        };
+    });
+    const { boxes, names, gap } = r;
+    check(`${tag} row: pill first`, names[0] === "mj_JumpToBottom_pill", names);
+    check(
+        `${tag} row: pill, jump to my message, then Stop`,
+        names[1] === "mj_JumpToLastOwn" && (names.length === 2 || names[2] === "mj_StopTurn"),
+        names,
+    );
+    check(`${tag} row: token gap is ${gap}px`, gap > 0, gap);
+    for (let i = 1; i < boxes.length; i++) {
+        check(
+            `${tag} row: ${names[i - 1]} to ${names[i]} is the token gap`,
+            Math.abs(boxes[i].left - boxes[i - 1].right - gap) <= 0.5,
+            [boxes[i - 1], boxes[i], gap],
+        );
+    }
+    const mids = boxes.map((b) => (b.top + b.bottom) / 2);
+    check(`${tag} row: one line`, Math.max(...mids) - Math.min(...mids) <= 1, mids);
+    // The last control is as wide as Send's glass or less; its centre sits over Send's.
+    const last = boxes.at(-1);
+    check(
+        `${tag} row: ends over Send`,
+        Math.abs((last.left + last.right) / 2 - (r.send.left + r.send.right) / 2) <= 1,
+        [last, r.send],
+    );
+    check(
+        `${tag} row: clear of the bar`,
+        boxes.every((b) => b.bottom <= r.bar.top + 1),
+        [boxes, r.bar],
+    );
+    if (r.activity) {
+        check(
+            `${tag} row: working pill stacks above, no overlap`,
+            r.activity.bottom <= Math.min(...boxes.map((b) => b.top)) + 0.5,
+            [r.activity, boxes],
+        );
+    }
+}
+
 try {
     for (const engine of [chromium, webkit]) {
         const browser = await engine.launch();
@@ -86,6 +151,7 @@ try {
                     const composer = await page.locator(".mj_Composer").first().boundingBox();
                     check(`${tag} pill above the message bar`, box.y + box.height <= composer.y + 1, { box, composer });
                     check(`${tag} pill inside the screen`, box.x >= 0 && box.x + box.width <= width, box);
+                    await rowChecks(page, tag);
 
                     // A reply lands below: counted, still no movement.
                     await page.evaluate(() => document.dispatchEvent(new Event("fixture-reply")));
@@ -143,6 +209,43 @@ try {
                     check(`${tag} no page errors`, !errors.length, errors);
                 } finally {
                     await context.close();
+                }
+
+                // A turn is running: Stop and the working pill show too. Stop ends the row, the
+                // working pill stacks above it.
+                const run = await openPage(browser, {
+                    viewport: { width, height },
+                    theme: "dark",
+                    now: Date.parse("2026-06-10T10:42:00Z"),
+                    url: `${base}/?screen=chats&look.chats=new&look.shell=new&stay=run&platform=${width === 390 ? "iphone" : "web"}&theme=dark`,
+                });
+                try {
+                    const panel = run.page.locator(".mj_ChatView_messagePanel");
+                    await panel.waitFor();
+                    await settle(run.page);
+                    await readUp(run.page, panel);
+                    const field = run.page.locator("textarea.mj_ComposerInput_input");
+                    await field.fill("Next, please check the other example.");
+                    await field.press("Enter");
+                    await settle(run.page);
+                    check(`${tag} running: Stop shows`, await run.page.locator(".mj_StopTurn").isVisible(), null);
+                    check(
+                        `${tag} running: pill shows`,
+                        await run.page.locator(".mj_JumpToBottom_pill").isVisible(),
+                        null,
+                    );
+                    check(
+                        `${tag} running: working pill shows`,
+                        await run.page.locator(".mj_Activity").isVisible(),
+                        null,
+                    );
+                    await rowChecks(run.page, `${tag} running`);
+                    if (width === 1440 && engine === chromium) {
+                        await run.page.screenshot({ path: path.join(out, "web-running-dark.png") });
+                    }
+                    check(`${tag} running: no page errors`, !run.errors.length, run.errors);
+                } finally {
+                    await run.context.close();
                 }
             }
         } finally {

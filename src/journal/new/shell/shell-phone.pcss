@@ -184,8 +184,19 @@ Please see LICENSE files in the repository root for full details.
     [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open])
         [data-coordinator]
         .mj_ChatView_timeline
-        > :is(.mj_Activity, .mj_StopTurn, .mj_JumpToBottom, .mj_JumpToLastOwn) {
+        > :is(.mj_Activity, .mj_FloatRow) {
         bottom: calc(var(--mn-coordinator-composer-top) + var(--matron-space-4));
+    }
+
+    /* With the pill in the row, the working pill stacks above the row instead of sharing it. */
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open])
+        [data-coordinator]
+        .mj_ChatView_timeline:has(.mj_JumpToBottom_pill)
+        > .mj_Activity {
+        bottom: calc(
+            var(--mn-coordinator-composer-top) + var(--matron-space-4) + var(--matron-height-glass) +
+                var(--mn-float-gap)
+        );
     }
 
     [data-shell="new"][data-phone-home-screen][data-keyboard-open] {

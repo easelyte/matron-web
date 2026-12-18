@@ -867,6 +867,11 @@ Please see LICENSE files in the repository root for full details.
     max-width: calc(100% - var(--mn-pill-left) - var(--matron-height-glass) - var(--matron-space-4));
 }
 
+/* The long pill and the working pill do not share a row: the working pill stacks above it. */
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer:has(.mj_JumpToBottom_pill) .mj_TrackerWorking {
+    bottom: calc(100% + var(--matron-space-4) + var(--matron-height-glass) + var(--mn-float-gap));
+}
+
 /* Anchor to the composer, including when it grows with a draft or attachments. */
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer .mj_JumpToBottom {
     top: auto;

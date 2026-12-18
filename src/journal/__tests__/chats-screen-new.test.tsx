@@ -2287,10 +2287,10 @@ describe("new chat screen: the activity pill", () => {
 
         const pill = container.querySelector<HTMLElement>('[data-spec="chat.activity"]');
         expect(pill).not.toBeNull();
-        // Not a message in the scrolling list: it sits in the overlay layer with Stop.
+        // Not a message in the scrolling list: it sits in the overlay layer with the floating row (Stop).
         expect(pill!.closest("ol")).toBeNull();
         expect(pill!.closest(".mj_ChatView_messagePanel")).toBeNull();
-        expect(pill!.parentElement!.querySelector(":scope > .mj_StopTurn")).not.toBeNull();
+        expect(pill!.parentElement!.querySelector(":scope > .mj_FloatRow > .mj_StopTurn")).not.toBeNull();
         expect(container.querySelectorAll('[data-spec="chat.activity"]')).toHaveLength(1);
         expect(container.textContent).toContain("Message 3 of the turn.");
         expect(pill!.textContent).toMatch(/^(Working|Thinking|Running.*?) · \d+ s$/);

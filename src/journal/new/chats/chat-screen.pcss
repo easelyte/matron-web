@@ -1051,11 +1051,8 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Floating controls above the bar ---------- */
 
-/* Stop: a glass circle the size of Send, 8px above the bar, centred over Send. */
+/* Stop: a glass circle the size of Send, the last control in the floating row, over Send. */
 [data-look="new"] .mj_StopTurn {
-    top: auto;
-    right: var(--mn-send-right);
-    bottom: var(--matron-space-4);
     z-index: 3;
     width: var(--matron-height-send);
     height: var(--matron-height-send);
@@ -1100,22 +1097,32 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 50%;
 }
 
-/* Jump to latest: bottom right, 8px left of Stop when Stop shows. */
-[data-look="new"] .mj_JumpToBottom,
-[data-look="new"] .mj_JumpToLastOwn {
-    top: auto;
+/* The floating controls share one row: right-aligned over Send, 8px above the bar, one gap
+   (--mn-float-gap) between them. Left to right: the pill (or Jump), jump to my message, Stop. The
+   row grows leftwards, so Stop never moves when another control comes or goes. */
+[data-look="new"] .mj_FloatRow {
+    position: absolute;
+    z-index: 3;
     right: var(--mn-send-right);
     bottom: var(--matron-space-4);
+    display: flex;
+    max-width: calc(100% - var(--mn-send-right) - var(--mn-pill-left));
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--mn-float-gap);
 }
 
-[data-look="new"] .mj_StopTurn ~ .mj_JumpToBottom,
-[data-look="new"] .mj_JumpToLastOwn {
-    right: calc(var(--mn-send-right) + var(--matron-height-send) + var(--matron-space-4));
+[data-look="new"] .mj_FloatRow > :not(.mj_JumpToBottom_live) {
+    position: relative;
+    inset: auto;
+    flex: none;
 }
 
-[data-look="new"] .mj_StopTurn ~ .mj_JumpToLastOwn {
-    top: auto;
-    right: calc(var(--mn-send-right) + 2 * (var(--matron-height-send) + var(--matron-space-4)));
+/* The pill is first in reading order and shrinks (ellipsis) before anything else moves. */
+[data-look="new"] .mj_FloatRow > .mj_JumpToBottom_pill {
+    flex: 0 1 auto;
+    min-width: 0;
+    order: -1;
 }
 
 [data-look="new"] .mj_StopTurn:hover {
