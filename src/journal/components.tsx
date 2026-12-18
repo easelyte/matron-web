@@ -8487,38 +8487,41 @@ function Timeline({
                     />
                 </div>
             )}
-            {!isReadOnly && state.selectedConversationId && (
-                <StopTurnButton
-                    key={state.selectedConversationId}
-                    client={client}
-                    conversationId={state.selectedConversationId}
-                    running={sessionRunning}
-                />
-            )}
-            {!isFollowingTail && (
-                <button
-                    type="button"
-                    className="mj_JumpToLastOwn"
-                    aria-label="Jump to my last message"
-                    title={`Jump to my last message (${jumpToLastOwnShortcutLabel()})`}
-                    onClick={() => void client.jumpToLastOwnMessage()}
-                >
-                    <ArrowUpToLineIcon aria-hidden />
-                </button>
-            )}
-            {!isFollowingTail && (
-                <JumpToBottom
-                    sentReplies={staySent ? newReplyCount(replyKeys.current, staySent.baseline) : undefined}
-                    onClick={() => {
-                        pendingPlace.current = undefined;
-                        setFollow(true);
-                        if (staySent && scrollRef.current) scrollToEnd(scrollRef.current);
-                        else scrollToBottom();
-                    }}
-                >
-                    {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
-                </JumpToBottom>
-            )}
+            {/* One right-aligned row above the bar: the pill (or Jump), then jump-to-my-message, then Stop. */}
+            <div className="mj_FloatRow">
+                {!isFollowingTail && (
+                    <button
+                        type="button"
+                        className="mj_JumpToLastOwn"
+                        aria-label="Jump to my last message"
+                        title={`Jump to my last message (${jumpToLastOwnShortcutLabel()})`}
+                        onClick={() => void client.jumpToLastOwnMessage()}
+                    >
+                        <ArrowUpToLineIcon aria-hidden />
+                    </button>
+                )}
+                {!isFollowingTail && (
+                    <JumpToBottom
+                        sentReplies={staySent ? newReplyCount(replyKeys.current, staySent.baseline) : undefined}
+                        onClick={() => {
+                            pendingPlace.current = undefined;
+                            setFollow(true);
+                            if (staySent && scrollRef.current) scrollToEnd(scrollRef.current);
+                            else scrollToBottom();
+                        }}
+                    >
+                        {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
+                    </JumpToBottom>
+                )}
+                {!isReadOnly && state.selectedConversationId && (
+                    <StopTurnButton
+                        key={state.selectedConversationId}
+                        client={client}
+                        conversationId={state.selectedConversationId}
+                        running={sessionRunning}
+                    />
+                )}
+            </div>
             {menu.state && (
                 <EventRowMenu
                     menu={menu}
