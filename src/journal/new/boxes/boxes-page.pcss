@@ -34,40 +34,16 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* On phones the module already owns the title. Keep only the close control on that
-   same line, not a second navigation band. The tab bar and page Back handle navigation. */
+/* The screen's own head ("Boxes N boxes") is the one title. The bar keeps no title or close (the
+   rail or tab bar is the way out), and goes unless it carries the installed window's Back and
+   Forward. A phone has no use for the bar at all. */
+[data-shell="new"] .mj_BoxesPage_top:not(:has(.mn_ShellHistory)) {
+    display: none;
+}
+
 @media (max-width: 700px) {
-    [data-shell="new"] .mj_BoxesPage {
-        position: relative;
-    }
-
     [data-shell="new"] .mj_BoxesPage_top {
-        position: absolute;
-        z-index: 2;
-        top: var(--matron-space-6);
-        left: var(--matron-space-5);
-        width: auto;
-        min-height: 0;
-        padding: 0;
-        border: 0;
-        background: transparent;
-    }
-
-    [data-shell="new"] .mj_BoxesPage_top > :not(.mj_TrackerPane_close) {
         display: none;
-    }
-
-    [data-shell="new"] .mj_BoxesPage_top .mj_TrackerPane_close {
-        width: var(--matron-height-glass);
-        height: var(--matron-height-glass);
-    }
-
-    [data-shell="new"] .mj_BoxesPage .mn_Boxes_title {
-        box-sizing: border-box;
-        min-height: var(--matron-height-glass);
-        align-items: baseline;
-        padding-block: calc((var(--matron-height-glass) - var(--matron-type-page) * var(--matron-line-body-ratio)) / 2);
-        padding-inline-start: calc(var(--matron-height-glass) + var(--matron-space-3));
     }
 }
 

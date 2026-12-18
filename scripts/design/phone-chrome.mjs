@@ -98,7 +98,7 @@ const NAV_HEADERS = {
     "for-you": ".mn_FyHeader",
     "for-you-item": ".mj_TrackerDetail_head",
     more: ".mn_ShellMore_title",
-    ops: ".mj_BoxesPage_top",
+    ops: ".mn_Boxes_title",
     settings: ".mn_SetHead",
     "settings-group": ".mn_SetHead",
     "settings-people": ".mn_SetHead",
