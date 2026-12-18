@@ -189,7 +189,10 @@ const sameFit = (a: HeaderFit | undefined, b: HeaderFit): boolean =>
  * with its last field cut to its preview, fits the text column. The state is left in the DOM
  * (`hidden`, `data-header-tail`) and returned; React renders the same values from it.
  */
-function fitDesktopRow(header: HTMLElement): HeaderFit | undefined {
+function fitDesktopRow(
+    header: HTMLElement,
+    hold?: { focused: Element; previous: readonly HeaderItemKey[] },
+): HeaderFit | undefined {
     const heading = header.querySelector<HTMLElement>(".mj_ChatHeader_heading");
     const text = heading?.querySelector<HTMLElement>(".mj_ChatHeader_truncated");
     if (!heading || !text) return;
@@ -237,6 +240,13 @@ function fitDesktopRow(header: HTMLElement): HeaderFit | undefined {
         return available + 0.1 >= needed;
     };
     const hidden = fitHeaderItems(present, header.getBoundingClientRect().width, fits);
+    // `hold`: a fit that would hide the focused item is not applied yet (the previous fit is put
+    // back); the confirming fit a frame later decides, so a passing layout cannot drop focus.
+    const focusedKey = hold?.focused.closest<HTMLElement>("[data-header-item]")?.dataset.headerItem;
+    if (hold && focusedKey && hidden.includes(focusedKey as HeaderItemKey)) {
+        apply(new Set(hold.previous));
+        return;
+    }
     const tail = apply(new Set(hidden));
     return { step: 0, hidden, tail };
 }
@@ -302,6 +312,7 @@ export function observeHeaderFit(
     let frame: number | undefined;
     let mutations: MutationObserver | undefined;
     let check: number | undefined;
+    let last: HeaderFit | undefined;
     const measure = (confirm = false): void => {
         frame = undefined;
         if (!active || !header.clientWidth) return;
@@ -324,8 +335,8 @@ export function observeHeaderFit(
             if (step !== undefined) next = { step, hidden: phoneHiddenItems(step) };
         } else {
             const focused = header.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-            next = fitDesktopRow(header);
-            // A focused control that moved into ⋯ hands focus to ⋯.
+            next = fitDesktopRow(header, confirm || !focused ? undefined : { focused, previous: last?.hidden ?? [] });
+            // A focused control that moved into ⋯ (in a confirmed fit) hands focus to ⋯.
             if (focused?.closest("[hidden]")) {
                 header.querySelector<HTMLElement>(".mj_HeaderOverflowTrigger")?.focus({ preventScroll: true });
             }
@@ -334,6 +345,7 @@ export function observeHeaderFit(
         mutations?.takeRecords();
         if (next) {
             const fit = next;
+            last = fit;
             setFit((prev) => (sameFit(prev, fit) ? prev : fit));
         }
     };

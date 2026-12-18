@@ -288,6 +288,60 @@ describe("header meter columns", () => {
 describe("observeHeaderFit", () => {
     afterEach(() => jest.restoreAllMocks());
 
+    it("keeps a focused item through a passing layout, and hands focus to ⋯ once it settles", async () => {
+        const frames: FrameRequestCallback[] = [];
+        jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+        jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+        const flush = (): void => {
+            for (const callback of frames.splice(0)) callback(0);
+        };
+        const header = document.createElement("div");
+        header.innerHTML =
+            '<div class="mj_ChatHeader_heading"><span class="mj_ChatHeader_truncated" style="font-size:16px">A title</span></div>' +
+            '<button data-header-item="tasks"></button><button data-header-item="media"></button>' +
+            '<button class="mj_HeaderOverflowTrigger"></button>';
+        document.body.append(header);
+        let width = 392;
+        jest.spyOn(header, "clientWidth", "get").mockImplementation(() => width);
+        // The title gets what the shown buttons (40px each) and 100px of row leave; it needs 16ch (128px).
+        const heading = header.querySelector<HTMLElement>(".mj_ChatHeader_heading")!;
+        jest.spyOn(heading, "getBoundingClientRect").mockImplementation(() => {
+            const shown = header.querySelectorAll("[data-header-item]:not([hidden])").length;
+            return { width: width - 100 - 40 * shown } as DOMRect;
+        });
+        const rangeRect = Range.prototype.getBoundingClientRect;
+        Range.prototype.getBoundingClientRect = () => ({ width: 300 }) as DOMRect;
+        const media = header.querySelector<HTMLElement>('[data-header-item="media"]')!;
+        const narrowFrame = async (): Promise<void> => {
+            width = 294;
+            heading.append(document.createTextNode(""));
+            await Promise.resolve();
+            flush();
+        };
+        const stop = observeHeaderFit(header, true, true, jest.fn());
+        try {
+            flush();
+            media.focus();
+            // One frame of a narrow layout would move Media into ⋯: it stays, with focus.
+            await narrowFrame();
+            expect(media.hidden).toBe(false);
+            expect(document.activeElement).toBe(media);
+            width = 392;
+            flush();
+            expect(media.hidden).toBe(false);
+            expect(document.activeElement).toBe(media);
+            // A narrow layout that is still there a frame later moves Media, and focus goes to ⋯.
+            await narrowFrame();
+            flush();
+            expect(media.hidden).toBe(true);
+            expect(document.activeElement).toBe(header.querySelector(".mj_HeaderOverflowTrigger"));
+        } finally {
+            stop();
+            header.remove();
+            Range.prototype.getBoundingClientRect = rangeRect;
+        }
+    });
+
     it("refits when the width a fit saw was a passing one", () => {
         const frames: FrameRequestCallback[] = [];
         jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
