@@ -550,7 +550,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxFilter_field .mj_SearchField_input {
     color: var(--matron-text-primary);
-    font-size: var(--matron-type-bar);
+    font-size: var(--matron-type-body);
+}
+
+@media (pointer: coarse) {
+    [data-look="new"] .mn_PxFilter_field .mj_SearchField_input {
+        font-size: var(--matron-type-bar);
+    }
 }
 
 [data-look="new"] .mn_PxFilter_count {

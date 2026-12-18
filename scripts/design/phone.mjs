@@ -763,7 +763,7 @@ export async function openPhone(
     browser,
     base,
     page,
-    { size, theme, now, standalone = false, insets = INSETS, device, timeout, isMobile },
+    { size, theme, now, standalone = false, insets = INSETS, device, timeout, isMobile, touch = true },
 ) {
     const isWebKit = browser.browserType().name() === "webkit";
     const context = await browser.newContext({
@@ -771,7 +771,7 @@ export async function openPhone(
         viewport: size,
         deviceScaleFactor: 1,
         isMobile: isMobile ?? isWebKit,
-        hasTouch: true,
+        hasTouch: touch,
         locale: "en-US",
         timezoneId: "UTC",
         colorScheme: theme,

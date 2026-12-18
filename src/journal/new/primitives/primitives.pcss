@@ -240,8 +240,15 @@ Please see LICENSE files in the repository root for full details.
     outline: 0;
     background: transparent;
     color: var(--matron-text-primary);
-    /* 16, or iOS zooms the page when the field takes focus; the same at every width. */
-    font-size: var(--matron-type-bar);
+    /* Body size; the same at every width. Touch screens take 16, or iOS zooms the page when the
+       field takes focus (the pointer decides, never the width). */
+    font-size: var(--matron-type-body);
+}
+
+@media (pointer: coarse) {
+    [data-look="new"] .mn_SearchCapsule_input {
+        font-size: var(--matron-type-bar);
+    }
 }
 
 [data-look="new"] .mn_SearchCapsule_input::placeholder {

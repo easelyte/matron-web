@@ -12,7 +12,8 @@ Please see LICENSE files in the repository root for full details.
  * dark, and checks:
  *
  *   same       background, border-radius, height, box-shadow, backdrop-filter, border width and the
- *              text and placeholder size are identical at every width and on every screen
+ *              text and placeholder size are identical at every width and on every screen, for the
+ *              same pointer (touch: 16, or iOS zooms in; mouse: body size, 13, even in a narrow window)
  *   glass      no field is glass (a blur or a shadow): only things that float over content are
  *   glyph      the search glyph is at least 16 px
  *   fade       the Search screen's filter chips show a soft fade at the clipped edge when they
@@ -32,6 +33,11 @@ import { openPhone } from "./phone.mjs";
 
 const WIDTHS = [320, 390, 430, 600, 900, 1280];
 const THEMES = ["light", "dark"];
+/** The pointer decides the text size (16 on touch, or iOS zooms in; body size otherwise), never the width. */
+const POINTERS = [
+    { name: "touch", touch: true, text: "16px" },
+    { name: "mouse", touch: false, text: "13px" },
+];
 const argv = process.argv.slice(2);
 const SHOTS = argv.includes("--shots") ? argv[argv.indexOf("--shots") + 1] : undefined;
 
@@ -151,62 +157,68 @@ export async function run() {
     const seen = new Map();
     const chipFonts = new Set();
     try {
-        for (const theme of THEMES) {
-            for (const width of WIDTHS) {
-                for (const [name, screen] of Object.entries(SCREENS)) {
-                    const { context, tab } = await openPhone(
-                        browser,
-                        base,
-                        { params: screen.params, wait: "body" },
-                        { size: { width, height: 800 }, theme, now: list.clock.now, isMobile: false },
-                    );
-                    const at = `${name} ${width} ${theme}`;
-                    try {
-                        await tab.waitForTimeout(800);
-                        await screen.go(tab, width);
-                        await tab.waitForTimeout(300);
-                        if (name === "search") await tab.locator("#global-search-input").blur();
-                        const m = await measure(tab, screen.field);
-                        if (!m) {
-                            if (!screen.optional) problems.push(`${at}: no search field`);
-                        } else {
-                            if (m.glyph < 16) problems.push(`${at}: glyph ${m.glyph}px, want 16 or more`);
-                            if (m.shadow !== "none" || m.blur !== "none")
-                                problems.push(`${at}: field is glass (shadow ${m.shadow}, blur ${m.blur})`);
-                            const key = `${theme}`;
-                            const { glyph, ...same } = m;
-                            const sig = JSON.stringify(same);
-                            if (!seen.has(key)) seen.set(key, { sig, at, same });
-                            else if (seen.get(key).sig !== sig) {
-                                const first = seen.get(key);
-                                const diff = Object.keys(same)
-                                    .filter((k) => same[k] !== first.same[k])
-                                    .map((k) => `${k} ${same[k]} (${first.same[k]} at ${first.at})`);
-                                problems.push(`${at}: differs: ${diff.join(", ")}`);
+        for (const { name: pointer, touch, text } of POINTERS)
+            for (const theme of THEMES) {
+                for (const width of WIDTHS) {
+                    for (const [name, screen] of Object.entries(SCREENS)) {
+                        const { context, tab } = await openPhone(
+                            browser,
+                            base,
+                            { params: screen.params, wait: "body" },
+                            { size: { width, height: 800 }, theme, now: list.clock.now, isMobile: false, touch },
+                        );
+                        const at = `${name} ${width} ${theme} ${pointer}`;
+                        try {
+                            await tab.waitForTimeout(800);
+                            await screen.go(tab, width);
+                            await tab.waitForTimeout(300);
+                            if (name === "search") await tab.locator("#global-search-input").blur();
+                            const m = await measure(tab, screen.field);
+                            if (!m) {
+                                if (!screen.optional) problems.push(`${at}: no search field`);
+                            } else {
+                                if (m.glyph < 16) problems.push(`${at}: glyph ${m.glyph}px, want 16 or more`);
+                                if (m.shadow !== "none" || m.blur !== "none")
+                                    problems.push(`${at}: field is glass (shadow ${m.shadow}, blur ${m.blur})`);
+                                const key = `${theme} ${pointer}`;
+                                if (m.text !== text || m.placeholder !== text)
+                                    problems.push(`${at}: text ${m.text}, placeholder ${m.placeholder}, want ${text}`);
+                                const { glyph, ...same } = m;
+                                const sig = JSON.stringify(same);
+                                if (!seen.has(key)) seen.set(key, { sig, at, same });
+                                else if (seen.get(key).sig !== sig) {
+                                    const first = seen.get(key);
+                                    const diff = Object.keys(same)
+                                        .filter((k) => same[k] !== first.same[k])
+                                        .map((k) => `${k} ${same[k]} (${first.same[k]} at ${first.at})`);
+                                    problems.push(`${at}: differs: ${diff.join(", ")}`);
+                                }
                             }
-                        }
-                        if (name === "search") {
-                            const c = await chipsState(tab);
-                            if (!c) problems.push(`${at}: no chips row`);
-                            else {
-                                chipFonts.add(c.font);
-                                if (!c.scrolls) problems.push(`${at}: chips row does not scroll sideways`);
-                                if (c.overflow && c.mask === "none")
-                                    problems.push(`${at}: chips overflow with no fade`);
-                                if (!c.overflow && c.mask !== "none") problems.push(`${at}: chips fit but show a fade`);
+                            if (name === "search") {
+                                const c = await chipsState(tab);
+                                if (!c) problems.push(`${at}: no chips row`);
+                                else {
+                                    chipFonts.add(c.font);
+                                    if (!c.scrolls) problems.push(`${at}: chips row does not scroll sideways`);
+                                    if (c.overflow && c.mask === "none")
+                                        problems.push(`${at}: chips overflow with no fade`);
+                                    if (!c.overflow && c.mask !== "none")
+                                        problems.push(`${at}: chips fit but show a fade`);
+                                }
                             }
+                            if (SHOTS) {
+                                fs.mkdirSync(SHOTS, { recursive: true });
+                                await tab.screenshot({
+                                    path: path.join(SHOTS, `${name}-${width}-${theme}-${pointer}.png`),
+                                });
+                            }
+                        } catch (error) {
+                            problems.push(`${at}: ${String(error).split("\n")[0]}`);
                         }
-                        if (SHOTS) {
-                            fs.mkdirSync(SHOTS, { recursive: true });
-                            await tab.screenshot({ path: path.join(SHOTS, `${name}-${width}-${theme}.png`) });
-                        }
-                    } catch (error) {
-                        problems.push(`${at}: ${String(error).split("\n")[0]}`);
+                        await context.close();
                     }
-                    await context.close();
                 }
             }
-        }
         if (chipFonts.size > 1) problems.push(`chip text size differs across widths: ${[...chipFonts].join(", ")}`);
     } finally {
         await browser.close();

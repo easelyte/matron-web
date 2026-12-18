@@ -81,7 +81,13 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--matron-space-1);
     color: var(--matron-text-primary);
     /* The shared field's text size, the same at every width (see primitives.pcss). */
-    font-size: var(--matron-type-bar);
+    font-size: var(--matron-type-body);
+}
+
+@media (pointer: coarse) {
+    [data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input {
+        font-size: var(--matron-type-bar);
+    }
 }
 
 [data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input::placeholder {

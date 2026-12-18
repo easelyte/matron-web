@@ -19,13 +19,14 @@ Please see LICENSE files in the repository root for full details.
  * exactly as tall as the field.
  */
 
-/* Phones and touch screens: iOS Safari zooms the page into any text field whose computed
+/* Touch screens (a phone, a tablet; keyed on the pointer, not the width, so a narrow desktop window
+   keeps its compact sizes): iOS Safari zooms the page into any text field whose computed
    font-size is under 16px, and stays zoomed. Every text-entry field gets 16px here, the
    primitive and the hand-built ones alike (sidebar search 13px, the composer 14px). The fix is the
    type size, never the viewport: maximum-scale=1 / user-scalable=no would also stop pinch-zoom,
    which is an accessibility failure. `:root` lifts this over single-class component rules that set
    the `font` shorthand. Heights come from the control scale, so the 44px touch rows hold. */
-@media (max-width: 700px), (pointer: coarse) {
+@media (pointer: coarse) {
     :root
         :is(
             input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
