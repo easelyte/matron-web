@@ -71,8 +71,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ConversationSearch_field .mj_SearchField_icon {
-    width: var(--matron-size-glyph-search);
-    height: var(--matron-size-glyph-search);
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
     margin-left: 0;
     color: var(--matron-text-tertiary);
 }
@@ -80,6 +80,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input {
     padding: 0 var(--matron-space-1);
     color: var(--matron-text-primary);
+    /* The shared field's text size, the same at every width (see primitives.pcss). */
+    font-size: var(--matron-type-bar);
 }
 
 [data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input::placeholder {

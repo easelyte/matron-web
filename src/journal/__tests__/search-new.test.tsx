@@ -589,27 +589,21 @@ describe("SearchCapsule autocomplete", () => {
     });
 });
 
-describe("one phone search field", () => {
+describe("one search field", () => {
     const sheet = (path: string): string => readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
-    it("makes the shared capsule the 44 glass field under 600, inside the frame and outside it", () => {
+    it("gives the shared field one flat look, with no width or glass rule of its own", () => {
         const css = sheet("src/journal/new/primitives/primitives.pcss");
-        const block = (condition: string): string => {
-            const at = css.indexOf(condition);
-            expect(at).toBeGreaterThanOrEqual(0);
-            return css.slice(at, css.indexOf("\n}\n", at));
-        };
-        for (const condition of ["@container shell (max-width: 599px)", "@media (max-width: 599px) {"]) {
-            const rules = block(condition);
-            expect(rules).toMatch(
-                /\.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*height: var\(--matron-height-glass\)/,
-            );
-            expect(rules).toMatch(/border-radius: var\(--matron-radius-glass\)/);
-        }
-        // From 600 up, the compact control height, unless a screen asks for its own (For you: 40).
-        expect(css).toMatch(
-            /\n\[data-look="new"\] \.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*height: var\(--mn-search-field-height, var\(--matron-height-control\)\)/,
+        const box = css.match(
+            /\n\[data-look="new"\] \.mn_SearchCapsule_box \{[^}]*height: var\(--matron-height-field\);[^}]*\}/,
         );
+        expect(box).not.toBeNull();
+        expect(box![0]).toMatch(/border-radius: var\(--matron-radius-field\)/);
+        expect(box![0]).toMatch(/background: var\(--matron-surface-sunken\)/);
+        // No phone step restyles the field, and no field is glass.
+        expect(css).not.toMatch(/mn_SearchCapsule_(?:field|glass)/);
+        expect(css).not.toMatch(/(?:max-width: 599px)[^]*mn_SearchCapsule_box/);
+        expect(css).not.toMatch(/mn_SearchCapsule_box[^{]*\{[^}]*(?:backdrop-filter|box-shadow)/);
     });
 
     it("leaves the capsule's size and surface to the primitive on every screen", () => {
@@ -647,7 +641,7 @@ describe("one phone search field", () => {
             ),
         );
         expect(container.querySelector(".mn_SearchCapsule")!.className).toBe(settings);
-        expect(settings).toBe("mn_SearchCapsule mn_SearchCapsule_field");
+        expect(settings).toBe("mn_SearchCapsule");
     });
 });
 

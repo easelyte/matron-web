@@ -57,22 +57,13 @@ function Row({ children }: { children: React.ReactNode }): React.ReactElement {
     return <div className="mn_GalleryRow">{children}</div>;
 }
 
-function SearchDemo({
-    initial,
-    variant,
-    cancel,
-}: {
-    initial: string;
-    variant: "field" | "glass";
-    cancel?: boolean;
-}): React.ReactElement {
+function SearchDemo({ initial, cancel }: { initial: string; cancel?: boolean }): React.ReactElement {
     const [value, setValue] = useState(initial);
     return (
         <SearchCapsule
             value={value}
             onChange={setValue}
-            variant={variant}
-            placeholder={variant === "field" ? "Search For you" : "Search"}
+            placeholder="Search For you"
             onCancel={cancel ? noop : undefined}
         />
     );
@@ -221,12 +212,12 @@ export const GALLERY: GalleryEntry[] = [
         id: "search-field",
         title: "Search capsule",
         states: [
-            { id: "empty", title: "Field, empty", render: () => <SearchDemo initial="" variant="field" /> },
-            { id: "filled", title: "Field, filled", render: () => <SearchDemo initial="overnight" variant="field" /> },
+            { id: "empty", title: "Field, empty", render: () => <SearchDemo initial="" /> },
+            { id: "filled", title: "Field, filled", render: () => <SearchDemo initial="overnight" /> },
             {
-                id: "glass",
-                title: "Glass capsule with Cancel",
-                render: () => <SearchDemo initial="" variant="glass" cancel />,
+                id: "cancel",
+                title: "Field with Cancel",
+                render: () => <SearchDemo initial="" cancel />,
             },
         ],
     },

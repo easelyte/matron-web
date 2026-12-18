@@ -17,7 +17,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { EmptyState } from "../primitives/EmptyState";
-import React, { memo, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { isImeComposing } from "../../composer-input";
 import { ConversationsIcon, DecisionsIcon, MemoriesIcon, ProjectsIcon } from "../../icons";
@@ -136,6 +136,25 @@ export function SearchScreen({
 }: SearchScreenProps): React.ReactElement {
     const [filter, setFilter] = useState<SearchFilter>(initialFilter);
     const inputRef = useRef<HTMLInputElement>(null);
+    const chipsRef = useRef<HTMLDivElement>(null);
+    // Which edges of the chips row have more beyond them: they fade, so a clipped chip reads as
+    // "scrolls" and not as cut off.
+    const [fade, setFade] = useState<"none" | "end" | "start" | "both">("none");
+    const measureChips = useCallback(() => {
+        const row = chipsRef.current;
+        if (!row) return;
+        const start = Math.abs(row.scrollLeft) > 1;
+        const end = Math.abs(row.scrollLeft) + row.clientWidth < row.scrollWidth - 1;
+        setFade(start && end ? "both" : start ? "start" : end ? "end" : "none");
+    }, []);
+    useEffect(() => {
+        measureChips();
+        const row = chipsRef.current;
+        if (!row || typeof ResizeObserver === "undefined") return undefined;
+        const observer = new ResizeObserver(measureChips);
+        observer.observe(row);
+        return () => observer.disconnect();
+    }, [measureChips]);
     const placeholder = useFittingPlaceholder(inputRef, SEARCH_PLACEHOLDERS);
     const rootRef = useRef<HTMLDivElement>(null);
     const trimmed = query.trim();
@@ -206,7 +225,14 @@ export function SearchScreen({
                             autoComplete="off"
                         />
                     </div>
-                    <div className="mn_Search_chips" role="tablist" aria-label="Show">
+                    <div
+                        ref={chipsRef}
+                        className="mn_Search_chips"
+                        role="tablist"
+                        aria-label="Show"
+                        data-fade={fade}
+                        onScroll={measureChips}
+                    >
                         {SEARCH_FILTERS.map(({ key, label }) => (
                             <button
                                 key={key}

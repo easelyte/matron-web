@@ -519,16 +519,28 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
 }
 
+/* The same flat field as every other search field (see primitives.pcss). */
 [data-look="new"] .mn_PxFilter_field {
     flex: 1;
     min-width: 0;
-    border-color: var(--matron-line-default);
+    height: var(--matron-height-field);
+    border: 0;
+    border-radius: var(--matron-radius-field);
     background: var(--matron-surface-sunken);
 }
 
+[data-look="new"] .mn_PxFilter_field:hover {
+    border: 0;
+}
+
 [data-look="new"] .mn_PxFilter_field:focus-within {
-    border-color: var(--matron-accent-fill);
     background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-focus) var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_PxFilter_field .mj_SearchField_icon {
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
 }
 
 [data-look="new"] .mn_PxFilter_field .mj_SearchField_icon,
@@ -538,6 +550,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxFilter_field .mj_SearchField_input {
     color: var(--matron-text-primary);
+    font-size: var(--matron-type-bar);
 }
 
 [data-look="new"] .mn_PxFilter_count {
@@ -844,11 +857,6 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-2);
     font-weight: var(--matron-weight-regular);
     letter-spacing: 0.06em;
-}
-
-/* 16 or more, or iOS zooms the page when the filter takes focus. */
-[data-look="new"] .mn_PxHost:not([data-layout="wide"]) .mn_PxFilter_field .mj_SearchField_input {
-    font-size: var(--matron-type-bar);
 }
 
 /* ---------- A mission or project page beside the sidebar ---------- */

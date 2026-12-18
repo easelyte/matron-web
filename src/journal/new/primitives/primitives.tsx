@@ -165,7 +165,6 @@ export function SearchCapsule({
     value,
     onChange,
     placeholder = "Search",
-    variant = "field",
     onCancel,
     autoFocus,
     label,
@@ -180,9 +179,7 @@ export function SearchCapsule({
     value: string;
     onChange: (value: string) => void;
     placeholder?: string;
-    /** `field`: the flat Mac and web field. `glass`: the iPhone capsule opened from the header. */
-    variant?: "field" | "glass";
-    /** Shows a Cancel link after the field (the glass variant's way out). */
+    /** Shows a Cancel link after the field (a phone's way out of a field opened from the header). */
     onCancel?: () => void;
     autoFocus?: boolean;
     label?: string;
@@ -201,8 +198,8 @@ export function SearchCapsule({
     const ownInput = useRef<HTMLInputElement>(null);
     const input = inputRef ?? ownInput;
     return (
-        <div className={cx("mn_SearchCapsule", `mn_SearchCapsule_${variant}`)}>
-            <label className={cx("mn_SearchCapsule_box", variant === "glass" && "mn_Glass mn_Glass_capsule")}>
+        <div className="mn_SearchCapsule">
+            <label className="mn_SearchCapsule_box">
                 <SearchIcon className="mn_SearchCapsule_icon" />
                 <input
                     ref={input}

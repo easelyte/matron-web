@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* Search in the new look (SearchScreen.tsx). Every rule is scoped
    under [data-look="new"]; values are design tokens, and the few the design has no token for yet
-   are in the next block. The field reuses the shared search capsule (primitives.pcss). */
+   are in the next block. The field reuses the shared search field (primitives.pcss), the same at every width. */
 
 [data-look="new"].mn_SearchHost {
     --mn-pending-section-tracking: var(--matron-tracking-section-compact-em);
@@ -75,6 +75,34 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-2);
     overflow-x: auto;
     scrollbar-width: none;
+}
+
+/* Where the row scrolls on, the clipped edge fades out (the mask only reads alpha, so any opaque
+   colour does), as the Chats box filter's does. */
+[data-look="new"] .mn_Search_chips[data-fade="end"] {
+    mask-image: linear-gradient(
+        to right,
+        var(--matron-text-primary) calc(100% - var(--matron-space-box-filter-fade)),
+        transparent
+    );
+}
+
+[data-look="new"] .mn_Search_chips[data-fade="start"] {
+    mask-image: linear-gradient(
+        to left,
+        var(--matron-text-primary) calc(100% - var(--matron-space-box-filter-fade)),
+        transparent
+    );
+}
+
+[data-look="new"] .mn_Search_chips[data-fade="both"] {
+    mask-image: linear-gradient(
+        to right,
+        transparent,
+        var(--matron-text-primary) var(--matron-space-box-filter-fade),
+        var(--matron-text-primary) calc(100% - var(--matron-space-box-filter-fade)),
+        transparent
+    );
 }
 
 [data-look="new"] .mn_Search_chip {
@@ -231,7 +259,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-status-failed);
 }
 
-/* ---------- Phone width: large title and roomier rows (the field is the shared capsule) ---------- */
+/* ---------- Phone width: large title and roomier rows (the field is the shared flat field) ---------- */
 
 /* (Container conditions cannot read custom properties, so the width is written here.) */
 /* On a phone (the frame's step, the `shell` container, as the arrows' placement reads it) Back and
