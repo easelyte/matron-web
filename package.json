@@ -122,7 +122,8 @@
         "design:settings-screen": "node scripts/design/settings-screen.mjs",
         "design:share-sheet": "node scripts/design/share-sheet.mjs",
         "design:coordinator-requests": "node scripts/design/coordinator-requests.mjs",
-        "design:secret-entry": "node scripts/design/secret-entry.mjs"
+        "design:secret-entry": "node scripts/design/secret-entry.mjs",
+        "design:type-roles": "node scripts/design/type-roles.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

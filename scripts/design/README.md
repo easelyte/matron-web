@@ -27,6 +27,7 @@ pnpm design:chat-lane --strict # full-width lane, prose measure and narrow-layou
 pnpm design:rail           # the new frame's rail vs the prototype's numbers; --strict fails on any
 pnpm design:icons         # every mapped icon on the new look's screens vs the prototype's drawing (needs build:design, the design checkout and --proto <proposal.html>)
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
+pnpm design:type-roles     # text sizes per screen and sheet vs the type roles, phone and desktop (report-only)
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
 
