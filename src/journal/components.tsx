@@ -123,7 +123,8 @@ import {
     preloadSignedInSkins,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
-import { JumpToBottom } from "./jump-to-bottom";
+import { JumpToBottom, scrollToEnd } from "./jump-to-bottom";
+import { newReplyCount, replyBaseline, sendDecision, type ReplyBaseline } from "./stay-reading";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
 import { NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
@@ -7953,9 +7954,25 @@ function Timeline({
     // A send goes to the bottom. Only a new send: on mount the timeline opens at the bottom anyway,
     // or at the remembered place.
     const seenSendTick = useRef(state.sendTick);
+    // Set by a send from a scrolled-up place; cleared on reaching the bottom or changing chat.
+    const [staySent, setStaySent] = useState<{ baseline: ReplyBaseline } | null>(null);
+    const replyKeys = useRef<number[]>([]);
+    replyKeys.current = useMemo(
+        () => state.events.filter((e) => e.type === "text" && !isOperatorEvent(e)).map((e) => e.seq),
+        [state.events],
+    );
+    useEffect(() => {
+        if (isFollowingTail) setStaySent(null);
+    }, [isFollowingTail]);
+    useEffect(() => setStaySent(null), [state.selectedConversationId]);
     const followSend = useCallback(() => {
         if (seenSendTick.current === state.sendTick) return;
         seenSendTick.current = state.sendTick;
+        // Sent while reading further up: stay put, and note which replies were already there.
+        if (sendDecision(followingTail.current) === "stay") {
+            setStaySent({ baseline: replyBaseline(replyKeys.current) });
+            return;
+        }
         cancelPendingScrollFrame();
         historyScrollAnchor.current = undefined;
         historyScrollRestored.current = false;
@@ -8491,10 +8508,12 @@ function Timeline({
             )}
             {!isFollowingTail && (
                 <JumpToBottom
+                    sentReplies={staySent ? newReplyCount(replyKeys.current, staySent.baseline) : undefined}
                     onClick={() => {
                         pendingPlace.current = undefined;
                         setFollow(true);
-                        scrollToBottom();
+                        if (staySent && scrollRef.current) scrollToEnd(scrollRef.current);
+                        else scrollToBottom();
                     }}
                 >
                     {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}

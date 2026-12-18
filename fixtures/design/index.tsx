@@ -35,6 +35,7 @@ Please see LICENSE files in the repository root for full details.
  *       Coordinator requests data and deterministic read states, opened by the design driver
  *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
+ *   &stay=1                                               long chat; the composer sends into it, fixture-reply adds a reply
  *   &secret-sheet=card|opening|masked|multiline|no-metadata|sending|sent|open-retry|send-retry|too-large|answered|expired|old-box|redirect|http-error
  *   &secret-label=... overrides the mock request title
  *   &secret-gate=closed|task|human|shared|no-origin|wrong-label|wrong-title|body-only|http|no-host|untrusted|short|no-token|credentials|first-link
@@ -1899,6 +1900,41 @@ function mountChats(): void {
             },
             { once: true },
         );
+    }
+    // Opt-in send fixture: a long chat whose composer appends the sent message, and a reply on demand.
+    if (params.has("stay")) {
+        const events: JournalEvent[] = Array.from({ length: 64 }, (_, index) => ({
+            seq: index + 1,
+            convo_id: selected,
+            ts: CHATS_DEMO_NOW - (64 - index) * 1000,
+            sender: index % 2 ? "agent:ash" : "user:alice",
+            type: "text",
+            payload: { body: index % 2 ? "The example is ready for review." : "Please check the next example." },
+        }));
+        state.events = [...events];
+        const patch = (changes: Partial<ClientState>): void =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch(changes);
+        const append = (sender: string, body: string): void => {
+            events.push({
+                seq: events.length + 1,
+                convo_id: selected,
+                ts: CHATS_DEMO_NOW + events.length * 1000,
+                sender,
+                type: "text",
+                payload: { body },
+            });
+        };
+        stub.loadSettings = async () => undefined;
+        stub.accountEmail = async () => ({ email: null });
+        stub.sendMessage = async (body: string) => {
+            append("user:alice", body);
+            patch({ events: [...events], sendTick: client.getSnapshot().sendTick + 1 });
+            return true;
+        };
+        document.addEventListener("fixture-reply", () => {
+            append("agent:ash", "Checked. The next example passes.");
+            patch({ events: [...events] });
+        });
     }
     // Delayed history delivery for the post-jump scroll check.
     if (params.has("scrollResize")) {
