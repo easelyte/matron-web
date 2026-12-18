@@ -106,6 +106,17 @@ it.each(["plan.docx", "bundle.zip", "unknown.bin"])("renders %s as download-only
     expect(client.mediaUrl).not.toHaveBeenCalled();
 });
 
+it("draws a caption inside the card, after the preview", async () => {
+    await act(async () =>
+        root.render(
+            <FileCard client={client} mediaId="blob-a" filename="plan.docx" size={100} caption="Random pick" />,
+        ),
+    );
+    const card = container.querySelector(".mn_FileCard")!;
+    expect(card.lastElementChild?.className).toBe("mn_FileCardCaption");
+    expect(card.lastElementChild?.textContent).toBe("Random pick");
+});
+
 it("shows five escaped source lines and the count, with both accessible actions", async () => {
     source = "<h1>heading</h1>\ntwo\nthree\nfour\nfive\nsix";
     await mount("page.html");

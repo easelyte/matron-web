@@ -57,11 +57,13 @@ export function FileCardEvent({ client, event }: { client: MatronJournalClient; 
             filename={mediaFileName(event.payload) || "attachment"}
             contentType={asString(event.payload.content_type) || undefined}
             size={typeof size === "number" && Number.isFinite(size) ? size : undefined}
+            caption={asString(event.payload.caption) || undefined}
         />
     );
 }
 
 type Props = {
+    caption?: string;
     client: MatronJournalClient;
     mediaId: string;
     filename: string;
@@ -71,7 +73,7 @@ type Props = {
 
 type Preview = { meta: string; text?: string; rows?: string[][]; paper?: HTMLCanvasElement };
 
-export function FileCard({ client, mediaId, filename, contentType, size }: Props) {
+export function FileCard({ client, mediaId, filename, contentType, size, caption }: Props) {
     const group = fileCardGroup(filename, contentType);
     const previewable = group === "pdf" || group === "table" || group === "text";
     const phone = isMediaPhone();
@@ -266,6 +268,7 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
                         )}
                     </div>
                 ))}
+            {caption && <div className="mn_FileCardCaption">{caption}</div>}
         </div>
     );
 }
