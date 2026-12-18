@@ -136,6 +136,27 @@ describe("desktop header priority", () => {
         expect(fitHeaderItems(COORDINATOR, 1600, (set) => set.size >= 2)).toEqual(["media", "quiet"]);
     });
 
+    it("keeps an item whose panel is open, moving the others out around it", () => {
+        const keep = new Set<HeaderItemKey>(["gauge"]);
+        expect(fitHeaderItems(CHAT, 1600, () => false, keep)).not.toContain("gauge");
+        // Without room for Gauge, everything else but Find leaves and Gauge stays.
+        expect(fitHeaderItems(CHAT, 1600, (set) => set.size >= 11)).toContain("gauge");
+        expect(fitHeaderItems(CHAT, 1600, (set) => set.size >= 11, keep)).toEqual([
+            "tasks",
+            "box",
+            "col1",
+            "col2",
+            "agent",
+            "model",
+            "folder",
+            "media",
+            "compact",
+            "rooms",
+        ]);
+        // A kept meter column stays below its pane width too.
+        expect(fitHeaderItems(CHAT, 859, () => true, new Set<HeaderItemKey>(["col1"]))).toEqual(["col2"]);
+    });
+
     it.each([
         ["chat", CHAT],
         ["Coordinator", COORDINATOR],
@@ -335,6 +356,61 @@ describe("observeHeaderFit", () => {
             flush();
             expect(media.hidden).toBe(true);
             expect(document.activeElement).toBe(header.querySelector(".mj_HeaderOverflowTrigger"));
+        } finally {
+            stop();
+            header.remove();
+            Range.prototype.getBoundingClientRect = rangeRect;
+        }
+    });
+
+    it("keeps an item with an open panel in the row while the layout stays narrow, then moves it", async () => {
+        const frames: FrameRequestCallback[] = [];
+        jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+        jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+        const flush = (): void => {
+            for (const callback of frames.splice(0)) callback(0);
+        };
+        const header = document.createElement("div");
+        header.innerHTML =
+            '<div class="mj_ChatHeader_heading"><span class="mj_ChatHeader_truncated" style="font-size:16px">A title</span></div>' +
+            '<span data-header-item="gauge"><button aria-expanded="true"></button><div class="panel" tabindex="-1"></div></span>' +
+            '<button data-header-item="media"></button>' +
+            '<button class="mj_HeaderOverflowTrigger"></button>';
+        document.body.append(header);
+        let width = 392;
+        jest.spyOn(header, "clientWidth", "get").mockImplementation(() => width);
+        // The title gets what the shown items (40px each) and 100px of row leave; it needs 16ch (128px).
+        const heading = header.querySelector<HTMLElement>(".mj_ChatHeader_heading")!;
+        jest.spyOn(heading, "getBoundingClientRect").mockImplementation(() => {
+            const shown = header.querySelectorAll("[data-header-item]:not([hidden])").length;
+            return { width: width - 100 - 40 * shown } as DOMRect;
+        });
+        const rangeRect = Range.prototype.getBoundingClientRect;
+        Range.prototype.getBoundingClientRect = () => ({ width: 300 }) as DOMRect;
+        const gauge = header.querySelector<HTMLElement>('[data-header-item="gauge"]')!;
+        const media = header.querySelector<HTMLElement>('[data-header-item="media"]')!;
+        const panel = gauge.querySelector<HTMLElement>(".panel")!;
+        const stop = observeHeaderFit(header, true, true, jest.fn());
+        try {
+            flush();
+            panel.focus();
+            // No room for any item, over several frames: Gauge's panel is open, so it stays and Media leaves.
+            width = 250;
+            heading.append(document.createTextNode(""));
+            await Promise.resolve();
+            flush();
+            flush();
+            flush();
+            expect(gauge.hidden).toBe(false);
+            expect(media.hidden).toBe(true);
+            expect(document.activeElement).toBe(panel);
+            // The panel closes: the row is refitted and Gauge leaves too.
+            panel.remove();
+            gauge.querySelector("button")!.setAttribute("aria-expanded", "false");
+            await Promise.resolve();
+            flush();
+            flush();
+            expect(gauge.hidden).toBe(true);
         } finally {
             stop();
             header.remove();

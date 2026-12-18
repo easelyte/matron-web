@@ -113,18 +113,20 @@ export const SUBTITLE_PREVIEW_CH: Readonly<Record<SubtitleKey, number>> = { box:
 /**
  * The prototype's fit: every item present is in the row, except the meter columns the pane is too
  * narrow for; then, from the lowest priority up, items leave until `fits` accepts what is left.
- * `fits` sees the set of hidden items. Returns that set (in priority order).
+ * `fits` sees the set of hidden items. Returns that set (in priority order). The `keep` items (one
+ * whose panel is open) stay in the row whatever their priority, as Find does.
  */
 export function fitHeaderItems(
     present: Iterable<HeaderItemKey>,
     paneWidth: number,
     fits: (hidden: ReadonlySet<HeaderItemKey>) => boolean,
+    keep: ReadonlySet<HeaderItemKey> = new Set(),
 ): HeaderItemKey[] {
     const have = new Set(present);
     const order = HEADER_PRIORITY.filter((key) => have.has(key));
-    const hidden = new Set(order.filter((key) => (METER_MIN_WIDTH[key] ?? 0) > paneWidth));
+    const hidden = new Set(order.filter((key) => !keep.has(key) && (METER_MIN_WIDTH[key] ?? 0) > paneWidth));
     for (let index = order.length - 1; index >= 0 && !fits(hidden); index--) {
-        if (!ALWAYS_VISIBLE.has(order[index])) hidden.add(order[index]);
+        if (!ALWAYS_VISIBLE.has(order[index]) && !keep.has(order[index])) hidden.add(order[index]);
     }
     return order.filter((key) => hidden.has(key));
 }
@@ -188,6 +190,10 @@ const sameFit = (a: HeaderFit | undefined, b: HeaderFit): boolean =>
  * item is in the row while the title keeps TITLE_MIN_CH (or its whole text) and the subtitle,
  * with its last field cut to its preview, fits the text column. The state is left in the DOM
  * (`hidden`, `data-header-tail`) and returned; React renders the same values from it.
+ *
+ * An item with an open panel (its trigger `aria-expanded`) stays in the row: hiding it would take
+ * the panel and its focus with it, so a window resized under an open Session status panel closed
+ * it. The meter columns' panel keeps the columns that show. Closing the panel refits the row.
  */
 function fitDesktopRow(
     header: HTMLElement,
@@ -239,7 +245,13 @@ function fitDesktopRow(
         meta.classList.remove("mn_HeaderMeta_measure");
         return available + 0.1 >= needed;
     };
-    const hidden = fitHeaderItems(present, header.getBoundingClientRect().width, fits);
+    const keep = new Set<HeaderItemKey>();
+    for (const [key, list] of nodes)
+        if (list.some((node) => node.querySelector('[aria-expanded="true"]'))) keep.add(key);
+    if (usage?.querySelector('[aria-expanded="true"]')) {
+        for (const key of ["col1", "col2"] as const) if (nodes.get(key)?.some((node) => !node.hidden)) keep.add(key);
+    }
+    const hidden = fitHeaderItems(present, header.getBoundingClientRect().width, fits, keep);
     // `hold`: a fit that would hide the focused item is not applied yet (the previous fit is put
     // back); the confirming fit a frame later decides, so a passing layout cannot drop focus.
     const focusedKey = hold?.focused.closest<HTMLElement>("[data-header-item]")?.dataset.headerItem;
@@ -361,7 +373,14 @@ export function observeHeaderFit(
     if (titleRow) observer?.observe(titleRow);
     // Content changes (a title, a field, an action that appears) without a size change.
     mutations = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(schedule);
-    mutations?.observe(header, { childList: true, characterData: true, subtree: true });
+    // A panel that opens or closes (`aria-expanded`) changes which items the row keeps.
+    mutations?.observe(header, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["aria-expanded"],
+    });
     void document.fonts?.ready.then(schedule);
     document.fonts?.addEventListener?.("loadingdone", schedule);
     return () => {
