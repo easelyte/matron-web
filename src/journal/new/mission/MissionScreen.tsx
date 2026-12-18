@@ -21,7 +21,7 @@ import { snippetText } from "../../plain-text";
 import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import { ChevronLeftIcon, ClipboardIcon, CloseIcon, KebabIcon, ProjectsIcon } from "../../icons";
+import { ChevronLeftIcon, ChevronRightIcon, ClipboardIcon, CloseIcon, KebabIcon, ProjectsIcon } from "../../icons";
 import { MarkdownBody } from "../../markdown";
 import { displayRawTitle } from "../../SessionTag";
 import type {
@@ -59,7 +59,7 @@ export interface ClosedItemsPage {
 export interface MissionScreenProps {
     sharedWith?: React.ReactNode;
     detail: MissionDetail;
-    /** The project the mission is filed in, when known: the first part of the meta line. */
+    /** The project the mission is filed in, when known: the breadcrumb above the title. */
     project?: Pick<Project, "num" | "title"> | null;
     now: number;
     initialTab?: MissionTab;
@@ -570,29 +570,17 @@ export function MissionScreen({
     );
 
     return (
-        <div className="mn_PageHost mn_MissionHost" data-closed={closed || undefined}>
+        <div
+            className="mn_PageHost mn_MissionHost"
+            data-closed={closed || undefined}
+            data-crumb={project ? "" : undefined}
+        >
             <div className="mn_Page">
                 <div className="mn_PageHead">
                     <DetailBack className="mn_Back" onClick={onBack}>
                         <ChevronLeftIcon aria-hidden="true" />
                         <span className="mn_Back_label">Back</span>
                     </DetailBack>
-                    {project ? (
-                        <button
-                            type="button"
-                            className="mn_ProjectChip"
-                            title="Open project"
-                            onClick={() => onOpenProject?.(project.num)}
-                        >
-                            <ProjectsIcon aria-hidden="true" />
-                            <span>{project.title}</span>
-                        </button>
-                    ) : null}
-                    {project ? (
-                        <span className="mn_Sep" aria-hidden="true">
-                            ·
-                        </span>
-                    ) : null}
                     {menuItems.length > 0 ? (
                         <button
                             type="button"
@@ -611,7 +599,23 @@ export function MissionScreen({
                     <TrackerHeadArrows />
                     <span className="mn_Break mn_Break_top" aria-hidden="true" />
                     <span className="mn_Num mn_MissionNum">#{mission.num}</span>
-                    <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
+                    <div className="mn_Heading">
+                        {project ? (
+                            <button
+                                type="button"
+                                className="mn_ProjectChip mn_MissionCrumb"
+                                title={project.title}
+                                aria-label={`Open project ${project.title}`}
+                                onClick={() => onOpenProject?.(project.num)}
+                            >
+                                <ProjectsIcon aria-hidden="true" />
+                                <span>{project.title}</span>
+                                <ChevronRightIcon className="mn_MissionCrumb_next" aria-hidden="true" />
+                            </button>
+                        ) : null}
+                        {project ? <span className="mn_Break mn_Break_crumb" aria-hidden="true" /> : null}
+                        <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
+                    </div>
                     {closed ? (
                         <span className="mn_StateTag">{handedTo ? `Handed to ${handedTo}` : "Closed"}</span>
                     ) : null}

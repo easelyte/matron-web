@@ -313,11 +313,17 @@ try {
                             const blockCentre = blockSub
                                 ? (tb.y + blockSub.getBoundingClientRect().bottom) / 2
                                 : tb.y + parseFloat(getComputedStyle(t).paddingTop) + tb.line / 2;
+                            // The mission page's phone head puts the project breadcrumb above the
+                            // title, so the circles centre on the two-line block (breadcrumb and
+                            // title), as Close does on Session status. Without a breadcrumb it is
+                            // the title line alone.
+                            const crumb = name === "mission-phone" ? head.querySelector(".mn_MissionCrumb") : null;
+                            const crumbCentre = crumb ? (crumb.getBoundingClientRect().top + tb.y + tb.h) / 2 : null;
                             const controls = select(right).map((e) => {
                                 const b = box(e);
                                 const delta = controlBaseline
                                     ? e.querySelector("svg")?.getBoundingClientRect().bottom - base
-                                    : b.y + b.h / 2 - blockCentre;
+                                    : b.y + b.h / 2 - (crumbCentre ?? blockCentre);
                                 return { ...b, delta };
                             });
                             const out = { title: tb, baseline: base, subtitles, controls, head: box(head) };

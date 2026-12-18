@@ -82,6 +82,8 @@ export const PARTS = {
     back: { app: ".mn_Back", proto: ".stkbar .stkback, .nav .back", scope: "document" },
     newMission: { app: ".mn_PageHead .mn_PillButton", proto: ".dh2 button.b" },
     headIcon: { app: ".mn_PageHead .mn_IconButton", proto: ".dh2 .ib" },
+    // The project breadcrumb above the mission title (document-wide: on a phone it sits in the bar)
+    crumb: { app: ".mn_MissionCrumb", proto: ".mcrumb", scope: "document" },
     needPill: { app: ".mn_PageHead .mn_NeedPill", proto: ".dtitle .pill-n", protoPhone: ".pg2 .pill-n" },
     seg: { app: ".mn_PxHead .mn_Seg, .mn_PageHead .mn_Seg, .mn_Page .mn_Seg", proto: ".seg2" },
     segOn: { app: ".mn_Seg_item_on", proto: ".seg2 > .on" },
@@ -344,6 +346,7 @@ export const MEASURES = {
         ["borderRadius", 1],
         ["colour", "colour"],
     ],
+    crumb: [["left", 1], ["height", 1], ...SMALL],
     needPill: [...CHIP, ["width", 3]],
     seg: [
         ["right", 1],
