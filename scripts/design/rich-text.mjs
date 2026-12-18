@@ -282,13 +282,15 @@ try {
                                 }),
                         );
                         check(
-                            `${name} old look tables unchanged`,
+                            // Old look: same cell skin as before, but tables now scroll in a region and keep words whole.
+                            `${name} old look tables keep their skin and scroll`,
                             m.tables.length === 3 &&
                                 m.tables.every(
                                     (t) =>
-                                        !t.region &&
-                                        !t.tab &&
-                                        t.style.overflowWrap === "anywhere" &&
+                                        t.region === "region" &&
+                                        t.tab === "0" &&
+                                        t.regionStyle.overflowX === "auto" &&
+                                        t.style.overflowWrap === "normal" &&
                                         t.style.wordBreak === "normal" &&
                                         t.style.paddingLeft === "12px" &&
                                         t.style.borderBottomWidth === "1px" &&
@@ -488,9 +490,9 @@ try {
                         );
                         check(
                             `${name} table ${i} wrap`,
-                            // Cells break only overlong words, so a wide table keeps its scroll range on a
+                            // Cells never break inside a word, so a wide table keeps its scroll range on a
                             // phone; inline code in a cell may break anywhere (checked by the hash containment case).
-                            t.style.overflowWrap === "break-word" &&
+                            t.style.overflowWrap === "normal" &&
                                 t.style.wordBreak === "normal" &&
                                 t.style.paddingLeft === t.header.paddingLeft &&
                                 t.header.textAlign === "left",

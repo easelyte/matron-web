@@ -273,6 +273,7 @@ Please see LICENSE files in the repository root for full details.
     max-width: 100%;
     min-width: 0;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-row);
@@ -293,10 +294,12 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-3) var(--matron-space-4);
     white-space: normal;
     word-break: normal;
-    /* Words keep their width, so a truly wide table still scrolls on a phone;
-       only inline code (below) may break anywhere. */
-    overflow-wrap: break-word;
-    min-width: 4ch;
+    /* Words keep their width, so a wide table scrolls inside its wrapper instead of
+       squeezing columns; the bubble's emergency wrapping must not reach the cells.
+       Only inline code (below) may break anywhere. */
+    overflow-wrap: normal;
+    hyphens: manual;
+    min-width: 5em;
     border: 0;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }

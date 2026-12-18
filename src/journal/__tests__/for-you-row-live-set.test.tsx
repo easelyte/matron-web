@@ -155,3 +155,49 @@ describe("the mounted For you list follows the thread live", () => {
         expect(readItem).toHaveBeenCalledWith(4);
     });
 });
+
+describe("the For you list opens on Needs you in every display mode", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    beforeAll(() => {
+        (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+            public observe(): void {}
+            public disconnect(): void {}
+            public unobserve(): void {}
+        };
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    const selectedTab = async (userSettings: ClientState["userSettings"]): Promise<string | undefined> => {
+        container = document.createElement("div");
+        document.body.append(container);
+        root = createRoot(container);
+        const client = { readItem: jest.fn(), answerConsentItem: jest.fn(), openTrackerItem: jest.fn() };
+        await act(async () =>
+            root.render(
+                <ForYouMount
+                    client={client as unknown as MatronJournalClient}
+                    state={{ agents: [], missions: [], inboxItems: [], userSettings } as unknown as ClientState}
+                />,
+            ),
+        );
+        return container.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.dataset.tab;
+    };
+
+    it("opens on Needs you in Quiet mode, and when the journal sends no mode", async () => {
+        expect(await selectedTab({ notices: true, display_mode: "quiet" })).toBe("needs-you");
+    });
+
+    it("opens on Needs you when there is no mode yet", async () => {
+        expect(await selectedTab(undefined)).toBe("needs-you");
+    });
+
+    it.each(["standard", "developer"] as const)("opens on Needs you in %s mode", async (mode) => {
+        expect(await selectedTab({ notices: true, display_mode: mode })).toBe("needs-you");
+    });
+});

@@ -263,7 +263,7 @@ describe("Settings rows in each look", () => {
                 .mockResolvedValue({ ...NOTIFY, mode: "all" });
             await open(look, "notifications");
 
-            const group = find('[role="radiogroup"]')!;
+            const group = find("[data-notify-mode]")!.closest<HTMLElement>('[role="radiogroup"]')!;
             expect(group.classList.contains("mn_SetSegments")).toBe(fresh);
             expect(group.classList.contains("mj_SettingsSheet_rows")).toBe(!fresh);
             const radios = [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
@@ -482,18 +482,15 @@ describe("Settings rows in each look", () => {
             expect(!!find(".mn_SetAppearanceRow")).toBe(look === "new");
         });
 
-        it.each<[Look, boolean]>([
-            ["new", false],
-            ["current", true],
-        ])("shows Plain tool cards in Appearance in the %s look: %s", async (look, shown) => {
-            localStorage.setItem("matron_journal_plain_tool_cards", "1");
-            await open(look, "appearance");
+        it.each<Look>(["new", "current"])(
+            "has no Plain tool cards switch in Appearance in the %s look",
+            async (look) => {
+                await open(look, "appearance");
 
-            expect(!!find('[data-setting="plain-tool-cards"]')).toBe(shown);
-            expect(sheet().textContent!.includes("Plain tool cards")).toBe(shown);
-            // The stored setting itself is left alone.
-            expect(localStorage.getItem("matron_journal_plain_tool_cards")).toBe("1");
-        });
+                expect(find('[data-setting="plain-tool-cards"]')).toBeNull();
+                expect(sheet().textContent!.includes("Plain tool cards")).toBe(false);
+            },
+        );
 
         it.each<[Look, boolean]>([
             ["new", false],

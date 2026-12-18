@@ -287,7 +287,6 @@ const SubChatPane = deferred(
 );
 import { chatSidePane, resolveSubtaskTarget, subtaskDescription } from "./subtask";
 import { SubtaskLine } from "./subtask-link";
-import { describeCommand, plainToolCards, subscribePlainToolCards } from "./step-phrases";
 import {
     buildMediaCorpus,
     formatMediaSize,
@@ -315,7 +314,7 @@ import {
     recentFolderArgument,
 } from "./slash-palette";
 import { conversationSummary } from "./summary";
-import { useShowTheWork } from "./show-the-work";
+import { showsTheWork, useDisplayMode } from "./display-mode";
 import { assembleTurns, isOperatorEvent, liveTurnOf, type Turn, threadRows, type ThreadRow } from "./turn-assembly";
 import { noticeText, TurnCard, type TurnCardMode, TurnErrorRow } from "./turn-card";
 import { V6Icon } from "./v6-icons";
@@ -350,6 +349,7 @@ import {
     type MessageSearchState,
     type SearchHit,
     type Conversation,
+    type DisplayMode,
     type ConversationMissionLink,
     type ConvoPin,
     conversationTitle,
@@ -1165,7 +1165,7 @@ function ConversationListView({
     settingsHost?: HTMLDivElement | null;
 }): React.ReactElement {
     const [offerPinSuccessor] = usePinSuccessorHint(state.session);
-    const [developerView] = useShowTheWork();
+    const developerView = showsTheWork(useDisplayMode(client));
     const [query, setQuery] = useState("");
     const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
     // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
@@ -3205,33 +3205,32 @@ interface OverflowMenuControls {
 // Header "⋯" overflow: the selected conversation's actions (same set as the sidebar
 // row menu), opened by click only (never hover — these mutate state).
 const coordinatorEventListeners = new Set<() => void>();
-let coordinatorEventsOverride: boolean | undefined;
-function useCoordinatorEvents(): [boolean, (value: boolean) => void] {
-    const value = useSyncExternalStore(
+// The header switch is a per-session override of the mode's start view (Quiet opens the quiet
+// view; Standard and Developer open Everything). It is not stored, and a change of mode drops it.
+let coordinatorEventsOverride: { mode: DisplayMode; allEvents: boolean } | undefined;
+function useCoordinatorEvents(client: MatronJournalClient): [boolean, (value: boolean) => void] {
+    const mode = useDisplayMode(client);
+    const override = useSyncExternalStore(
         (listener) => {
             coordinatorEventListeners.add(listener);
             return () => coordinatorEventListeners.delete(listener);
         },
-        () => {
-            try {
-                return coordinatorEventsOverride ?? localStorage.getItem("matron.coordinatorAllEvents") === "true";
-            } catch {
-                return coordinatorEventsOverride ?? false;
-            }
-        },
-        () => false,
+        () => coordinatorEventsOverride,
+        () => undefined,
     );
-    return [value, writeCoordinatorEvents];
+    const value = override?.mode === mode ? override.allEvents : mode !== "quiet";
+    const set = useCallback((next: boolean) => writeCoordinatorEvents(mode, next), [mode]);
+    return [value, set];
 }
 
-function writeCoordinatorEvents(next: boolean): void {
-    try {
-        localStorage.setItem("matron.coordinatorAllEvents", String(next));
-        coordinatorEventsOverride = undefined;
-    } catch {
-        coordinatorEventsOverride = next;
-    }
+function writeCoordinatorEvents(mode: DisplayMode, allEvents: boolean): void {
+    coordinatorEventsOverride = { mode, allEvents };
     coordinatorEventListeners.forEach((listener) => listener());
+}
+
+/** Test seam: forget the per-session Coordinator view override. */
+export function resetCoordinatorEventsForTests(): void {
+    coordinatorEventsOverride = undefined;
 }
 
 function HeaderOverflowMenu({
@@ -3396,7 +3395,7 @@ function HeaderOverflowMenu({
         panelRef.current.style.top = Math.max(8, Math.min(row.top, window.innerHeight - rect.height - 8)) + "px";
     }, [portal, row, open, targetStatus, shareEligible]);
 
-    const [allEvents, setAllEvents] = useCoordinatorEvents();
+    const [allEvents, setAllEvents] = useCoordinatorEvents(client);
     const [requestsAvailable, setRequestsAvailable] = useState(false);
     const [requestsOpener, setRequestsOpener] = useState<HTMLButtonElement | null>(null);
     const canProbeRequests = coordinator && !row;
@@ -5413,17 +5412,8 @@ function ToolOutput({
     const exitCode = typeof payload.exit_code === "number" ? payload.exit_code : undefined;
     const failed = payload.denied === true || (exitCode !== undefined && exitCode !== 0);
     const expired = payload.expired === true;
-    // With "Plain tool cards" on, a recognised, harmless command reads as a sentence ("Ran the
-    // tests"); the exact command stays in the tooltip and the opened card. Anything else keeps the
-    // Mac ToolCallCard form: the command's first token bold, its arguments smaller and grey.
-    // The new Settings look has no switch for it, so there the stored setting is ignored: nobody
-    // can be left with a setting they can't turn off.
-    const plainStored = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
-    const settingsLook = useLook("settings");
-    const plainOn = plainStored && settingsLook !== "new";
-    const sentence = plainOn && payload.command ? describeCommand(command) : null;
-    const [commandName, ...commandRest] =
-        sentence !== null ? [sentence] : command === "Tool output" ? [command] : command.split(/\s+/);
+    // The Mac ToolCallCard form: the command's first token bold, its arguments smaller and grey.
+    const [commandName, ...commandRest] = command === "Tool output" ? [command] : command.split(/\s+/);
     const commandArgs = commandRest.join(" ");
     const outcome =
         payload.denied === true ? "denied" : exitCode !== undefined ? `exit ${exitCode}` : failed ? "failed" : "done";
@@ -6615,6 +6605,18 @@ function StepSentenceDetail({ step }: { step: Step }): React.ReactElement {
     );
 }
 
+/** A turn with nothing to say in Quiet mode: only work steps, helpers or system lines, no answer. */
+function quietTurnEmpty(turn: Turn): boolean {
+    return (
+        turn.segments.every((segment) => segment.kind === "steps") &&
+        !turn.breaks.length &&
+        !turn.answer.length &&
+        !turn.errors.length &&
+        !turn.replies.length &&
+        !turn.notices.some((event) => event.type === "item")
+    );
+}
+
 /**
  * One agent tile per operator turn (Show the work OFF): messages interleaved with
  * step groups, with break-throughs and errors before the trailing prose.
@@ -6637,6 +6639,7 @@ function AgentTurnRow({
     helpers = NO_HELPERS,
     helperThread = null,
     expandHeadlines = false,
+    quiet = false,
     header = turn.events[0],
 }: {
     client: MatronJournalClient;
@@ -6651,6 +6654,8 @@ function AgentTurnRow({
     helperThread?: { worker: "claude" | "codex" | null } | null;
     /** In a helper thread: open the headlines with the work in view (the newest turns). */
     expandHeadlines?: boolean;
+    /** Quiet display mode: the answer only, with no turn card, helper cards or subtask lines. */
+    quiet?: boolean;
     header?: JournalEvent | null;
     /** Child conversations (subagents, Codex runs) this turn started — one card each. */
     helpers?: readonly Conversation[];
@@ -6749,6 +6754,7 @@ function AgentTurnRow({
     const appendLive =
         !trailingWork && (Boolean(live.running) || ((hasCard || helperThread) && live.mode === "running"));
     const renderSteps = (items: Step[], active: boolean, key: string): React.ReactNode => {
+        if (quiet) return null;
         const mode = active ? live.mode : "done";
         const running = active ? live.running : null;
         const last = items.at(-1);
@@ -6864,6 +6870,7 @@ function AgentTurnRow({
                             the chat once it is known, the plain line until then. The card above holds
                             the same line as a collapsed step; this is the row that opens the pane. */}
                         {!helperThread &&
+                            !quiet &&
                             turn.events.map((event) => {
                                 if (event.type !== "text" || isOperatorEvent(event)) return null;
                                 if (asString(event.payload.fallback_for)) return null;
@@ -6887,7 +6894,7 @@ function AgentTurnRow({
                                     </TurnBlock>
                                 );
                             })}
-                        {helpers.map((helper) => (
+                        {(quiet ? NO_HELPERS : helpers).map((helper) => (
                             <SubagentCard
                                 key={helper.id}
                                 child={helper}
@@ -7443,7 +7450,8 @@ function Timeline({
     );
     const canFollowTail = useCallback(() => followingTail.current, []);
     const [sourceEvent, setSourceEvent] = useState<JournalEvent>();
-    const [showTheWork] = useShowTheWork();
+    const displayMode = useDisplayMode(client);
+    const showTheWork = showsTheWork(displayMode);
     const turnsRef = useRef<Turn[]>([]);
     // Show the work toggled: re-render instantly, keeping the operator message nearest the top
     // where it was (GENERATIVE-SYSTEM §7). Captured during render, while the DOM still shows the
@@ -7489,12 +7497,18 @@ function Timeline({
         agentChatResolutions,
         coordinatorDecisions,
     } = useMemo(() => foldTranscript(state.events), [state.events]);
-    const [allCoordinatorEvents] = useCoordinatorEvents();
+    const [allCoordinatorEvents, setAllCoordinatorEvents] = useCoordinatorEvents(client);
     const quietCoordinator =
         !!chatsSkin &&
         !!state.coordinatorConvoId &&
         state.selectedConversationId === state.coordinatorConvoId &&
         !allCoordinatorEvents;
+    // Quiet: answers only. Needs the new Chats look, which owns the system lines. The Coordinator's
+    // own Everything switch shows everything, as in the other modes.
+    const quietMode =
+        displayMode === "quiet" &&
+        !!chatsSkin &&
+        !(allCoordinatorEvents && state.selectedConversationId === state.coordinatorConvoId);
     const transcript = useMemo(
         () => chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents,
         [unfoldedEvents, chatsSkin],
@@ -7598,6 +7612,12 @@ function Timeline({
         }
         return map;
     }, [showTheWork, visibleEvents, helperChildren, state.hasOlderHistory]);
+    // Quiet: system lines go, except a failure, which has nothing else to say it.
+    const quietHidden = useCallback(
+        (event: JournalEvent) =>
+            !!chatsSkin && chatsSkin.quietSystemEvent(event) && !chatsSkin.quietNoticeFailure(event),
+        [chatsSkin],
+    );
     const lastTurn = liveTurnOf(turns);
     // Inside a helper's thread the newest turns open with their work in view; older ones keep
     // the compact list, which bounds the DOM on a long thread (EXPANDED_HELPER_TURNS).
@@ -7719,6 +7739,14 @@ function Timeline({
         const sameSenderAs = (candidate: ThreadRow | undefined, row: ThreadRow): boolean =>
             candidate?.kind === "operator" && row.kind === "operator" && candidate.event.sender === row.event.sender;
         turnRows.forEach((row, index) => {
+            // Quiet leaves a row out before its day divider, so no divider is left with nothing under it.
+            if (
+                quietMode &&
+                (row.kind === "turn"
+                    ? !helperThread && quietTurnEmpty(row.turn)
+                    : !quietPlan?.folded.has(row.event.seq) && quietHidden(row.event))
+            )
+                return;
             const ts = row.kind === "turn" ? (row.turn.events[0]?.ts ?? row.turn.startTs) : row.event.ts;
             divide(ts);
             const previous = turnRows[index - 1];
@@ -7749,7 +7777,18 @@ function Timeline({
             out.push(row);
         }
         return out;
-    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
+    }, [
+        showTheWork,
+        eventRows,
+        turnRows,
+        eventHelpers,
+        state.selectedConversationId,
+        chatsSkin,
+        quietMode,
+        quietHidden,
+        quietPlan,
+        helperThread,
+    ]);
     const displayRows = useMemo(() => {
         const rows = quietPlan
             ? unfoldedRows.map((row): TimelineRow => {
@@ -8103,7 +8142,7 @@ function Timeline({
         const node = scrollRef.current;
         if (!node || !focusTarget || focusTarget.conversationId !== state.selectedConversationId) return;
         if (quietPlan?.folded.has(focusTarget.seq)) {
-            writeCoordinatorEvents(true);
+            setAllCoordinatorEvents(true);
             return;
         }
         client.clearFocusTarget(focusTarget.token);
@@ -8196,6 +8235,7 @@ function Timeline({
         reveal,
         cancelPendingScrollFrame,
         findMatches,
+        setAllCoordinatorEvents,
     ]);
     useEffect(
         () => () => {
@@ -8282,6 +8322,7 @@ function Timeline({
                                     helpers={turnHelpers.get(row.turn.key)}
                                     helperThread={helperThread}
                                     expandHeadlines={expandedHelperTurns.has(row.turn.key)}
+                                    quiet={quietMode && !helperThread}
                                     findMatches={findMatches}
                                 />
                             );

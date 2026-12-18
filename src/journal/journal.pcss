@@ -2088,11 +2088,42 @@ textarea {
     border-collapse: collapse;
 }
 
+/* The scroll region every rendered table sits in, in either look (the new look restyles it).
+   Zero specificity, so a skin's own rules win. Words stay whole in cells: the wrapper scrolls
+   instead of squeezing columns, and the bubble's emergency wrapping never reaches a cell. */
+:where(.mn_MarkdownTable) {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+}
+
+:where(.mn_MarkdownTable) :where(th, td) {
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: manual;
+    min-width: 5em;
+}
+
+:where(.mn_MarkdownTable) :where(th, td) :where(code) {
+    overflow-wrap: anywhere;
+}
+
+:where(.mj_Markdown) .mn_MarkdownTable {
+    margin: var(--mj-space-3x) 0;
+}
+
 .mj_Markdown th,
 .mj_Markdown td {
     border: 1px solid var(--mj-color-border-disabled);
     padding: var(--mj-space-2x) var(--mj-space-3x);
     text-align: left;
+}
+
+.mj_Markdown .mn_MarkdownTable table {
+    margin: 0;
 }
 
 .mj_Markdown th {

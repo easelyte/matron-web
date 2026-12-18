@@ -63,6 +63,7 @@
         "design:task-list": "node scripts/design/task-list.mjs",
         "design:rich-text": "node scripts/design/rich-text.mjs",
         "design:code-overflow": "node scripts/design/code-overflow.mjs",
+        "design:md-tables": "node scripts/design/md-tables.mjs",
         "design:rich-text-chips": "node scripts/design/rich-text-chips.mjs",
         "design:chat-media": "node scripts/design/chat-media.mjs",
         "design:media-aspect": "node scripts/design/media-aspect.mjs && node scripts/design/media-aspect-review.mjs",

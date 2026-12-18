@@ -849,10 +849,9 @@ try {
                     // The same fixture in Developer view exposes the individual tools and diffs,
                     // not just their folded steps line.
                     await page.setViewportSize({ width, height: 9000 });
-                    await page.evaluate(() => {
-                        localStorage.setItem("matron.showTheWork", "true");
-                        window.dispatchEvent(new StorageEvent("storage", { key: "matron.showTheWork" }));
-                    });
+                    await page.goto(
+                        `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${platform}&parts=lane&theme=${theme}&mode=developer`,
+                    );
                     await page.locator(".mj_ToolCard").first().waitFor();
                     await page.locator(".mj_DiffCard").first().waitFor({ state: "attached" });
                     await page.locator(".mj_HelperTile .mj_SubagentCard").first().waitFor({ state: "attached" });

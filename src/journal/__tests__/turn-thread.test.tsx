@@ -19,7 +19,6 @@ import { loadChatsSkin } from "../chats-look";
 import { setLook } from "../look";
 import { TurnCard, type TurnCardMode } from "../turn-card";
 import type { Step } from "../turn-grouping";
-import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY, writeShowTheWork } from "../show-the-work";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -57,6 +56,8 @@ function client(
     const instance = new MatronJournalClient();
     (instance as unknown as { state: ClientState }).state = {
         ...instance.getSnapshot(),
+        // "Show the work OFF" is the Standard mode.
+        userSettings: { notices: true, display_mode: "standard" },
         phase: "signed-in",
         session: SESSION,
         conversations: [conversation],
@@ -90,7 +91,6 @@ const click = async (element: Element | null | undefined): Promise<void> => {
 beforeEach(() => {
     seq = 0;
     localStorage.clear();
-    resetShowTheWorkForTests();
     setLook("chats", "current");
     container = document.createElement("div");
     document.body.append(container);
@@ -387,12 +387,16 @@ describe("Show the work OFF (default)", () => {
         expect(container.querySelectorAll('[data-self="true"]')).toHaveLength(1);
     });
 
-    it("renders today's per-event thread when Show the work is ON, and switches back instantly", async () => {
-        localStorage.setItem(SHOW_THE_WORK_KEY, "true");
-        await render(client(sheetTurn()));
+    it("renders today's per-event thread in Developer mode, and switches back instantly", async () => {
+        const instance = client(sheetTurn(), { userSettings: { notices: true, display_mode: "developer" } });
+        await render(instance);
         expect(card()).toBeNull();
         expect(container.querySelectorAll("details.mj_ToolCard")).toHaveLength(4);
-        await act(async () => writeShowTheWork(false));
+        await act(async () => {
+            (instance as unknown as { patch(update: Partial<ClientState>): void }).patch({
+                userSettings: { notices: true, display_mode: "standard" },
+            });
+        });
         expect(card()).not.toBeNull();
         expect(container.querySelectorAll("details.mj_ToolCard")).toHaveLength(0);
     });

@@ -29,16 +29,10 @@ try {
                     device: { hasTouch: true },
                     now: Date.parse("2026-06-10T10:42:00Z"),
                     theme: "light",
-                    url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&stream=1`,
+                    url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&stream=1${mode === "rows" ? "&mode=developer" : ""}`,
                 });
-                // Exercise both the normal compact turn card and the visible step rows in the
-                // existing Developer view (the preference is normally toggled in Settings).
-                if (mode === "rows") {
-                    await page.evaluate(() => {
-                        localStorage.setItem("matron.showTheWork", "true");
-                        window.dispatchEvent(new StorageEvent("storage", { key: "matron.showTheWork" }));
-                    });
-                }
+                // Exercise both the normal compact turn card (Standard) and the visible step rows
+                // (Developer mode, set by the fixture's `mode` parameter).
                 const panel = page.locator(".mj_ChatView_messagePanel");
                 await panel.waitFor();
                 await page.waitForTimeout(300);

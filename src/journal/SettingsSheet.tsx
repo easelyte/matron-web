@@ -58,14 +58,13 @@ import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import { AVATAR_PICTURE_TYPES, prepareAvatarPicture } from "./avatar-image";
 import { PersonCheckIcon } from "./icons";
 import { displayTitle } from "./SessionTag";
-import { useShowTheWork } from "./show-the-work";
+import { DISPLAY_MODES, useDisplayMode } from "./display-mode";
 import { lookAttribute, useLook, useNewSettings } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
 import { CoordinatorIcon } from "./new/shell/rail-icons";
 import { SHELL_PHONE_MAX, shellTabBarVisible, useWindowAtMost } from "./new/shell/shell-layout";
 import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
-import { plainToolCards, setPlainToolCards, subscribePlainToolCards } from "./step-phrases";
 import type { BoxDefaults, BoxDefaultsState, DefaultsState, Session, UserDefaultKey } from "./types";
 
 /** The auto-archive choices offered in Settings, in days (0 = off). */
@@ -1101,6 +1100,46 @@ export function ConnectedSettingsSheet({
     );
 }
 
+/** Settings → Display mode: how much of the agents' work shows (the journal's `display_mode`). */
+function DisplayModeGroup({ client, suffix }: { client: MatronJournalClient; suffix: string }): React.ReactElement {
+    const mode = useDisplayMode(client);
+    const error = useSyncExternalStore(client.subscribe, () => client.getSnapshot().displayModeError);
+    const titleId = `mj-settings-display-mode${suffix}`;
+    return (
+        <section className="mj_SettingsSheet_group" aria-labelledby={titleId}>
+            <h3 id={titleId} className="mj_SettingsSheet_groupTitle">
+                Display mode
+            </h3>
+            <div className="mj_SettingsSheet_rows" role="radiogroup" aria-labelledby={titleId}>
+                {DISPLAY_MODES.map((choice) => (
+                    <label key={choice.value} className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span>{choice.label}</span>
+                            <span id={`${titleId}-${choice.value}-help`} className="mj_SettingsSheet_help">
+                                {choice.help}
+                            </span>
+                        </span>
+                        <input
+                            type="radio"
+                            name={titleId}
+                            value={choice.value}
+                            data-setting="display-mode"
+                            checked={mode === choice.value}
+                            aria-describedby={`${titleId}-${choice.value}-help`}
+                            onChange={() => void client.setDisplayMode(choice.value)}
+                        />
+                    </label>
+                ))}
+            </div>
+            {error ? (
+                <p className="mj_SettingsSheet_error" role="alert">
+                    Couldn't save: {error}
+                </p>
+            ) : null}
+        </section>
+    );
+}
+
 export function SettingsSheet({
     client,
     session,
@@ -1144,8 +1183,6 @@ export function SettingsSheet({
     fullscreen?: boolean;
 }): React.ReactElement {
     const preference = useSyncExternalStore(subscribe, getSnapshot);
-    const [developerView, setDeveloperView] = useShowTheWork();
-    const plainTools = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
     const shellLook = useLook("shell");
     const settingsLook = useLook("settings");
     const sheetRef = useRef<HTMLDivElement>(null);
@@ -1250,35 +1287,7 @@ export function SettingsSheet({
         </SecuritySettings>
     );
 
-    const developerGroup = (suffix = ""): React.ReactElement => (
-        <>
-            <section className="mj_SettingsSheet_group" aria-labelledby={`mj-settings-developer${suffix}`}>
-                <h3 id={`mj-settings-developer${suffix}`} className="mj_SettingsSheet_groupTitle">
-                    Developer
-                </h3>
-                <div className="mj_SettingsSheet_rows">
-                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                        <span className="mj_SettingsSheet_switchText">
-                            <span id={`mj-settings-developer-view${suffix}`}>Developer view</span>
-                            <span id={`mj-settings-developer-view-help${suffix}`} className="mj_SettingsSheet_help">
-                                Show each turn&apos;s tool calls, commands and helper activity inline.
-                            </span>
-                        </span>
-                        <button
-                            type="button"
-                            role="switch"
-                            className="mj_SettingsSheet_switch"
-                            data-setting="developer-view"
-                            aria-checked={developerView}
-                            aria-labelledby={`mj-settings-developer-view${suffix}`}
-                            aria-describedby={`mj-settings-developer-view-help${suffix}`}
-                            onClick={() => setDeveloperView(!developerView)}
-                        />
-                    </div>
-                </div>
-            </section>
-        </>
-    );
+    const developerGroup = (suffix = ""): React.ReactElement => <DisplayModeGroup client={client} suffix={suffix} />;
 
     const groups: Record<SettingsGroupKey, React.ReactNode> = {
         // The new look follows the design: email, password and two-factor lead Account, then who
@@ -1359,28 +1368,6 @@ export function SettingsSheet({
                                     {option.label}
                                 </button>
                             ))}
-                        </div>
-                    )}
-                    {/* The new look has no Plain tool cards switch, and tool cards ignore the stored setting there. */}
-                    {!fresh && (
-                        <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                            <span className="mj_SettingsSheet_switchText">
-                                <span id="mj-settings-plain-tool-cards">Plain tool cards</span>
-                                <span id="mj-settings-plain-tool-cards-help" className="mj_SettingsSheet_help">
-                                    Describe simple commands in words, like “Ran the tests”. Anything else shows as
-                                    typed.
-                                </span>
-                            </span>
-                            <button
-                                type="button"
-                                role="switch"
-                                className="mj_SettingsSheet_switch"
-                                data-setting="plain-tool-cards"
-                                aria-checked={plainTools}
-                                aria-labelledby="mj-settings-plain-tool-cards"
-                                aria-describedby="mj-settings-plain-tool-cards-help"
-                                onClick={() => setPlainToolCards(!plainTools)}
-                            />
                         </div>
                     )}
                     {shellLook === "new" && (

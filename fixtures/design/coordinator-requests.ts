@@ -9,6 +9,7 @@ import { JournalApiError, type CoordinatorRequestSummary } from "../../src/journ
 import type { MatronJournalClient } from "../../src/journal/client";
 import type { ClientState, JournalEvent } from "../../src/journal/types";
 import { CHATS_DEMO_NOW, coordinatorQuietEvents } from "./chats-demo";
+import { PHONE_TABLES } from "./rich-text";
 
 export function coordinatorRequestsFixture(client: MatronJournalClient, state: ClientState, id: string, mode: string) {
     const username = state.session!.username;
@@ -76,6 +77,7 @@ export function coordinatorRequestsFixture(client: MatronJournalClient, state: C
         answerReads++;
         if (mode === "answers-loading") return pending(signal);
         if (mode === "answers-error" && answerReads === 1) throw new JournalApiError("Anchor unavailable", 404);
+        if (seq === 123 && mode === "answers-tables") return [summarize(event(125, PHONE_TABLES, 0.15, "agent:alice"))];
         if (seq === 123) return transcript.filter((row) => row.seq === 124 || row.seq === 125).map(summarize);
         if (seq === 101) return [summarize(archive[1])];
         return [];
@@ -89,5 +91,4 @@ export function coordinatorRequestsFixture(client: MatronJournalClient, state: C
         const { seq, owner } = (event as CustomEvent<{ seq: number; owner?: "search" }>).detail;
         void client.focusMessage(id, seq, owner);
     });
-    if (mode === "everything") localStorage.setItem("matron.coordinatorAllEvents", "true");
 }
