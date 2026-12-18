@@ -123,6 +123,8 @@ import {
     isSubChat,
     type MatronLinkKind,
     type Mission,
+    type MissionDetail,
+    type SharedMission,
     type NumberLinkOpenOutcome,
     type NumberLookup,
     type NumberLookupKind,
@@ -6156,6 +6158,18 @@ export class MatronJournalClient {
 
     public async fetchTimelineFinished(before?: string | null): Promise<TimelineFinishedPage> {
         return this.timelineApi().timelineFinished(before);
+    }
+
+    /** "Shared with you" on Projects: the missions other people share with this user. Throws when
+     *  signed out or on a failed request (an older journal without the shared list included). */
+    public async fetchSharedMissions(): Promise<SharedMission[]> {
+        const out = await this.timelineApi().sharedMissions();
+        return Array.isArray(out?.missions) ? out.missions : [];
+    }
+
+    /** One shared mission's detail, by its `ms_…` id, for the shared mission page. */
+    public async fetchSharedMission(id: string): Promise<MissionDetail> {
+        return this.timelineApi().mission(id);
     }
 
     private timelineApi(): JournalApi {

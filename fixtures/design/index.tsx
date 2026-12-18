@@ -21,6 +21,8 @@ Please see LICENSE files in the repository root for full details.
  *   &perror=summary|history|files|decisions &pcompat=1        errors, including the missing summary endpoint
  *   &pdecisionpage=1 &pmilestone=1 &pcoordinator=1             decision paging, status fallback, chat destination
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
+ *   &shared=1|legacy|error                                 Shared with you: made-up shares (legacy: as an older
+ *                                                          journal sends them; error: the list fails)
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
  *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
@@ -117,6 +119,11 @@ import {
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
 import { projectFixture, projectSummaryFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
+import {
+    legacySharedFixture,
+    sharedDetailFixture,
+    sharedFixture,
+} from "../../src/journal/new/projects/shared-fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
@@ -720,6 +727,23 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     };
     timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
     timelineStub.fetchTimelineFinished = async () => timeline.finished;
+    // Shared with you: none unless asked for.
+    const sharedParam = params.get("shared");
+    const shares = sharedParam === "legacy" ? legacySharedFixture(now) : sharedParam ? sharedFixture(now) : [];
+    client.fetchSharedMissions = async () => {
+        if (sharedParam === "error") throw new JournalApiError("Bad request", 400);
+        return shares;
+    };
+    client.fetchSharedMission = async (id: string) => {
+        const mission = shares.find((row) => row.id === id);
+        if (!mission) throw new JournalApiError("Not found", 404);
+        return sharedDetailFixture(mission, now);
+    };
+    if (sharedParam && screen === "projects") {
+        const mediaUrl = client.mediaUrl.bind(client);
+        client.mediaUrl = (id, preview) =>
+            projectArtwork[id] ? Promise.resolve(projectArtwork[id]) : mediaUrl(id, preview);
+    }
     if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };
         // A background tracker read must not reintroduce a shell bar above Projects.

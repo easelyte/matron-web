@@ -1499,6 +1499,35 @@ export interface Mission {
     handed_over?: { to: string };
 }
 
+/** The owner's project a shared mission is filed in (`owner_project` on a shared row). */
+export interface SharedOwnerProject {
+    id: string;
+    num: number;
+    title: string;
+    /** The first sentence of the project's status; null when it has none or it is private. */
+    sentence: string | null;
+    /** The project's newest picture the viewer may read; null when none. */
+    media: TimelineMedia | null;
+}
+
+/** The access a share gives: Viewer (`read`) or Editor (`contribute`). */
+export type SharedAccess = "read" | "contribute";
+
+/**
+ * A row of `GET /missions?scope=shared`: a mission someone shared with the signed-in user. Older
+ * journals send only the mission, `owner` and (for a grant) `grant`; `access`, `for_you` and
+ * `owner_project` are absent there.
+ */
+export interface SharedMission extends Mission {
+    owner: { user_id: number; name: string; address?: string; github_login?: string | null };
+    shared_via?: "grant";
+    grant?: { id: string; level: string } | null;
+    access?: SharedAccess;
+    /** Open items in it waiting on the signed-in user. */
+    for_you?: number;
+    owner_project?: SharedOwnerProject | null;
+}
+
 export interface Milestone {
     id: string;
     mission_id: string;

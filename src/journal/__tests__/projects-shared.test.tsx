@@ -1,0 +1,215 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { MatronJournalClient } from "../client";
+import { projectFixture } from "../new/project/fixtures";
+import { timelineFixture } from "../new/projects/fixtures";
+import { ProjectsMount } from "../new/projects/ProjectsMount";
+import { legacySharedFixture, sharedDetailFixture, sharedFixture } from "../new/projects/shared-fixtures";
+import type { SharedMission } from "../types";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const NOW = new Date(2026, 11, 3, 15).getTime();
+const timeline = timelineFixture(NOW);
+const project = projectFixture(NOW);
+
+function sharedClient(shares: SharedMission[] | "error"): MatronJournalClient {
+    const client = new MatronJournalClient();
+    const stub = client as unknown as Record<string, unknown>;
+    stub.fetchTimelineWeeks = jest.fn(async () => ({ weeks: timeline.weeks, next_before: null }));
+    stub.fetchTimelineWeek = jest.fn(async (week: string) => timeline.pages[week]);
+    stub.fetchTimelineList = jest.fn(async (kind: "quiet" | "long") => timeline[kind]);
+    stub.fetchTimelineFinished = jest.fn(async () => timeline.finished);
+    stub.fetchSharedMissions = jest.fn(async () => {
+        if (shares === "error") throw new Error("400");
+        return shares;
+    });
+    stub.fetchSharedMission = jest.fn(async (id: string) => {
+        const mission = (shares === "error" ? [] : shares).find((row) => row.id === id)!;
+        return sharedDetailFixture(mission, NOW);
+    });
+    stub.mediaUrl = jest.fn(async () => "data:image/png;base64,");
+    return client;
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.clear();
+    jest.restoreAllMocks();
+});
+
+async function mount(client: MatronJournalClient): Promise<void> {
+    await act(async () =>
+        root.render(
+            <ProjectsMount client={client} projects={project.projects} missions={project.missions} now={NOW} />,
+        ),
+    );
+}
+
+const $$ = (selector: string): HTMLElement[] => [...container.querySelectorAll<HTMLElement>(selector)];
+const texts = (selector: string): string[] => $$(selector).map((el) => el.textContent?.trim() ?? "");
+
+async function click(text: string, selector = "button"): Promise<void> {
+    const found = $$(selector).find((el) => el.textContent?.trim() === text || el.textContent?.includes(text));
+    if (!found) throw new Error(`Missing ${selector}: ${text}`);
+    await act(async () => found.click());
+}
+
+const tab = (label: string): Promise<void> => click(label, "[role=tab]");
+
+describe("Shared with you on Projects", () => {
+    it("puts Owner · Editor · Viewer · All on the landing, the same switch as Tiles | List", async () => {
+        await mount(sharedClient(sharedFixture(NOW)));
+        const roles = container.querySelector(".mn_PxRoles")!;
+        expect(roles.classList.contains("mn_Seg")).toBe(true);
+        expect([...roles.querySelectorAll(".mn_Seg_item")].map((el) => el.textContent)).toEqual([
+            "Owner",
+            "Editor",
+            "Viewer",
+            "All",
+        ]);
+        // Owner is the user's own week: no shared tiles.
+        expect(texts(".mn_PxCard_project").some((t) => t.startsWith("Shared by"))).toBe(false);
+    });
+
+    it("Editor groups by person under week-style headers, with the owners' tiles and only Editor shares", async () => {
+        await mount(sharedClient(sharedFixture(NOW)));
+        await tab("Editor");
+        expect(texts("[data-shared-person] > .mn_PxHead .mn_PageTitle")).toEqual(["Priya", "Sam", "Carol"]);
+        expect(texts("[data-shared-person] > .mn_PxHead .mn_PxHead_range")).toEqual([
+            "1 open · 3 for you",
+            "2 open · 3 for you",
+            "1 open",
+        ]);
+        expect(texts(".mn_PxCard .mn_PxCard_title")).toEqual(["Mobile app", "Messaging", "Pricing", "Infra"]);
+        expect(texts(".mn_PxCard .mn_PxCard_project")).toContain("Shared by Sam");
+        // Sam's Messaging card counts only its Editor mission.
+        const messaging = $$(".mn_PxCard").find((el) => el.textContent?.includes("Messaging"))!;
+        expect(messaging.querySelector(".mn_PxMark_you")?.textContent).toBe("2 for you");
+        expect(texts("[data-shared-finished] .mn_PxFlat_title")).toEqual(["Old plan tiers"]);
+        expect(texts("[data-shared-finished] .mn_StateTag")).toEqual(["Editor"]);
+        // No week is the page now.
+        expect($$(".mn_PxSide .mn_PxNav_on")).toHaveLength(0);
+    });
+
+    it("Viewer shows the read-only shares, and a share in no project as a row with its tag", async () => {
+        await mount(sharedClient(sharedFixture(NOW)));
+        await tab("Viewer");
+        expect(texts("[data-shared-person] .mn_PageTitle")).toEqual(["Priya", "Carol", "Sam", "dana"]);
+        const dana = container.querySelector("[data-shared-person='dana@example.com']")!;
+        expect(dana.querySelector(".mn_PxFlat_title")?.textContent).toBe("Brand colours");
+        expect(dana.querySelector(".mn_StateTag")?.textContent).toBe("Viewer");
+    });
+
+    it("All mixes the owners' tiles in with the week's own", async () => {
+        await mount(sharedClient(sharedFixture(NOW)));
+        await tab("All");
+        const cards = $$(".mn_PxGrid > .mn_PxCard");
+        const shared = cards.map((card) => !!card.textContent?.includes("Shared by"));
+        expect(shared.slice(0, 4)).toEqual([false, true, false, true]);
+        expect(container.querySelector(".mn_PxHead .mn_PageTitle")?.textContent).toBe("This week");
+    });
+
+    it("the sidebar group lists the top 3 people and Show all; a person opens All filtered to them", async () => {
+        await mount(sharedClient(sharedFixture(NOW)));
+        const group = container.querySelector("[data-shared-group]")!;
+        expect(group.querySelector(".mn_PxNav")?.textContent).toBe("Shared with you8");
+        expect([...group.querySelectorAll(".mn_PxSideProject_title")].map((el) => el.textContent)).toEqual([
+            "Priya",
+            "Sam",
+            "Carol",
+            "Show all (8)",
+        ]);
+        // Built like a week: the same row and child classes.
+        expect(group.querySelector(".mn_PxWeek_row .mn_PxDisc")).not.toBeNull();
+        await click("Sam", ".mn_PxSideProject");
+        expect(container.querySelector("[role=tab][aria-selected=true]")?.textContent).toBe("All");
+        expect(container.querySelector(".mn_PxMain .mn_PageTitle")?.textContent).toBe("Shared by Sam");
+        expect(texts("[data-shared-person] .mn_PageTitle")).toEqual(["Sam"]);
+        expect(group.querySelector(".mn_PxSideProject_on")?.textContent).toContain("Sam");
+        await click("Everyone", ".mn_TextButton");
+        expect(container.querySelector(".mn_PxMain .mn_PageTitle")?.textContent).toBe("Shared with you");
+        expect(texts("[data-shared-person] .mn_PageTitle")).toHaveLength(4);
+    });
+
+    it("a week picked from Editor returns to Owner; from All it stays on All", async () => {
+        await mount(sharedClient(sharedFixture(NOW)));
+        await tab("Editor");
+        await click("This week", ".mn_PxWeek_row .mn_PxNav");
+        expect(container.querySelector("[role=tab][aria-selected=true]")?.textContent).toBe("Owner");
+        await tab("All");
+        await click("Sam", ".mn_PxSideProject");
+        await click("This week", ".mn_PxWeek_row .mn_PxNav");
+        expect(container.querySelector("[role=tab][aria-selected=true]")?.textContent).toBe("All");
+        expect(container.querySelector(".mn_PxMain .mn_PageTitle")?.textContent).toBe("This week");
+    });
+
+    it("an owner's project opens its Missions drill-down, and a mission opens in shared mode", async () => {
+        const client = sharedClient(sharedFixture(NOW));
+        await mount(client);
+        await tab("Viewer");
+        await click("Infra", ".mn_PxCard");
+        const body = container.querySelector(".mn_PjBody[data-project-view=missions]")!;
+        expect(body.querySelector("h1")?.textContent).toBe("Infra");
+        expect(body.querySelector(".mn_PjSentence")?.textContent).toBe("Shared by Carol · project #33");
+        expect([...body.querySelectorAll("[data-mission-state=open] strong")].map((el) => el.textContent)).toEqual([
+            "Staging database move Editor",
+            "Backup restore drill Viewer",
+        ]);
+        expect(body.querySelector("[data-mission-state=done] strong")?.textContent).toBe("Log retention policy Viewer");
+        expect(container.querySelector(".mn_PjBack")?.getAttribute("aria-label")).toBe("Back to Viewer");
+        expect(container.querySelector(".mn_PxSideProject_on")?.textContent).toContain("Carol");
+
+        await click("Staging database move", "[data-mission-state] button");
+        expect(client.fetchSharedMission).toHaveBeenCalledWith("ms_s06");
+        const shared = $$(".mn_Card").find((card) => card.textContent?.startsWith("Shared with you"))!;
+        expect(shared.textContent).toContain("Carol owns this mission.");
+        expect(shared.querySelector(".mn_StateTag")?.textContent).toBe("Editor");
+        // None of the owner's actions.
+        expect(container.querySelector("[aria-label='Mission actions']")).toBeNull();
+        expect(texts(".mn_PillButton")).not.toContain("Close mission…");
+
+        await click("Back", ".mn_Back");
+        expect(container.querySelector(".mn_PjBody h1")?.textContent).toBe("Infra");
+        await click("", ".mn_PjBack");
+        expect(container.querySelector("[role=tab][aria-selected=true]")?.textContent).toBe("Viewer");
+    });
+
+    it("an older journal: shares grouped by person, no project tiles, the tag from the grant", async () => {
+        await mount(sharedClient(legacySharedFixture(NOW)));
+        await tab("Editor");
+        expect($$(".mn_PxCard")).toHaveLength(0);
+        expect(texts("[data-shared-person] .mn_PageTitle")).toEqual(["Priya", "Sam", "Carol"]);
+        expect(texts("[data-shared-person] .mn_PxFlat_title")).toContain("Launch messaging");
+        expect(texts("[data-shared-person] .mn_StateTag").every((t) => t === "Editor")).toBe(true);
+        expect($$(".mn_NeedPill")).toHaveLength(0);
+    });
+
+    it("no shares, or a journal that cannot list them: no switch and no sidebar group", async () => {
+        for (const shares of [[], "error"] as const) {
+            await mount(sharedClient(shares as SharedMission[] | "error"));
+            expect(container.querySelector(".mn_PxRoles")).toBeNull();
+            expect(container.querySelector("[data-shared-group]")).toBeNull();
+            act(() => root.unmount());
+            root = createRoot(container);
+        }
+    });
+});

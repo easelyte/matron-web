@@ -1,0 +1,151 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The pages a share opens from Projects, built from the existing ones. An owner's project opens as
+ * the project page's Missions drill-down, listing only the missions shared with the user (each
+ * with its Editor or Viewer tag, the closed ones under Done). A mission opens on the mission page
+ * in shared mode: read through its `ms_…` id, with the owner and the access in a "Shared with you"
+ * card, and none of the owner's actions (close, move, copy link).
+ */
+
+import React, { useEffect, useState } from "react";
+
+import type { MatronJournalClient } from "../../client";
+import { oneLine } from "../../tracker/format";
+import type { MissionDetail, SharedMission } from "../../types";
+import { MissionScreen } from "../mission/MissionScreen";
+import { Card } from "../page/parts";
+import { ErrorView } from "../../error-view";
+import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
+import { finishedAgo } from "./model";
+import { accessLabel, accessOf, personName, sharedActivity, type SharedProjectGroup } from "./shared";
+
+export function SharedProjectPage({
+    group,
+    now,
+    backLabel,
+    onBack,
+    onOpenMission,
+}: {
+    group: SharedProjectGroup;
+    now: number;
+    backLabel: string;
+    onBack: () => void;
+    onOpenMission: (id: string) => void;
+}): React.ReactElement {
+    const open = [...group.open].sort((a, b) => sharedActivity(b) - sharedActivity(a));
+    const row = (mission: SharedMission, status: string): React.ReactElement => (
+        <button type="button" key={mission.id} onClick={() => onOpenMission(mission.id)}>
+            <strong>
+                {mission.name?.trim() || mission.title} <span className="mn_StateTag">{accessLabel(mission)}</span>
+            </strong>
+            <small>{status}</small>
+        </button>
+    );
+    return (
+        <ProjectSectionFrame section="missions" title={group.project.title} backLabel={backLabel} onBack={onBack}>
+            <p className="mn_PjSentence">
+                Shared by {group.personName} · project #{group.project.num}
+            </p>
+            {open.length > 0 && (
+                <section data-mission-state="open">
+                    {open.map((mission) => row(mission, oneLine(mission.status?.trim() ?? "") || "No status yet"))}
+                </section>
+            )}
+            {group.done.length > 0 && (
+                <section data-mission-state="done">
+                    <h2 className="mn_PjLabel">Done</h2>
+                    {group.done.map((mission) =>
+                        row(
+                            mission,
+                            oneLine(mission.close_summary?.trim() ?? "") ||
+                                finishedAgo(mission.closed_at, now) ||
+                                "Closed",
+                        ),
+                    )}
+                </section>
+            )}
+        </ProjectSectionFrame>
+    );
+}
+
+/** What a share lets the user do, as the sharing screens word it. */
+const accessText = (mission: SharedMission): string =>
+    accessOf(mission) === "contribute"
+        ? "You can add steps, tasks and comments, and set its status."
+        : "You can read it; only its owner changes it.";
+
+/**
+ * The owner's waiting items are the owner's: in shared mode they read as open work, not as
+ * something that needs the user.
+ */
+function asShared(detail: MissionDetail): MissionDetail {
+    return {
+        ...detail,
+        items: detail.items.map((item) => (item.awaiting === "user" ? { ...item, awaiting: "agent" } : item)),
+    };
+}
+
+export function SharedMissionPage({
+    client,
+    mission,
+    now,
+    onBack,
+    onOpenProject,
+}: {
+    client: MatronJournalClient;
+    mission: SharedMission;
+    now: number;
+    onBack: () => void;
+    onOpenProject?: () => void;
+}): React.ReactElement {
+    const [detail, setDetail] = useState<MissionDetail | "error" | undefined>(undefined);
+    const [attempt, setAttempt] = useState(0);
+    useEffect(() => {
+        let live = true;
+        setDetail(undefined);
+        client.fetchSharedMission(mission.id).then(
+            (out) => live && setDetail(asShared({ ...out, mission: { ...mission, ...out.mission } })),
+            () => live && setDetail("error"),
+        );
+        return () => {
+            live = false;
+        };
+    }, [client, mission, attempt]);
+    // Until it loads (or when it cannot), the row's own fields stand in.
+    const shown: MissionDetail =
+        detail && detail !== "error" ? detail : { mission, milestones: [], items: [], conversations: [] };
+    const project = mission.owner_project;
+    return (
+        <>
+            <MissionScreen
+                key={mission.id}
+                detail={shown}
+                project={project ? { num: project.num, title: project.title } : null}
+                now={now}
+                onBack={onBack}
+                onOpenProject={onOpenProject ? () => onOpenProject() : undefined}
+                // A shared mission's items, chats and milestones live in the owner's log, not this one.
+                onOpenItem={() => undefined}
+                onOpenConversation={() => undefined}
+                onJump={() => undefined}
+                sharedWith={
+                    <Card title="Shared with you">
+                        <div className="mn_Prose">
+                            <p>
+                                <span className="mn_StateTag">{accessLabel(mission)}</span> {personName(mission)} owns
+                                this mission. {accessText(mission)}
+                            </p>
+                        </div>
+                    </Card>
+                }
+            />
+            {detail === "error" ? <ErrorView retry={() => setAttempt((n) => n + 1)} /> : null}
+        </>
+    );
+}

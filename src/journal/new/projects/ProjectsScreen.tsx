@@ -30,6 +30,7 @@ import { filterProjects, filterTerms, missionMatches } from "../../tracker/proje
 import type {
     Mission,
     Project,
+    SharedMission,
     TimelineFinishedPage,
     TimelineListRow,
     TimelineMedia,
@@ -58,6 +59,23 @@ import {
     type ProjectsPage,
     type ProjectsView,
 } from "./model";
+import {
+    accessLabel,
+    finishedShares,
+    openShares,
+    personLine,
+    sharedActivity,
+    sharedPeople,
+    sharedProjects,
+    sharedSummary,
+    sharesFor,
+    personName as sharedPeopleName,
+    personKey as sharedKeyOf,
+    SHARED_TABS,
+    SIDEBAR_PEOPLE,
+    type SharedProjectGroup,
+    type SharedTab,
+} from "./shared";
 import "../legacy-palette.pcss";
 import "./projects.pcss";
 
@@ -106,6 +124,31 @@ export interface ProjectsScreenProps {
     detail?: React.ReactNode;
     /** The project the detail belongs to: its sidebar row is marked, and no week or list page is. */
     selectedProject?: number | null;
+}
+
+export type ProjectsScreenAllProps = ProjectsScreenProps & SharedProps;
+
+/**
+ * Which shares the landing shows. `person`: null on Owner, Editor, Viewer and an unfiltered All
+ * (which mixes the owners' projects in with the week's); EVERYONE or one person's key narrows All
+ * to shares, grouped by person.
+ */
+export interface SharedView {
+    tab: SharedTab;
+    person: string | null;
+}
+
+export const EVERYONE = "*";
+
+export interface SharedProps {
+    /** GET /missions?scope=shared. Undefined or failed: no switch and no sidebar group. */
+    shared?: Loaded<SharedMission[]>;
+    sharedView?: SharedView;
+    onSharedView?: (view: SharedView) => void;
+    /** A person's key: their sidebar row is marked (an open shared project of theirs). */
+    sharedSelected?: string | null;
+    onOpenSharedProject?: (key: string) => void;
+    onOpenSharedMission?: (id: string) => void;
 }
 
 export type ProjectsLayout = "wide" | "stacked" | "phone";
@@ -159,8 +202,8 @@ function Media({
     );
 }
 
-function Marks({ story }: { story: TimelineStory }): React.ReactElement | null {
-    const { for_you: forYou, done, next } = story.marks;
+function Marks({ marks }: { marks: TimelineStory["marks"] }): React.ReactElement | null {
+    const { for_you: forYou, done, next } = marks;
     if (!forYou && !done && !next) return null;
     return (
         <span className="mn_PxMarks">
@@ -418,7 +461,154 @@ function AllProjects({
     );
 }
 
-export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
+/** `own` with one of `extra` after each, the rest of either at the end. */
+function interleave<T>(own: T[], extra: T[]): T[] {
+    const out: T[] = [];
+    for (let i = 0; i < Math.max(own.length, extra.length); i++) {
+        if (i < own.length) out.push(own[i]);
+        if (i < extra.length) out.push(extra[i]);
+    }
+    return out;
+}
+
+/** An owner's project on the landing: the same tile (or List row) as the user's own projects. */
+function SharedCard({
+    group,
+    view,
+    mediaUrl,
+    onOpen,
+}: {
+    group: SharedProjectGroup;
+    view: ProjectsView;
+    mediaUrl?: (blobId: string) => Promise<string>;
+    onOpen?: (key: string) => void;
+}): React.ReactElement {
+    return (
+        <ProjectCard
+            title={group.project.title}
+            media={group.project.media}
+            view={view}
+            mediaUrl={mediaUrl}
+            onOpen={() => onOpen?.(group.key)}
+        >
+            <span className="mn_PxCard_project">Shared by {group.personName}</span>
+            {group.project.sentence ? (
+                <span className="mn_PxCard_text">{snippetText(group.project.sentence)}</span>
+            ) : null}
+            <Marks marks={{ for_you: group.forYou, done: group.done.length, next: false }} />
+        </ProjectCard>
+    );
+}
+
+/** A shared mission as a row: its title, the Editor or Viewer tag, and who shared it. */
+function SharedRow({
+    mission,
+    note,
+    onOpen,
+}: {
+    mission: SharedMission;
+    note: string | null;
+    onOpen?: (id: string) => void;
+}): React.ReactElement {
+    return (
+        <FlatRow
+            title={mission.title}
+            note={note}
+            trailing={
+                <>
+                    <span className="mn_StateTag">{accessLabel(mission)}</span>
+                    <NeedsYouPill count={mission.state === "open" ? (mission.for_you ?? 0) : 0} />
+                </>
+            }
+            onOpen={() => onOpen?.(mission.id)}
+        />
+    );
+}
+
+/** Editor, Viewer and a filtered All: the shares grouped by person, then Finished. */
+function SharedLanding({
+    rows,
+    view,
+    now,
+    mediaUrl,
+    onOpenProject,
+    onOpenMission,
+}: {
+    rows: SharedMission[];
+    view: ProjectsView;
+    now: number;
+    mediaUrl?: (blobId: string) => Promise<string>;
+    onOpenProject?: (key: string) => void;
+    onOpenMission?: (id: string) => void;
+}): React.ReactElement {
+    const people = sharedPeople(rows);
+    const finished = finishedShares(rows);
+    return (
+        <>
+            {people.length === 0 && finished.length === 0 ? (
+                <div className="mn_PxStatus mn_PxEmpty">
+                    <b>Nothing shared</b>
+                    <p>No one shares a mission with you here yet.</p>
+                </div>
+            ) : null}
+            {people.map((person) => (
+                <section key={person.key} aria-label={person.name} data-shared-person={person.key}>
+                    <header className="mn_PxHead">
+                        <h2 className="mn_PageTitle">{person.name}</h2>
+                        <span className="mn_PxHead_range">{personLine(person)}</span>
+                    </header>
+                    {person.projects.length > 0 ? (
+                        <div className={view === "tiles" ? "mn_PxGrid" : "mn_PxList"}>
+                            {person.projects.map((group) => (
+                                <SharedCard
+                                    key={group.key}
+                                    group={group}
+                                    view={view}
+                                    mediaUrl={mediaUrl}
+                                    onOpen={onOpenProject}
+                                />
+                            ))}
+                        </div>
+                    ) : null}
+                    {person.loose.length > 0 ? (
+                        <div className="mn_PxList">
+                            {person.loose.map((mission) => (
+                                <SharedRow
+                                    key={mission.id}
+                                    mission={mission}
+                                    note={movedAgo(sharedActivity(mission), now)}
+                                    onOpen={onOpenMission}
+                                />
+                            ))}
+                        </div>
+                    ) : null}
+                </section>
+            ))}
+            {finished.length > 0 ? (
+                <section aria-label="Finished" data-shared-finished="">
+                    <h3 className="mn_Section mn_PxSection">Finished</h3>
+                    <div className="mn_PxList">
+                        {finished.map((mission) => (
+                            <SharedRow
+                                key={mission.id}
+                                mission={mission}
+                                note={[
+                                    `Shared by ${sharedPeopleName(mission)}`,
+                                    finishedAgo(mission.closed_at ?? mission.updated_at, now),
+                                ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                onOpen={onOpenMission}
+                            />
+                        ))}
+                    </div>
+                </section>
+            ) : null}
+        </>
+    );
+}
+
+export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElement {
     const {
         now,
         weeks,
@@ -444,9 +634,11 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     } = props;
     const [weekView, setWeekView] = useState(() => readProjectsView("week"));
     const [allView, setAllView] = useState(() => readProjectsView("all"));
-    const view = page.kind === "all" ? allView : weekView;
+    // Shared tabs follow the weekly pages' Tiles or List.
+    const allPage = page.kind === "all" && !(props.sharedView && props.sharedView.tab !== "owner");
+    const view = allPage ? allView : weekView;
     const setView = (next: ProjectsView): void => {
-        const destination = page.kind === "all" ? "all" : "week";
+        const destination = allPage ? "all" : "week";
         saveProjectsView(destination, next);
         (destination === "all" ? setAllView : setWeekView)(next);
     };
@@ -512,6 +704,24 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
 
     const needs = useMemo(() => new Map(projects.map((project) => [project.num, project.needs_you])), [projects]);
 
+    // Shared with you: the landing's switch, the sidebar group and the shares a tab shows.
+    const sharedRows = Array.isArray(props.shared) ? props.shared : [];
+    const hasShares = sharedRows.length > 0;
+    const sharedView: SharedView = hasShares
+        ? (props.sharedView ?? { tab: "owner", person: null })
+        : { tab: "owner", person: null };
+    const sharedPage =
+        sharedView.tab === "editor" ||
+        sharedView.tab === "viewer" ||
+        (sharedView.tab === "all" && sharedView.person != null);
+    const setShared = (next: SharedView): void => {
+        props.onSharedView?.(next);
+        setPicking(false);
+        setMainShown(true);
+    };
+    const [sharedOpen, setSharedOpen] = useState(true);
+    const people = useMemo(() => sharedPeople(sharedRows), [sharedRows]);
+
     const go = (next: ProjectsPage): void => {
         onPage(next);
         setPicking(false);
@@ -521,8 +731,8 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     const navRow = (target: ProjectsPage, label: string, count?: number | null, icon?: React.ReactNode) => (
         <button
             type="button"
-            className={`mn_PxNav${props.detail == null && samePage(page, target) ? " mn_PxNav_on" : ""}`}
-            aria-current={props.detail == null && samePage(page, target) ? "page" : undefined}
+            className={`mn_PxNav${props.detail == null && !sharedPage && samePage(page, target) ? " mn_PxNav_on" : ""}`}
+            aria-current={props.detail == null && !sharedPage && samePage(page, target) ? "page" : undefined}
             onClick={() => go(target)}
         >
             {icon ? <span className="mn_PxNav_icon">{icon}</span> : null}
@@ -531,12 +741,73 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
         </button>
     );
 
+    // The sidebar's Shared with you: built like a week, its rows the top people, then Show all.
+    const everyoneOn = props.detail == null && sharedView.tab === "all" && sharedView.person === EVERYONE;
+    const sharedGroup = hasShares ? (
+        <div className="mn_PxWeek" data-shared-group="">
+            <div className="mn_PxWeek_row">
+                <button
+                    type="button"
+                    className={`mn_PxDisc${sharedOpen ? " mn_PxDisc_open" : ""}`}
+                    aria-label={`${sharedOpen ? "Hide" : "Show"} the people who share with you`}
+                    aria-expanded={sharedOpen}
+                    onClick={() => setSharedOpen((value) => !value)}
+                >
+                    <ChevronRightIcon aria-hidden="true" />
+                </button>
+                <button
+                    type="button"
+                    className={`mn_PxNav${everyoneOn ? " mn_PxNav_on" : ""}`}
+                    aria-current={everyoneOn ? "page" : undefined}
+                    onClick={() => setShared({ tab: "all", person: EVERYONE })}
+                >
+                    <span className="mn_PxNav_label">Shared with you</span>
+                    <span className="mn_PxNav_count">{openShares(sharedRows)}</span>
+                </button>
+            </div>
+            {sharedOpen ? (
+                <div className="mn_PxWeek_projects">
+                    {people.slice(0, SIDEBAR_PEOPLE).map((person) => {
+                        const on =
+                            props.detail == null
+                                ? sharedView.tab === "all" && sharedView.person === person.key
+                                : props.sharedSelected === person.key;
+                        return (
+                            <button
+                                key={person.key}
+                                type="button"
+                                className={`mn_PxSideProject${on ? " mn_PxSideProject_on" : ""}`}
+                                aria-current={on ? "page" : undefined}
+                                onClick={() => setShared({ tab: "all", person: person.key })}
+                            >
+                                <span className="mn_PxSideProject_title">{person.name}</span>
+                                {person.forYou ? (
+                                    <span className="mn_PxSideProject_need" title="Needs you">
+                                        {person.forYou}
+                                    </span>
+                                ) : null}
+                            </button>
+                        );
+                    })}
+                    <button
+                        type="button"
+                        className="mn_PxSideProject"
+                        onClick={() => setShared({ tab: "all", person: EVERYONE })}
+                    >
+                        <span className="mn_PxSideProject_title">Show all ({openShares(sharedRows)})</span>
+                    </button>
+                </div>
+            ) : null}
+        </div>
+    ) : null;
+
     const openProjects = projects.filter((project) => project.state === "open").length;
     // The pages, as the sidebar lists them (with each week's projects) and as the narrow picker does.
     const pages = (wide: boolean): React.ReactElement => (
         <>
             {weeks === undefined || weeks === "error" ? <Status loaded={weeks} onRetry={onRetry} /> : null}
-            {weekList.map((week) => {
+            {weekList.map((week, index) => {
+                const shares = wide && index === 0 ? sharedGroup : null;
                 if (!wide)
                     return (
                         <React.Fragment key={week.week}>
@@ -553,46 +824,50 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                           )
                         : undefined;
                 return (
-                    <div key={week.week} className="mn_PxWeek">
-                        <div className="mn_PxWeek_row">
-                            {week.moved > 0 ? (
-                                <button
-                                    type="button"
-                                    className={`mn_PxDisc${expanded ? " mn_PxDisc_open" : ""}`}
-                                    aria-label={`${expanded ? "Hide" : "Show"} the projects that moved`}
-                                    aria-expanded={expanded}
-                                    onClick={() => toggle(week.week)}
-                                >
-                                    <ChevronRightIcon aria-hidden="true" />
-                                </button>
-                            ) : (
-                                <span className="mn_PxDisc mn_PxDisc_none" />
-                            )}
-                            {navRow({ kind: "week", week: week.week }, weekLabel(week, now))}
-                        </div>
-                        {expanded && rows ? (
-                            <div className="mn_PxWeek_projects">
-                                {rows.map((row) => (
+                    <React.Fragment key={week.week}>
+                        <div className="mn_PxWeek">
+                            <div className="mn_PxWeek_row">
+                                {week.moved > 0 ? (
                                     <button
-                                        key={row.num}
                                         type="button"
-                                        className={`mn_PxSideProject${row.num === props.selectedProject ? " mn_PxSideProject_on" : ""}`}
-                                        aria-current={row.num === props.selectedProject ? "page" : undefined}
-                                        onClick={() => onOpenProject(row.num)}
+                                        className={`mn_PxDisc${expanded ? " mn_PxDisc_open" : ""}`}
+                                        aria-label={`${expanded ? "Hide" : "Show"} the projects that moved`}
+                                        aria-expanded={expanded}
+                                        onClick={() => toggle(week.week)}
                                     >
-                                        <span className="mn_PxSideProject_title">{row.title}</span>
-                                        {needs.get(row.num) ? (
-                                            <span className="mn_PxSideProject_need" title="Needs you">
-                                                {needs.get(row.num)}
-                                            </span>
-                                        ) : null}
+                                        <ChevronRightIcon aria-hidden="true" />
                                     </button>
-                                ))}
+                                ) : (
+                                    <span className="mn_PxDisc mn_PxDisc_none" />
+                                )}
+                                {navRow({ kind: "week", week: week.week }, weekLabel(week, now))}
                             </div>
-                        ) : null}
-                    </div>
+                            {expanded && rows ? (
+                                <div className="mn_PxWeek_projects">
+                                    {rows.map((row) => (
+                                        <button
+                                            key={row.num}
+                                            type="button"
+                                            className={`mn_PxSideProject${row.num === props.selectedProject ? " mn_PxSideProject_on" : ""}`}
+                                            aria-current={row.num === props.selectedProject ? "page" : undefined}
+                                            onClick={() => onOpenProject(row.num)}
+                                        >
+                                            <span className="mn_PxSideProject_title">{row.title}</span>
+                                            {needs.get(row.num) ? (
+                                                <span className="mn_PxSideProject_need" title="Needs you">
+                                                    {needs.get(row.num)}
+                                                </span>
+                                            ) : null}
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : null}
+                        </div>
+                        {shares}
+                    </React.Fragment>
                 );
             })}
+            {wide && weekList.length === 0 ? sharedGroup : null}
             {moreWeeks && onMoreWeeks ? (
                 <>
                     {props.moreWeeksError ? <p role="status">Couldn't load earlier weeks.</p> : null}
@@ -654,6 +929,27 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
         </div>
     );
 
+    // Owner · Editor · Viewer · All: the same switch as Tiles | List, on the landing and the shares.
+    const tabSwitch =
+        hasShares && (page.kind === "week" || sharedPage) ? (
+            <div className="mn_PxHead">
+                <div className="mn_Seg mn_PxRoles" role="tablist" aria-label="Projects by role">
+                    {SHARED_TABS.map(({ id, label }) => (
+                        <button
+                            key={id}
+                            type="button"
+                            role="tab"
+                            aria-selected={sharedView.tab === id}
+                            className={`mn_Seg_item${sharedView.tab === id ? " mn_Seg_item_on" : ""}`}
+                            onClick={() => setShared({ tab: id, person: null })}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+        ) : null;
+
     const listRows = (
         loaded: Loaded<{ total: number; rows: TimelineListRow[] }>,
         note: (row: TimelineListRow) => string | null,
@@ -683,11 +979,44 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
             </div>
         );
 
+    // All, unfiltered: the owners' projects among the week's own.
+    const mixed =
+        sharedView.tab === "all" && !sharedPage
+            ? [...sharedProjects(sharedRows).values()]
+                  .filter((group) => group.open.length > 0)
+                  .sort((a, b) => b.latest - a.latest)
+            : [];
+    const sharedCard = (group: SharedProjectGroup): React.ReactElement => (
+        <SharedCard key={group.key} group={group} view={view} mediaUrl={mediaUrl} onOpen={props.onOpenSharedProject} />
+    );
+    const sharedPerson =
+        sharedView.person && sharedView.person !== EVERYONE
+            ? (people.find((person) => person.key === sharedView.person) ??
+              (() => {
+                  const mission = sharedRows.find((row) => sharedKeyOf(row) === sharedView.person);
+                  return mission ? { key: sharedView.person, name: sharedPeopleName(mission) } : undefined;
+              })())
+            : undefined;
+    const sharedShown = sharedPage
+        ? sharesFor(sharedRows, sharedView.tab, sharedView.person === EVERYONE ? null : sharedView.person)
+        : [];
+
     let body: React.ReactNode;
-    if (page.kind === "week") {
+    if (sharedPage) {
+        body = (
+            <SharedLanding
+                rows={sharedShown}
+                view={view}
+                now={now}
+                mediaUrl={mediaUrl}
+                onOpenProject={props.onOpenSharedProject}
+                onOpenMission={props.onOpenSharedMission}
+            />
+        );
+    } else if (page.kind === "week") {
         if (weekData === undefined || weekData === "error")
             body = <Status loaded={weekData} onRetry={() => onLoadWeek(page.week)} />;
-        else if (weekData.stories.length === 0 && weekData.also.length === 0)
+        else if (weekData.stories.length === 0 && weekData.also.length === 0 && mixed.length === 0)
             body = (
                 <div className="mn_PxStatus mn_PxEmpty">
                     <b>Nothing moved</b>
@@ -699,24 +1028,27 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                 <>
                     {weekData.lede ? <p className="mn_PxLede">{weekData.lede}</p> : null}
                     <div className={view === "tiles" ? "mn_PxGrid" : "mn_PxList"}>
-                        {weekData.stories.map((story) => (
-                            <ProjectCard
-                                key={story.project.id}
-                                title={story.title?.trim() || story.project.title}
-                                media={story.media}
-                                view={view}
-                                mediaUrl={mediaUrl}
-                                onOpen={() => onOpenProject(story.project.num)}
-                            >
-                                {story.title?.trim() && story.title.trim() !== story.project.title ? (
-                                    <span className="mn_PxCard_project">{story.project.title}</span>
-                                ) : null}
-                                {story.sentence ? (
-                                    <span className="mn_PxCard_text">{snippetText(story.sentence)}</span>
-                                ) : null}
-                                <Marks story={story} />
-                            </ProjectCard>
-                        ))}
+                        {interleave(
+                            weekData.stories.map((story) => (
+                                <ProjectCard
+                                    key={story.project.id}
+                                    title={story.title?.trim() || story.project.title}
+                                    media={story.media}
+                                    view={view}
+                                    mediaUrl={mediaUrl}
+                                    onOpen={() => onOpenProject(story.project.num)}
+                                >
+                                    {story.title?.trim() && story.title.trim() !== story.project.title ? (
+                                        <span className="mn_PxCard_project">{story.project.title}</span>
+                                    ) : null}
+                                    {story.sentence ? (
+                                        <span className="mn_PxCard_text">{snippetText(story.sentence)}</span>
+                                    ) : null}
+                                    <Marks marks={story.marks} />
+                                </ProjectCard>
+                            )),
+                            mixed.map(sharedCard),
+                        )}
                     </div>
                     {weekData.also.length > 0 ? (
                         <button type="button" className="mn_PxAlso" onClick={() => go({ kind: "all" })}>
@@ -830,28 +1162,60 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                 {detail != null ? (
                     <div className="mn_PxDetail">{detail}</div>
                 ) : stacked && !mainShown ? null : (
-                    <section className="mn_PxMain" aria-label={pageTitle(page, week, now)}>
+                    <section
+                        className="mn_PxMain"
+                        aria-label={
+                            sharedPage
+                                ? sharedView.tab === "all"
+                                    ? "Shared with you"
+                                    : SHARED_TABS.find((tab) => tab.id === sharedView.tab)?.label
+                                : pageTitle(page, week, now)
+                        }
+                    >
                         {stacked ? (
                             <button type="button" className="mn_Back mn_PxBack" onClick={() => setMainShown(false)}>
                                 <ChevronLeftIcon aria-hidden="true" />
                                 Back
                             </button>
                         ) : null}
-                        <header className="mn_PxHead">
-                            {phone && page.kind !== "all" ? null : (
-                                <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>
-                            )}
-                            {week ? <span className="mn_PxHead_range">{weekRange(week)}</span> : null}
-                            <span className="mn_Spacer" />
-                            {page.kind === "week" || page.kind === "all" ? viewSwitch : null}
-                            {stacked && (
-                                <TrackerHeadStacked.Provider value={true}>
-                                    <TrackerHeadArrows />
-                                </TrackerHeadStacked.Provider>
-                            )}
-                        </header>
+                        {tabSwitch}
+                        {sharedPage ? (
+                            <header className="mn_PxHead">
+                                {sharedView.tab === "all" ? (
+                                    <h1 className="mn_PageTitle">
+                                        {sharedPerson ? `Shared by ${sharedPerson.name}` : "Shared with you"}
+                                    </h1>
+                                ) : null}
+                                <span className="mn_PxHead_range">{sharedSummary(sharedShown, sharedView.tab)}</span>
+                                {sharedPerson ? (
+                                    <button
+                                        type="button"
+                                        className="mn_TextButton"
+                                        onClick={() => setShared({ tab: "all", person: EVERYONE })}
+                                    >
+                                        Everyone
+                                    </button>
+                                ) : null}
+                                <span className="mn_Spacer" />
+                                {viewSwitch}
+                            </header>
+                        ) : (
+                            <header className="mn_PxHead">
+                                {phone && page.kind !== "all" ? null : (
+                                    <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>
+                                )}
+                                {week ? <span className="mn_PxHead_range">{weekRange(week)}</span> : null}
+                                <span className="mn_Spacer" />
+                                {page.kind === "week" || page.kind === "all" ? viewSwitch : null}
+                                {stacked && (
+                                    <TrackerHeadStacked.Provider value={true}>
+                                        <TrackerHeadArrows />
+                                    </TrackerHeadStacked.Provider>
+                                )}
+                            </header>
+                        )}
                         {body}
-                        {phone && page.kind === "week" ? (
+                        {phone && page.kind === "week" && !sharedPage ? (
                             <div className="mn_PxFoot">
                                 {footRow({ kind: "all" }, "All projects", openProjects, <ProjectsIcon />)}
                                 <h3 className="mn_Section mn_PxSide_caption">Worth a look</h3>

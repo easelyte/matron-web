@@ -15,24 +15,32 @@ import { projectSectionTitles } from "./ProjectSummary";
 export function ProjectSectionFrame({
     section,
     onBack,
+    title,
+    backLabel = "Back to project",
     children,
-}: React.PropsWithChildren<{ section: ProjectSection; onBack: () => void }>): React.ReactElement {
+}: React.PropsWithChildren<{
+    section: ProjectSection;
+    onBack: () => void;
+    /** The heading; by default the section's name. A shared project names itself. */
+    title?: string;
+    backLabel?: string;
+}>): React.ReactElement {
     const heading = useRef<HTMLHeadingElement>(null);
     useEffect(() => {
         heading.current?.focus({ preventScroll: true });
-    }, [section]);
+    }, [section, title]);
     return (
         <div className="mn_PageHost mn_ProjectHost mn_PjSummaryHost">
             <div className="mn_Page">
                 <header className="mn_PageHead">
-                    <button className="mn_PjBack" type="button" onClick={onBack} aria-label="Back to project">
+                    <button className="mn_PjBack" type="button" onClick={onBack} aria-label={backLabel}>
                         <ChevronLeftIcon aria-hidden="true" />
                     </button>
                     <TrackerHeadArrows />
                 </header>
                 <div className="mn_PjBody" data-project-view={section}>
                     <h1 className="mn_PageTitle" ref={heading} tabIndex={-1}>
-                        {projectSectionTitles[section]}
+                        {title ?? projectSectionTitles[section]}
                     </h1>
                     {children}
                 </div>
