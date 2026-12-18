@@ -30,28 +30,24 @@ const projects: Record<string, SharedOwnerProject> = {
         id: "pj_sm1",
         num: 12,
         title: "Mobile app",
-        sentence: "Onboarding is being redesigned, and push opt-in is up.",
         media: { blob_id: "fixture-docs-tile", content_type: "image/svg+xml", name: "onboarding.svg" },
     },
     messaging: {
         id: "pj_sm2",
         num: 4,
         title: "Messaging",
-        sentence: "The launch messaging is drafted and out for review.",
         media: null,
     },
     pricing: {
         id: "pj_sm3",
         num: 9,
         title: "Pricing",
-        sentence: "Plan names and the pricing page are being settled.",
         media: { blob_id: "fixture-docs-palette", content_type: "image/svg+xml", name: "plans.svg" },
     },
     infra: {
         id: "pj_sm4",
         num: 33,
         title: "Infra",
-        sentence: "Staging moves to the new database on Thursday.",
         media: null,
     },
 };

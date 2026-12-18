@@ -70,6 +70,11 @@ export interface SharedProjectGroup {
     person: string;
     personName: string;
     project: SharedOwnerProject;
+    /**
+     * The tile's line: the first sentence of the newest status among these shared missions (open
+     * ones first). Never the project's own status, which the journal does not send a grantee.
+     */
+    sentence: string | null;
     open: SharedMission[];
     done: SharedMission[];
     forYou: number;
@@ -89,6 +94,21 @@ export interface SharedPersonGroup {
     loose: SharedMission[];
 }
 
+/** The first sentence of a status: up to the first . ! or ? that ends a sentence. */
+export function firstSentence(text: string): string {
+    const trimmed = text.trim();
+    return /^.*?[.!?](?=\s|$)/s.exec(trimmed)?.[0] ?? trimmed;
+}
+
+function newestStatus(missions: SharedMission[]): string | null {
+    let best: SharedMission | null = null;
+    for (const mission of missions) {
+        if (!mission.status?.trim()) continue;
+        if (!best || (mission.status_updated_at ?? 0) > (best.status_updated_at ?? 0)) best = mission;
+    }
+    return best ? firstSentence(best.status!) : null;
+}
+
 export const projectKey = (person: string, projectId: string): string => `${person}|${projectId}`;
 
 /** The owners' projects the shown shares fall in, open or not. */
@@ -101,13 +121,24 @@ export function sharedProjects(rows: SharedMission[]): Map<string, SharedProject
         const key = projectKey(person, project.id);
         let group = out.get(key);
         if (!group) {
-            group = { key, person, personName: personName(mission), project, open: [], done: [], forYou: 0, latest: 0 };
+            group = {
+                key,
+                person,
+                personName: personName(mission),
+                project,
+                sentence: null,
+                open: [],
+                done: [],
+                forYou: 0,
+                latest: 0,
+            };
             out.set(key, group);
         }
         (isOpen(mission) ? group.open : group.done).push(mission);
         group.forYou += forYouOf(mission);
         if (isOpen(mission)) group.latest = Math.max(group.latest, sharedActivity(mission));
     }
+    for (const group of out.values()) group.sentence = newestStatus(group.open) ?? newestStatus(group.done);
     return out;
 }
 

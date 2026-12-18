@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  * card, and none of the owner's actions (close, move, copy link).
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { oneLine } from "../../tracker/format";
@@ -106,17 +106,22 @@ export function SharedMissionPage({
 }): React.ReactElement {
     const [detail, setDetail] = useState<MissionDetail | "error" | undefined>(undefined);
     const [attempt, setAttempt] = useState(0);
+    // The list refreshes its rows; the detail is read once per mission (or per retry), with the
+    // newest row the list has at the time it lands.
+    const latest = useRef(mission);
+    latest.current = mission;
+    const missionId = mission.id;
     useEffect(() => {
         let live = true;
         setDetail(undefined);
-        client.fetchSharedMission(mission.id).then(
-            (out) => live && setDetail(asShared({ ...out, mission: { ...mission, ...out.mission } })),
+        client.fetchSharedMission(missionId).then(
+            (out) => live && setDetail(asShared({ ...out, mission: { ...latest.current, ...out.mission } })),
             () => live && setDetail("error"),
         );
         return () => {
             live = false;
         };
-    }, [client, mission, attempt]);
+    }, [client, missionId, attempt]);
     // Until it loads (or when it cannot), the row's own fields stand in.
     const shown: MissionDetail =
         detail && detail !== "error" ? detail : { mission, milestones: [], items: [], conversations: [] };

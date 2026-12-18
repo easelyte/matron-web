@@ -492,9 +492,7 @@ function SharedCard({
             onOpen={() => onOpen?.(group.key)}
         >
             <span className="mn_PxCard_project">Shared by {group.personName}</span>
-            {group.project.sentence ? (
-                <span className="mn_PxCard_text">{snippetText(group.project.sentence)}</span>
-            ) : null}
+            {group.sentence ? <span className="mn_PxCard_text">{snippetText(group.sentence)}</span> : null}
             <Marks marks={{ for_you: group.forYou, done: group.done.length, next: false }} />
         </ProjectCard>
     );
@@ -707,7 +705,10 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
     // Shared with you: the landing's switch, the sidebar group and the shares a tab shows.
     const sharedRows = Array.isArray(props.shared) ? props.shared : [];
     const hasShares = sharedRows.length > 0;
-    const sharedView: SharedView = hasShares
+    // The switch stays when nothing is shared (or the journal cannot say): Editor then reads
+    // "Nothing shared" rather than the landing jumping when a share comes or goes.
+    const roles = props.onSharedView != null;
+    const sharedView: SharedView = roles
         ? (props.sharedView ?? { tab: "owner", person: null })
         : { tab: "owner", person: null };
     const sharedPage =
@@ -931,7 +932,7 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
 
     // Owner · Editor · Viewer · All: the same switch as Tiles | List, on the landing and the shares.
     const tabSwitch =
-        hasShares && (page.kind === "week" || sharedPage) ? (
+        roles && (page.kind === "week" || sharedPage) ? (
             <div className="mn_PxHead">
                 <div className="mn_Seg mn_PxRoles" role="tablist" aria-label="Projects by role">
                     {SHARED_TABS.map(({ id, label }) => (

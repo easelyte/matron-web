@@ -1499,14 +1499,16 @@ export interface Mission {
     handed_over?: { to: string };
 }
 
-/** The owner's project a shared mission is filed in (`owner_project` on a shared row). */
+/**
+ * The owner's project a shared mission is filed in (`owner_project` on a shared row): its name and
+ * id only. The journal never sends a grantee the project's status, its other missions or files; a
+ * tile's line comes from the shared missions' own statuses.
+ */
 export interface SharedOwnerProject {
     id: string;
     num: number;
     title: string;
-    /** The first sentence of the project's status; null when it has none or it is private. */
-    sentence: string | null;
-    /** The project's newest picture the viewer may read; null when none. */
+    /** The newest picture attached in the missions shared with the viewer; null when none. */
     media: TimelineMedia | null;
 }
 

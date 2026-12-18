@@ -75,6 +75,15 @@ async function click(text: string, selector = "button"): Promise<void> {
 
 const tab = (label: string): Promise<void> => click(label, "[role=tab]");
 
+/** Comes back to the window `minutes` later, when the shares are read again. */
+async function refresh(minutes: number): Promise<void> {
+    const later = Date.now() + minutes * 60_000;
+    jest.spyOn(Date, "now").mockReturnValue(later);
+    await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+    });
+}
+
 describe("Shared with you on Projects", () => {
     it("puts Owner · Editor · Viewer · All on the landing, the same switch as Tiles | List", async () => {
         await mount(sharedClient(sharedFixture(NOW)));
@@ -203,13 +212,62 @@ describe("Shared with you on Projects", () => {
         expect($$(".mn_NeedPill")).toHaveLength(0);
     });
 
-    it("no shares, or a journal that cannot list them: no switch and no sidebar group", async () => {
+    it("no shares, or a journal that cannot list them: the switch stays, the sidebar group does not", async () => {
         for (const shares of [[], "error"] as const) {
             await mount(sharedClient(shares as SharedMission[] | "error"));
-            expect(container.querySelector(".mn_PxRoles")).toBeNull();
+            expect(container.querySelector(".mn_PxRoles")).not.toBeNull();
             expect(container.querySelector("[data-shared-group]")).toBeNull();
+            await tab("Editor");
+            expect(container.querySelector(".mn_PxEmpty")?.textContent).toContain("Nothing shared");
             act(() => root.unmount());
             root = createRoot(container);
         }
+    });
+
+    it("switching tabs keeps the week you were on", async () => {
+        await mount(sharedClient(sharedFixture(NOW)));
+        await click("Last week", ".mn_PxWeek_row .mn_PxNav");
+        expect(container.querySelector(".mn_PxNav_on")?.textContent).toContain("Last week");
+        await tab("Editor");
+        await tab("Owner");
+        expect(container.querySelector(".mn_PxNav_on")?.textContent).toContain("Last week");
+        // From a list page, a person in the sidebar comes back to that week too.
+        await click("All projects", ".mn_PxNav");
+        await click("Sam", ".mn_PxSideProject");
+        await tab("All");
+        expect(container.querySelector(".mn_PxNav_on")?.textContent).toContain("Last week");
+    });
+
+    it("a share revoked while its page is open: the page closes and stays closed", async () => {
+        const shares = sharedFixture(NOW);
+        const client = sharedClient(shares);
+        const list = (client as unknown as { fetchSharedMissions: jest.Mock }).fetchSharedMissions;
+        await mount(client);
+        await tab("Viewer");
+        await click("Infra", ".mn_PxCard");
+        expect(container.querySelector(".mn_PjBody h1")?.textContent).toBe("Infra");
+        // Carol ends her shares; the next read drops them.
+        list.mockResolvedValue(shares.filter((m) => m.owner.name !== "Carol"));
+        await refresh(10);
+        expect(container.querySelector(".mn_PjBody")).toBeNull();
+        // Shared again later: the page does not reopen by itself.
+        list.mockResolvedValue(shares);
+        await refresh(20);
+        expect(container.querySelector(".mn_PjBody")).toBeNull();
+    });
+
+    it("a shared mission is read once per mission, not again when the list refreshes", async () => {
+        const client = sharedClient(sharedFixture(NOW));
+        const list = (client as unknown as { fetchSharedMissions: jest.Mock }).fetchSharedMissions;
+        await mount(client);
+        await tab("Viewer");
+        await click("Infra", ".mn_PxCard");
+        await click("Staging database move", "[data-mission-state] button");
+        expect(client.fetchSharedMission).toHaveBeenCalledTimes(1);
+        list.mockResolvedValue(sharedFixture(NOW));
+        await refresh(10);
+        expect(list.mock.calls.length).toBeGreaterThan(1);
+        expect(client.fetchSharedMission).toHaveBeenCalledTimes(1);
+        expect($$(".mn_Card").some((card) => card.textContent?.startsWith("Shared with you"))).toBe(true);
     });
 });

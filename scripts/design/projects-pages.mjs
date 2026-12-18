@@ -83,9 +83,13 @@ export const PARTS = {
     newMission: { app: ".mn_PageHead .mn_PillButton", proto: ".dh2 button.b" },
     headIcon: { app: ".mn_PageHead .mn_IconButton", proto: ".dh2 .ib" },
     needPill: { app: ".mn_PageHead .mn_NeedPill", proto: ".dtitle .pill-n", protoPhone: ".pg2 .pill-n" },
-    seg: { app: ".mn_PxHead .mn_Seg, .mn_PageHead .mn_Seg, .mn_Page .mn_Seg", proto: ".seg2" },
-    segOn: { app: ".mn_Seg_item_on", proto: ".seg2 > .on" },
-    segOff: { app: ".mn_Seg_item:not(.mn_Seg_item_on)", proto: ".seg2 > button:not(.on)" },
+    // The view switch (Tiles | List, Summary | Missions | Files), not Owner · Editor · Viewer · All above it.
+    seg: {
+        app: ".mn_PxHead .mn_Seg:not(.mn_PxRoles), .mn_PageHead .mn_Seg, .mn_Page .mn_Seg",
+        proto: ".seg2",
+    },
+    segOn: { app: ".mn_Seg:not(.mn_PxRoles) .mn_Seg_item_on", proto: ".seg2 > .on" },
+    segOff: { app: ".mn_Seg:not(.mn_PxRoles) .mn_Seg_item:not(.mn_Seg_item_on)", proto: ".seg2 > button:not(.on)" },
     // Projects page body
     grid: { app: ".mn_PxGrid", proto: ".pgrid" },
     tile: { app: ".mn_PxCard", proto: ".pcard" },

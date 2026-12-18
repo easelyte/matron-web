@@ -61,6 +61,8 @@ class ProjectsCache {
     shared: Loaded<SharedMission[]> = undefined;
     sharedView: SharedView = { tab: "owner", person: null };
     sharedOpen: SharedOpen | null = null;
+    /** The week page last shown, where the shares come back to from a list page. */
+    lastWeek: string | null = null;
     private fetchedAt = new Map<string, number>();
     private inFlight = new Map<string, Promise<void>>();
     private listeners = new Set<() => void>();
@@ -143,6 +145,7 @@ class ProjectsCache {
                         this.page.week === prior[0].week)
                 ) {
                     this.page = newest ? { kind: "week", week: newest.week } : { kind: "all" };
+                    if (newest) this.lastWeek = newest.week;
                 }
             },
             () => {
@@ -181,19 +184,40 @@ class ProjectsCache {
             () => this.client.fetchSharedMissions(),
             (out) => {
                 this.shared = out;
+                this.dropRevoked(out);
             },
             () => {
                 if (!Array.isArray(this.shared)) this.shared = "error";
             },
         );
 
+    /**
+     * A share revoked (or its owner gone) takes its open page with it, for good: sharing it again
+     * later does not reopen it. A person filter with nothing left goes back to everyone.
+     */
+    private dropRevoked(rows: SharedMission[]): void {
+        const open = this.sharedOpen;
+        if (
+            (open?.kind === "project" && !sharedProjects(rows).has(open.key)) ||
+            (open?.kind === "mission" && !rows.some((row) => row.id === open.id))
+        ) {
+            this.sharedOpen = null;
+        }
+        const person = this.sharedView.person;
+        if (person && person !== EVERYONE && !rows.some((row) => personKey(row) === person)) {
+            this.sharedView = { ...this.sharedView, person: EVERYONE };
+        }
+    }
+
     /** Leaves any shared page and shows the shares the switch or the sidebar picked. */
     showShared = (view: SharedView): void => {
         this.sharedView = view;
         this.sharedOpen = null;
         if (view.tab !== "owner" && this.page.kind !== "week") {
-            const newest = Array.isArray(this.weeks) ? this.weeks[0] : undefined;
-            if (newest) this.select({ kind: "week", week: newest.week });
+            // Back to the week the user was on, not the newest one.
+            const weeks = Array.isArray(this.weeks) ? this.weeks : [];
+            const week = weeks.find((row) => row.week === this.lastWeek) ?? weeks[0];
+            if (week) this.select({ kind: "week", week: week.week });
         }
         this.changed();
     };
@@ -285,6 +309,7 @@ class ProjectsCache {
 
     select = (page: ProjectsPage): void => {
         this.page = page;
+        if (page.kind === "week") this.lastWeek = page.week;
         this.changed();
         if (page.kind === "week") {
             const data = this.weekPages[page.week];

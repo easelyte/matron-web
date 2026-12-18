@@ -70,6 +70,20 @@ describe("Shared with you: the model", () => {
         expect(titles(finishedShares(rows))).toEqual(["Log retention policy", "Old plan tiers"]);
     });
 
+    it("takes a tile's sentence from the newest status among its shared missions, never the project", () => {
+        const infra = [...sharedProjects(rows).values()].find((p) => p.project.title === "Infra")!;
+        expect(infra.sentence).toBe("The copy finished overnight.");
+        // Per level: the Viewer tab's Infra tile speaks only for the Viewer share.
+        const viewer = [...sharedProjects(sharesFor(rows, "viewer")).values()].find(
+            (p) => p.project.title === "Infra",
+        )!;
+        expect(viewer.sentence).toBe("A full restore took 14 minutes.");
+        // No status on any shared mission: no sentence.
+        const quiet = sharedProjects(rows.map((m) => ({ ...m, status: null })));
+        expect([...quiet.values()].every((p) => p.sentence === null)).toBe(true);
+        expect("sentence" in rows[0].owner_project!).toBe(false);
+    });
+
     it("counts per level: the Editor tab's Messaging card has only its Editor share", () => {
         const editor = sharedPeople(sharesFor(rows, "editor"));
         const messaging = editor.find((p) => p.name === "Sam")!.projects.find((p) => p.project.title === "Messaging")!;
