@@ -21,6 +21,8 @@ Please see LICENSE files in the repository root for full details.
  *   &perror=summary|history|files|decisions &pcompat=1        errors, including the missing summary endpoint
  *   &pdecisionpage=1 &pmilestone=1 &pcoordinator=1             decision paging, status fallback, chat destination
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
+ *   &shared=1|legacy|error                                 Shared with you: made-up shares (legacy: as an older
+ *                                                          journal sends them; error: the list fails)
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
  *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
@@ -30,6 +32,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=chats&pins=0                                    Chats demo without rail pins
  *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
+ *   ?screen=chats&coordinatorSpawns=1|waiting               the Coordinator with two auto-approved spawns (+ one waiting)
  *   &box-picture=1                                         give a fixture box a picture
  *   &quietreq=menu|list-loading|list|list-large|list-empty|list-error|answers-loading|answers|answers-tables|answers-empty|answers-error
  *       Coordinator requests data and deterministic read states, opened by the design driver
@@ -75,6 +78,7 @@ import {
     chatsDemoEvents,
     coordinatorIdentityEvents,
     coordinatorQuietEvents,
+    coordinatorSpawnEvents,
     ITEM_REF_TITLES,
     itemRefsEvent,
     chatsDemoCodexLines,
@@ -126,6 +130,11 @@ import {
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
 import { projectFixture, projectSummaryFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
+import {
+    legacySharedFixture,
+    sharedDetailFixture,
+    sharedFixture,
+} from "../../src/journal/new/projects/shared-fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
@@ -729,6 +738,23 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     };
     timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
     timelineStub.fetchTimelineFinished = async () => timeline.finished;
+    // Shared with you: none unless asked for.
+    const sharedParam = params.get("shared");
+    const shares = sharedParam === "legacy" ? legacySharedFixture(now) : sharedParam ? sharedFixture(now) : [];
+    client.fetchSharedMissions = async () => {
+        if (sharedParam === "error") throw new JournalApiError("Bad request", 400);
+        return shares;
+    };
+    client.fetchSharedMission = async (id: string) => {
+        const mission = shares.find((row) => row.id === id);
+        if (!mission) throw new JournalApiError("Not found", 404);
+        return sharedDetailFixture(mission, now);
+    };
+    if (sharedParam && screen === "projects") {
+        const mediaUrl = client.mediaUrl.bind(client);
+        client.mediaUrl = (id, preview) =>
+            projectArtwork[id] ? Promise.resolve(projectArtwork[id]) : mediaUrl(id, preview);
+    }
     if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };
         // A background tracker read must not reintroduce a shell bar above Projects.
@@ -1342,7 +1368,9 @@ function mountChats(): void {
                             }
                           : {}),
                       ...(params.has("media") ? { title: "Landscapes", session_state: "idle" as const } : {}),
-                      ...(params.has("systemDay") ? { title: "Coordinator", session_state: "idle" as const } : {}),
+                      ...(params.has("systemDay") || params.has("coordinatorSpawns")
+                          ? { title: "Coordinator", session_state: "idle" as const }
+                          : {}),
                       ...(params.has("eventRows")
                           ? {
                                 title: "Release checks",
@@ -1456,6 +1484,15 @@ function mountChats(): void {
             ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
             : {}),
         ...(params.has("coordinatorQuiet") ? { events: coordinatorQuietEvents(selected, SESSION.username) } : {}),
+        ...(params.has("coordinatorSpawns")
+            ? {
+                  events: coordinatorSpawnEvents(
+                      selected,
+                      SESSION.username,
+                      params.get("coordinatorSpawns") === "waiting",
+                  ),
+              }
+            : {}),
         pendingMessages: [],
         connection: "online",
         journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
@@ -1505,7 +1542,9 @@ function mountChats(): void {
               }
             : {}),
         coordinatorConvoId:
-            params.has("coordinator") || params.has("coordinatorQuiet") ? selected : CHATS_DEMO_COORDINATOR,
+            params.has("coordinator") || params.has("coordinatorQuiet") || params.has("coordinatorSpawns")
+                ? selected
+                : CHATS_DEMO_COORDINATOR,
         ...(coordinatorPicture
             ? {
                   userSettings: { notices: false, display_mode: fixtureMode, coordinator_avatar: pictureId },
@@ -2649,14 +2688,29 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
     }
     if (parts === "filecards")
         return {
-            events: ["plan.docx", "bundle.zip", "notes.md", "budget.csv", "budget-large.csv"].map((name, index) => ({
+            events: [
+                ...["plan.docx", "bundle.zip", "notes.md", "budget.csv", "budget-large.csv"].map((name, index) => ({
                 type: "file",
                 seq: index + 1,
                 convo_id: convoId,
                 sender: "agent:bob",
                 ts: now + index * 1000,
-                payload: { blob_ref: `fixture-${name}`, name, size: name === "budget-large.csv" ? 300_000 : 3000 },
+                payload: {
+                    blob_ref: `fixture-${name}`,
+                    name,
+                    size: name === "budget-large.csv" ? 300_000 : 3000,
+                    ...(name === "notes.md" ? { caption: "Random pick: docs/notes.md" } : {}),
+                },
             })),
+                {
+                    type: "text",
+                    seq: 6,
+                    convo_id: convoId,
+                    sender: "agent:bob",
+                    ts: now + 6000,
+                    payload: { body: "Random pick: docs/notes.md" },
+                },
+            ],
         };
     if (parts === "media") return { events: mediaPartsEvents(now, convoId) };
     if (parts === "composer") return { events: [], ...composerPartsState(now, convoId) };

@@ -242,15 +242,35 @@ describe("MissionScreen", () => {
         expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Overview");
     });
 
-    it("lays the head out as one row: Back, the number before the title, the chip, then the switch", () => {
+    it("lays the head out as one row: Back, the number before the title, then the switch", () => {
         render();
         const header = document.querySelector(".mn_PageHead")!;
         const classes = [...header.children].map((el) => el.className.split(" ").pop()!);
         expect(classes.indexOf("mn_Back")).toBeLessThan(classes.indexOf("mn_MissionNum"));
-        expect(classes.indexOf("mn_MissionNum")).toBeLessThan(classes.indexOf("mn_PageTitle"));
-        expect(classes.indexOf("mn_PageTitle")).toBeLessThan(classes.indexOf("mn_NeedPill"));
+        expect(classes.indexOf("mn_MissionNum")).toBeLessThan(classes.indexOf("mn_Heading"));
+        expect(classes.indexOf("mn_Heading")).toBeLessThan(classes.indexOf("mn_NeedPill"));
         expect(classes.indexOf("mn_NeedPill")).toBeLessThan(classes.indexOf("mn_Seg"));
         expect(header.querySelector(".mn_Back .mn_Back_label")!.textContent).toBe("Back");
+    });
+
+    it("puts the project breadcrumb above the title and keeps only the number and Needs you in the meta", () => {
+        const props = render();
+        const crumb = document.querySelector<HTMLButtonElement>(".mn_Heading > .mn_MissionCrumb")!;
+        expect(crumb.nextElementSibling!.className).toContain("mn_Break_crumb");
+        expect(crumb.getAttribute("aria-label")).toBe("Open project Reliability");
+        expect(crumb.textContent).toBe("Reliability");
+        expect(document.querySelectorAll(".mn_ProjectChip")).toHaveLength(1);
+        expect(document.querySelector(".mn_PageHead > .mn_Sep")).toBeNull();
+        click(crumb);
+        expect(props.onOpenProject).toHaveBeenCalledWith(7);
+    });
+
+    it("shows no breadcrumb for a mission without a project", () => {
+        render({ project: null });
+        expect(document.querySelector(".mn_MissionCrumb")).toBeNull();
+        expect(document.querySelector(".mn_Break_crumb")).toBeNull();
+        expect(document.querySelector(".mn_MissionHost")!.hasAttribute("data-crumb")).toBe(false);
+        expect(text(".mn_PageTitle")).toEqual(["Fix hidden-tab battery drain"]);
     });
 
     it("hides Back where the Projects column shows, and puts Chats before Needs you on a phone", () => {
@@ -347,7 +367,7 @@ describe("MissionScreen", () => {
         const props = render();
         click(document.querySelector(".mn_Back"));
         expect(props.onBack).toHaveBeenCalled();
-        click(document.querySelector(".mn_ProjectChip"));
+        click(document.querySelector(".mn_MissionCrumb"));
         expect(props.onOpenProject).toHaveBeenCalledWith(7);
     });
 

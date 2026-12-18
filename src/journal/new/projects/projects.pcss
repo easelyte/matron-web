@@ -706,6 +706,17 @@ Please see LICENSE files in the repository root for full details.
     translate: 0 -50%;
 }
 
+/* Owner · Editor · Viewer · All keeps its words on a phone: the same switch, across its own row. */
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_PxRoles {
+    flex: 1 1 auto;
+    grid-auto-columns: 1fr;
+}
+
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_PxRoles .mn_Seg_item {
+    width: auto;
+    font-size: var(--matron-type-meta);
+}
+
 [data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_Seg_item_on {
     background: var(--mn-projects-seg-on);
     box-shadow: var(--matron-shadow-glass);

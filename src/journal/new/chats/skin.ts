@@ -93,6 +93,7 @@ export { withBlockedLinks } from "./markdown-parts";
 export { VoicePlayer } from "./VoicePlayer";
 export { NewVoiceRecordingBar } from "./NewVoiceRecordingBar";
 export { groupTimelineRows, systemThreadRows } from "./quiet-system";
+export { quietSpawnNoise } from "./quiet-spawns";
 export { QuietFold, SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
 
 export { EmptyState } from "../primitives/EmptyState";

@@ -14,6 +14,7 @@ import {
     type BoxDefaults,
     type BoxDefaultsPatch,
     type BoxStatus,
+    type SharedMission,
     type BriefingLatest,
     type BoxStatusLimitLine,
     type DeviceDTO,
@@ -1012,6 +1013,11 @@ export class JournalApi {
     public missions(state?: TrackerMissionListState): Promise<{ missions: Mission[] }> {
         const query = state ? `?state=${encodeURIComponent(state)}` : "";
         return this.json<{ missions: Mission[] }>(`/missions${query}`);
+    }
+
+    /** GET /missions?scope=shared — the missions other people share with the signed-in user. */
+    public sharedMissions(): Promise<{ missions: SharedMission[] }> {
+        return this.json<{ missions: SharedMission[] }>("/missions?scope=shared");
     }
 
     /** GET /projects — every project, newest activity first, with mission rollups. */

@@ -469,7 +469,7 @@ function ExpiredTile({
             ) : (
                 <>
                     <ExpiredFile filename={item.filename} contentType={item.contentType} />
-                    {item.caption && <div className="mj_FileCaption">{item.caption}</div>}
+                    {item.caption && <div className="mj_FileCaption mn_ExpiredCaption">{item.caption}</div>}
                 </>
             )}
         </div>

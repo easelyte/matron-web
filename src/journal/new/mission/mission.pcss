@@ -51,16 +51,17 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Head ---------- */
 
 /* One compact line: "#num title", the Needs you chip, then the Overview | Board switch and the menu on
-   the right. The Back link and the project chip sit above it where no Projects column shows (under
-   the stack line). On a phone it is the glass back circle, the large title and the glass menu circle, then
-   a meta line (project chip, number, Needs you) and the full-width switch. The frame is the shared
-   page header (../page/page.pcss). */
+   the right. The project breadcrumb sits above it, after the Back link where no Projects column
+   shows (under the stack line). On a phone it is the glass back circle, the title under the
+   breadcrumb and the glass menu circle, then a meta line (number, Needs you) and the full-width
+   switch. The frame is the shared page header (../page/page.pcss). */
 @container page (min-width: 600px) {
-    [data-look="new"] .mn_MissionHost .mn_PageHead > :is(.mn_PageTitle, .mn_MissionNum, .mn_NeedPill, .mn_StateTag) {
+    [data-look="new"] .mn_MissionHost .mn_PageHead > :is(.mn_MissionNum, .mn_NeedPill, .mn_StateTag),
+    [data-look="new"] .mn_MissionHost .mn_Heading > .mn_PageTitle {
         align-self: baseline;
     }
 
-    [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_PageTitle {
+    [data-look="new"] .mn_MissionHost .mn_PageHead .mn_PageTitle {
         margin-block-start: calc(
             (var(--matron-height-compact-button) - var(--matron-type-row-title) * var(--matron-line-compact-ratio)) / 2
         );
@@ -135,17 +136,61 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* Back and the project chip sit on their own line above the head, except beside the Projects
-   column (data-side="on", ProjectsScreen), which makes them redundant. */
+/* Back sits on its own line above the head, except beside the Projects column (data-side="on",
+   ProjectsScreen), which makes it redundant. */
 [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_Break_top {
     display: block;
     order: 3;
 }
 
 [data-look="new"] [data-side="on"] .mn_MissionHost .mn_Back,
-[data-look="new"] [data-side="on"] .mn_MissionHost .mn_ProjectChip,
 [data-look="new"] [data-side="on"] .mn_MissionHost .mn_PageHead > .mn_Break_top {
     display: none;
+}
+
+/* The breadcrumb: the project's glyph, its name (an ellipsis when long) and a chevron, in the meta
+   type and the secondary colour. Wide, it is a line of its own above the title row and the wrapper
+   adds no box. */
+[data-look="new"] .mn_MissionHost .mn_Heading {
+    display: contents;
+}
+
+@container page (min-width: 600px) {
+    [data-look="new"] .mn_MissionHost .mn_Heading > :is(.mn_MissionCrumb, .mn_Break_crumb) {
+        order: 4;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_Heading > .mn_Break_crumb {
+        display: block;
+    }
+}
+
+[data-look="new"] .mn_MissionHost .mn_Heading > .mn_PageTitle {
+    order: 5;
+}
+
+[data-look="new"] .mn_MissionHost .mn_MissionCrumb {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_MissionHost .mn_MissionCrumb svg {
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_MissionHost .mn_MissionCrumb .mn_MissionCrumb_next {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_MissionHost .mn_MissionCrumb:hover {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_MissionHost .mn_MissionCrumb:focus-visible {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-space-1);
+    border-radius: var(--matron-radius-inset);
 }
 
 @container page (max-width: 599px) {
@@ -162,18 +207,51 @@ Please see LICENSE files in the repository root for full details.
         order: 5;
     }
 
-    [data-look="new"] .mn_MissionHost .mn_ProjectChip {
-        order: 6;
+    /* The title and the breadcrumb above it share the column between the two circles, centred on
+       them. The breadcrumb's 44 tap area is an invisible hit area, so the pair keeps its height. */
+    [data-look="new"] .mn_MissionHost .mn_Heading {
+        display: flex;
+        flex: 1 1 0;
+        flex-direction: column;
+        align-self: flex-start;
+        order: 2;
+        min-width: 0;
     }
 
-    [data-look="new"] .mn_MissionHost .mn_Sep {
-        display: inline;
-        order: 7;
+    [data-look="new"] .mn_MissionHost[data-crumb] .mn_Heading {
+        padding-top: calc((var(--matron-height-glass) - var(--matron-line-meta) - var(--matron-line-row-title)) / 2);
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_Heading .mn_PageTitle {
+        flex: 0 1 auto;
+        order: 0;
+    }
+
+    [data-look="new"] .mn_MissionHost[data-crumb] .mn_Heading .mn_PageTitle {
+        padding-top: 0;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_MissionCrumb {
+        position: relative;
+        z-index: 2;
+        align-self: flex-start;
+        max-width: 100%;
+        min-height: 0;
+        order: 0;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_MissionCrumb::before {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 100%;
+        height: var(--matron-height-glass);
+        content: "";
+        translate: 0 -50%;
     }
 
     [data-look="new"] .mn_MissionHost .mn_MissionNum {
         order: 8;
-        margin-left: calc(var(--matron-space-2) * -1);
         font-size: inherit;
         letter-spacing: normal;
     }

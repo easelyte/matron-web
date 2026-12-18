@@ -2594,6 +2594,18 @@
       },
       "sideGap": {
         "height": 12
+      },
+      "crumb": {
+        "left": 16,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
       }
     },
     "web-1000": {
@@ -3098,6 +3110,18 @@
       },
       "sideGap": {
         "height": 12
+      },
+      "crumb": {
+        "left": 16,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
       }
     },
     "web-700": {
@@ -3482,7 +3506,19 @@
       "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
-      "sideGap": null
+      "sideGap": null,
+      "crumb": {
+        "left": 16,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      }
     },
     "iphone": {
       "pageTitle": {
@@ -3856,7 +3892,19 @@
       "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
-      "sideGap": null
+      "sideGap": null,
+      "crumb": {
+        "left": 72,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      }
     },
     "web-dark": {
       "pageTitle": {
@@ -4176,6 +4224,14 @@
           173,
           182,
           195,
+          255
+        ]
+      },
+      "crumb": {
+        "colour": [
+          175,
+          184,
+          198,
           255
         ]
       }
@@ -4500,6 +4556,14 @@
           195,
           255
         ]
+      },
+      "crumb": {
+        "colour": [
+          175,
+          184,
+          198,
+          255
+        ]
       }
     },
     "web-700-dark": {
@@ -4752,7 +4816,15 @@
       "sideNavCount": null,
       "sideCaption": null,
       "sideNavOn": null,
-      "sideMore": null
+      "sideMore": null,
+      "crumb": {
+        "colour": [
+          175,
+          184,
+          198,
+          255
+        ]
+      }
     },
     "iphone-dark": {
       "pageTitle": {
@@ -4997,7 +5069,15 @@
       "sideNavCount": null,
       "sideCaption": null,
       "sideNavOn": null,
-      "sideMore": null
+      "sideMore": null,
+      "crumb": {
+        "colour": [
+          175,
+          184,
+          198,
+          255
+        ]
+      }
     }
   },
   "project-summary": {

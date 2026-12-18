@@ -28,7 +28,7 @@ try {
                     await page.locator('[data-nav="ops"]').click();
                     await page.locator(".mn_BoxesHost").waitFor();
                 }
-                if (screen === "projects") await page.locator(".mn_PxHead .mn_Seg").waitFor();
+                if (screen === "projects") await page.locator(".mn_PxHead .mn_Seg:not(.mn_PxRoles)").waitFor();
                 if (screen === "helper") await page.locator(".mj_SubagentCard .mj_TurnCard_toggle").click();
                 const actual = await page
                     .locator(target)
@@ -46,7 +46,7 @@ try {
                 assert.equal(actual.image, "none");
                 if (screen === "projects") {
                     assert.equal(await page.locator(".mj_TrackerPane_top:visible").count(), 0);
-                    const toggle = await page.locator(".mn_PxHead .mn_Seg").boundingBox();
+                    const toggle = await page.locator(".mn_PxHead .mn_Seg:not(.mn_PxRoles)").boundingBox();
                     assert.ok(toggle.x + toggle.width <= 1440, "Projects toggle is clipped");
                 }
                 if (theme === "light") await page.screenshot({ path: path.join(output, `${screen}.png`) });
