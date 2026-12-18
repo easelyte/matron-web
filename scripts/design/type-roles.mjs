@@ -195,7 +195,7 @@ export const CASES = [
         open: async (p) => {
             if (p.viewportSize().width < 600) await p.locator(".mn_ShellSearch").click();
             else await p.getByRole("button", { name: "Search", exact: true }).first().click();
-            const field = p.getByPlaceholder("Search", { exact: true });
+            const field = p.locator("#global-search-input");
             await field.fill("battery");
             await p.getByText("battery-trace-steps").first().waitFor();
             await field.blur();
