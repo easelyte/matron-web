@@ -120,8 +120,8 @@ export const PAGES = {
     more: { params: "screen=for-you&state=list&view=list", go: openMore, wait: ".mn_ShellMore", tabBar: true },
     ops: {
         params: "screen=for-you&state=list&view=list",
-        go: fromMore("Boxes", ".mj_BoxesPage_top"),
-        wait: ".mj_BoxesPage_top",
+        go: fromMore("Boxes", ".mn_Boxes_title"),
+        wait: ".mn_Boxes_title",
         tabBar: true,
     },
     settings: {

@@ -10,7 +10,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../client";
-import { reloadLooks } from "../look";
+import { lookStorageKey, reloadLooks } from "../look";
 import { BoxesScreen, WAKE_GIVE_UP_MS, WAKE_STORAGE_PREFIX } from "../new/boxes/BoxesScreen";
 import { BoxesMount } from "../new/boxes/BoxesMount";
 import * as model from "../new/boxes/model";
@@ -655,6 +655,25 @@ describe("on the Ops page", () => {
     it("keeps the Boxes page deferred from the main shell", () => {
         const source = readFileSync("src/journal/deferred-ui.tsx", "utf8");
         expect(source).toMatch(/import\("\.\/new\/boxes\/BoxesPage"\)/);
+    });
+
+    it("has one title in the new shell: the screen's own head, no bar title or close", async () => {
+        window.localStorage.setItem(lookStorageKey("shell"), "new");
+        reloadLooks();
+        await mountOps();
+        expect(container.querySelectorAll("h1, h2")).toHaveLength(1);
+        expect(container.querySelector(".mn_Boxes_title")?.textContent).toContain("Boxes");
+        expect(container.querySelector(".mj_BoxesPage_top .mj_TrackerPane_title")).toBeNull();
+        expect(container.querySelector(".mj_BoxesPage_top .mj_TrackerPane_close")).toBeNull();
+        expect(container.querySelector(".mj_BoxesPage_top")).not.toBeNull();
+    });
+
+    it("keeps the bar's title and close in the old look", async () => {
+        window.localStorage.setItem(lookStorageKey("shell"), "current");
+        reloadLooks();
+        await mountOps();
+        expect(container.querySelector(".mj_BoxesPage_top .mj_TrackerPane_title")?.textContent).toBe("Ops");
+        expect(container.querySelector(".mj_BoxesPage_top .mj_TrackerPane_close")).not.toBeNull();
     });
 
     it("shows the Boxes screen, without server sections", async () => {
