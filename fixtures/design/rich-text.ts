@@ -15,6 +15,15 @@ See the release notes before Friday.
 
 For the handoff, check [Release documentation and verification checklist](matron://convo/c-e1) for context. The next steps are in [#22](matron://item/22), with supplies to order before the weekend. Confirm the plan once both are ready.`;
 
+/** Long unbreakable-ish links, a long title chip and inline code: none may leave their bubble. */
+export const LINK_WRAP = `Docs: [#123 Side panel docs: select a passage and ask the agent about it](matron://item/123) is ready.
+
+Chip: [#123](matron://item/123) and [Release documentation and verification checklist for the garden gate](matron://convo/c-e1).
+
+Link: https://example.com/${"long-path-segment/".repeat(10)}end?query=${"value".repeat(12)}
+
+Code: \`${"inline_code_identifier_".repeat(6)}\` done.`;
+
 export const RICH_TEXT = `# Release readiness
 The **build is ready** for verification. The *remaining work* is in [#21](matron://item/21). The ~~old checklist~~ is superseded.
 
