@@ -1359,6 +1359,15 @@ function ItemThread({
     // account's conversation list; a deleted chat, or one this account cannot open, reads as plain text.
     const ownerChat = fieldOrigin && variant === "new" ? (originParts.title ?? originLabel) : null;
     const ownerChatOpen = conversations.some((conversation) => conversation.id === item.origin_convo_id);
+    // The Origin fact beside it: the box when known (the header already names the chat), else the chat.
+    const originFact = originParts.box ? (
+        <span className="mj_TrackerFields_box">
+            <span className="mj_TrackerFields_dot" aria-hidden="true" />
+            {originParts.box}
+        </span>
+    ) : (
+        (originParts.title ?? originLabel)
+    );
     const filedBy = contributorWords(item.contributor);
     const handoverCaption = useHandoverCaption(item.handover);
 
@@ -2375,8 +2384,7 @@ function ItemThread({
                 ref={scrollRef}
                 onScroll={variant === "new" ? updateJump : undefined}
             >
-                {variant === "new" &&
-                (missionNum || (fieldOrigin && originParts.box) || filedBy || factLabels.length > 0) ? (
+                {variant === "new" && (missionNum || fieldOrigin || filedBy || factLabels.length > 0) ? (
                     <dl className="mj_TrackerFields">
                         {missionNum ? (
                             <div className="mj_TrackerFields_row">
@@ -2396,8 +2404,9 @@ function ItemThread({
                                 </dd>
                             </div>
                         ) : null}
-                        {/* The header names the owner chat, so the Origin fact keeps the box only. */}
-                        {fieldOrigin && originParts.box ? (
+                        {/* The header names the owner chat, so the Origin fact keeps the box only when
+                            the box is known; without one it names the chat, as before. */}
+                        {fieldOrigin ? (
                             <div className="mj_TrackerFields_row">
                                 <dt>Origin</dt>
                                 <dd>
@@ -2408,18 +2417,10 @@ function ItemThread({
                                             aria-label={`Opened from ${originLabel}, open the conversation`}
                                             onClick={openToConvo}
                                         >
-                                            <span className="mj_TrackerFields_box">
-                                                <span className="mj_TrackerFields_dot" aria-hidden="true" />
-                                                {originParts.box}
-                                            </span>
+                                            {originFact}
                                         </button>
                                     ) : (
-                                        <span className="mj_TrackerFields_link">
-                                            <span className="mj_TrackerFields_box">
-                                                <span className="mj_TrackerFields_dot" aria-hidden="true" />
-                                                {originParts.box}
-                                            </span>
-                                        </span>
+                                        <span className="mj_TrackerFields_link">{originFact}</span>
                                     )}
                                 </dd>
                             </div>

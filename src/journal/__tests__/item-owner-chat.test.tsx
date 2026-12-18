@@ -111,11 +111,13 @@ describe("the owner chat in the item header", () => {
         expect(origin.querySelector("button")).toBeNull();
     });
 
-    it("drops the Origin fact when no box is known", () => {
+    it("names the chat in the Origin fact when no box is known", () => {
         render(fixture({ origin_device_id: undefined }), {
             conversations: [{ ...owner, device_id: 99 } as unknown as Conversation],
         });
-        expect(facts()).toEqual(["Mission"]);
+        expect(facts()).toEqual(["Mission", "Origin"]);
+        const origin = container.querySelector(".mn_FyDetail .mj_TrackerFields_row:nth-child(2) dd")!;
+        expect(origin.textContent).toBe("Offline sync plan");
         expect(head().querySelector("button.mn_FyOwnerChat")!.textContent).toBe("Offline sync plan");
     });
 

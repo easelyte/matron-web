@@ -494,9 +494,11 @@ describe("For you look switch in the tracker pane", () => {
         expect(container.querySelector(".mn_FyRow_selected")!.getAttribute("data-num")).toBe("106");
         // The new look's detail markup: the field table, an avatar per agent message, the reply
         // placeholder naming who it goes to.
-        // No box is known for the fixture's origin, so the facts hold the mission only; the header
-        // names the owner chat (plain text: it is not in the conversation list).
-        expect([...detail.querySelectorAll(".mj_TrackerFields dt")].map((dt) => dt.textContent)).toEqual(["Mission"]);
+        // The header names the owner chat (plain text: it is not in the conversation list).
+        expect([...detail.querySelectorAll(".mj_TrackerFields dt")].map((dt) => dt.textContent)).toEqual([
+            "Mission",
+            "Origin",
+        ]);
         expect(detail.querySelector(".mj_TrackerDetail_head span.mn_FyOwnerChat")!.textContent).toBe("Conversation");
         expect(detail.querySelector(".mj_TrackerContext")).toBeNull();
         expect(detail.querySelectorAll(".mj_TrackerAvatar").length).toBeGreaterThanOrEqual(2);
