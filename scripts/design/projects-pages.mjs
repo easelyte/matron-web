@@ -240,6 +240,24 @@ export const ACCEPTED = [
     { screen: "projects", measure: "lede.lineHeight", platforms: /./, why: "type roles: body" },
     { screen: "projects", measure: "lede.height", platforms: /./, why: "type roles: body" },
     {
+        screen: /^project-/,
+        measure: "title.fontSize",
+        platforms: /./,
+        why: "type roles: page title on desktop, 15px on a phone",
+    },
+    {
+        screen: /^project-/,
+        measure: "title.fontWeight",
+        platforms: /./,
+        why: "type roles: page title on desktop, 15px on a phone",
+    },
+    {
+        screen: /^project-/,
+        measure: "title.lineHeight",
+        platforms: /./,
+        why: "type roles: page title on desktop, 15px on a phone",
+    },
+    {
         screen: "mission",
         measure: "pageTitle.fontSize",
         platforms: /^iphone/,
@@ -306,7 +324,12 @@ export const ACCEPTED = [
 ];
 
 const accepted = (screen, platform, measure) =>
-    ACCEPTED.find((a) => a.screen === screen && a.measure === measure && a.platforms.test(platform));
+    ACCEPTED.find(
+        (a) =>
+            (a.screen instanceof RegExp ? a.screen.test(screen) : a.screen === screen) &&
+            a.measure === measure &&
+            a.platforms.test(platform),
+    );
 
 /** Measures per part: [name, tolerance or "colour"]. */
 export const MEASURES = {

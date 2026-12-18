@@ -92,7 +92,8 @@ const DESIGN = {
         shadowColor: [0, 0, 0, 0.4],
         padding: "0px 0px 34px",
         grab: { x: 177, y: 6, w: 36, h: 5, radius: "3px" },
-        head: { y: 15, h: 56.8 },
+        // Type roles: the phone sheet title is 15/19.5, so the head is 52 tall.
+        head: { y: 15, h: 52 },
         title: { x: 16 },
         close: { rightInset: 16, size: 32 },
         // Two model/effort rows and their bottom border, then the meter body's inset.
@@ -241,7 +242,7 @@ function checkUsage(label, m, theme, phone) {
         near(`${label} head title x`, p.title.x, d.title.x);
         equal(`${label} head title weight`, p.title.fontWeight, "600");
         // The phone sheet title follows the shared sheet-title style (design:sheet-titles), not the row size.
-        equal(`${label} head title size`, p.title.fontSize, "20px");
+        equal(`${label} head title size`, p.title.fontSize, "15px");
         near(`${label} close size`, p.close.w, d.close.size);
         near(`${label} close height`, p.close.h, d.close.size);
         near(`${label} close right inset`, m.box.w - p.close.right, d.close.rightInset);
