@@ -641,7 +641,9 @@ function equal(key, actual, expected) {
 
 // Known open drift: match both sides of the recorded difference, never blanket-ignore a role.
 // A subsequent change to either value beyond the check tolerance is still a failure.
-const knownDrift = {};
+const knownDrift = {
+    "subagent/title/fontSize": { reason: "type roles: phone sheet title 15px", values: { iphone: [20, 15] } },
+};
 
 function knownReason(screen, platform, theme, role, property, got, want) {
     const entry = knownDrift[`${screen}/${role}/${property}`];
