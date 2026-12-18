@@ -189,7 +189,7 @@ describe("MemoriesScreen list", () => {
 
     it("searches with the shared search capsule", () => {
         render();
-        expect(container.querySelector(".mn_MemSearch .mn_SearchCapsule.mn_SearchCapsule_field")).not.toBeNull();
+        expect(container.querySelector(".mn_MemSearch .mn_SearchCapsule")).not.toBeNull();
         expect($(".mn_MemSearch input").getAttribute("aria-label")).toBe("Memories search");
     });
 

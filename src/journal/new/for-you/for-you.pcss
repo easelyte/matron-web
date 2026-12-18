@@ -121,11 +121,6 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-1) calc(var(--matron-space-6) + var(--matron-space-1));
 }
 
-/* FY-3: on Mac and web the field is 40 high (the shared compact field is 32). */
-[data-look="new"] .mn_FySearch {
-    --mn-search-field-height: var(--matron-height-field);
-}
-
 /* ---------- Tabs (FY-2) ---------- */
 
 [data-look="new"] .mn_FyTabs {
@@ -569,7 +564,7 @@ Please see LICENSE files in the repository root for full details.
         font-weight: var(--matron-weight-bold);
     }
 
-    /* FY-3 on a phone: a glass search button; the field (the shared capsule, glass under 600) opens
+    /* FY-3 on a phone: a glass search button; the field (the shared flat field) opens
        with Cancel. */
     [data-look="new"] .mn_FySearchToggle {
         display: inline-flex;

@@ -90,6 +90,8 @@ jobs:
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
             - run: pnpm design:phone-usage-sheet
+            # One flat search field at every width on every screen, and the chips row fading where it scrolls on.
+            - run: pnpm design:search-field
             - run: pnpm design:status-sheet-head
             - run: pnpm design:usage-tap
             - run: pnpm design:file-cards
