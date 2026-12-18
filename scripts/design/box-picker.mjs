@@ -121,10 +121,15 @@ try {
                     phone,
                     origin: "sheet",
                 });
-                // Start session uses the same width whether the roster is available or not.
+                // Start session uses the same width whether the roster is available or not. On a
+                // phone its label is the 13px body of a sheet (type roles, docs/design-tokens.md).
                 const expected = {
                     ...reference[key],
-                    start: { ...reference[key].start, width: readyReference[platform + "-light"].start.width },
+                    start: {
+                        ...reference[key].start,
+                        width: readyReference[platform + "-light"].start.width,
+                        ...(phone ? { fontSize: 13 } : {}),
+                    },
                 };
                 const { rows, missing } = compareMeasures(reading, expected, tolerances);
                 for (const row of rows.filter((row) => row.off)) {

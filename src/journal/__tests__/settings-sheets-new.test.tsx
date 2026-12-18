@@ -198,7 +198,7 @@ it("uses the shared sheet title and outlined destructive styling in the new look
     const shared = readFileSync(resolve(__dirname, "../new/primitives/primitives.pcss"), "utf8");
     expect(shared).toMatch(/\.mn_DeviceSheet \.mj_UploadConfirm_title,[\s\S]*?font-size: var\(--matron-type-bar\)/);
     expect(shared).toMatch(
-        /@media \(width < 600px\) \{[\s\S]*?\.mn_DeviceSheet \.mj_UploadConfirm_title,[\s\S]*?font-size: var\(--matron-type-page\)/,
+        /@media \(width < 600px\) \{[\s\S]*?\.mn_DeviceSheet \.mj_UploadConfirm_title,[\s\S]*?font-size: var\(--matron-type-row-title\)/,
     );
     expect(css).toMatch(
         /button\.mj_DeviceSheet_destructive:hover:not\(:disabled\) \{[^}]*border-color: var\(--matron-status-failed\);[^}]*background: var\(--matron-surface-card\);[^}]*color: var\(--matron-status-failed\)/,

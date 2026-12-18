@@ -157,11 +157,7 @@ for (const [width, height, engine] of [
                     check(
                         `${name} row scale: ${JSON.stringify(metrics)}`,
                         metrics.length > 0 &&
-                            metrics.every(
-                                (m) =>
-                                    m.font === (width === 390 ? "16px" : "13px") &&
-                                    m.height >= (width === 390 ? 44 : 40),
-                            ),
+                            metrics.every((m) => m.font === "13px" && m.height >= (width === 390 ? 44 : 40)),
                     );
                 };
                 const paneRows = page.locator(".mn_SetGroup .mj_SettingsSheet_row");
@@ -201,7 +197,7 @@ for (const [width, height, engine] of [
                 if (width === 390) {
                     const titleBox = await title.boundingBox();
                     const backBox = await back.boundingBox();
-                    check("People 20px title", (await title.evaluate((e) => getComputedStyle(e).fontSize)) === "20px");
+                    check("People 15px title", (await title.evaluate((e) => getComputedStyle(e).fontSize)) === "15px");
                     check(
                         "People glass Back",
                         (await back.evaluate(

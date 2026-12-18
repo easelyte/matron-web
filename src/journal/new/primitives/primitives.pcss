@@ -747,9 +747,11 @@ Please see LICENSE files in the repository root for full details.
     --mn-sheet-title-line: var(--matron-line-sheet-title);
 }
 
+/* A phone sheet or secondary screen has one 15px semibold title (see "Type roles" in
+   docs/design-tokens.md). */
 @media (width < 600px) {
     [data-look="new"] {
-        --mn-sheet-title-line: var(--matron-line-header-page);
+        --mn-sheet-title-line: var(--matron-line-row-title);
     }
     [data-look="new"] .mn_MemBar_title {
         line-height: var(--matron-line-header-sheet);
@@ -832,7 +834,7 @@ Please see LICENSE files in the repository root for full details.
             .mn_FilePreview_name,
             .mj_MediaViewer_name
         ) {
-        font-size: var(--matron-type-page);
+        font-size: var(--matron-type-row-title);
     }
 }
 

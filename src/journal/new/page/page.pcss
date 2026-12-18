@@ -869,10 +869,10 @@ Please see LICENSE files in the repository root for full details.
         z-index: 1;
         order: 2;
         flex: 1 1 0;
-        padding: calc((var(--matron-height-glass) - var(--matron-line-header-page)) / 2) 0 0;
-        font-size: var(--matron-type-page);
-        letter-spacing: var(--matron-tracking-root-title-em);
-        line-height: var(--matron-line-header-page);
+        /* Type roles: a secondary screen's one 15px title (docs/design-tokens.md). */
+        padding: calc((var(--matron-height-glass) - var(--matron-line-row-title)) / 2) 0 0;
+        font-size: var(--matron-type-row-title);
+        line-height: var(--matron-line-row-title);
     }
 }
 

@@ -207,8 +207,9 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-type-row-title);
 }
 
+/* The project's one-line summary reads at the 15px reading size on desktop (type roles). */
 [data-look="new"] .mn_PjSentence {
-    font-size: var(--matron-type-item-title);
+    font-size: var(--matron-type-row-title);
 }
 
 [data-look="new"] .mn_PjNext {
@@ -515,8 +516,10 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
-    [data-look="new"] .mn_PjSentence {
-        font-size: var(--matron-type-bar);
+    /* Type roles on a phone: the project page is a secondary screen, so its summary, next step
+       and rows are the 13px body (docs/design-tokens.md). */
+    [data-look="new"] :is(.mn_PjSentence, .mn_PjNext, .mn_PjRow) {
+        font-size: var(--matron-type-body);
     }
 
     [data-look="new"] .mn_PjFiles {

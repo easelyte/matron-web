@@ -1031,19 +1031,19 @@ Please see LICENSE files in the repository root for full details.
         pointer-events: none;
     }
 
-    /* FD-3 on a phone: 19 with a 24 line. */
+    /* Type roles on a phone (docs/design-tokens.md): an item is a secondary screen, so its title
+       is the one 15px semibold title and its messages are the 13px body. */
     [data-look="new"] .mn_FyDetail .mj_TrackerItemTitle {
         margin-top: calc(var(--matron-space-6) - var(--matron-space-4));
-        font-size: var(--matron-type-item-title);
-        line-height: var(--matron-line-item-title);
+        font-size: var(--matron-type-row-title);
+        line-height: var(--matron-line-row-title);
     }
 
-    /* Messages read at 15 on a phone. */
     [data-look="new"] .mn_FyDetail .mj_TrackerItemBody,
     [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse,
     [data-look="new"] .mn_FyDetail .mj_TrackerComment_user .mj_TrackerProse,
     [data-look="new"] .mn_FyDetail .mj_TrackerThread .mj_TrackerProse {
-        font-size: var(--matron-type-row-title);
+        font-size: var(--matron-type-body);
     }
 
     [data-look="new"] .mn_FyDetail .mj_TrackerAction {
