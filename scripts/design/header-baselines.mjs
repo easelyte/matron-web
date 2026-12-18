@@ -69,7 +69,8 @@ const cases = [
     {
         name: "projects-week",
         query: "screen=projects",
-        head: ".mn_PxHead",
+        // The week's head, not the role switch's row above it.
+        head: ".mn_PxHead:not(:has(.mn_PxRoles))",
         title: ".mn_PageTitle",
         sub: ".mn_PxHead_range",
         right: ".mn_Seg",
