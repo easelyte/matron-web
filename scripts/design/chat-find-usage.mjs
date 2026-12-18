@@ -367,7 +367,7 @@ for (const width of [1280, 390])
             await page.click('.mj_ChatHeader [aria-label="Conversation actions"]');
             await page.click('[role="menuitem"]:has-text("Usage")');
         } else {
-            await page.click('.mj_ChatHeader [aria-label="Usage details"]');
+            await page.click('.mj_ChatHeader [aria-label="Session status"]');
         }
         await page.waitForSelector(".mn_UsagePopover", { timeout: 3000 }).catch(() => undefined);
         await page.waitForTimeout(150);
@@ -408,7 +408,7 @@ async function checkClamped(trigger, panel) {
     equal(`${label} hit test`, m.visible, true);
     equal(`${label} no horizontal overflow`, m.noOverflow, true);
 }
-const gauge = '[aria-label="Usage details"]';
+const gauge = '[aria-label="Session status"]';
 await narrowHeader.locator(gauge).click();
 await checkClamped(gauge, ".mn_UsagePopover");
 equal(
@@ -425,9 +425,16 @@ await narrowPage.waitForFunction(
 await checkClamped(gauge, ".mn_UsagePopover");
 await narrowPage.keyboard.press("Escape");
 await narrowPage.mouse.move(0, 0);
-for (const trigger of [".mj_MissionChip_trigger", '[aria-label="Conversation actions"]']) {
+// The mission chip is the row's lowest priority: at this width it has moved into ⋯.
+equal("mission chip moved out of the narrow row", await narrowHeader.locator(".mj_MissionChip").isHidden(), true);
+for (const trigger of ['[aria-label="Conversation actions"]']) {
     await narrowHeader.locator(trigger).click();
     await checkClamped(trigger, ".mj_HeaderMenu");
+    equal(
+        "the moved mission is in ⋯",
+        await narrowHeader.getByRole("menuitem", { name: /^Mission .+ · Ship 0\.14 to the beta testers$/ }).count(),
+        1,
+    );
     await narrowPage.keyboard.press("Escape");
 }
 for (const [name, panel] of [

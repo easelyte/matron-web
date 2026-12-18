@@ -6,11 +6,18 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * The reference chat's action fold, including the live overflow menu.
- * Desktop: prototype r23a.js, measured at header widths 606/570/534, less the
- * 1px the 6px status dot token saves over the prototype's 7px dot.
- * Phone: the prototype draws 36px cells, but only at its fully folded stage;
- * extend its measured 16px clearance rule to the phone's shorter meta line.
+ * The header's action fold, including the live overflow menu.
+ *
+ * Desktop follows the approved header ladder (header-fit.ts): the meter columns leave at fixed
+ * pane widths, then the items leave by priority until the title keeps 16ch and the subtitle fits.
+ * The edge tables below are this harness's measurements of that rule on the fixtures (the long
+ * title, the ladder usage), at one-pixel steps in a pane narrowed in a fixed 2000px window (wide enough that no pane overflows it).
+ * Invariants hold at every width: Find, Session status and (on the Coordinator) Your requests stay
+ * in the row; CPU and RAM never show there; the title never runs into the actions; the More menu
+ * lists exactly the actions that have left, in the row's order, and updates while it is open.
+ *
+ * Phone: the prototype draws 36px cells, but only at its fully folded stage; extend its measured
+ * 16px clearance rule to the phone's shorter meta line.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -24,105 +31,291 @@ const { server, base } = await serve();
 const browser = await chromium.launch();
 const failures = [];
 let checked = 0;
-
-const buttons = [
-    "Search in chat",
-    "Tasks and decisions",
-    "Media, files and links",
-    "Compact conversation",
-    "2 agent chat rooms",
-    "Conversation actions",
-];
-const foldOrder = [buttons[4], buttons[3], buttons[2]];
+const NOW = Date.parse("2026-06-10T10:42:00Z");
 
 function check(name, actual, expected) {
     checked++;
     if (JSON.stringify(actual) !== JSON.stringify(expected))
         failures.push(`${name}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
 }
+const settle = (page) =>
+    page.evaluate(async () => {
+        for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+    });
+
+// The More menu's entry for each item that can leave the row, in the menu's order.
+const MENU_ORDER = ["tasks", "media", "compact", "rooms", "mission", "gauge"];
+const MENU_LABEL = {
+    tasks: (text) => text === "Tasks and decisions",
+    media: (text) => text === "Media, files & links",
+    compact: (text) => text === "Compact context",
+    rooms: (text) => text === "Rooms · 2",
+    mission: (text) => text.startsWith("Mission #"),
+    gauge: (text) => text === "Session status",
+    requests: (text) => text === "Your requests",
+};
+const menuKey = (text) => Object.keys(MENU_LABEL).find((key) => MENU_LABEL[key](text)) ?? null;
+
+// The narrowest header width that still shows each item; one pixel less and it has left.
+const EDGES = {
+    chat: {
+        col2: 1000,
+        col1: 860,
+        rooms: 631,
+        compact: 595,
+        media: 559,
+        folder: 523,
+        model: 396,
+        box: 396,
+        agent: 396,
+        tasks: 396,
+    },
+    coordinator: {
+        col2: 1000,
+        col1: 860,
+        quiet: 667,
+        media: 625,
+        folder: 583,
+        model: 445,
+        agent: 382,
+        box: 382,
+        tasks: 382,
+    },
+};
+const FIXTURES = {
+    chat: "screen=chats&look.chats=new&look.shell=new&status=1&usage=1&taskBadge=1&ladder=1&title=long",
+    coordinator:
+        "screen=chats&chat=c-coord&look.chats=new&look.shell=new&status=1&usage=1&taskBadge=1&mode=quiet&ladder=1",
+};
+
+// Everything the row shows and the More menu lists, read in the page.
+async function readHeader(page) {
+    return page.evaluate(() => {
+        const header = document.querySelector(".mj_ChatHeader");
+        const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+        const hidden = [...header.querySelectorAll("[data-header-item]")]
+            .filter((el) => el.hidden)
+            .map((el) => el.dataset.headerItem);
+        const controls = header.querySelector(".mj_HeaderControls");
+        // The row's own buttons; the desktop menu is anchored inside the controls.
+        const inRow = (el) => shown(el) && !el.closest(".mj_ConversationMenu, [role='menu']");
+        const buttons = [...controls.querySelectorAll("button")].filter(inRow);
+        const title = header.querySelector(".mj_ChatHeader_heading").getBoundingClientRect();
+        const meta = header.querySelector(".mj_HeaderMeta").getBoundingClientRect();
+        const first = [...controls.querySelectorAll("button, .mn_UsageGridSlot")]
+            .filter(inRow)
+            .map((el) => el.getBoundingClientRect().left);
+        const menu = document.querySelector(".mj_ConversationMenu");
+        return {
+            width: Math.round(header.getBoundingClientRect().width),
+            hidden: [...new Set(hidden)].sort(),
+            labels: buttons.map((b) => b.getAttribute("aria-label")),
+            usage: [...header.querySelectorAll(".mj_UsageLabel")].filter(shown).map((el) => el.textContent.trim()),
+            overlap: Math.max(title.right, meta.right) - Math.min(...first),
+            menu:
+                menu && shown(menu)
+                    ? [...menu.querySelectorAll('[role="menuitem"]')].filter(shown).map((el) => el.textContent.trim())
+                    : null,
+        };
+    });
+}
+
+function invariants(name, state, coordinator) {
+    check(name + " Find in the row", state.labels.includes("Search in chat"), true);
+    check(name + " Session status in the row", state.labels.includes("Session status"), true);
+    if (coordinator) check(name + " Your requests in the row", state.labels.includes("Your requests"), true);
+    check(
+        name + " no CPU or RAM in the row",
+        state.usage.filter((label) => /CPU|RAM/.test(label)),
+        [],
+    );
+    check(name + " title clear of the actions", state.overlap <= 0.5, true);
+    if (state.menu) {
+        const listed = state.menu.map(menuKey).filter(Boolean);
+        // The Coordinator's Compact always lives in More.
+        const moved = MENU_ORDER.filter((key) => state.hidden.includes(key) || (coordinator && key === "compact"));
+        check(name + " menu lists exactly the moved actions", listed, moved);
+    }
+}
 
 try {
-    for (const theme of ["light", "dark"]) {
-        for (const phone of [false, true]) {
-            // The prototype drew a 7px box dot; the shared dot token is 6px, so every
-            // fold happens 1px later than the prototype's measured edges.
-            const edges = phone ? [568, 532, 496] : [605, 569, 533];
-            const widths = phone
-                ? [599, ...edges.flatMap((edge) => [edge, edge - 1]), 450, 390]
-                : [650, ...edges.flatMap((edge) => [edge, edge - 1]), 483];
-            const viewportWidth = (width) => width + (phone ? 0 : 517);
+    // Desktop ladder: the pane narrows one pixel at a time inside a 2000px window, and back.
+    for (const theme of ["light", "dark"])
+        for (const kind of ["chat", "coordinator"]) {
+            const coordinator = kind === "coordinator";
             const { page, context } = await openPage(browser, {
-                viewport: { width: viewportWidth(widths[0]), height: 860 },
-                now: Date.parse("2026-06-10T10:42:00Z"),
+                viewport: { width: 2000, height: 860 },
+                now: NOW,
                 theme,
-                url:
-                    base + "/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&title=short&header=reference",
+                url: `${base}/?${FIXTURES[kind]}&theme=${theme}`,
             });
-            const header = page.locator(".mj_ChatHeader");
-            const trigger = header.getByRole("button", { name: "Conversation actions" });
-            // Phone conversation menus are direct body children; desktop menus
-            // remain anchored inside the header. Keep checking the live menu.
-            const menu = phone
-                ? page.locator("body > .mj_ConversationMenu.mj_HeaderMenu_portal")
-                : header.locator(".mj_ConversationMenu");
-            // Leave the menu open between widths where possible; at small widths
-            // it can dismiss when the focused entry disappears or the shell reflows.
-            await trigger.click();
-            for (const width of [...widths, ...widths.slice().reverse()]) {
-                await page.setViewportSize({ width: viewportWidth(width), height: 860 });
-                // Allow the pane and existing header ResizeObservers to settle.
-                await page.evaluate(async () => {
-                    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
-                });
-                const name = `${theme} ${phone ? "phone" : "desktop"} ${width}`;
-                const folded = foldOrder.filter((_, i) => width < edges[i]);
-                const bar = buttons.filter((button) => !folded.includes(button));
-                if (!phone) bar.splice(1, 0, "Usage details");
-                // Wait for the rendered bar to settle, then check even if it never
-                // reaches the expected state (a regression must fail, not throw).
-                await page
-                    .waitForFunction(
-                        (expected) => {
-                            const actual = [
-                                ...document.querySelectorAll(
-                                    ".mj_ChatHeader .mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton)",
-                                ),
-                            ]
-                                .filter((button) => button.getBoundingClientRect().width > 0)
-                                .map((button) => button.getAttribute("aria-label"));
-                            return JSON.stringify(actual) === JSON.stringify(expected);
-                        },
-                        bar,
-                        { timeout: 3000 },
-                    )
-                    .catch(() => {});
-                if (!(await menu.isVisible())) await trigger.click();
-                const visible = await header
-                    .locator(".mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton):visible")
-                    .evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label")));
-                check(name + " header width", Math.round((await header.boundingBox()).width), width);
-                check(name + " bar", visible, bar);
-                const labels = phone
-                    ? ["Rooms · 2", "Compact context", "Media"]
-                    : ["Rooms · 2", "Compact context", "Media, files & links"];
-                const items = await menu.locator('[role="menuitem"]:visible').allTextContents();
-                const actions = items.map((text) => text.trim()).filter((text) => labels.includes(text));
-                // Phone keeps its existing Media/Usage/Compact menu order.
-                const expected = labels.filter((_, i) => folded.includes(foldOrder[i]));
-                if (phone && expected.includes(labels[1]) && expected.includes(labels[2]))
-                    [expected[1], expected[2]] = [expected[2], expected[1]];
-                check(name + " menu", actions, expected);
-                if (phone) check(name + " usage", items.filter((text) => text.trim() === "Usage").length, 1);
-                if (shots && theme === "light" && phone) {
-                    await menu.screenshot({ path: join(shots, `after-menu-${width}.png`) });
-                    await trigger.click();
-                    await page.mouse.move(0, 0);
-                    await header.screenshot({ path: join(shots, `after-${width}.png`) });
-                    await trigger.click();
+            await page.waitForSelector(".mj_ChatHeader");
+            await page.evaluate(() => document.fonts.ready);
+            const setWidth = async (width) => {
+                await page.evaluate((width) => {
+                    const body = document.querySelector(".mj_ChatView_body");
+                    body.style.flex = "none";
+                    body.style.width = `${width}px`;
+                }, width);
+                await settle(page);
+            };
+            const edges = EDGES[kind];
+            const widths = [
+                ...new Set([
+                    1400,
+                    1100,
+                    900,
+                    700,
+                    600,
+                    480,
+                    420,
+                    360,
+                    ...Object.values(edges).flatMap((e) => [e, e - 1]),
+                ]),
+            ].sort((a, b) => b - a);
+            const trigger = page.locator(".mj_ChatHeader").getByRole("button", { name: "Conversation actions" });
+            for (const direction of ["shrink", "grow"]) {
+                await setWidth(direction === "shrink" ? widths[0] : widths[widths.length - 1]);
+                await trigger.click();
+                let previous = null;
+                for (const width of direction === "shrink" ? widths : widths.slice().reverse()) {
+                    await setWidth(width);
+                    // The menu stays open as the pane resizes and its list follows the row.
+                    const state = await readHeader(page);
+                    const name = `${theme} ${kind} ${direction} ${width}`;
+                    check(name + " menu still open", Boolean(state.menu), true);
+                    check(name + " header width", state.width, width);
+                    const gone = Object.keys(edges)
+                        .filter((key) => width < edges[key])
+                        .sort();
+                    check(name + " hidden", state.hidden, gone);
+                    check(
+                        name + " meters",
+                        state.usage,
+                        width >= 1000 ? ["Context", "5h", "Week", "Fable"] : width >= 860 ? ["Context", "5h"] : [],
+                    );
+                    invariants(name, state, coordinator);
+                    // Items leave in order: a narrower pane never shows something a wider one hid.
+                    if (previous && direction === "shrink")
+                        check(
+                            name + " monotonic",
+                            previous.every((key) => state.hidden.includes(key)),
+                            true,
+                        );
+                    previous = state.hidden;
                 }
+                await page.keyboard.press("Escape");
             }
             await context.close();
         }
+
+    // Narrow windows in the real layout: a stacked 640px window (Back in the row), and the
+    // chat beside the Tasks side pane. Same invariants; the menu is checked open.
+    for (const [label, kind, width, tasks] of [
+        ["stacked 640", "chat", 640, false],
+        ["stacked 640", "coordinator", 640, false],
+        ["Tasks pane 1400", "chat", 1400, true],
+        ["Tasks pane 1300", "coordinator", 1300, true],
+    ]) {
+        const coordinator = kind === "coordinator";
+        const { page, context } = await openPage(browser, {
+            viewport: { width, height: 860 },
+            now: NOW,
+            theme: "light",
+            url: `${base}/?${FIXTURES[kind]}`,
+        });
+        await page.waitForSelector(".mj_ChatHeader");
+        if (width <= 700)
+            await page
+                .locator(".mj_ChatsList .mj_ChatsRow, .mn_ChatRow")
+                .first()
+                .waitFor()
+                .catch(() => {});
+        if (tasks)
+            await page
+                .locator(".mj_ChatHeader")
+                .getByRole("button", { name: /Tasks and decisions/ })
+                .click();
+        await settle(page);
+        await page.locator(".mj_ChatHeader").getByRole("button", { name: "Conversation actions" }).click();
+        const state = await readHeader(page);
+        const name = `${kind} ${label} (header ${state.width})`;
+        check(name + " menu open", Boolean(state.menu), true);
+        invariants(name, state, coordinator);
+        if (tasks) check(name + " narrow pane", state.width < 860, true);
+        await context.close();
+    }
+
+    // Phone: the step fold, unchanged.
+    const buttons = [
+        "Search in chat",
+        "Tasks and decisions",
+        "Media, files and links",
+        "Compact conversation",
+        "2 agent chat rooms",
+        "Conversation actions",
+    ];
+    const foldOrder = [buttons[4], buttons[3], buttons[2]];
+    for (const theme of ["light", "dark"]) {
+        const edges = [568, 532, 496];
+        const widths = [599, ...edges.flatMap((edge) => [edge, edge - 1]), 450, 390];
+        const { page, context } = await openPage(browser, {
+            viewport: { width: widths[0], height: 860 },
+            now: NOW,
+            theme,
+            url: base + "/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&title=short&header=reference",
+        });
+        const header = page.locator(".mj_ChatHeader");
+        const trigger = header.getByRole("button", { name: "Conversation actions" });
+        // Phone conversation menus are direct body children.
+        const menu = page.locator("body > .mj_ConversationMenu.mj_HeaderMenu_portal");
+        await trigger.click();
+        for (const width of [...widths, ...widths.slice().reverse()]) {
+            await page.setViewportSize({ width, height: 860 });
+            await settle(page);
+            const name = `${theme} phone ${width}`;
+            const folded = foldOrder.filter((_, i) => width < edges[i]);
+            const bar = buttons.filter((button) => !folded.includes(button));
+            await page
+                .waitForFunction(
+                    (expected) => {
+                        const actual = [
+                            ...document.querySelectorAll(
+                                ".mj_ChatHeader .mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton)",
+                            ),
+                        ]
+                            .filter((button) => button.getBoundingClientRect().width > 0)
+                            .map((button) => button.getAttribute("aria-label"));
+                        return JSON.stringify(actual) === JSON.stringify(expected);
+                    },
+                    bar,
+                    { timeout: 3000 },
+                )
+                .catch(() => {});
+            if (!(await menu.isVisible())) await trigger.click();
+            const visible = await header
+                .locator(".mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton):visible")
+                .evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label")));
+            check(name + " header width", Math.round((await header.boundingBox()).width), width);
+            check(name + " bar", visible, bar);
+            const labels = ["Rooms · 2", "Compact context", "Media"];
+            const items = await menu.locator('[role="menuitem"]:visible').allTextContents();
+            const actions = items.map((text) => text.trim()).filter((text) => labels.includes(text));
+            // Phone keeps its existing Media/Usage/Compact menu order.
+            const expected = labels.filter((_, i) => folded.includes(foldOrder[i]));
+            if (expected.includes(labels[1]) && expected.includes(labels[2]))
+                [expected[1], expected[2]] = [expected[2], expected[1]];
+            check(name + " menu", actions, expected);
+            check(name + " usage", items.filter((text) => text.trim() === "Usage").length, 1);
+            if (shots && theme === "light") {
+                await menu.screenshot({ path: join(shots, `after-menu-${width}.png`) });
+                await trigger.click();
+                await page.mouse.move(0, 0);
+                await header.screenshot({ path: join(shots, `after-${width}.png`) });
+                await trigger.click();
+            }
+        }
+        await context.close();
     }
 } finally {
     await browser.close();
