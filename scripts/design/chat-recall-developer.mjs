@@ -89,10 +89,10 @@ try {
             assert.equal(await cards.count(), 0);
             await settings(page);
             await page.locator('button[data-group="developer"]').click();
-            const toggle = page.getByRole("switch", { name: "Developer view" });
-            assert.equal(await toggle.getAttribute("aria-checked"), "false");
-            await toggle.click();
-            assert.equal(await toggle.getAttribute("aria-checked"), "true");
+            const modeRadio = (name) => page.getByRole("radio", { name: new RegExp(`^${name}`) });
+            assert.equal(await modeRadio("Standard").isChecked(), true);
+            await modeRadio("Developer").check();
+            assert.equal(await modeRadio("Developer").isChecked(), true);
             await page.screenshot({ path: path.join(out, `settings-${theme}.png`) });
             await page.locator('.mj_NavRail [data-nav="conversations"]').click();
             await page.locator(".mn_SettingsScreen").waitFor({ state: "detached" });
@@ -107,11 +107,10 @@ try {
             assert.ok(await first.locator("pre").isVisible());
             assert.match(await first.locator(".mj_ToolCard_meta").textContent(), /exit 0/);
             await page.screenshot({ path: path.join(out, `developer-${theme}.png`) });
-            await page.goto(url + `&theme=${theme}`);
             await page.locator(".mj_ToolCard").first().waitFor();
             await settings(page);
             await page.locator('button[data-group="developer"]').click();
-            await toggle.click();
+            await modeRadio("Standard").check();
             await page.locator('.mj_NavRail [data-nav="conversations"]').click();
             await page.locator(".mn_SettingsScreen").waitFor({ state: "detached" });
             assert.equal(await cards.count(), 0);
@@ -122,19 +121,19 @@ try {
             theme,
             async (page) => {
                 await settings(page, true);
-                const toggle = page.getByRole("switch", { name: "Developer view" });
-                assert.equal(await toggle.count(), 1, "Developer switch belongs directly in the phone list");
+                const toggle = page.getByRole("radio", { name: /^Developer/ });
+                assert.equal(await toggle.count(), 1, "Display mode belongs directly in the phone list");
                 const signOut = page.getByRole("button", { name: "Sign out", exact: true });
                 assert.ok(
                     await toggle.evaluate((el) => el.closest(".mn_SetNav") !== null),
-                    "switch is in the settings list",
+                    "picker is in the settings list",
                 );
                 await toggle.scrollIntoViewIfNeeded();
                 const a = await toggle.boundingBox(),
                     b = await signOut.boundingBox();
-                assert.ok(a.y + a.height <= b.y, "Developer precedes Sign out");
-                await toggle.click();
-                assert.equal(await toggle.getAttribute("aria-checked"), "true");
+                assert.ok(a.y + a.height <= b.y, "Display mode precedes Sign out");
+                await toggle.check();
+                assert.equal(await toggle.isChecked(), true);
                 await page.screenshot({ path: path.join(out, `phone-${theme}.png`) });
             },
             devices["iPhone 13"],

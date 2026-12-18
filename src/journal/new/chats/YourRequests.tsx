@@ -12,7 +12,7 @@ import { COORDINATOR_REQUEST_PAGE, type CoordinatorRequestSummary } from "../../
 import type { MatronJournalClient } from "../../client";
 import { dateTimeFormat } from "../../date-format";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ConversationsIcon, RefreshIcon } from "../../icons";
-import { MarkdownBody } from "../../markdown";
+import { MarkdownBody, RichTextContext } from "../../markdown";
 import "./your-requests.pcss";
 
 interface Props {
@@ -247,7 +247,9 @@ export function YourRequests({ client, id, phone, anchor, onClose, onUnavailable
                                 ) : answers.length ? (
                                     answers.map((row) => (
                                         <article key={row.seq} className="mn_Requests_answer">
-                                            <MarkdownBody text={row.text} label="Coordinator answer" />
+                                            <RichTextContext.Provider value>
+                                                <MarkdownBody text={row.text} label="Coordinator answer" />
+                                            </RichTextContext.Provider>
                                             <RequestTime ts={row.ts} format="answer" />
                                         </article>
                                     ))

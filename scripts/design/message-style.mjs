@@ -30,8 +30,9 @@ try {
         });
     const grouped = await metrics();
     await page.screenshot({ path: path.join(out, "1440-light-grouped.png") });
-    await page.evaluate(() => localStorage.setItem("matron.showTheWork", "true"));
-    await page.goto(`${base}/?screen=chats&look.chats=new&look.shell=new&status=1&richText=1&theme=light`);
+    await page.goto(
+        `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&richText=1&theme=light&mode=developer`,
+    );
     await prose.waitFor();
     const standalone = await metrics();
     await page.screenshot({ path: path.join(out, "1440-light-standalone.png") });

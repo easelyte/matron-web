@@ -31,7 +31,8 @@ import { JOURNAL_ATTACHMENTS_MAX, JOURNAL_BODY_MAX, bodyTooLongMessage } from ".
 import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } from "../client";
 import { copyFeedback, useFeedback } from "../feedback";
 import { copyText } from "../clipboard";
-import { JumpToBottom } from "../jump-to-bottom";
+import { JumpToBottom, scrollToEnd } from "../jump-to-bottom";
+import { newReplyCount, replyBaseline, sendDecision, type ReplyBaseline } from "../stay-reading";
 import { CHATS_FIELD_MAX_PX } from "../chats-look";
 import { NewVoiceRecordingBar } from "../new/chats/NewVoiceRecordingBar";
 import { ComposerAttach, useFileDrop } from "../composer-attachments";
@@ -119,6 +120,8 @@ import {
 } from "./item-context";
 import { buildTrackerMediaCorpus, InlineBody } from "./ItemAttachments";
 import { hidingReplacedComments } from "./replaced-comments";
+import { hidingAutoApprovedReplies } from "./auto-approved";
+import { useDisplayMode } from "../display-mode";
 import { useWorkingLabel, WorkingIndicator } from "./working";
 import { DetailBack } from "../new/shell/BackHistory";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
@@ -1110,10 +1113,6 @@ function ItemThread({
         if (ids.length > 0) attemptedRef.current = [...attemptedRef.current, { body, ids }];
     };
 
-    // The thread as shown: a reply the user cancelled and then sent again edited is left out, so the
-    // edit stands alone in its place.
-    const thread = useMemo(() => hidingReplacedComments(comments), [comments]);
-
     // Read state: an open item counts as seen, with its comments up to the newest one rendered, and
     // is reported again whenever a newer comment renders.
     const newestCommentAt = comments.reduce((newest, comment) => Math.max(newest, comment.created_at), 0);
@@ -1185,7 +1184,12 @@ function ItemThread({
         if (!attachments) return { ok: false, reason: "A file did not upload." };
         const write: TrackerCommentWrite = body ? { body } : {};
         if (attachments.length > 0) write.attachments = attachments;
-        return client.postTrackerComment(item.num, write, key);
+        const away = sendDecision(!awayRef.current) === "stay"; // at the foot follows, as before
+        const baseline = replyBaseline(agentReplyIds.current);
+        const outcome = await client.postTrackerComment(item.num, write, key);
+        // Sent from further up the thread: the view stays, and the jump button says so.
+        if (outcome.ok && away && awayRef.current) setStaySent({ baseline });
+        return outcome;
     };
 
     const snapshot = client.getSnapshot();
@@ -1234,6 +1238,23 @@ function ItemThread({
     const spawnRequestId = spawnConsentRequestId(item);
     const originSeq = conversations.find((conversation) => conversation.id === item.origin_convo_id)?.last_seq;
     const spawnRows = useSpawnConsentRows(client, item.origin_convo_id, spawnRequestId, originSeq);
+    // The thread as shown: a reply the user cancelled and then sent again edited is left out, so the
+    // edit stands alone in its place. Quiet and Standard also leave out the agent's replies on a
+    // request the Coordinator approved by itself, unless it failed.
+    const displayMode = useDisplayMode(client);
+    const thread = useMemo(
+        () => hidingAutoApprovedReplies(hidingReplacedComments(comments), displayMode, spawnRows),
+        [comments, displayMode, spawnRows],
+    );
+    // The replies in the thread, and whether the reader is away from its foot (see the jump button).
+    const agentReplyIds = useRef<string[]>([]);
+    agentReplyIds.current = useMemo(
+        () => thread.filter((c) => c.author === "agent" && c.kind === "comment").map((c) => c.id),
+        [thread],
+    );
+    const awayRef = useRef(false);
+    const [staySent, setStaySent] = useState<{ baseline: ReplyBaseline } | null>(null);
+    useEffect(() => setStaySent(null), [item.id]);
     // The full card, task and all, is on the page: the body would repeat it. A read-only card (no
     // task) or a body with attachments keeps the body.
     const spawnCardDrawn =
@@ -1926,7 +1947,10 @@ function ItemThread({
     const [showJump, setShowJump] = useState(false);
     const updateJump = (): void => {
         const node = scrollRef.current;
-        setShowJump(Boolean(node && !isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1)));
+        const away = Boolean(node && !isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1));
+        awayRef.current = away;
+        setShowJump(away);
+        if (!away) setStaySent(null);
     };
     // The scroll box stays the same size when comments or images arrive. Watch its contents too.
     useLayoutEffect(() => {
@@ -2590,11 +2614,12 @@ function ItemThread({
                 )}
                 {variant === "new" && showJump && (
                     <JumpToBottom
+                        sentReplies={staySent ? newReplyCount(agentReplyIds.current, staySent.baseline) : undefined}
                         onClick={() => {
                             const node = scrollRef.current;
                             if (!node) return;
-                            const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-                            node.scrollTo({ top: node.scrollHeight, behavior: reduce ? "instant" : "smooth" });
+                            setStaySent(null);
+                            scrollToEnd(node);
                         }}
                     >
                         <PrototypeIcon name="arrdn" />

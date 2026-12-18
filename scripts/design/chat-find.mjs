@@ -294,7 +294,7 @@ try {
             viewport: { width, height: 860 },
             theme: "light",
             now: Date.parse("2026-06-10T10:42:00Z"),
-            url: `${base}/?screen=chats&chat=c-coord&coordinatorQuiet=1&look.chats=new&look.shell=new&find=1${developer ? "&eventWork=1" : ""}`,
+            url: `${base}/?screen=chats&chat=c-coord&coordinatorQuiet=1&look.chats=new&look.shell=new&find=1&mode=quiet${developer ? "&eventWork=1" : ""}`,
         });
         try {
             const summary = page.getByText("6 background events: 1 routine, 3 replies, 1 room message, 1 alert", {
@@ -315,15 +315,12 @@ try {
                 .locator('[data-find-match="current"]')
                 .getByText(/cache refreshed/i)
                 .waitFor();
+            // The jump to a folded match switches this session to Everything; nothing is stored.
+            check(`${width} Everything`, await summary.count(), 0);
             check(
-                `${width} persisted Everything`,
+                `${width} nothing stored`,
                 await page.evaluate(() => localStorage.getItem("matron.coordinatorAllEvents")),
-                "true",
-            );
-            check(
-                `${width} Developer view`,
-                await page.evaluate(() => localStorage.getItem("matron.showTheWork")),
-                developer ? "true" : null,
+                null,
             );
             check(`${width} network and page errors`, networkProblems(errors, blocked).join("; "), "");
         } finally {

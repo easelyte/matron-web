@@ -56,6 +56,8 @@ async function check(browser, phone, theme, state, run, engine = "chromium") {
         quietreq: state,
         "look.chats": "new",
         "look.shell": "new",
+        // Quiet opens the quiet view; Standard opens on Everything.
+        mode: state === "everything" ? "standard" : "quiet",
     });
     const now = Date.parse("2026-06-10T10:42:00Z");
     const opened = phone

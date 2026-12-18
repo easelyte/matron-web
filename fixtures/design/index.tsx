@@ -31,10 +31,11 @@ Please see LICENSE files in the repository root for full details.
  *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
  *   &box-picture=1                                         give a fixture box a picture
- *   &quietreq=menu|list-loading|list|list-large|list-empty|list-error|answers-loading|answers|answers-empty|answers-error
+ *   &quietreq=menu|list-loading|list|list-large|list-empty|list-error|answers-loading|answers|answers-tables|answers-empty|answers-error
  *       Coordinator requests data and deterministic read states, opened by the design driver
  *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
+ *   &stay=1                                               long chat; the composer sends into it, fixture-reply adds a reply
  *   &secret-sheet=card|opening|masked|multiline|no-metadata|sending|sent|open-retry|send-retry|too-large|answered|expired|old-box|redirect|http-error
  *   &secret-label=... overrides the mock request title
  *   &secret-gate=closed|task|human|shared|no-origin|wrong-label|wrong-title|body-only|http|no-host|untrusted|short|no-token|credentials|first-link
@@ -81,7 +82,7 @@ import {
     chatsDemoTasks,
 } from "./chats-demo";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
-import { INLINE_PILLS, ORDERED_LISTS, overflowMarkdown, RICH_TEXT, TASK_LIST } from "./rich-text";
+import { INLINE_PILLS, ORDERED_LISTS, overflowMarkdown, PHONE_TABLES, RICH_TEXT, TASK_LIST } from "./rich-text";
 import { boxNotesDemo, demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
@@ -122,6 +123,7 @@ import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
 import { NeedsYouBadge, TrackerGlyph } from "../../src/journal/tracker/glyphs";
 import type {
     ClientState,
+    DisplayMode,
     Conversation,
     Grant,
     JournalEvent,
@@ -199,6 +201,13 @@ const FIXTURE_IMAGE = URL.createObjectURL(
 );
 
 const params = new URLSearchParams(window.location.search);
+// The fixtures render Standard (today's look) unless a check asks for `mode=quiet` or `mode=developer`;
+// `eventWork` and `helperCard` + `subagents` are the older Developer-view fixtures.
+const fixtureMode = ((): "quiet" | "standard" | "developer" => {
+    const mode = params.get("mode");
+    if (mode === "quiet" || mode === "standard" || mode === "developer") return mode;
+    return params.has("eventWork") || (params.has("helperCard") && params.has("subagents")) ? "developer" : "standard";
+})();
 const projectHash = new URLSearchParams(window.location.hash.slice(1));
 if (projectHash.get("screen") === "project") {
     for (const [key, value] of projectHash) params.set(key, value);
@@ -604,6 +613,14 @@ function stubClient(client: MatronJournalClient): void {
         };
     }
     // The New Chat sheet's offer: made-up folders, both agents, the model and effort pickers.
+    // The Display mode picker saves in memory, as the journal would answer.
+    stub.setDisplayMode = async (mode: DisplayMode) => {
+        const state = client.getSnapshot();
+        (client as unknown as { patch(update: Partial<ClientState>): void }).patch({
+            userSettings: { notices: false, ...state.userSettings, display_mode: mode },
+        });
+        return true;
+    };
     stub.sessionOptions = async () => parseSessionOptions(newSessionDemo(Date.now()));
 }
 
@@ -641,6 +658,7 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     const { detail, others } = missionFixture(now);
     const project = projectFixture(now);
     const empty = params.get("empty");
+    if (params.has("mdTables")) detail.mission.body = PHONE_TABLES;
     if (empty === "mission-no-milestones") detail.milestones = [];
     if (empty === "mission-completed") {
         Object.assign(detail.mission, { state: "closed", close_summary: "Finished." });
@@ -676,6 +694,7 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     stubClient(client);
     const state: ClientState = {
         ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
         phase: "signed-in",
         session: SESSION,
         conversations: [],
@@ -950,7 +969,6 @@ function mountChats(): void {
             });
         };
     }
-    if (params.has("coordinatorIdentity")) localStorage.setItem("matron.coordinatorAllEvents", "true");
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
         if ((params.has("coordinatorIdentity") || params.has("itemLinkAny")) && num === 12)
             return { status: "found", hit: { kind: "mission", id: "mission_12", num, title: "Release readiness" } };
@@ -1286,6 +1304,7 @@ function mountChats(): void {
     }
     const state: ClientState = {
         ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
         phase: "signed-in",
         session: params.has("settings-screen")
             ? { ...SESSION, username: "alice", serverUrl: "https://example.com" }
@@ -1461,7 +1480,7 @@ function mountChats(): void {
             params.has("coordinator") || params.has("coordinatorQuiet") ? selected : CHATS_DEMO_COORDINATOR,
         ...(coordinatorPicture
             ? {
-                  userSettings: { notices: false, coordinator_avatar: pictureId },
+                  userSettings: { notices: false, display_mode: fixtureMode, coordinator_avatar: pictureId },
                   approvalKeyLock: false,
                   coordinatorConsent: { enabled: false },
                   coordinatorTransferConsent: { enabled: false },
@@ -1618,9 +1637,7 @@ function mountChats(): void {
                 state.events = state.events.map((e) => ({ ...e, ts: e.ts + offset }));
             }
         }
-        if (params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
     }
-    if (params.has("coordinatorQuiet") && params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
     if (params.has("sidebarSubagents")) {
         const template = state.conversations.find((conversation) => conversation.id === selected)!;
         const rows = [
@@ -1748,7 +1765,6 @@ function mountChats(): void {
             id.startsWith("fixture-header-helper-") ? { model: "Sonnet" } : undefined;
     }
     if (params.has("helperCard")) {
-        if (params.has("subagents")) localStorage.setItem("matron.showTheWork", "true");
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
         const childId = "fixture-helper";
         const ts = CHATS_DEMO_NOW - 10000;
@@ -1892,6 +1908,41 @@ function mountChats(): void {
             },
             { once: true },
         );
+    }
+    // Opt-in send fixture: a long chat whose composer appends the sent message, and a reply on demand.
+    if (params.has("stay")) {
+        const events: JournalEvent[] = Array.from({ length: 64 }, (_, index) => ({
+            seq: index + 1,
+            convo_id: selected,
+            ts: CHATS_DEMO_NOW - (64 - index) * 1000,
+            sender: index % 2 ? "agent:ash" : "user:alice",
+            type: "text",
+            payload: { body: index % 2 ? "The example is ready for review." : "Please check the next example." },
+        }));
+        state.events = [...events];
+        const patch = (changes: Partial<ClientState>): void =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch(changes);
+        const append = (sender: string, body: string): void => {
+            events.push({
+                seq: events.length + 1,
+                convo_id: selected,
+                ts: CHATS_DEMO_NOW + events.length * 1000,
+                sender,
+                type: "text",
+                payload: { body },
+            });
+        };
+        stub.loadSettings = async () => undefined;
+        stub.accountEmail = async () => ({ email: null });
+        stub.sendMessage = async (body: string) => {
+            append("user:alice", body);
+            patch({ events: [...events], sendTick: client.getSnapshot().sendTick + 1 });
+            return true;
+        };
+        document.addEventListener("fixture-reply", () => {
+            append("agent:ash", "Checked. The next example passes.");
+            patch({ events: [...events] });
+        });
     }
     // Delayed history delivery for the post-jump scroll check.
     if (params.has("scrollResize")) {
@@ -2593,6 +2644,7 @@ function mountMemories(): void {
     if (params.has("taskBox")) memories[0].body = TASK_LIST;
     const state: ClientState = {
         ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
         phase: "signed-in",
         session: SESSION,
         conversations: [],
@@ -2837,6 +2889,7 @@ async function mountScreen(): Promise<void> {
     const selectedItem = secretState ? items[0] : selected ? byNum.get(st.selected_id as number) : undefined;
     const state: ClientState = {
         ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
         phase: "signed-in",
         session: SESSION,
         conversations: ctx.conversations,

@@ -670,15 +670,16 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
             />
         );
     return {
-        ...(richText ? { th: cell("th"), td: cell("td"), ol: OrderedList } : {}),
+        th: cell("th"),
+        td: cell("td"),
+        ...(richText ? { ol: OrderedList } : {}),
+        // Every rendered table scrolls sideways inside its own region, in either look, so a
+        // wide table never squeezes its columns or stretches the message.
         table({ node: _node, ...props }) {
-            const table = <table {...props} />;
-            return richText ? (
+            return (
                 <div className="mn_MarkdownTable" role="region" tabIndex={0} aria-label="Scrollable table">
-                    {table}
+                    <table {...props} />
                 </div>
-            ) : (
-                table
             );
         },
         pre(props) {

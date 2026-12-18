@@ -95,8 +95,17 @@ const WIDE_CODE =
     "catalogue export --format json --include title,description,creator,collection,language,keywords,license,publication_date --output ./exports/sample-catalogue.json\n" +
     "```";
 
+// Sample two- and three-column tables with ordinary multi-word cells.
+export const PHONE_TABLES = [
+    "Here is the sample plan, two columns first.",
+    "| Service | Monthly retainer |\n| --- | --- |\n| Paid creative refresh | Included in the base plan |\n| E-commerce | Billed per storefront |\n| Monthly retainer | Renews on the first of the month |",
+    "And the same with three columns.",
+    "| Service | Cadence | Description |\n| --- | --- | --- |\n| Paid creative refresh | Monthly retainer | Fresh ad variations every month, tested against the current best performer and retired when they stop earning. |\n| E-commerce | Weekly report | Catalogue upkeep, promotions and checkout fixes across every sample storefront. |",
+].join("\n\n");
+
 export function overflowMarkdown(specimen: string): string {
     if (specimen === "code") return WIDE_CODE;
+    if (specimen === "tables") return PHONE_TABLES;
     return [
         WIDE_CODE,
         "| Collection | Title | Description | Creator | Language | Keywords | License | Publication | Revision |\n" +

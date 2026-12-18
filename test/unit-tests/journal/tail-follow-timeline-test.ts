@@ -148,7 +148,7 @@ describe("timeline tail following", () => {
         expect(rendered.container.querySelector(".mj_JumpToBottom")).not.toBeNull();
     });
 
-    it("a sendTick bump cancels a pending stale frame and forces follow", async () => {
+    it("a sendTick bump from a scrolled-up place stays put and shows the sent pill", async () => {
         const client = signedInClient();
         rendered = await renderClient(client);
         const panel = rendered.container.querySelector<HTMLDivElement>(".mj_ChatView_messagePanel")!;
@@ -159,17 +159,28 @@ describe("timeline tail following", () => {
         expect(rendered.container.querySelector(".mj_JumpToBottom")).not.toBeNull();
 
         panel.scrollTop = 0;
-        panel.dispatchEvent(new Event("scroll"));
-        expect(callbacks.size).toBe(1);
         await act(async () => patchClient(client, { sendTick: client.getSnapshot().sendTick + 1 }));
         await flushFrames();
 
-        expect(callbacks.size).toBe(0);
+        expect(panel.scrollTop).toBe(0);
+        expect(rendered.container.querySelector(".mj_JumpToBottom_pill")).not.toBeNull();
+    });
+
+    it("a sendTick bump at the bottom follows, with no pill", async () => {
+        const client = signedInClient();
+        rendered = await renderClient(client);
+        const panel = rendered.container.querySelector<HTMLDivElement>(".mj_ChatView_messagePanel")!;
+        setScrollMetrics(panel, 1000);
+        panel.dispatchEvent(new Event("scroll"));
+        await flushFrames();
+        await act(async () => patchClient(client, { sendTick: client.getSnapshot().sendTick + 1 }));
+        await flushFrames();
+
         expect(panel.scrollTop).toBe(1000);
         expect(rendered.container.querySelector(".mj_JumpToBottom")).toBeNull();
     });
 
-    it("keeps following after own-send while an older-history page is pending", async () => {
+    it("keeps the place after own-send from further up while an older-history page is pending", async () => {
         const client = signedInClient();
         let resolveHistory!: () => void;
         const historyPage = new Promise<void>((resolve) => (resolveHistory = resolve));
@@ -195,15 +206,15 @@ describe("timeline tail following", () => {
 
         await act(async () => rendered?.container.querySelector<HTMLButtonElement>(".mj_LoadHistory")?.click());
         await act(async () => patchClient(client, { sendTick: client.getSnapshot().sendTick + 1 }));
-        expect(panel.scrollTop).toBe(1000);
+        expect(panel.scrollTop).toBe(100);
 
         await act(async () => {
             resolveHistory();
             await historyPage;
         });
 
-        expect(panel.scrollTop).toBe(1000);
-        expect(rendered.container.querySelector(".mj_JumpToBottom")).toBeNull();
+        expect(panel.scrollTop).toBe(100);
+        expect(rendered.container.querySelector(".mj_JumpToBottom_pill")).not.toBeNull();
     });
 
     it("a conversation switch forces follow and a pre-switch frame cannot flip it off", async () => {

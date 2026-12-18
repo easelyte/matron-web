@@ -85,6 +85,7 @@ import {
     readSince,
     writeSince,
 } from "./server-archive";
+import { parseDisplayMode } from "./display-mode";
 import { appendFeedPage, kindsWithMore } from "./tracker/projectActivity";
 import { CHAT_TASKS_DONE_FETCH, chatTaskSections, planTaskMove } from "./tracker/chat-tasks";
 import { doneSortKey, inDone } from "./tracker/format";
@@ -152,6 +153,7 @@ import {
     type TrackerCommentWrite,
     type TrackerItem,
     type TrackerItemCreate,
+    type DisplayMode,
     type UserSettings,
     type MemoryWrite,
     type TrackerResolution,
@@ -3818,6 +3820,11 @@ export class MatronJournalClient {
         return this.patchUserSettings({ notices });
     }
 
+    /** PATCH /settings {display_mode}. Optimistic like the notices switch; a failure puts the old mode back. */
+    public async setDisplayMode(mode: DisplayMode): Promise<boolean> {
+        return this.patchUserSettings({ display_mode: mode });
+    }
+
     /** PATCH /settings {auto_archive_days} (0 = off). Same optimistic shape as the notices switch. */
     public async setAutoArchiveDays(days: number): Promise<boolean> {
         return this.patchUserSettings({ auto_archive_days: days });
@@ -3854,13 +3861,15 @@ export class MatronJournalClient {
         const keys = Object.keys(change) as (keyof UserSettings)[];
         const picked = keys.map((key) => ++this.settingsKeyGen[key]);
         const errorKey =
-            "auto_archive_days" in change
-                ? "autoArchiveError"
-                : "auto_approve_coordinator_spawns" in change
-                  ? "spawnApprovalError"
-                  : "coordinator_avatar" in change
-                    ? "coordinatorAvatarError"
-                    : "userSettingsError";
+            "display_mode" in change
+                ? "displayModeError"
+                : "auto_archive_days" in change
+                  ? "autoArchiveError"
+                  : "auto_approve_coordinator_spawns" in change
+                    ? "spawnApprovalError"
+                    : "coordinator_avatar" in change
+                      ? "coordinatorAvatarError"
+                      : "userSettingsError";
         this.patch({ userSettings: { ...previous, ...change }, [errorKey]: undefined });
         let heard = { ...this.settingsHeardGen };
         const write = this.settingsWrites.then(() => {
@@ -8082,6 +8091,7 @@ function inDoneOrder(rows: TrackerItem[]): TrackerItem[] {
 /** A fresh per-setting generation counter set. */
 const zeroSettingGens = (): Record<keyof UserSettings, number> => ({
     notices: 0,
+    display_mode: 0,
     auto_archive_days: 0,
     auto_approve_coordinator_spawns: 0,
     coordinator_avatar: 0,
@@ -8098,10 +8108,13 @@ function parseUserSettings(raw: unknown): UserSettings | null {
         auto_archive_days: days,
         auto_approve_coordinator_spawns: spawns,
         coordinator_avatar: avatar,
+        display_mode: mode,
     } = raw as Partial<Record<keyof UserSettings, unknown>>;
     if (typeof notices !== "boolean") return null;
     return {
         notices,
+        // Present but unknown reads as quiet; absent keeps whatever is already known.
+        ...("display_mode" in raw ? { display_mode: parseDisplayMode(mode) } : {}),
         ...(typeof spawns === "boolean" ? { auto_approve_coordinator_spawns: spawns } : {}),
         ...(typeof days === "number" && Number.isInteger(days) && days >= 0 ? { auto_archive_days: days } : {}),
         ...(avatar === null || (typeof avatar === "string" && avatar.trim()) ? { coordinator_avatar: avatar } : {}),

@@ -1806,6 +1806,29 @@ textarea {
     background: var(--mj-color-bg-subtle-primary);
 }
 
+/* After a send from a scrolled-up place: the button becomes a pill, centred, with the live line
+   for screen readers kept off screen. */
+.mj_JumpToBottom_pill {
+    right: auto;
+    left: 50%;
+    width: auto;
+    height: auto;
+    padding: var(--mj-space-2x) var(--mj-space-4x);
+    border-radius: var(--mj-radius-pill);
+    transform: translateX(-50%);
+    font-size: var(--mj-font-size-xs);
+    white-space: nowrap;
+}
+
+.mj_JumpToBottom_live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 .mj_JumpToBottom:focus-visible {
     outline: var(--mj-focus-ring);
     outline-offset: var(--mj-focus-offset);
@@ -2065,11 +2088,42 @@ textarea {
     border-collapse: collapse;
 }
 
+/* The scroll region every rendered table sits in, in either look (the new look restyles it).
+   Zero specificity, so a skin's own rules win. Words stay whole in cells: the wrapper scrolls
+   instead of squeezing columns, and the bubble's emergency wrapping never reaches a cell. */
+:where(.mn_MarkdownTable) {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+}
+
+:where(.mn_MarkdownTable) :where(th, td) {
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: manual;
+    min-width: 5em;
+}
+
+:where(.mn_MarkdownTable) :where(th, td) :where(code) {
+    overflow-wrap: anywhere;
+}
+
+:where(.mj_Markdown) .mn_MarkdownTable {
+    margin: var(--mj-space-3x) 0;
+}
+
 .mj_Markdown th,
 .mj_Markdown td {
     border: 1px solid var(--mj-color-border-disabled);
     padding: var(--mj-space-2x) var(--mj-space-3x);
     text-align: left;
+}
+
+.mj_Markdown .mn_MarkdownTable table {
+    margin: 0;
 }
 
 .mj_Markdown th {

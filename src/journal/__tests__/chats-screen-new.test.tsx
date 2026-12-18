@@ -13,7 +13,7 @@ import { createRoot, type Root } from "react-dom/client";
 import * as clipboard from "../clipboard";
 import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
-import { MatronApp } from "../components";
+import { MatronApp, resetCoordinatorEventsForTests } from "../components";
 import { reloadLooks, setLook } from "../look";
 import { notificationsFor } from "../notifications";
 import { agentName, hasSentReceipt, modelEffortLine, stepsSummary } from "../new/chats/screen-model";
@@ -95,6 +95,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+    resetCoordinatorEventsForTests();
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -444,7 +445,8 @@ describe("new chat screen", () => {
         });
         const prose = () => container.querySelector(".mj_Markdown")!;
         const currentTable = () => prose().querySelector("table")!;
-        expect(currentTable().parentElement).toBe(prose());
+        // Both looks scroll a wide table inside its own region.
+        expect(currentTable().parentElement?.className).toBe("mn_MarkdownTable");
         expect(prose().querySelector("img")).toBeNull();
         await lookOn();
         const region = currentTable().parentElement!;
@@ -466,7 +468,7 @@ describe("new chat screen", () => {
         ]);
         for (const img of prose().querySelectorAll("img")) expect(new URL(img.src).origin).toBe(window.location.origin);
         await act(async () => setLook("chats", "current"));
-        expect(currentTable().parentElement).toBe(prose());
+        expect(currentTable().parentElement?.className).toBe("mn_MarkdownTable");
         expect(prose().querySelector("img")).toBeNull();
     });
 
@@ -1033,8 +1035,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
     });
 
-    it.each([false, true])("jumps from Quiet to Everything with Developer view set to %s", async (developer) => {
-        if (developer) localStorage.setItem("matron.showTheWork", "true");
+    it("jumps from Quiet to Everything when the reader follows a link into a folded run", async () => {
         await lookOn();
         const events: JournalEvent[] = [
             ...EVENTS,
@@ -1065,15 +1066,112 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         expect(fold.isConnected).toBe(true);
         await act(async () => {
-            await client.focusMessage(CONVERSATION.id, 4, developer ? "link" : "search");
+            await client.focusMessage(CONVERSATION.id, 4, "search");
         });
-        expect(localStorage.getItem("matron.coordinatorAllEvents")).toBe("true");
-        expect(localStorage.getItem("matron.showTheWork")).toBe(developer ? "true" : null);
+        // The jump is a per-session override: nothing is stored.
+        expect(localStorage.getItem("matron.coordinatorAllEvents")).toBeNull();
         expect(fold.isConnected).toBe(false);
         const target = body().querySelector('[data-event-id="4"]');
         expect(target?.textContent).toContain("Alert reply");
         expect(target?.classList.contains("mj_EventTile_focused")).toBe(true);
         expect(client.getSnapshot().focusTarget).toBeUndefined();
+    });
+
+    it.each([
+        ["quiet", true],
+        ["standard", false],
+        ["developer", false],
+    ] as const)("opens the Coordinator in the quiet view only in %s mode: %s", async (mode, quiet) => {
+        await lookOn();
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 2000,
+                payload: { body: "Routine reply", turn_causes: [{ kind: "routine" }] },
+            },
+        ];
+        await render({
+            coordinatorConvoId: CONVERSATION.id,
+            events,
+            userSettings: { notices: true, display_mode: mode },
+        });
+        expect(body().querySelector(".mj_QuietFoldLine") !== null).toBe(quiet);
+        expect(body().textContent).toContain("Routine reply");
+    });
+
+    it("lets the header switch override the mode's start view for the session, and a new mode resets it", async () => {
+        await lookOn();
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 2000,
+                payload: { body: "Routine reply", turn_causes: [{ kind: "routine" }] },
+            },
+        ];
+        const client = await render({
+            coordinatorConvoId: CONVERSATION.id,
+            events,
+            userSettings: { notices: true, display_mode: "standard" },
+        });
+        expect(body().querySelector(".mj_QuietFoldLine")).toBeNull();
+        await openMenu();
+        await pickMenuItem("Quiet");
+        expect(body().querySelector(".mj_QuietFoldLine")).not.toBeNull();
+        await act(async () => patchState(client, { userSettings: { notices: true, display_mode: "developer" } }));
+        expect(body().querySelector(".mj_QuietFoldLine")).toBeNull();
+    });
+
+    it("hides tool steps and system lines in Quiet mode, keeps the answer and the working pill", async () => {
+        await lookOn();
+        const at = (seq: number, type: string, payload: Record<string, unknown>): JournalEvent => ({
+            seq,
+            convo_id: "c1",
+            ts: T + seq * 1000,
+            sender: seq === 1 ? "user:op" : "agent:claude",
+            type,
+            payload,
+        });
+        const events = [
+            at(1, "text", { body: "Run it" }),
+            at(2, "tool_output", { command: "pnpm test", exit_code: 0, snippet: "ok" }),
+            at(3, "text", { body: "Session was idle, auto-resuming." }),
+            at(4, "text", { body: "All green.", from: "assistant" }),
+        ];
+        const conversations = [{ ...CONVERSATION, last_seq: 4, read_up_to_seq: 4, session_state: "running" }];
+        const client = await render({ events, conversations, userSettings: { notices: true, display_mode: "quiet" } });
+        expect(body().textContent).toContain("All green.");
+        expect(body().querySelector(".mj_TurnCard")).toBeNull();
+        expect(body().textContent).not.toContain("auto-resuming");
+        expect(container.querySelector('[data-spec="chat.activity"]')).not.toBeNull();
+        await act(async () => patchState(client, { userSettings: { notices: true, display_mode: "standard" } }));
+        expect(body().querySelector(".mj_TurnCard")).not.toBeNull();
+        expect(body().textContent).toContain("All green.");
+    });
+
+    it("keeps a failure line in Quiet mode and a turn with only steps shows nothing", async () => {
+        await lookOn();
+        const events: JournalEvent[] = [
+            { seq: 1, convo_id: "c1", ts: T + 1000, sender: "user:op", type: "text", payload: { body: "Go" } },
+            {
+                seq: 2,
+                convo_id: "c1",
+                ts: T + 2000,
+                sender: "agent:claude",
+                type: "tool_output",
+                payload: { command: "ls", exit_code: 0, snippet: "ok" },
+            },
+        ];
+        await render({
+            events,
+            conversations: [{ ...CONVERSATION, last_seq: 2, read_up_to_seq: 2 }],
+            userSettings: { notices: true, display_mode: "quiet" },
+        });
+        expect(body().querySelector(".mj_AgentTurn")).toBeNull();
+        expect(body().querySelector(".mj_ToolCard")).toBeNull();
     });
 
     it.each([390, 1440])(
@@ -1114,7 +1212,6 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(body().querySelector(".mj_QuietFoldLine")?.textContent).toContain("Daily routine");
             await pickMenuItem("Everything");
             expect(body().textContent).toContain("Daily routine");
-            expect(localStorage.getItem("matron.coordinatorAllEvents")).toBe("true");
             await openMenu();
             await pickMenuItem("Quiet");
             expect(body().querySelector(".mj_QuietFoldLine")?.textContent).toContain("Daily routine");
@@ -1804,7 +1901,7 @@ describe("new chat screen: the message bar", () => {
         expect(top).toBe(400);
     });
 
-    it.each(["jump", "send", "scroll"])(
+    it.each(["jump", "scroll"])(
         "keeps a %s to latest authoritative through delayed stream scroll events",
         async (action) => {
             const client = await render();
@@ -1846,7 +1943,6 @@ describe("new chat screen: the message bar", () => {
             expect(container.querySelector(".mj_JumpToBottom")).not.toBeNull();
             await act(async () => {
                 if (action === "jump") container.querySelector<HTMLButtonElement>(".mj_JumpToBottom")!.click();
-                else if (action === "send") patchState(client, { sendTick: 2 });
                 else {
                     panel.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, bubbles: true }));
                     top = height - 300;
@@ -1863,6 +1959,59 @@ describe("new chat screen: the message bar", () => {
             expect(container.querySelector(".mj_JumpToBottom")).toBeNull();
         },
     );
+
+    it("keeps the reader's place after a send from further up, with a pill that counts replies", async () => {
+        const client = await render();
+        await lookOn();
+        const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
+        let top = 700;
+        const height = 1000;
+        const write = jest.fn((value: number) => {
+            top = Math.min(value, height - 300);
+        });
+        Object.defineProperties(panel, {
+            scrollHeight: { configurable: true, get: () => height },
+            clientHeight: { configurable: true, value: 300 },
+            scrollTop: { configurable: true, get: () => top, set: write },
+        });
+        await act(async () => {
+            panel.dispatchEvent(new WheelEvent("wheel", { deltaY: -300, bubbles: true }));
+            top -= 300;
+            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        expect(container.querySelector(".mj_JumpToBottom_pill")).toBeNull();
+        write.mockClear();
+        await act(async () =>
+            patchState(client, {
+                sendTick: 1,
+                events: [...EVENTS, { ...EVENTS[0], seq: 30, ts: T + 2000, payload: { body: "Another question" } }],
+            }),
+        );
+        expect(top).toBe(400);
+        expect(write).not.toHaveBeenCalled();
+        const pill = () => container.querySelector(".mj_JumpToBottom_pill");
+        expect(pill()?.textContent).toBe("Sent ✓ · Jump to latest ↓");
+        expect(container.querySelectorAll(".mj_JumpToBottom")).toHaveLength(1);
+        await act(async () =>
+            patchState(client, {
+                events: [
+                    ...EVENTS,
+                    { ...EVENTS[0], seq: 30, ts: T + 2000, payload: { body: "Another question" } },
+                    { ...EVENTS[0], seq: 31, sender: "agent:test", ts: T + 3000, payload: { body: "An answer" } },
+                ],
+            }),
+        );
+        expect(top).toBe(400);
+        expect(pill()?.textContent).toBe("Sent ✓ · 1 new reply · Jump to latest ↓");
+        // Reaching the bottom by hand clears it.
+        await act(async () => {
+            panel.dispatchEvent(new WheelEvent("wheel", { deltaY: 600, bubbles: true }));
+            top = height - 300;
+            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        expect(pill()).toBeNull();
+        expect(container.querySelector(".mj_JumpToBottom")).toBeNull();
+    });
 
     it("does not restore a history request's old scroll position after jumping and scrolling again", async () => {
         const events = EVENTS.map((event) => ({ ...event, seq: event.seq + 1 }));
@@ -2121,6 +2270,7 @@ describe("new chat screen: the activity pill", () => {
 
     it("keeps one pill, fixed over the thread, while a turn with a steps card streams three messages", async () => {
         const client = await render({
+            userSettings: { notices: true, display_mode: "standard" },
             events: turnEvents(1),
             conversations: [{ ...CONVERSATION, last_seq: 3, read_up_to_seq: 3 }],
         });
