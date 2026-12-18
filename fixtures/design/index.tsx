@@ -30,6 +30,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=chats&pins=0                                    Chats demo without rail pins
  *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
+ *   ?screen=chats&coordinatorSpawns=1|waiting               the Coordinator with two auto-approved spawns (+ one waiting)
  *   &box-picture=1                                         give a fixture box a picture
  *   &quietreq=menu|list-loading|list|list-large|list-empty|list-error|answers-loading|answers|answers-tables|answers-empty|answers-error
  *       Coordinator requests data and deterministic read states, opened by the design driver
@@ -75,6 +76,7 @@ import {
     chatsDemoEvents,
     coordinatorIdentityEvents,
     coordinatorQuietEvents,
+    coordinatorSpawnEvents,
     ITEM_REF_TITLES,
     itemRefsEvent,
     chatsDemoHeaderData,
@@ -1341,7 +1343,9 @@ function mountChats(): void {
                             }
                           : {}),
                       ...(params.has("media") ? { title: "Landscapes", session_state: "idle" as const } : {}),
-                      ...(params.has("systemDay") ? { title: "Coordinator", session_state: "idle" as const } : {}),
+                      ...(params.has("systemDay") || params.has("coordinatorSpawns")
+                          ? { title: "Coordinator", session_state: "idle" as const }
+                          : {}),
                       ...(params.has("eventRows")
                           ? {
                                 title: "Release checks",
@@ -1450,6 +1454,15 @@ function mountChats(): void {
             ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
             : {}),
         ...(params.has("coordinatorQuiet") ? { events: coordinatorQuietEvents(selected, SESSION.username) } : {}),
+        ...(params.has("coordinatorSpawns")
+            ? {
+                  events: coordinatorSpawnEvents(
+                      selected,
+                      SESSION.username,
+                      params.get("coordinatorSpawns") === "waiting",
+                  ),
+              }
+            : {}),
         pendingMessages: [],
         connection: "online",
         journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
@@ -1488,7 +1501,9 @@ function mountChats(): void {
               }
             : {}),
         coordinatorConvoId:
-            params.has("coordinator") || params.has("coordinatorQuiet") ? selected : CHATS_DEMO_COORDINATOR,
+            params.has("coordinator") || params.has("coordinatorQuiet") || params.has("coordinatorSpawns")
+                ? selected
+                : CHATS_DEMO_COORDINATOR,
         ...(coordinatorPicture
             ? {
                   userSettings: { notices: false, display_mode: fixtureMode, coordinator_avatar: pictureId },
