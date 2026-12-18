@@ -815,6 +815,10 @@ describe("the frame's stylesheet", () => {
         for (const selector of selectorsHiding().filter((s) => s.includes("mj_TrackerPane_top"))) {
             expect(selector).toContain(":not(.mj_BoxesPage_top)");
         }
+        // The Boxes bar has no title or close in the new shell, and goes unless it carries the history arrows.
+        const boxesCss = readFileSync("src/journal/new/boxes/boxes-page.pcss", "utf8");
+        expect(boxesCss).toContain('[data-shell="new"] .mj_BoxesPage_top:not(:has(.mn_ShellHistory)) {');
+        expect(ops).toContain("{newLook ? null : (");
         // The spinner is never hidden, and the bar only goes when it has no spinner in it.
         expect(selectorsHiding().filter((s) => /mj_TrackerPane_spinner(?!\))/.test(s))).toEqual([]);
     });

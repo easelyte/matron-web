@@ -57,21 +57,26 @@ export function BoxesPage({ client, state }: { client: MatronJournalClient; stat
     const usageHistory = useCallback(() => client.usageHistory(), [client]);
     const session = useCallback(() => client.sessionGeneration, [client]);
 
-    // The new frame names this page Boxes, as its rail and tab bar do.
+    // The new frame names this page Boxes, as its rail and tab bar do. There the screen's own head is
+    // the one title and the rail or tab bar is the way out, so the bar keeps only the history arrows.
     const newLook = useLook("shell") === "new";
     const opsTitle = newLook ? "Boxes" : "Ops";
     return (
         <div className="mj_BoxesPage" data-spec="boxes.page" data-look="new">
             <div className="mj_TrackerPane_top mj_BoxesPage_top">
-                <button
-                    type="button"
-                    className="mj_IconButton mj_TrackerPane_close"
-                    aria-label={`Close ${opsTitle.toLowerCase()}`}
-                    onClick={() => client.closeOpsView()}
-                >
-                    <CloseIcon />
-                </button>
-                <h1 className="mj_TrackerPane_title">{opsTitle}</h1>
+                {newLook ? null : (
+                    <>
+                        <button
+                            type="button"
+                            className="mj_IconButton mj_TrackerPane_close"
+                            aria-label={`Close ${opsTitle.toLowerCase()}`}
+                            onClick={() => client.closeOpsView()}
+                        >
+                            <CloseIcon />
+                        </button>
+                        <h1 className="mj_TrackerPane_title">{opsTitle}</h1>
+                    </>
+                )}
                 <ShellHistoryArrows at="ops" />
             </div>
             <div className="mj_BoxesPage_body">
