@@ -362,6 +362,36 @@ describe("useDismissablePopover", () => {
         }
     });
 
+    it("stays open when a resize moves the anchor and only an unrelated scroller scrolls", async () => {
+        let x = 20;
+        jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({
+            x,
+            y: 40,
+            left: x,
+            top: 40,
+            right: x + 30,
+            bottom: 60,
+            width: 30,
+            height: 20,
+            toJSON: () => ({}),
+        }));
+        const close = jest.fn();
+        const { container } = await mountProbe(close);
+        const transcript = document.createElement("div");
+        container.after(transcript);
+        try {
+            // The pane narrows: the opener moves left and the transcript reflows and scrolls.
+            x -= 40;
+            await act(async () => transcript.dispatchEvent(new Event("scroll")));
+            expect(close).not.toHaveBeenCalled();
+            // A scroll of the opener's own scroller still dismisses it.
+            await act(async () => document.body.dispatchEvent(new Event("scroll")));
+            expect(close).toHaveBeenCalledTimes(1);
+        } finally {
+            transcript.remove();
+        }
+    });
+
     it("removes all document listeners when closed and unmounted", async () => {
         const removeEventListener = jest.spyOn(document, "removeEventListener");
         const close = jest.fn();

@@ -2637,6 +2637,11 @@ const newHeaderStep = (width: number): number => NEW_HEADER_STEP_PX.filter((px) 
 // 940px of header content (12px padding on each side) is the first width
 // where the extra CPU/RAM column fits. The other bands are independent of vitals.
 const NEW_HEADER_VITALS_PX = 964;
+// The new look's meter columns show from these pane widths (header-fit's METER_MIN_WIDTH).
+const NEW_HEADER_METER_PX = [860, 1000];
+
+/** A desktop header item's fit attributes (see the new look's header-fit): its key and whether it has left the row. */
+export type HeaderFitProps = { "data-header-item"?: string; hidden?: boolean };
 
 export interface HeaderCollapse {
     usageCollapsed: boolean;
@@ -2649,6 +2654,9 @@ export interface HeaderCollapse {
     step?: number;
     /** The new look has shed the box-vitals column. */
     vitalsHidden?: boolean;
+    /** How many of the new look's meter columns the pane is wide enough for (header-fit's
+     *  METER_MIN_WIDTH): the fit's starting point before the header is laid out. */
+    meterColumns?: number;
 }
 
 const EXPANDED_HEADER: HeaderCollapse = {
@@ -2658,6 +2666,7 @@ const EXPANDED_HEADER: HeaderCollapse = {
     narrow: false,
     step: 0,
     vitalsHidden: false,
+    meterColumns: 2,
 };
 
 export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): HeaderCollapse {
@@ -2703,15 +2712,25 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
                 const narrow = latestWidth <= CHAT_PANE_NARROW_PX && window.innerWidth <= CHAT_PANE_NARROW_PX;
                 const step = newHeaderStep(latestWidth);
                 const vitalsHidden = latestWidth < NEW_HEADER_VITALS_PX;
+                const meterColumns = NEW_HEADER_METER_PX.filter((px) => latestWidth >= px).length;
                 if (
                     collapseRef.current.step !== step ||
                     collapseRef.current.vitalsHidden !== vitalsHidden ||
                     collapseRef.current.usageCollapsed !== usageCollapsed ||
                     collapseRef.current.titleCollapsed !== titleCollapsed ||
                     collapseRef.current.controlsFolded !== controlsFolded ||
-                    collapseRef.current.narrow !== narrow
+                    collapseRef.current.narrow !== narrow ||
+                    collapseRef.current.meterColumns !== meterColumns
                 ) {
-                    const next = { usageCollapsed, titleCollapsed, controlsFolded, narrow, step, vitalsHidden };
+                    const next = {
+                        usageCollapsed,
+                        titleCollapsed,
+                        controlsFolded,
+                        narrow,
+                        step,
+                        vitalsHidden,
+                        meterColumns,
+                    };
                     collapseRef.current = next;
                     setCollapse(next);
                 }
@@ -2796,9 +2815,12 @@ function shortModelName(model: string): string {
 export function UsageCluster({
     limits,
     now,
+    labelOf,
 }: {
     limits: NonNullable<SessionStatus["limits"]>;
     now?: number;
+    /** The visible word for a meter, before the look's own (the new header's "5h"). */
+    labelOf?: (limit: NonNullable<SessionStatus["limits"]>[number]) => string | null;
 }): React.ReactElement {
     const displayNow = useMinuteClock(now);
     // The new Chats look names each meter in a word ("Context", "Week") instead of the short tag.
@@ -2850,7 +2872,7 @@ export function UsageCluster({
                                 A stale host reading folds its sample age into the accessible
                                 name so SR users hear it (visible bar is just dimmed). */}
                             <span className="mj_UsageLabel" aria-hidden="true">
-                                {chatsSkin?.usageWord(limit) ?? usageShortLabel(limit)}
+                                {labelOf?.(limit) ?? chatsSkin?.usageWord(limit) ?? usageShortLabel(limit)}
                             </span>
                             <span
                                 className="mj_UsageTrack"
@@ -3020,11 +3042,17 @@ export function HeaderShell({
     rightControls,
     persistentControls,
     usagePanel,
+    usageGrid,
+    usageHidden = false,
     hideControlsWhenCompact = false,
     collapse,
     avatar,
     elementRef,
 }: {
+    /** The new look's meter columns: the trigger of the usage details (`usagePanel`). */
+    usageGrid?: React.ReactNode;
+    /** Every meter column has left the row (the new look's fit). */
+    usageHidden?: boolean;
     mode: "parent" | "child";
     /** Absent on a root destination (the Coordinator in the new frame), which has no Back. */
     onBack?: () => void;
@@ -3154,7 +3182,20 @@ export function HeaderShell({
                 titleAccessory,
             )}
             <div className="mj_HeaderControls">
-                {usageCollapsed && hasCollapsedUsage ? (
+                {usageGrid && usagePanel ? (
+                    <div className="mn_UsageGridSlot" data-header-usage="" hidden={usageHidden}>
+                        <HeaderDisclosure
+                            className="mj_HeaderUsageDisclosure mn_UsageGridDisclosure"
+                            triggerClassName="mj_HeaderCluster mj_UsageCluster mn_UsageGridTrigger"
+                            panelClassName="mj_HeaderMenu mj_UsagePopover mn_UsagePopover"
+                            label="Usage limits details"
+                            headerRef={headerRef}
+                            trigger={usageGrid}
+                        >
+                            {usagePanel}
+                        </HeaderDisclosure>
+                    </div>
+                ) : usageCollapsed && hasCollapsedUsage ? (
                     <HeaderDisclosure
                         className="mj_HeaderUsageDisclosure"
                         triggerClassName="mj_HeaderCluster mj_UsageCluster mj_UsageCluster_collapsed"
@@ -3240,7 +3281,11 @@ function HeaderOverflowMenu({
     extras,
     glyph,
     row,
+    fitHidden,
 }: {
+    /** The new look's desktop row: the items its fit has moved into this menu. Your requests and
+     *  Quiet view are fit items here; a hidden Your requests is listed in the menu. */
+    fitHidden?: readonly string[];
     row?: {
         left: number;
         top: number;
@@ -3360,8 +3405,23 @@ function HeaderOverflowMenu({
     // The new look has no Favorites.
     const chatsOn = !!chatsSkin;
     const coordinator = chatsOn && id === state.coordinatorConvoId;
-    // A row has no laid-out header to measure; use the same pane-width fallback bands.
-    const rowStep = phone ? 6 : newHeaderStep(row?.headerWidth ?? Infinity);
+    // A row has no laid-out header to measure: estimate its header's row at the pane's width.
+    const rowHidden =
+        !row || !chatsSkin
+            ? []
+            : phone
+              ? chatsSkin.phoneHiddenItems(6)
+              : chatsSkin.estimateHeaderFit(row.headerWidth, {
+                    present: [
+                        "find",
+                        "gauge",
+                        "tasks",
+                        "media",
+                        ...(targetStatus?.context && !coordinator ? (["compact"] as const) : []),
+                        ...(rooms.length && !coordinator ? (["rooms"] as const) : []),
+                    ],
+                    title: conversationTitle(conversation),
+                }).hidden;
     const [routinesOpen, setRoutinesOpen] = useState(false);
     const [shareMode, setShareMode] = useState<"pick" | "info" | null>(null);
     // Both the header and row menus use this gate. The snapshot cannot identify guest twins;
@@ -3544,7 +3604,6 @@ function HeaderOverflowMenu({
         >
             {coordinator && chatsSkin && !phone && !row && (
                 <span className="mn_CoordinatorHeaderActions">
-                    <chatsSkin.QuietToggle allEvents={allEvents} onToggle={() => setAllEvents(!allEvents)} />
                     {requestsAvailable && (
                         <button
                             className="mj_IconButton"
@@ -3554,10 +3613,19 @@ function HeaderOverflowMenu({
                             aria-expanded={requestsOpener !== null}
                             title="Your requests"
                             onClick={(event) => setRequestsOpener(event.currentTarget)}
+                            {...(fitHidden && {
+                                "data-header-item": "requests",
+                                hidden: fitHidden.includes("requests"),
+                            })}
                         >
                             <chatsSkin.RequestsGlyph />
                         </button>
                     )}
+                    <chatsSkin.QuietToggle
+                        allEvents={allEvents}
+                        onToggle={() => setAllEvents(!allEvents)}
+                        fit={fitHidden && { "data-header-item": "quiet", hidden: fitHidden.includes("quiet") }}
+                    />
                 </span>
             )}
             {!row && (
@@ -3663,27 +3731,31 @@ function HeaderOverflowMenu({
                                 onAllEvents={(value) => act(() => setAllEvents(value))}
                             />
                         )}
-                        {coordinator && chatsSkin && phone && !row && requestsAvailable && (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                aria-haspopup="dialog"
-                                onClick={() => {
-                                    close();
-                                    setRequestsOpener(openerRef.current);
-                                }}
-                            >
-                                <chatsSkin.RequestsGlyph />
-                                Your requests
-                            </button>
-                        )}
+                        {coordinator &&
+                            chatsSkin &&
+                            (phone || fitHidden?.includes("requests")) &&
+                            !row &&
+                            requestsAvailable && (
+                                <button
+                                    className="mj_ConversationMenu_item"
+                                    type="button"
+                                    role="menuitem"
+                                    aria-haspopup="dialog"
+                                    onClick={() => {
+                                        close();
+                                        setRequestsOpener(openerRef.current);
+                                    }}
+                                >
+                                    <chatsSkin.RequestsGlyph />
+                                    Your requests
+                                </button>
+                            )}
                         {row &&
                             chatsSkin &&
                             chatsSkin.narrowHeaderItems(
                                 client,
                                 id,
-                                rowStep,
+                                coordinator && !phone ? [...rowHidden, "compact"] : rowHidden,
                                 Boolean(targetStatus?.context),
                                 phone && meters.length > 0,
                                 () => setFilesOpen(true),
@@ -3922,7 +3994,9 @@ function CompactButton({
     contextTokens,
     iconOnly = false,
     glyph,
+    fit,
 }: {
+    fit?: HeaderFitProps;
     client: MatronJournalClient;
     contextTokens: number;
     /** Too narrow for the label: the header folds the pill to its icon. */
@@ -3963,6 +4037,7 @@ function CompactButton({
             title="Compact the conversation — sends /snap-compact"
             disabled={compacting}
             onClick={onClick}
+            {...fit}
         >
             {glyph ?? <CompactIcon aria-hidden />}
             {!iconOnly && <span>{compacting ? "Compacting…" : "Compact"}</span>}
@@ -4169,7 +4244,9 @@ export function MissionChip({
     links,
     glyph,
     compactName = false,
+    fit,
 }: {
+    fit?: HeaderFitProps;
     client: MatronJournalClient;
     conversation: Conversation;
     links: readonly ConversationMissionLink[];
@@ -4197,7 +4274,7 @@ export function MissionChip({
     }, [open, newLook]);
 
     const label = chipLabel(links, conversation.title);
-    const fit = useChipFit(openerRef, label?.name ?? null, Boolean(glyph), compactName);
+    const chipFit = useChipFit(openerRef, label?.name ?? null, Boolean(glyph), compactName);
     if (!label) return null;
     const sections = missionSections(links);
     const headline = chipHeadline(sections)!;
@@ -4217,8 +4294,9 @@ export function MissionChip({
 
     return (
         <div
-            className={`mj_MissionChip${fit.minWidth == null ? " mj_MissionChip_hidden" : ""}`}
-            style={fit.minWidth != null ? { minWidth: fit.minWidth } : undefined}
+            className={`mj_MissionChip${chipFit.minWidth == null ? " mj_MissionChip_hidden" : ""}`}
+            style={chipFit.minWidth != null ? { minWidth: chipFit.minWidth } : undefined}
+            {...fit}
             onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close();
             }}
@@ -4236,7 +4314,7 @@ export function MissionChip({
                 {glyph ?? <ProjectsIcon className="mj_MissionChip_flag" aria-hidden="true" />}
                 <span className="mj_MissionChip_num">{label.number}</span>
                 {/* Always rendered, empty when unused: the chip's grid has a fixed column for each. */}
-                <span className={`mj_MissionChip_name${fit.nameFits ? "" : " mj_MissionChip_name_hidden"}`}>
+                <span className={`mj_MissionChip_name${chipFit.nameFits ? "" : " mj_MissionChip_name_hidden"}`}>
                     {label.name ?? ""}
                 </span>
                 <span className="mj_MissionChip_more">{label.others > 0 ? `+${label.others}` : ""}</span>
@@ -4369,47 +4447,83 @@ function ChatHeader({
     const usageCompact = skin?.headerUsageCompact(client, !!context);
     // Phone usage lives in the ⋯ menu, independently of the action fold steps.
     const narrow = !!(skin && collapse.narrow);
-    // The header's steps (see NEW_HEADER_STEP_PX): what has moved out of the row by now.
+    // The new look's desktop row fits by priority (header-fit); the phone keeps its fold steps.
+    const desktop = !!skin && !narrow;
     const roomCount = useConversationRooms(state, convoId ?? "").length;
     const headerRef = useRef<HTMLElement>(null);
     const [fit, setFit] = useState<import("./new/chats/header-fit").HeaderFit>();
-    const codex = conversation?.agent_kind === "codex";
-    const contextPercent = context ? (normalizePercent(context.pct) ?? 0) : undefined;
+    const kind = conversation ? workerKind(conversation) : null;
+    const codex = kind === "codex";
+    const coordinatorChat = !!convoId && convoId === state.coordinatorConvoId;
     const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
-    const hasMeters =
-        meters.length > 0 ||
-        Boolean(boxStatus?.limits?.lines.length) ||
-        Boolean(skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow).length);
+    const weekly = skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow) ?? [];
+    const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length) || weekly.length > 0;
     const hasRooms = roomCount > 0;
+    const hasCompact = !!context;
+    // The row's meters: Context over the 5-hour window | the weeks. The box report supplies the
+    // lines the session does not carry (every Codex line); a window already reset is left out.
+    const boxLines = [
+        ...weekly.map(({ line }) => line),
+        ...(boxStatus?.limits?.lines ?? []).filter(
+            (line) => !line.resets_at || !(Date.parse(line.resets_at) <= usageNow),
+        ),
+    ];
+    const meterColumns = desktop ? skin.headerMeterColumns(meters, boxLines, codex, status?.model) : [[], []];
+    const agentName = room ? undefined : codex ? "Codex" : kind === "claude" || status?.model ? "Claude" : undefined;
+    // Before the header is laid out (and where it never is, as in tests) only the pane-width
+    // gates of the meter columns apply; the measured fit (observeHeaderFit) replaces this.
+    const columnsAllowed = collapse.meterColumns ?? 2;
+    const estimate: import("./new/chats/header-fit").HeaderFit | undefined =
+        desktop && !fit
+            ? {
+                  step: 0,
+                  hidden: [
+                      ...(columnsAllowed < 1 && meterColumns[0].length ? ["col1" as const] : []),
+                      ...(columnsAllowed < 2 && meterColumns[1].length ? ["col2" as const] : []),
+                  ],
+                  tail: status?.workdir
+                      ? "folder"
+                      : status?.model || room
+                        ? "model"
+                        : agentName
+                          ? "agent"
+                          : boxName
+                            ? "box"
+                            : undefined,
+              }
+            : undefined;
+    const desktopFit = desktop ? (fit && fit.step === 0 ? fit : estimate) : undefined;
+    const hiddenItems = new Set<string>(desktopFit?.hidden ?? []);
+    const fitProps = (key: string): HeaderFitProps | undefined =>
+        desktop ? { "data-header-item": key, hidden: hiddenItems.has(key) } : undefined;
     useLayoutEffect(() => {
         if (!skin || !headerRef.current) return;
-        return skin.observeHeaderFit(headerRef.current, codex, contextPercent, hasMeters, hasRooms, setFit);
-    }, [
-        skin,
-        boxName,
-        status?.model,
-        status?.effort,
-        status?.workdir,
-        room,
-        codex,
-        contextPercent,
-        hasMeters,
-        hasRooms,
-        narrow,
-        missionLinks.length,
-    ]);
-    const step = skin ? (fit?.step ?? collapse.step ?? 0) : 0;
+        return skin.observeHeaderFit(headerRef.current, hasCompact, hasRooms, setFit);
+    }, [skin, hasCompact, hasRooms, narrow]);
+    // The phone's fold step: measured, else the pane-width bands.
+    const step = skin && !desktop ? (fit && fit.step > 0 ? fit.step : (collapse.step ?? 0)) : 0;
     const [filesFor, setFilesFor] = useState<string>();
     const closeFiles = useCallback(() => setFilesFor(undefined), []);
+    const tasksOpen = chatSidePane(state)?.kind === "tasks";
+    const headline = missionLinks.length ? chipHeadline(missionSections(missionLinks)) : null;
     const narrowItems = skin?.narrowHeaderItems(
         client,
         convoId,
-        step,
-        !!context,
+        desktop ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])] : skin.phoneHiddenItems(step),
+        hasCompact,
         narrow && hasMeters,
         setFilesFor,
         phone,
         roomCount,
+        {
+            onTasks: () => client.toggleChatTasks(!tasksOpen),
+            mission: headline
+                ? {
+                      label: `Mission #${headline.num} · ${headline.title}`,
+                      open: () => client.openTrackerMission(headline.num),
+                  }
+                : undefined,
+        },
     );
     const avatar = skin && (
         <skin.ChatAvatar
@@ -4419,12 +4533,47 @@ function ChatHeader({
                 conversation?.agent_device_id == null ? undefined : state.boxAvatars?.[conversation.agent_device_id]
             }
             room={room}
-            coordinator={!!convoId && convoId === state.coordinatorConvoId}
+            coordinator={coordinatorChat}
             running={runState === "running"}
         />
     );
-    const rowMeters =
-        skin?.visibleHeaderMeters(meters, narrow, step, fit?.vitalsHidden ?? collapse.vitalsHidden) ?? meters;
+    const usagePanel = skin && conversation && (
+        <skin.UsagePanel
+            boxStatus={boxStatus}
+            boxStatuses={state.boxStatuses}
+            boxId={conversation.agent_device_id ?? -1}
+            agentKind={conversation.agent_kind}
+            meters={meters}
+            boxName={boxName}
+            now={usageNow}
+            onCompact={usageCompact}
+            details={
+                desktop
+                    ? (
+                          [
+                              ["Box", boxName],
+                              ["Agent", agentName],
+                              ["Model and effort", status?.model && modelLine(status.model, status.effort)],
+                              ["Working folder", status?.workdir],
+                          ] as Array<[string, string | undefined]>
+                      ).filter((entry): entry is [string, string] => !!entry[1])
+                    : undefined
+            }
+        />
+    );
+    const usageGrid =
+        desktop && (meterColumns[0].length > 0 || meterColumns[1].length > 0) ? (
+            <>
+                {meterColumns.map(
+                    (column, index) =>
+                        column.length > 0 && (
+                            <span key={index} className="mn_UsageColumn" {...fitProps(`col${index + 1}`)}>
+                                <UsageCluster limits={column} now={usageNow} labelOf={skin.headerMeterWord} />
+                            </span>
+                        ),
+                )}
+            </>
+        ) : undefined;
     const shellNavigation = useContext(MoreNavigationContext);
     const backToProject = shellNavigation?.projectChatBack && shellNavigation.canBack;
     return (
@@ -4466,10 +4615,13 @@ function ChatHeader({
                 skin ? (
                     <skin.ChatHeaderMeta
                         boxName={boxName}
+                        agent={desktop ? agentName : undefined}
                         model={status?.model}
                         effort={status?.effort}
                         workdir={status?.workdir}
                         room={room}
+                        hidden={desktop ? hiddenItems : undefined}
+                        tail={desktopFit?.tail}
                     />
                 ) : (
                     <>
@@ -4506,7 +4658,8 @@ function ChatHeader({
                         conversation={conversation}
                         links={missionLinks}
                         glyph={skin && <skin.MissionGlyph />}
-                        compactName={step >= 2 && hasMeters}
+                        compactName={!desktop && step >= 2 && hasMeters}
+                        fit={fitProps("mission")}
                     />
                 ) : undefined
             }
@@ -4518,56 +4671,61 @@ function ChatHeader({
                 headerControlsInOrder(
                     skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />,
 
-                    skin && (step >= 1 || rowMeters.length === 0) && hasMeters && (
+                    skin && hasMeters && (
                         <skin.UsageGaugeButton
                             Disclosure={HeaderDisclosure}
-                            panel={
-                                <skin.UsagePanel
-                                    boxStatus={boxStatus}
-                                    boxStatuses={state.boxStatuses}
-                                    boxId={conversation.agent_device_id ?? -1}
-                                    agentKind={conversation.agent_kind}
-                                    meters={meters}
-                                    boxName={boxName}
-                                    now={usageNow}
-                                    onCompact={usageCompact}
-                                />
-                            }
+                            panel={usagePanel}
+                            hidden={desktop ? hiddenItems.has("gauge") : undefined}
                         />
                     ),
-                    step < 4 && compactButton,
+                    context &&
+                        (desktop
+                            ? !coordinatorChat && (
+                                  <CompactButton
+                                      client={client}
+                                      contextTokens={context.tokens}
+                                      iconOnly
+                                      glyph={<skin.CompactGlyph />}
+                                      fit={fitProps("compact")}
+                                  />
+                              )
+                            : step < 4 && compactButton),
 
-                    (skin ? step < 3 : !controlsFolded) && (
+                    (desktop || (skin ? step < 3 : !controlsFolded)) && (
                         <RoomsControl
                             key={`rooms-${conversation.id}`}
                             client={client}
                             state={state}
                             conversation={conversation}
                             glyph={skin && <skin.RoomsGlyph />}
+                            fit={fitProps("rooms")}
                         />
                     ),
-                    step >= 5 ? (
-                        filesFor === conversation.id && (
-                            <MediaBrowserPortal
+                    <>
+                        {(desktop || step < 5) && (
+                            <MediaBrowserButton
                                 key={`media:${conversation.id}`}
+                                client={client}
+                                convoId={conversation.id}
+                                glyph={skin && <skin.FilesGlyph />}
+                                fit={fitProps("media")}
+                            />
+                        )}
+                        {filesFor === conversation.id && (
+                            <MediaBrowserPortal
+                                key={`media-menu:${conversation.id}`}
                                 client={client}
                                 convoId={conversation.id}
                                 onClose={closeFiles}
                             />
-                        )
-                    ) : (
-                        <MediaBrowserButton
-                            key={`media:${conversation.id}`}
-                            client={client}
-                            convoId={conversation.id}
-                            glyph={skin && <skin.FilesGlyph />}
-                        />
-                    ),
+                        )}
+                    </>,
                     <ChatTasksButton
                         client={client}
                         state={state}
                         convoId={conversation.id}
                         glyph={skin && <skin.TasksGlyph />}
+                        fit={fitProps("tasks")}
                     />,
                     !skin && (
                         <ConvoNotifyBell
@@ -4582,6 +4740,7 @@ function ChatHeader({
                         client={client}
                         conversation={conversation}
                         state={state}
+                        fitHidden={desktop ? desktopFit?.hidden : undefined}
                         extras={
                             skin
                                 ? narrowItems
@@ -4601,21 +4760,10 @@ function ChatHeader({
                 )
             }
             hideControlsWhenCompact
-            usagePanel={
-                skin && step === 0 ? (
-                    <skin.UsagePanel
-                        boxStatus={boxStatus}
-                        boxStatuses={state.boxStatuses}
-                        boxId={conversation?.agent_device_id ?? -1}
-                        agentKind={conversation?.agent_kind}
-                        meters={meters}
-                        boxName={boxName}
-                        now={usageNow}
-                        onCompact={usageCompact}
-                    />
-                ) : undefined
-            }
-            limits={rowMeters}
+            usagePanel={usageGrid ? usagePanel : undefined}
+            usageGrid={usageGrid}
+            usageHidden={meterColumns.every((column, index) => !column.length || hiddenItems.has(`col${index + 1}`))}
+            limits={skin ? undefined : meters}
             collapse={skin ? { usageCollapsed: false, titleCollapsed: false } : collapse}
         />
     );
@@ -4663,10 +4811,12 @@ function MediaBrowserButton({
     client,
     convoId,
     glyph,
+    fit,
 }: {
     client: MatronJournalClient;
     convoId: string;
     glyph?: React.ReactNode;
+    fit?: HeaderFitProps;
 }): React.ReactElement {
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
@@ -4679,6 +4829,7 @@ function MediaBrowserButton({
                 aria-haspopup="dialog"
                 title="Media, files & links"
                 onClick={() => setOpen(true)}
+                {...fit}
             >
                 {glyph ?? <MediaBrowserIcon aria-hidden />}
             </button>
@@ -4728,11 +4879,13 @@ function ChatTasksButton({
     state,
     convoId,
     glyph,
+    fit,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     convoId: string;
     glyph?: React.ReactNode;
+    fit?: HeaderFitProps;
 }): React.ReactElement {
     const needsYou = useMemo(
         () => (state.inboxItems ?? []).filter((item) => item.origin_convo_id === convoId && needsUser(item)).length,
@@ -4748,6 +4901,7 @@ function ChatTasksButton({
             aria-pressed={open}
             title="Tasks & decisions"
             onClick={() => client.toggleChatTasks(!open)}
+            {...fit}
         >
             {glyph ?? <ChecklistIcon aria-hidden />}
             <NeedsYouBadge count={needsYou} />

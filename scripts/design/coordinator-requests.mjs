@@ -47,8 +47,8 @@ const open = async (page, phone) => {
     return browser;
 };
 
-async function check(browser, phone, theme, state, run, engine = "chromium") {
-    const viewport = phone ? { width: 390, height: 845 } : { width: 1440, height: 801 };
+async function check(browser, phone, theme, state, run, engine = "chromium", size, extra = {}) {
+    const viewport = size ?? (phone ? { width: 390, height: 845 } : { width: 1440, height: 801 });
     const fixtures = new URLSearchParams({
         screen: "chats",
         chat: "c-coord",
@@ -58,6 +58,7 @@ async function check(browser, phone, theme, state, run, engine = "chromium") {
         "look.shell": "new",
         // Quiet opens the quiet view; Standard opens on Everything.
         mode: state === "everything" ? "standard" : "quiet",
+        ...extra,
     });
     const now = Date.parse("2026-06-10T10:42:00Z");
     const opened = phone
@@ -234,6 +235,59 @@ try {
         await dialog.getByRole("button", { name: "Back" }).click();
         await expect(row.locator("xpath=ancestor::button")).toBeFocused();
     });
+    // Narrow panes: Your requests ranks right after Find and stays an icon in the row down to a
+    // 360px pane, with the usage ladder and box details in the header (the ladder fixture). Below
+    // about 400px the real layout cannot narrow the Coordinator's pane, so the pane is set directly.
+    for (const [label, size, pane] of [
+        ["stacked 640", { width: 640, height: 801 }, undefined],
+        ["pane 480", { width: 1600, height: 801 }, 480],
+        ["pane 360", { width: 1600, height: 801 }, 360],
+    ])
+        for (const theme of ["light", "dark"])
+            await check(
+                browser,
+                false,
+                theme,
+                "list",
+                async (page) => {
+                    if (pane)
+                        await page.evaluate((pane) => {
+                            const body = document.querySelector(".mj_ChatView_body");
+                            body.style.flex = "none";
+                            body.style.width = `${pane}px`;
+                        }, pane);
+                    const header = page.locator(".mj_ChatHeader");
+                    if (pane) await expect.poll(async () => Math.round((await header.boundingBox()).width)).toBe(pane);
+                    const requests = header.getByRole("button", { name: "Your requests" });
+                    await expect(requests).toBeVisible();
+                    await expect(header.getByRole("button", { name: "Search in chat" })).toBeVisible();
+                    // Your requests comes right after Find and Session status in the row.
+                    const order = await header
+                        .locator(".mj_HeaderControls button:visible")
+                        .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
+                    expect(order.indexOf("Your requests")).toBeGreaterThan(order.indexOf("Search in chat"));
+                    // Icon-only: no visible text in the button.
+                    expect((await requests.innerText()).trim()).toBe("");
+                    // Nothing in the row overlaps the title.
+                    const title = await header.locator(".mj_ChatHeader_heading").boundingBox();
+                    const search = await header.getByRole("button", { name: "Search in chat" }).boundingBox();
+                    expect(title.x + title.width).toBeLessThanOrEqual(search.x + 0.5);
+                    // The menu does not repeat it while it is in the row.
+                    await menuButton(page).click();
+                    await expect(page.getByRole("menuitem", { name: "Your requests" })).toHaveCount(0);
+                    await page.keyboard.press("Escape");
+                    const dialog = await open(page, false);
+                    await expect(dialog.locator("[data-request-seq]").first()).toContainText(
+                        "Can you run the checklist",
+                    );
+                    await page.screenshot({
+                        path: path.join(out, `quietreq-narrow-${label.replace(" ", "-")}-${theme}.png`),
+                    });
+                },
+                "chromium",
+                size,
+                { ladder: "1", status: "1", usage: "1" },
+            );
     const safari = await webkit.launch();
     try {
         await check(

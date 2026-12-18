@@ -187,23 +187,14 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
 }
 
-/* The folder: its prefix gives way first, the last segment stays whole. */
+/* The folder: one mono string that ends in an ellipsis when cut. */
 [data-look="new"] .mn_ChatMeta_path {
-    display: flex;
+    display: block;
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    font-family: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", monospace;
-}
-
-[data-look="new"] .mn_ChatMeta_pathHead {
-    min-width: 0;
-    overflow: hidden;
     text-overflow: ellipsis;
-}
-
-[data-look="new"] .mn_ChatMeta_pathTail {
-    flex: none;
+    font-family: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", monospace;
 }
 
 /* Mission chip: plain text on the title line, 8px after the title: the projects glyph, "#num"
@@ -306,6 +297,87 @@ Please see LICENSE files in the repository root for full details.
     > .mj_UsageRow:nth-child(2)
     .mj_UsageLabel {
     margin-left: var(--matron-space-7);
+}
+
+/* ---------- The desktop row's fit (header-fit.ts) ----------
+   One row: avatar, title over the subtitle, then the meter columns and the actions. An item the
+   fit has moved out of the row carries `hidden`; the last subtitle field still shown carries
+   `data-header-tail` and ends in an ellipsis when cut. */
+[data-look="new"] .mj_ChatHeader :is([data-header-item], [data-header-usage])[hidden] {
+    display: none !important;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderMeta > [data-header-item] {
+    flex: none;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderMeta > [data-header-tail] {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_ChatMeta_box[data-header-tail] > .mn_ChatMeta_boxName {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* How far a field may be cut before it leaves instead (its preview, in its own font's ch). */
+[data-look="new"] .mj_ChatHeader [data-header-item="box"] {
+    --mn-header-preview: 9ch;
+}
+
+[data-look="new"] .mj_ChatHeader [data-header-item="agent"] {
+    --mn-header-preview: 7ch;
+}
+
+[data-look="new"] .mj_ChatHeader [data-header-item="model"] {
+    --mn-header-preview: 9ch;
+}
+
+[data-look="new"] .mj_ChatHeader [data-header-item="folder"] {
+    --mn-header-preview: 18ch;
+}
+
+/* Measuring: the subtitle at its natural width, with its last field cut to the preview. */
+[data-look="new"] .mj_ChatHeader .mj_HeaderMeta.mn_HeaderMeta_measure {
+    position: absolute;
+    width: max-content;
+    max-width: none;
+    contain: none;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_HeaderMeta_measure > [data-header-tail] {
+    max-width: var(--mn-header-preview, max-content);
+}
+
+/* The meter columns: Context over 5h, then the weeks; each leaves whole. A lone meter sits in
+   the middle of its column. */
+[data-look="new"] .mj_ChatHeader .mn_UsageGridSlot {
+    display: flex;
+    flex: none;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_UsageGridTrigger {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--matron-space-7) + var(--matron-space-4));
+}
+
+[data-look="new"] .mj_ChatHeader .mn_UsageColumn {
+    display: flex;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_UsageColumn .mj_UsageBars > .mj_UsageRow:only-child {
+    grid-row: 1 / -1;
+}
+
+[data-look="new"] .mj_ChatHeader:has([data-header-item]) .mj_HeaderControls > *,
+[data-look="new"] .mj_ChatHeader:has([data-header-item]) .mj_HeaderOverflow {
+    flex: none;
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageCluster_collapsed .mj_UsageBars {
@@ -530,6 +602,32 @@ Please see LICENSE files in the repository root for full details.
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
+/* The session's subtitle in full, which the header row may have shed: box, agent, model and
+   effort, working folder. */
+[data-look="new"] .mn_UsagePanel_details {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--matron-space-2) var(--matron-space-5);
+    margin: 0;
+    padding-top: var(--matron-space-5);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_UsagePanel_details dt {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_UsagePanel_details dd {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--matron-text-primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 [data-look="new"] .mn_UsagePanel_vitalsTitle {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
@@ -663,7 +761,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* One pane (under 700px): Back comes in, in the row before the avatar. */
 @media (max-width: 700px) {
-    [data-look="new"] .mj_ChatHeader {
+    [data-look="new"] .mj_ChatHeader:has(> .mj_BackButton) {
         grid-template-columns: auto auto minmax(0, 1fr) auto;
     }
 
@@ -2644,15 +2742,20 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-2);
 }
 
-[data-look="new"] .mn_CoordinatorHeaderActions {
-    display: inline-flex;
-    align-items: center;
-    padding-inline: var(--matron-space-1);
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--matron-radius-glass);
+/* The Coordinator's desktop actions sit 10px apart (the design's Coordinator row). */
+@media (min-width: 601px) {
+    [data-look="new"][data-coordinator] > .mj_ChatHeader .mj_HeaderControls,
+    [data-look="new"][data-coordinator] > .mj_ChatHeader .mn_CoordinatorHeaderOverflow {
+        gap: var(--matron-space-5);
+    }
 }
 
-[data-look="new"] .mn_CoordinatorHeaderActions button:is([aria-pressed="true"], [aria-expanded="true"]) {
+/* Your requests and Quiet view sit in the row like the other actions. */
+[data-look="new"] .mn_CoordinatorHeaderActions {
+    display: contents;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_CoordinatorHeaderActions button:is([aria-pressed="true"], [aria-expanded="true"]) {
     color: var(--matron-accent-fill);
 }
 

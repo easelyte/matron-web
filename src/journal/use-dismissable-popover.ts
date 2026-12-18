@@ -158,6 +158,9 @@ export function useDismissablePopover(
             const target = event.target as Node;
             if (panelRef.current?.contains(target)) return;
             const opener = openerRef.current;
+            // A scroller that does not hold the opener cannot move it: the transcript reflows
+            // and scrolls while the pane resizes, and the menu stays open through that.
+            if (opener?.isConnected && !target.contains(opener)) return;
             if (anchor && opener?.isConnected) {
                 const current = opener.getBoundingClientRect();
                 if (
