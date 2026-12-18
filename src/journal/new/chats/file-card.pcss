@@ -151,3 +151,31 @@ Please see LICENSE files in the repository root for full details.
         height: 240px;
     }
 }
+/* A caption is an agent message's text: same padding, type and colour as the message bubble. */
+[data-look="new"] :is(.mn_FileCardCaption, .mj_FileCaption) {
+    padding: var(--matron-space-4) var(--matron-space-5);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-chat-ratio);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    color: var(--matron-text-primary);
+}
+[data-look="new"] .mn_FileCardCaption {
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+/* A caption under an expired file has no card to sit in, so it is its own bubble. */
+[data-look="new"] .mj_FileCaption {
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: min(100%, 400px);
+    margin-top: var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+}
+@media (max-width: 599px) {
+    [data-look="new"] :is(.mn_FileCardCaption, .mj_FileCaption) {
+        font-size: var(--matron-type-row-title);
+    }
+}

@@ -2619,14 +2619,29 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
     }
     if (parts === "filecards")
         return {
-            events: ["plan.docx", "bundle.zip", "notes.md", "budget.csv", "budget-large.csv"].map((name, index) => ({
+            events: [
+                ...["plan.docx", "bundle.zip", "notes.md", "budget.csv", "budget-large.csv"].map((name, index) => ({
                 type: "file",
                 seq: index + 1,
                 convo_id: convoId,
                 sender: "agent:bob",
                 ts: now + index * 1000,
-                payload: { blob_ref: `fixture-${name}`, name, size: name === "budget-large.csv" ? 300_000 : 3000 },
+                payload: {
+                    blob_ref: `fixture-${name}`,
+                    name,
+                    size: name === "budget-large.csv" ? 300_000 : 3000,
+                    ...(name === "notes.md" ? { caption: "Random pick: docs/notes.md" } : {}),
+                },
             })),
+                {
+                    type: "text",
+                    seq: 6,
+                    convo_id: convoId,
+                    sender: "agent:bob",
+                    ts: now + 6000,
+                    payload: { body: "Random pick: docs/notes.md" },
+                },
+            ],
         };
     if (parts === "media") return { events: mediaPartsEvents(now, convoId) };
     if (parts === "composer") return { events: [], ...composerPartsState(now, convoId) };

@@ -6318,7 +6318,7 @@ export function EventContent({
                             )}
                         </>
                     )}
-                    {asString(event.payload.caption) && (
+                    {asString(event.payload.caption) && !(mediaId && !expired && skin?.fileCardEvent(event)) && (
                         <div className="mj_FileCaption">{asString(event.payload.caption)}</div>
                     )}
                 </div>
