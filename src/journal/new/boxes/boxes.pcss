@@ -56,6 +56,14 @@ Please see LICENSE files in the repository root for full details.
     letter-spacing: var(--matron-tracking-page-title-em);
 }
 
+/* Type roles: with a box open the screen is a secondary one, so on a phone its title is the
+   15px title (docs/design-tokens.md). */
+@media (max-width: 599px) {
+    [data-look="new"] .mn_Boxes:has(.mn_BxDetail) .mn_Boxes_title {
+        font-size: var(--matron-type-row-title);
+    }
+}
+
 [data-look="new"] .mn_Boxes_count {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-body);

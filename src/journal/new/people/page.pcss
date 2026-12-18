@@ -294,16 +294,14 @@ Please see LICENSE files in the repository root for full details.
         margin: var(--matron-space-4) var(--matron-space-7);
     }
 
-    [data-look="new"] :is(.mn_People_name, .mn_People_button) {
-        font-size: var(--matron-type-row-title);
+    /* Type roles on a phone: names, invite ways and buttons keep the 13px body; the note under
+       an invite way is a 12px caption (docs/design-tokens.md). */
+    [data-look="new"] .mn_People_way small {
+        font-size: var(--matron-type-meta);
     }
 
-    [data-look="new"] :is(.mn_People_address, .mn_People_way small, .mn_People_error .mn_People_button) {
+    [data-look="new"] .mn_People_error .mn_People_button {
         font-size: var(--matron-type-body);
-    }
-
-    [data-look="new"] .mn_People_way {
-        font-size: var(--matron-type-bar);
     }
 
     [data-look="new"] .mn_People_heading {
@@ -328,11 +326,6 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_People_contact {
         min-height: 70px;
-        font-size: var(--matron-type-bar);
-    }
-
-    [data-look="new"] .mn_People_invite {
-        font-size: var(--matron-type-bar);
     }
 
     [data-look="new"] .mn_People_contact :is(.mn_People_note, .mn_People_review, .mn_People_status) {

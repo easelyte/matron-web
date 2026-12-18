@@ -115,16 +115,16 @@ async function toolbar(page, panel, phone, c, state) {
     const action = panel ? ".mn_FilePreview_open" : ".mj_MediaViewer_download";
     await measure(page, header, {
         gap: panel ? "8px" : phone ? "8px 10px" : "10px",
-        // The approved name line and its first-line alignment with Close grow the header.
-        height: panel ? 64.8 : phone ? 123.4 : 59.4,
+        // The name line (the phone sheet title, 15px by the type roles) and its first-line alignment with Close set the header.
+        height: panel ? 64.8 : phone ? 120.1 : 59.4,
         padding: panel ? "10px 12px" : phone ? "8px 12px 0px" : "8px 12px",
         borderBottomWidth: phone ? "0px" : "1px",
         backgroundColor: phone ? "rgba(0, 0, 0, 0)" : c.card,
     });
     await measure(page, name, {
-        fontSize: phone ? "20px" : "16px",
+        fontSize: phone ? "15px" : "16px",
         fontWeight: "600",
-        lineHeight: phone ? "26px" : "22px",
+        lineHeight: phone ? "19.5px" : "22px",
         color: c.ink,
         textOverflow: "ellipsis",
     });

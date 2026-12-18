@@ -165,15 +165,23 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
 }
 
+/* Type roles: a secondary screen's title is the page title on desktop and the 15px title on a
+   phone (docs/design-tokens.md). */
 [data-look="new"] .mn_PjSummaryHost .mn_PjBody h1 {
-    font-size: var(--matron-type-root-title);
-    font-weight: var(--matron-weight-bold);
-    /* The prototype uses 1.16 for the project title. */
-    line-height: calc(var(--matron-line-tight-ratio) * 1.16);
+    font-size: var(--matron-type-page);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-compact-ratio);
     letter-spacing: normal;
     order: 0;
     padding: 0;
     overflow-wrap: anywhere;
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_PjSummaryHost .mn_PjBody h1 {
+        font-size: var(--matron-type-row-title);
+        line-height: var(--matron-line-row-title);
+    }
 }
 
 [data-look="new"] .mn_PjBody[data-project-view="summary"] > * + * {
@@ -207,8 +215,9 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-type-row-title);
 }
 
+/* The project's one-line summary reads at the 15px reading size on desktop (type roles). */
 [data-look="new"] .mn_PjSentence {
-    font-size: var(--matron-type-item-title);
+    font-size: var(--matron-type-row-title);
 }
 
 [data-look="new"] .mn_PjNext {
@@ -515,8 +524,10 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
-    [data-look="new"] .mn_PjSentence {
-        font-size: var(--matron-type-bar);
+    /* Type roles on a phone: the project page is a secondary screen, so its summary, next step
+       and rows are the 13px body (docs/design-tokens.md). */
+    [data-look="new"] :is(.mn_PjSentence, .mn_PjNext, .mn_PjRow) {
+        font-size: var(--matron-type-body);
     }
 
     [data-look="new"] .mn_PjFiles {

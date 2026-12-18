@@ -235,10 +235,101 @@ export const ACCEPTED = [
     { screen: "mission", measure: "headIcon", platforms: /^iphone/, why: "kept: a way to act" },
     { screen: "mission", measure: "seg.right", platforms: /^web/, why: "the menu kept right of the switch" },
     { screen: "mission", measure: "pageTitle.left", platforms: /^web/, why: "the design's title includes the number" },
+    // Type roles (docs/design-tokens.md): text set smaller than the prototype by decision.
+    { screen: "projects", measure: "lede.fontSize", platforms: /./, why: "type roles: body" },
+    { screen: "projects", measure: "lede.lineHeight", platforms: /./, why: "type roles: body" },
+    { screen: "projects", measure: "lede.height", platforms: /./, why: "type roles: body" },
+    {
+        screen: /^project-/,
+        measure: "title.fontSize",
+        platforms: /./,
+        why: "type roles: page title on desktop, 15px on a phone",
+    },
+    {
+        screen: /^project-/,
+        measure: "title.fontWeight",
+        platforms: /./,
+        why: "type roles: page title on desktop, 15px on a phone",
+    },
+    {
+        screen: /^project-/,
+        measure: "title.lineHeight",
+        platforms: /./,
+        why: "type roles: page title on desktop, 15px on a phone",
+    },
+    {
+        screen: "mission",
+        measure: "pageTitle.fontSize",
+        platforms: /^iphone/,
+        why: "type roles: the phone's 15px title",
+    },
+    {
+        screen: "mission",
+        measure: "pageTitle.lineHeight",
+        platforms: /^iphone/,
+        why: "type roles: the phone's 15px title",
+    },
+    {
+        screen: "project-summary",
+        measure: "sentence.fontSize",
+        platforms: /./,
+        why: "type roles: 15px reading size on desktop, body on a phone",
+    },
+    {
+        screen: "project-summary",
+        measure: "sentence.lineHeight",
+        platforms: /./,
+        why: "type roles: 15px reading size on desktop, body on a phone",
+    },
+    {
+        screen: "project-history",
+        measure: "sentence.fontSize",
+        platforms: /./,
+        why: "type roles: 15px reading size on desktop, body on a phone",
+    },
+    {
+        screen: "project-history",
+        measure: "sentence.lineHeight",
+        platforms: /./,
+        why: "type roles: 15px reading size on desktop, body on a phone",
+    },
+    {
+        screen: "project-summary",
+        measure: "nextText.fontSize",
+        platforms: /^iphone/,
+        why: "type roles: body on a phone",
+    },
+    {
+        screen: "project-summary",
+        measure: "nextText.lineHeight",
+        platforms: /^iphone/,
+        why: "type roles: body on a phone",
+    },
+    {
+        screen: "project-summary",
+        measure: "needRow.fontSize",
+        platforms: /^iphone/,
+        why: "type roles: body on a phone",
+    },
+    {
+        screen: "project-summary",
+        measure: "needRow.lineHeight",
+        platforms: /^iphone/,
+        why: "type roles: body on a phone",
+    },
+    { screen: "project-summary", measure: "needRow.height", platforms: /^iphone/, why: "type roles: body on a phone" },
+    { screen: "project-summary", measure: "link.fontSize", platforms: /^iphone/, why: "type roles: body on a phone" },
+    { screen: "project-summary", measure: "link.lineHeight", platforms: /^iphone/, why: "type roles: body on a phone" },
+    { screen: "project-summary", measure: "link.height", platforms: /^iphone/, why: "type roles: body on a phone" },
 ];
 
 const accepted = (screen, platform, measure) =>
-    ACCEPTED.find((a) => a.screen === screen && a.measure === measure && a.platforms.test(platform));
+    ACCEPTED.find(
+        (a) =>
+            (a.screen instanceof RegExp ? a.screen.test(screen) : a.screen === screen) &&
+            a.measure === measure &&
+            a.platforms.test(platform),
+    );
 
 /** Measures per part: [name, tolerance or "colour"]. */
 export const MEASURES = {
@@ -549,13 +640,16 @@ async function measureProject(browser, base, dir, reference, report, diffText) {
                 continue;
             }
             const { rows, missing } = compareMeasures(app, prototype, measures);
-            const off = rows.filter((row) => row.off);
+            const off = rows.filter((row) => row.off && !accepted(name, platform, row.measure));
+            const known = rows.filter((row) => row.off && accepted(name, platform, row.measure));
             // Both sides must supply every measured part, including when a selector stops matching both.
             const absent = Object.keys(measures).filter((part) => !app[part] || !prototype[part]);
             failures += off.length + absent.length;
             report[name][platform] = { measures: rows.length, off, missing, absent };
             const lines = [`${name} ${platform}: ${rows.length - off.length}/${rows.length} measures match`];
             if (off.length) lines.push(...table(off));
+            for (const row of known)
+                lines.push(`  accepted: ${row.measure} (${accepted(name, platform, row.measure).why})`);
             for (const part of absent) lines.push(`  missing measurement: ${part}`);
             console.log(lines.join("\n"));
             diffText.push(lines.join("\n"));

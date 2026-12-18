@@ -792,6 +792,19 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+/* Type roles on a phone: the bar's title is the one 15px title; the memory's own title is a
+   content title, body semibold. */
+@media (max-width: 599px) {
+    [data-look="new"] .mn_MemBar_title {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mn_MemView_title {
+        font-size: var(--matron-type-body);
+        line-height: var(--matron-line-body-ratio);
+    }
+}
+
 /* ---------- Touch targets on a phone ---------- */
 
 /* Every control takes taps across at least 44 without growing: the scope tabs reach up into the

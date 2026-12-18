@@ -46,3 +46,11 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 }
+
+@media (max-width: 599px) {
+    [data-shell="new"] .mj_BoxesPage .mn_Boxes:has(.mn_BxDetail) .mn_Boxes_title {
+        padding-block: calc(
+            (var(--matron-height-glass) - var(--matron-type-row-title) * var(--matron-line-body-ratio)) / 2
+        );
+    }
+}

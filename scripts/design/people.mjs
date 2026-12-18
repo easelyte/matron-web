@@ -68,6 +68,22 @@ function check(label, actual, expected) {
     const matches = typeof expected === "number" ? Math.abs(actual - expected) <= tolerance : actual === expected;
     if (!matches) failures.push(`${label}: expected ${expected}, got ${actual}`);
 }
+// Type roles (docs/design-tokens.md): on a phone People is a secondary screen, so its names,
+// invite ways and buttons are the 13px body and the lines under them 12px captions, smaller than
+// the prototype by decision. Widths and heights that follow from the smaller text change with it.
+const PHONE_ROLES = {
+    contact: { font: "13px", line: "16.25px" },
+    name: { font: "13px", line: "16.25px" },
+    address: { font: "12px", line: "15px" },
+    more: { font: "13px" },
+    invite: { h: 51.046875, font: "13px" },
+    linkIcon: { font: "13px" },
+    withdraw: { w: 79, font: "13px" },
+    add: { font: "13px", line: "16.25px" },
+    addNote: { font: "12px", line: "15px" },
+    makeLink: { w: 78, font: "13px" },
+    removeTitle: { font: "15px", line: "19.5px" },
+};
 async function compare(page, key, names) {
     const expected = reference[key];
     const phone = key.startsWith("390-");
@@ -98,15 +114,13 @@ async function compare(page, key, names) {
             check(
                 `${key} ${name} ${field}`,
                 measured[field],
-                name === "removeTitle" && field === "font"
-                    ? phone
-                        ? "20px"
-                        : "16px"
-                    : name === "removeTitle" && field === "line"
-                      ? phone
-                          ? "26px"
-                          : "22px"
-                      : value,
+                phone && PHONE_ROLES[name]?.[field] !== undefined
+                    ? PHONE_ROLES[name][field]
+                    : name === "removeTitle" && field === "font"
+                      ? "16px"
+                      : name === "removeTitle" && field === "line"
+                        ? "22px"
+                        : value,
             );
     }
 }

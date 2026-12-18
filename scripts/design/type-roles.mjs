@@ -116,7 +116,13 @@ const settings = async (page, group) => {
 const SHEET = '[role="dialog"]';
 export const CASES = [
     { name: "for-you", kind: "primary", query: fy, scope: ".mn_FyHost, .mn_ForYou", ready: ".mn_FyRows" },
-    { name: "for-you-item", kind: "secondary", query: "screen=for-you&state=detail-question", scope: ".mn_FyDetail" },
+    {
+        name: "for-you-item",
+        kind: "secondary",
+        query: "screen=for-you&state=detail-question",
+        scope: ".mn_FyDetail",
+        enforce: true,
+    },
     { name: "chats-list", kind: "primary", query: chats, scope: ".mj_ConversationListPanel" },
     { name: "chat", kind: "primary", query: "screen=chats", scope: ".mj_ChatView_body" },
     { name: "coordinator", kind: "primary", query: "screen=chats&coordinator=1", scope: ".mj_ChatView_body" },
@@ -126,9 +132,17 @@ export const CASES = [
         query: "screen=projects",
         scope: ".mn_PxHost",
         ready: ".mn_PxHost :is(.mn_PxCard, .mn_PxRow)",
+        enforce: true,
     },
-    { name: "project", kind: "secondary", query: "screen=project", scope: ".mn_ProjectHost" },
-    { name: "mission", kind: "secondary", query: "screen=mission", scope: ".mn_MissionHost", ready: ".mn_ConvoRow" },
+    { name: "project", kind: "secondary", query: "screen=project", scope: ".mn_ProjectHost", enforce: true },
+    {
+        name: "mission",
+        kind: "secondary",
+        query: "screen=mission",
+        scope: ".mn_MissionHost",
+        ready: ".mn_ConvoRow",
+        enforce: true,
+    },
     {
         name: "memories",
         kind: "primary",
@@ -146,6 +160,7 @@ export const CASES = [
             await p.locator(".mn_MemRow").first().click();
         },
         scope: ".mn_Memories",
+        enforce: true,
     },
     {
         name: "boxes",
@@ -164,6 +179,7 @@ export const CASES = [
             await p.locator(".mn_BxLink").first().click();
         },
         scope: ".mn_BoxesHost",
+        enforce: true,
     },
     {
         name: "settings",
@@ -171,6 +187,7 @@ export const CASES = [
         query: chats + "&people-settings=list",
         open: (p) => settings(p),
         scope: ".mn_SettingsScreen",
+        enforce: true,
     },
     {
         name: "settings-appearance",
@@ -179,6 +196,7 @@ export const CASES = [
         open: (p) => settings(p, "appearance"),
         scope: ".mn_SettingsScreen",
         ready: ".mj_SettingsSheet_appearance",
+        enforce: true,
     },
     {
         name: "settings-people",
@@ -187,6 +205,7 @@ export const CASES = [
         open: (p) => settings(p, "people"),
         scope: ".mn_SettingsScreen",
         ready: ".mn_People_contact",
+        enforce: true,
     },
     {
         name: "search",
@@ -217,6 +236,7 @@ export const CASES = [
         open: (p) => p.locator(".mn_ChatList_new").first().click(),
         scope: ".mn_Ns",
         ready: ".mn_Ns_boxName",
+        enforce: true,
     },
     {
         name: "session-status-sheet",
@@ -226,6 +246,7 @@ export const CASES = [
         scope: SHEET,
         ready: ".mn_UsageDetail_head",
         only: "phone",
+        enforce: true,
     },
     {
         name: "routines-sheet",
@@ -237,6 +258,7 @@ export const CASES = [
         },
         scope: ".mn_Cs",
         ready: ".mn_Cs_body",
+        enforce: true,
     },
     {
         name: "invite-sheet",
@@ -248,6 +270,7 @@ export const CASES = [
         },
         scope: ".mj_UploadConfirm",
         ready: ".mj_UploadConfirm_title",
+        enforce: true,
     },
     {
         name: "shortcuts-sheet",
@@ -265,6 +288,7 @@ export const CASES = [
         open: (p) => p.getByRole("button", { name: "Choose a page" }).click(),
         scope: ".mn_PxSheet",
         only: "phone",
+        enforce: true,
     },
     {
         name: "more",

@@ -459,10 +459,11 @@ try {
                             textOverflow: css.textOverflow,
                         };
                     });
-                    const expectedLine = width < 600 ? 26 : 22;
+                    // Type roles: a phone sheet's one title is 15px semibold (docs/design-tokens.md).
+                    const expectedLine = width < 600 ? 19.5 : 22;
                     if (
                         errors.length ||
-                        result.size !== (width < 600 ? 20 : 16) ||
+                        result.size !== (width < 600 ? 15 : 16) ||
                         result.weight !== 600 ||
                         result.line !== expectedLine ||
                         Math.abs(result.shortHeight - expectedLine) > 1 ||
