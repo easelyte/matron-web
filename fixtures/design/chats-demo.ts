@@ -263,6 +263,104 @@ export function coordinatorQuietEvents(convoId: string, username: string): Journ
     }));
 }
 
+/**
+ * Two spawns the Coordinator's standing approval let through, asked for in a message written into
+ * the running turn: what the journal and the bridge write for each (card, consent item opened and
+ * closed at once, decision, outcome, the bridge's started notice, the item's start note).
+ * `waiting` adds a third spawn that still waits on the person.
+ */
+export function coordinatorSpawnEvents(convoId: string, username: string, waiting = false): JournalEvent[] {
+    const agent = "agent:box-a";
+    const rows: [string, JournalEvent["payload"], string?][] = [
+        ["text", { body: "Draw a dog picture for the release notes." }, `user:${username}`],
+        ["text", { body: "Starting on it.", from: "assistant" }],
+        ["text", { body: "Make it two, one per chat." }, `user:${username}`],
+        [
+            "text",
+            {
+                body: "↪ Sent into the running turn (the agent sees it once the current step finishes).",
+                from: "assistant",
+            },
+        ],
+    ];
+    const spawn = (n: number, id: string, auto: boolean) => {
+        const item = { item_id: `it-spawn-${n}`, num: 40 + n, kind: "question", consent: "spawn" };
+        const title = `Start a new chat on box-b: Dog picture ${n}?`;
+        rows.push([
+            "permission_request",
+            {
+                kind: "agent_spawn",
+                request_id: id,
+                from_name: "box-b",
+                target_name: "box-b",
+                topic: `Dog picture ${n}`,
+                task: "Draw a dog picture.",
+                workdir: "/srv/example",
+            },
+        ]);
+        rows.push(["item", { ...item, title, action: "created", by: "agent", awaiting: "user", resolution: null }]);
+        if (!auto) return;
+        const reason = "auto-approved (Coordinator)";
+        rows.push(
+            [
+                "consent_decision",
+                { kind: "spawn", request_id: id, decision: "approve", by: "coordinator", reason, auto: true },
+                "journal",
+            ],
+            [
+                "item",
+                {
+                    ...item,
+                    title,
+                    action: "closed",
+                    by: "agent",
+                    awaiting: null,
+                    resolution: "decided",
+                    comment: {
+                        id: `cm-spawn-${n}`,
+                        body: `Approved automatically: ${reason}. Starting the new chat on box-b. If that computer is asleep, it is woken first, which can take a few minutes.`,
+                    },
+                },
+            ],
+            [
+                "spawn_outcome",
+                { request_id: id, outcome: "started", child_convo_id: `c-dog-${n}`, decided_by: "coordinator", reason },
+                "journal",
+            ],
+            [
+                "text",
+                {
+                    body: `🚀 Spawn ${id}: session started on the target box. Child conversation: c-dog-${n}. Link it for the user as [title](matron://convo/c-dog-${n}).`,
+                    notice: { kind: "spawn", icon: "🚀", summary: `Spawn ${id}: session started on the target box` },
+                },
+            ],
+            [
+                "item",
+                {
+                    ...item,
+                    title,
+                    action: "commented",
+                    by: "agent",
+                    awaiting: null,
+                    resolution: "decided",
+                    comment: { id: `cm-spawn-${n}-b`, body: "The session started on box-b." },
+                },
+            ],
+        );
+    };
+    spawn(1, "spawn-dog-1", true);
+    spawn(2, "spawn-dog-2", true);
+    if (waiting) spawn(3, "spawn-dog-3", false);
+    return rows.map(([type, payload, sender = agent], index) => ({
+        convo_id: convoId,
+        seq: index + 1,
+        ts: CHATS_DEMO_NOW - (rows.length - index) * 1000,
+        sender,
+        type,
+        payload,
+    }));
+}
+
 /** A short Coordinator transcript with both bridge notices and actionable system cards. */
 export function coordinatorIdentityEvents(convoId: string, origin: string): JournalEvent[] {
     const events: Pick<JournalEvent, "type" | "payload">[] = [
@@ -584,6 +682,7 @@ export const ITEM_REF_TITLES: Record<number, string> = {
     22: "Choose a new colour for the garden shed and prepare a detailed list of supplies for the weekend",
     23: "Order brushes",
     24: "Clean the tools",
+    123: "Side panel docs: select a passage and ask the agent about it",
 };
 
 export function itemRefsEvent(convoId: string): JournalEvent {

@@ -157,6 +157,63 @@ try {
             }
         }
     }
+    // Long tracker links, long URLs and inline code wrap inside their bubble.
+    const wrapProblems = [];
+    for (const width of [390, 1440]) {
+        for (const surface of ["chat", "comment"]) {
+            const name = `${width} ${surface} link wrap`;
+            const phone = width === 390;
+            const { context, page } = await openPage(browser, {
+                viewport: { width, height: phone ? 844 : 960 },
+                theme: "light",
+                now: Date.parse("2026-06-10T10:42:00Z"),
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&linkWrap=1${surface === "comment" ? "&itemPanel=1" : ""}`,
+            });
+            try {
+                if (surface === "comment") {
+                    await page.locator('a[href="matron://item/21"]').first().click();
+                    await page.locator(".mn_ItemPreview").waitFor();
+                    await page.waitForTimeout(350);
+                }
+                const scope = surface === "chat" ? page.locator(".mj_EventTile") : page.locator(".mn_ItemPreview");
+                const prose = scope.locator(".mj_Markdown, .mj_TrackerProse").filter({ hasText: "Docs:" }).first();
+                await prose.waitFor();
+                await prose.locator("a").first().waitFor();
+                await page.waitForTimeout(250);
+                const result = await prose.evaluate((root) => {
+                    const bubble =
+                        root.closest('[data-layout="bubble"], .mj_TrackerComment_agent, .mj_TrackerComment') ?? root;
+                    const box = bubble.getBoundingClientRect();
+                    const clip = Math.min(box.right, window.innerWidth);
+                    const stray = [];
+                    for (const el of [bubble, ...bubble.querySelectorAll("*")]) {
+                        if (el.closest("svg, .mj_ScreenReaderOnly")) continue;
+                        for (const r of el.getClientRects()) {
+                            if (r.width && r.right > clip + 1) stray.push(`${el.className || el.tagName} ${r.right}`);
+                        }
+                    }
+                    return {
+                        stray: stray.slice(0, 5),
+                        scroll: bubble.scrollWidth - bubble.clientWidth,
+                        links: root.querySelectorAll("a").length,
+                        chips: root.querySelectorAll(".mn_ItemRef").length,
+                    };
+                });
+                console.log(name, JSON.stringify(result));
+                if (
+                    result.stray.length ||
+                    result.scroll > 1 ||
+                    result.links < 3 ||
+                    (surface === "chat" && !result.chips)
+                )
+                    wrapProblems.push(`${name}: ${JSON.stringify(result)}`);
+                await page.screenshot({ path: path.join(out, `link-wrap-${width}-${surface}.png`) });
+            } finally {
+                await context.close();
+            }
+        }
+    }
+    assert.deepEqual(wrapProblems, [], "links, URLs and inline code stay inside their bubble");
 } finally {
     await browser.close();
     server.close();

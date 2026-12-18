@@ -189,6 +189,7 @@ jobs:
             - run: pnpm design:chat-cards --strict
             - run: pnpm design:reply-cards --strict
             - run: pnpm design:system-lines
+            - run: pnpm design:quiet-spawns
             - run: pnpm design:event-rows --strict
             - run: pnpm design:menus --strict
             - run: node scripts/design/tasks-empty.mjs --strict
@@ -214,6 +215,9 @@ jobs:
             # by more than its tolerance fails, except the known differences listed in the script.
             - run: pnpm design:projects-pages --strict
             - run: pnpm design:all-projects-tiles --strict
+            # Shared with you on Projects: the Owner · Editor · Viewer · All switch, the shares by
+            # person and the sidebar group, built only from the Projects screens' own parts.
+            - run: pnpm design:shared-projects
             - run: pnpm design:usage-overview
             - run: pnpm design:boxes-resets --strict
             - run: pnpm design:usage-window --strict

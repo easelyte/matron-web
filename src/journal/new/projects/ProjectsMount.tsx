@@ -20,13 +20,19 @@ import { openShellMore } from "../shell/shell-layout";
 import type {
     Mission,
     Project,
+    SharedMission,
     TimelineFinishedPage,
     TimelineListRow,
     TimelineWeek,
     TimelineWeekSummary,
 } from "../../types";
 import type { ProjectsPage } from "./model";
-import { ProjectsScreen, type Loaded } from "./ProjectsScreen";
+import { EVERYONE, ProjectsScreen, type Loaded, type SharedView } from "./ProjectsScreen";
+import { SharedMissionPage, SharedProjectPage } from "./SharedPages";
+import { personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
+
+/** A shared page open in place of the main pane: an owner's project, or a mission. */
+export type SharedOpen = { kind: "project"; key: string } | { kind: "mission"; id: string; from: string | null };
 
 type ListPage = { total: number; rows: TimelineListRow[] };
 
@@ -52,6 +58,11 @@ class ProjectsCache {
     query = "";
     openWeeks: ReadonlySet<string> = new Set();
     moreWeeksError = false;
+    shared: Loaded<SharedMission[]> = undefined;
+    sharedView: SharedView = { tab: "owner", person: null };
+    sharedOpen: SharedOpen | null = null;
+    /** The week page last shown, where the shares come back to from a list page. */
+    lastWeek: string | null = null;
     private fetchedAt = new Map<string, number>();
     private inFlight = new Map<string, Promise<void>>();
     private listeners = new Set<() => void>();
@@ -134,6 +145,7 @@ class ProjectsCache {
                         this.page.week === prior[0].week)
                 ) {
                     this.page = newest ? { kind: "week", week: newest.week } : { kind: "all" };
+                    if (newest) this.lastWeek = newest.week;
                 }
             },
             () => {
@@ -163,6 +175,64 @@ class ProjectsCache {
                 this.weekPages = { ...this.weekPages, [week]: "error" };
             },
         );
+    };
+
+    /** The shares; a journal that cannot list them (an older one, or a failed read) shows none. */
+    loadShared = (): Promise<void> =>
+        this.read(
+            "shared",
+            () => this.client.fetchSharedMissions(),
+            (out) => {
+                this.shared = out;
+                this.dropRevoked(out);
+            },
+            () => {
+                if (!Array.isArray(this.shared)) this.shared = "error";
+            },
+        );
+
+    /**
+     * A share revoked (or its owner gone) takes its open page with it, for good: sharing it again
+     * later does not reopen it. A person filter with nothing left goes back to everyone.
+     */
+    private dropRevoked(rows: SharedMission[]): void {
+        const open = this.sharedOpen;
+        if (
+            (open?.kind === "project" && !sharedProjects(rows).has(open.key)) ||
+            (open?.kind === "mission" && !rows.some((row) => row.id === open.id))
+        ) {
+            this.sharedOpen = null;
+        }
+        const person = this.sharedView.person;
+        if (person && person !== EVERYONE && !rows.some((row) => personKey(row) === person)) {
+            this.sharedView = { ...this.sharedView, person: EVERYONE };
+        }
+    }
+
+    /** Leaves any shared page and shows the shares the switch or the sidebar picked. */
+    showShared = (view: SharedView): void => {
+        this.sharedView = view;
+        this.sharedOpen = null;
+        if (view.tab !== "owner" && this.page.kind !== "week") {
+            // Back to the week the user was on, not the newest one.
+            const weeks = Array.isArray(this.weeks) ? this.weeks : [];
+            const week = weeks.find((row) => row.week === this.lastWeek) ?? weeks[0];
+            if (week) this.select({ kind: "week", week: week.week });
+        }
+        this.changed();
+    };
+
+    /** A sidebar page: Editor and Viewer go back to Owner; All stays, unfiltered, on a week. */
+    pageChosen = (page: ProjectsPage): void => {
+        this.sharedOpen = null;
+        if (page.kind !== "week" || this.sharedView.tab !== "all") this.sharedView = { tab: "owner", person: null };
+        else this.sharedView = { tab: "all", person: null };
+        this.select(page);
+    };
+
+    openShared = (open: SharedOpen | null): void => {
+        this.sharedOpen = open;
+        this.changed();
     };
 
     loadList = (kind: "quiet" | "long"): Promise<void> =>
@@ -239,6 +309,7 @@ class ProjectsCache {
 
     select = (page: ProjectsPage): void => {
         this.page = page;
+        if (page.kind === "week") this.lastWeek = page.week;
         this.changed();
         if (page.kind === "week") {
             const data = this.weekPages[page.week];
@@ -297,6 +368,7 @@ export function ProjectsMount({
 
     useEffect(() => {
         if (!cache.checkRollover(fixedNow ?? Date.now()) && !cache.fresh("weeks")) void cache.loadWeeks();
+        if (!cache.fresh("shared")) void cache.loadShared();
         cache.refreshLists(cache.page.kind === "finished" || cache.finished !== undefined);
         for (const [week] of Object.entries(cache.weekPages)) {
             if (!cache.fresh(`week:${week}`)) void cache.loadWeek(week);
@@ -313,6 +385,7 @@ export function ProjectsMount({
             if (document.visibilityState !== "visible") return;
             tick();
             cache.refreshLists(true);
+            if (!cache.fresh("shared")) void cache.loadShared();
             for (const [week, data] of Object.entries(cache.weekPages)) {
                 if (data && data !== "error" && !data.final) void cache.loadWeek(week);
             }
@@ -326,6 +399,52 @@ export function ProjectsMount({
     }, [cache, fixedNow]);
 
     const mediaUrl = useCallback((blobId: string) => client.mediaUrl(blobId), [client]);
+
+    // A project or mission page the tracker opened takes over from a shared one.
+    useEffect(() => {
+        if (detail != null && cache.sharedOpen) cache.openShared(null);
+    }, [cache, detail]);
+    const sharedRows = Array.isArray(cache.shared) ? cache.shared : [];
+    const open = detail == null ? cache.sharedOpen : null;
+    const tabLabel =
+        cache.sharedView.tab === "all"
+            ? cache.sharedView.person && cache.sharedView.person !== EVERYONE
+                ? "Shared with you"
+                : "All"
+            : (SHARED_TABS.find((tab) => tab.id === cache.sharedView.tab)?.label ?? "Projects");
+    const backLabel = `Back to ${tabLabel === "Owner" ? "Projects" : tabLabel}`;
+    let sharedDetail: React.ReactNode = null;
+    let sharedSelected: string | null = null;
+    if (open?.kind === "project") {
+        const group = sharedProjects(sharedRows).get(open.key);
+        if (group) {
+            sharedSelected = group.person;
+            sharedDetail = (
+                <SharedProjectPage
+                    group={group}
+                    now={now}
+                    backLabel={backLabel}
+                    onBack={() => cache.openShared(null)}
+                    onOpenMission={(id) => cache.openShared({ kind: "mission", id, from: open.key })}
+                />
+            );
+        }
+    } else if (open?.kind === "mission") {
+        const mission = sharedRows.find((row) => row.id === open.id);
+        if (mission) {
+            sharedSelected = personKey(mission);
+            const project = mission.owner_project ? projectKey(personKey(mission), mission.owner_project.id) : null;
+            sharedDetail = (
+                <SharedMissionPage
+                    client={client}
+                    mission={mission}
+                    now={now}
+                    onBack={() => cache.openShared(open.from ? { kind: "project", key: open.from } : null)}
+                    onOpenProject={project ? () => cache.openShared({ kind: "project", key: project }) : undefined}
+                />
+            );
+        }
+    }
 
     return (
         <>
@@ -352,9 +471,19 @@ export function ProjectsMount({
                     // history and the window's arrows follow.
                     if (detail != null)
                         client.openTrackerView({ view: "missions", itemId: null, missionId: null, projectId: null });
-                    cache.select(page);
+                    cache.pageChosen(page);
                 }}
-                detail={detail}
+                detail={detail ?? sharedDetail}
+                shared={cache.shared}
+                sharedView={cache.sharedView}
+                sharedSelected={sharedSelected}
+                onSharedView={(view) => {
+                    if (detail != null)
+                        client.openTrackerView({ view: "missions", itemId: null, missionId: null, projectId: null });
+                    cache.showShared(view);
+                }}
+                onOpenSharedProject={(key) => cache.openShared({ kind: "project", key })}
+                onOpenSharedMission={(id) => cache.openShared({ kind: "mission", id, from: null })}
                 selectedProject={selectedProject}
                 query={cache.query}
                 onQuery={(query) => {
@@ -366,7 +495,10 @@ export function ProjectsMount({
                     cache.openWeeks = weeks;
                     cache.changed();
                 }}
-                onOpenProject={(num) => client.openTrackerProject(num)}
+                onOpenProject={(num) => {
+                    cache.openShared(null);
+                    client.openTrackerProject(num);
+                }}
                 onOpenMission={(num) => client.openTrackerMission(num)}
                 onNewProject={() => setCreating(true)}
                 mediaUrl={mediaUrl}

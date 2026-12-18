@@ -34,6 +34,29 @@ try {
                 await large.locator("table").waitFor();
                 assert.equal(await large.locator("tr").count(), 4);
                 assert.equal(await large.locator("td,th").count(), 16);
+                // A caption takes the agent message's text style, inside the card.
+                const notes = page.locator(".mn_FileCard").filter({ hasText: "notes.md" });
+                const caption = notes.locator(".mn_FileCardCaption");
+                assert.equal(await caption.textContent(), "Random pick: docs/notes.md");
+                assert.equal(await page.locator(".mj_FileCaption").count(), 0);
+                const style = (loc) =>
+                    loc.evaluate((el) => {
+                        const cs = getComputedStyle(el);
+                        return [
+                            cs.fontSize,
+                            cs.fontWeight,
+                            cs.lineHeight,
+                            cs.color,
+                            cs.paddingTop,
+                            cs.paddingLeft,
+                        ].join("|");
+                    });
+                const message = page.locator(".mj_Markdown").filter({ hasText: "Random pick" });
+                assert.equal(await style(caption), await style(message), `${theme} ${width} caption style`);
+                const cardBox = await notes.boundingBox();
+                const capBox = await caption.boundingBox();
+                assert.ok(capBox.x >= cardBox.x && capBox.x + capBox.width <= cardBox.x + cardBox.width + 0.5);
+                assert.ok(capBox.y + capBox.height <= cardBox.y + cardBox.height + 0.5);
             } finally {
                 await context.close();
             }
