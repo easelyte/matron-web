@@ -634,6 +634,7 @@ export const ITEM_REF_TITLES: Record<number, string> = {
     22: "Choose a new colour for the garden shed and prepare a detailed list of supplies for the weekend",
     23: "Order brushes",
     24: "Clean the tools",
+    123: "Side panel docs: select a passage and ask the agent about it",
 };
 
 export function itemRefsEvent(convoId: string): JournalEvent {

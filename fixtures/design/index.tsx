@@ -83,7 +83,15 @@ import {
     chatsDemoTasks,
 } from "./chats-demo";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
-import { INLINE_PILLS, ORDERED_LISTS, overflowMarkdown, PHONE_TABLES, RICH_TEXT, TASK_LIST } from "./rich-text";
+import {
+    INLINE_PILLS,
+    LINK_WRAP,
+    ORDERED_LISTS,
+    overflowMarkdown,
+    PHONE_TABLES,
+    RICH_TEXT,
+    TASK_LIST,
+} from "./rich-text";
 import { boxNotesDemo, demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
@@ -1389,6 +1397,7 @@ function mountChats(): void {
             ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED, params.get("mediaCases"))
             : params.has("richText") ||
                 params.has("richTextChips") ||
+                params.has("linkWrap") ||
                 params.has("inlinePills") ||
                 params.has("scrollStress") ||
                 params.has("codeOverflow")
@@ -1413,9 +1422,11 @@ function mountChats(): void {
                                     ].join("\n\n")
                                   : params.has("codeOverflow")
                                     ? overflowMarkdown(params.get("codeOverflow")!)
-                                    : params.has("inlinePills")
-                                      ? INLINE_PILLS
-                                      : RICH_TEXT,
+                                    : params.has("linkWrap")
+                                      ? LINK_WRAP
+                                      : params.has("inlinePills")
+                                        ? INLINE_PILLS
+                                        : RICH_TEXT,
                             from: "assistant",
                         },
                     },
@@ -2033,13 +2044,15 @@ function mountChats(): void {
             kind: "comment" as const,
             body: params.has("taskBox")
                 ? TASK_LIST
-                : mode === "headings"
-                  ? "The example release is ready for review. ".repeat(5) +
-                    "\n\n## What it confirms:\n\n- The checks passed.\n- " +
-                    "The remaining checklist is ready. ".repeat(25)
-                  : mode === "long"
-                    ? "The example release is ready for review. ".repeat(25)
-                    : "The example release is ready. Shall we proceed?",
+                : params.has("linkWrap")
+                  ? LINK_WRAP
+                  : mode === "headings"
+                    ? "The example release is ready for review. ".repeat(5) +
+                      "\n\n## What it confirms:\n\n- The checks passed.\n- " +
+                      "The remaining checklist is ready. ".repeat(25)
+                    : mode === "long"
+                      ? "The example release is ready for review. ".repeat(25)
+                      : "The example release is ready. Shall we proceed?",
             attachments:
                 mode === "images"
                     ? [1, 2, 3].map((i) => ({
@@ -2083,7 +2096,7 @@ function mountChats(): void {
                         ...comment,
                         id: `example-comment-${num}`,
                         item_id: id,
-                        body: "The example checklist is ready. Shall we proceed?",
+                        body: params.has("linkWrap") ? LINK_WRAP : "The example checklist is ready. Shall we proceed?",
                     },
                 ],
             };

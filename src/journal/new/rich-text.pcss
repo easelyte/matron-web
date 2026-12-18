@@ -137,12 +137,13 @@ Please see LICENSE files in the repository root for full details.
     display: inline-flex;
     align-items: baseline;
     max-width: 100%;
-    white-space: nowrap;
-    overflow-wrap: normal;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mn_ItemRef_run > .mj_TrackerLink {
     min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 /* The legacy link target is still used in new-look item detail and memory prose. */
@@ -153,6 +154,23 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ItemRef_run .mj_TrackerLinkTarget {
     min-width: 0;
+}
+
+/* Wherever markdown renders, links, chips and inline code wrap inside their container
+   rather than running past it. Truncating chips stay one line but never exceed the line. */
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(a, .mj_InlineCode, code) {
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_TrackerLinkChip {
+    max-width: 100%;
+}
+
+/* The target pill keeps its margin inside the line, so a full-width pill still fits. */
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_TrackerLinkTarget {
+    box-sizing: border-box;
+    max-width: min(40ch, calc(100% - var(--mj-space-1x)));
 }
 
 [data-look="new"] .mj_TrackerLink:has(> .mn_ItemRef) {
