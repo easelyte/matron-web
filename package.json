@@ -42,6 +42,7 @@
         "design:shell": "node scripts/design/shell.mjs",
         "design:top-bar": "node scripts/design/top-bar.mjs",
         "design:stream-scroll": "node scripts/design/stream-scroll.mjs",
+        "design:stay-reading": "node scripts/design/stay-reading.mjs",
         "design:scroll-resize": "node scripts/design/scroll-resize.mjs",
         "design:sw-update": "node scripts/design/sw-update.mjs",
         "design:typing": "node scripts/design/chat-typing.mjs",
