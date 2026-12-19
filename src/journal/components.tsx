@@ -330,6 +330,7 @@ import {
     formatSampleAge,
     isSampleStale,
     modelLine,
+    sessionFooter,
     normalizePercent,
     resetDisplay,
     sampleAgeMs,
@@ -4543,18 +4544,7 @@ function ChatHeader({
             boxName={boxName}
             now={usageNow}
             onCompact={usageCompact}
-            details={
-                desktop
-                    ? (
-                          [
-                              ["Box", boxName],
-                              ["Agent", agentName],
-                              ["Model and effort", status?.model && modelLine(status.model, status.effort)],
-                              ["Working folder", status?.workdir],
-                          ] as Array<[string, string | undefined]>
-                      ).filter((entry): entry is [string, string] => !!entry[1])
-                    : undefined
-            }
+            footer={desktop ? sessionFooter(status) : undefined}
         />
     );
     const usageGrid =
