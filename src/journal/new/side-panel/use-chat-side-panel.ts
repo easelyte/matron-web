@@ -6,23 +6,23 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * The side panel rule (side-panel.ts) in the entry bundle: when a chat arrives, and whose account
- * the memory belongs to. The memory and the restore load with the panels (FilePreviewRoot).
- *
- * A chat arriving may bring its panel back once, and only if nothing has happened since: every
- * chat change, panel opening or closing and preview action moves the generation on, so a newer
- * navigation or panel action always wins.
+ * The side panel rule (side-panel.ts) in the entry bundle: per chat, whether Tasks or a subagent
+ * was open beside it. Recorded as the client's state changes, in the same commit, and brought back
+ * when the chat arrives on a desktop, unless anything opens or closes before that happens. File
+ * and item previews keep only their width (side-panel.ts); they are never reopened.
  */
 
 import { useEffect, useRef } from "react";
 
 import type { MatronJournalClient } from "../../client";
+import type { ChatSidePane } from "../../subtask";
 import type { Session } from "../../types";
+import { windowAtMost } from "../shell/shell-layout";
+
+const STORAGE_ID = "matron-side-panel-open";
+const LIMIT = 50;
 
 let account: (() => Session | undefined) | undefined;
-let generation = 0;
-let arrival: { convoId: string; generation: number } | undefined;
-let restorer: ((convoId: string) => void) | undefined;
 
 /** The account this tab's client is signed in to: the memory is kept per account. */
 export function sidePanelSession(): Session | undefined {
@@ -33,44 +33,110 @@ export function setSidePanelClient(client: Pick<MatronJournalClient, "getSnapsho
     account = () => (typeof client.getSnapshot === "function" ? client.getSnapshot().session : undefined);
 }
 
-/** Something opened or closed beside the chat: an arrival waiting to restore no longer may. */
-export function sidePanelActed(): void {
-    generation += 1;
-}
+/** Phones keep their sheets: nothing is brought back or remembered there. */
+const onPhone = (): boolean => windowAtMost(999, false);
 
-/** Whether `convoId` has just arrived with nothing done since. True once per arrival. */
-export function takeSidePanelArrival(convoId: string): boolean {
-    const fresh = arrival?.convoId === convoId && arrival.generation === generation;
-    arrival = undefined;
-    return fresh;
-}
+type Kept = [convoId: string, side: string][];
 
-/** The restore (FilePreviewRoot) asks at each arrival, and once when it loads. */
-export function setSidePanelRestorer(restore: ((convoId: string) => void) | undefined): void {
-    restorer = restore;
-    if (restore && arrival) restore(arrival.convoId);
+function storageKey(): string {
+    const session = sidePanelSession();
+    return session ? `${STORAGE_ID}:${encodeURIComponent(session.serverUrl)}:${session.userId}` : STORAGE_ID;
 }
 
 /**
- * The chat on screen (`convoId`), what is beside it (`side`: "tasks", "subagent:<id>" or
- * undefined) and whether the Markdown inspector or file viewer is open (`busy`).
+ * This account's records, read from storage each time (a chat arriving, a pane opening or closing):
+ * nothing is cached, so nothing is undone by a failed write or shown to another account. A side is
+ * "tasks" or "subagent:<child id>"; anything else stored is dropped.
  */
-export function useSidePanelArrival(
-    client: Pick<MatronJournalClient, "getSnapshot">,
+function read(): Kept {
+    try {
+        const value: unknown = JSON.parse(localStorage.getItem(storageKey()) ?? "[]");
+        return Array.isArray(value)
+            ? value.filter(
+                  (entry): entry is [string, string] =>
+                      Array.isArray(entry) &&
+                      typeof entry[0] === "string" &&
+                      entry[0] !== "" &&
+                      (entry[1] === "tasks" || /^subagent:./.test(entry[1])),
+              )
+            : [];
+    } catch {
+        return [];
+    }
+}
+
+/** What was open beside `convoId`: "tasks", "subagent:<child id>" or nothing. */
+export function keptSidePanel(convoId: string): string | undefined {
+    return read().find(([id]) => id === convoId)?.[1];
+}
+
+/** Keeps `side` for `convoId` (nothing: forgets it), the least recently used chat dropped past 50. */
+export function keepSidePanel(convoId: string, side: string | undefined): void {
+    const chats = read().filter(([id]) => id !== convoId);
+    if (side) chats.push([convoId, side]);
+    try {
+        localStorage.setItem(storageKey(), JSON.stringify(chats.slice(-LIMIT)));
+    } catch {
+        // Storage refused: this chat's panel is not remembered.
+    }
+}
+
+type PaneClient = Pick<MatronJournalClient, "getSnapshot" | "toggleChatTasks" | "openSubChat" | "closeSubChat">;
+
+/**
+ * The chat on screen (`convoId`), the pane beside it, and whether the Markdown inspector or file
+ * viewer is open (`busy`).
+ */
+export function useChatSidePanelMemory(
+    client: PaneClient,
     convoId: string | undefined,
-    side: string | undefined,
+    pane: ChatSidePane | undefined,
     busy: boolean,
 ): void {
     setSidePanelClient(client);
-    const last = useRef<{ convoId?: string; side?: string; busy?: boolean }>({});
+    const side = pane?.kind === "tasks" ? "tasks" : pane?.kind === "subchat" ? `subagent:${pane.childId}` : undefined;
+    const seen = useRef<{ convoId?: string; side?: string; started?: boolean }>({});
+    // Moves on with every chat change, pane change and inspector or viewer opening.
+    const generation = useRef(0);
+    const busyRef = useRef(busy);
+    busyRef.current = busy;
     useEffect(() => {
-        const previous = last.current;
-        last.current = { convoId, side, busy };
-        if (previous.convoId === convoId && previous.side === side && previous.busy === busy) return;
-        generation += 1;
-        // A panel opened together with the chat (a chat row's helper count) wins over the memory.
+        if (busy) generation.current += 1;
+    }, [busy]);
+    useEffect(() => {
+        const previous = seen.current;
+        seen.current = { convoId, side, started: true };
+        if (!convoId || (previous.convoId === convoId && previous.side === side)) return undefined;
+        generation.current += 1;
+        // A pane opened together with the chat (a chat row's helper count) is new, not a restore.
         const opened = side !== undefined && side !== previous.side;
-        arrival = convoId && convoId !== previous.convoId && !opened && !busy ? { convoId, generation } : undefined;
-        if (arrival) restorer?.(arrival.convoId);
-    }, [convoId, side, busy]);
+        if (previous.convoId === convoId || opened) {
+            if (!onPhone()) keepSidePanel(convoId, side);
+            return undefined;
+        }
+        // Arrived. After this commit, so a file link or viewer opened with the chat goes first, while
+        // the last chat's viewer closing does not count.
+        const ticket = generation.current;
+        const first = !previous.started;
+        const timer = setTimeout(() => {
+            if (generation.current !== ticket || busyRef.current || onPhone()) return;
+            const state = client.getSnapshot();
+            if (state.selectedConversationId !== convoId) return;
+            const kept = keptSidePanel(convoId);
+            const tasksOpen = Boolean(state.chatTasks?.open);
+            if (kept === "tasks") {
+                if (!tasksOpen) client.toggleChatTasks(true);
+                return;
+            }
+            // Tasks follows the chat on screen: it closes for a chat that had none, except at load.
+            if (tasksOpen && (kept || !first)) client.toggleChatTasks(false);
+            const childId = kept?.slice("subagent:".length);
+            // Only a subagent that is still this chat's.
+            const child = childId && state.conversations.find((c) => c.id === childId && c.parent_convo_id === convoId);
+            if (child) client.openSubChat(child.id);
+        }, 0);
+        return () => clearTimeout(timer);
+        // `busy` is read when the restore runs.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [client, convoId, side]);
 }

@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import { createPortal } from "react-dom";
 
 import type { MatronJournalClient } from "../../client";
 import { makeFilePreviewPanel } from "./FilePreviewPanel";
@@ -22,15 +23,9 @@ import { chipFor, opensDirectly, saveAttachment } from "./place";
 import { parseMatronHref } from "../../markdown";
 import { parseOwnTrackerUrl } from "../../link-path";
 import { deferred } from "../../lazy";
-import { FILE_VIEWER_OPEN } from "../../files-link";
 import { isPreviewableMarkdown, useMarkdownPreview } from "../../markdown-preview";
-import { sidePanelMemory, type SidePanelFile } from "../side-panel/side-panel";
-import {
-    setSidePanelClient,
-    setSidePanelRestorer,
-    sidePanelActed,
-    takeSidePanelArrival,
-} from "../side-panel/use-chat-side-panel";
+import { isRenderableInViewer, mediaRenderKind, useMediaViewerState, type MediaItem } from "../../media-viewer";
+import { fileKindFromMime } from "../../types";
 
 const ItemPreviewPanel = deferred(
     () => import("./ItemPreviewPanel").then((module) => module.ItemPreviewPanel),
@@ -64,20 +59,16 @@ export interface FilePreviewRootProps {
     tasks?: boolean;
     /** Take tracker item links only while a new-look chat is on screen. */
     items?: boolean;
-    /**
-     * The chat on screen, if any. Its preview is remembered (side-panel.ts) and shown again when
-     * the chat comes back; its panel width is the chat's.
-     */
+    /** The chat on screen, if any: its panel width is the chat's (side-panel.ts). */
     convoId?: string;
-    /** What the chat's own slot holds: "tasks", "subagent:<child id>" or nothing. Remembered per chat. */
-    side?: string;
 }
 
 /** Where a chip is not part of the view beside the panel. */
 const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*="scrim"], [class*="Scrim"]';
 
-/** `quiet`: shown again for a chat coming back, so it leaves the focus where it is. */
-type OpenFile = { request: FilePreviewRequest; opener: HTMLElement; quiet?: boolean };
+/** A file shown in the preview. */
+type PreviewFile = { blobRef: string; name: string; mime: string; size: number; download?: boolean; card?: boolean };
+type OpenFile = { request: FilePreviewRequest; opener: HTMLElement };
 type Open = OpenFile | { num: number; opener: HTMLElement; ticket: number; signal: AbortSignal; file?: OpenFile };
 
 export function FilePreviewRoot({
@@ -93,9 +84,7 @@ export function FilePreviewRoot({
     tasks = false,
     items = false,
     convoId,
-    side,
 }: FilePreviewRootProps): React.ReactElement | null {
-    setSidePanelClient(client);
     const Panel = useMemo(() => makeFilePreviewPanel(parts), [parts]);
     const [open, setOpen] = useState<Open>();
     const ticket = useRef(0);
@@ -110,29 +99,15 @@ export function FilePreviewRoot({
         setOpen(undefined);
     }, [releaseItem]);
     useEffect(() => releaseItem, [releaseItem]);
-    const convoRef = useRef(convoId);
-    convoRef.current = convoId;
-    /** The chat no longer has a panel to bring back (closed, or handed on to a viewer). */
-    const forget = useCallback(() => {
-        sidePanelActed();
-        if (convoRef.current && !opensDirectly()) sidePanelMemory.setOpen(convoRef.current, undefined);
-    }, []);
     /** Closed by the reader (X, Esc, Open, a hand-off). */
-    const dismiss = useCallback(() => {
-        close();
-        forget();
-    }, [close, forget]);
+    const dismiss = close;
     const closeOthersRef = useRef(closeOthers);
     closeOthersRef.current = closeOthers;
     const show = useCallback(
-        (request: FilePreviewRequest, opener: HTMLElement, file: SidePanelFile, quiet = false) => {
+        (request: FilePreviewRequest, opener: HTMLElement) => {
             releaseItem();
             closeOthersRef.current();
-            sidePanelActed();
-            setOpen({ request, opener, quiet });
-            // Phones show files as pages and sheets: nothing to bring back on a desktop.
-            if (convoRef.current && !opensDirectly())
-                sidePanelMemory.setOpen(convoRef.current, { panel: "file", file });
+            setOpen({ request, opener });
         },
         [releaseItem],
     );
@@ -140,28 +115,14 @@ export function FilePreviewRoot({
     // Open replays the tap on the chip with the capture listener stood aside, so the chip does
     // exactly its own action; a box file goes on to the file viewer with the preview stood aside.
     const replaying = useRef(false);
-    const bypass = useRef(false);
     const markdown = useMarkdownPreview();
     const markdownRef = useRef(markdown);
     markdownRef.current = markdown;
+    // The lightbox for a file whose chip has gone, as its chip would have opened it.
+    const [lightbox, setLightbox] = useState<MediaItem[]>([]);
+    const media = useMediaViewerState(client, lightbox);
     const requestFor = useCallback(
-        (file: SidePanelFile, chip?: HTMLElement): FilePreviewRequest => {
-            if (file.kind === "path") {
-                return {
-                    source: file,
-                    open: (opener) => {
-                        dismiss();
-                        bypass.current = true;
-                        try {
-                            window.dispatchEvent(
-                                new CustomEvent(FILE_VIEWER_OPEN, { detail: { path: file.path, opener } }),
-                            );
-                        } finally {
-                            bypass.current = false;
-                        }
-                    },
-                };
-            }
+        (file: PreviewFile, chip?: HTMLElement): FilePreviewRequest => {
             const { blobRef, name, mime, size, download, card } = file;
             return {
                 source: { kind: "blob", blobRef, name, mime, size },
@@ -172,14 +133,28 @@ export function FilePreviewRoot({
                         void saveAttachment(client, blobRef, name).catch(() => undefined);
                         return;
                     }
-                    forget();
                     const target = chip?.isConnected ? chip : chipFor(blobRef);
                     if (!target) {
-                        // Its chip is gone (it was in Tasks, which the preview replaced): open the file itself.
-                        const viewer = markdownRef.current;
-                        if (viewer && isPreviewableMarkdown({ mime, name, size }))
-                            viewer.openMarkdownPreview({ blobRef, name, size });
-                        else void saveAttachment(client, blobRef, name).catch(() => undefined);
+                        // Its chip is gone (it was in Tasks, which the preview replaced): open the file
+                        // where the chip would have, the inspector or the lightbox, else save it.
+                        const inspector = markdownRef.current;
+                        if (inspector && isPreviewableMarkdown({ mime, name, size })) {
+                            inspector.openMarkdownPreview({ blobRef, name, size });
+                        } else if (isRenderableInViewer(mime, name)) {
+                            const image = mime.startsWith("image/");
+                            setLightbox([
+                                {
+                                    mediaId: blobRef,
+                                    kind: mediaRenderKind(image, mime, name),
+                                    fileKind: fileKindFromMime(mime),
+                                    isImageEvent: image,
+                                    contentType: mime,
+                                    filename: name,
+                                    size,
+                                },
+                            ]);
+                            media.value.openViewer(blobRef, document.activeElement as HTMLElement | null);
+                        } else void saveAttachment(client, blobRef, name).catch(() => undefined);
                         return;
                     }
                     replaying.current = true;
@@ -191,7 +166,7 @@ export function FilePreviewRoot({
                 },
             };
         },
-        [client, dismiss, forget],
+        [client, dismiss, media.value],
     );
 
     // Opening a table from an item keeps the item (and its scroll position and draft) mounted.
@@ -220,8 +195,7 @@ export function FilePreviewRoot({
             event.preventDefault();
             event.stopPropagation();
             const { fileRef = "", fileName, fileType = "", fileSize, fileAction } = chip.dataset;
-            const file: SidePanelFile = {
-                kind: "blob",
+            const file: PreviewFile = {
                 blobRef: fileRef,
                 name: fileName || "attachment",
                 mime: fileType,
@@ -234,7 +208,7 @@ export function FilePreviewRoot({
                 setOpen((current) =>
                     current && "num" in current ? { ...current, file: { request, opener: chip } } : current,
                 );
-            } else show(request, chip, file);
+            } else show(request, chip);
         };
         document.addEventListener("click", onClick, true);
         return () => document.removeEventListener("click", onClick, true);
@@ -243,7 +217,7 @@ export function FilePreviewRoot({
     // Links to a file on a box: Open goes on to today's file viewer.
     useEffect(() => {
         const take: FileLinkIntercept = (target, showViewer) => {
-            if (bypass.current || opensDirectly()) return false;
+            if (opensDirectly()) return false;
             show(
                 {
                     source: { kind: "path", path: target.path },
@@ -253,7 +227,6 @@ export function FilePreviewRoot({
                     },
                 },
                 target.opener,
-                { kind: "path", path: target.path },
             );
             return true;
         };
@@ -283,11 +256,8 @@ export function FilePreviewRoot({
                 { once: true },
             );
             setOpen({ num, opener, ticket: key, signal: intent.signal });
-            // An item is not brought back (its number is looked up again, and may lead elsewhere):
-            // only its width is kept. It replaced whatever the chat had open.
-            forget();
         },
-        [client, host, close, forget],
+        [client, host, close],
     );
 
     // Chat tracker anchors share the file preview slot.
@@ -352,58 +322,13 @@ export function FilePreviewRoot({
         close();
     }, [viewKey, close]);
 
-    // The chat's own slot (Tasks, a subagent), remembered per chat on a desktop.
-    const seen = useRef({ convoId, side });
-    useEffect(() => {
-        const previous = seen.current;
-        seen.current = { convoId, side };
-        if (!convoId || previous.side === side || opensDirectly()) return;
-        // Another chat: only a panel opened together with it (a chat row's helper count) is new.
-        if (previous.convoId !== convoId && side === undefined) return;
-        if (side === "tasks") sidePanelMemory.setOpen(convoId, { panel: "tasks" });
-        else if (side) sidePanelMemory.setOpen(convoId, { panel: "subagent", childId: side.slice("subagent:".length) });
-        else {
-            // Closed, or replaced by a preview that has written its own record.
-            const open = sidePanelMemory.get(convoId)?.open;
-            if (open?.panel === "tasks" || open?.panel === "subagent") sidePanelMemory.setOpen(convoId, undefined);
-        }
-    }, [convoId, side]);
-
-    // A chat arriving on a desktop brings back its panel, once, unless anything happened since
-    // (use-chat-side-panel.ts), and only what is still there: a subagent of this chat, a file.
-    const restored = useRef(false);
-    const restore = useRef<(id: string) => void>(() => undefined);
-    restore.current = (id) => {
-        if (id !== convoRef.current || !takeSidePanelArrival(id) || opensDirectly()) return;
-        const first = !restored.current;
-        restored.current = true;
-        const again = sidePanelMemory.get(id)?.open;
-        const state = client.getSnapshot();
-        const tasksOpen = Boolean(state.chatTasks?.open);
-        if (again?.panel === "tasks") {
-            if (!tasksOpen) client.toggleChatTasks(true);
-            return;
-        }
-        // Tasks follows the chat on screen: it closes for a chat that had none, except at load.
-        if (tasksOpen && (again || !first)) client.toggleChatTasks(false);
-        if (again?.panel === "subagent") {
-            const child = state.conversations.find(
-                (conversation) => conversation.id === again.childId && conversation.parent_convo_id === id,
-            );
-            if (child && state.selectedConversationId === id) client.openSubChat(child.id);
-        } else if (again?.panel === "file") {
-            show(requestFor(again.file), host.current ?? document.body, again.file, true);
-        }
-    };
-    useEffect(() => {
-        setSidePanelRestorer((id) => restore.current(id));
-        return () => setSidePanelRestorer(undefined);
-    }, []);
-
-    if (!open) return null;
+    // Portalled to the body, like the item's own lightbox, so no pane's stacking context caps it.
+    const lightboxView = media.viewer ? createPortal(media.viewer, document.body) : null;
+    if (!open) return lightboxView;
     if ("num" in open)
         return (
             <>
+                {lightboxView}
                 <ItemPreviewPanel
                     key={open.ticket}
                     client={client}
@@ -431,16 +356,18 @@ export function FilePreviewRoot({
             </>
         );
     return (
-        <Panel
-            client={client}
-            request={open.request}
-            opener={open.opener}
-            onClose={dismiss}
-            row={row.current}
-            host={host.current}
-            split={split}
-            convoId={convoId}
-            quiet={open.quiet}
-        />
+        <>
+            {lightboxView}
+            <Panel
+                client={client}
+                request={open.request}
+                opener={open.opener}
+                onClose={dismiss}
+                row={row.current}
+                host={host.current}
+                split={split}
+                convoId={convoId}
+            />
+        </>
     );
 }

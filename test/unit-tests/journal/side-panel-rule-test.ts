@@ -26,11 +26,9 @@ import {
 } from "../../../src/journal/new/side-panel/side-panel";
 import { escapeClosesSidePanel, useSidePanelWidth } from "../../../src/journal/new/side-panel/use-side-panel";
 import {
+    keepSidePanel,
+    keptSidePanel,
     setSidePanelClient,
-    setSidePanelRestorer,
-    sidePanelActed,
-    takeSidePanelArrival,
-    useSidePanelArrival,
 } from "../../../src/journal/new/side-panel/use-chat-side-panel";
 import type { ClientState, Conversation, JournalEvent, Session } from "../../../src/journal/types";
 
@@ -119,9 +117,14 @@ const open = (container: HTMLElement): string[] =>
         document.querySelector("aside.mn_FilePreview") && "file",
     ].filter((name): name is string => Boolean(name));
 
+/** Lets the commit, and the restore that follows it, run. */
+async function settle(): Promise<void> {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
 async function showChat(client: MatronJournalClient, id: string): Promise<void> {
     await act(async () => patchState(client, { selectedConversationId: id }));
-    await act(async () => undefined);
+    await settle();
 }
 
 function escape(target: EventTarget = document.body): KeyboardEvent {
@@ -201,42 +204,51 @@ describe("the width", () => {
 
 describe("the memory", () => {
     it("keeps the last 50 chats, in this browser, per account", () => {
-        for (let index = 0; index < SIDE_PANEL_MEMORY_LIMIT + 10; index++)
-            sidePanelMemory.setOpen(`chat-${index}`, { panel: "tasks" });
-        expect(sidePanelMemory.get("chat-0")).toBeUndefined();
+        for (let index = 0; index < SIDE_PANEL_MEMORY_LIMIT + 10; index++) {
+            keepSidePanel(`chat-${index}`, "tasks");
+            sidePanelMemory.setWidth(`chat-${index}`, 400);
+        }
+        expect(keptSidePanel("chat-9")).toBeUndefined();
         expect(sidePanelMemory.get("chat-9")).toBeUndefined();
-        expect(sidePanelMemory.get("chat-10")?.open).toEqual({ panel: "tasks" });
-        expect(sidePanelMemory.get(`chat-${SIDE_PANEL_MEMORY_LIMIT + 9}`)?.open).toEqual({ panel: "tasks" });
+        expect(keptSidePanel("chat-10")).toBe("tasks");
+        expect(sidePanelMemory.get(`chat-${SIDE_PANEL_MEMORY_LIMIT + 9}`)).toEqual({ width: 400 });
+        expect(JSON.parse(localStorage.getItem("matron-side-panel-open")!)).toHaveLength(SIDE_PANEL_MEMORY_LIMIT);
         const stored = JSON.parse(localStorage.getItem("matron-side-panels")!) as { chats: unknown[] };
         expect(stored.chats).toHaveLength(SIDE_PANEL_MEMORY_LIMIT);
         // Signed in, the record is the account's own: this tab's client's, whatever another tab stores.
         setSidePanelClient({ getSnapshot: () => ({ session: SESSION }) as ClientState });
+        expect(keptSidePanel("chat-10")).toBeUndefined();
         expect(sidePanelMemory.get("chat-10")).toBeUndefined();
-        sidePanelMemory.setOpen("chat-x", { panel: "tasks" });
+        keepSidePanel("chat-x", "tasks");
         localStorage.setItem("matron_journal_session_v1", JSON.stringify({ ...SESSION, userId: 99 }));
-        expect(sidePanelMemory.get("chat-x")?.open).toEqual({ panel: "tasks" });
+        expect(keptSidePanel("chat-x")).toBe("tasks");
         setSidePanelClient({ getSnapshot: () => ({}) as ClientState });
     });
 
     it("keeps only records of the right shape", () => {
         localStorage.setItem(
+            "matron-side-panel-open",
+            JSON.stringify([
+                ["a", "tasks"],
+                ["b", "subagent:"],
+                ["c", "file"],
+                ["d"],
+                [7, "tasks"],
+                ["e", "subagent:h"],
+            ]),
+        );
+        expect(keptSidePanel("a")).toBe("tasks");
+        for (const id of ["b", "c", "d"]) expect(keptSidePanel(id)).toBeUndefined();
+        expect(keptSidePanel("e")).toBe("subagent:h");
+        localStorage.setItem("matron-side-panel-open", "{}");
+        expect(keptSidePanel("a")).toBeUndefined();
+        localStorage.setItem(
             "matron-side-panels",
             JSON.stringify({
                 width: "wide",
                 chats: [
-                    ["a", { open: { panel: "file" }, width: 400 }],
-                    [
-                        "b",
-                        {
-                            open: {
-                                panel: "file",
-                                file: { kind: "blob", blobRef: "r", name: "n", mime: "x", size: -1 },
-                            },
-                        },
-                    ],
-                    ["c", { open: { panel: "subagent" } }],
-                    ["d", { open: { panel: "item", num: 4 } }],
-                    ["e", { open: { panel: "file", file: { kind: "path", path: "/notes.md" } } }],
+                    ["a", { width: 400 }],
+                    ["b", { width: "x" }],
                     ["f", null],
                     [7, {}],
                 ],
@@ -244,23 +256,26 @@ describe("the memory", () => {
         );
         expect(sidePanelMemory.get("a")).toEqual({ width: 400 });
         expect(sidePanelMemory.get("b")).toEqual({});
-        expect(sidePanelMemory.get("c")).toEqual({});
-        expect(sidePanelMemory.get("d")).toEqual({});
-        expect(sidePanelMemory.get("e")?.open).toEqual({ panel: "file", file: { kind: "path", path: "/notes.md" } });
         expect(sidePanelMemory.get("f")).toBeUndefined();
         expect(sidePanelMemory.width()).toBe(380);
     });
 
-    it("keeps a change for the page when storage refuses it, and never shows one account another's", () => {
+    it("copes with storage refusing writes or reads, and never shows one account another's", () => {
+        keepSidePanel("chat-a", "tasks");
         const setItem = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
             throw new Error("quota");
         });
         sidePanelMemory.setWidth("chat-a", 500);
+        keepSidePanel("chat-b", "tasks");
         expect(sidePanelMemory.width("chat-a")).toBe(500);
+        // Not remembered, and nothing already stored is undone.
+        expect(keptSidePanel("chat-b")).toBeUndefined();
+        expect(keptSidePanel("chat-a")).toBe("tasks");
         setItem.mockRestore();
         const getItem = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
             throw new Error("blocked");
         });
+        expect(keptSidePanel("chat-a")).toBeUndefined();
         setSidePanelClient({ getSnapshot: () => ({ session: SESSION }) as ClientState });
         expect(sidePanelMemory.get("chat-a")).toBeUndefined();
         getItem.mockRestore();
@@ -308,15 +323,15 @@ describe("one panel at a time, remembered per chat", () => {
             patchState(client, { selectedConversationId: "chat-a" });
             client.openSubChat(HELPER.id);
         });
-        await act(async () => undefined);
+        await settle();
         expect(open(container)).toEqual(["subagent"]);
-        expect(sidePanelMemory.get("chat-a")?.open).toEqual({ panel: "subagent", childId: HELPER.id });
+        expect(keptSidePanel("chat-a")).toBe(`subagent:${HELPER.id}`);
     });
 
     it("drops a remembered subagent that is no longer this chat's, and stays on the chat", async () => {
         layOut();
-        sidePanelMemory.setOpen("chat-b", { panel: "subagent", childId: HELPER.id });
-        sidePanelMemory.setOpen("chat-a", { panel: "subagent", childId: "gone" });
+        keepSidePanel("chat-b", `subagent:${HELPER.id}`);
+        keepSidePanel("chat-a", "subagent:gone");
         const client = signedInClient("chat-a");
         const select = jest.spyOn(client, "selectConversation");
         const container = await renderApp(client);
@@ -344,16 +359,15 @@ describe("one panel at a time, remembered per chat", () => {
                 removeListener() {},
             }),
         });
-        sidePanelMemory.setOpen("chat-b", { panel: "tasks" });
+        keepSidePanel("chat-b", "tasks");
         const client = signedInClient("chat-a");
         const container = await renderApp(client);
         await showChat(client, "chat-b");
         expect(open(container)).toEqual([]);
         await act(async () => client.toggleChatTasks(true));
-        expect(sidePanelMemory.get("chat-b")?.open).toEqual({ panel: "tasks" });
         await act(async () => client.toggleChatTasks(false));
         // Still the desktop's record: a phone's Tasks sheet leaves it as it was.
-        expect(sidePanelMemory.get("chat-b")?.open).toEqual({ panel: "tasks" });
+        expect(keptSidePanel("chat-b")).toBe("tasks");
         delete (window as { matchMedia?: unknown }).matchMedia;
     });
 
@@ -388,73 +402,55 @@ describe("one panel at a time, remembered per chat", () => {
         });
         expect(open(container)).toEqual(["file"]);
         expect(client.getSnapshot().chatTasks?.open).toBe(false);
-        expect(sidePanelMemory.get("chat-a")?.open).toEqual({
-            panel: "file",
-            file: { kind: "blob", blobRef: "plan-1", name: "plan.csv", mime: "text/csv", size: 120, download: true },
-        });
+        // Previews are not brought back: the chat no longer has a panel to restore.
+        expect(keptSidePanel("chat-a")).toBeUndefined();
     });
 });
 
 describe("a chat arriving", () => {
-    function Arrival(props: { convoId?: string; side?: string; busy?: boolean }): null {
-        useSidePanelArrival({ getSnapshot: () => ({}) as ClientState }, props.convoId, props.side, !!props.busy);
-        return null;
-    }
-    const arrive = (props: { convoId?: string; side?: string; busy?: boolean }) =>
-        act(async () => rendered!.root.render(React.createElement(Arrival, props)));
-    afterEach(() => setSidePanelRestorer(undefined));
+    it("gives way to a file link opened with it, and to a panel opened and closed before its restore", async () => {
+        layOut();
+        keepSidePanel("chat-a", "tasks");
+        keepSidePanel("chat-b", "tasks");
+        // A #files= link at load opens the viewer for the chat it lands in: that wins.
+        window.history.replaceState(null, "", "#files=/notes.md");
+        const client = signedInClient("chat-a");
+        const container = await renderApp(client);
+        await settle();
+        expect(document.querySelector("aside[aria-label='Preview of notes.md']")).not.toBeNull();
+        expect(open(container)).toEqual([]);
+        // The viewer closing as the next chat arrives does not hold that chat's panel back.
+        await showChat(client, "chat-b");
+        expect(document.querySelector("aside[aria-label='Preview of notes.md']")).toBeNull();
+        expect(open(container)).toEqual(["tasks"]);
 
-    it("may bring its panel back once, and only while nothing else has happened", async () => {
-        const asked: string[] = [];
-        await render(React.createElement(Arrival, { convoId: "chat-a" }));
-        // The restore loads later: it still gets this arrival.
-        setSidePanelRestorer((id) => asked.push(id));
-        expect(asked).toEqual(["chat-a"]);
-        expect(takeSidePanelArrival("chat-a")).toBe(true);
-        expect(takeSidePanelArrival("chat-a")).toBe(false);
-
-        // Something opened or closed before the restore loaded: the newer action wins.
-        setSidePanelRestorer(undefined);
-        await arrive({ convoId: "chat-b" });
-        sidePanelActed();
-        setSidePanelRestorer((id) => asked.push(id));
-        expect(takeSidePanelArrival("chat-b")).toBe(false);
-
-        // A Tasks opened and closed again in the meantime is an action too.
-        setSidePanelRestorer(undefined);
-        await arrive({ convoId: "chat-a" });
-        await arrive({ convoId: "chat-a", side: "tasks" });
-        await arrive({ convoId: "chat-a" });
-        expect(takeSidePanelArrival("chat-a")).toBe(false);
-    });
-
-    it("leaves a panel opened with the chat, and a chat opened under the inspector or viewer", async () => {
-        await render(React.createElement(Arrival, { convoId: "chat-a" }));
-        takeSidePanelArrival("chat-a");
-        await arrive({ convoId: "chat-b", side: "subagent:helper-b" });
-        expect(takeSidePanelArrival("chat-b")).toBe(false);
-        await arrive({ convoId: "chat-a", busy: true });
-        expect(takeSidePanelArrival("chat-a")).toBe(false);
+        // Opened and closed again before the restore ran: the newer action wins, and is kept.
+        await showChat(client, "chat-a");
+        await act(async () => {
+            patchState(client, { selectedConversationId: "chat-b" });
+            client.toggleChatTasks(false);
+        });
+        await act(async () => client.toggleChatTasks(true));
+        await act(async () => client.toggleChatTasks(false));
+        await settle();
+        expect(open(container)).toEqual([]);
+        expect(keptSidePanel("chat-b")).toBeUndefined();
+        await showChat(client, "chat-a");
+        await showChat(client, "chat-b");
+        expect(open(container)).toEqual([]);
     });
 });
 
 describe("a file preview, per chat", () => {
-    it("closes for another chat and comes back with its chat, leaving the focus where it is", async () => {
+    it("closes for another chat, does not come back with it, and keeps its width", async () => {
         (globalThis as { fetch?: unknown }).fetch = jest.fn(
             async () => ({ ok: true, text: async () => "x" }) as Response,
         );
-        let selected = "chat-a";
         const client = {
             mediaUrl: jest.fn(async (id: string) => `blob:test/${id}`),
             filesApi: () => undefined,
             isMediaExpired: () => false,
-            getSnapshot: () => ({ conversations: [], selectedConversationId: selected }),
         } as unknown as MatronJournalClient;
-        // The app marks each chat's arrival.
-        function Arrival({ convoId }: { convoId: string }): null {
-            useSidePanelArrival(client, convoId, undefined, false);
-            return null;
-        }
         const row = React.createRef<HTMLDivElement>();
         const host = React.createRef<HTMLDivElement>();
         const intercept: { current?: FileLinkIntercept } = {};
@@ -470,11 +466,6 @@ describe("a file preview, per chat", () => {
                         { type: "button", ...fileChipAttrs("md1", "notes.md", "text/markdown", 12) },
                         "notes.md",
                     ),
-                    React.createElement(
-                        "div",
-                        { className: "mj_Composer" },
-                        React.createElement("textarea", { "aria-label": "Message" }),
-                    ),
                 ),
                 React.createElement(FilePreviewRoot, {
                     client,
@@ -488,34 +479,28 @@ describe("a file preview, per chat", () => {
                     viewKey: convoId,
                     convoId,
                 }),
-                React.createElement(Arrival, { convoId }),
             );
+        sidePanelMemory.setWidth("chat-a", 450);
         const container = await render(scene("chat-a"));
         await act(async () => container.querySelector<HTMLButtonElement>("[data-file-ref]")!.click());
         expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
-        selected = "chat-b";
         await act(async () => rendered!.root.render(scene("chat-b")));
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
-        selected = "chat-a";
-        const field = container.querySelector("textarea")!;
-        field.focus();
         await act(async () => rendered!.root.render(scene("chat-a")));
-        expect(document.querySelector("aside.mn_FilePreview")?.textContent).toContain("notes.md");
-        expect(document.activeElement).toBe(field);
-        // Closed by the reader, it stays closed for the chat; the focus goes to the file's chip.
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+        expect(sidePanelMemory.width("chat-a")).toBe(450);
+        // Closed with the X, the focus goes back to the file's chip.
+        await act(async () => container.querySelector<HTMLButtonElement>("[data-file-ref]")!.click());
         const x = document.querySelector<HTMLButtonElement>(".mn_FilePreview_close")!;
         x.focus();
         await act(async () => x.click());
         expect(document.activeElement).toBe(container.querySelector("[data-file-ref]"));
-        await act(async () => rendered!.root.render(scene("chat-b")));
-        await act(async () => rendered!.root.render(scene("chat-a")));
-        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
         delete (globalThis as { fetch?: unknown }).fetch;
     });
 });
 
 describe("Open, from a file whose chip has gone", () => {
-    it("hands the file on and forgets the chat's preview", async () => {
+    it("opens it where its chip would have: the inspector for Markdown, the lightbox for a PDF", async () => {
         const client = {
             mediaUrl: jest.fn(async (id: string) => `blob:test/${id}`),
             filesApi: () => undefined,
@@ -528,7 +513,9 @@ describe("Open, from a file whose chip has gone", () => {
         const openMarkdownPreview = jest.fn();
         const row = React.createRef<HTMLDivElement>();
         const host = React.createRef<HTMLDivElement>();
-        const scene = (chip: boolean): React.ReactElement =>
+        const MD = ["md1", "notes.md", "text/markdown", 12] as const;
+        const PDF = ["pdf1", "plan.pdf", "application/pdf", 2000] as const;
+        const scene = (chip: readonly [string, string, string, number] | false): React.ReactElement =>
             React.createElement(
                 MarkdownPreviewContext.Provider,
                 { value: { openMarkdownPreview } },
@@ -539,12 +526,7 @@ describe("Open, from a file whose chip has gone", () => {
                         "div",
                         { ref: host },
                         // A Tasks attachment: Tasks gives way to the preview, and its chip goes with it.
-                        chip &&
-                            React.createElement(
-                                "button",
-                                { type: "button", ...fileChipAttrs("md1", "notes.md", "text/markdown", 12) },
-                                "notes.md",
-                            ),
+                        chip && React.createElement("button", { type: "button", ...fileChipAttrs(...chip) }, chip[1]),
                         React.createElement(
                             "div",
                             { className: "mj_Composer" },
@@ -565,16 +547,22 @@ describe("Open, from a file whose chip has gone", () => {
                     }),
                 ),
             );
-        const container = await render(scene(true));
-        await act(async () => container.querySelector<HTMLButtonElement>("[data-file-ref]")!.click());
-        expect(sidePanelMemory.get("chat-a")?.open?.panel).toBe("file");
-        await act(async () => rendered!.root.render(scene(false)));
-        await act(async () => document.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!.click());
+        const container = await render(scene(MD));
+        const openWithoutChip = async (chip: typeof MD | typeof PDF): Promise<void> => {
+            await act(async () => rendered!.root.render(scene(chip)));
+            await act(async () => container.querySelector<HTMLButtonElement>("[data-file-ref]")!.click());
+            await act(async () => rendered!.root.render(scene(false)));
+            await act(async () => document.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!.click());
+        };
+        await openWithoutChip(MD);
         expect(openMarkdownPreview).toHaveBeenCalledWith({ blobRef: "md1", name: "notes.md", size: 12 });
-        expect(sidePanelMemory.get("chat-a")?.open).toBeUndefined();
+        await act(async () => document.querySelector<HTMLButtonElement>(".mn_FilePreview_close")!.click());
+        await openWithoutChip(PDF);
+        expect(document.querySelector(".mj_MediaViewer_scrim, .mj_MediaViewer")).not.toBeNull();
+        await act(async () => document.querySelector<HTMLButtonElement>(".mn_FilePreview_close")!.click());
 
         // Closed with its chip gone, the focus goes to the composer rather than the page.
-        await act(async () => rendered!.root.render(scene(true)));
+        await act(async () => rendered!.root.render(scene(MD)));
         await act(async () => container.querySelector<HTMLButtonElement>("[data-file-ref]")!.click());
         await act(async () => rendered!.root.render(scene(false)));
         const x = document.querySelector<HTMLButtonElement>(".mn_FilePreview_close")!;

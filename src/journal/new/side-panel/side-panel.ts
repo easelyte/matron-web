@@ -14,10 +14,10 @@ Please see LICENSE files in the repository root for full details.
  *   show it narrower, or over the chat, without changing the width kept.
  * - The same X in the same place, and Esc closes the panel unless something under the focus uses
  *   Esc itself (escapeClosesSidePanel).
- * - Per chat, whether a panel was open, which one, and its width are kept in this browser
- *   (localStorage, the last SIDE_PANEL_MEMORY_LIMIT chats, per account). A chat with no record of
- *   its own opens a panel at the width used last. A chat arriving on a desktop brings back Tasks,
- *   its subagent or its file, if still there (FilePreviewRoot); an item preview keeps only its width.
+ * - Per chat, the panel width is kept in this browser (localStorage, the last
+ *   SIDE_PANEL_MEMORY_LIMIT chats, per account); a chat with no width of its own opens a panel at
+ *   the width used last. Whether Tasks or a subagent was open is kept too, and brought back when
+ *   the chat arrives on a desktop (use-chat-side-panel.ts). File and item previews are not.
  *
  * Phones keep their sheets and pages: the width does not apply to them.
  */
@@ -36,17 +36,7 @@ export function clampSidePanelWidth(width: number): number {
     return Math.round(Math.min(SIDE_PANEL_MAX, Math.max(SIDE_PANEL_MIN, width)));
 }
 
-/** A file shown in the preview, enough to show it again. */
-export type SidePanelFile =
-    | { kind: "blob"; blobRef: string; name: string; mime: string; size: number; download?: boolean; card?: boolean }
-    | { kind: "path"; path: string };
-
-/** The panel open beside a chat, enough to open it again. */
-export type SidePanelOpen =
-    { panel: "tasks" } | { panel: "subagent"; childId: string } | { panel: "file"; file: SidePanelFile };
-
 export interface SidePanelRecord {
-    open?: SidePanelOpen;
     width?: number;
 }
 
@@ -66,40 +56,9 @@ function storageKey(): string {
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => !!value && typeof value === "object" && !Array.isArray(value);
-const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 const isWidth = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-const isFlag = (value: unknown): boolean => value === undefined || typeof value === "boolean";
 
-function parseFile(value: unknown): SidePanelFile | undefined {
-    if (!isObject(value)) return undefined;
-    if (value.kind === "path") return isText(value.path) ? { kind: "path", path: value.path } : undefined;
-    const { blobRef, name, mime, size, download, card } = value;
-    if (value.kind !== "blob" || !isText(blobRef) || !isText(name) || typeof mime !== "string") return undefined;
-    if (!isWidth(size) || size < 0 || !isFlag(download) || !isFlag(card)) return undefined;
-    return {
-        kind: "blob",
-        blobRef,
-        name,
-        mime,
-        size,
-        ...(download ? { download: true } : {}),
-        ...(card ? { card: true } : {}),
-    };
-}
-
-function parseOpen(value: unknown): SidePanelOpen | undefined {
-    if (!isObject(value)) return undefined;
-    if (value.panel === "tasks") return { panel: "tasks" };
-    if (value.panel === "subagent")
-        return isText(value.childId) ? { panel: "subagent", childId: value.childId } : undefined;
-    if (value.panel === "file") {
-        const file = parseFile(value.file);
-        return file && { panel: "file", file };
-    }
-    return undefined;
-}
-
-/** Only what has the right shape is kept: a damaged record loses its panel, or starts over. */
+/** Only what has the right shape is kept: a damaged record loses its width, or starts over. */
 function parse(raw: string | null): Stored {
     let value: unknown;
     try {
@@ -110,10 +69,9 @@ function parse(raw: string | null): Stored {
     if (!isObject(value) || !Array.isArray(value.chats)) return { chats: [] };
     const chats: [string, SidePanelRecord][] = [];
     for (const entry of value.chats) {
-        if (!Array.isArray(entry) || !isText(entry[0]) || !isObject(entry[1])) continue;
-        const open = parseOpen(entry[1].open);
+        if (!Array.isArray(entry) || typeof entry[0] !== "string" || !entry[0] || !isObject(entry[1])) continue;
         const width = isWidth(entry[1].width) ? clampSidePanelWidth(entry[1].width) : undefined;
-        chats.push([entry[0], { ...(open ? { open } : {}), ...(width === undefined ? {} : { width }) }]);
+        chats.push([entry[0], width === undefined ? {} : { width }]);
     }
     return { width: isWidth(value.width) ? clampSidePanelWidth(value.width) : undefined, chats };
 }
@@ -208,11 +166,6 @@ class SidePanelMemory {
             width: width ?? stored.width,
             chats: chats.slice(Math.max(0, chats.length - SIDE_PANEL_MEMORY_LIMIT)),
         });
-    }
-
-    /** What is open beside `convoId` now (undefined: nothing). */
-    setOpen(convoId: string, open: SidePanelOpen | undefined): void {
-        this.put(convoId, (record) => ({ ...record, open }));
     }
 
     /** A width the user chose; undefined goes back to the default. Without a chat, only the last-used width. */

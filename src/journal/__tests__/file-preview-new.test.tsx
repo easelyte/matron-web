@@ -716,6 +716,11 @@ describe("the file preview panel follows the page", () => {
         await act(async () => grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
         expect(sidePanelMemory.width()).toBe(414);
         expect(aside.style.width).toBe("414px");
+        // Below what the room allows, it still says how far it can go, and Home saves that.
+        await act(async () => sidePanelMemory.setWidth(undefined, 350));
+        expect(grip.getAttribute("aria-valuemax")).toBe("424");
+        await act(async () => grip.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+        expect(sidePanelMemory.width()).toBe(424);
         sidePanelMemory.setWidth(undefined, 520);
         room = 1200;
         await act(async () => {

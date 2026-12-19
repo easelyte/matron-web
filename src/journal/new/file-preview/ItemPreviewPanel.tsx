@@ -50,9 +50,9 @@ export function ItemPreviewPanel({
         mode: "over",
         width: sidePanelMemory.width(convoId),
     }));
-    // Narrower than the chat's width for want of room: the separator moves, and reads, from there.
-    const limited = placement.width < sidePanelMemory.width(convoId);
-    const persisted = useSidePanelWidth(convoId, limited ? placement.width : SIDE_PANEL_MAX);
+    // The widest the room allows now: the separator reads, moves and saves within it.
+    const [reach, setReach] = useState(SIDE_PANEL_MAX);
+    const persisted = useSidePanelWidth(convoId, reach);
     // Hidden under a file opened from it, the file preview takes Esc first.
     useSidePanelEscape(onClose, !hidden);
     const panel = useRef<HTMLElement>(null);
@@ -84,14 +84,15 @@ export function ItemPreviewPanel({
     useLayoutEffect(() => {
         if (!row || !host) return;
         const measure = (): void => {
+            const space = {
+                windowWidth: window.innerWidth,
+                room: filePreviewRoom(row, host, panel.current),
+                hostMin: hostMinimum(host, false),
+            };
             const next = opensDirectly()
                 ? { mode: "sheet" as const, width: window.innerWidth }
-                : placePreview({
-                      windowWidth: window.innerWidth,
-                      room: filePreviewRoom(row, host, panel.current),
-                      hostMin: hostMinimum(host, false),
-                      preferred: persisted.preferred,
-                  });
+                : placePreview({ ...space, preferred: persisted.preferred });
+            if (!opensDirectly()) setReach(placePreview({ ...space, preferred: SIDE_PANEL_MAX }).width);
             setPlacement((old) => (old.mode === next.mode && old.width === next.width ? old : next));
         };
         measure();
@@ -154,7 +155,7 @@ export function ItemPreviewPanel({
                         aria-orientation="vertical"
                         aria-label="Resize the item preview"
                         aria-valuemin={SIDE_PANEL_MIN}
-                        aria-valuemax={Math.max(SIDE_PANEL_MIN, limited ? placement.width : SIDE_PANEL_MAX)}
+                        aria-valuemax={Math.max(SIDE_PANEL_MIN, reach)}
                         aria-valuenow={persisted.width}
                         tabIndex={0}
                         onKeyDown={persisted.onKeyDown}
