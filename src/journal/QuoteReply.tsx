@@ -24,9 +24,10 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { CloseIcon } from "./icons";
 import { ReplyIcon } from "./reply-icon";
 import type { ChatsSkin } from "./chats-look";
-import type { Feedback } from "./feedback";
+import { clampToViewport } from "./context-menu";
+import { type Feedback, useFeedback } from "./feedback";
 import { markdownToPlainText } from "./markdown";
-import { addQuote, makeQuote, removeQuote, useQuotes, withoutQuoteBlocks } from "./quote-format";
+import { addQuote, makeQuote, removeQuote, useQuotes, withoutQuoteBlocks } from "./quote-lists";
 import { MAX_QUOTES, quoteDraftKey } from "./quote-reply";
 import { formatMessageTime } from "./room-sender";
 import { asString, displaySender, type JournalEvent, type Session } from "./types";
@@ -59,30 +60,53 @@ interface Placed {
     top: number;
 }
 
+/** The mounted layers, so the message menu's Reply (replyFromMenu) reaches its timeline's. */
+const layers = new Set<{ panel: React.RefObject<HTMLElement | null>; quote: (event: JournalEvent) => void }>();
+
+/** Reply in the message menu: the layer whose timeline shows the message quotes it. */
+export function replyFromMenu(event: JournalEvent): void {
+    const all = [...layers];
+    const shown = all.find((layer) => layer.panel.current?.querySelector(`[data-event-id="${event.seq}"]`));
+    (shown ?? all[0])?.quote(event);
+}
+
 export function QuoteReplyLayer({
     panel,
-    eventFor,
-    onQuote,
-    newLook,
-    lastSeq,
+    events,
+    session,
+    skin,
+    coordinator,
 }: {
-    newLook: boolean;
-    /** The newest event's seq: the newest message is the timeline's keyboard stop. */
-    lastSeq: number | undefined;
     /** The scrolling message panel the rows live in. */
     panel: React.RefObject<HTMLElement | null>;
-    eventFor: (seq: number) => JournalEvent | undefined;
-    /** Adds a quote: the whole message (text undefined) or a selected passage. */
-    onQuote: (event: JournalEvent, text?: string) => void;
+    /** The loaded events: a row resolves to its event on demand (a click, a hover). */
+    events: readonly JournalEvent[];
+    session: Session | null | undefined;
+    /** The new look's skin, when it is on. */
+    skin: ChatsSkin | undefined;
+    coordinator: string | null | undefined;
 }): React.ReactElement {
+    const newLook = Boolean(skin);
+    /** The newest event's seq: the newest message is the timeline's keyboard stop. */
+    const lastSeq = events[events.length - 1]?.seq;
+    const feedback = useFeedback();
+    /** Adds a quote: the whole message (text undefined) or a selected passage. */
+    const onQuote = (event: JournalEvent, text?: string): void =>
+        quoteEvent(event, text, { session, skin, coordinator, feedback, panel });
     const [hover, setHover] = useState<Placed>();
     const [selection, setSelection] = useState<Placed & { text: string; below: boolean }>();
     const [swipe, setSwipe] = useState<{ left: number; top: number; armed: boolean }>();
     const hoverRef = useRef<HTMLButtonElement>(null);
-    const eventForRef = useRef(eventFor);
-    eventForRef.current = eventFor;
+    const eventsRef = useRef(events);
+    eventsRef.current = events;
+    const eventForRef = useRef((seq: number) => eventsRef.current.find((event) => event.seq === seq));
     const onQuoteRef = useRef(onQuote);
     onQuoteRef.current = onQuote;
+    useEffect(() => {
+        const layer = { panel, quote: (event: JournalEvent) => onQuoteRef.current(event) };
+        layers.add(layer);
+        return () => void layers.delete(layer);
+    }, [panel]);
 
     /** The event a click resolves to, only while it is still in the conversation it was in. */
     const eventIn = (placed: Pick<Placed, "seq" | "convoId">): JournalEvent | undefined => {
@@ -201,10 +225,16 @@ export function QuoteReplyLayer({
         if (!button || !selection) return;
         const width = button.offsetWidth;
         const height = button.offsetHeight;
-        const left = Math.max(8, Math.min(selection.left - width / 2, window.innerWidth - width - 8));
-        const top = selection.below ? selection.top + 6 : selection.top - height - 6;
+        const { left, top } = clampToViewport(
+            selection.left - width / 2,
+            selection.below ? selection.top + 6 : selection.top - height - 6,
+            width,
+            height,
+            window.innerWidth,
+            window.innerHeight,
+        );
         button.style.left = `${left}px`;
-        button.style.top = `${Math.max(8, Math.min(top, window.innerHeight - height - 8))}px`;
+        button.style.top = `${top}px`;
     }, [selection]);
 
     // ---- a swipe right on a touch screen. Touch events, so the page can keep the gesture from the

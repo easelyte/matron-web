@@ -48,46 +48,11 @@ export interface Quote {
     /** The quoted text: the passage, or the start of the whole message. */
     text: string;
     passage: boolean;
-    /** The quote as the sent text carries it: its markdown quote block (quote-format.ts). */
+    /** The quote as the sent text carries it: its markdown quote block (quote-lists.ts). */
     block: string;
 }
 
 export const MAX_QUOTES = 3;
-const EMPTY: readonly Quote[] = [];
-
-/** The message text a send carries: each quote's block, a blank line, then the typed text. */
-export function joinQuoted(quotes: readonly Quote[], body: string): string {
-    const typed = body.trim();
-    return [...quotes.map((quote) => quote.block), ...(typed ? [typed] : [])].join("\n\n");
-}
-
-/** A slash command goes out as typed: quotes would hide it from the agent's command handling. */
-export const isCommandText = (typed: string): boolean => typed.trimStart().startsWith("/");
-
-/**
- * What a send carries: the quotes waiting in `draft` and the typed text, or the typed text alone
- * when it is a slash command (the quotes then stay for the next message). `drop` clears the quotes
- * it took (`sent`) once the message is safely queued, keeping any added meanwhile.
- */
-export function quotedSend(
-    draft: string | undefined,
-    typed: string,
-): { text: string; sent: readonly Quote[]; drop: () => void } {
-    const waiting = quotesFor(draft);
-    const sent = isCommandText(typed) ? EMPTY : waiting;
-    return {
-        text: sent.length ? joinQuoted(sent, typed) : typed,
-        sent,
-        drop: () => draft && clearQuotes(draft, sent),
-    };
-}
-
-// ---- the per-conversation lists ----
-
-const lists = new Map<string, readonly Quote[]>();
-const listeners = new Set<() => void>();
-const emit = (): void => listeners.forEach((listener) => listener());
-let account = "";
 
 interface QuoteAccount {
     serverUrl: string;
@@ -104,49 +69,38 @@ export function quoteDraftKey(
     return session && convoId ? `${accountKey(session)}\u0000${convoId}` : undefined;
 }
 
+export interface QuotedSend {
+    text: string;
+    sent: readonly Quote[];
+    /** Clears the quotes the send took, once the message is safely queued. */
+    drop: () => void;
+}
+
+/**
+ * The lists themselves live with the Reply controls (quote-lists.ts), which fill this in when
+ * they load. A quote only comes from those controls, so until then there is none to send or clear.
+ */
+export const quoteLists: {
+    account: string;
+    send?: (draft: string | undefined, typed: string) => QuotedSend;
+    removeLast?: (draft: string) => boolean;
+    clear?: () => void;
+} = { account: "" };
+
+/**
+ * What a send carries: the quotes waiting in `draft` and the typed text, or the typed text alone
+ * when it is a slash command (the quotes then stay for the next message).
+ */
+export const quotedSend = (draft: string | undefined, typed: string): QuotedSend =>
+    quoteLists.send?.(draft, typed) ?? { text: typed, sent: [], drop: () => undefined };
+
+/** Removes the newest quote (Esc in the field); false when there is none. */
+export const removeLastQuote = (draft: string): boolean => quoteLists.removeLast?.(draft) ?? false;
+
 /** Signing out or into another account empties every list. */
 export function syncQuoteAccount(session: QuoteAccount | null | undefined): void {
     const next = accountKey(session);
-    if (next === account) return;
-    account = next;
-    if (!lists.size) return;
-    lists.clear();
-    emit();
-}
-
-/** Replaces a list and tells the subscribers (useQuotes). */
-export function setQuotes(draft: string, list: readonly Quote[]): void {
-    lists.set(draft, list);
-    emit();
-}
-
-/** Subscribes to every list's changes (useSyncExternalStore). */
-export const subscribeQuotes = (listener: () => void): (() => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-};
-
-export function quotesFor(draft: string | undefined): readonly Quote[] {
-    return (draft && lists.get(draft)) || EMPTY;
-}
-
-/** Removes the newest quote (Esc in the field); false when there is none. */
-export function removeLastQuote(draft: string): boolean {
-    const list = quotesFor(draft);
-    if (!list.length) return false;
-    setQuotes(draft, list.slice(0, -1));
-    return true;
-}
-
-/** After a send: drops the quotes it carried, keeping any added while it was in flight. */
-export function clearQuotes(draft: string, sent: readonly Quote[] = quotesFor(draft)): void {
-    const list = quotesFor(draft);
-    const next = list.filter((entry) => !sent.includes(entry));
-    if (next.length !== list.length) setQuotes(draft, next);
-}
-
-export function resetQuotesForTests(): void {
-    account = "";
-    lists.clear();
-    emit();
+    if (next === quoteLists.account) return;
+    quoteLists.account = next;
+    quoteLists.clear?.();
 }

@@ -6,13 +6,13 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * Reply with a quote: how a message becomes a quote, the markdown it sends, and adding and
- * removing quotes (quote-reply.ts has the lists and the send). Only the lazily loaded Reply controls use this, so it stays out of the first load:
+ * Reply with a quote: how a message becomes a quote, the markdown it sends, and the per-chat lists
+ * (quote-reply.ts is the part the composer needs before these load). Only the lazily loaded Reply controls use this, so it stays out of the first load:
  * each quote carries its finished block, and a send just joins them.
  */
 
 import { useSyncExternalStore } from "react";
-import { joinQuoted, MAX_QUOTES, type Quote, quotesFor, setQuotes, subscribeQuotes } from "./quote-reply";
+import { MAX_QUOTES, type Quote, type QuotedSend, quoteLists } from "./quote-reply";
 
 /** A whole message quotes at most this many characters; a selected passage quotes as selected. */
 export const WHOLE_MESSAGE_CHARS = 280;
@@ -90,7 +90,13 @@ function quoteBlock(quote: Omit<Quote, "key" | "block">): string {
     return [head, ">", ...lines].join("\n");
 }
 
-/** The message text a send carries: each quote as a markdown quote block, a blank line, the typed text. */
+/** The message text a send carries: each quote's block, a blank line, then the typed text. */
+export function joinQuoted(quotes: readonly Quote[], body: string): string {
+    const typed = body.trim();
+    return [...quotes.map((quote) => quote.block), ...(typed ? [typed] : [])].join("\n\n");
+}
+
+/** The message text a send carries (joinQuoted), by its older name. */
 export const formatQuotedMessage = joinQuoted;
 
 export function makeQuote(fields: Omit<Quote, "key" | "text" | "block"> & { text: string }): Quote | null {
@@ -100,9 +106,71 @@ export function makeQuote(fields: Omit<Quote, "key" | "text" | "block"> & { text
     return { ...quote, key: `${fields.seq}:${text}`, block: quoteBlock(quote) };
 }
 
-// ---- adding and removing (the Reply controls and the chips) ----
+// ---- the per-conversation lists ----
 
-const NONE: readonly Quote[] = [];
+const EMPTY: readonly Quote[] = [];
+const lists = new Map<string, readonly Quote[]>();
+const listeners = new Set<() => void>();
+const emit = (): void => listeners.forEach((listener) => listener());
+
+/** Replaces a list and tells the subscribers (useQuotes). */
+function setQuotes(draft: string, list: readonly Quote[]): void {
+    lists.set(draft, list);
+    emit();
+}
+
+/** Subscribes to every list's changes (useSyncExternalStore). */
+const subscribeQuotes = (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+};
+
+export function quotesFor(draft: string | undefined): readonly Quote[] {
+    return (draft && lists.get(draft)) || EMPTY;
+}
+
+/** Removes the newest quote (Esc in the field); false when there is none. */
+export function removeLastQuote(draft: string): boolean {
+    const list = quotesFor(draft);
+    if (!list.length) return false;
+    setQuotes(draft, list.slice(0, -1));
+    return true;
+}
+
+/** After a send: drops the quotes it carried, keeping any added while it was in flight. */
+export function clearQuotes(draft: string, sent: readonly Quote[] = quotesFor(draft)): void {
+    const list = quotesFor(draft);
+    const next = list.filter((entry) => !sent.includes(entry));
+    if (next.length !== list.length) setQuotes(draft, next);
+}
+
+/** A slash command goes out as typed: quotes would hide it from the agent's command handling. */
+export const isCommandText = (typed: string): boolean => typed.trimStart().startsWith("/");
+
+/**
+ * What a send carries: the quotes waiting in `draft` and the typed text, or the typed text alone
+ * when it is a slash command (the quotes then stay for the next message). `drop` clears the quotes
+ * it took (`sent`) once the message is safely queued, keeping any added meanwhile.
+ */
+export function quotedSend(draft: string | undefined, typed: string): QuotedSend {
+    const waiting = quotesFor(draft);
+    const sent = isCommandText(typed) ? EMPTY : waiting;
+    return {
+        text: sent.length ? joinQuoted(sent, typed) : typed,
+        sent,
+        drop: () => draft && clearQuotes(draft, sent),
+    };
+}
+
+Object.assign(quoteLists, {
+    send: quotedSend,
+    removeLast: removeLastQuote,
+    clear: () => {
+        if (!lists.size) return;
+        lists.clear();
+        emit();
+    },
+});
 
 /** Adds a quote to its conversation: "duplicate" when it is already there, "full" at MAX_QUOTES. */
 export function addQuote(quote: Quote): "added" | "duplicate" | "full" {
@@ -126,6 +194,12 @@ export function useQuotes(draft: string | undefined): readonly Quote[] {
     return useSyncExternalStore(
         subscribeQuotes,
         () => quotesFor(draft),
-        () => NONE,
+        () => EMPTY,
     );
+}
+
+export function resetQuotesForTests(): void {
+    quoteLists.account = "";
+    lists.clear();
+    emit();
 }

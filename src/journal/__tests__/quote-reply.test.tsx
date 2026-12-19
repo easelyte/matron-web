@@ -16,23 +16,17 @@ import { MarkdownBody } from "../markdown";
 import { formatMessageTime } from "../room-sender";
 import {
     addQuote,
+    clearQuotes,
     formatQuotedMessage,
     makeQuote,
     quoteExcerpt,
     quoteLink,
-    removeQuote,
-    withoutQuoteBlocks,
-} from "../quote-format";
-import {
-    clearQuotes,
-    MAX_QUOTES,
-    quoteDraftKey,
-    quotedSend,
     quotesFor,
-    removeLastQuote,
+    removeQuote,
     resetQuotesForTests,
-    syncQuoteAccount,
-} from "../quote-reply";
+    withoutQuoteBlocks,
+} from "../quote-lists";
+import { MAX_QUOTES, quoteDraftKey, quotedSend, removeLastQuote, syncQuoteAccount } from "../quote-reply";
 import { SWIPE_REPLY_PX } from "../QuoteReply";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 

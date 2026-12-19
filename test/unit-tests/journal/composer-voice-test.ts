@@ -13,8 +13,8 @@ import { MatronJournalClient } from "../../../src/journal/client";
 import { MatronApp } from "../../../src/journal/components";
 import { loadChatsSkin } from "../../../src/journal/chats-look";
 import { reloadLooks, setLook } from "../../../src/journal/look";
-import { addQuote, makeQuote } from "../../../src/journal/quote-format";
-import { quoteDraftKey, quotesFor, resetQuotesForTests, syncQuoteAccount } from "../../../src/journal/quote-reply";
+import { addQuote, makeQuote, quotesFor, resetQuotesForTests } from "../../../src/journal/quote-lists";
+import { quoteDraftKey, syncQuoteAccount } from "../../../src/journal/quote-reply";
 import * as voiceRecorder from "../../../src/journal/voice-recorder";
 import type { ClientState, Conversation, PendingMessage, Session } from "../../../src/journal/types";
 
