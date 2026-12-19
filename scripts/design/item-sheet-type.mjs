@@ -55,6 +55,8 @@ try {
                         ".mj_TrackerItemHead_kind",
                         ".mj_TrackerItemHead_kindWord",
                         ".mj_TrackerItemHead_age",
+                        // The owner chat link is header meta, like the age beside it.
+                        ".mj_TrackerDetail_head .mn_FyOwnerChat",
                     ]) {
                         await style(selector, type("12px", phone ? "16px" : "16.8px"));
                     }
@@ -68,7 +70,8 @@ try {
                         ".mj_TrackerProse",
                         ".mj_TrackerAction",
                         ".mj_TrackerFields dd",
-                        ".mj_TrackerFields_link",
+                        // The facts' links only: the header's owner chat reuses the class at meta size.
+                        ".mj_TrackerFields .mj_TrackerFields_link",
                     ]) {
                         await style(selector, type(phone ? "14px" : "12px", phone ? "20px" : "16.8px"));
                     }
