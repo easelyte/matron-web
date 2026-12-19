@@ -15,7 +15,7 @@ import {
     groupSystemRows,
     systemThreadRows,
 } from "../new/chats/quiet-system";
-import { runningLabel, slowTool } from "../new/chats/event-labels";
+import { plainNotice, runningLabel, slowTool } from "../new/chats/event-labels";
 import { assembleTurns } from "../turn-assembly";
 import type { JournalEvent } from "../types";
 
@@ -142,6 +142,13 @@ test("an unpaired tagged failure retains its error tone", () => {
     expect(quietNoticeFailure(failed)).toBe(true);
     expect(quietTranscript([failed])).toEqual([failed]);
     expect(quietNoticeFailure(event(2, "text", { body: "Example reply: failed" }))).toBe(false);
+});
+
+test.each(["room", "room_message"])("a %s notice that mentions a failure is not a failure line", (kind) => {
+    const summary = "Example agent: the build failed and the fix cannot wait";
+    const room = event(1, "text", { body: "[room example] " + summary, notice: { kind, summary } });
+    expect(quietNoticeFailure(room)).toBe(false);
+    expect(plainNotice(summary, kind)).toBe("Got a message from Example agent");
 });
 
 test("consecutive quiet rows fold; cards and messages interrupt", () => {
