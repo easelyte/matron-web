@@ -53,7 +53,7 @@ try {
                 // A request after first opening proves the menu was not loaded at startup.
                 const afterMenu = [...requests];
                 const items = menu.getByRole("menuitem");
-                assert.deepEqual(await items.allTextContents(), ["Copy", "Copy as Markdown", "View source"]);
+                assert.deepEqual(await items.allTextContents(), ["Reply", "Copy", "Copy as Markdown", "View source"]);
                 const metrics = await menu.evaluate((el) => {
                     const rect = el.getBoundingClientRect();
                     const item = el.querySelector("button");

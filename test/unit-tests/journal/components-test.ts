@@ -3920,13 +3920,13 @@ describe("EventRow context menu and source sheet", () => {
         jest.restoreAllMocks();
     });
 
-    test("right-click a text EventRow opens a menu with Copy, Copy as Markdown, and View source", async () => {
+    test("right-click a text EventRow opens a menu with Reply, Copy, Copy as Markdown, and View source", async () => {
         rendered = await renderAppWithEvents([textEvent(5, "hi")]);
         await openRowMenu(rendered.container, 5);
         const items = [...rendered.container.querySelectorAll('.mj_EventRowMenu [role="menuitem"]')].map(
             (node) => node.textContent,
         );
-        expect(items).toEqual(["Copy", "Copy as Markdown", "View source"]);
+        expect(items).toEqual(["Reply", "Copy", "Copy as Markdown", "View source"]);
     });
 
     test("Copy as Markdown copies the raw body; Copy strips markdown", async () => {

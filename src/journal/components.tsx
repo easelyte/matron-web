@@ -202,6 +202,15 @@ const EventRowMenu = deferred(
     () => null,
     false,
 );
+// Reply with a quote: the timeline's Reply buttons and the composer's quote chips.
+const QuoteReplyLayer = deferred(
+    () => import(/* webpackChunkName: "quote-reply" */ "./QuoteReply").then((m) => m.QuoteReplyLayer),
+    () => null,
+);
+const QuoteTray = deferred(
+    () => import(/* webpackChunkName: "quote-reply" */ "./QuoteReply").then((m) => m.QuoteTray),
+    () => null,
+);
 const EventSourceSheet = deferred(
     () => import(/* webpackChunkName: "event-source" */ "./EventSourceSheet").then((m) => m.EventSourceSheet),
     ({ onClose }, failed) => (
@@ -227,7 +236,17 @@ const EventSourceSheet = deferred(
 
 import { createLongPressController, type LongPressController } from "./longPress";
 
-import { MarkdownBody, RichTextContext } from "./markdown";
+import { MarkdownBody, markdownToPlainText, RichTextContext } from "./markdown";
+import {
+    addQuote,
+    clearQuotes,
+    formatQuotedMessage,
+    makeQuote,
+    MAX_QUOTES,
+    quotesFor,
+    removeLastQuote,
+    useQuotes,
+} from "./quote-reply";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
@@ -7616,6 +7635,34 @@ function Timeline({
     }
     const menu = useRowContextMenu<JournalEvent>();
     const sourceOpenerRef = useRef<HTMLElement | null>(null);
+    // Reply with a quote: the message (or a passage of it) goes above the composer as a chip.
+    const quoteFeedback = useFeedback();
+    const eventsBySeq = useMemo(() => new Map(state.events.map((event) => [event.seq, event])), [state.events]);
+    const eventForSeq = useCallback((seq: number) => eventsBySeq.get(seq), [eventsBySeq]);
+    const quoteUsername = state.session?.username;
+    const quoteCoordinator = state.coordinatorConvoId;
+    const quoteMessage = useCallback(
+        (event: JournalEvent, text?: string): void => {
+            const own = event.sender.startsWith("user:");
+            const author = own
+                ? displaySender(event.sender)
+                : event.convo_id === quoteCoordinator && chatsSkin
+                  ? "Coordinator"
+                  : (chatsSkin?.messageAgentName(event) ?? displaySender(event.sender));
+            const quote = makeQuote({
+                convoId: event.convo_id,
+                seq: event.seq,
+                author,
+                label: own && displaySender(event.sender) === quoteUsername ? "You" : author,
+                time: formatMessageTime(event.ts),
+                text: text ?? markdownToPlainText(asString(event.payload.body)),
+                passage: text !== undefined,
+            });
+            if (quote && addQuote(quote) === "full")
+                quoteFeedback?.({ message: `${MAX_QUOTES} quotes at most. Remove one first.`, failed: true });
+        },
+        [chatsSkin, quoteCoordinator, quoteUsername, quoteFeedback],
+    );
     // Media viewer: the corpus is every image/file event in this conversation;
     // openViewer is threaded to AuthenticatedMedia via MediaViewerContext.
     const mediaCorpus = useMemo<MediaItem[]>(
@@ -8672,10 +8719,19 @@ function Timeline({
                     {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
                 </JumpToBottom>
             )}
+            {!isReadOnly && state.selectedConversationId && (
+                <QuoteReplyLayer
+                    panel={scrollRef}
+                    eventFor={eventForSeq}
+                    onQuote={quoteMessage}
+                    newLook={Boolean(chatsSkin)}
+                />
+            )}
             {menu.state && (
                 <EventRowMenu
                     menu={menu}
                     newLook={Boolean(chatsSkin)}
+                    onReply={isReadOnly ? undefined : quoteMessage}
                     onSource={(event, opener) => {
                         sourceOpenerRef.current = opener;
                         setSourceEvent(event);
@@ -9058,6 +9114,20 @@ function Composer({
         node.setSelectionRange(node.value.length, node.value.length);
     }, [body]);
     const tray = convoId ? (state.composerAttachments[convoId] ?? []) : [];
+    // The quotes waiting to go in front of the text (Reply with a quote). A new one puts the caret
+    // in the field, ready for the reply.
+    const quotes = useQuotes(convoId);
+    const quoteCount = useRef({ convoId, count: quotes.length });
+    useEffect(() => {
+        const before = quoteCount.current;
+        quoteCount.current = { convoId, count: quotes.length };
+        if (before.convoId === convoId && quotes.length > before.count) textarea.current?.focus();
+    }, [convoId, quotes.length]);
+    // The message text a send carries: the quotes, a blank line, then what was typed.
+    const withQuotes = (cid: string, typed: string): { text: string; sent: ReturnType<typeof quotesFor> } => {
+        const sent = quotesFor(cid);
+        return { text: sent.length ? formatQuotedMessage(sent, typed) : typed, sent };
+    };
     // A send already uploading, or a file that can never upload, holds the send until it's done or removed.
     const trayHeld = tray.some((item) => item.unsendable || item.state === "queued" || item.state === "uploading");
     // With files in the tray the text leaves with them, as one turn: it rides on the first file.
@@ -9065,6 +9135,7 @@ function Composer({
         const staged = client.getSnapshot().composerAttachments[cid] ?? [];
         if (staged.some((item) => item.unsendable || item.state === "queued" || item.state === "uploading")) return;
         const caption = submitted.trim();
+        const quoted = withQuotes(cid, caption);
         const submittedRevision = draftRevisions.current.get(cid) ?? 0;
         sendingConvos.current.add(cid);
         // Like a voice note: the text leaves the field as the send starts (the uploads take a while)
@@ -9074,7 +9145,8 @@ function Composer({
             clearSentDraft(cid, submittedRevision);
         }
         try {
-            const { captionDelivered } = await client.sendStagedFiles(cid, caption);
+            const { captionDelivered } = await client.sendStagedFiles(cid, quoted.text);
+            if (captionDelivered) clearQuotes(cid, quoted.sent);
             if (caption && !captionDelivered) restoreDraft(cid, submitted);
             const folder = captionDelivered ? recentFolderArgument(submitted) : undefined;
             if (folder) store.record(folder);
@@ -9098,9 +9170,12 @@ function Composer({
         }
         if (!submitted.trim()) return;
         const submittedRevision = draftRevisions.current.get(cid) ?? 0;
+        const quoted = withQuotes(cid, submitted);
         sendingConvos.current.add(cid);
         try {
-            if (await client.sendMessage(submitted, cid)) {
+            if (await client.sendMessage(quoted.text, cid)) {
+                clearQuotes(cid, quoted.sent);
+                // Recall gives back what was typed, not the quotes in front of it.
                 sentHistory.record(submitted.trim(), cid);
                 const folder = recentFolderArgument(submitted);
                 if (folder) store.record(folder);
@@ -9152,6 +9227,9 @@ function Composer({
                         onSelectCommand={selectCommand}
                         onSelectSuggestion={selectSuggestion}
                     />
+                )}
+                {convoId && quotes.length > 0 && (
+                    <QuoteTray convoId={convoId} quotes={quotes} onRemoved={() => textarea.current?.focus()} />
                 )}
                 {convoId && tray.length > 0 && (
                     <AttachmentTray
@@ -9268,6 +9346,17 @@ function Composer({
                                                 event.preventDefault();
                                                 return;
                                             }
+                                        }
+                                        // Esc with no palette or recall walk open removes the newest quote.
+                                        if (
+                                            event.key === "Escape" &&
+                                            convoId &&
+                                            !sentHistory.isNavigating &&
+                                            removeLastQuote(convoId)
+                                        ) {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            return;
                                         }
                                         if (isSendKey(event)) {
                                             event.preventDefault();

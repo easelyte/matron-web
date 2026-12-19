@@ -304,6 +304,16 @@ export function CloseIcon(props: IconProps): React.ReactElement {
     );
 }
 
+// Reply with a quote: a back arrow turning down into the reply (the prototype's "reply").
+export function ReplyIcon(props: IconProps): React.ReactElement {
+    return (
+        <AdaptiveIcon drawing="reply" {...props}>
+            <path d="m9 17-5-5 5-5" />
+            <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+        </AdaptiveIcon>
+    );
+}
+
 // Document glyph for the upload file-info row (folded-corner sheet, design *-upload-* statics).
 export function FileIcon(props: IconProps): React.ReactElement {
     return (
