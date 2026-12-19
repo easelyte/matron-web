@@ -387,6 +387,80 @@ describe("chats list, new look", () => {
         expect(document.querySelector('[role="menu"]')).not.toBeNull();
     });
 
+    it("draws the running ring quieter on a waiting chat while its background lease lasts", async () => {
+        await render(
+            signedInClient([
+                convo("bg", { session_state: "waiting", background_until: Date.now() + 60_000 }),
+                convo("run", { session_state: "running" }),
+                convo("idle", { session_state: "waiting" }),
+                convo("over", { session_state: "waiting", background_until: Date.now() - 1 }),
+                convo("done", { session_state: "done", background_until: Date.now() + 60_000 }),
+            ]),
+        );
+        await turnOn();
+        const avatarOf = (id: string): Element => {
+            const row = [...panel().querySelectorAll<HTMLElement>(".mn_ChatRow")].find((r) =>
+                r.getAttribute("aria-label")?.includes(`Chat ${id},`),
+            )!;
+            return row.querySelector(".mn_ChatAvatar")!;
+        };
+        const classes = (id: string): [boolean, boolean] => [
+            avatarOf(id).classList.contains("mn_ChatAvatar_running"),
+            avatarOf(id).classList.contains("mn_ChatAvatar_background"),
+        ];
+        expect(classes("bg")).toEqual([true, true]);
+        expect(classes("run")).toEqual([true, false]);
+        expect(classes("idle")).toEqual([false, false]);
+        expect(classes("over")).toEqual([false, false]);
+        expect(classes("done")).toEqual([false, false]);
+        expect(avatarOf("bg").closest("button")?.getAttribute("aria-label")).toContain(
+            "Waiting for you, working in the background",
+        );
+        expect(avatarOf("idle").closest("button")?.getAttribute("aria-label")).not.toContain("background");
+    });
+
+    it("re-arms when its timer fires before the lease is over by the clock", async () => {
+        const start = Date.now();
+        jest.useFakeTimers({ now: start, doNotFake: ["queueMicrotask", "nextTick"] });
+        try {
+            await render(signedInClient([convo("bg", { session_state: "waiting", background_until: start + 5_000 })]));
+            await turnOn();
+            const avatar = (): Element => panel().querySelector(".mn_ChatRow .mn_ChatAvatar")!;
+            // The clock moves back 10 s while the timer is armed: it fires with the lease still due.
+            await act(async () => {
+                jest.setSystemTime(start - 10_000);
+                jest.advanceTimersByTime(5_100);
+            });
+            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(true);
+            // The re-armed timer ends it once the lease is over by the clock.
+            await act(async () => {
+                jest.advanceTimersByTime(20_000);
+            });
+            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("drops the quieter ring when the lease runs out, with no new frame", async () => {
+        jest.useFakeTimers({ now: Date.now(), doNotFake: ["queueMicrotask", "nextTick"] });
+        try {
+            await render(
+                signedInClient([convo("bg", { session_state: "waiting", background_until: Date.now() + 5_000 })]),
+            );
+            await turnOn();
+            const avatar = (): Element => panel().querySelector(".mn_ChatRow .mn_ChatAvatar")!;
+            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(true);
+            await act(async () => {
+                jest.advanceTimersByTime(5_100);
+            });
+            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(false);
+            expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it("draws rows with a box avatar, a state line and the time on the right", async () => {
         await render(
             signedInClient([
