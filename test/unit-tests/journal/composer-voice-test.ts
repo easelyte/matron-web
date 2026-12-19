@@ -756,7 +756,7 @@ describe("Composer voice recording", () => {
         expect(sendVoiceNote.mock.calls[0][3]).toBeUndefined();
     });
 
-    it("puts waiting quotes into the voice note's caption, and clears them once it is sent", async () => {
+    it("never takes the quotes waiting above the field: the note sends the typed caption, the chips stay", async () => {
         resetQuotesForTests();
         syncQuoteAccount(SESSION);
         const draft = quoteDraftKey(SESSION, "A")!;
@@ -781,8 +781,8 @@ describe("Composer voice recording", () => {
         await click(container, "Stop and send voice message");
         await advance(0);
 
-        expect(sendVoiceNote.mock.calls[0][3]).toBe("> [Opus, 9:00](matron://convo/A#seq-4)\n>\n> Ready?\n\nyes");
-        expect(quotesFor(draft)).toEqual([]);
+        expect(sendVoiceNote.mock.calls[0][3]).toBe("yes");
+        expect(quotesFor(draft).map((quote) => quote.text)).toEqual(["Ready?"]);
     });
 
     it("restores focus to the mic after discard completion", async () => {

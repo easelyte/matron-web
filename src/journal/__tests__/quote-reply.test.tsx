@@ -24,9 +24,15 @@ import {
     quotesFor,
     removeQuote,
     resetQuotesForTests,
-    withoutQuoteBlocks,
 } from "../quote-lists";
-import { MAX_QUOTES, quoteDraftKey, quotedSend, removeLastQuote, syncQuoteAccount } from "../quote-reply";
+import {
+    MAX_QUOTES,
+    quoteDraftKey,
+    quotedSend,
+    removeLastQuote,
+    replyFromMenu,
+    syncQuoteAccount,
+} from "../quote-reply";
 import { SWIPE_REPLY_PX } from "../QuoteReply";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
@@ -63,13 +69,13 @@ describe("the quoted message text", () => {
             [
                 "> [Opus, 14:02](matron://convo/c1#seq-42)",
                 ">",
-                "> The build is ready.",
+                "> The build is ready\\.",
                 ">",
-                "> Two checks left.",
+                "> Two checks left\\.",
                 "",
                 "> [alice, 14:02](matron://convo/c1#seq-43)",
                 ">",
-                "> Merge?",
+                "> Merge\\?",
                 "",
                 "Ship it.",
             ].join("\n"),
@@ -132,60 +138,66 @@ describe("the quoted message text", () => {
 
 describe("quoted text that looks like markdown", () => {
     const tricky = [
-        "> previous",
-        "# heading",
-        "[run](https://example.com)",
-        "![pic](https://example.com/a.png)",
-        "`code` and ```fence```",
+        "__b__ and *a* and ~x~ and ~~gone~~ and **strong**",
+        "see https://example.com/a~b_c*d and www.example.com/x_y_",
+        "<b>html</b> &amp; &#35; | a | b |",
+        "[x](y) and ![pic](z) and [ref][1] and <https://example.com>",
+        "# h",
+        "> q",
+        "```fence``` and `code`",
+        "a \\ b \\* c \\",
         "1. item",
         "2) item",
         "- item",
         "+ item",
-        "*em* and _em_ and **strong** and ~~gone~~",
-        "<b>html</b> &amp; | a | b |",
-        "    indented",
         "---",
         "===",
+        "snake_case_name, done. Ok!",
     ];
 
-    it("renders literally inside the quote, with no heading, code, link, emphasis, list or nested quote", async () => {
+    async function rendered(line: string): Promise<{ text: string; links: (string | null)[][]; marks: number }> {
         const host = document.createElement("div");
         document.body.append(host);
         const root = createRoot(host);
         await act(async () =>
             root.render(
                 <MarkdownBody
-                    text={formatQuotedMessage([quote(42, tricky.join("\n"), { passage: true })], "ok")}
+                    text={formatQuotedMessage([quote(42, line, { passage: true })], "ok")}
                     label="t"
                     onTrackerLink={jest.fn()}
                 />,
             ),
         );
         const block = host.querySelector("blockquote")!;
-        expect(
-            block.querySelector("h1, h2, h3, code, pre, img, em, strong, del, ul, ol, hr, table, b, blockquote"),
-        ).toBeNull();
-        // The attribution is inert; a bare address still links, showing itself, as in the original.
-        expect([...block.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent])).toEqual([
-            [null, "Opus, 14:02"],
-            ["https://example.com", "https://example.com"],
-            ["https://example.com/a.png", "https://example.com/a.png"],
-        ]);
-        const text = block.textContent!.replace(/\s+/g, " ");
-        for (const line of tricky) expect(text).toContain(line.trim());
+        const paragraphs = [...block.querySelectorAll(":scope > p")];
+        const result = {
+            text: paragraphs[1]?.textContent ?? "",
+            links: [...paragraphs[1].querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]),
+            marks: block.querySelectorAll(
+                "h1, h2, h3, code, pre, img, em, strong, del, ul, ol, hr, table, b, blockquote",
+            ).length,
+        };
         await act(async () => root.unmount());
         host.remove();
+        return result;
+    }
+
+    it.each(tricky)("renders %p in the quote exactly as written", async (line) => {
+        const { text, links, marks } = await rendered(line);
+        expect(text).toBe(line);
+        expect(marks).toBe(0);
+        // A bare address still links, as it did in the message, to exactly itself.
+        for (const [href, label] of links) expect(href?.replace(/^http:\/\//, "")).toBe(label);
     });
 
-    it("keeps underscores inside words and plain punctuation unescaped", () => {
-        expect(formatQuotedMessage([quote(1, "snake_case_name, done. Ok!")], "")).toBe(
-            "> [Opus, 14:02](matron://convo/c1#seq-1)\n>\n> snake_case_name, done. Ok!",
-        );
-    });
-
-    it("drops a message's own quote blocks when replying to a reply, keeping fenced lines", () => {
-        expect(withoutQuoteBlocks("> [bob, 9:00](x)\n>\n> old\n\nnew answer")).toBe("\nnew answer");
-        expect(withoutQuoteBlocks("```\n> kept\n```\n> gone")).toBe("```\n> kept\n```");
+    it("links the bare addresses, and nothing else", async () => {
+        expect((await rendered(tricky[1])).links).toEqual([
+            ["https://example.com/a~b_c*d", "https://example.com/a~b_c*d"],
+            // GFM leaves a trailing underscore out of the link, as in the message.
+            ["http://www.example.com/x_y", "www.example.com/x_y"],
+        ]);
+        // Only the address inside `<…>` links; the link and image syntax stays text.
+        expect((await rendered(tricky[3])).links).toEqual([["https://example.com", "https://example.com"]]);
     });
 });
 
@@ -329,10 +341,6 @@ function select(start: Node, startAt: number, end: Node, endAt: number): void {
     document.getSelection()!.addRange(range);
 }
 const lastText = (seq: number) => [...row(seq).querySelectorAll(".mj_Markdown p")].pop()!.lastChild!;
-const key = (target: Element, name: string) =>
-    act(async () => {
-        target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
-    });
 const row = (seq: number) => container.querySelector<HTMLElement>(`[data-event-id="${seq}"]`)!;
 const chips = () =>
     [...container.querySelectorAll(".mj_QuoteTray .mj_QuoteChip")].map((chip) => [
@@ -386,11 +394,11 @@ describe.each([
             [
                 `> [${agent}, ${time(T - 1000)}](matron://convo/c1#seq-2)`,
                 ">",
-                "> Nearly done. Two checks left.",
+                "> Nearly done\\. Two checks left\\.",
                 "",
                 `> [alice, ${time(T - 2000)}](matron://convo/c1#seq-1)`,
                 ">",
-                "> Where are we?",
+                "> Where are we\\?",
                 "",
                 "Ship it.",
             ].join("\n"),
@@ -573,34 +581,13 @@ describe.each([
         }
     });
 
-    it("replies from the keyboard: the newest message is a Tab stop, arrows move, Enter opens the menu, R replies", async () => {
-        await render(newLook);
-        expect(row(2).tabIndex).toBe(0);
-        expect(row(1).tabIndex).toBe(-1);
-        await act(async () => row(2).focus());
-        await key(row(2), "ArrowUp");
-        expect(document.activeElement).toBe(row(1));
-        expect(row(1).tabIndex).toBe(0);
-        expect(row(2).tabIndex).toBe(-1);
-        await key(row(1), "Enter");
-        const items = [...container.querySelectorAll<HTMLButtonElement>('.mj_EventRowMenu [role="menuitem"]')];
-        expect(items[0]?.textContent).toBe("Reply");
-        await key(document.activeElement ?? row(1), "Escape");
-        await act(async () => row(1).focus());
-        await key(row(1), "r");
-        expect(chips()).toEqual([[`You · ${time(T - 2000)}`, "Where are we?"]]);
-        expect(document.activeElement).toBe(field());
-    });
-
     it("moves focus to the field when the chips are full", async () => {
         await render(newLook);
         await act(async () => {
             for (const seq of [7, 8, 9])
                 addQuote(quote(seq, `earlier ${seq}`, { draft: quoteDraftKey(SESSION, "c1")! }));
         });
-        await act(async () => row(2).focus());
-        expect(document.activeElement).toBe(row(2));
-        await key(row(2), "r");
+        await menuReply(2);
         expect(chips()).toHaveLength(MAX_QUOTES);
         expect(document.activeElement).toBe(field());
     });
@@ -626,38 +613,54 @@ describe.each([
         expect(chips()).toEqual([]);
     });
 
-    it("keeps the chips when the files went out but the text was not stored", async () => {
+    it("keeps the chips when the text didn't go out with the files, and clears them once it did", async () => {
         const client = await render(newLook);
         const sendStaged = jest
             .spyOn(client, "sendStagedFiles")
-            .mockResolvedValue({ outcome: "sent", captionDelivered: false, captionStored: false });
+            .mockResolvedValue({ outcome: "failed", captionDelivered: false });
         await menuReply(2);
         await act(async () => client.stageFiles([new File(["x"], "notes.txt", { type: "text/plain" })]));
         await type("read this");
         await act(async () => sendButton().click());
-        expect(sendStaged.mock.calls[0][1]).toContain("> Nearly done. Two checks left.\n\nread this");
+        expect(sendStaged.mock.calls[0][1]).toContain("> Nearly done\\. Two checks left\\.\n\nread this");
         expect(chips()).toHaveLength(1);
-        sendStaged.mockResolvedValue({ outcome: "sent", captionDelivered: true, captionStored: true });
-        await act(async () => client.stageFiles([new File(["y"], "more.txt", { type: "text/plain" })]));
+        // Handed to the files (sent, or kept on a retry tile): the caption owns the quote now.
+        sendStaged.mockResolvedValue({ outcome: "failed", captionDelivered: true });
         await act(async () => sendButton().click());
         expect(chips()).toEqual([]);
     });
 
-    it("quotes what a reply said, not the quote it carried", async () => {
+    it("quotes what a reply said, not the quote it carried, and all of a message that only quotes", async () => {
         const client = await render(newLook);
-        const reply: JournalEvent = {
-            seq: 3,
+        const message = (seq: number, body: string): JournalEvent => ({
+            seq,
             convo_id: "c1",
             ts: T - 500,
             sender: "agent:claude",
             type: "text",
-            payload: {
-                body: "> [bob, 9:00](matron://convo/c1#seq-1)\n>\n> Where are we?\n\nAll green.",
-                model: "claude-opus-4",
-            },
-        };
-        await patch(client, { events: [...EVENTS, reply] });
+            payload: { body, model: "claude-opus-4" },
+        });
+        await patch(client, {
+            events: [
+                ...EVENTS,
+                // The quote's last line runs on unmarked (a lazy continuation): still the quote.
+                message(3, "> [bob, 9:00](matron://convo/c1#seq-1)\n>\n> Where are\nwe?\n\nAll green."),
+                message(4, "> Only a quote."),
+                message(5, "```\n> kept\n```"),
+            ],
+        });
         await menuReply(3);
-        expect(chips()[0][1]).toBe("All green.");
+        await menuReply(4);
+        await menuReply(5);
+        expect(chips().map((chip) => chip[1])).toEqual(["All green.", "Only a quote.", "> kept"]);
+    });
+
+    it("takes a Reply made from the menu before the Reply controls loaded", async () => {
+        replyFromMenu(EVENTS[1]);
+        expect(chips()).toEqual([]);
+        await render(newLook);
+        // The chunk loads after the first render; the layer then takes the waiting Reply.
+        await act(async () => undefined);
+        expect(chips().map((chip) => chip[1])).toEqual(["Nearly done. Two checks left."]);
     });
 });

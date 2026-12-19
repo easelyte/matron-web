@@ -32,6 +32,8 @@ Please see LICENSE files in the repository root for full details.
  * changes or signs out, so one account never sees or sends another's quotes.
  */
 
+import type { JournalEvent } from "./types";
+
 export interface Quote {
     /** Identifies the quote in its conversation's list: the message and the quoted text. */
     key: string;
@@ -85,7 +87,17 @@ export const quoteLists: {
     send?: (draft: string | undefined, typed: string) => QuotedSend;
     removeLast?: (draft: string) => boolean;
     clear?: () => void;
-} = { account: "" };
+    /** The mounted Reply layer's handler for the message menu's Reply (QuoteReply.tsx). */
+    reply?: (event: JournalEvent) => void;
+    /** Menu Replies made before a layer mounted (its chunk still loading): it takes them on mount. */
+    pending: JournalEvent[];
+} = { account: "", pending: [] };
+
+/** Reply in the message menu: to the Reply layer, or queued until it has loaded. */
+export function replyFromMenu(event: JournalEvent): void {
+    if (quoteLists.reply) quoteLists.reply(event);
+    else quoteLists.pending.push(event);
+}
 
 /**
  * What a send carries: the quotes waiting in `draft` and the typed text, or the typed text alone
@@ -101,6 +113,7 @@ export const removeLastQuote = (draft: string): boolean => quoteLists.removeLast
 export function syncQuoteAccount(session: QuoteAccount | null | undefined): void {
     const next = accountKey(session);
     if (next === quoteLists.account) return;
+    // Leaving an account empties its lists; arriving from none (the page's first sync) has none to empty.
+    if (quoteLists.account) quoteLists.clear?.();
     quoteLists.account = next;
-    quoteLists.clear?.();
 }

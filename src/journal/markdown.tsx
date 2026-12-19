@@ -183,11 +183,13 @@ function mdastToText(node: MdastNode): string {
  * technical identifiers with intraword underscores, escaped punctuation, inline code, and
  * fenced-code content survive exactly as rendered.
  */
-export function markdownToPlainText(source: string): string {
+export function markdownToPlainText(source: string, withoutQuotes = false): string {
     // Above the render budget, MarkdownBody shows the raw text unparsed — Copy agrees with it
     // and skips the parse entirely, so a huge message never wedges the main thread.
     if (exceedsMarkdownRenderLimit(source)) return source;
     const tree = plainTextProcessor.parse(source) as unknown as MdastNode;
+    // `withoutQuotes`: the message's own text, not the quotes it opens with (Reply with a quote).
+    if (withoutQuotes) tree.children = tree.children?.filter((child) => child.type !== "blockquote");
     return mdastToText(tree)
         .replace(/[^\S\n]+\n/g, "\n")
         .replace(/\n{3,}/g, "\n\n")

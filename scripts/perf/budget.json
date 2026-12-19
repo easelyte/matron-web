@@ -1,12 +1,12 @@
 {
     "_comment": "Limits for the ci-scale run in CI (scripts/perf/run.mjs --scale=ci --runs=3). Timings are medians in ms on a GitHub-hosted runner. Lower a limit when a change makes a number better; raise one only with a reason in the pull request. A limit may carry \"reportOnly\": true while a known overage is being fixed: it prints but does not fail.",
-    "_fork": "easelyte fork: the bundle limits are set for the fork, which ships extra features (turn cards, subagent view, Ops pane, Files viewer). The initial limit is the measured size plus a small margin (362 KB after the 2026-12-19 sync, which added the voice-note transcript code); the total limit sits just above the measured size (843 KB with Reply with a quote: its lazy quote-reply chunk, ~5 KB gzip, loads with a chat's timeline, not on the first page; the initial load stays within its limit), so any growth needs a reason in its pull request. On an upstream sync keep these two numbers (take upstream's for every other metric); a conflict here is expected, not an error.",
+    "_fork": "easelyte fork: the bundle limits are set for the fork, which ships extra features (turn cards, subagent view, Ops pane, Files viewer). The initial limit is the measured size plus a small margin (362 KB after the 2026-12-19 sync, which added the voice-note transcript code); the total limit sits just above the measured size (842 KB with Reply with a quote: its lazy quote-reply chunk, ~4.5 KB gzip, loads with a chat's timeline, not on the first page; the initial load stays within its limit), so any growth needs a reason in its pull request. On an upstream sync keep these two numbers (take upstream's for every other metric); a conflict here is expected, not an error.",
     "bundle": {
         "initialGzipKB": {
             "max": 362
         },
         "totalGzipKB": {
-            "max": 843
+            "max": 842
         },
         "pdfWorkerGzipKB": {
             "max": 367

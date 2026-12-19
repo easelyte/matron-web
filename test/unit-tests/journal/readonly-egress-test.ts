@@ -116,7 +116,6 @@ describe("read-only subagent transcript egress", () => {
         await expect(client.sendStagedFiles(CHILD.id, "caption")).resolves.toEqual({
             outcome: "skipped",
             captionDelivered: false,
-            captionStored: false,
         });
         expect(uploadMedia).not.toHaveBeenCalled();
         expect(database.addToOutbox).not.toHaveBeenCalled();

@@ -214,8 +214,6 @@ const QuoteTray = deferred(
     () => loadQuoteReply().then((m) => m.QuoteTray),
     () => null,
 );
-// The message menu's Reply: the Reply controls' layer (mounted with the timeline) builds the quote.
-const replyFromMenu = (event: JournalEvent): void => void loadQuoteReply().then((m) => m.replyFromMenu(event));
 const EventSourceSheet = deferred(
     () => import(/* webpackChunkName: "event-source" */ "./EventSourceSheet").then((m) => m.EventSourceSheet),
     ({ onClose }, failed) => (
@@ -242,7 +240,7 @@ const EventSourceSheet = deferred(
 import { createLongPressController, type LongPressController } from "./longPress";
 
 import { MarkdownBody, RichTextContext } from "./markdown";
-import { quoteDraftKey, quotedSend, removeLastQuote, syncQuoteAccount } from "./quote-reply";
+import { quoteDraftKey, quotedSend, removeLastQuote, replyFromMenu, syncQuoteAccount } from "./quote-reply";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
@@ -8961,15 +8959,10 @@ function Composer({
     // in flight. Like the send button, the draft clears as the send starts (the promise below
     // settles only after the upload) and comes back if the voice note couldn't be saved.
     const onVoiceRecorded = (blob: Blob, { contextKey: capturedConvo, sessionGen }: VoiceRecordingContext): void => {
-        const here = convoIdRef.current === capturedConvo && !sendingConvos.current.has(capturedConvo);
-        const caption = here ? bodyRef.current.trim() : "";
-        // The quotes waiting in the chat go with the note's caption, as they do with a file's. A note
-        // sent away from the composer (the app-wide bar, its Retry) carries neither the draft nor
-        // the quotes: both stay in the composer.
-        const quoted = quotedSend(
-            here ? quoteDraftKey(client.getSnapshot().session, capturedConvo) : undefined,
-            caption,
-        );
+        const caption =
+            convoIdRef.current === capturedConvo && !sendingConvos.current.has(capturedConvo)
+                ? bodyRef.current.trim()
+                : "";
         if (caption) {
             // The caption leaves the field now, so it joins sent history now (ending any walk) rather
             // than after the upload: a failed note puts it back in the field anyway.
@@ -8981,10 +8974,9 @@ function Composer({
             voice.reportSendFailure("Couldn't save the recording — try again.");
         };
         void client
-            .sendVoiceNote(blob, capturedConvo, sessionGen, quoted.text || undefined)
+            .sendVoiceNote(blob, capturedConvo, sessionGen, caption || undefined)
             .then((outcome) => {
                 if (outcome !== "sent" && outcome !== "persisted-terminal") failed();
-                else quoted.drop();
             })
             .catch(failed);
     };
@@ -9200,9 +9192,9 @@ function Composer({
             clearSentDraft(cid, submittedRevision);
         }
         try {
-            const { captionDelivered, captionStored } = await client.sendStagedFiles(cid, quoted.text);
-            // The quotes go once the caption carrying them is safely in the outbox.
-            if (captionStored) quoted.drop();
+            const { captionDelivered } = await client.sendStagedFiles(cid, quoted.text);
+            // Once the caption is with the files (sent, or kept on a retry tile) it owns the quotes.
+            if (captionDelivered) quoted.drop();
             if (caption && !captionDelivered) restoreDraft(cid, submitted);
             const folder = captionDelivered ? recentFolderArgument(submitted) : undefined;
             if (folder) store.record(folder);

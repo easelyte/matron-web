@@ -2964,7 +2964,7 @@ describe("attachment composer", () => {
         rendered = app;
         const sendStagedFiles = jest
             .spyOn(client, "sendStagedFiles")
-            .mockResolvedValue({ outcome: "sent", captionDelivered: true, captionStored: true });
+            .mockResolvedValue({ outcome: "sent", captionDelivered: true });
         await act(async () => client.stageFiles([new File(["x"], "notes.txt", { type: "text/plain" })]));
 
         await typeInComposer(container, "please read this");
@@ -2978,11 +2978,7 @@ describe("attachment composer", () => {
         const app = await renderComposerApp(["c1"], signedInClient());
         const { container, client } = app;
         rendered = app;
-        jest.spyOn(client, "sendStagedFiles").mockResolvedValue({
-            outcome: "failed",
-            captionDelivered: false,
-            captionStored: false,
-        });
+        jest.spyOn(client, "sendStagedFiles").mockResolvedValue({ outcome: "failed", captionDelivered: false });
         await act(async () => client.stageFiles([new File(["x"], "notes.txt", { type: "text/plain" })]));
 
         await typeInComposer(container, "please read this");
@@ -3015,7 +3011,7 @@ describe("attachment composer", () => {
 
         const sendStagedFiles = jest
             .spyOn(client, "sendStagedFiles")
-            .mockResolvedValue({ outcome: "sent", captionDelivered: false, captionStored: false });
+            .mockResolvedValue({ outcome: "sent", captionDelivered: false });
         await act(async () =>
             internals(client).patch({
                 composerAttachments: {

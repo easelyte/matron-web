@@ -27,8 +27,8 @@ import type { ChatsSkin } from "./chats-look";
 import { clampToViewport } from "./context-menu";
 import { type Feedback, useFeedback } from "./feedback";
 import { markdownToPlainText } from "./markdown";
-import { addQuote, makeQuote, removeQuote, useQuotes, withoutQuoteBlocks } from "./quote-lists";
-import { MAX_QUOTES, quoteDraftKey } from "./quote-reply";
+import { addQuote, makeQuote, removeQuote, useQuotes } from "./quote-lists";
+import { MAX_QUOTES, quoteDraftKey, quoteLists } from "./quote-reply";
 import { formatMessageTime } from "./room-sender";
 import { asString, displaySender, type JournalEvent, type Session } from "./types";
 import "./quote-reply.pcss";
@@ -60,15 +60,13 @@ interface Placed {
     top: number;
 }
 
-/** The mounted layers, so the message menu's Reply (replyFromMenu) reaches its timeline's. */
+/** The mounted layers: the message menu's Reply goes to the one whose timeline shows the message. */
 const layers = new Set<{ panel: React.RefObject<HTMLElement | null>; quote: (event: JournalEvent) => void }>();
-
-/** Reply in the message menu: the layer whose timeline shows the message quotes it. */
-export function replyFromMenu(event: JournalEvent): void {
+const replyToLayer = (event: JournalEvent): void => {
     const all = [...layers];
     const shown = all.find((layer) => layer.panel.current?.querySelector(`[data-event-id="${event.seq}"]`));
     (shown ?? all[0])?.quote(event);
-}
+};
 
 export function QuoteReplyLayer({
     panel,
@@ -87,8 +85,6 @@ export function QuoteReplyLayer({
     coordinator: string | null | undefined;
 }): React.ReactElement {
     const newLook = Boolean(skin);
-    /** The newest event's seq: the newest message is the timeline's keyboard stop. */
-    const lastSeq = events[events.length - 1]?.seq;
     const feedback = useFeedback();
     /** Adds a quote: the whole message (text undefined) or a selected passage. */
     const onQuote = (event: JournalEvent, text?: string): void =>
@@ -105,7 +101,13 @@ export function QuoteReplyLayer({
     useEffect(() => {
         const layer = { panel, quote: (event: JournalEvent) => onQuoteRef.current(event) };
         layers.add(layer);
-        return () => void layers.delete(layer);
+        quoteLists.reply = replyToLayer;
+        // A menu Reply made while this chunk was still loading.
+        for (const event of quoteLists.pending.splice(0)) replyToLayer(event);
+        return () => {
+            layers.delete(layer);
+            if (!layers.size) quoteLists.reply = undefined;
+        };
     }, [panel]);
 
     /** The event a click resolves to, only while it is still in the conversation it was in. */
@@ -302,65 +304,6 @@ export function QuoteReplyLayer({
         };
     }, [panel, rowAt]);
 
-    // ---- the keyboard: the newest message is the timeline's one Tab stop; Up and Down move between
-    // messages, Enter (or Shift+F10, the Menu key) opens the focused message's menu, R replies.
-    useEffect(() => {
-        const node = panel.current;
-        if (!node) return undefined;
-        const placeStop = (): void => {
-            const rows = [...node.querySelectorAll<HTMLElement>("[data-event-id]")].filter(
-                (row) => rowAt(row)?.row === row,
-            );
-            const newest = rows[rows.length - 1];
-            const stops = [...node.querySelectorAll<HTMLElement>('[data-event-id][tabindex="0"]')];
-            // The stop follows the newest message, unless the reader is on another one right now.
-            if (!newest || stops.some((stop) => stop === document.activeElement)) return;
-            for (const stop of stops) if (stop !== newest) stop.tabIndex = -1;
-            if (newest.tabIndex !== 0) newest.tabIndex = 0;
-        };
-        placeStop();
-        // Rows re-render as new nodes (a skin switch, a turn regrouping): put the stop back on them.
-        let queued = false;
-        const observer = new MutationObserver(() => {
-            if (queued) return;
-            queued = true;
-            queueMicrotask(() => {
-                queued = false;
-                placeStop();
-            });
-        });
-        observer.observe(node, { childList: true, subtree: true });
-        return () => observer.disconnect();
-    }, [panel, rowAt, lastSeq]);
-    useEffect(() => {
-        const node = panel.current;
-        if (!node) return undefined;
-        const onKey = (key: KeyboardEvent): void => {
-            const row = key.target instanceof HTMLElement && key.target.matches("[data-event-id]") ? key.target : null;
-            const found = row ? rowAt(row) : undefined;
-            if (!row || found?.row !== row || key.altKey || key.metaKey || key.ctrlKey) return;
-            if (key.key === "ArrowUp" || key.key === "ArrowDown") {
-                const rows = [...node.querySelectorAll<HTMLElement>("[data-event-id]")].filter(
-                    (candidate) => rowAt(candidate)?.row === candidate,
-                );
-                const next = rows[rows.indexOf(row) + (key.key === "ArrowUp" ? -1 : 1)];
-                if (!next) return;
-                key.preventDefault();
-                row.tabIndex = -1;
-                next.tabIndex = 0;
-                next.focus();
-            } else if (key.key === "Enter" && !key.shiftKey) {
-                key.preventDefault();
-                row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-            } else if ((key.key === "r" || key.key === "R") && !key.shiftKey) {
-                key.preventDefault();
-                onQuoteRef.current(found.event);
-            }
-        };
-        node.addEventListener("keydown", onKey);
-        return () => node.removeEventListener("keydown", onKey);
-    }, [panel, rowAt]);
-
     return (
         <>
             {hover && (
@@ -470,8 +413,11 @@ export function quoteEvent(
         author,
         label: own && author === session?.username ? "You" : author,
         time: formatMessageTime(event.ts),
-        // A whole message quotes what it said, not the quotes it carried itself.
-        text: text ?? markdownToPlainText(withoutQuoteBlocks(asString(event.payload.body))),
+        // A whole message quotes what it said, not the quotes it carried; all of it if it only quoted.
+        text:
+            text ??
+            (markdownToPlainText(asString(event.payload.body), true) ||
+                markdownToPlainText(asString(event.payload.body))),
         passage: text !== undefined,
     });
     const added = quote ? addQuote(quote) : "duplicate";

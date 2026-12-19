@@ -37,43 +37,27 @@ export function quoteLink(convoId: string, seq: number): string {
     return `matron://convo/${encodeURIComponent(convoId)}#seq-${seq}`;
 }
 
-/**
- * Drops a message's own quote blocks (its lines starting with `>`, outside code fences), so
- * replying to a reply quotes what that message said, not what it quoted.
- */
-export function withoutQuoteBlocks(markdown: string): string {
-    let fence: string | null = null;
-    const kept: string[] = [];
-    for (const line of markdown.split(/\r\n?|\n/)) {
-        const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-        if (fence) {
-            if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
-        } else if (marker) fence = marker;
-        else if (/^ {0,3}>/.test(line)) continue;
-        kept.push(line);
-    }
-    return kept.join("\n");
-}
+/** A bare web address, as GFM autolinks it (up to a space, `<` or `>`): left raw, since a backslash
+ * in it would join the link. */
+const BARE_URL = /(?:https?:\/\/|www\.)[^\s<>]+/gi;
 
 /**
- * One line of quoted text, escaped so the markdown renderer shows it as written: every character
- * that could start markdown inline (emphasis, code, links, images, html, tables, strikethrough,
- * entities) gets a backslash, and so does a line start that would open a block (heading, quote,
- * list, rule, setext underline). Leading spaces go, so an indent never turns into a code block.
+ * One line of quoted text, escaped so the markdown renderer shows it as written: CommonMark lets any
+ * ASCII punctuation be backslash-escaped, so all of it is, outside bare web addresses (which link,
+ * as they did in the message). Leading spaces go, so an indent never turns into a code block.
  */
 export function escapeQuoteLine(line: string): string {
-    let out = line
-        .trim()
-        .replace(/[\\`*[\]<>|~]/g, "\\$&")
-        .replace(/(^|[^\p{L}\p{N}])_|_(?=$|[^\p{L}\p{N}])/gu, (match) => match.replace("_", "\\_"))
-        .replace(/&(?=#?[0-9A-Za-z]+;)/g, "\\&")
-        .replace(/!(?=\\\[)/g, "\\!");
-    out = out
-        .replace(/^#/, "\\#")
-        .replace(/^([-+])(?=\s|$)/, "\\$1")
-        .replace(/^(\d+)([.)])(?=\s|$)/, "$1\\$2")
-        .replace(/^([-=])(?=[-=\s]*$)/, "\\$1");
-    return out;
+    const text = line.trim();
+    // `>` as an entity: right after an address a backslash would join the link, an entity does not.
+    const escape = (part: string): string =>
+        part.replace(/[!-/:-@[-`{-~]/g, (char) => (char === ">" ? "&gt;" : `\\${char}`));
+    let out = "";
+    let at = 0;
+    for (const url of text.matchAll(BARE_URL)) {
+        out += escape(text.slice(at, url.index)) + url[0];
+        at = url.index + url[0].length;
+    }
+    return out + escape(text.slice(at));
 }
 
 /** Link text can't hold brackets or line breaks; a name with them keeps the rest. */
@@ -200,6 +184,7 @@ export function useQuotes(draft: string | undefined): readonly Quote[] {
 
 export function resetQuotesForTests(): void {
     quoteLists.account = "";
+    quoteLists.pending = [];
     lists.clear();
     emit();
 }

@@ -103,12 +103,6 @@ try {
                                 await list.waitFor();
                                 const groups = list.locator(".mj_SystemGroup");
                                 if (look === "current") {
-                                    // The timeline's Tab stop (QuoteReply.tsx) lands on the newest message once
-                                    // its chunk loads: hash the rows with it, not racing it.
-                                    await list
-                                        .locator('[data-event-id][tabindex="0"]')
-                                        .first()
-                                        .waitFor({ state: "attached" });
                                     const dom = await list.evaluate((el) => [
                                         el.innerHTML.replaceAll(location.origin, ""),
                                         el.innerText,
