@@ -22,6 +22,8 @@ import { chipFor, opensDirectly, saveAttachment } from "./place";
 import { parseMatronHref } from "../../markdown";
 import { parseOwnTrackerUrl } from "../../link-path";
 import { deferred } from "../../lazy";
+import { FILE_VIEWER_OPEN } from "../../files-link";
+import { sidePanelMemory, type SidePanelFile } from "../side-panel/side-panel";
 
 const ItemPreviewPanel = deferred(
     () => import("./ItemPreviewPanel").then((module) => module.ItemPreviewPanel),
@@ -49,20 +51,27 @@ export interface FilePreviewRootProps {
     /** Names the view on screen; the preview closes when it changes. */
     viewKey: string;
     /**
-     * The chat's task sidebar is open in the same slot (the new tasks look, SH-16 option C): the
-     * preview opens on top of it, takes the files in it too, and its header starts with "‹ Tasks",
-     * which closes it. The sidebar opening while a preview shows closes the preview.
+     * The chat's task sidebar is open in the same slot: the preview takes the files in it too, and
+     * replaces it (one panel at a time, side-panel.ts). The sidebar opening closes the preview.
      */
     tasks?: boolean;
     /** Take tracker item links only while a new-look chat is on screen. */
     items?: boolean;
+    /**
+     * The chat on screen, if any. Its preview is remembered (side-panel.ts) and shown again when
+     * the chat comes back; its panel width is the chat's.
+     */
+    convoId?: string;
 }
 
 /** Where a chip is not part of the view beside the panel. */
 const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*="scrim"], [class*="Scrim"]';
 
-type OpenFile = { request: FilePreviewRequest; opener: HTMLElement };
-type Open = OpenFile | { num: number; opener: HTMLElement; ticket: number; signal: AbortSignal; file?: OpenFile };
+/** `quiet`: shown again for a chat coming back, so it leaves the focus where it is. */
+type OpenFile = { request: FilePreviewRequest; opener: HTMLElement; quiet?: boolean };
+type Open =
+    | OpenFile
+    | { num: number; opener: HTMLElement; ticket: number; signal: AbortSignal; file?: OpenFile; quiet?: boolean };
 
 export function FilePreviewRoot({
     client,
@@ -76,6 +85,7 @@ export function FilePreviewRoot({
     viewKey,
     tasks = false,
     items = false,
+    convoId,
 }: FilePreviewRootProps): React.ReactElement | null {
     const Panel = useMemo(() => makeFilePreviewPanel(parts), [parts]);
     const [open, setOpen] = useState<Open>();
@@ -91,15 +101,69 @@ export function FilePreviewRoot({
         setOpen(undefined);
     }, [releaseItem]);
     useEffect(() => releaseItem, [releaseItem]);
+    const convoRef = useRef(convoId);
+    convoRef.current = convoId;
+    /** Closed by the reader (X, Esc, Open, a hand-off): the chat no longer has a panel open. */
+    const dismiss = useCallback(() => {
+        close();
+        if (convoRef.current) sidePanelMemory.setOpen(convoRef.current, undefined);
+    }, [close]);
     const closeOthersRef = useRef(closeOthers);
     closeOthersRef.current = closeOthers;
     const show = useCallback(
-        (request: FilePreviewRequest, opener: HTMLElement) => {
+        (request: FilePreviewRequest, opener: HTMLElement, file: SidePanelFile, quiet = false) => {
             releaseItem();
             closeOthersRef.current();
-            setOpen({ request, opener });
+            setOpen({ request, opener, quiet });
+            if (convoRef.current) sidePanelMemory.setOpen(convoRef.current, { panel: "file", file });
         },
         [releaseItem],
+    );
+
+    // Open replays the tap on the chip with the capture listener stood aside, so the chip does
+    // exactly its own action; a box file goes on to the file viewer with the preview stood aside.
+    const replaying = useRef(false);
+    const bypass = useRef(false);
+    const requestFor = useCallback(
+        (file: SidePanelFile, chip?: HTMLElement): FilePreviewRequest => {
+            if (file.kind === "path") {
+                return {
+                    source: file,
+                    open: (opener) => {
+                        setOpen(undefined);
+                        bypass.current = true;
+                        try {
+                            window.dispatchEvent(
+                                new CustomEvent(FILE_VIEWER_OPEN, { detail: { path: file.path, opener } }),
+                            );
+                        } finally {
+                            bypass.current = false;
+                        }
+                    },
+                };
+            }
+            const { blobRef, name, mime, size, download, card } = file;
+            return {
+                source: { kind: "blob", blobRef, name, mime, size },
+                openLabel: download || card ? "Download" : undefined,
+                narrow: card,
+                open: () => {
+                    if (download || card) {
+                        void saveAttachment(client, blobRef, name).catch(() => undefined);
+                        return;
+                    }
+                    const target = chip?.isConnected ? chip : chipFor(blobRef);
+                    if (!target) return;
+                    replaying.current = true;
+                    try {
+                        target.click();
+                    } finally {
+                        replaying.current = false;
+                    }
+                },
+            };
+        },
+        [client],
     );
 
     // Opening a table from an item keeps the item (and its scroll position and draft) mounted.
@@ -110,12 +174,10 @@ export function FilePreviewRoot({
     const tasksRef = useRef(tasks);
     tasksRef.current = tasks;
 
-    // File chips: a capture listener ahead of the chip's own handler. Open replays the tap on the
-    // chip with the listener stood aside, so the chip does exactly its own action.
+    // File chips: a capture listener ahead of the chip's own handler.
     useEffect(() => {
-        let replaying = false;
         const onClick = (event: MouseEvent): void => {
-            if (replaying || event.defaultPrevented || event.button !== 0) return;
+            if (replaying.current || event.defaultPrevented || event.button !== 0) return;
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             const chip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-file-ref]") : null;
             if (!chip || (event.target as Element).closest(".mn_MediaDownload")) return;
@@ -130,41 +192,30 @@ export function FilePreviewRoot({
             event.preventDefault();
             event.stopPropagation();
             const { fileRef = "", fileName, fileType = "", fileSize, fileAction } = chip.dataset;
-            const name = fileName || "attachment";
-            const download = fileAction === "download";
-            const request: FilePreviewRequest = {
-                source: { kind: "blob", blobRef: fileRef, name, mime: fileType, size: Number(fileSize) || 0 },
-                openLabel: download || cardOpen ? "Download" : undefined,
-                narrow: cardOpen,
-                open: () => {
-                    if (download || cardOpen) {
-                        void saveAttachment(client, fileRef, name).catch(() => undefined);
-                        return;
-                    }
-                    const target = chip.isConnected ? chip : chipFor(fileRef);
-                    if (!target) return;
-                    replaying = true;
-                    try {
-                        target.click();
-                    } finally {
-                        replaying = false;
-                    }
-                },
+            const file: SidePanelFile = {
+                kind: "blob",
+                blobRef: fileRef,
+                name: fileName || "attachment",
+                mime: fileType,
+                size: Number(fileSize) || 0,
+                ...(fileAction === "download" ? { download: true } : {}),
+                ...(cardOpen ? { card: true } : {}),
             };
+            const request = requestFor(file, chip);
             if (itemPanel) {
                 setOpen((current) =>
                     current && "num" in current ? { ...current, file: { request, opener: chip } } : current,
                 );
-            } else show(request, chip);
+            } else show(request, chip, file);
         };
         document.addEventListener("click", onClick, true);
         return () => document.removeEventListener("click", onClick, true);
-    }, [client, host, show]);
+    }, [host, show, requestFor]);
 
     // Links to a file on a box: Open goes on to today's file viewer.
     useEffect(() => {
         const take: FileLinkIntercept = (target, showViewer) => {
-            if (opensDirectly()) return false;
+            if (bypass.current || opensDirectly()) return false;
             show(
                 {
                     source: { kind: "path", path: target.path },
@@ -174,6 +225,7 @@ export function FilePreviewRoot({
                     },
                 },
                 target.opener,
+                { kind: "path", path: target.path },
             );
             return true;
         };
@@ -183,8 +235,32 @@ export function FilePreviewRoot({
         };
     }, [intercept, show]);
 
-    // Chat tracker anchors share the file preview slot. The panel resolves the number and
-    // hands non-items off to their pages, since all four kinds share the number space.
+    // An item in the preview slot. The panel resolves the number and hands non-items off to their
+    // pages, since all four kinds share the number space.
+    const showItem = useCallback(
+        (num: number, opener: HTMLElement, quiet = false): void => {
+            if (!quiet && !opensDirectly() && window.innerWidth >= 1100) {
+                host.current?.querySelector(".mj_ChatView_messagePanel")?.dispatchEvent(new Event("item-preview"));
+            }
+            closeOthersRef.current();
+            const key = ++ticket.current;
+            const intent = client.beginLinkedNumber();
+            itemIntent.current = intent;
+            intent.signal.addEventListener(
+                "abort",
+                () => {
+                    // Even a navigation to the same chat revokes this preview's lifetime.
+                    if (itemIntent.current === intent) close();
+                },
+                { once: true },
+            );
+            setOpen({ num, opener, ticket: key, signal: intent.signal, quiet });
+            if (convoRef.current) sidePanelMemory.setOpen(convoRef.current, { panel: "item", num });
+        },
+        [client, host, close],
+    );
+
+    // Chat tracker anchors share the file preview slot.
     useEffect(() => {
         if (!items) return;
         const onClick = (event: MouseEvent): void => {
@@ -201,28 +277,10 @@ export function FilePreviewRoot({
             if (!anchor || !host.current?.contains(anchor) || anchor.closest(OUTSIDE_THE_VIEW)) return;
             const link = parseMatronHref(anchor.getAttribute("href") ?? "");
             if (!link) return;
-            const showItem = (num: number): void => {
-                if (!opensDirectly() && window.innerWidth >= 1100) {
-                    host.current?.querySelector(".mj_ChatView_messagePanel")?.dispatchEvent(new Event("item-preview"));
-                }
-                closeOthersRef.current();
-                const key = ++ticket.current;
-                const intent = client.beginLinkedNumber();
-                itemIntent.current = intent;
-                intent.signal.addEventListener(
-                    "abort",
-                    () => {
-                        // Even a navigation to the same chat revokes this preview's lifetime.
-                        if (itemIntent.current === intent) close();
-                    },
-                    { once: true },
-                );
-                setOpen({ num, opener: anchor, ticket: key, signal: intent.signal });
-            };
             if (link.kind === "item") {
                 event.preventDefault();
                 event.stopPropagation();
-                showItem(Number(link.target));
+                showItem(Number(link.target), anchor);
             } else if (link.kind === "link" && anchor.classList.contains("mj_TrackerLink")) {
                 const own = parseOwnTrackerUrl(String(link.target));
                 if (!own || own.user !== client.getSnapshot().session?.username) {
@@ -231,14 +289,14 @@ export function FilePreviewRoot({
                 }
                 event.preventDefault();
                 event.stopPropagation();
-                showItem(own.num);
+                showItem(own.num, anchor);
             } else close();
         };
         document.addEventListener("click", onClick, true);
         return () => {
             document.removeEventListener("click", onClick, true);
         };
-    }, [client, host, items, viewKey, close]);
+    }, [client, host, items, viewKey, close, showItem]);
 
     useEffect(() => {
         if (open && "num" in open && !items) close();
@@ -249,28 +307,12 @@ export function FilePreviewRoot({
         if (othersOpen) close();
     }, [othersOpen, close]);
 
-    // The task sidebar opening takes the slot back; a preview opened over it stays.
+    // The task sidebar opening takes the slot.
     const hadTasks = useRef(tasks);
     useEffect(() => {
         if (tasks && !hadTasks.current) close();
         hadTasks.current = tasks;
     }, [tasks, close]);
-
-    // Over the task sidebar, the chat header's tasks button gives the sidebar back: it closes the
-    // preview instead of the sidebar under it. With the sidebar showing, it closes it as before.
-    const shown = open !== undefined;
-    useEffect(() => {
-        if (!shown || !tasks) return;
-        const onClick = (event: MouseEvent): void => {
-            if (!(event.target instanceof Element) || !event.target.closest(".mj_ChatTasksToggle")) return;
-            event.preventDefault();
-            event.stopPropagation();
-            close();
-        };
-        // Capture on the document runs before React's own listeners on its root.
-        document.addEventListener("click", onClick, true);
-        return () => document.removeEventListener("click", onClick, true);
-    }, [shown, tasks, close]);
 
     // It belongs to the view it was opened from.
     const shownKey = useRef(viewKey);
@@ -279,6 +321,17 @@ export function FilePreviewRoot({
         shownKey.current = viewKey;
         close();
     }, [viewKey, close]);
+
+    // A chat coming back (or on screen at load) shows its preview again, after the old one closed.
+    useEffect(() => {
+        const again = convoId ? sidePanelMemory.get(convoId)?.open : undefined;
+        if (!again || opensDirectly()) return;
+        const opener = host.current ?? document.body;
+        if (again.panel === "file") show(requestFor(again.file), opener, again.file, true);
+        else if (again.panel === "item" && items) showItem(again.num, opener, true);
+        // Only for a chat arriving: the record changes while it stays.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [convoId]);
 
     if (!open) return null;
     if ("num" in open)
@@ -292,8 +345,10 @@ export function FilePreviewRoot({
                     opener={open.opener}
                     row={row.current}
                     host={host.current}
-                    onClose={close}
+                    onClose={dismiss}
                     hidden={Boolean(open.file)}
+                    convoId={convoId}
+                    quiet={open.quiet}
                 />
                 {open.file && (
                     <Panel
@@ -304,6 +359,7 @@ export function FilePreviewRoot({
                         row={row.current}
                         host={host.current}
                         split={split}
+                        convoId={convoId}
                     />
                 )}
             </>
@@ -313,11 +369,12 @@ export function FilePreviewRoot({
             client={client}
             request={open.request}
             opener={open.opener}
-            onClose={close}
+            onClose={dismiss}
             row={row.current}
             host={host.current}
             split={split}
-            onTasks={tasks ? close : undefined}
+            convoId={convoId}
+            quiet={open.quiet}
         />
     );
 }

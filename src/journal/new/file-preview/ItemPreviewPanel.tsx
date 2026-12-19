@@ -13,21 +13,12 @@ import { ErrorView } from "../../error-view";
 import { ItemDetail } from "../../tracker/ItemDetail";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { RichTextContext } from "../../markdown";
-import { usePersistedSplit } from "../../use-persisted-split";
-import {
-    clampWidth,
-    filePreviewRoom,
-    hostMinimum,
-    opensDirectly,
-    placePreview,
-    PREVIEW_MIN,
-    PREVIEW_MAX,
-} from "./place";
+import { filePreviewRoom, hostMinimum, opensDirectly, placePreview } from "./place";
+import { SIDE_PANEL_DEFAULT, SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
+import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ClientState } from "../../types";
 import "../for-you/item-detail.pcss";
 import "./item-preview.pcss";
-
-const ITEM_PREVIEW_DEFAULT = 470;
 
 export function ItemPreviewPanel({
     client,
@@ -38,6 +29,8 @@ export function ItemPreviewPanel({
     onClose,
     signal,
     hidden = false,
+    convoId,
+    quiet = false,
 }: {
     client: MatronJournalClient;
     num: number;
@@ -47,6 +40,10 @@ export function ItemPreviewPanel({
     onClose: () => void;
     signal?: AbortSignal;
     hidden?: boolean;
+    /** The chat it sits beside, whose panel width it uses (side-panel.ts). */
+    convoId?: string;
+    /** Shown again for a chat coming back: the focus stays where it is. */
+    quiet?: boolean;
 }): React.ReactElement {
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
     const [record, setRecord] = useState<NonNullable<ClientState["trackerItem"]>>();
@@ -54,9 +51,11 @@ export function ItemPreviewPanel({
     const [attempt, setAttempt] = useState(0);
     const [placement, setPlacement] = useState<{ mode: "sheet" | "over" | "squeeze"; width: number }>({
         mode: "over",
-        width: ITEM_PREVIEW_DEFAULT,
+        width: SIDE_PANEL_DEFAULT,
     });
-    const persisted = usePersistedSplit("matron-list-width.item-preview", ITEM_PREVIEW_DEFAULT, clampWidth, -1);
+    const persisted = useSidePanelWidth(convoId);
+    // Hidden under a file opened from it, the file preview takes Esc first.
+    useSidePanelEscape(onClose, !hidden);
     const panel = useRef<HTMLElement>(null);
     const close = useRef<HTMLButtonElement>(null);
     useEffect(() => {
@@ -92,7 +91,7 @@ export function ItemPreviewPanel({
                       windowWidth: window.innerWidth,
                       room: filePreviewRoom(row, host, panel.current),
                       hostMin: hostMinimum(host, false),
-                      preferred: persisted.width,
+                      preferred: persisted.preferred,
                   });
             setPlacement((old) => (old.mode === next.mode && old.width === next.width ? old : next));
         };
@@ -105,12 +104,13 @@ export function ItemPreviewPanel({
             observer?.disconnect();
             window.removeEventListener("resize", measure);
         };
-    }, [row, host, persisted.width]);
+    }, [row, host, persisted.preferred]);
     useEffect(() => {
-        close.current?.focus({ preventScroll: true });
+        if (!quiet) close.current?.focus({ preventScroll: true });
         return () => {
             if (document.activeElement === document.body) opener.focus({ preventScroll: true });
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [opener]);
     const title = record?.item.title ?? `Item #${num}`;
     return (
@@ -126,13 +126,10 @@ export function ItemPreviewPanel({
                 role={!hidden && placement.mode === "sheet" ? "dialog" : undefined}
                 aria-modal={!hidden && placement.mode === "sheet" ? true : undefined}
                 aria-label="Item preview"
+                data-side-panel=""
                 style={{ width: placement.width, display: hidden ? "none" : undefined }}
                 onKeyDown={(event) => {
-                    if (event.key === "Escape" && !event.defaultPrevented) {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        onClose();
-                    } else if (event.key === "Tab" && placement.mode === "sheet") {
+                    if (event.key === "Tab" && placement.mode === "sheet") {
                         const controls = [
                             ...event.currentTarget.querySelectorAll<HTMLElement>(
                                 'button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]',
@@ -156,19 +153,11 @@ export function ItemPreviewPanel({
                         role="separator"
                         aria-orientation="vertical"
                         aria-label="Resize the item preview"
-                        aria-valuemin={PREVIEW_MIN}
-                        aria-valuemax={PREVIEW_MAX}
-                        aria-valuenow={persisted.width}
+                        aria-valuemin={SIDE_PANEL_MIN}
+                        aria-valuemax={SIDE_PANEL_MAX}
+                        aria-valuenow={persisted.preferred}
                         tabIndex={0}
-                        onKeyDown={(event) => {
-                            const step = event.shiftKey ? 40 : 10;
-                            if (event.key === "ArrowLeft") persisted.resize(persisted.width + step);
-                            else if (event.key === "ArrowRight") persisted.resize(persisted.width - step);
-                            else if (event.key === "Home") persisted.resize(PREVIEW_MAX);
-                            else if (event.key === "End") persisted.resize(PREVIEW_MIN);
-                            else return;
-                            event.preventDefault();
-                        }}
+                        onKeyDown={persisted.onKeyDown}
                         {...persisted.handle}
                     />
                 )}

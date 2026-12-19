@@ -117,7 +117,8 @@ async function toolbar(page, panel, phone, c, state) {
         gap: panel ? "8px" : phone ? "8px 10px" : "10px",
         // The name line (the phone sheet title, 15px by the type roles) and its first-line alignment with Close set the header.
         height: panel ? 64.8 : phone ? 120.1 : 59.4,
-        padding: panel ? "10px 12px" : phone ? "8px 12px 0px" : "8px 12px",
+        // The panel's X sits in the corner (side-panel.pcss); the header keeps room for it on the right.
+        padding: panel ? "10px 52px 10px 12px" : phone ? "8px 12px 0px" : "8px 12px",
         borderBottomWidth: phone ? "0px" : "1px",
         backgroundColor: phone ? "rgba(0, 0, 0, 0)" : c.card,
     });

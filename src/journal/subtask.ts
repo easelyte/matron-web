@@ -16,7 +16,8 @@ Please see LICENSE files in the repository root for full details.
  * "…"). Duplicate titles (the same agent run again) prefer a running child, then the newest.
  *
  * The side pane shares one slot beside the chat with the Tasks & decisions pane (chatSidePane). A
- * subagent wins the slot, as on the Mac; opening either closes the other.
+ * subagent wins the slot, as on the Mac; opening either closes the other, and the file and item
+ * previews take the slot from both (new/side-panel/side-panel.ts: one panel at a time).
  */
 
 import { splitTitle } from "./boxes";
@@ -102,15 +103,8 @@ export function subtaskCandidates(conversations: readonly Conversation[], convoI
 
 /** Below this width of the chat area, the pane covers the chat instead of sitting beside it. */
 export const SIDE_BY_SIDE_MIN_WIDTH = 820;
-/** The chat keeps at least this much room beside the pane. */
+/** The chat keeps at least this much room beside the pane (its width: new/side-panel/side-panel.ts). */
 export const CHAT_COLUMN_MIN_WIDTH = 420;
-/** The pane opens at this width and can be dragged wider, never narrower. */
-export const SIDE_PANE_MIN_WIDTH = 380;
-
-/** A dragged pane width, kept between its minimum and what leaves the chat its minimum. */
-export function clampSidePaneWidth(width: number, areaWidth: number): number {
-    return Math.round(Math.max(SIDE_PANE_MIN_WIDTH, Math.min(width, areaWidth - CHAT_COLUMN_MIN_WIDTH)));
-}
 
 export type ChatSidePane = { kind: "subchat"; parentId: string; childId: string } | { kind: "tasks"; convoId: string };
 

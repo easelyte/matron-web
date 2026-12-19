@@ -38,6 +38,7 @@ import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
 import { AttachmentChip } from "../tracker/ItemAttachments";
 import type { ClientState, NumberLookupOutcome, TrackerAttachment } from "../types";
+import { sidePanelMemory } from "../new/side-panel/side-panel";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
@@ -625,23 +626,21 @@ describe("the file preview panel", () => {
     });
 
     it("remembers the grip width across mounts, clamps it, and resets it", async () => {
-        const key = "matron-list-width.file-preview";
         const request = markdown("md1", "notes.md");
         let aside = await panel(request);
         const grip = () => aside.querySelector(".mn_FilePreview_grip")!;
         await act(async () => grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
-        expect(localStorage.getItem(key)).toBe("390");
+        expect(sidePanelMemory.width()).toBe(390);
         await act(async () => root!.unmount());
         aside = await panel(request);
         expect(grip().getAttribute("aria-valuenow")).toBe("390");
         await act(async () => root!.unmount());
-        localStorage.setItem(key, "700");
+        localStorage.setItem("matron-side-panels", JSON.stringify({ width: 700, chats: [] }));
         aside = await panel(request);
         expect(grip().getAttribute("aria-valuenow")).toBe("520");
-        expect(localStorage.getItem(key)).toBe("700");
         await act(async () => grip().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
         expect(grip().getAttribute("aria-valuenow")).toBe("380");
-        expect(localStorage.getItem(key)).toBeNull();
+        expect(sidePanelMemory.width()).toBe(380);
     });
 
     it("resizes from its grip with the arrow keys, between 320 and 520", async () => {
@@ -691,8 +690,7 @@ describe("the file preview panel follows the page", () => {
     it("restores the displayed preferred width when the page has room again", async () => {
         jest.replaceProperty(window, "innerWidth", 1280);
         windowWide(1280);
-        const key = "matron-list-width.file-preview";
-        localStorage.setItem(key, "520");
+        sidePanelMemory.setWidth(undefined, 520);
         let room = 840;
         jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
             const right = this.querySelector("[data-file-ref]") ? room : 0;
@@ -700,14 +698,14 @@ describe("the file preview panel follows the page", () => {
         });
         const aside = await open(notes);
         expect(aside.style.width).toBe("424px");
-        expect(localStorage.getItem(key)).toBe("520");
+        expect(sidePanelMemory.width()).toBe(520);
         room = 1200;
         await act(async () => {
             window.dispatchEvent(new Event("resize"));
             await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
         });
         expect(aside.style.width).toBe("520px");
-        expect(localStorage.getItem(key)).toBe("520");
+        expect(sidePanelMemory.width()).toBe(520);
     });
 
     it("closes when the window narrows under 1000", async () => {

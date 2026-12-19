@@ -272,6 +272,7 @@ import {
 } from "./markdown-preview";
 import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
 import { FilePreviewHost } from "./new/file-preview/host";
+import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -9836,15 +9837,23 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     }, [markdownPreview.target, closeFileViewer]);
     const closeMarkdownPreviewPanel = markdownPreview.close;
     const closeFileViewerPanel = fileViewer.close;
+    // The chat's side pane gives up the slot: one panel at a time (new/side-panel/side-panel.ts).
+    const closeSidePane = useCallback(() => {
+        const pane = chatSidePane(client.getSnapshot());
+        if (pane?.kind === "subchat") client.closeSubChat();
+        else if (pane?.kind === "tasks") client.toggleChatTasks(false);
+    }, [client]);
     // The file preview takes the slot beside the view: the panels and the chat's side pane give it up.
     const closePreviewNeighbours = useCallback(() => {
         closeMarkdownPreviewPanel();
         closeFileViewerPanel();
-        const pane = chatSidePane(client.getSnapshot());
-        if (pane?.kind === "subchat") client.closeSubChat();
-        // The new tasks look keeps the task sidebar open under the preview (SH-16 option C).
-        else if (pane?.kind === "tasks" && !tasksLook) client.toggleChatTasks(false);
-    }, [client, closeMarkdownPreviewPanel, closeFileViewerPanel, tasksLook]);
+        closeSidePane();
+    }, [closeSidePane, closeMarkdownPreviewPanel, closeFileViewerPanel]);
+    // So do the Markdown inspector and the file viewer when they open.
+    const inspectorOpen = Boolean(markdownPreview.target || fileViewer.target);
+    useEffect(() => {
+        if (inspectorOpen) closeSidePane();
+    }, [inspectorOpen, closeSidePane]);
     // Every tracker link in markdown shows what its number points at (tracker-link-title.tsx).
     const trackerLinkInfo = useCallback<TrackerLinkInfo>((user, num) => client.trackerLinkInfo(user, num), [client]);
     const closeMarkdownPreview = markdownPreview.close;
@@ -9892,7 +9901,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             // Any inner overlay still mounted → it owns this press; defer.
             if (
                 document.querySelector(
-                    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, .mj_MdPreview, [role='menu']",
+                    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, .mj_MdPreview, [data-side-panel], [role='menu']",
                 )
             ) {
                 return;
@@ -9989,8 +9998,19 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // the chat's Tasks & decisions. Only the subagent pane measures the chat area; the Tasks pane
     // decides from its own media query whether it covers the chat.
     const sidePane = chatSidePane(state);
-    // The task sidebar under the file preview, in the new tasks look.
+    // The task sidebar open in the new tasks look: a file tapped in it opens the preview in its place.
     const tasksBeneath = tasksLook && sidePane?.kind === "tasks" && !!state.chatTasks;
+    // Per chat, the pane that was open comes back with the chat (new/side-panel/side-panel.ts).
+    const sidePaneChat = chatOnScreen ? state.selectedConversationId : undefined;
+    useChatSidePanelMemory(client, sidePaneChat, sidePane);
+    // The chat's side pane opening takes the slot from the Markdown inspector and the file viewer.
+    const sidePaneOpen = sidePane?.kind;
+    useEffect(() => {
+        if (sidePaneOpen) {
+            closeMarkdownPreviewPanel();
+            closeFileViewerPanel();
+        }
+    }, [sidePaneOpen, closeMarkdownPreviewPanel, closeFileViewerPanel]);
     const chatAreaRef = useRef<HTMLDivElement>(null);
     const [settingsHost, setSettingsHost] = useState<HTMLDivElement | null>(null);
     const chatArea = useChatArea(appContent, chatAreaRef, sidePane?.kind === "subchat");
@@ -10298,6 +10318,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
                             )}
                             tasks={tasksBeneath}
+                            convoId={sidePaneChat}
                             closeOthers={closePreviewNeighbours}
                             viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
                         />

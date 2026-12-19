@@ -17,7 +17,8 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { usePersistedSplit } from "./use-persisted-split";
+import { useSidePanelEscape, useSidePanelWidth } from "./new/side-panel/use-side-panel";
+import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "./new/side-panel/side-panel";
 import { ChatsLookContext } from "./chats-look";
 import { RichTextContext } from "./markdown";
 import { lookAttribute, useLook } from "./look";
@@ -28,7 +29,7 @@ import { MarkdownPreviewContext, type MarkdownPreviewContextValue, useMarkdownPr
 import { DetailBack } from "./new/shell/BackHistory";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 import { displayTitle } from "./SessionTag";
-import { clampSidePaneWidth, SIDE_PANE_MIN_WIDTH } from "./subtask";
+import { CHAT_COLUMN_MIN_WIDTH } from "./subtask";
 import { paneCoversChat, type ChatArea } from "./subchat-area";
 export { paneCoversChat, useChatArea, type ChatArea } from "./subchat-area";
 import { childrenOf, type Conversation, type JournalEvent } from "./types";
@@ -38,10 +39,6 @@ export interface SubChatRow {
     event: JournalEvent;
     content: React.ReactNode;
 }
-
-// Overlays that own Escape while they are open; the covering pane defers to them.
-const PANE_ESCAPE_OWNERS =
-    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_HeaderMenu, [role='menu']";
 
 function isNearBottom(node: HTMLElement): boolean {
     return node.scrollHeight - node.scrollTop - node.clientHeight < 80;
@@ -148,52 +145,26 @@ export function SubChatPane({
     useEffect(() => {
         if (covering) closeRef.current?.focus();
     }, [covering]);
-    // Covering the chat, the pane is a page on top of it: Escape goes back, unless an overlay on
-    // top (the media viewer, a menu) owns the press.
-    useEffect(() => {
-        if (!covering) return undefined;
-        const onKey = (event: KeyboardEvent): void => {
-            if (event.key !== "Escape" || event.defaultPrevented) return;
-            if (document.querySelector(PANE_ESCAPE_OWNERS)) return;
-            event.preventDefault();
-            client.closeSubChat();
-        };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [covering, client]);
+    // Esc closes the pane (side-panel.ts), unless an overlay on top, a menu or a field owns the press.
+    const closePane = useCallback(() => client.closeSubChat(), [client]);
+    useSidePanelEscape(closePane);
 
-    const areaWidth = area?.room ?? 0;
-    const split = usePersistedSplit(
-        "matron-list-width.subchat",
-        SIDE_PANE_MIN_WIDTH,
-        (width) => clampSidePaneWidth(width, areaWidth),
-        area ? -1 : 0,
-    );
+    // One width for the panels beside a chat (side-panel.ts), less what leaves the chat its minimum.
+    const maxWidth = area
+        ? Math.max(SIDE_PANEL_MIN, Math.min(SIDE_PANEL_MAX, area.room - CHAT_COLUMN_MIN_WIDTH))
+        : SIDE_PANEL_MAX;
+    const split = useSidePanelWidth(parentId, maxWidth);
     const shownWidth = split.width;
-    const maxWidth = clampSidePaneWidth(Infinity, areaWidth);
-    // The handle sits on the pane's left edge: left widens the pane, right narrows it.
-    const onResizeKey = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-        if (!area) return;
-        const step = event.shiftKey ? 64 : 16;
-        let next: number | undefined;
-        if (event.key === "ArrowLeft") next = shownWidth + step;
-        else if (event.key === "ArrowRight") next = shownWidth - step;
-        else if (event.key === "Home") next = SIDE_PANE_MIN_WIDTH;
-        else if (event.key === "End") next = maxWidth;
-        if (next === undefined) return;
-        event.preventDefault();
-        split.resize(next);
-    };
 
-    const style: React.CSSProperties | undefined = chatsSkin
-        ? undefined
-        : covering && area
-          ? { left: area.left, top: area.top, height: area.bottom - area.top }
-          : { width: shownWidth };
+    const style: React.CSSProperties | undefined = covering
+        ? chatsSkin || !area
+            ? undefined
+            : { left: area.left, top: area.top, height: area.bottom - area.top }
+        : { width: shownWidth };
 
     return (
         <>
-            {!covering && !chatsSkin && (
+            {!covering && (
                 <div
                     className="mj_ResizeHandle mj_ResizeHandle--horizontal mj_SubChatPane_resizer"
                     role="separator"
@@ -201,10 +172,10 @@ export function SubChatPane({
                     aria-orientation="vertical"
                     aria-label="Resize subagent pane"
                     aria-valuenow={shownWidth}
-                    aria-valuemin={SIDE_PANE_MIN_WIDTH}
+                    aria-valuemin={SIDE_PANEL_MIN}
                     aria-valuemax={maxWidth}
                     {...split.handle}
-                    onKeyDown={onResizeKey}
+                    onKeyDown={split.onKeyDown}
                 >
                     <div />
                 </div>
@@ -214,6 +185,7 @@ export function SubChatPane({
                 {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
                 ref={asideRef}
                 className={`mj_SubChatPane${covering ? " mj_SubChatPane_covering" : ""}`}
+                data-side-panel=""
                 style={style}
                 aria-label={`Subagent ${title}`}
             >

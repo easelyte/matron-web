@@ -211,6 +211,15 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
+                    // Every side panel (Tasks, subagent, file and item previews) loads the
+                    // panel hooks and the shared X; keep one copy rather than one per panel.
+                    sidePanelShared: {
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/]new[\\/]side-panel[\\/](?:side-panel\.ts|use-side-panel\.ts|side-panel\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
                     // The preview placement helper already serves all these consumers.
                     // Keep the scoped preview styles with it instead of adding another
                     // independent runtime chunk mapping.
