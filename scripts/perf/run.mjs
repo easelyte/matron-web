@@ -114,6 +114,12 @@ function bundleSizes() {
         deferredModules.filter((module) => sources.some((source) => source.endsWith(module))),
     );
     if (eager.length) throw new Error(`Interaction-only modules in startup chunks: ${eager.join(", ")}`);
+    // The PDF preview only paints pages to a canvas. pdf.js's annotation editor (its UI strings are
+    // the `pdfjs-editor-` ids) is cut loose by the pdfjs-dist patch and must stay out of the build.
+    const editorChunks = files.filter(
+        (file) => file.endsWith(".js") && fs.readFileSync(path.join(assets, file), "utf8").includes("pdfjs-editor-"),
+    );
+    if (editorChunks.length) throw new Error(`pdf.js's annotation editor is in the bundle: ${editorChunks.join(", ")}`);
     // The app parses Markdown but never writes it: the serializer remark-gfm would bring has no use.
     const serializer = "/node_modules/mdast-util-to-markdown/lib/index.js";
     if (jsSources.some(({ sources }) => sources.some((source) => source.endsWith(serializer)))) {

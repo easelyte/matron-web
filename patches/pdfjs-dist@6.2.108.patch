@@ -1,8 +1,64 @@
 diff --git a/build/pdf.mjs b/build/pdf.mjs
-index 184f0cfc3275aff6d68b8abce5c6344d39887399..c330bb34acd89f69671b4b79cc25b086c9f32d30 100644
+index 184f0cfc3275aff6d68b8abce5c6344d39887399..e58cd537ee587c2fd45b39f2cf637d79037eefca 100644
 --- a/build/pdf.mjs
 +++ b/build/pdf.mjs
-@@ -26486,7 +26486,12 @@ class AnnotationEditorLayer {
+@@ -6746,6 +6746,11 @@ const SerializableEmpty = Object.freeze({
+   hash: "",
+   transfer: undefined
+ });
++// The storage's checks for a live editor are the only path from the document and page API to the
++// annotation editor (AnnotationEditor, its UI manager, toolbars, alt text and outliners). An app
++// that only renders pages to a canvas never creates an editor, so every check is false there. This
++// local class stands in for AnnotationEditor in them, so bundlers can drop the editor code.
++class StoredAnnotationEditor {}
+ class AnnotationStorage {
+   #modified = false;
+   #modifiedIds = null;
+@@ -6769,14 +6774,14 @@ class AnnotationStorage {
+     if (storedValue === undefined) {
+       return;
+     }
+-    if (storedValue instanceof AnnotationEditor) {
++    if (storedValue instanceof StoredAnnotationEditor) {
+       this.#editorsMap.delete(storedValue.annotationElementId);
+     }
+     this.#storage.delete(key);
+     if (this.#storage.size === 0) {
+       this.resetModified();
+     }
+-    if (this.#storage.values().some(v => v instanceof AnnotationEditor)) {
++    if (this.#storage.values().some(v => v instanceof StoredAnnotationEditor)) {
+       return;
+     }
+     this.onAnnotationEditor?.(null);
+@@ -6798,7 +6803,7 @@ class AnnotationStorage {
+     if (modified) {
+       this.#setModified();
+     }
+-    if (value instanceof AnnotationEditor) {
++    if (value instanceof StoredAnnotationEditor) {
+       (this.#editorsMap ||= new Map()).set(value.annotationElementId, value);
+       this.onAnnotationEditor?.(value.constructor._type);
+     }
+@@ -6834,7 +6839,7 @@ class AnnotationStorage {
+     const context = Object.create(null);
+     let hasBitmap = false;
+     for (const [key, val] of this.#storage) {
+-      const serialized = val instanceof AnnotationEditor ? val.serialize(false, context) : val;
++      const serialized = val instanceof StoredAnnotationEditor ? val.serialize(false, context) : val;
+       if (val.page) {
+         val.pageIndex = val.page._pageIndex;
+         delete val.page;
+@@ -6864,7 +6869,7 @@ class AnnotationStorage {
+     let numberOfEditedComments = 0;
+     let numberOfDeletedComments = 0;
+     for (const value of this.#storage.values()) {
+-      if (!(value instanceof AnnotationEditor)) {
++      if (!(value instanceof StoredAnnotationEditor)) {
+         if (value.popup) {
+           if (value.popup.deleted) {
+             numberOfDeletedComments += 1;
+@@ -26486,7 +26491,12 @@ class AnnotationEditorLayer {
    #lastPointerDownTimestamp = -1;
    #uiManager;
    static _initialized = false;
@@ -16,7 +72,7 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..c330bb34acd89f69671b4b79cc25b086
    constructor({
      uiManager,
      pageIndex,
-@@ -27913,75 +27918,7 @@ class TextLayerImages {
+@@ -27913,75 +27923,7 @@ class TextLayerImages {
  
  
  
