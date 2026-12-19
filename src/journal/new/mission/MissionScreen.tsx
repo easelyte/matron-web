@@ -15,6 +15,10 @@ Please see LICENSE files in the repository root for full details.
  * columns by who has them, with the closed ones fetched when the board opens.
  *
  * The "…" menu and the tasks card offer Close mission… and Move to project…; both open a sheet.
+ *
+ * The brief layout (`layout="brief"`, staged behind look.mission=next) sets the head in the bar
+ * title role with the health and due marks, and leads the Overview with where the mission stands
+ * (MissionBrief.tsx) in place of the Status card.
  */
 
 import { snippetText } from "../../plain-text";
@@ -23,7 +27,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronLeftIcon, ChevronRightIcon, ClipboardIcon, CloseIcon, KebabIcon, ProjectsIcon } from "../../icons";
 import { MarkdownBody } from "../../markdown";
-import { displayRawTitle } from "../../SessionTag";
 import type {
     MissionConversation,
     MissionDetail,
@@ -41,11 +44,14 @@ import {
     boardColumns,
     closeQuestion,
     conversationGroups,
+    conversationTitle,
     convoDot,
     MILESTONE_STEP,
     shownMilestones,
+    type MissionLayout,
     type MissionTab,
 } from "./model";
+import { BriefHeadMarks, BriefLead } from "./MissionBrief";
 import "../legacy-palette.pcss";
 import "./mission.pcss";
 import { shortAge } from "../page/parts";
@@ -63,6 +69,8 @@ export interface MissionScreenProps {
     project?: Pick<Project, "num" | "title"> | null;
     now: number;
     initialTab?: MissionTab;
+    /** Today's cards, or the brief layout staged behind look.mission=next. */
+    layout?: MissionLayout;
     onBack: () => void;
     onOpenProject?: (num: number) => void;
     onOpenItem: (num: number) => void;
@@ -82,11 +90,7 @@ export interface MissionScreenProps {
 }
 
 function ConvoRow({ convo, onOpen }: { convo: MissionConversation; onOpen: (id: string) => void }): React.ReactElement {
-    const title = convo.auto_title?.trim()
-        ? displayRawTitle(convo.auto_title)
-        : convo.title
-          ? displayRawTitle(convo.title)
-          : convo.id;
+    const title = conversationTitle(convo);
     return (
         <button type="button" className="mn_ConvoRow" title="Open this chat" onClick={() => onOpen(convo.id)}>
             <span className={`mn_Dot mn_Dot_${convoDot(convo)}`} aria-hidden="true" />
@@ -344,6 +348,7 @@ export function MissionScreen({
     project,
     now,
     initialTab = "overview",
+    layout = "cards",
     onBack,
     onOpenProject,
     onOpenItem,
@@ -412,6 +417,7 @@ export function MissionScreen({
         : null;
     const canMove = !closed && !!onMove && moveTargets.some((target) => target.id !== mission.project_id);
     const canClose = !closed && !!onClose;
+    const brief = layout === "brief";
 
     const menuItems: MenuItem[] = [
         ...(canClose
@@ -574,6 +580,7 @@ export function MissionScreen({
             className="mn_PageHost mn_MissionHost"
             data-closed={closed || undefined}
             data-crumb={project ? "" : undefined}
+            data-layout={brief ? "brief" : undefined}
         >
             <div className="mn_Page">
                 <div className="mn_PageHead">
@@ -598,7 +605,7 @@ export function MissionScreen({
                     ) : null}
                     <TrackerHeadArrows />
                     <span className="mn_Break mn_Break_top" aria-hidden="true" />
-                    <span className="mn_Num mn_MissionNum">#{mission.num}</span>
+                    {brief ? null : <span className="mn_Num mn_MissionNum">#{mission.num}</span>}
                     <div className="mn_Heading">
                         {project ? (
                             <button
@@ -616,10 +623,11 @@ export function MissionScreen({
                         {project ? <span className="mn_Break mn_Break_crumb" aria-hidden="true" /> : null}
                         <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
                     </div>
+                    {brief ? <BriefHeadMarks mission={mission} /> : null}
                     {closed ? (
                         <span className="mn_StateTag">{handedTo ? `Handed to ${handedTo}` : "Closed"}</span>
                     ) : null}
-                    <NeedsYouPill count={columns.needsYou.length} />
+                    {brief ? null : <NeedsYouPill count={columns.needsYou.length} />}
                     <span className="mn_Break mn_Break_tabs" aria-hidden="true" />
                     {tabs}
                 </div>
@@ -635,6 +643,23 @@ export function MissionScreen({
                         load={load}
                         showDone={!!loadClosedItems}
                     />
+                ) : brief ? (
+                    <>
+                        <BriefLead detail={detail} now={now} onTrackerLink={onTrackerLink} />
+                        {closedCard}
+                        <div className="mn_Cols">
+                            <div className="mn_Col">
+                                {chatsCard}
+                                {milestonesCard}
+                            </div>
+                            <div className="mn_Col">
+                                {needsCard}
+                                {tasksCard}
+                                {sharedWith}
+                                {aboutCard}
+                            </div>
+                        </div>
+                    </>
                 ) : (
                     <>
                         {closedCard}

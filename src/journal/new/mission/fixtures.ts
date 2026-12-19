@@ -138,3 +138,25 @@ export function missionFixture(now: number): { detail: MissionDetail; project: P
     };
     return { detail, project, others };
 }
+
+/**
+ * The brief layout's extras on the same mission (look.mission=next): a status in two paragraphs
+ * (the lead, then the rest), the activity rollup and when it last moved. Health and due are not
+ * sent by the journal yet; pass them to see the head's marks.
+ */
+export function briefMissionFixture(
+    detail: MissionDetail,
+    now: number,
+    marks: { health?: string | null; due?: string | null } = {},
+): MissionDetail {
+    Object.assign(detail.mission, {
+        status:
+            "The poll backoff is merged. One animation still fires in hidden tabs.\n\n" +
+            "Hidden tabs now poll once a minute, down from every five seconds. I need your call on whether to pause the websocket heartbeat too.",
+        activity: "running",
+        last_activity_at: now - 22 * MIN,
+    });
+    if (marks.health) detail.mission.health = marks.health as MissionDetail["mission"]["health"];
+    if (marks.due) detail.mission.due = marks.due;
+    return detail;
+}

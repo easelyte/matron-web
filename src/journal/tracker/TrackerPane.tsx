@@ -78,7 +78,8 @@ export function TrackerPane({
         ((forYouLook === "new" && view === "inbox" && selectedProjectId == null) ||
             (memoriesLook === "new" && view === "memories") ||
             newSearch);
-    // The mission page in the new look replaces the current one when its switch is on.
+    // The mission page in the new look replaces the current one when its switch is on; `next`
+    // stages its brief layout (look.ts).
     const missionLook = useLook("mission");
     // Likewise the project page, behind look.projects.
     const projectsLook = useLook("projects");
@@ -199,7 +200,7 @@ export function TrackerPane({
         client.moveTrackerMission(missionId, projectId);
 
     const newMissionShown =
-        missionLook === "new" &&
+        missionLook !== "current" &&
         view === "missions" &&
         selectedMissionId != null &&
         state.trackerMission?.mission?.num === selectedMissionId;
@@ -324,9 +325,10 @@ export function TrackerPane({
                             </button>
                         </div>
                     ) : null}
-                    {missionLook === "new" ? (
+                    {missionLook !== "current" ? (
                         <MissionMount
                             client={client}
+                            layout={missionLook === "next" ? "brief" : "cards"}
                             detail={state.trackerMission}
                             project={state.projectsUnsupported ? null : missionProject}
                             projects={state.projectsUnsupported ? undefined : state.projects}
