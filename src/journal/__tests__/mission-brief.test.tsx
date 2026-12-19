@@ -301,6 +301,9 @@ describe("Done so far", () => {
             { url: "https://github.com/example/app/pull/42#issuecomment-1", repo: "example/app", num: 42 },
         ]);
         expect(withoutPrUrls("See https://github.com/example/app/pull/42#issuecomment-1.")).toBe("See.");
+        expect(prLinks("**https://github.com/example/app/pull/42/files**")[0].url).toBe(
+            "https://github.com/example/app/pull/42/files",
+        );
         expect(prLinks("`https://github.com/example/app/pull/42/files`")[0].url).toBe(
             "https://github.com/example/app/pull/42/files",
         );

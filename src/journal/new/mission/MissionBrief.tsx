@@ -223,7 +223,15 @@ export function DoneTimeline({
                 ) : null}
             </h2>
             {rows.length === 0 ? (
-                <p className="mn_BriefEmpty">{inputsOnly ? "None of your inputs yet." : "Nothing done yet."}</p>
+                <p className="mn_BriefEmpty">
+                    {inputsOnly
+                        ? "None of your inputs yet."
+                        : closed === null && decisions && !decisions.failed
+                          ? "Loading…"
+                          : decisions?.failed
+                            ? "No milestones yet."
+                            : "Nothing done yet."}
+                </p>
             ) : (
                 <ol className="mn_DoneList">
                     {shown.map((row) => (

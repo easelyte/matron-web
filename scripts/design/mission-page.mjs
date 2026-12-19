@@ -46,6 +46,7 @@ export const ELEMENTS = [
     ["meta", ".mn_BriefH_note"],
     ["meta", ".mn_DoneRow_when"],
     ["item", ".mn_DoneRow_title"],
+    ["body", ".mn_DoneRow_decided"],
     ["meta", ".mn_DoneRow_sub"],
     ["meta", ".mn_DonePr"],
 ];

@@ -230,7 +230,7 @@ export interface PrLink {
 
 // A PR address with whatever follows it (/files, ?query, #comment), short of trailing punctuation.
 const PR_URL =
-    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?![\w])(?:[/?#][^\s<>()[\]`]*[^\s<>()[\]`.,;:!?'"])?/g;
+    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?![\w])(?:[/?#][^\s<>()[\]`*]*[^\s<>()[\]`*.,;:!?'"])?/g;
 
 /** The GitHub pull requests a text links to, once each, in the order written. */
 export function prLinks(...texts: readonly (string | null | undefined)[]): PrLink[] {
