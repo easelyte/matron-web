@@ -65,6 +65,8 @@ export interface ForYouItem {
      * user or has an answer that cannot be given in one tap.
      */
     consentAnswers?: string[];
+    /** The chat that filed the item, when it can be opened from here: the row menu's "Go to chat". */
+    ownerChat?: { id: string; title: string };
 }
 
 /** An approval's yes and no answers, from its own labels; undefined for anything else. */

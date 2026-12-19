@@ -283,6 +283,52 @@ try {
         check(errors.length === 0, width + ": no page errors");
         await context.close();
     }
+    // The row menu names the owner chat: "Go to chat", right after "Open in detail", in the menu a
+    // right-click opens (Mac and web) or a long-press opens (phone). It
+    // leaves For you for that chat.
+    for (const width of [1280, 700, 390]) {
+        const phone = width === 390;
+        const { context, page, errors } = await openPage(browser, {
+            viewport: { width, height: 844 },
+            now,
+            theme: "light",
+            url:
+                base +
+                "/?screen=for-you&state=list&view=list&theme=light&look.for-you=new&look.shell=new&platform=" +
+                (phone ? "iphone" : "web"),
+        });
+        const rows = page.locator(".mn_FyRow");
+        await rows.first().waitFor();
+        const label = `${width} viewport: row menu`;
+        const row = rows.first();
+        if (phone) {
+            const box = await row.boundingBox();
+            const cdp = await context.newCDPSession(page);
+            const touchPoints = [{ x: box.x + 40, y: box.y + box.height / 2 }];
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints });
+            await page.waitForTimeout(700);
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        } else {
+            await row.click({ button: "right", position: { x: 40, y: 20 } });
+        }
+        const menu = page.locator(".mn_Menu[role=menu]");
+        await menu.waitFor();
+        const labels = (await menu.locator("[role=menuitem]").allInnerTexts()).map((t) => t.trim());
+        const at = labels.indexOf("Go to chat");
+        check(at > 0 && labels[at - 1] === "Open in detail", `${label}: Go to chat after Open in detail (${labels})`);
+        // The For you menu has no caption style, so neither menu is headed.
+        check((await menu.locator(".mn_Menu_caption").count()) === 0, `${label}: no heading`);
+        if (phone)
+            check((await page.locator(".mn_ForYou[data-has-detail]").count()) === 0, `${label}: press opens no item`);
+        if (at >= 0) await menu.locator("[role=menuitem]").nth(at).click();
+        await page
+            .locator(".mn_FyList")
+            .waitFor({ state: "detached", timeout: 5000 })
+            .catch(() => undefined);
+        check((await page.locator(".mn_FyList").count()) === 0, `${label}: Go to chat leaves For you`);
+        check(errors.length === 0, `${width} viewport: row menu, no page errors`);
+        await context.close();
+    }
 } finally {
     await browser.close();
     server.close();

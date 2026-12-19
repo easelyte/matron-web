@@ -85,6 +85,21 @@ export function itemOriginParts(
     return { box: box?.trim() || undefined, title: title?.trim() || undefined };
 }
 
+/**
+ * The chat that filed an item, when it can be opened: it is in this account's conversation list.
+ * Null for an item with no origin (granted or shared) and for a chat that is gone or not this
+ * account's, as the item header treats them. The title is the header's: the chat's, else the label.
+ */
+export function itemOwnerChat(
+    item: Pick<TrackerItem, "origin_convo_id" | "origin_convo_title" | "origin_device_id">,
+    conversations: Conversation[],
+    agents: AgentRosterEntry[] | undefined,
+): { id: string; title: string } | null {
+    if (!item.origin_convo_id || !conversations.some((convo) => convo.id === item.origin_convo_id)) return null;
+    const parts = itemOriginParts(item, conversations, agents);
+    return { id: item.origin_convo_id, title: parts.title ?? conversationLabel(parts.box, parts.title) };
+}
+
 /** Who an agent's comment is headed with: its box and, when known, the conversation that wrote it
  *  (`convoId` is set only then, so the header can open it). */
 export interface CommentAuthor {

@@ -24,6 +24,7 @@ import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
 
 export { itemLink } from "../../link-path";
 import { itemLink } from "../../link-path";
+import { itemOwnerChat } from "../../tracker/item-context";
 
 /** What decides whether a loaded thread is still the item's: a new comment moves either. */
 function threadKey(item: Pick<TrackerItem, "comment_count" | "last_comment_at">): string {
@@ -92,6 +93,9 @@ function useRowThreads(
     );
 }
 
+/** A state without its conversation list (not loaded yet): no row offers Go to chat. */
+const NO_CONVERSATIONS: ClientState["conversations"] = [];
+
 export function ForYouMount({
     client,
     state,
@@ -154,20 +158,29 @@ export function ForYouMount({
 
     const inbox = state.inboxItems;
     const done = state.inboxDone?.items;
+    const conversations = state.conversations ?? NO_CONVERSATIONS;
     const threadOf = useRowThreads(client, state, inbox);
+    // The row menu's "Go to chat": only for a chat in this account's list, as the item header links.
+    const withOwnerChat = useCallback(
+        (item: TrackerItem, mapped: ForYouItem): ForYouItem => {
+            const ownerChat = itemOwnerChat(item, conversations, agents);
+            return ownerChat ? { ...mapped, ownerChat } : mapped;
+        },
+        [conversations, agents],
+    );
     const items = useMemo(
-        () => (inbox ?? []).map((item) => fromTrackerItem(item, names, threadOf(item))),
-        [inbox, names, threadOf],
+        () => (inbox ?? []).map((item) => withOwnerChat(item, fromTrackerItem(item, names, threadOf(item)))),
+        [inbox, names, threadOf, withOwnerChat],
     );
     const doneItems = useMemo(
         () =>
             done
                 ? done.map((item) => {
-                      const mapped = fromTrackerItem(item, names);
+                      const mapped = withOwnerChat(item, fromTrackerItem(item, names));
                       return mapped.open ? { ...mapped, answered: true } : mapped;
                   })
                 : undefined,
-        [done, names],
+        [done, names, withOwnerChat],
     );
     const byNum = useMemo(() => {
         const map = new Map<number, ForYouItem>();
@@ -226,6 +239,13 @@ export function ForYouMount({
                     return;
                 case "open":
                     client.openTrackerItem(num);
+                    return;
+                case "go-to-chat":
+                    // As the item header's owner chat link: leave For you for that chat.
+                    if (item?.ownerChat) {
+                        client.closeTrackerView();
+                        void client.selectConversation(item.ownerChat.id);
+                    }
                     return;
                 case "copy-link": {
                     const session = client.getSnapshot().session;
