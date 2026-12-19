@@ -371,53 +371,66 @@ function MediaCard({
     const ratio = dims ? dims.width / dims.height : videoEvent(events[0]) ? 16 / 9 : 1;
     const audio = audioEvent(events[0]);
     const Row = audio ? AudioRow : MediaTile;
+    // Media sits bare at its own size; its caption is an ordinary text bubble under it, sized to its own
+    // text. It keeps the last event's row handlers, so the message menu treats both as one message.
     const captionNode = caption && (
         <div
-            className={audio ? "mn_AudioCaption" : "mn_MediaCaption"}
+            className={audio ? "mn_AudioCaption" : "mn_MediaCaption mn_CaptionBubble"}
             ref={captionRef}
             {...tileHandlers(rowHandlers, last, captionRef)}
         >
             {caption}
         </div>
     );
-    return (
-        <>
-            <div
-                className={
-                    audio
-                        ? "mn_AudioCard mn_MediaCard_captioned"
-                        : `mn_MediaCard${caption ? " mn_MediaCard_captioned" : ""}${single ? " mn_MediaCard_single" : ""}${single && !videoEvent(events[0]) ? " mn_MediaCard_image" : ""}`
-                }
-                style={
-                    !audio && single
-                        ? ({
-                              "--mn-media-ratio": ratio,
-                              "--mn-media-height": dims ? `${dims.height}px` : "100%",
-                              "--mn-media-native": dims && !videoEvent(events[0]) ? `${dims.width}px` : "100%",
-                          } as React.CSSProperties)
-                        : undefined
-                }
-            >
-                <div className={audio ? undefined : single ? "mn_MediaSingle" : `mn_MediaGrid ${gridClass}`}>
-                    {items.map((item, index) => (
-                        <Row
-                            key={events[index].seq}
-                            client={client}
-                            event={events[index]}
-                            item={item}
-                            rowHandlers={rowHandlers}
-                            anchorSeq={anchorSeq}
-                            onDimensions={single ? (width, height) => setMeasured({ width, height }) : undefined}
-                            more={index === 3 ? items.length - 4 : undefined}
-                            hidden={index >= 4}
-                            findMatch={findMatches?.get(events[index].seq)}
-                        />
-                    ))}
-                </div>
-                {!audio && captionNode}
+    const card = (
+        <div
+            className={
+                audio
+                    ? "mn_AudioCard mn_MediaCard_captioned"
+                    : `mn_MediaCard${single ? " mn_MediaCard_single" : ""}${single && !videoEvent(events[0]) ? " mn_MediaCard_image" : ""}`
+            }
+            style={
+                !audio && single
+                    ? ({
+                          "--mn-media-ratio": ratio,
+                          "--mn-media-height": dims ? `${dims.height}px` : "100%",
+                          "--mn-media-native": dims && !videoEvent(events[0]) ? `${dims.width}px` : "100%",
+                      } as React.CSSProperties)
+                    : undefined
+            }
+        >
+            <div className={audio ? undefined : single ? "mn_MediaSingle" : `mn_MediaGrid ${gridClass}`}>
+                {items.map((item, index) => (
+                    <Row
+                        key={events[index].seq}
+                        client={client}
+                        event={events[index]}
+                        item={item}
+                        rowHandlers={rowHandlers}
+                        anchorSeq={anchorSeq}
+                        onDimensions={single ? (width, height) => setMeasured({ width, height }) : undefined}
+                        more={index === 3 ? items.length - 4 : undefined}
+                        hidden={index >= 4}
+                        findMatch={findMatches?.get(events[index].seq)}
+                    />
+                ))}
             </div>
-            {audio && captionNode}
-        </>
+        </div>
+    );
+    if (!captionNode) return card;
+    if (audio)
+        return (
+            <>
+                {card}
+                {captionNode}
+            </>
+        );
+    // The group stacks the two with one small gap and aligns them to the sender's side.
+    return (
+        <div className="mn_MediaWithCaption">
+            {card}
+            {captionNode}
+        </div>
     );
 }
 

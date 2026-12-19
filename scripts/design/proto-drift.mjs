@@ -167,7 +167,8 @@ const screens = {
             "screen=chats&media=1&mediaCases=normal",
             {
                 "phone-tile-rule": [".mn_MediaGrid .mn_MediaTile", ".mn_MediaGrid"],
-                "caption-width": [".mn_MediaCard .mn_MediaCaption", ".mn_MediaCard"],
+                // A captioned card stays at its picture's width; the caption is its own bubble after it.
+                "caption-card": [".mn_MediaWithCaption > .mn_MediaCard", ".mj_ChatView_messageList"],
                 "media-box": [".mn_MediaCard_image .mn_MediaSingle", ".mn_MediaCard"],
             },
         ],
@@ -326,7 +327,7 @@ const properties = {
     "file-csv-cell": ["fontSize", "padding", "border", "sampleLimit"],
     "file-badge-card": ["radius", "background", "badgeOnly"],
     "file-badge": ["fontSize", "fontWeight", "radius", "padding", "colour", "background"],
-    "caption-width": ["width"],
+    "caption-card": ["width"],
     "media-box": ["width", "height"],
     "phone-tile-rule": ["tileThreshold"],
     "milestone-title": ["fontSize", "fontWeight", "lineHeight", "clamp"],

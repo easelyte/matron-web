@@ -1213,8 +1213,8 @@
         "media": {
             "iphone": {
                 "dark": {
-                    "caption-width": {
-                        "width": 360
+                    "caption-card": {
+                        "width": 144
                     },
                     "media-box": {
                         "height": 240,
@@ -1225,8 +1225,8 @@
                     }
                 },
                 "light": {
-                    "caption-width": {
-                        "width": 360
+                    "caption-card": {
+                        "width": 144
                     },
                     "media-box": {
                         "height": 240,
@@ -1239,8 +1239,8 @@
             },
             "mac": {
                 "dark": {
-                    "caption-width": {
-                        "width": 858
+                    "caption-card": {
+                        "width": 192
                     },
                     "media-box": {
                         "height": 320,
@@ -1248,8 +1248,8 @@
                     }
                 },
                 "light": {
-                    "caption-width": {
-                        "width": 858
+                    "caption-card": {
+                        "width": 192
                     },
                     "media-box": {
                         "height": 320,

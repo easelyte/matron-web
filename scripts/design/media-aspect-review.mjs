@@ -41,7 +41,11 @@ try {
                     await card.locator("img").evaluate((img) => img.decode());
                     const tap = card.locator(".mn_MediaImageButton,.mj_ImageFrame");
                     const geometry = await card.evaluate((el) => {
-                        const cap = el.querySelector(".mn_MediaCaption,figcaption").getBoundingClientRect();
+                        // The new look's caption is its own bubble right after the card.
+                        const cap = (
+                            el.querySelector("figcaption") ??
+                            el.closest(".mn_MediaWithCaption").querySelector(":scope > .mn_MediaCaption")
+                        ).getBoundingClientRect();
                         const button = el.querySelector(".mn_MediaImageButton,.mj_ImageFrame").getBoundingClientRect();
                         const frame = el.querySelector(".mn_MediaSingle,.mj_ImageFrame").getBoundingClientRect();
                         const tile = el.querySelector(".mn_MediaTile,.mj_ImageFrame").getBoundingClientRect();

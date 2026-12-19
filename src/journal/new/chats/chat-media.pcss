@@ -31,25 +31,8 @@ Please see LICENSE files in the repository root for full details.
     width: min(100%, var(--mn-media-native), calc(var(--mn-media-cap) * var(--mn-media-ratio)));
 }
 
-[data-look="new"] .mn_MediaCard_single.mn_MediaCard_captioned {
-    width: min(
-        100%,
-        calc(var(--mn-media-native) + 2 * var(--matron-border-hair)),
-        calc(var(--mn-media-cap) * var(--mn-media-ratio) + 2 * var(--matron-border-hair))
-    );
-}
-
 [data-look="new"] .mn_MediaSingle {
     aspect-ratio: var(--mn-media-ratio);
-}
-
-[data-look="new"] .mn_MediaCaption {
-    padding: var(--matron-space-4) var(--matron-space-5);
-    font-size: var(--matron-type-body);
-    line-height: var(--matron-line-body-ratio);
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-    color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mn_MediaGrid {
@@ -261,13 +244,76 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
 }
 
-[data-look="new"] .mj_EventTile[data-self="true"]:has(.mn_MediaCard) .mj_EventTile_line {
+/* Own media and file cards sit bare in the row, like the other side's; only text gets the own fill. */
+[data-look="new"] .mj_EventTile[data-self="true"]:has(.mn_MediaCard, .mn_FileCard) .mj_EventTile_line {
     background: transparent;
     padding: 0;
 }
 
 [data-look="new"] .mj_EventTile[data-self="true"] .mn_MediaCard {
     margin-inline-start: auto;
+}
+
+/* The media is bare at its own size. A hairline edges it so a light screenshot keeps its border. */
+[data-look="new"] .mn_MediaCard {
+    position: relative;
+}
+
+[data-look="new"] .mn_MediaCard:not(.mn_MediaCard_image)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    pointer-events: none;
+}
+
+[data-look="new"] .mn_MediaCard_image .mn_MediaTile img {
+    outline: var(--matron-border-hair) solid var(--matron-line-default);
+    outline-offset: calc(-1 * var(--matron-border-hair));
+}
+
+/* A caption is an ordinary text bubble right under its media or file card, sized to its own text.
+   Its fill, padding and type are the message bubble's (chat-screen.pcss); this places it. */
+[data-look="new"] .mn_MediaWithCaption {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--matron-space-2);
+    max-width: 100%;
+    min-width: 0;
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"] .mn_MediaWithCaption {
+    align-items: flex-end;
+}
+
+/* The group spans the lane, so the card's own width and the caption's measure resolve against it
+   rather than against each other. Both still draw only as wide as their content. */
+[data-look="new"] .mj_AgentTurn_blocks > .mn_MediaWithCaption {
+    align-self: stretch;
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"]:has(.mn_MediaWithCaption) .mj_EventTile_line {
+    width: var(--mn-pending-bubble-max);
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"]:has(.mn_MediaWithCaption) .mj_EventTile_content {
+    width: 100%;
+}
+
+[data-look="new"] .mn_MediaWithCaption > :is(.mn_MediaCard, .mn_FileCard) {
+    flex: none;
+    max-width: 100%;
+}
+
+[data-look="new"] .mn_CaptionBubble {
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
 }
 
 [data-look="new"] :is(.mn_MediaTile, .mn_AudioRow):is([data-find-match], .mj_EventTile_focused) {
@@ -279,19 +325,10 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 
-/* Captions belong to the text lane, not to the intrinsic image width. */
 [data-look="new"] .mn_MediaCard_image {
     --mn-image-width: min(var(--mn-media-native), calc(var(--mn-media-cap) * var(--mn-media-ratio)));
     width: min(100%, max(44px, var(--mn-image-width)));
     min-width: 44px;
-}
-
-[data-look="new"] .mn_MediaCard_image.mn_MediaCard_captioned {
-    width: 100%;
-}
-
-[data-look="new"] .mj_EventTile[data-self="true"]:has(.mn_MediaCard_image.mn_MediaCard_captioned) .mj_EventTile_line {
-    width: var(--mn-pending-bubble-max);
 }
 
 [data-look="new"] .mn_MediaCard_image .mn_MediaSingle {
@@ -339,12 +376,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_MediaCard_image .mn_MediaActions {
         display: none;
     }
-}
-
-[data-look="new"]
-    .mj_EventTile[data-self="true"]:has(.mn_MediaCard_image.mn_MediaCard_captioned)
-    .mj_EventTile_content {
-    width: 100%;
 }
 
 [data-look="new"] .mj_EventTile[data-self="true"]:has(.mn_MediaCard_image) .mj_EventTile_content {
