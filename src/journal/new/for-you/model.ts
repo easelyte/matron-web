@@ -235,7 +235,9 @@ function liveAnswers(
         multiSelect: item.multi_select === true,
         recommended: recommendedAction(item, item.actions ?? []),
     };
-    if (thread === undefined) return own;
+    // Unread thread: a later follow-up may have replaced the item's own set, so its recommendation is
+    // not resurfaced; the row draws that set as it did before recommendations.
+    if (thread === undefined) return { ...own, recommended: undefined };
     if (thread === null) return { multiSelect: false };
     const newest = newestActionSet(item, item.actions ?? [], thread);
     if (!newest) return own;

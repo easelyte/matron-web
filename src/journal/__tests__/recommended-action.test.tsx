@@ -134,4 +134,11 @@ describe("the For you row fills the recommended answer", () => {
         });
         expect(rowButton(fromTrackerItem(question(), {}, []))).toEqual({ label: "Approve", filled: true });
     });
+
+    it("does not resurface the item's own recommendation when its thread is not read", () => {
+        // A follow-up was answered, so the item waits on the agent and the row reads no thread: a later
+        // set may have replaced the item's own, so its old recommendation is not filled.
+        const waiting = question({ awaiting: "agent", comment_count: 2, recommended_action: "Rework" });
+        expect(rowButton(fromTrackerItem(waiting, {}, undefined))).toEqual({ label: "Approve", filled: true });
+    });
 });
