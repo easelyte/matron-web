@@ -72,6 +72,10 @@ expect(
     missionProblems("desktop", missionMeasures(undefined, undefined, [], "desktop")).length === 0,
 );
 expect("mission page fails a 14px lead", missionProblems("phone", missionMeasures([14, 500, 19.6])).length > 0);
+expect(
+    "mission page fails a line height of normal",
+    missionProblems("phone", missionMeasures([15, 500, NaN])).length > 0,
+);
 expect("mission page fails a 10px head gap", missionProblems("phone", missionMeasures(undefined, 10)).length > 0);
 expect(
     "mission page fails the lead role outside the lead",

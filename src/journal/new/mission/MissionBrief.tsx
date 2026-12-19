@@ -52,28 +52,25 @@ export function BriefLead({
     const line = claudeNow(detail, now);
     return (
         <section className="mn_BriefLead" aria-label="Where it stands">
-            {status ? (
-                <>
-                    <div className="mn_BriefLead_big">
-                        <MarkdownBody
-                            text={status.lead}
-                            label={`mission-lead-${mission.num}`}
-                            onTrackerLink={onTrackerLink}
-                        />
-                    </div>
-                    {status.rest ? (
-                        <div className="mn_BriefLead_para">
-                            <MarkdownBody
-                                text={status.rest}
-                                label={`mission-status-${mission.num}`}
-                                onTrackerLink={onTrackerLink}
-                            />
-                        </div>
-                    ) : null}
-                </>
-            ) : (
-                <p className="mn_BriefLead_empty">No status yet.</p>
-            )}
+            {status?.lead ? (
+                <div className="mn_BriefLead_big">
+                    <MarkdownBody
+                        text={status.lead}
+                        label={`mission-lead-${mission.num}`}
+                        onTrackerLink={onTrackerLink}
+                    />
+                </div>
+            ) : null}
+            {status?.rest ? (
+                <div className="mn_BriefLead_para">
+                    <MarkdownBody
+                        text={status.rest}
+                        label={`mission-status-${mission.num}`}
+                        onTrackerLink={onTrackerLink}
+                    />
+                </div>
+            ) : null}
+            {status ? null : <p className="mn_BriefLead_empty">No status yet.</p>}
             {line ? (
                 <p className="mn_BriefNow" data-activity={line.activity}>
                     <span className="mn_BriefNow_doing">

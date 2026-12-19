@@ -48,6 +48,8 @@ export const GAPS = [
     ["lead to paragraph", ".mn_BriefLead_big", ".mn_BriefLead_para", 6, 6],
     ["paragraph to Claude now", ".mn_BriefLead_para", ".mn_BriefNow", 6, 6],
     [
+        // Until the cards give way to plain sections (the timeline and waiting units), the next
+        // section is a card: its box sits where the prototype's heading does.
         "lead to the next section",
         ".mn_BriefLead",
         ".mn_BriefLead ~ .mn_Cols .mn_Card, .mn_BriefLead ~ .mn_Card",
@@ -100,7 +102,8 @@ async function measure(page) {
             const roles = elements.map(([role, selector, want]) => {
                 const all = [...host.querySelectorAll(selector)].filter(visible).map(style);
                 if (!all.length) return [role, selector, null];
-                return [role, selector, all.find((got) => got.some((v, i) => Math.abs(v - want[i]) > 0.5)) ?? all[0]];
+                const off = (got) => got.some((v, i) => !(Math.abs(v - want[i]) <= 0.5));
+                return [role, selector, all.find(off) ?? all[0]];
             });
             const round = (n) => Math.round(n * 10) / 10;
             // Every visible `from` is measured to its first visible `to`; the one furthest off counts.

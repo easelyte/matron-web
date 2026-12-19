@@ -79,7 +79,7 @@ const one = (selector: string): Element | null => container.querySelector(select
 
 describe("brief model", () => {
     it("splits the status into the lead and the rest", () => {
-        expect(splitStatus("One.\n\nTwo.\n \nThree.")).toEqual({ lead: "One.", rest: "Two.\n\nThree." });
+        expect(splitStatus("One.\n\nTwo.\n \nThree.")).toEqual({ lead: "One.", rest: "Two.\n \nThree." });
         expect(splitStatus("Only a lead.\nStill the lead.")).toEqual({
             lead: "Only a lead.\nStill the lead.",
             rest: null,
@@ -91,6 +91,14 @@ describe("brief model", () => {
         ).toEqual({
             lead: "See [trace][t].\n\n[t]: https://a.example\n[p]: https://b.example",
             rest: "Then [pr][p].\n\n[t]: https://a.example\n[p]: https://b.example",
+        });
+        // A blank line inside a fence stays in one half; a status that opens with a list has no lead.
+        const fenced = "Lead.\n\n```\na\n\nb\n```\n\nAfter.";
+        expect(splitStatus(fenced)).toEqual({ lead: "Lead.", rest: "```\na\n\nb\n```\n\nAfter." });
+        expect(splitStatus("- one\n- two\n\nThen.")).toEqual({ lead: null, rest: "- one\n- two\n\nThen." });
+        expect(splitStatus("See [trace][t].\n\n[t]:\n  https://a.example")).toEqual({
+            lead: "See [trace][t].\n\n[t]:\n  https://a.example",
+            rest: null,
         });
         expect(splitStatus("  \n\n ")).toBeNull();
         expect(splitStatus(null)).toBeNull();

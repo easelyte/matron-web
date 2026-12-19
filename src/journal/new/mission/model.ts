@@ -10,6 +10,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { dateTimeFormat, formatClockTime, formatShortDate } from "../../date-format";
+import { exceedsMarkdownRenderLimit, markdownBlocks } from "../../markdown";
 import { displayRawTitle } from "../../SessionTag";
 import type {
     Mission,
@@ -92,27 +93,30 @@ export function missionLink(serverUrl: string, user: string, num: number): strin
 /** The page's two layouts: today's cards, or the brief (lead, done timeline, waiting card). */
 export type MissionLayout = "cards" | "brief";
 
-const REFERENCE_DEFINITION = /^ {0,3}\[[^\]]+\]:\s*\S/;
-
 /**
- * The status split for the brief: its first paragraph is the lead (where the mission stands), the
- * rest the paragraph under it. Null when there is no status. The two halves render apart, so any
- * reference-link definitions go with both, and either half's links still resolve.
+ * The status split for the brief: when it opens with a paragraph, that paragraph is the lead
+ * (where the mission stands) and the rest goes under it; a status that opens with anything else
+ * (a list, a code block) has no lead. Null when there is no status. The split falls between the
+ * parser's own blocks, so it never cuts a fence or a list, and the halves render apart, so the
+ * reference-link definitions go with both.
  */
-export function splitStatus(status: string | null | undefined): { lead: string; rest: string | null } | null {
-    const lines = (status ?? "").replace(/\r\n?/g, "\n").split("\n");
-    const definitions = lines.filter((line) => REFERENCE_DEFINITION.test(line));
-    const paragraphs = lines
-        .filter((line) => !REFERENCE_DEFINITION.test(line))
-        .join("\n")
-        .split(/\n[ \t]*\n/)
-        .map((part) => part.trim())
-        .filter(Boolean);
-    if (paragraphs.length === 0) return null;
-    const withDefinitions = (text: string): string =>
-        definitions.length ? `${text}\n\n${definitions.join("\n")}` : text;
-    const rest = paragraphs.slice(1).join("\n\n");
-    return { lead: withDefinitions(paragraphs[0]), rest: rest ? withDefinitions(rest) : null };
+export function splitStatus(status: string | null | undefined): { lead: string | null; rest: string | null } | null {
+    const text = (status ?? "").replace(/\r\n?/g, "\n").trim();
+    if (!text) return null;
+    if (exceedsMarkdownRenderLimit(text)) return { lead: null, rest: text };
+    const blocks = markdownBlocks(text);
+    const content = blocks.filter((block) => block.type !== "definition");
+    if (content.length === 0) return null;
+    const definitions = blocks
+        .filter((block) => block.type === "definition")
+        .map((block) => text.slice(block.start, block.end));
+    const withDefinitions = (part: string): string =>
+        definitions.length ? `${part}\n\n${definitions.join("\n")}` : part;
+    const [first, second] = content;
+    if (first.type !== "paragraph") return { lead: null, rest: text };
+    const lead = withDefinitions(text.slice(first.start, first.end));
+    const last = content[content.length - 1];
+    return { lead, rest: second ? withDefinitions(text.slice(second.start, last.end)) : null };
 }
 
 /** What Claude is doing on the mission, in the Apple apps' four values. */
