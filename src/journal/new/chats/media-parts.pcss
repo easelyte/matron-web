@@ -117,7 +117,8 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
 }
 
-[data-look="new"] .mj_SubChatPane_row {
+[data-look="new"] .mj_SubChatPane_row,
+[data-look="new"] .mj_SubChatPane_row .mn_CaptionBubble {
     align-self: flex-start;
     max-width: 100%;
     box-sizing: border-box;
@@ -129,7 +130,8 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
 }
 
-[data-look="new"] .mj_SubChatPane_row[data-self="true"] {
+[data-look="new"] .mj_SubChatPane_row[data-self="true"],
+[data-look="new"] .mj_SubChatPane_row[data-self="true"] .mn_CaptionBubble {
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-own-bubble);
     box-shadow: none;

@@ -417,7 +417,6 @@ function MediaCard({
             </div>
         </div>
     );
-    if (!captionNode) return card;
     if (audio)
         return (
             <>
@@ -425,7 +424,9 @@ function MediaCard({
                 {captionNode}
             </>
         );
-    // The group stacks the two with one small gap and aligns them to the sender's side.
+    // Always the same group, so a caption arriving with a later item never remounts the tiles (a
+    // playing video or keyboard focus survives). It stacks card and caption with one small gap and
+    // aligns them to the sender's side.
     return (
         <div className="mn_MediaWithCaption">
             {card}

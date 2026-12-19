@@ -215,10 +215,24 @@ describe("caption as its own bubble", () => {
         expect([...group.children]).toEqual([card, caption]);
     });
 
-    it("keeps the uncaptioned card unwrapped", async () => {
+    it("draws no caption bubble without a caption", async () => {
         await renderAll([event()]);
-        expect(container.querySelector(".mn_MediaWithCaption")).toBeNull();
+        expect(container.querySelector(".mn_MediaWithCaption > .mn_MediaCard")).not.toBeNull();
         expect(container.querySelector(".mn_CaptionBubble")).toBeNull();
+    });
+
+    it("keeps a playing video's tile mounted when a captioned item joins its group", async () => {
+        const clip = { ...event(true), seq: 1, ts: 1 };
+        await renderAll([clip]);
+        const tile = container.querySelector<HTMLElement>('.mn_MediaTile[data-media-event="1"]')!;
+        await act(async () => button("Play clip.webm").click());
+        const player = tile.querySelector("video");
+        const still = { ...event(), seq: 2, ts: 2 };
+        still.payload = { ...still.payload, caption: "A clip and a still" };
+        await renderAll([clip, still]);
+        expect(container.querySelector(".mn_CaptionBubble")?.textContent).toBe("A clip and a still");
+        expect(container.querySelector('.mn_MediaTile[data-media-event="1"]')).toBe(tile);
+        expect(tile.querySelector("video")).toBe(player);
     });
 
     it("gives the caption bubble the last event's row handlers, so the message menu treats both as one", async () => {
@@ -261,9 +275,41 @@ describe("caption as its own bubble", () => {
             const group = rule(media, '[data-look="new"] .mn_MediaWithCaption');
             expect(group).toMatch(/flex-direction: column;/);
             expect(group).toMatch(/gap: var\(--matron-space-2\);/);
-            expect(rule(media, '[data-look="new"] .mj_EventTile[data-self="true"] .mn_MediaWithCaption')).toMatch(
-                /align-items: flex-end;/,
+            expect(
+                rule(
+                    media,
+                    '[data-look="new"] :is(.mj_EventTile, .mj_SubChatPane_row)[data-self="true"] .mn_MediaWithCaption',
+                ),
+            ).toMatch(/align-items: flex-end;/);
+        });
+
+        it("lets an own caption use the plain bubble's full width", () => {
+            expect(
+                rule(
+                    media,
+                    '[data-look="new"] .mj_EventTile[data-self="true"] .mn_MediaWithCaption > .mn_CaptionBubble',
+                ),
+            ).toMatch(/max-width: 100%;/);
+            expect(screen).not.toMatch(/\.mn_CaptionBubble \{\s*max-width: var\(--mn-pending-own-width\);/);
+        });
+
+        it("draws the caption as the row bubble in the subagent pane, aligned to the sender's side", () => {
+            const parts = readFileSync(join(__dirname, "../new/chats/media-parts.pcss"), "utf8");
+            expect(parts).toMatch(
+                /\.mj_SubChatPane_row,\s*\[data-look="new"\] \.mj_SubChatPane_row \.mn_CaptionBubble \{[^}]*background: var\(--matron-surface-raised\);/,
             );
+            expect(parts).toMatch(
+                /\.mj_SubChatPane_row\[data-self="true"\],\s*\[data-look="new"\] \.mj_SubChatPane_row\[data-self="true"\] \.mn_CaptionBubble \{[^}]*background: var\(--matron-surface-own-bubble\);/,
+            );
+            expect(rule(media, '[data-look="new"] .mj_SubChatPane_row:has(.mn_MediaWithCaption)')).toMatch(
+                /background: transparent;/,
+            );
+            expect(
+                rule(
+                    media,
+                    '[data-look="new"] .mj_SubChatPane_row[data-self="true"] .mn_MediaWithCaption > .mn_CaptionBubble',
+                ),
+            ).toMatch(/align-self: flex-end;/);
         });
 
         it("reuses the message bubble rules on both sides", () => {

@@ -284,8 +284,25 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
 }
 
-[data-look="new"] .mj_EventTile[data-self="true"] .mn_MediaWithCaption {
+[data-look="new"] :is(.mj_EventTile, .mj_SubChatPane_row)[data-self="true"] .mn_MediaWithCaption {
     align-items: flex-end;
+}
+
+/* The own row is already capped at the plain bubble's width, so the caption may use all of it. */
+[data-look="new"] .mj_EventTile[data-self="true"] .mn_MediaWithCaption > .mn_CaptionBubble {
+    max-width: 100%;
+}
+
+/* The subagent pane draws each row as its bubble: a media row is bare there too, and its caption
+   takes the row bubble (media-parts.pcss). */
+[data-look="new"] .mj_SubChatPane_row:has(.mn_MediaWithCaption) {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+[data-look="new"] .mj_SubChatPane_row[data-self="true"] .mn_MediaWithCaption > .mn_CaptionBubble {
+    align-self: flex-end;
 }
 
 /* The group spans the lane, so the card's own width and the caption's measure resolve against it

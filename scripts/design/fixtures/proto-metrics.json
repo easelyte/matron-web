@@ -1216,6 +1216,9 @@
                     "caption-card": {
                         "width": 144
                     },
+                    "caption-width": {
+                        "widerThanMedia": true
+                    },
                     "media-box": {
                         "height": 240,
                         "width": 144
@@ -1227,6 +1230,9 @@
                 "light": {
                     "caption-card": {
                         "width": 144
+                    },
+                    "caption-width": {
+                        "widerThanMedia": true
                     },
                     "media-box": {
                         "height": 240,
@@ -1242,6 +1248,9 @@
                     "caption-card": {
                         "width": 192
                     },
+                    "caption-width": {
+                        "widerThanMedia": true
+                    },
                     "media-box": {
                         "height": 320,
                         "width": 192
@@ -1250,6 +1259,9 @@
                 "light": {
                     "caption-card": {
                         "width": 192
+                    },
+                    "caption-width": {
+                        "widerThanMedia": true
                     },
                     "media-box": {
                         "height": 320,
