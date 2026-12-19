@@ -17,10 +17,13 @@ import "./new/chats/event-row-menu.pcss";
 export function EventRowMenu({
     menu,
     newLook,
+    voiceWords,
     onSource,
 }: {
     menu: RowContextMenu<JournalEvent>;
     newLook: boolean;
+    /** The words a voice note's bubble shows; the note offers Copy for them. */
+    voiceWords?: string;
     onSource: (event: JournalEvent, opener: HTMLElement | null) => void;
 }): React.ReactElement | null {
     const feedback = useFeedback();
@@ -65,6 +68,23 @@ export function EventRowMenu({
                     >
                         <MarkdownIcon aria-hidden />
                         <span>Copy as Markdown</span>
+                    </button>
+                    <div className="mj_MenuSeparator" role="separator" />
+                </>
+            )}
+            {voiceWords && (
+                <>
+                    <button
+                        className="mj_ConversationMenu_item"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                            void copyText(voiceWords).then((ok) => feedback?.(copyFeedback(ok)));
+                            menu.close();
+                        }}
+                    >
+                        <ClipboardIcon aria-hidden />
+                        <span>Copy</span>
                     </button>
                     <div className="mj_MenuSeparator" role="separator" />
                 </>
