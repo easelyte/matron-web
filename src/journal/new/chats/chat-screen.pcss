@@ -2758,3 +2758,42 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
     color: var(--matron-text-secondary);
 }
+
+/* Reply with a quote: the hover button and the swipe glyph in the jump button's look. */
+[data-look="new"] .mj_QuoteReplyHover {
+    width: var(--matron-size-control-small);
+    height: var(--matron-size-control-small);
+    background: var(--matron-surface-card);
+    box-shadow:
+        0 0 0 var(--matron-border-hair) var(--matron-line-default),
+        var(--matron-shadow-float);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_QuoteReplyHover svg {
+    width: var(--matron-size-glyph-small);
+    height: var(--matron-size-glyph-small);
+}
+
+[data-look="new"] .mj_QuoteReplyHover:hover,
+[data-look="new"] .mj_QuoteReplyHover:focus-visible {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_QuoteReplySwipe {
+    width: var(--matron-height-button);
+    height: var(--matron-height-button);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_QuoteReplySwipe_armed {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"].mj_HeaderMenu.mj_QuoteReplySelection {
+    padding: var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
+}

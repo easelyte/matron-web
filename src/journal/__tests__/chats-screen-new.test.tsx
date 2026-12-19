@@ -363,19 +363,24 @@ describe("new chat screen", () => {
                 expect(menu.getAttribute("data-look")).toBe("new");
                 expect(menu.classList.contains("mn_Menu_opaque")).toBe(false);
                 const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-                expect(items.map((item) => item.textContent)).toEqual(["Copy", "Copy as Markdown", "View source"]);
+                expect(items.map((item) => item.textContent)).toEqual([
+                    "Reply",
+                    "Copy",
+                    "Copy as Markdown",
+                    "View source",
+                ]);
                 expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(1);
                 expect(document.activeElement).toBe(items[0]);
                 return items;
             };
             let items = await open();
-            await act(async () => items[0].click());
+            await act(async () => items[1].click());
             expect(copy).toHaveBeenLastCalledWith("Hello café");
             items = await open();
-            await act(async () => items[1].click());
+            await act(async () => items[2].click());
             expect(copy).toHaveBeenLastCalledWith("**Hello** café");
             items = await open();
-            await act(async () => items[2].click());
+            await act(async () => items[3].click());
             const dialog = container.querySelector<HTMLElement>('[aria-label="Event source"]')!;
             expect(dialog.querySelector(".mj_EventSource_grab")).not.toBeNull();
             const json = JSON.stringify(event, null, 2);

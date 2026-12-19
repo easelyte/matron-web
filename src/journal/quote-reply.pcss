@@ -1,0 +1,84 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Reply with a quote (QuoteReply.tsx), in its own chunk with the code. The new look's skin is in
+   new/chats (chat-screen.pcss, composer-parts.pcss). */
+
+/* A quote chip (Reply with a quote): the file chip, wider, with two lines of the quoted text. */
+.mj_QuoteChip {
+    max-width: 220px;
+}
+
+.mj_StagedAttachment_detail.mj_QuoteChip_text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Reply with a quote (QuoteReply.tsx). Reply on hover: a small round button beside the bubble,
+   placed in viewport coordinates while the pointer is over the message. */
+.mj_QuoteReplyHover {
+    position: fixed;
+    z-index: 4;
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--mj-color-bg-canvas-default);
+    box-shadow: var(--mj-shadow-float);
+    color: var(--mj-color-text-secondary);
+    cursor: pointer;
+}
+
+.mj_QuoteReplyHover svg {
+    width: 14px;
+    height: 14px;
+}
+
+.mj_QuoteReplyHover:hover,
+.mj_QuoteReplyHover:focus-visible {
+    color: var(--mj-color-icon-accent-primary);
+}
+
+/* Reply on a selected passage: the message menu, one item wide. */
+.mj_HeaderMenu.mj_QuoteReplySelection {
+    position: fixed;
+    width: auto;
+}
+
+/* The swipe on a touch screen: the reply glyph behind the message, filled once letting go replies. */
+.mj_QuoteReplySwipe {
+    position: fixed;
+    z-index: 4;
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--mj-color-bg-subtle-primary);
+    color: var(--mj-color-text-secondary);
+    pointer-events: none;
+    transform: translate(4px, -50%);
+}
+
+.mj_QuoteReplySwipe svg {
+    width: 16px;
+    height: 16px;
+}
+
+.mj_QuoteReplySwipe_armed {
+    background: var(--mj-color-bg-accent);
+    color: var(--mj-color-text-on-accent);
+}
