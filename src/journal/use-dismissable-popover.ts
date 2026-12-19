@@ -134,9 +134,15 @@ export function useDismissablePopover(
         place();
         const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : undefined;
         observer?.observe(header);
+        // The row's fit shows and hides items without resizing the header, which moves the opener:
+        // a refit after the header's last resize (a window resize under the open panel) left the
+        // panel where the opener had been.
+        const fit = typeof MutationObserver !== "undefined" ? new MutationObserver(place) : undefined;
+        fit?.observe(header, { attributes: true, attributeFilter: ["hidden"], subtree: true });
         window.addEventListener("resize", place);
         return () => {
             observer?.disconnect();
+            fit?.disconnect();
             window.removeEventListener("resize", place);
         };
     }, [open, openerRef, panelRef, portal]);
