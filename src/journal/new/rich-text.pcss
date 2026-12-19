@@ -5,6 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+/* Message text (chat bubbles, file captions, an item's description and its comments) runs at
+   a 1.6 line-height, so inline pills on consecutive lines keep clear of each other. The shared
+   chat ratio stays for chrome around messages (code block headers, inline code). */
+[data-look="new"] {
+    --mn-message-line: 1.6;
+}
+
 /* Shared by the lazy chat, item detail and memory skins. Keep prose's emergency
    wrapping outside tables: the scroll region, not a cell, absorbs long words. */
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) {
@@ -170,13 +177,15 @@ Please see LICENSE files in the repository root for full details.
 
 /* The quiet target chip ("not found", a bare kind) is the pills' height and sits inside the line:
    the text's own size, baseline-aligned, and a normal line-height, so the box is the font's
-   content area like an inline pill's wash. It stays an inline block so the link's underline does
+   content area like an inline pill's wash; its 1px padding is cancelled by a negative margin, so it
+   paints like the pills without growing the line. It stays an inline block so the link's underline does
    not run through it, without overflow clipping, which would put its baseline on its bottom edge
    and lift the line. Its labels are short, so it needs no ellipsis. */
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_TrackerLinkTarget {
     max-width: none;
     overflow: visible;
-    padding: 0 var(--matron-space-2);
+    margin-block: calc(-1 * var(--matron-border-hair));
+    padding: var(--matron-border-hair) var(--matron-space-2);
     border-radius: var(--matron-radius-chip);
     font: inherit;
     line-height: normal;
@@ -190,14 +199,16 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* Every inline pill is one height, inside the text's line box: an inline box at the body's size
-   and line-height, baseline-aligned, with no vertical padding, border or margin, so its wash is
-   the font's content area. Each wrapped fragment keeps its own padding and rounded ends. */
+   and line-height, baseline-aligned, with no border or margin. Its 1px of vertical padding paints
+   around the font's content area without touching the line box, and at the message line-height
+   leaves about 3px between pills on consecutive lines. Each wrapped fragment keeps its own
+   padding and rounded ends. */
 [data-look="new"] .mn_ItemRef {
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
     vertical-align: baseline;
     line-height: inherit;
-    padding: 0 var(--matron-space-2);
+    padding: var(--matron-border-hair) var(--matron-space-2);
     border-radius: var(--matron-radius-chip);
     background: color-mix(in srgb, var(--matron-accent-fill) 10%, transparent);
     overflow-wrap: anywhere;

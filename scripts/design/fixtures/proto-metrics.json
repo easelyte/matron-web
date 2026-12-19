@@ -326,7 +326,7 @@
                         },
                         "fontSize": 15,
                         "fontWeight": 400,
-                        "lineHeight": 21.3,
+                        "lineHeight": 24,
                         "padding": [8, 10, 8, 10],
                         "radius": [12, 12, 12, 12],
                         "x": 14
@@ -362,7 +362,7 @@
                         },
                         "fontSize": 15,
                         "fontWeight": 400,
-                        "lineHeight": 21.3,
+                        "lineHeight": 24,
                         "x": 11
                     }
                 },
@@ -388,7 +388,7 @@
                         },
                         "fontSize": 15,
                         "fontWeight": 400,
-                        "lineHeight": 21.3,
+                        "lineHeight": 24,
                         "padding": [8, 10, 8, 10],
                         "radius": [12, 12, 12, 12],
                         "x": 14
@@ -424,7 +424,7 @@
                         },
                         "fontSize": 15,
                         "fontWeight": 400,
-                        "lineHeight": 21.3,
+                        "lineHeight": 24,
                         "x": 11
                     }
                 }
@@ -452,7 +452,7 @@
                         },
                         "fontSize": 13,
                         "fontWeight": 400,
-                        "lineHeight": 18.46,
+                        "lineHeight": 20.8,
                         "padding": [8, 10, 8, 10],
                         "radius": [12, 12, 12, 12],
                         "x": 149.375
@@ -488,7 +488,7 @@
                         },
                         "fontSize": 13,
                         "fontWeight": 400,
-                        "lineHeight": 18.46,
+                        "lineHeight": 20.8,
                         "x": 11
                     }
                 },
@@ -514,7 +514,7 @@
                         },
                         "fontSize": 13,
                         "fontWeight": 400,
-                        "lineHeight": 18.46,
+                        "lineHeight": 20.8,
                         "padding": [8, 10, 8, 10],
                         "radius": [12, 12, 12, 12],
                         "x": 149.375
@@ -550,7 +550,7 @@
                         },
                         "fontSize": 13,
                         "fontWeight": 400,
-                        "lineHeight": 18.46,
+                        "lineHeight": 20.8,
                         "x": 11
                     }
                 }
@@ -1526,7 +1526,7 @@
                         },
                         "fontSize": 15,
                         "fontWeight": 400,
-                        "lineHeight": 21.3,
+                        "lineHeight": 24,
                         "padding": [8, 10, 8, 10],
                         "radius": [12, 12, 12, 12],
                         "x": 14
@@ -1571,7 +1571,7 @@
                             "rgb": "rgb(230, 234, 241)",
                             "roles": ["text.primary"]
                         },
-                        "height": 21.3,
+                        "height": 24,
                         "width": 10,
                         "x": 11
                     },
@@ -1648,7 +1648,7 @@
                         },
                         "fontSize": 15,
                         "fontWeight": 400,
-                        "lineHeight": 21.3,
+                        "lineHeight": 24,
                         "x": 11
                     }
                 },
@@ -1674,7 +1674,7 @@
                         },
                         "fontSize": 15,
                         "fontWeight": 400,
-                        "lineHeight": 21.3,
+                        "lineHeight": 24,
                         "padding": [8, 10, 8, 10],
                         "radius": [12, 12, 12, 12],
                         "x": 14
@@ -1719,7 +1719,7 @@
                             "rgb": "rgb(27, 24, 21)",
                             "roles": ["text.primary"]
                         },
-                        "height": 21.3,
+                        "height": 24,
                         "width": 10,
                         "x": 11
                     },
@@ -1796,7 +1796,7 @@
                         },
                         "fontSize": 15,
                         "fontWeight": 400,
-                        "lineHeight": 21.3,
+                        "lineHeight": 24,
                         "x": 11
                     }
                 }
@@ -1824,7 +1824,7 @@
                         },
                         "fontSize": 13,
                         "fontWeight": 400,
-                        "lineHeight": 18.46,
+                        "lineHeight": 20.8,
                         "padding": [8, 10, 8, 10],
                         "radius": [12, 12, 12, 12],
                         "x": 31.5
@@ -1869,7 +1869,7 @@
                             "rgb": "rgb(230, 234, 241)",
                             "roles": ["text.primary"]
                         },
-                        "height": 18.46,
+                        "height": 20.8,
                         "width": 10,
                         "x": 11
                     },
@@ -1946,7 +1946,7 @@
                         },
                         "fontSize": 13,
                         "fontWeight": 400,
-                        "lineHeight": 18.46,
+                        "lineHeight": 20.8,
                         "x": 11
                     }
                 },
@@ -1972,7 +1972,7 @@
                         },
                         "fontSize": 13,
                         "fontWeight": 400,
-                        "lineHeight": 18.46,
+                        "lineHeight": 20.8,
                         "padding": [8, 10, 8, 10],
                         "radius": [12, 12, 12, 12],
                         "x": 31.5
@@ -2017,7 +2017,7 @@
                             "rgb": "rgb(27, 24, 21)",
                             "roles": ["text.primary"]
                         },
-                        "height": 18.46,
+                        "height": 20.8,
                         "width": 10,
                         "x": 11
                     },
@@ -2094,7 +2094,7 @@
                         },
                         "fontSize": 13,
                         "fontWeight": 400,
-                        "lineHeight": 18.46,
+                        "lineHeight": 20.8,
                         "x": 11
                     }
                 }

@@ -149,7 +149,7 @@ try {
                     assert.equal(ref.fontSize, ref.bodySize, `${label} font size`);
                     assert.equal(ref.lineHeight, ref.bodyLineHeight, `${label} line height`);
                     assert.equal(ref.display, "inline", `${label} display`);
-                    assert.equal(ref.padding, "0px 4px", `${label} padding`);
+                    assert.equal(ref.padding, "1px 4px", `${label} padding`);
                     assert.equal(ref.glyphInk, ref.ink, `${label} glyph ink`);
                     assert.ok(ref.glyphHeight > 0 && ref.glyphHeight < parseFloat(ref.fontSize), `${label} glyph size`);
                 }
