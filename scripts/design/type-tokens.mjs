@@ -157,7 +157,11 @@ for (const { file, css } of files) {
             ([f, selector, prop, v]) =>
                 f === file && selector === normalize(d.parent.selector ?? "") && prop === d.prop && v === value,
         );
-        if (local && d.parent.parent?.type === "root") localFound++;
+        const topLevel = local && d.parent.parent?.type === "root";
+        if (topLevel) localFound++;
+        else if (localLines.some(([, , prop]) => prop === d.prop)) {
+            errors.push(`${file}:${d.source.start.line}: ${d.prop} — defined once, at the top level of rich-text.pcss`);
+        }
         if (aliases.has(d.prop) && !lineExpression(value) && !local) {
             errors.push(
                 `${file}:${d.source.start.line}: ${d.prop}: ${value} — line alias must derive from shared tokens`,
