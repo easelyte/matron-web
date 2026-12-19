@@ -58,7 +58,7 @@ try {
                     );
                     check(label + " same URL", page.url() === url);
                     check(label + " right edge", Math.abs(frame.x + frame.width - width) < 2);
-                    check(label + " preview width", phone ? frame.width === width : Math.abs(frame.width - 470) < 1);
+                    check(label + " preview width", phone ? frame.width === width : Math.abs(frame.width - 380) < 1);
                     check(
                         label + " chat width",
                         width >= 1100 ? after.width < before.width : Math.abs(after.width - before.width) < 2,
@@ -74,7 +74,7 @@ try {
                             label + " " + selector + " " + property,
                             (await computed(selector, property)) === expected,
                         );
-                    await style(".mn_FilePreview_header", "padding", phone ? "8px 16px 0px" : "8px 12px");
+                    await style(".mn_FilePreview_header", "padding", phone ? "8px 16px 0px" : "8px 52px 8px 12px");
                     await style(".mn_FilePreview_header", "gap", "10px");
                     await style(".mn_FilePreview_header", "alignItems", "center");
                     await style(".mn_FilePreview_title", "marginTop", "0px");
@@ -98,17 +98,23 @@ try {
                     );
                     check(label + " open arrow", (await open.locator("span").textContent()).endsWith("↗"));
                     await style(".mn_FilePreview_open svg", "display", phone ? "block" : "none");
-                    if (!phone) await style(".mn_FilePreview_close", "backgroundColor", "rgba(0, 0, 0, 0)");
+                    // The side panel X (new/side-panel/side-panel.pcss): the same round X as every panel.
+                    if (!phone)
+                        await style(
+                            ".mn_FilePreview_close",
+                            "backgroundColor",
+                            theme === "light" ? "rgb(230, 228, 222)" : "rgb(15, 20, 28)",
+                        );
                     await style(
                         ".mn_FilePreview_open",
                         "backgroundColor",
                         theme === "light" ? "rgb(10, 96, 109)" : "rgb(110, 205, 220)",
                     );
                     await style(".mn_FilePreview_open", "borderRadius", "8px");
-                    await style(".mn_FilePreview_close", "width", phone ? "44px" : "26px");
-                    await style(".mn_FilePreview_close", "height", phone ? "44px" : "26px");
-                    await style(".mn_FilePreview_close", "borderRadius", phone ? "50%" : "6px");
-                    await style(".mn_FilePreview_close svg", "width", phone ? "16px" : "14px");
+                    await style(".mn_FilePreview_close", "width", phone ? "44px" : "32px");
+                    await style(".mn_FilePreview_close", "height", phone ? "44px" : "32px");
+                    await style(".mn_FilePreview_close", "borderRadius", "50%");
+                    await style(".mn_FilePreview_close svg", "width", "16px");
                     await style(".mj_TrackerDetail_scroll", "paddingLeft", phone ? "16px" : "20px");
                     await style(".mj_TrackerDetail_scroll", "paddingRight", phone ? "16px" : "20px");
                     await style(".mj_TrackerFields", "gap", "4px 10px");

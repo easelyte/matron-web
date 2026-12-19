@@ -319,8 +319,8 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--matron-shadow-float);
 }
 
-/* SH-16 option C: a file preview opens on top of the sidebar, in the same slot. The sidebar stays
-   mounted underneath, so it comes back as it was (the same item open, the same scroll). */
+/* One panel at a time (side-panel.ts): a file preview opening closes the sidebar; never show both
+   for the frame in between. */
 .mj_App:has(> [data-look="new"].mn_FilePreview) > [data-look="new"].mj_ChatTasks {
     display: none;
 }

@@ -1,5 +1,5 @@
 {
-    "build_sha256": "478cbb2f615c66c74bb4d65717fb91d781ec0586d9ee9c9187e3ee84f9a7e4b2",
+    "build_sha256": "c9210a5e24076382bbe56d50b3d4e0a9001cd44471c154b8bd3abf1f0ce4a20c",
     "format": 1,
     "screens": {
         "chats": {
@@ -1172,8 +1172,8 @@
                         },
                         "padding": [0, 0, 0, 0],
                         "radius": [0, 0, 0, 0],
-                        "width": 470,
-                        "x": 970
+                        "width": 380,
+                        "x": 1060
                     },
                     "title": {
                         "colour": {
@@ -1194,8 +1194,8 @@
                         },
                         "padding": [0, 0, 0, 0],
                         "radius": [0, 0, 0, 0],
-                        "width": 470,
-                        "x": 970
+                        "width": 380,
+                        "x": 1060
                     },
                     "title": {
                         "colour": {
@@ -2234,9 +2234,9 @@
                             "rgb": "rgb(175, 184, 198)",
                             "roles": ["text.secondary"]
                         },
-                        "height": 20,
-                        "width": 20,
-                        "x": 342
+                        "height": 16,
+                        "width": 16,
+                        "x": 344
                     },
                     "pane": {
                         "background": {
@@ -2296,9 +2296,9 @@
                             "rgb": "rgb(92, 87, 79)",
                             "roles": ["text.secondary", "text.tertiary"]
                         },
-                        "height": 20,
-                        "width": 20,
-                        "x": 342
+                        "height": 16,
+                        "width": 16,
+                        "x": 344
                     },
                     "pane": {
                         "background": {

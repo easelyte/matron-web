@@ -7,7 +7,6 @@ Please see LICENSE files in the repository root for full details.
 
 import {
     chatSidePane,
-    clampSidePaneWidth,
     resolveSubtaskTarget,
     subtaskCandidates,
     subtaskDescription,
@@ -217,15 +216,5 @@ describe("chatSidePane with the Tasks pane", () => {
                 trackerView: { open: true, view: "missions" } as never,
             }),
         ).toBeUndefined();
-    });
-});
-
-describe("clampSidePaneWidth", () => {
-    it("keeps the pane at least 380px and the chat at least 420px", () => {
-        expect(clampSidePaneWidth(200, 1200)).toBe(380);
-        expect(clampSidePaneWidth(500, 1200)).toBe(500);
-        expect(clampSidePaneWidth(1000, 1200)).toBe(780);
-        // Too little room for both minimums: the pane keeps its own.
-        expect(clampSidePaneWidth(600, 700)).toBe(380);
     });
 });

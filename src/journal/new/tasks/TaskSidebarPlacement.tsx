@@ -16,9 +16,9 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useLayoutEffect, useRef, useState } from "react";
 
-import { hostMinimum, PREVIEW_DEFAULT, PREVIEW_MAX, previewRoom } from "../file-preview/place";
-import { SPLIT_LIST_MIN } from "../shell/split";
-import { usePersistedSplit } from "../../use-persisted-split";
+import { hostMinimum, previewRoom } from "../file-preview/place";
+import { SIDE_PANEL_DEFAULT, SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
+import { useSidePanelWidth } from "../side-panel/use-side-panel";
 
 import { getLook } from "../../look";
 import { SHELL_PHONE_MAX, windowAtMost } from "../shell/shell-layout";
@@ -39,30 +39,29 @@ export function placeTaskSidebar(
     windowWidth: number,
     room: number,
     hostMin: number,
-    preferred = PREVIEW_DEFAULT,
+    preferred = SIDE_PANEL_DEFAULT,
 ): { mode: SidebarMode; width: number } {
     if (windowWidth < TASK_PANE_BELOW) return { mode: coverMode(), width: 0 };
     const max = Math.floor(room - hostMin);
-    if (windowWidth < TASK_SIDEBAR_BESIDE_FROM) {
-        return { mode: "over", width: Math.max(0, Math.min(PREVIEW_DEFAULT, room)) };
+    // Like the file preview: over the chat where 320 beside it would squeeze the chat under its minimum.
+    if (windowWidth < TASK_SIDEBAR_BESIDE_FROM || max < SIDE_PANEL_MIN) {
+        return { mode: "over", width: Math.max(0, Math.min(preferred, room)) };
     }
-    return { mode: "beside", width: Math.max(SPLIT_LIST_MIN, Math.min(preferred, PREVIEW_MAX, max)) };
+    return { mode: "beside", width: Math.min(preferred, SIDE_PANEL_MAX, max) };
 }
 
 export function TaskSidebarPlacement({
     onModeChange,
+    convoId,
 }: {
     onModeChange: (mode: SidebarMode) => void;
+    /** The chat beside it, whose panel width it uses (side-panel.ts). */
+    convoId?: string;
 }): React.ReactElement {
     const ref = useRef<HTMLSpanElement>(null);
-    const [layout, setLayout] = useState<{ mode: SidebarMode; width: number; max: number }>();
-    const max = layout?.max ?? PREVIEW_MAX;
-    const split = usePersistedSplit(
-        "matron-list-width.tasks-sidebar",
-        PREVIEW_DEFAULT,
-        (width) => Math.max(SPLIT_LIST_MIN, Math.min(max, Math.round(width))),
-        -1,
-    );
+    const [layout, setLayout] = useState<{ mode: SidebarMode; width: number; max: number; room: number }>();
+    const max = layout?.max ?? SIDE_PANEL_MAX;
+    const split = useSidePanelWidth(convoId, max);
     useLayoutEffect(() => {
         const pane = ref.current?.closest<HTMLElement>(".mj_ChatTasks");
         const row = pane?.parentElement;
@@ -77,8 +76,8 @@ export function TaskSidebarPlacement({
             );
             const hostMin = hostMinimum(host, false);
             // Measure the largest possible beside width; the hook clamps the preference to it.
-            const placed = placeTaskSidebar(window.innerWidth, room, hostMin, PREVIEW_MAX);
-            setLayout({ ...placed, max: placed.mode === "beside" ? placed.width : PREVIEW_MAX });
+            const placed = placeTaskSidebar(window.innerWidth, room, hostMin, SIDE_PANEL_MAX);
+            setLayout({ ...placed, max: placed.mode === "beside" ? placed.width : SIDE_PANEL_MAX, room });
         };
         let frame = 0;
         const schedule = (): void => {
@@ -107,8 +106,8 @@ export function TaskSidebarPlacement({
         pane.dataset.mode = layout.mode;
         onModeChange(layout.mode);
         if (layout.mode === "cover" || layout.mode === "sheet") pane.style.removeProperty("width");
-        else pane.style.width = `${layout.mode === "beside" ? split.width : layout.width}px`;
-    }, [layout, split.width, onModeChange]);
+        else pane.style.width = `${layout.mode === "beside" ? split.width : Math.min(split.preferred, layout.room)}px`;
+    }, [layout, split.width, split.preferred, onModeChange]);
 
     return (
         <>
@@ -119,19 +118,11 @@ export function TaskSidebarPlacement({
                     role="separator"
                     aria-orientation="vertical"
                     aria-label="Resize Tasks sidebar"
-                    aria-valuemin={SPLIT_LIST_MIN}
+                    aria-valuemin={SIDE_PANEL_MIN}
                     aria-valuemax={max}
                     aria-valuenow={split.width}
                     tabIndex={0}
-                    onKeyDown={(event) => {
-                        const step = event.shiftKey ? 40 : 10;
-                        if (event.key === "ArrowLeft") split.resize(split.width + step);
-                        else if (event.key === "ArrowRight") split.resize(split.width - step);
-                        else if (event.key === "Home") split.resize(max);
-                        else if (event.key === "End") split.resize(SPLIT_LIST_MIN);
-                        else return;
-                        event.preventDefault();
-                    }}
+                    onKeyDown={split.onKeyDown}
                     {...split.handle}
                 />
             )}

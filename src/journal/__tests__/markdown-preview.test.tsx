@@ -287,6 +287,36 @@ describe("panel state", () => {
         expect(document.activeElement).toBe(chips[0]);
     });
 
+    it("gives the focus to the composer when the control that opened it has gone", async () => {
+        const client = fakeClient();
+        globalThis.fetch = jest.fn(() => Promise.resolve(bytesResponse("# A"))) as unknown as typeof fetch;
+        const composer = document.createElement("div");
+        composer.className = "mj_Composer";
+        const field = document.createElement("textarea");
+        composer.append(field);
+        // A file preview's Open, which goes away once it has handed the file on.
+        const opener = document.createElement("button");
+        document.body.append(composer, opener);
+        opener.focus();
+        let close = (): void => undefined;
+        function Inspector(): React.ReactElement | null {
+            const [shown, setShown] = React.useState(true);
+            close = () => setShown(false);
+            return shown ? (
+                <MarkdownPreviewPanel
+                    client={client as unknown as MatronJournalClient}
+                    target={{ blobRef: "a", name: "a.md", size: 3 }}
+                    onClose={close}
+                />
+            ) : null;
+        }
+        await mount(<Inspector />);
+        opener.remove();
+        await act(async () => close());
+        expect(document.activeElement).toBe(field);
+        composer.remove();
+    });
+
     it("shows an error with Retry and Download, and retries", async () => {
         const client = fakeClient();
         let calls = 0;

@@ -292,6 +292,9 @@ export function MarkdownPreviewPanel({
         () => () => {
             const opener = openerRef.current;
             if (opener?.isConnected) opener.focus({ preventScroll: true });
+            // Its opener went away (a file preview that handed it this file): the composer, not the page.
+            else if (!document.activeElement || document.activeElement === document.body)
+                document.querySelector<HTMLElement>(".mj_Composer textarea")?.focus({ preventScroll: true });
         },
         [],
     );
