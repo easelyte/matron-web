@@ -1709,6 +1709,16 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_EventTile .mj_Markdown,
     [data-look="new"] .mj_EventTile[data-self] .mn_CaptionBubble {
         font-size: var(--matron-type-row-title);
+        line-height: var(--matron-line-chat-ratio);
+    }
+    /* Message text only: expanded system notices keep the chat ratio. */
+    [data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown,
+    [data-look="new"]
+        .mj_EventTile[data-self="false"]
+        :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+        > .mj_Markdown,
+    [data-look="new"] .mj_EventTile .mj_Markdown:not(.mj_SystemNotice_body),
+    [data-look="new"] .mj_EventTile[data-self] .mn_CaptionBubble {
         line-height: var(--mn-message-line);
     }
     [data-look="new"] .mj_ChatHeader .mj_HeaderModelShort {

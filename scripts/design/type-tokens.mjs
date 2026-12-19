@@ -55,6 +55,7 @@ const aliases = new Set(["--mn-sheet-title-line", "--mn-pending-field-line-phone
 // Message text runs at 1.6, above every shared ratio (the chat ratio is 1.42, relaxed 1.5). Its one
 // definition is a literal until the shared tokens carry a message ratio.
 const localLines = [["rich-text.pcss", '[data-look="new"]', "--mn-message-line", "1.6"]];
+let localFound = 0;
 const lineValue = (v) =>
     lineExpression(v) || token(v, aliases) || v === "var(--mn-pending-head-meta-lh, var(--matron-line-meta))";
 
@@ -156,6 +157,7 @@ for (const { file, css } of files) {
             ([f, selector, prop, v]) =>
                 f === file && selector === normalize(d.parent.selector ?? "") && prop === d.prop && v === value,
         );
+        if (local && d.parent.parent?.type === "root") localFound++;
         if (aliases.has(d.prop) && !lineExpression(value) && !local) {
             errors.push(
                 `${file}:${d.source.start.line}: ${d.prop}: ${value} — line alias must derive from shared tokens`,
@@ -194,6 +196,9 @@ for (const { file, css } of files) {
     });
 }
 console.table(counts);
+if (localFound !== localLines.length) {
+    errors.push(`${localLines.length} local line alias definition(s) expected at the top level, found ${localFound}`);
+}
 if (errors.length) {
     console.error(errors.join("\n"));
     process.exitCode = 1;

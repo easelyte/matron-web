@@ -650,6 +650,20 @@ function equal(key, actual, expected) {
 const knownDrift = {
     "subagent/title/fontSize": { reason: "type roles: phone sheet title 15px", values: { iphone: [20, 15] } },
 };
+// Message text moved to a 1.6 line-height after this reference was exported; the prototype has
+// the same change. Re-exporting the reference retires these entries.
+const messageLine = {
+    reason: "message line-height 1.6 (newer than the reference export)",
+    values: { mac: [18.46, 20.8], iphone: [21.3, 24] },
+};
+for (const key of [
+    "session/bubble/lineHeight",
+    "session/text-edge/lineHeight",
+    "session/list-marker/height",
+    "coordinator/bubble/lineHeight",
+    "coordinator/text-edge/lineHeight",
+])
+    knownDrift[key] = messageLine;
 
 function knownReason(screen, platform, theme, role, property, got, want) {
     const entry = knownDrift[`${screen}/${role}/${property}`];

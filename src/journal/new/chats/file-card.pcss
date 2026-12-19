@@ -153,6 +153,11 @@ Please see LICENSE files in the repository root for full details.
 }
 /* A caption under an expired file: same padding, type and colour as the message bubble. A file
    card's caption is the message bubble itself (chat-media.pcss, chat-screen.pcss). */
+/* A plain file's caption, outside a card, reads as message text. */
+[data-look="new"] .mj_EventTile .mj_FileCaption {
+    line-height: var(--mn-message-line);
+}
+
 [data-look="new"] .mn_ExpiredCaption {
     padding: var(--matron-space-4) var(--matron-space-5);
     font-size: var(--matron-type-body);
@@ -162,6 +167,11 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 /* A caption under an expired file has no card to sit in, so it is its own bubble. */
+/* A plain file's caption, outside a card, reads as message text. */
+[data-look="new"] .mj_EventTile .mj_FileCaption {
+    line-height: var(--mn-message-line);
+}
+
 [data-look="new"] .mn_ExpiredCaption {
     box-sizing: border-box;
     width: fit-content;
@@ -173,7 +183,12 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--matron-shadow-glass);
 }
 @media (max-width: 599px) {
-    [data-look="new"] .mn_ExpiredCaption {
+    /* A plain file's caption, outside a card, reads as message text. */
+[data-look="new"] .mj_EventTile .mj_FileCaption {
+    line-height: var(--mn-message-line);
+}
+
+[data-look="new"] .mn_ExpiredCaption {
         font-size: var(--matron-type-row-title);
     }
 }
