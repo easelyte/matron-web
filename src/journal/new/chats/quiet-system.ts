@@ -21,7 +21,7 @@ import {
 import { asString, spawnOutcomeKind, type JournalEvent } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { groupMediaRows, mediaMessage } from "./media-groups";
-import { plainDuration, plainNotice, slowTool } from "./event-labels";
+import { isRoomNoticeKind, plainDuration, plainNotice, slowTool } from "./event-labels";
 import { stepsOf } from "../../turn-grouping";
 import { noticeText } from "../../turn-card";
 import { messageAgentName } from "./screen-model";
@@ -64,7 +64,7 @@ export function quietSystemEvent(event: JournalEvent): boolean {
 export function quietNoticeFailure(event: JournalEvent): boolean {
     const notice = systemNotice(event);
     const kind = notice?.kind;
-    if (kind === "slow_tool" || kind === "room_message") return false;
+    if (kind === "slow_tool" || isRoomNoticeKind(kind)) return false;
     const body = asString(event.payload.body);
     if (bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type)) return true;
     if (event.type === "routine" && routineNotice(event.payload)?.glyph === "warning") return true;
