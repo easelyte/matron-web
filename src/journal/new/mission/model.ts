@@ -19,6 +19,7 @@ import type {
     MissionHealth,
     MissionItemRef,
     Milestone,
+    TrackerItem,
 } from "../../types";
 import { shortAge } from "../page/parts";
 
@@ -218,4 +219,98 @@ export function dueLabel(due: string | null | undefined): string | null {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(due.trim()) ? `${due.trim()}T12:00:00` : due.trim();
     const at = Date.parse(day);
     return Number.isFinite(at) ? `Due ${formatShortDate(at)}` : null;
+}
+
+/** A pull request a timeline row points at: its address, repository and number. */
+export interface PrLink {
+    url: string;
+    repo: string;
+    num: number;
+}
+
+// A PR address with whatever follows it (/files, ?query, #comment), short of trailing punctuation.
+const PR_URL =
+    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?![\w])(?:[/?#][^\s<>()[\]`*]*[^\s<>()[\]`*.,;:!?'"])?/g;
+
+/** The GitHub pull requests a text links to, once each, in the order written. */
+export function prLinks(...texts: readonly (string | null | undefined)[]): PrLink[] {
+    const seen = new Map<string, PrLink>();
+    for (const text of texts) {
+        for (const match of (text ?? "").matchAll(PR_URL)) {
+            const link = { url: match[0], repo: match[1], num: Number(match[2]) };
+            const key = `${link.repo.toLowerCase()}#${link.num}`;
+            if (!seen.has(key)) seen.set(key, link);
+        }
+    }
+    return [...seen.values()];
+}
+
+/** A sub-line without the pull request addresses its proof line already shows. */
+export function withoutPrUrls(text: string): string {
+    return text
+        .replace(PR_URL, "")
+        .replace(/\s+([.,;:])/g, "$1")
+        .replace(/\s+/g, " ")
+        .replace(/^[\s.,;:]+|[\s,;:]+$/g, "")
+        .trim();
+}
+
+/** One row of the Done so far timeline: a milestone, or a decision that was closed. */
+export type DoneRow =
+    | { kind: "milestone"; at: number; milestone: Milestone; prs: PrLink[] }
+    | { kind: "decision"; at: number; item: TrackerItem; prs: PrLink[] };
+
+/**
+ * The timeline, newest first: the shown milestones (all, or only the user's inputs) and, unless
+ * filtered to inputs, the mission's closed decisions that were not cancelled. A decision sorts
+ * by when it closed.
+ */
+export function doneRows(
+    milestones: readonly Milestone[],
+    closed: readonly TrackerItem[],
+    inputsOnly: boolean,
+): DoneRow[] {
+    const rows: DoneRow[] = shownMilestones(milestones, inputsOnly).map((milestone) => ({
+        kind: "milestone",
+        at: milestone.created_at,
+        milestone,
+        prs: prLinks(milestone.title, milestone.body),
+    }));
+    if (!inputsOnly) {
+        for (const item of closed) {
+            if (item.kind !== "decision" || item.state !== "closed" || item.resolution === "cancelled") continue;
+            rows.push({
+                kind: "decision",
+                at: item.closed_at ?? item.updated_at,
+                item,
+                prs: prLinks(item.body, ...item.links.map((link) => link.url)),
+            });
+        }
+    }
+    return rows.sort((a, b) => b.at - a.at);
+}
+
+/**
+ * A decision row's line: "Decided: …" (or "Reversed: …"), and "You chose …" when the user tapped
+ * one of its answers. Nothing else on an item says who decided, so there is no line otherwise.
+ */
+export function decisionWords(
+    item: Pick<TrackerItem, "title" | "resolution" | "chosen_action" | "chosen_actions" | "multi_select">,
+): {
+    title: string;
+    by: string | null;
+} {
+    const verb = item.resolution === "reversed" ? "Reversed" : "Decided";
+    const ticked = item.multi_select ? (item.chosen_actions ?? []).map((label) => label.trim()).filter(Boolean) : [];
+    const chosen = ticked.length ? ticked.join(", ") : item.chosen_action?.trim();
+    return { title: `${verb}: ${item.title}`, by: chosen ? `You chose ${chosen}` : null };
+}
+
+/**
+ * A timeline row's date, fixed and short enough for its column: "Today 10:18", "Yesterday", the
+ * weekday within the week, else the date.
+ */
+export function timelineWhen(at: number, now: number): string {
+    const when = fixedWhen(at, now);
+    return Math.round((startOfDay(now) - startOfDay(at)) / DAY) <= 0 && when ? `Today ${when}` : when;
 }

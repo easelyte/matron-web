@@ -11,11 +11,24 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../client";
 import { getLook, reloadLooks, setAllLooks, setLook } from "../look";
-import { claudeNow, dueLabel, fixedWhen, missionActivity, missionHealth, splitStatus } from "../new/mission/model";
+import { DoneTimeline } from "../new/mission/MissionBrief";
+import {
+    claudeNow,
+    decisionWords,
+    doneRows,
+    dueLabel,
+    fixedWhen,
+    missionActivity,
+    missionHealth,
+    prLinks,
+    splitStatus,
+    timelineWhen,
+    withoutPrUrls,
+} from "../new/mission/model";
 import { MissionScreen, type MissionScreenProps } from "../new/mission/MissionScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
-import type { ClientState, MissionDetail } from "../types";
-import { trackerMission, trackerMissionDetail, trackerProject } from "./tracker-fixtures";
+import type { ClientState, Milestone, MissionDetail, TrackerItem } from "../types";
+import { trackerItem, trackerMission, trackerMissionDetail, trackerProject } from "./tracker-fixtures";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -239,5 +252,234 @@ describe("look.mission=next", () => {
         expect(one(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
         expect(one(".mj_TrackerPane")!.getAttribute("data-head")).toBe("page");
         expect(one(".mn_MissionHost")!.getAttribute("data-layout")).toBe("brief");
+    });
+});
+
+function milestone(over: Partial<Milestone> = {}): Milestone {
+    return {
+        id: `ml_${over.num ?? 1}`,
+        mission_id: "ms_1",
+        num: 1,
+        kind: "progress",
+        title: "Poll backoff merged",
+        body: "Hidden tabs poll once a minute. https://github.com/example/app/pull/405",
+        convo_id: "c1",
+        seq: 10,
+        device_id: 1,
+        created_by: "agent",
+        created_at: NOW - 30 * MIN,
+        ...over,
+    };
+}
+
+function decision(over: Partial<TrackerItem> = {}): TrackerItem {
+    return trackerItem({
+        id: "it_9",
+        num: 9,
+        kind: "decision",
+        state: "closed",
+        resolution: "decided",
+        title: "Keep the heartbeat",
+        chosen_action: "Timers only",
+        closed_at: NOW - 26 * 60 * MIN,
+        ...over,
+    });
+}
+
+describe("Done so far", () => {
+    it("finds pull requests once each and drops their addresses from the sub-line", () => {
+        expect(
+            prLinks(
+                "Merged https://github.com/example/app/pull/405 and https://github.com/example/app/pull/405.",
+                "See https://github.com/example/web/pull/7/files",
+            ),
+        ).toEqual([
+            { url: "https://github.com/example/app/pull/405", repo: "example/app", num: 405 },
+            { url: "https://github.com/example/web/pull/7/files", repo: "example/web", num: 7 },
+        ]);
+        expect(prLinks("See https://github.com/example/app/pull/42#issuecomment-1.")).toEqual([
+            { url: "https://github.com/example/app/pull/42#issuecomment-1", repo: "example/app", num: 42 },
+        ]);
+        expect(withoutPrUrls("See https://github.com/example/app/pull/42#issuecomment-1.")).toBe("See.");
+        expect(prLinks("**https://github.com/example/app/pull/42/files**")[0].url).toBe(
+            "https://github.com/example/app/pull/42/files",
+        );
+        expect(prLinks("`https://github.com/example/app/pull/42/files`")[0].url).toBe(
+            "https://github.com/example/app/pull/42/files",
+        );
+        expect(prLinks("https://github.com/example/app/pull/12")).toEqual([
+            { url: "https://github.com/example/app/pull/12", repo: "example/app", num: 12 },
+        ]);
+        expect(withoutPrUrls("Hidden tabs poll once a minute. https://github.com/example/app/pull/405")).toBe(
+            "Hidden tabs poll once a minute.",
+        );
+    });
+
+    it("merges milestones and closed decisions newest first, without cancelled ones or other kinds", () => {
+        const rows = doneRows(
+            [milestone({ num: 1, created_at: NOW - 60 * MIN }), milestone({ num: 2, created_at: NOW - 10 * MIN })],
+            [
+                decision(),
+                decision({ id: "it_10", num: 10, resolution: "cancelled" }),
+                decision({ id: "it_11", num: 11, kind: "task" }),
+                decision({ id: "it_12", num: 12, state: "open", closed_at: null }),
+            ],
+            false,
+        );
+        expect(rows.map((row) => (row.kind === "decision" ? `d${row.item.num}` : `m${row.milestone.num}`))).toEqual([
+            "m2",
+            "m1",
+            "d9",
+        ]);
+        expect(rows[0].prs).toHaveLength(1);
+        const inputs = doneRows([milestone({ kind: "user_input" }), milestone({ num: 2 })], [decision()], true);
+        expect(inputs.map((row) => row.kind)).toEqual(["milestone"]);
+    });
+
+    it("words a decision and its date", () => {
+        expect(decisionWords(decision())).toEqual({
+            title: "Decided: Keep the heartbeat",
+            by: "You chose Timers only",
+        });
+        expect(decisionWords(decision({ resolution: "reversed", chosen_action: null }))).toEqual({
+            title: "Reversed: Keep the heartbeat",
+            by: null,
+        });
+        expect(
+            decisionWords(decision({ multi_select: true, chosen_action: "Docs", chosen_actions: ["Docs", "Billing"] }))
+                .by,
+        ).toBe("You chose Docs, Billing");
+        expect(timelineWhen(NOW - 30 * MIN, NOW)).toMatch(/^Today 11:30/);
+        expect(timelineWhen(NOW - 26 * 60 * MIN, NOW)).toBe("Yesterday");
+    });
+
+    it("draws the rows, jumps to a milestone's chat, opens a decision, and pages five at a time", () => {
+        const onJump = jest.fn();
+        const onOpenItem = jest.fn();
+        const many = Array.from({ length: 6 }, (_, i) =>
+            milestone({ id: `ml_${i}`, num: i + 1, created_at: NOW - (i + 1) * MIN, body: "" }),
+        );
+        act(() =>
+            root.render(
+                <DoneTimeline
+                    milestones={many}
+                    closed={[decision()]}
+                    now={NOW}
+                    onJump={onJump}
+                    onOpenItem={onOpenItem}
+                />,
+            ),
+        );
+        expect(container.querySelectorAll(".mn_DoneRow")).toHaveLength(5);
+        act(() => (container.querySelector(".mn_DoneRow_open") as HTMLElement).click());
+        expect(onJump).toHaveBeenCalledWith(many[0]);
+        act(() => (container.querySelector(".mn_BriefMore") as HTMLElement).click());
+        expect(container.querySelectorAll(".mn_DoneRow")).toHaveLength(7);
+        const row = container.querySelector('.mn_DoneRow[data-kind="decision"]')!;
+        expect(row.textContent).toContain("Decided: Keep the heartbeat");
+        act(() => (row.querySelector(".mn_DoneRow_open") as HTMLElement).click());
+        expect(onOpenItem).toHaveBeenCalledWith(9);
+    });
+
+    it("shows a pull request as one link line, outside the row's button", () => {
+        act(() =>
+            root.render(
+                <DoneTimeline
+                    milestones={[milestone()]}
+                    closed={null}
+                    now={NOW}
+                    onJump={jest.fn()}
+                    onOpenItem={jest.fn()}
+                />,
+            ),
+        );
+        const pr = container.querySelector<HTMLAnchorElement>(".mn_DonePr")!;
+        expect(pr.href).toBe("https://github.com/example/app/pull/405");
+        expect(pr.textContent).toBe("PR #405example/app");
+        expect(pr.closest("button")).toBeNull();
+        expect(container.querySelector(".mn_DoneRow_sub")!.textContent).toBe("Hidden tabs poll once a minute.");
+    });
+
+    it("filters to your inputs, and says when there is nothing", () => {
+        act(() =>
+            root.render(
+                <DoneTimeline
+                    milestones={[milestone({ kind: "user_input", title: "You: timers only" }), milestone({ num: 2 })]}
+                    closed={[decision()]}
+                    now={NOW}
+                    onJump={jest.fn()}
+                    onOpenItem={jest.fn()}
+                />,
+            ),
+        );
+        act(() => (container.querySelector('[role="switch"]') as HTMLElement).click());
+        expect([...container.querySelectorAll(".mn_DoneRow_title")].map((el) => el.textContent)).toEqual([
+            "You: timers only",
+        ]);
+        act(() =>
+            root.render(
+                <DoneTimeline
+                    key="fresh"
+                    milestones={[]}
+                    closed={[]}
+                    now={NOW}
+                    onJump={jest.fn()}
+                    onOpenItem={jest.fn()}
+                />,
+            ),
+        );
+        expect(container.querySelector(".mn_BriefEmpty")!.textContent).toBe("Nothing done yet.");
+    });
+
+    it("reads the closed decisions once on open in the brief, in place of the Milestones card", async () => {
+        const loadClosedItems = jest.fn().mockResolvedValue({ items: [decision()], cursor: null });
+        render({ detail: detail({}, { milestones: [milestone()] }), loadClosedItems });
+        await act(async () => undefined);
+        expect(loadClosedItems).toHaveBeenCalledTimes(1);
+        expect(loadClosedItems).toHaveBeenCalledWith(null);
+        expect(container.querySelector(".mn_MilestonesCard")).toBeNull();
+        expect(container.querySelector('.mn_DoneRow[data-kind="decision"]')).not.toBeNull();
+        // The Board's Done column reuses the same read.
+        act(() => (container.querySelectorAll(".mn_Seg_item")[1] as HTMLElement).click());
+        await act(async () => undefined);
+        expect(loadClosedItems).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers earlier decisions and a retry, and reads them again when an item closes", async () => {
+        const loadClosedItems = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({ items: [decision()], cursor: "next" })
+            .mockResolvedValueOnce({ items: [decision({ id: "it_8", num: 8, title: "Older" })], cursor: null })
+            .mockResolvedValue({ items: [decision()], cursor: null });
+        const items = [
+            {
+                id: "it_1",
+                num: 1,
+                kind: "question" as const,
+                state: "open" as const,
+                awaiting: "user" as const,
+                title: "Q",
+                origin_convo_id: "c1",
+                updated_at: NOW,
+            },
+        ];
+        render({ detail: detail({}, { milestones: [], items }), loadClosedItems });
+        await act(async () => undefined);
+        expect(container.querySelector(".mn_DoneDecisions")!.textContent).toBe(
+            "Couldn't load the decisions. Try again",
+        );
+        act(() => (container.querySelector(".mn_DoneDecisions button") as HTMLElement).click());
+        await act(async () => undefined);
+        expect(loadClosedItems).toHaveBeenLastCalledWith(null);
+        act(() => (container.querySelector(".mn_DoneDecisions button") as HTMLElement).click());
+        await act(async () => undefined);
+        expect(loadClosedItems).toHaveBeenLastCalledWith("next");
+        expect(container.querySelectorAll('.mn_DoneRow[data-kind="decision"]')).toHaveLength(2);
+        expect(container.querySelector(".mn_DoneDecisions")).toBeNull();
+        render({ detail: detail({}, { milestones: [], items: [] }), loadClosedItems });
+        await act(async () => undefined);
+        expect(loadClosedItems).toHaveBeenCalledTimes(4);
+        expect(loadClosedItems).toHaveBeenLastCalledWith(null);
     });
 });

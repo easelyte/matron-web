@@ -10,8 +10,9 @@ Please see LICENSE files in the repository root for full details.
  * at 1440 and 390: each type role's size, weight and line height, and the gaps between the parts.
  * The prototype sets every role at line height 1.4: title 16/600 (the bar title), lead 15/500,
  * section heading 15/600, body 13/400, meta 12. The head, the lead and its lines sit 12 and 6
- * apart; a section heading has 24 above it (20 on a phone) and 6 below it. The lead role is used
- * for the lead only.
+ * apart; a section heading has 24 above it (20 on a phone) and 6 below it. Timeline rows sit 16
+ * apart, a row's title 4 above its sub-line, and the date column fits "Today 10:26 AM" and
+ * "Yesterday". The lead role is used for the lead only.
  *
  *   node scripts/design/mission-page.mjs [--strict]
  *
@@ -27,6 +28,7 @@ export const ROLES = {
     lead: [15, 500, 21],
     heading: [15, 600, 21],
     body: [13, 400, 18.2],
+    item: [13, 600, 18.2],
     meta: [12, 400, 16.8],
     mark: [12, 500, 16.8],
 };
@@ -40,23 +42,36 @@ export const ELEMENTS = [
     ["body", ".mn_BriefLead_para p"],
     ["meta", ".mn_BriefNow"],
     ["heading", ".mn_Card_head"],
+    ["heading", ".mn_BriefH_title"],
+    ["meta", ".mn_BriefH_note"],
+    ["meta", ".mn_DoneRow_when"],
+    ["item", ".mn_DoneRow_title"],
+    ["body", ".mn_DoneRow_decided"],
+    ["meta", ".mn_DoneRow_sub"],
+    ["meta", ".mn_DonePr"],
 ];
 
-/** Expected gaps in px: [name, from (its bottom), to (its top), phone, desktop]. */
+/**
+ * Expected gaps in px: [name, from (its bottom), to (the top of the next one after it), phone,
+ * desktop, and optionally a container both must share].
+ */
 export const GAPS = [
     ["head to lead", ".mn_PageHead", ".mn_BriefLead", 12, 12],
     ["lead to paragraph", ".mn_BriefLead_big", ".mn_BriefLead_para", 6, 6],
     ["paragraph to Claude now", ".mn_BriefLead_para", ".mn_BriefNow", 6, 6],
     [
-        // Until the cards give way to plain sections (the timeline and waiting units), the next
-        // section is a card: its box sits where the prototype's heading does.
+        // A card still follows on a phone (Needs you) until the waiting card lands: its box sits
+        // where the prototype's heading does.
         "lead to the next section",
         ".mn_BriefLead",
-        ".mn_BriefLead ~ .mn_Cols .mn_Card, .mn_BriefLead ~ .mn_Card",
+        ".mn_BriefLead ~ .mn_Cols :is(.mn_Card, .mn_BriefSection), .mn_BriefLead ~ .mn_Card",
         20,
         24,
     ],
-    ["heading to its content", ".mn_Card_head", ".mn_Card_head + *", 6, 6],
+    ["heading to its content", ".mn_Card_head", ".mn_Card_head + *", 6, 6, ".mn_Card"],
+    ["section heading to its content", ".mn_BriefH", ".mn_BriefH + *", 6, 6, ".mn_BriefSection"],
+    ["timeline row to row", ".mn_DoneRow_main", ".mn_DoneRow_main", 16, 16, ".mn_DoneList"],
+    ["timeline title to sub-line", ".mn_DoneRow_title", ".mn_DoneRow_sub", 4, 4, ".mn_DoneRow"],
 ];
 
 const TOLERANCE = 0.5;
@@ -65,7 +80,7 @@ const TOLERANCE = 0.5;
  * The findings for one page's measures: `roles` is [role, selector, [size, weight, line] | null],
  * `gaps` [name, gap | null], `leadOutside` the text of runs set in the lead role outside the lead.
  */
-export function problems(platform, { roles, gaps, leadOutside }) {
+export function problems(platform, { roles, gaps, leadOutside, overflow = [] }) {
     const out = [];
     for (const [role, selector, got] of roles) {
         if (!got) {
@@ -85,6 +100,7 @@ export function problems(platform, { roles, gaps, leadOutside }) {
         else if (!(Math.abs(got - want) <= TOLERANCE)) out.push(`gap ${name}: ${got}px, want ${want}`);
     }
     for (const text of leadOutside) out.push(`lead role outside the lead: "${text}"`);
+    for (const text of overflow) out.push(`timeline date does not fit its column: "${text}"`);
     return out;
 }
 
@@ -107,12 +123,24 @@ async function measure(page) {
             });
             const round = (n) => Math.round(n * 10) / 10;
             // Every visible `from` is measured to its first visible `to`; the one furthest off counts.
-            const measured = gaps.map(([name, from, to, phone, desktop]) => {
+            const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+            const measured = gaps.map(([name, from, to, phone, desktop, within]) => {
                 const want = window.innerWidth < 600 ? phone : desktop;
                 let worst = null;
                 for (const a of [...host.querySelectorAll(from)].filter(visible)) {
-                    const scope = to.startsWith(from) ? a.parentElement : host;
-                    const b = [...scope.querySelectorAll(to)].find((el) => visible(el) && el !== a && !a.contains(el));
+                    const scope = within ? a.closest(within) : host;
+                    if (!scope) continue;
+                    // The nearest one below it on screen (a narrow page reorders its sections).
+                    const next = [...scope.querySelectorAll(to)].filter(
+                        (el) => visible(el) && after(a, el) && !a.contains(el),
+                    );
+                    // Inside one container: the next one in reading order, overlapping or not.
+                    // Across the page: the nearest one below (a narrow page reorders sections).
+                    const b = within
+                        ? next[0]
+                        : next
+                              .filter((el) => el.getBoundingClientRect().top > a.getBoundingClientRect().top)
+                              .sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0];
                     if (!b) continue;
                     const gap = round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
                     if (worst === null || Math.abs(gap - want) > Math.abs(worst - want)) worst = gap;
@@ -130,7 +158,10 @@ async function measure(page) {
                 const cs = getComputedStyle(el);
                 if (parseFloat(cs.fontSize) === 15 && Number(cs.fontWeight) === 500) leadOutside.push(own.slice(0, 40));
             }
-            return { roles, gaps: measured, leadOutside };
+            const overflow = [...host.querySelectorAll(".mn_DoneRow_when")]
+                .filter((el) => visible(el) && el.scrollWidth > el.clientWidth + 0.5)
+                .map((el) => el.textContent);
+            return { roles, gaps: measured, leadOutside, overflow };
         },
         { elements: ELEMENTS.map(([role, selector]) => [role, selector, ROLES[role]]), gaps: GAPS },
     );

@@ -18,7 +18,8 @@ Please see LICENSE files in the repository root for full details.
  *
  * The brief layout (`layout="brief"`, staged behind look.mission=next) sets the head in the bar
  * title role with the health and due marks, and leads the Overview with where the mission stands
- * (MissionBrief.tsx) in place of the Status card.
+ * (MissionBrief.tsx) in place of the Status card, and shows the Done so far timeline (milestones
+ * and the closed decisions, which it loads on open) in place of the Milestones card.
  */
 
 import { snippetText } from "../../plain-text";
@@ -51,7 +52,7 @@ import {
     type MissionLayout,
     type MissionTab,
 } from "./model";
-import { BriefHeadMarks, BriefLead } from "./MissionBrief";
+import { BriefHeadMarks, BriefLead, DoneTimeline } from "./MissionBrief";
 import "../legacy-palette.pcss";
 import "./mission.pcss";
 import { shortAge } from "../page/parts";
@@ -376,29 +377,49 @@ export function MissionScreen({
     const [failed, setFailed] = useState(false);
     const loadingRef = useRef(false);
 
+    // Bumped when the brief drops its closed items to read them again: a read already in flight
+    // then lands on nothing, and the effect below starts the fresh one once it settles.
+    const generation = useRef(0);
     const load = async (from: string | null): Promise<void> => {
         if (!loadClosedItems || loadingRef.current) return;
         loadingRef.current = true;
+        const started = generation.current;
         setLoading(true);
         setFailed(false);
         try {
             const page = await loadClosedItems(from);
+            if (generation.current !== started) return;
             setDone((current) => [
                 ...new Map([...(from ? (current ?? []) : []), ...page.items].map((item) => [item.id, item])).values(),
             ]);
             setCursor(page.cursor);
         } catch {
-            setFailed(true);
+            if (generation.current === started) setFailed(true);
         } finally {
             loadingRef.current = false;
             setLoading(false);
         }
     };
 
-    // MissionMount keys the screen by mission id; keep the scan across tab changes.
+    // MissionMount keys the screen by mission id; keep the scan across tab changes. The brief's
+    // timeline shows the closed decisions, so it reads the first page on open.
+    const brief = layout === "brief";
     useEffect(() => {
-        if (tab === "board" && done === null && !failed) void load(null);
-    }, [tab, done, failed, loadClosedItems]);
+        if ((tab === "board" || brief) && done === null && !failed && !loading) void load(null);
+    }, [tab, brief, done, failed, loading, loadClosedItems]);
+    // An item that closes or reopens leaves or joins the open list, and any item change touches
+    // the mission: the brief reads its closed decisions again, so the timeline does not keep a
+    // stale snapshot.
+    const openKey = `${mission.updated_at}|${detail.items.map((item) => `${item.id}:${item.state}`).join(",")}`;
+    const seenOpenKey = useRef(openKey);
+    useEffect(() => {
+        if (!brief || seenOpenKey.current === openKey) return;
+        seenOpenKey.current = openKey;
+        generation.current += 1;
+        setDone(null);
+        setCursor(null);
+        setFailed(false);
+    }, [brief, openKey]);
 
     const closed = mission.state === "closed";
     const handedTo = closed ? mission.handed_over?.to?.trim() || null : null;
@@ -417,7 +438,6 @@ export function MissionScreen({
         : null;
     const canMove = !closed && !!onMove && moveTargets.some((target) => target.id !== mission.project_id);
     const canClose = !closed && !!onClose;
-    const brief = layout === "brief";
 
     const menuItems: MenuItem[] = [
         ...(canClose
@@ -649,8 +669,20 @@ export function MissionScreen({
                         {closedCard}
                         <div className="mn_Cols">
                             <div className="mn_Col">
+                                <DoneTimeline
+                                    milestones={detail.milestones ?? []}
+                                    closed={done}
+                                    decisions={{
+                                        more: !!cursor,
+                                        loading,
+                                        failed,
+                                        onMore: () => void load(failed && done === null ? null : cursor),
+                                    }}
+                                    now={now}
+                                    onJump={onJump}
+                                    onOpenItem={onOpenItem}
+                                />
                                 {chatsCard}
-                                {milestonesCard}
                             </div>
                             <div className="mn_Col">
                                 {needsCard}

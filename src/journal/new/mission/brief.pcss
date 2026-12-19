@@ -237,3 +237,253 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
     text-transform: none;
 }
+
+/* ---------- Sections on the page ---------- */
+
+/* A section heading: 15 semibold, a meta note after it, a control on the right; 6 above its
+   content. Sections are not cards: spacing and hairlines separate them. */
+[data-look="new"] .mn_BriefSection {
+    min-width: 0;
+}
+
+/* 24 to what follows the timeline while cards still follow it (12 on a phone, plus its gap). */
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_DoneSection {
+    margin-bottom: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_BriefH {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+    margin: 0 0 var(--matron-space-3);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] :is(.mn_BriefH_note, .mn_BriefH_trailing) {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-regular);
+}
+
+[data-look="new"] .mn_BriefH_trailing {
+    margin-left: auto;
+    align-self: center;
+}
+
+[data-look="new"] :is(.mn_BriefEmpty, .mn_BriefMore) {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefMore {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-secondary);
+    font-family: inherit;
+    font-weight: var(--matron-weight-medium);
+    cursor: pointer;
+}
+
+/* ---------- Done so far ---------- */
+
+/* One line of time: the date column (fits "Today 10:18 AM" and "Yesterday"), the node on a
+   hairline, then the row. Rows 16 apart; a row's title and its sub-line 4 apart. */
+[data-look="new"] .mn_DoneList {
+    --mn-done-when: calc(var(--matron-height-field) * 2.4);
+
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_DoneRow {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--mn-done-when) var(--matron-space-7) minmax(0, 1fr);
+    column-gap: var(--matron-space-3);
+    padding-bottom: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_DoneRow:last-child {
+    padding-bottom: 0;
+}
+
+[data-look="new"] .mn_DoneRow::before {
+    position: absolute;
+    top: var(--matron-space-4);
+    bottom: 0;
+    left: calc(var(--mn-done-when) + var(--matron-space-3) + var(--matron-space-4) - var(--matron-border-hair) / 2);
+    width: var(--matron-border-hair);
+    background: var(--matron-line-default);
+    content: "";
+}
+
+[data-look="new"] .mn_DoneRow:last-child::before {
+    display: none;
+}
+
+[data-look="new"] .mn_DoneRow_when {
+    padding-top: var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_DoneRow_node {
+    position: relative;
+    z-index: 1;
+    width: var(--matron-space-4);
+    height: var(--matron-space-4);
+    margin: var(--matron-space-2) 0 0 var(--matron-space-2);
+    border-radius: var(--matron-radius-full);
+    background: var(--matron-status-done);
+    box-shadow: 0 0 0 var(--matron-space-1) var(--matron-surface-page);
+}
+
+[data-look="new"] .mn_DoneRow[data-kind="input"] .mn_DoneRow_node {
+    background: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_DoneRow[data-kind="decision"] .mn_DoneRow_node {
+    background: var(--matron-kind-decision);
+}
+
+[data-look="new"] .mn_DoneRow_main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--matron-space-2);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_DoneRow_open {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--matron-space-2);
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DoneRow_title {
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_DoneRow_decided {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_DoneRow_sub {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_DoneRow[data-kind="decision"] .mn_DoneRow_sub {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_DoneRow_open:hover .mn_DoneRow_title {
+    text-decoration: underline;
+    text-underline-offset: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_DoneRow_open:focus-visible,
+[data-look="new"] .mn_DonePr:focus-visible {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-space-1);
+    border-radius: var(--matron-radius-inset);
+}
+
+/* Proof: a pull request is one meta line, "PR #412 owner/repo". */
+[data-look="new"] .mn_DoneRow_proof {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-1) var(--matron-space-6);
+}
+
+[data-look="new"] .mn_DonePr {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    min-width: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_DonePr svg {
+    flex: none;
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_DonePr_num {
+    color: var(--matron-text-primary);
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"] .mn_DonePr:hover .mn_DonePr_num {
+    text-decoration: underline;
+}
+
+/* One column (narrow): what waits first, then the timeline, then the rest. */
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_DoneSection {
+    order: 2;
+}
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_ChatsCard {
+    order: 3;
+}
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_TasksCard {
+    order: 4;
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_NeedsCard {
+        order: 1;
+    }
+
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_DoneSection {
+        order: 2;
+    }
+
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_ChatsCard {
+        order: 3;
+    }
+
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_TasksCard {
+        order: 4;
+    }
+}
+
+[data-look="new"] .mn_DoneDecisions {
+    margin-top: var(--matron-space-6);
+}
