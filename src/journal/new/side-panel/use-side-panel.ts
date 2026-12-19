@@ -92,18 +92,23 @@ export function useSidePanelWidth(convoId: string | undefined, max = SIDE_PANEL_
 }
 
 /** Esc closes the panel (escapeClosesSidePanel decides), while `enabled`. */
-export function useSidePanelEscape(onClose: () => void, enabled = true): void {
+export function useSidePanelEscape(
+    onClose: () => void,
+    enabled = true,
+    /** The panel: while it is inert (covered by a preview), the preview takes Esc. */
+    panel?: React.RefObject<HTMLElement | null>,
+): void {
     const close = useRef(onClose);
     close.current = onClose;
     useEffect(() => {
         if (!enabled) return undefined;
         const onKey = (event: KeyboardEvent): void => {
-            if (!escapeClosesSidePanel(event)) return;
+            if (panel?.current?.closest("[inert]") || !escapeClosesSidePanel(event)) return;
             event.preventDefault();
             close.current();
         };
         // Bubbling, after the focused control's own Esc (a menu, the composer) has had its turn.
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [enabled]);
+    }, [enabled, panel]);
 }

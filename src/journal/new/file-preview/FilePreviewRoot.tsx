@@ -49,7 +49,8 @@ export interface FilePreviewRootProps {
     intercept: MutableRefObject<FileLinkIntercept | undefined>;
     /** Another panel in the same slot is open (the markdown preview or the file viewer). */
     othersOpen: boolean;
-    closeOthers: () => void;
+    /** Closes the other panels; `keepTasks`: all but the task sidebar, which the preview covers. */
+    closeOthers: (keepTasks?: boolean) => void;
     /** Names the view on screen; the preview closes when it changes. */
     viewKey: string;
     /**
@@ -94,22 +95,47 @@ export function FilePreviewRoot({
         itemIntent.current = undefined;
         intent?.abort();
     }, []);
+    // A file opened from the task sidebar covers it rather than closing it, so its draft reply and
+    // staged files survive: hidden and inert until the preview closes. One panel shows at a time.
+    const coveredTasks = useRef<HTMLElement | null>(null);
+    const uncoverTasks = useCallback(() => {
+        const pane = coveredTasks.current;
+        coveredTasks.current = null;
+        if (pane) {
+            pane.inert = false;
+            pane.style.display = "";
+        }
+    }, []);
     const close = useCallback(() => {
         releaseItem();
+        uncoverTasks();
         setOpen(undefined);
-    }, [releaseItem]);
-    useEffect(() => releaseItem, [releaseItem]);
+    }, [releaseItem, uncoverTasks]);
+    useEffect(
+        () => () => {
+            releaseItem();
+            uncoverTasks();
+        },
+        [releaseItem, uncoverTasks],
+    );
     /** Closed by the reader (X, Esc, Open, a hand-off). */
     const dismiss = close;
     const closeOthersRef = useRef(closeOthers);
     closeOthersRef.current = closeOthers;
     const show = useCallback(
-        (request: FilePreviewRequest, opener: HTMLElement) => {
+        (request: FilePreviewRequest, opener: HTMLElement, overTasks = false) => {
             releaseItem();
-            closeOthersRef.current();
+            uncoverTasks();
+            closeOthersRef.current(overTasks);
+            const pane = overTasks ? opener.closest<HTMLElement>(".mj_ChatTasks") : null;
+            if (pane) {
+                pane.inert = true;
+                pane.style.display = "none";
+                coveredTasks.current = pane;
+            }
             setOpen({ request, opener });
         },
-        [releaseItem],
+        [releaseItem, uncoverTasks],
     );
 
     // Open replays the tap on the chip with the capture listener stood aside, so the chip does
@@ -121,6 +147,7 @@ export function FilePreviewRoot({
     // The lightbox for a file whose chip has gone, as its chip would have opened it.
     const [lightbox, setLightbox] = useState<MediaItem[]>([]);
     const media = useMediaViewerState(client, lightbox);
+    const closeLightbox = media.close;
     const requestFor = useCallback(
         (file: PreviewFile, chip?: HTMLElement): FilePreviewRequest => {
             const { blobRef, name, mime, size, download, card } = file;
@@ -208,7 +235,7 @@ export function FilePreviewRoot({
                 setOpen((current) =>
                     current && "num" in current ? { ...current, file: { request, opener: chip } } : current,
                 );
-            } else show(request, chip);
+            } else show(request, chip, Boolean(tasksRef.current && chip.closest(".mj_ChatTasks")));
         };
         document.addEventListener("click", onClick, true);
         return () => document.removeEventListener("click", onClick, true);
@@ -320,7 +347,9 @@ export function FilePreviewRoot({
         if (viewKey === shownKey.current) return;
         shownKey.current = viewKey;
         close();
-    }, [viewKey, close]);
+        // A lightbox opened from the preview belongs to the view too.
+        closeLightbox();
+    }, [viewKey, close, closeLightbox]);
 
     // Portalled to the body, like the item's own lightbox, so no pane's stacking context caps it.
     const lightboxView = media.viewer ? createPortal(media.viewer, document.body) : null;

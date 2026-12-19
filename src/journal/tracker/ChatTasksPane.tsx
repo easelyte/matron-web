@@ -91,7 +91,7 @@ export function ChatTasksPane({
     const paneRef = useRef<HTMLElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
     // Esc closes the pane (side-panel.ts); the new-item form's own Esc goes first.
-    useSidePanelEscape(() => client.toggleChatTasks(false));
+    useSidePanelEscape(() => client.toggleChatTasks(false), true, paneRef);
 
     // Covering the chat, the pane takes focus on open and hands it back on close; beside the chat
     // it leaves focus where it was.

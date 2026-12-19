@@ -9844,11 +9844,15 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         else if (pane?.kind === "tasks") client.toggleChatTasks(false);
     }, [client]);
     // The file preview takes the slot beside the view: the panels and the chat's side pane give it up.
-    const closePreviewNeighbours = useCallback(() => {
-        closeMarkdownPreviewPanel();
-        closeFileViewerPanel();
-        closeSidePane();
-    }, [closeSidePane, closeMarkdownPreviewPanel, closeFileViewerPanel]);
+    // A file from the task sidebar covers it instead (FilePreviewRoot), keeping its draft.
+    const closePreviewNeighbours = useCallback(
+        (keepTasks?: boolean) => {
+            closeMarkdownPreviewPanel();
+            closeFileViewerPanel();
+            if (!keepTasks) closeSidePane();
+        },
+        [closeSidePane, closeMarkdownPreviewPanel, closeFileViewerPanel],
+    );
     // So do the Markdown inspector and the file viewer when they open.
     const inspectorOpen = Boolean(markdownPreview.target || fileViewer.target);
     useEffect(() => {

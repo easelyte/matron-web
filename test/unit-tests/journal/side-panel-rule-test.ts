@@ -24,7 +24,11 @@ import {
     SIDE_PANEL_MEMORY_LIMIT,
     sidePanelMemory,
 } from "../../../src/journal/new/side-panel/side-panel";
-import { escapeClosesSidePanel, useSidePanelWidth } from "../../../src/journal/new/side-panel/use-side-panel";
+import {
+    escapeClosesSidePanel,
+    useSidePanelEscape,
+    useSidePanelWidth,
+} from "../../../src/journal/new/side-panel/use-side-panel";
 import {
     keepSidePanel,
     keptSidePanel,
@@ -271,6 +275,10 @@ describe("the memory", () => {
         // Not remembered, and nothing already stored is undone.
         expect(keptSidePanel("chat-b")).toBeUndefined();
         expect(keptSidePanel("chat-a")).toBe("tasks");
+        // Closed while writes are refused: the stored record cannot bring it back in this tab.
+        keepSidePanel("chat-a", undefined);
+        expect(localStorage.getItem("matron-side-panel-open")).toContain("chat-a");
+        expect(keptSidePanel("chat-a")).toBeUndefined();
         setItem.mockRestore();
         const getItem = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
             throw new Error("blocked");
@@ -345,7 +353,7 @@ describe("one panel at a time, remembered per chat", () => {
         expect(select).not.toHaveBeenCalled();
     });
 
-    it("leaves phones alone: nothing is brought back or remembered there", async () => {
+    it("brings nothing back on a phone, remembers no sheet opened there, and forgets one closed there", async () => {
         layOut();
         // A phone-width window: matchMedia says every max-width query matches.
         Object.defineProperty(window, "matchMedia", {
@@ -364,10 +372,17 @@ describe("one panel at a time, remembered per chat", () => {
         const container = await renderApp(client);
         await showChat(client, "chat-b");
         expect(open(container)).toEqual([]);
+        // A sheet opened on a phone is not one to bring back on a desktop.
+        await showChat(client, "chat-a");
         await act(async () => client.toggleChatTasks(true));
+        expect(keptSidePanel("chat-a")).toBeUndefined();
         await act(async () => client.toggleChatTasks(false));
-        // Still the desktop's record: a phone's Tasks sheet leaves it as it was.
+        // Closed at phone width, a pane the desktop remembered stays closed when the window widens.
+        await showChat(client, "chat-b");
+        await act(async () => client.toggleChatTasks(true));
         expect(keptSidePanel("chat-b")).toBe("tasks");
+        await act(async () => client.toggleChatTasks(false));
+        expect(keptSidePanel("chat-b")).toBeUndefined();
         delete (window as { matchMedia?: unknown }).matchMedia;
     });
 
@@ -515,7 +530,7 @@ describe("Open, from a file whose chip has gone", () => {
         const host = React.createRef<HTMLDivElement>();
         const MD = ["md1", "notes.md", "text/markdown", 12] as const;
         const PDF = ["pdf1", "plan.pdf", "application/pdf", 2000] as const;
-        const scene = (chip: readonly [string, string, string, number] | false): React.ReactElement =>
+        const scene = (chip: readonly [string, string, string, number] | false, view = "chat-a"): React.ReactElement =>
             React.createElement(
                 MarkdownPreviewContext.Provider,
                 { value: { openMarkdownPreview } },
@@ -542,7 +557,7 @@ describe("Open, from a file whose chip has gone", () => {
                         intercept: {} as { current: FileLinkIntercept | undefined },
                         othersOpen: false,
                         closeOthers: () => undefined,
-                        viewKey: "chat-a",
+                        viewKey: view,
                         convoId: "chat-a",
                     }),
                 ),
@@ -559,7 +574,11 @@ describe("Open, from a file whose chip has gone", () => {
         await act(async () => document.querySelector<HTMLButtonElement>(".mn_FilePreview_close")!.click());
         await openWithoutChip(PDF);
         expect(document.querySelector(".mj_MediaViewer_scrim, .mj_MediaViewer")).not.toBeNull();
-        await act(async () => document.querySelector<HTMLButtonElement>(".mn_FilePreview_close")!.click());
+        // Leaving the view (Back to another chat) takes the lightbox with the preview.
+        await act(async () => rendered!.root.render(scene(false, "chat-b")));
+        expect(document.querySelector(".mj_MediaViewer_scrim, .mj_MediaViewer")).toBeNull();
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+        await act(async () => rendered!.root.render(scene(false)));
 
         // Closed with its chip gone, the focus goes to the composer rather than the page.
         await act(async () => rendered!.root.render(scene(MD)));
@@ -615,6 +634,19 @@ describe("Esc", () => {
 
         escape(composer);
         expect(client.getSnapshot().chatTasks?.open).toBe(false);
+    });
+
+    it("leaves Esc to the preview while the panel is covered (inert)", async () => {
+        const onClose = jest.fn();
+        const pane = React.createRef<HTMLElement>();
+        function Covered(): React.ReactElement {
+            useSidePanelEscape(onClose, true, pane);
+            return React.createElement("aside", { ref: pane, inert: true });
+        }
+        await render(React.createElement(Covered));
+        const event = escape();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
     });
 
     it("decides from the press alone", () => {

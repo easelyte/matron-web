@@ -317,6 +317,7 @@ describe("a file tapped in the sidebar (one panel at a time)", () => {
                             <button type="button" {...fileChipAttrs("zz1", "notes.md", "text/markdown", 12)}>
                                 notes.md
                             </button>
+                            <textarea aria-label="Reply" />
                         </aside>
                     ) : null}
                     <FilePreviewRoot
@@ -350,6 +351,24 @@ describe("a file tapped in the sidebar (one panel at a time)", () => {
         expect(panel).not.toBeNull();
         expect(closeOthers).toHaveBeenCalledTimes(1);
         expect(panel.querySelector('button[aria-label="Back to Tasks and decisions"]')).toBeNull();
+    });
+
+    it("covers the sidebar instead of closing it, so an unsent reply survives, and shows it again on close", async () => {
+        const { chip, closeOthers } = await scene();
+        const tasks = document.querySelector<HTMLElement>("aside.mj_ChatTasks")!;
+        const reply = tasks.querySelector("textarea")!;
+        reply.value = "Half a reply";
+        await act(async () => chip.click());
+        // The other panels close; the sidebar stays mounted, hidden and out of reach.
+        expect(closeOthers).toHaveBeenCalledWith(true);
+        expect(document.querySelector("aside.mj_ChatTasks")).toBe(tasks);
+        expect(tasks.inert).toBe(true);
+        expect(tasks.style.display).toBe("none");
+        await act(async () => document.querySelector<HTMLButtonElement>(".mn_FilePreview_close")!.click());
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+        expect(tasks.inert).toBe(false);
+        expect(tasks.style.display).toBe("");
+        expect(reply.value).toBe("Half a reply");
     });
 
     it("leaves the header's tasks button to the sidebar", async () => {

@@ -65,13 +65,18 @@ function read(): Kept {
     }
 }
 
+/** Chats whose pane was closed in this tab: closed, whatever storage still holds (a write refused). */
+const dismissed = new Set<string>();
+
 /** What was open beside `convoId`: "tasks", "subagent:<child id>" or nothing. */
 export function keptSidePanel(convoId: string): string | undefined {
-    return read().find(([id]) => id === convoId)?.[1];
+    return dismissed.has(convoId) ? undefined : read().find(([id]) => id === convoId)?.[1];
 }
 
 /** Keeps `side` for `convoId` (nothing: forgets it), the least recently used chat dropped past 50. */
 export function keepSidePanel(convoId: string, side: string | undefined): void {
+    if (side) dismissed.delete(convoId);
+    else dismissed.add(convoId);
     const chats = read().filter(([id]) => id !== convoId);
     if (side) chats.push([convoId, side]);
     try {
@@ -111,7 +116,8 @@ export function useChatSidePanelMemory(
         // A pane opened together with the chat (a chat row's helper count) is new, not a restore.
         const opened = side !== undefined && side !== previous.side;
         if (previous.convoId === convoId || opened) {
-            if (!onPhone()) keepSidePanel(convoId, side);
+            // A pane opened on a phone is a sheet, not one to bring back; one closed anywhere is closed.
+            if (!side || !onPhone()) keepSidePanel(convoId, side);
             return undefined;
         }
         // Arrived. After this commit, so a file link or viewer opened with the chat goes first, while
