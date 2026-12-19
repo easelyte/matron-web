@@ -41,19 +41,7 @@ import { isBoxDevice } from "./boxes";
 import { getLook } from "./look";
 import { JournalDatabase } from "./database";
 import { mergeSessionStatus } from "./status";
-import {
-    parseRoutine,
-    parseRoutineList,
-    type Routine,
-    type RoutineDraft,
-    routineErrorMessage,
-    routineFormError,
-    routineRequestBody,
-    routineRunMessage,
-    RoutineRules,
-    ROUTINES_UNSUPPORTED,
-    sortRoutines,
-} from "./routines";
+import type { Routine, RoutineDraft } from "./routines";
 import { newestOwnMessageSeq } from "./jump-to-message";
 import { VoiceNoteLookups } from "./voice-note-lookups";
 import { othersLinkMessage, parseOwnTrackerUrl, parseTrackerLinkPath, type TrackerLinkPath } from "./link-path";
@@ -4288,7 +4276,9 @@ export class MatronJournalClient {
         const gen = ++this.routinesGen;
         this.patchRoutines({ loading: true });
         try {
-            const list = parseRoutineList(await api.routines());
+            const raw = await api.routines();
+            const { parseRoutineList } = await routineRules();
+            const list = parseRoutineList(raw);
             if (this.api !== api || this.routinesGen !== gen) return;
             if (!list) {
                 this.patchRoutines({ loading: false, error: "The journal sent a malformed routines list." });
@@ -4312,13 +4302,14 @@ export class MatronJournalClient {
         this.markRoutineBusy(id, true);
         try {
             const raw = await api.patchRoutine(id, { enabled });
+            const rules = await routineRules();
             if (this.api !== api) return undefined;
-            this.replaceRoutine(routineIn(raw));
+            this.replaceRoutine(rules, routineIn(rules, raw));
             return undefined;
         } catch (error) {
             if (this.api !== api) return undefined;
             if (error instanceof JournalApiError && error.status === 404) void this.loadRoutines();
-            return routineFailure(error, false);
+            return await routineFailure(error, false);
         } finally {
             if (this.api === api) this.markRoutineBusy(id, false);
         }
@@ -4333,10 +4324,11 @@ export class MatronJournalClient {
         if (!api || this.state.routines?.busyIds?.has(id)) return null;
         this.markRoutineBusy(id, true);
         try {
-            const message = routineRunMessage(await api.runRoutine(id));
+            const raw = await api.runRoutine(id);
+            const message = (await routineRules()).routineRunMessage(raw);
             return this.api === api ? message : null;
         } catch (error) {
-            return this.api === api ? routineFailure(error, false) : null;
+            return this.api === api ? await routineFailure(error, false) : null;
         } finally {
             if (this.api === api) this.markRoutineBusy(id, false);
         }
@@ -4356,6 +4348,8 @@ export class MatronJournalClient {
         if (!api) return "Not signed in.";
         const isNew = existingId === undefined;
         if (isNew && !this.state.routines?.list) await this.loadRoutines();
+        const rules = await routineRules();
+        const { routineErrorMessage, routineFormError, routineRequestBody, RoutineRules, ROUTINES_UNSUPPORTED } = rules;
         const problem = routineFormError(name, draft);
         if (problem) return problem;
         const routines = this.state.routines;
@@ -4377,13 +4371,13 @@ export class MatronJournalClient {
                 ? await api.createRoutine({ ...body, name, tz: draft.tz })
                 : await api.patchRoutine(existingId, body);
             if (this.api !== api) return undefined;
-            this.replaceRoutine(routineIn(raw));
+            this.replaceRoutine(rules, routineIn(rules, raw));
             return undefined;
         } catch (error) {
             if (this.api !== api) return undefined;
             // An edit of a routine deleted elsewhere: drop it from the list, as a pause does.
             if (!isNew && error instanceof JournalApiError && error.status === 404) void this.loadRoutines();
-            return routineFailure(error, isNew);
+            return await routineFailure(error, isNew);
         }
     }
 
@@ -4394,7 +4388,7 @@ export class MatronJournalClient {
         try {
             await api.deleteRoutine(id);
         } catch (error) {
-            if (!(error instanceof JournalApiError && error.status === 404)) return routineFailure(error, false);
+            if (!(error instanceof JournalApiError && error.status === 404)) return await routineFailure(error, false);
         }
         if (this.api !== api) return undefined;
         // Any load in flight was asked before the delete: its answer may still have the routine.
@@ -4417,14 +4411,14 @@ export class MatronJournalClient {
 
     // One routine's fresh copy goes into the list at once, before the marker's refetch lands. Any
     // load already in flight was asked before this write, so its answer is dropped.
-    private replaceRoutine(routine: Routine | null): void {
+    private replaceRoutine(rules: RoutineRulesModule, routine: Routine | null): void {
         if (!routine) {
             void this.loadRoutines();
             return;
         }
         this.routinesGen += 1;
         const others = (this.state.routines?.list ?? []).filter((row) => row.id !== routine.id);
-        this.patchRoutines({ list: sortRoutines([...others, routine]), loading: false });
+        this.patchRoutines({ list: rules.sortRoutines([...others, routine]), loading: false });
     }
 
     private scheduleRoutinesRefetch(): void {
@@ -8027,15 +8021,26 @@ function coordinatorIdIn(raw: unknown): string | null | undefined {
     return typeof id === "string" ? id || null : undefined;
 }
 
+/**
+ * The routines rules and wording. Only the Coordinator sheets call the routines methods, and they
+ * import this module themselves, so it ships in their chunk rather than at startup, and is already
+ * loaded by the time a sheet calls in.
+ */
+type RoutineRulesModule = typeof import("./routines");
+function routineRules(): Promise<RoutineRulesModule> {
+    return import("./routines");
+}
+
 /** The `{routine}` of a create or edit answer, or null when malformed. */
-function routineIn(raw: unknown): Routine | null {
-    return parseRoutine(raw && typeof raw === "object" ? (raw as { routine?: unknown }).routine : undefined);
+function routineIn(rules: RoutineRulesModule, raw: unknown): Routine | null {
+    return rules.parseRoutine(raw && typeof raw === "object" ? (raw as { routine?: unknown }).routine : undefined);
 }
 
 /** A failed routines write in the sheet's words. */
-function routineFailure(error: unknown, collection: boolean): string {
+async function routineFailure(error: unknown, collection: boolean): Promise<string> {
     if (error instanceof JournalApiError) {
-        const message = routineErrorMessage(error.status, error.body, collection);
+        const rules = await routineRules().catch(() => null);
+        const message = rules?.routineErrorMessage(error.status, error.body, collection);
         if (message) return message;
     }
     return errorMessage(error);
