@@ -602,28 +602,12 @@ Please see LICENSE files in the repository root for full details.
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
-/* The session's subtitle in full, which the header row may have shed: box, agent, model and
-   effort, working folder. */
-[data-look="new"] .mn_UsagePanel_details {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: var(--matron-space-2) var(--matron-space-5);
-    margin: 0;
-    padding-top: var(--matron-space-5);
-    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+/* Model, effort, working folder on one muted line. */
+[data-look="new"] .mn_UsagePanel_footer {
+    overflow: hidden;
+    color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
-}
-
-[data-look="new"] .mn_UsagePanel_details dt {
-    color: var(--matron-text-secondary);
-}
-
-[data-look="new"] .mn_UsagePanel_details dd {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    color: var(--matron-text-primary);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
