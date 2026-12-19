@@ -52,13 +52,17 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-async function mount(item: TrackerItem, comments: TrackerComment[] = []): Promise<HTMLDivElement> {
+async function mount(
+    item: TrackerItem,
+    comments: TrackerComment[] = [],
+    client: MatronJournalClient = fakeClient(),
+): Promise<HTMLDivElement> {
     const container = document.createElement("div");
     document.body.append(container);
     await act(async () => {
         const root = createRoot(container);
         roots.push(root);
-        root.render(<ItemDetail item={item} comments={comments} client={fakeClient()} onBack={jest.fn()} />);
+        root.render(<ItemDetail item={item} comments={comments} client={client} onBack={jest.fn()} />);
     });
     return container;
 }
@@ -115,6 +119,31 @@ describe("the item detail draws the recommended answer as the primary button", (
         const container = await mount(question({ actions: [], awaiting: "user" }), [ask]);
         expect(recommended(container)).toEqual(["Blue"]);
         expect(reasons(container)).toEqual(["Matches the logo"]);
+    });
+
+    it("drops a follow-up's recommendation once its answer is sent, even when the thread is not re-read", async () => {
+        const ask = trackerComment({
+            id: "ic_q",
+            author: "agent",
+            body: "Which colour?",
+            actions: ["Red", "Blue"],
+            recommended_action: "Blue",
+            recommended_reason: "Matches the logo",
+        });
+        const client = fakeClient();
+        // The answer lands, but the thread keeps its old rows (its re-read failed).
+        const answer = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        (client as unknown as { commentItem: jest.Mock }).commentItem = answer;
+        const container = await mount(question({ actions: [] }), [ask], client);
+        const red = () => [...container.querySelectorAll("button")].find((b) => b.textContent === "Red")!;
+        // A failed answer keeps the recommendation.
+        await act(async () => red().click());
+        expect(recommended(container)).toEqual(["Blue"]);
+        await act(async () => red().click());
+        expect(answer).toHaveBeenCalledTimes(2);
+        expect(recommended(container)).toEqual([]);
+        expect(reasons(container)).toEqual([]);
+        expect(red().getAttribute("aria-pressed")).toBe("true");
     });
 });
 
