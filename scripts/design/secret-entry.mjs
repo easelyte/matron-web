@@ -242,12 +242,19 @@ async function checkBusyEscape(browser) {
         const dialog = sheet(page);
         await dialog.locator('input[type="password"]').fill(value);
         await dialog.getByRole("button", { name: "Send", exact: true }).click();
+        const item = page.locator(".mn_ItemPreview");
         await page.keyboard.press("Escape");
         assert.ok(await dialog.isVisible());
+        assert.ok(await item.isVisible());
         assert.ok(await child.isVisible());
-        // Prove the document shortcut is active in this fixture.
+        // An Esc that reaches the document must not close what is behind the busy sheet either:
+        // the side panel waits for an open dialog, and the way back to the parent chat waits for
+        // the side panel (one layer per press).
         await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
-        await child.waitFor({ state: "hidden" });
+        await page.waitForTimeout(300);
+        assert.ok(await dialog.isVisible());
+        assert.ok(await item.isVisible());
+        assert.ok(await child.isVisible());
         assert.deepEqual(errors, []);
         assert.deepEqual(blocked, []);
     } finally {

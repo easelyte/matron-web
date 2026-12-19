@@ -1,0 +1,72 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The side panels beside a chat (side-panel.ts) share one X: round, the control height, a
+   space-6 in from the panel's top right corner. Phones keep their sheets (and their own close). */
+@media (min-width: 1000px) {
+    :where([data-look="new"].mj_SubChatPane:not(.mj_SubChatPane_covering), [data-look="new"].mn_FilePreview) {
+        position: relative;
+    }
+
+    [data-look="new"].mj_ChatTasks:is([data-mode="beside"], [data-mode="over"]) > .mj_ChatTasks_header,
+    [data-look="new"].mj_SubChatPane:not(.mj_SubChatPane_covering) > .mj_SubChatPane_header,
+    [data-look="new"].mn_FilePreview:not([data-mode="sheet"]) > .mn_FilePreview_header {
+        padding-right: calc(var(--matron-space-6) + var(--matron-height-control) + var(--matron-space-4));
+    }
+
+    [data-look="new"].mj_ChatTasks:is([data-mode="beside"], [data-mode="over"])
+        > .mj_ChatTasks_header
+        > .mj_ChatTasks_close,
+    [data-look="new"].mj_SubChatPane:not(.mj_SubChatPane_covering) > .mj_SubChatPane_header > .mj_SubChatPane_close,
+    [data-look="new"].mn_FilePreview:not([data-mode="sheet"]) > .mn_FilePreview_header > .mn_FilePreview_close {
+        position: absolute;
+        z-index: 1;
+        top: var(--matron-space-6);
+        right: var(--matron-space-6);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--matron-height-control);
+        height: var(--matron-height-control);
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--matron-surface-sunken);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+        color: var(--matron-text-secondary);
+    }
+
+    /* A file's name is a sheet title: Close centres on its first line (primitives.pcss), which
+       sits a space-5 header inset plus the title's control inset down, not a space-6. */
+    [data-look="new"].mn_FilePreview:not(.mn_ItemPreview, [data-mode="sheet"])
+        > .mn_FilePreview_header
+        > .mn_FilePreview_close {
+        top: var(--matron-space-5);
+    }
+
+    [data-look="new"].mj_ChatTasks:is([data-mode="beside"], [data-mode="over"])
+        > .mj_ChatTasks_header
+        > .mj_ChatTasks_close:hover,
+    [data-look="new"].mj_SubChatPane:not(.mj_SubChatPane_covering)
+        > .mj_SubChatPane_header
+        > .mj_SubChatPane_close:hover,
+    [data-look="new"].mn_FilePreview:not([data-mode="sheet"]) > .mn_FilePreview_header > .mn_FilePreview_close:hover {
+        background: var(--matron-surface-sunken);
+        color: var(--matron-text-primary);
+    }
+
+    [data-look="new"].mj_ChatTasks:is([data-mode="beside"], [data-mode="over"])
+        > .mj_ChatTasks_header
+        > .mj_ChatTasks_close
+        svg,
+    [data-look="new"].mj_SubChatPane:not(.mj_SubChatPane_covering) > .mj_SubChatPane_header > .mj_SubChatPane_close svg,
+    [data-look="new"].mn_FilePreview:not([data-mode="sheet"]) > .mn_FilePreview_header > .mn_FilePreview_close svg {
+        width: var(--matron-type-bar);
+        height: var(--matron-type-bar);
+    }
+}

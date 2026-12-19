@@ -13,7 +13,8 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { EmptyState } from "../primitives/EmptyState";
-import { usePersistedSplit } from "../../use-persisted-split";
+import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
+import { SIDE_PANEL_MAX, SIDE_PANEL_MIN, sidePanelMemory } from "../side-panel/side-panel";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
@@ -25,7 +26,7 @@ import type { PreviewParts } from "./parts";
 import {
     attachmentPreviewMime,
     chipFor,
-    clampWidth,
+    focusAfterPanel,
     opensDirectly,
     filePreviewRoom,
     extensionOf,
@@ -34,8 +35,6 @@ import {
     hostMinimum,
     isTextName,
     placePreview,
-    PREVIEW_DEFAULT,
-    PREVIEW_MAX,
     PREVIEW_MIN,
     PDF_BYTES_MAX,
     parseTable,
@@ -57,8 +56,10 @@ export interface FilePreviewPanelProps {
     host: HTMLElement | null;
     /** Whether the host is a list and its detail (the list can give way to 280), not a detail alone. */
     split: boolean;
-    /** The task sidebar is under the panel: a "‹ Tasks" bar above the header closes the panel. */
-    onTasks?: () => void;
+    /** The chat it sits beside, whose panel width it uses (side-panel.ts); none beside another view. */
+    convoId?: string;
+    /** Shown again for a chat coming back: the focus stays where it is. */
+    quiet?: boolean;
 }
 
 export { parseTable } from "./place";
@@ -105,10 +106,6 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         link.click();
         link.remove();
     }
-
-    /** Overlays above the panel that own Escape while they are open. */
-    const ESCAPE_OWNERS =
-        ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, [role='menu'], [role='dialog']";
 
     /**
      * Attachments are read through the client's media cache; they have no server-side metadata. An
@@ -165,7 +162,8 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         row,
         host,
         split,
-        onTasks,
+        convoId,
+        quiet = false,
     }: FilePreviewPanelProps): React.ReactElement {
         const { source } = request;
         const key = sourceKey(source);
@@ -192,11 +190,16 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
             .filter(Boolean)
             .join(" · ");
 
-        const persisted = usePersistedSplit("matron-list-width.file-preview", PREVIEW_DEFAULT, clampWidth, -1);
-        const preferred = persisted.width;
+        const [placement, setPlacement] = useState<PreviewPlacement>(() => ({
+            mode: "over",
+            width: sidePanelMemory.width(convoId),
+        }));
+        // The widest the room allows now: the separator reads, moves and saves within it.
+        const [reach, setReach] = useState(SIDE_PANEL_MAX);
+        const persisted = useSidePanelWidth(convoId, reach);
+        const preferred = persisted.preferred;
         const preferredRef = useRef(preferred);
         preferredRef.current = preferred;
-        const [placement, setPlacement] = useState<PreviewPlacement>({ mode: "over", width: preferred });
         const panelRef = useRef<HTMLElement>(null);
         const closeRef = useRef<HTMLButtonElement>(null);
         const onCloseRef = useRef(onClose);
@@ -219,12 +222,13 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                     onCloseRef.current();
                     return;
                 }
-                const next = placePreview({
+                const space = {
                     windowWidth: window.innerWidth,
                     room: filePreviewRoom(row, host, panelRef.current),
                     hostMin: hostMinimum(host, split),
-                    preferred: preferredRef.current,
-                });
+                };
+                const next = placePreview({ ...space, preferred: preferredRef.current });
+                setReach(placePreview({ ...space, preferred: SIDE_PANEL_MAX }).width);
                 setPlacement((current) =>
                     current.mode === next.mode && current.width === next.width ? current : next,
                 );
@@ -255,7 +259,9 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         const openerRef = useRef(opener);
         useEffect(() => {
             openerRef.current = opener;
-            closeRef.current?.focus({ preventScroll: true });
+            if (!quiet) closeRef.current?.focus({ preventScroll: true });
+            // The first showing only: a later file always takes the focus.
+            // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [opener, key]);
         useEffect(
             () => () => {
@@ -265,29 +271,12 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 // The chip, or the same file's chip after a re-render, or the pane it was in.
                 const last = openerRef.current;
                 const ref = source.kind === "blob" ? source.blobRef : undefined;
-                const target = last.isConnected ? last : ((ref ? chipFor(ref) : null) ?? host);
-                target?.focus({ preventScroll: true });
+                focusAfterPanel(last.isConnected && last !== host ? last : ref ? chipFor(ref) : null, host);
             },
             [],
         );
 
-        useEffect(() => {
-            const onKey = (event: KeyboardEvent): void => {
-                if (event.key !== "Escape" || event.defaultPrevented) return;
-                const target = event.target;
-                if (
-                    target instanceof HTMLElement &&
-                    target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")
-                )
-                    return;
-                if (document.querySelector(ESCAPE_OWNERS)) return;
-                event.preventDefault();
-                onClose();
-            };
-            // Capture: ahead of the chat's own Escape (back to the parent chat, close the side pane).
-            document.addEventListener("keydown", onKey, true);
-            return () => document.removeEventListener("keydown", onKey, true);
-        }, [onClose]);
+        useSidePanelEscape(onClose);
 
         useLayoutEffect(() => measureRef.current(), [preferred]);
 
@@ -301,47 +290,26 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 ref={panelRef}
                 {...lookAttribute("new")}
                 className="mn_FilePreview"
+                data-side-panel=""
                 data-mode={placement.mode}
                 aria-label="File preview"
                 style={{ width: `${placement.width}px` }}
             >
-                <div
-                    className="mn_FilePreview_grip"
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Resize the file preview"
-                    aria-valuemin={PREVIEW_MIN}
-                    aria-valuemax={PREVIEW_MAX}
-                    aria-valuenow={preferred}
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                        const step = event.shiftKey ? 40 : 10;
-                        if (event.key === "ArrowLeft") persisted.resize(preferredRef.current + step);
-                        else if (event.key === "ArrowRight") persisted.resize(preferredRef.current - step);
-                        else if (event.key === "Home") persisted.resize(PREVIEW_MAX);
-                        else if (event.key === "End") persisted.resize(PREVIEW_MIN);
-                        else return;
-                        event.preventDefault();
-                    }}
-                    {...persisted.handle}
-                />
-                {onTasks ? (
-                    // SH-16 option C: the task sidebar is open underneath; this goes back to it.
-                    <div className="mn_FilePreview_tasks">
-                        <button
-                            type="button"
-                            className="mn_FilePreview_tasksBack"
-                            aria-label="Back to Tasks and decisions"
-                            title="Close the preview and show the tasks"
-                            onClick={onTasks}
-                        >
-                            <svg viewBox="0 0 16 16" aria-hidden="true">
-                                <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                            </svg>
-                            Tasks
-                        </button>
-                    </div>
-                ) : null}
+                {/* A narrow card preview covers the view: no desktop width to set. */}
+                {!(request.narrow && opensDirectly()) && (
+                    <div
+                        className="mn_FilePreview_grip"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Resize the file preview"
+                        aria-valuemin={SIDE_PANEL_MIN}
+                        aria-valuemax={Math.max(SIDE_PANEL_MIN, reach)}
+                        aria-valuenow={persisted.width}
+                        tabIndex={0}
+                        onKeyDown={persisted.onKeyDown}
+                        {...persisted.handle}
+                    />
+                )}
                 <header className="mn_FilePreview_header">
                     <span className="mn_FilePreview_badge" aria-hidden>
                         {fileBadge(name)}

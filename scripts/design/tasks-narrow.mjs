@@ -25,7 +25,9 @@ try {
             [900, "cover"],
             [1000, "over"],
             [1050, "over"],
-            [1100, "beside"],
+            // Beside the chat only where 320 leaves the chat its 416 (one rule for the side panels).
+            [1100, "over"],
+            [1280, "beside"],
         ]) {
             const { page, context, errors, blocked } = await openPage(browser, {
                 viewport: { width, height: 900 },
@@ -171,10 +173,12 @@ try {
                 await pane.waitFor({ state: "detached" });
             } else {
                 const toList = pane.getByRole("button", { name: "Back to Tasks" });
-                await toList.press("Escape");
-                assert.equal(await pane.isVisible(), true, "Escape leaves the sidebar open");
                 await toList.click();
                 await pane.getByRole("button", { name: "Close tasks and decisions" }).click();
+                await pane.waitFor({ state: "detached" });
+                // Esc closes the sidebar too (one rule for the side panels).
+                await toggle.click();
+                await pane.getByRole("button", { name: "Close tasks and decisions" }).press("Escape");
                 await pane.waitFor({ state: "detached" });
             }
             assert.equal(await chat.isVisible(), true, "back/close restores chat");

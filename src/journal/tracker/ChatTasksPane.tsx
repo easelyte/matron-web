@@ -33,6 +33,7 @@ import { chatOverlayQuery } from "../new/shell/shell-layout";
 import { useTasksLook } from "../tasks-look";
 import { DetailBack } from "../new/shell/BackHistory";
 import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
+import { useSidePanelEscape } from "../new/side-panel/use-side-panel";
 import type { ChatTasksState, Conversation, TrackerItem, TrackerItemCreate } from "../types";
 import { chatTaskSections } from "./chat-tasks";
 import { DetailVariantContext } from "./detail-variant";
@@ -60,7 +61,7 @@ const TaskSidebarDetail = deferred<TaskSidebarDetailProps>(
     () => <TaskSidebarEmpty state="item-loading" />,
     false,
 );
-const TaskSidebarPlacement = deferred<{ onModeChange: (mode: SidebarMode) => void }>(
+const TaskSidebarPlacement = deferred<{ onModeChange: (mode: SidebarMode) => void; convoId?: string }>(
     () => loadSkin().then((module) => module.TaskSidebarPlacement),
     () => null,
     false,
@@ -89,6 +90,8 @@ export function ChatTasksPane({
     const coversChat = newLook && mode ? cover || mode === "sheet" : overlay();
     const paneRef = useRef<HTMLElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
+    // Esc closes the pane (side-panel.ts); the new-item form's own Esc goes first.
+    useSidePanelEscape(() => client.toggleChatTasks(false), true, paneRef);
 
     // Covering the chat, the pane takes focus on open and hands it back on close; beside the chat
     // it leaves focus where it was.
@@ -231,15 +234,10 @@ export function ChatTasksPane({
                 ref={paneRef}
                 className="mj_ChatTasks"
                 aria-label="Tasks and decisions"
+                data-side-panel=""
                 {...(newLook ? { "data-look": "new" } : tasksLook === "current" ? { "data-palette": "current" } : {})}
-                onKeyDown={(event) => {
-                    if (event.key !== "Escape" || event.defaultPrevented) return;
-                    if (!coversChat) return;
-                    event.preventDefault();
-                    client.toggleChatTasks(false);
-                }}
             >
-                {newLook ? <TaskSidebarPlacement onModeChange={setMode} /> : null}
+                {newLook ? <TaskSidebarPlacement onModeChange={setMode} convoId={convoId} /> : null}
                 {detailOpen ? (
                     <TaskSidebarDetail
                         key={openNum}
