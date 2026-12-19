@@ -41,6 +41,14 @@ Please see LICENSE files in the repository root for full details.
         color: var(--matron-text-secondary);
     }
 
+    /* A file's name is a sheet title: Close centres on its first line (primitives.pcss), which
+       sits a space-5 header inset plus the title's control inset down, not a space-6. */
+    [data-look="new"].mn_FilePreview:not(.mn_ItemPreview, [data-mode="sheet"])
+        > .mn_FilePreview_header
+        > .mn_FilePreview_close {
+        top: var(--matron-space-5);
+    }
+
     [data-look="new"].mj_ChatTasks:is([data-mode="beside"], [data-mode="over"])
         > .mj_ChatTasks_header
         > .mj_ChatTasks_close:hover,
