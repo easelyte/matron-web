@@ -146,16 +146,6 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
-/* The legacy link target is still used in new-look item detail and memory prose. */
-[data-look="new"] .mn_ItemRef_run > .mj_TrackerLink:has(> .mj_TrackerLinkTarget) {
-    display: inline-flex;
-    align-items: baseline;
-}
-
-[data-look="new"] .mn_ItemRef_run .mj_TrackerLinkTarget {
-    min-width: 0;
-}
-
 /* Wherever markdown renders, links, chips and inline code wrap inside their container
    rather than running past it. Truncating chips stay one line but never exceed the line. */
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(a, .mj_InlineCode, code) {
@@ -167,10 +157,19 @@ Please see LICENSE files in the repository root for full details.
     max-width: 100%;
 }
 
-/* The target pill keeps its margin inside the line, so a full-width pill still fits. */
+/* The quiet target chip ("not found", a bare kind) is the pills' height and sits inside the line:
+   the text's own size, baseline-aligned, and a normal line-height, so the box is the font's
+   content area like an inline pill's wash. It stays an inline block so the link's underline does
+   not run through it, without overflow clipping, which would put its baseline on its bottom edge
+   and lift the line. Its labels are short, so it needs no ellipsis. */
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_TrackerLinkTarget {
-    box-sizing: border-box;
-    max-width: min(40ch, calc(100% - var(--mj-space-1x)));
+    max-width: none;
+    overflow: visible;
+    padding: 0 var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
+    font: inherit;
+    line-height: normal;
+    vertical-align: baseline;
 }
 
 [data-look="new"] .mj_TrackerLink:has(> .mn_ItemRef) {
@@ -179,12 +178,15 @@ Please see LICENSE files in the repository root for full details.
     text-decoration: none;
 }
 
-/* Inline padding paints around each fragment without changing the line box. */
+/* Every inline pill is one height, inside the text's line box: an inline box at the body's size
+   and line-height, baseline-aligned, with no vertical padding, border or margin, so its wash is
+   the font's content area. Each wrapped fragment keeps its own padding and rounded ends. */
 [data-look="new"] .mn_ItemRef {
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
     vertical-align: baseline;
-    padding: var(--matron-border-hair) var(--matron-space-2);
+    line-height: inherit;
+    padding: 0 var(--matron-space-2);
     border-radius: var(--matron-radius-chip);
     background: color-mix(in srgb, var(--matron-accent-fill) 10%, transparent);
     overflow-wrap: anywhere;

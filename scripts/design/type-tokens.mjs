@@ -86,7 +86,7 @@ const geometrySizes = [
     ],
     ["shell/shell.pcss", '[data-shell="new"] .mn_RailPin_avatar.em', "var(--matron-size-pin-emoji)"],
 ];
-// Fixed control/badge boxes, plus the browser placeholder and list marker
+// Fixed control/badge boxes, plus the browser placeholder, the quiet link chip and list marker
 // (1lh inherits the parent list item's line box, rather than introducing a size).
 const geometryLines = [
     ["channels/channels.pcss", '[data-look="new"] .mn_ChUnread', "var(--matron-height-badge)"],
@@ -99,6 +99,12 @@ const geometryLines = [
     ],
     ["chats/chat-screen.pcss", '[data-look="new"] .mj_FindInChat_input', "var(--matron-height-button)"],
     ["chats/chat-screen.pcss", '[data-look="new"] .mj_FindInChat_input::placeholder', "normal"],
+    // The quiet link chip is an inline block as tall as the font's content area, the inline pills' height.
+    [
+        "rich-text.pcss",
+        '[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_TrackerLinkTarget',
+        "normal",
+    ],
     [
         "chats/chat-screen.pcss",
         '[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol > li:not(.task-list-item)::before',

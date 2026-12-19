@@ -13,7 +13,9 @@ See [#21](matron://item/21) before Friday.
 
 See the release notes before Friday.
 
-For the handoff, check [Release documentation and verification checklist](matron://convo/c-e1) for context. The next steps are in [#22](matron://item/22), with supplies to order before the weekend. Confirm the plan once both are ready.`;
+For the handoff, check [Release documentation and verification checklist](matron://convo/c-e1) for context. The next steps are in [#22](matron://item/22), with supplies to order before the weekend. Confirm the plan once both are ready.
+
+It replaces [#99 Old notes](matron://item/99).`;
 
 /** An item comment that links records by number: a mission (shortened title), a milestone, an unknown number. */
 const OWN_LINKS = `${window.location.origin}/u/alice`;

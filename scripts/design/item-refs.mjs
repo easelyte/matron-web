@@ -34,8 +34,9 @@ try {
                 assert.equal(await pills.count(), 4);
                 await prose.screenshot({ path: path.join(out, `${name}.png`) });
 
-                const { plainHeight, references, wrapped } = await prose.evaluate((body) => {
-                    const [chatLine, itemLine, plainLine, wrapped] = body.querySelectorAll("p");
+                await prose.locator(".mj_TrackerLinkTarget").waitFor();
+                const { plainHeight, references, wrapped, missing, washes } = await prose.evaluate((body) => {
+                    const [chatLine, itemLine, plainLine, wrapped, missing] = body.querySelectorAll("p");
                     function lines(paragraph) {
                         const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
                         const range = document.createRange();
@@ -46,7 +47,14 @@ try {
                             range.selectNodeContents(node);
                             for (const rect of range.getClientRects()) tops.add(rect.top);
                         }
-                        return { height: paragraph.getBoundingClientRect().height, count: tops.size };
+                        // Text in one line box can start at slightly different tops; a new line is a jump of
+                        // more than half a line.
+                        const half = parseFloat(getComputedStyle(paragraph).lineHeight) / 2;
+                        const starts = [];
+                        for (const top of [...tops].sort((a, b) => a - b)) {
+                            if (!starts.length || top - starts.at(-1) > half) starts.push(top);
+                        }
+                        return { height: paragraph.getBoundingClientRect().height, count: starts.length };
                     }
                     // The bottom of an empty inline block with baseline alignment is its baseline.
                     function baseline(parent) {
@@ -60,6 +68,11 @@ try {
                     return {
                         plainHeight: lines(plainLine).height,
                         wrapped: lines(wrapped),
+                        missing: lines(missing),
+                        // Every painted fragment of every pill and the quiet "not found" chip.
+                        washes: [...body.querySelectorAll(".mn_ItemRef, .mj_TrackerLinkTarget")].flatMap((el) =>
+                            [...el.getClientRects()].map((rect) => rect.height),
+                        ),
                         references: [chatLine, itemLine].map((line) => {
                             const pill = line.querySelector(".mn_ItemRef");
                             const title = pill.querySelector(".mn_ItemRef_title");
@@ -89,6 +102,11 @@ try {
                 assert.ok(plainHeight > 0);
                 assert.ok(wrapped.count > 1, `${name} wraps the longer message`);
                 assert.equal(wrapped.height, wrapped.count * plainHeight, `${name} wrapped line box height`);
+                assert.equal(missing.count, 1, `${name} the not-found line is one line`);
+                assert.equal(missing.height, plainHeight, `${name} not-found line box height`);
+                assert.ok(washes.length >= 5, `${name} pill fragments measured`);
+                assert.equal(new Set(washes).size, 1, `${name} every pill and chip is one height: ${washes}`);
+                assert.ok(washes[0] < plainHeight - 1, `${name} pill height ${washes[0]} fits inside the line`);
                 assert.deepEqual(
                     references.map((ref) => ref.kind),
                     ["convo", "item"],
@@ -100,7 +118,7 @@ try {
                     assert.equal(ref.fontSize, ref.bodySize, `${label} font size`);
                     assert.equal(ref.lineHeight, ref.bodyLineHeight, `${label} line height`);
                     assert.equal(ref.display, "inline", `${label} display`);
-                    assert.equal(ref.padding, "1px 4px", `${label} padding`);
+                    assert.equal(ref.padding, "0px 4px", `${label} padding`);
                     assert.equal(ref.glyphInk, ref.ink, `${label} glyph ink`);
                     assert.ok(ref.glyphHeight > 0 && ref.glyphHeight < parseFloat(ref.fontSize), `${label} glyph size`);
                 }
@@ -150,7 +168,7 @@ try {
                 assert.deepEqual(await colours(first, 20), [true, true]);
                 assert.deepEqual(networkProblems(errors, blocked), []);
                 console.log(
-                    `${engine.name()} ${name}: ${plainHeight}px line boxes, 0px chat and item baseline offsets`,
+                    `${engine.name()} ${name}: ${plainHeight}px line boxes, ${washes[0]}px pills, 0px chat and item baseline offsets`,
                 );
             } finally {
                 await context.close();
