@@ -24,13 +24,26 @@ Please see LICENSE files in the repository root for full details.
     width: 100%;
     max-width: 1080px;
     margin: 0 auto;
-    padding: var(--mj-space-5x) var(--mj-space-6x) var(--mj-space-12x);
+    padding: 0 var(--mj-space-6x) var(--mj-space-12x);
+}
+
+/* The title row stays put above the scrolling content, so Back and Forward stay in reach. */
+[data-look="new"] .mj_BoxesPage_column .mn_Boxes_head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-top: var(--mj-space-5x);
+    background: var(--matron-surface-page);
 }
 
 @container ops (max-width: 560px) {
     .mj_BoxesPage_column {
         gap: var(--mj-space-5x);
-        padding: var(--mj-space-4x) var(--mj-space-3x) var(--mj-space-10x);
+        padding: 0 var(--mj-space-3x) var(--mj-space-10x);
+    }
+
+    [data-look="new"] .mj_BoxesPage_column .mn_Boxes_head {
+        padding-top: var(--mj-space-4x);
     }
 }
 

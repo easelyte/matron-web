@@ -78,6 +78,7 @@
         "design:header-menu-portal": "node scripts/design/header-menu-portal.mjs",
         "design:usage-overview": "node scripts/design/usage-overview.mjs",
         "design:boxes-logins": "node scripts/design/boxes-logins.mjs",
+        "design:boxes-head-stays": "node scripts/design/boxes-head-stays.mjs",
         "design:boxes-resets": "node scripts/design/boxes-resets.mjs",
         "design:usage-window": "node scripts/design/usage-window.mjs",
         "design:phone": "node scripts/design/phone.mjs",

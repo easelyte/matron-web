@@ -813,7 +813,7 @@ describe("the frame's stylesheet", () => {
         const ops = readFileSync("src/journal/new/boxes/BoxesPage.tsx", "utf8");
         expect(ops).toContain('className="mj_TrackerPane_top mj_BoxesPage_top"');
         for (const selector of selectorsHiding().filter((s) => s.includes("mj_TrackerPane_top"))) {
-            expect(selector).toContain(":not(.mj_BoxesPage_top)");
+            expect(selector).not.toContain("mj_BoxesPage_top");
         }
         // The new shell has no Boxes bar: the screen's own title row carries the history arrows, and a
         // phone width drops them.

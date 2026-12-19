@@ -694,6 +694,29 @@ describe("on the Ops page", () => {
         expect(container.querySelector(".mj_BoxesPage_top")).toBeNull();
     });
 
+    it("keeps the arrows in the title row of the loading fallback, and keeps the row fixed above the scroll", async () => {
+        window.localStorage.setItem(lookStorageKey("shell"), "new");
+        reloadLooks();
+        const controls = { canBack: true, canForward: false, back: () => {}, forward: () => {} };
+        const { BoxesPage: Deferred } = await import("../deferred-ui");
+        act(() => {
+            root.render(
+                <ShellHistoryContext.Provider value={{ controls, slot: "ops", phone: false }}>
+                    <Deferred
+                        client={fakeClient([boxA, boxB]) as unknown as MatronJournalClient}
+                        state={{ opsView: { open: true }, boxStatuses: {} } as unknown as ClientState}
+                    />
+                </ShellHistoryContext.Provider>,
+            );
+        });
+        // Still the fallback (busy), and the row with the arrows is already there.
+        expect(container.querySelector('.mj_BoxesPage[aria-busy="true"]')).not.toBeNull();
+        expect(container.querySelectorAll(".mn_Boxes_head .mn_ShellHistory")).toHaveLength(1);
+        expect(container.querySelector(".mj_BoxesPage_top")).toBeNull();
+        const css = readFileSync("src/journal/new/boxes/boxes-page.pcss", "utf8");
+        expect(css).toMatch(/\.mj_BoxesPage_column \.mn_Boxes_head \{[^}]*position: sticky;[^}]*top: 0;/);
+    });
+
     it("keeps the bar's title and close in the old look", async () => {
         window.localStorage.setItem(lookStorageKey("shell"), "current");
         reloadLooks();

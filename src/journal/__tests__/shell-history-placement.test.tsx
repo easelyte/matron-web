@@ -189,7 +189,7 @@ describe("where Back and Forward sit in the installed window", () => {
         await settle();
         const hosts = arrowHosts();
         expect(hosts).toHaveLength(1);
-        expect(hosts[0].matches(".mj_TrackerPane_top:not(.mj_BoxesPage_top)")).toBe(true);
+        expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
     });
 
     it("moves them to the Boxes title row on Boxes, side by side", async () => {
@@ -258,8 +258,8 @@ describe("where Back and Forward sit in the installed window", () => {
     });
 
     it.each([
-        ["For you", "decisions", ".mj_TrackerPane_top:not(.mj_BoxesPage_top)"],
-        ["Projects", "projects", ".mj_TrackerPane_top:not(.mj_BoxesPage_top)"],
+        ["For you", "decisions", ".mj_TrackerPane_top"],
+        ["Projects", "projects", ".mj_TrackerPane_top"],
         ["Boxes", "ops", ".mn_Boxes_head"],
     ])("puts them in %s's own header row at wide widths, never the hidden Chats list", async (_name, nav, bar) => {
         for (const width of [1280, 900, 760]) {

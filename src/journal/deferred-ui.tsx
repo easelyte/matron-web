@@ -396,8 +396,16 @@ export const BoxesPage = deferred<BoxesPageProps>(
     (props, failed) => {
         const newLook = getLook("shell") === "new";
         return (
-            <div className="mj_BoxesPage" aria-busy={!failed}>
-                {newLook ? null : (
+            <div className="mj_BoxesPage" aria-busy={!failed} data-look={newLook ? "new" : undefined}>
+                {newLook ? (
+                    // The page's own styles load with its chunk, so the row is laid out inline until then.
+                    <header
+                        className="mn_Boxes_head"
+                        style={{ display: "flex", justifyContent: "flex-end", padding: "var(--matron-space-5)" }}
+                    >
+                        <ShellHistoryArrows at="ops" />
+                    </header>
+                ) : (
                     <div className="mj_TrackerPane_top mj_BoxesPage_top">
                         <button
                             type="button"
