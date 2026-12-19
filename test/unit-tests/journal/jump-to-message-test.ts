@@ -380,6 +380,24 @@ describe("timeline landing", () => {
         expect(container.querySelector('[data-event-id="10"]')!.classList.contains("mj_EventTile_focused")).toBe(true);
     });
 
+    it("lands a hit on a hidden voice-note copy on the voice note it was folded into", async () => {
+        const events = [
+            own(10, {
+                type: "file",
+                payload: { blob_ref: "voice-10", name: "voice-note.m4a", content_type: "audio/mp4", size: 1000 },
+            }),
+            event(11),
+            event(12, { payload: { body: "[Voice note transcription]: the words" } }),
+            event(13),
+        ];
+        const client = selectedClient(events);
+        const container = await render(client);
+        expect(container.querySelector('[data-event-id="12"]')).toBeNull();
+        await act(async () => patch(client, { focusTarget: { conversationId: "c1", seq: 12, token: 1 } }));
+        expect(container.querySelector('[data-event-id="10"]')!.classList.contains("mj_EventTile_focused")).toBe(true);
+        expect(container.querySelector('[data-event-id="11"]')!.classList.contains("mj_EventTile_focused")).toBe(false);
+    });
+
     it("ignores a target for another conversation", async () => {
         const client = selectedClient(range(1, 5));
         const container = await render(client);

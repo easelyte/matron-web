@@ -69,6 +69,7 @@ import {
 } from "./types";
 import type { Contact, ContactInvite, InviteAskAnswer, InviteAskDecision, InviteOpened } from "./contacts";
 import type { SyncedSetName } from "./server-archive";
+import type { MediaTranscriptResponse } from "./voice-note-lookups";
 
 interface ElectronJournalResponse {
     status: number;
@@ -1680,6 +1681,25 @@ export class JournalApi {
             signal,
         });
         return new Blob([response.body], { type: inertMediaType(response.headers.get("content-type")) });
+    }
+
+    /**
+     * GET /media/<id>/transcript — where the journal is with a voice note's words, transcribed at
+     * upload: `{status: none|pending|done|failed, transcript?}`. `waitSeconds` long-polls while it is
+     * still transcribing (the journal caps it at 30).
+     */
+    public mediaTranscript(
+        mediaId: string,
+        waitSeconds: number,
+        signal?: AbortSignal,
+    ): Promise<MediaTranscriptResponse> {
+        if (mediaId === "" || mediaId === "." || mediaId === "..") {
+            return Promise.reject(new JournalApiError("Media not found", 404));
+        }
+        const wait = Math.max(0, Math.min(30, Math.floor(waitSeconds)));
+        return this.json<MediaTranscriptResponse>(`/media/${encodeURIComponent(mediaId)}/transcript?wait=${wait}`, {
+            signal,
+        });
     }
 
     public async uploadMedia(

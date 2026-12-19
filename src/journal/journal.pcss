@@ -3960,6 +3960,22 @@ button.mj_File {
     margin-top: 4px;
 }
 
+/* A voice note's words, under its player: marked off by a thin accent bar on the leading edge so
+   they read apart from a caption typed with the note. */
+.mj_VoiceNoteTranscript {
+    margin-top: 6px;
+    padding-inline-start: 10px;
+    border-inline-start: 3px solid color-mix(in srgb, var(--mj-color-text-action-accent) 45%, transparent);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.mj_VoiceNoteTranscribing {
+    margin-top: 6px;
+    font-style: italic;
+    color: var(--mj-color-text-secondary);
+}
+
 /* Reaped attachment (server media reaper): the name stays readable but muted, "Expired" takes
    the size's place, and nothing is clickable. */
 .mj_File_expired {
