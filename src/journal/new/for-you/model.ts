@@ -12,7 +12,13 @@ Please see LICENSE files in the repository root for full details.
  * design repository; rule ids FY-n are cited where they apply).
  */
 
-import { CONSENT_LABEL, isAffirmativeAnswer, newestActionSet, rowConsentAnswers } from "../../tracker/format";
+import {
+    CONSENT_LABEL,
+    isAffirmativeAnswer,
+    newestActionSet,
+    recommendedAction,
+    rowConsentAnswers,
+} from "../../tracker/format";
 import type { TrackerComment, TrackerItem } from "../../types";
 
 export type ForYouKind = "question" | "task" | "decision" | "notice" | "approval";
@@ -223,12 +229,15 @@ const DISPATCHED_LABEL = "dispatched";
 function liveAnswers(
     item: TrackerItem,
     thread: readonly TrackerComment[] | null | undefined,
-): { options?: string[]; replyTo?: string; multiSelect: boolean } {
+): { options?: string[]; replyTo?: string; multiSelect: boolean; recommended?: string | null } {
     const own = {
         options: item.multi_select || item.retired ? undefined : item.actions,
         multiSelect: item.multi_select === true,
+        recommended: recommendedAction(item, item.actions ?? []),
     };
-    if (thread === undefined) return own;
+    // Unread thread: a later follow-up may have replaced the item's own set, so its recommendation is
+    // not resurfaced; the row draws that set as it did before recommendations.
+    if (thread === undefined) return { ...own, recommended: undefined };
     if (thread === null) return { multiSelect: false };
     const newest = newestActionSet(item, item.actions ?? [], thread);
     if (!newest) return own;
@@ -237,6 +246,7 @@ function liveAnswers(
         options: newest.multiSelect ? undefined : newest.actions,
         replyTo: newest.commentId ?? undefined,
         multiSelect: newest.multiSelect,
+        recommended: newest.recommended,
     };
 }
 
@@ -285,6 +295,8 @@ export function fromTrackerItem(
         spare,
         options: answers.options,
         replyTo: answers.replyTo,
+        // The agent's recommended answer fills the row button; without one the first option does.
+        recommendedIndex: answers.recommended ? answers.options?.indexOf(answers.recommended) : undefined,
         needsDetail: item.step_up === true || answers.multiSelect,
         consentAnswers: approval ? rowConsentAnswers(item) : undefined,
     };

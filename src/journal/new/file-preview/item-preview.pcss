@@ -316,7 +316,13 @@ Please see LICENSE files in the repository root for full details.
     > .mj_TrackerAction_chosen,
 [data-look="new"].mn_ItemPreview
     .mj_TrackerComment_agent:has(> .mj_TrackerActions)
-    > .mj_TrackerActions:not(.mj_TrackerActions_record):not(:has(.mj_TrackerAction_chosen))
+    > .mj_TrackerActions
+    > .mj_TrackerAction_recommended,
+[data-look="new"].mn_ItemPreview
+    .mj_TrackerComment_agent:has(> .mj_TrackerActions)
+    > .mj_TrackerActions:not(.mj_TrackerActions_record):not(:has(.mj_TrackerAction_chosen)):not(
+        :has(.mj_TrackerAction_recommended)
+    )
     > .mj_TrackerAction:first-child {
     border-color: var(--matron-accent-fill);
     background: var(--matron-accent-fill);

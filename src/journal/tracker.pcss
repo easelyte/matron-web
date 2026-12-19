@@ -1168,9 +1168,12 @@ button.mj_TrackerCrumb:hover {
     margin-top: 0;
     margin-bottom: 18px;
 }
-/* A consent request's yes, as the request card draws its Approve: filled with the accent. */
+/* A consent request's yes, as the request card draws its Approve, and the agent's recommended
+   answer before the user has chosen: filled with the accent. */
 .mj_TrackerAction_affirmative,
-.mj_TrackerAction_affirmative:hover:not(:disabled) {
+.mj_TrackerAction_affirmative:hover:not(:disabled),
+.mj_TrackerAction_recommended,
+.mj_TrackerAction_recommended:hover:not(:disabled) {
     background: var(--mj-color-bg-accent);
     border-color: var(--mj-color-bg-accent);
     color: var(--mj-color-text-on-accent);

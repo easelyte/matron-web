@@ -714,12 +714,15 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
-/* The first option is the recommended one until the user has chosen; then the choice is filled.
-   An earlier set kept as a record fills only its chosen answer. */
+/* The agent's recommended option (else the first) is filled until the user has chosen; then the
+   choice is filled. An earlier set kept as a record fills only its chosen answer. */
 [data-look="new"]
     .mn_FyDetail
-    .mj_TrackerItemActions:not(.mj_TrackerActions_record):not(:has(.mj_TrackerAction_chosen))
+    .mj_TrackerItemActions:not(.mj_TrackerActions_record):not(:has(.mj_TrackerAction_chosen)):not(
+        :has(.mj_TrackerAction_recommended)
+    )
     .mj_TrackerAction:first-child,
+[data-look="new"] .mn_FyDetail .mj_TrackerAction_recommended,
 [data-look="new"] .mn_FyDetail .mj_TrackerAction_chosen {
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);
