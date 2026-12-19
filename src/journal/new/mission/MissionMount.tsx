@@ -99,7 +99,7 @@ export function MissionMount({
     const { mission } = detail;
     const onJump = useCallback(
         (milestone: Milestone) => void client.focusMessage(milestone.convo_id, milestone.seq),
-        [client, mission.num],
+        [client],
     );
     const onOpenConversation = useCallback((id: string) => void client.selectConversation(id), [client]);
     const [notice, setNotice] = useState<Feedback | null>(null);
@@ -140,11 +140,14 @@ export function MissionMount({
                 : client.answerConsentItem(ask.num, label, key, ask.replyTo);
             void sent
                 .then((ok) => {
+                    // The write refreshes the inbox, not this mission: read it again, while it is
+                    // still the one shown, so an answered or closed item leaves the card even when
+                    // no live marker arrives, and a refused answer (another device got there first)
+                    // brings the item's current state.
+                    if (client.getSnapshot().trackerView?.selectedMissionId === mission.num)
+                        void client.loadMission(mission.num);
                     if (!ok) return;
                     keys.current.delete(slot);
-                    // The write refreshes the inbox, not this mission: read it again so an answered
-                    // or closed item leaves the card even when no live marker arrives.
-                    void client.loadMission(mission.num);
                     if (at !== undefined) setSent((current) => new Map(current).set(ask.num, at));
                 })
                 .finally(() =>
@@ -155,7 +158,7 @@ export function MissionMount({
                     }),
                 );
         },
-        [client],
+        [client, mission.num],
     );
     const onCopyLink = useCallback(async () => {
         const session = client.getSnapshot().session;

@@ -617,6 +617,11 @@ describe("Waiting on you", () => {
         const answer = jest.spyOn(client, "answerConsentItem").mockResolvedValueOnce(false).mockResolvedValue(true);
         const seen = jest.spyOn(client, "markItemSeen").mockResolvedValue(true);
         const reload = jest.spyOn(client, "loadMission").mockResolvedValue(undefined);
+        const snapshot = jest.spyOn(client, "getSnapshot");
+        snapshot.mockReturnValue({
+            ...client.getSnapshot(),
+            trackerView: { open: true, view: "missions", selectedMissionId: 2188 },
+        } as ClientState);
         const items = [waitingRef(), waitingRef({ id: "it_3", num: 3, kind: "notice", title: "Trace is clean" })];
         const shown = detail({}, { items });
         act(() =>
@@ -640,11 +645,17 @@ describe("Waiting on you", () => {
         expect(again[2]).toBe(first[2]);
         const firstAsk = container.querySelectorAll(".mn_WaitAsk")[0];
         expect(firstAsk.querySelectorAll(".mn_PillButton")).toHaveLength(0);
-        // Only the answer that landed reads the mission again.
-        expect(reload).toHaveBeenCalledTimes(1);
+        // Each settled answer reads the mission again, the refused one too.
+        expect(reload).toHaveBeenCalledTimes(2);
         expect(reload).toHaveBeenCalledWith(2188);
+        // Another mission opened meanwhile: this one is not read over it.
+        snapshot.mockReturnValue({
+            ...client.getSnapshot(),
+            trackerView: { open: true, view: "missions", selectedMissionId: 9 },
+        } as ClientState);
         await tap("Seen");
         expect(seen).toHaveBeenCalledWith(3);
+        expect(reload).toHaveBeenCalledTimes(2);
         // The item changes: read again, and its answers come back.
         const moved = detail({}, { items: [waitingRef({ updated_at: NOW })] });
         act(() =>
@@ -723,6 +734,8 @@ describe("Pill footer", () => {
         await act(async () => undefined);
         const retry = () => one(".mn_FootPanel .mn_DoneDecisions button") as HTMLElement;
         expect(retry().textContent).toBe("Try again");
+        // A failed read does not claim there are none.
+        expect(one(".mn_FootPanel")!.textContent).not.toContain("No decisions");
         await act(async () => retry().click());
         // Only a task on the first page: the decision may be on the next.
         expect(one(".mn_FootPanel .mn_BriefEmpty")!.textContent).toBe("None so far.");

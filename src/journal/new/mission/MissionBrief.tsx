@@ -434,9 +434,11 @@ export function DecisionList({
     if (open.length === 0 && decided.length === 0)
         return (
             <>
-                <p className="mn_BriefEmpty">
-                    {pending ? "Loading…" : decisions?.more ? "None so far." : "No decisions yet."}
-                </p>
+                {decisions?.failed ? null : (
+                    <p className="mn_BriefEmpty">
+                        {pending ? "Loading…" : decisions?.more ? "None so far." : "No decisions yet."}
+                    </p>
+                )}
                 {read}
             </>
         );
