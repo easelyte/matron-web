@@ -4276,8 +4276,8 @@ export class MatronJournalClient {
         const gen = ++this.routinesGen;
         this.patchRoutines({ loading: true });
         try {
-            const raw = await api.routines();
-            const { parseRoutineList } = await routineRules();
+            // The GET goes out at once; the generation check below covers a write landing meanwhile.
+            const [{ parseRoutineList }, raw] = await Promise.all([routineRules(), api.routines()]);
             const list = parseRoutineList(raw);
             if (this.api !== api || this.routinesGen !== gen) return;
             if (!list) {
@@ -4297,19 +4297,20 @@ export class MatronJournalClient {
 
     /** Pause (false) or resume (true). Resolves to the message to show, or undefined. */
     public async setRoutineEnabled(id: string, enabled: boolean): Promise<string | undefined> {
+        const rules = await loadRoutineRules();
+        if (typeof rules === "string") return rules;
         const api = this.api;
         if (!api || this.state.routines?.busyIds?.has(id)) return undefined;
         this.markRoutineBusy(id, true);
         try {
             const raw = await api.patchRoutine(id, { enabled });
-            const rules = await routineRules();
             if (this.api !== api) return undefined;
             this.replaceRoutine(rules, routineIn(rules, raw));
             return undefined;
         } catch (error) {
             if (this.api !== api) return undefined;
             if (error instanceof JournalApiError && error.status === 404) void this.loadRoutines();
-            return await routineFailure(error, false);
+            return routineFailure(rules, error, false);
         } finally {
             if (this.api === api) this.markRoutineBusy(id, false);
         }
@@ -4320,15 +4321,16 @@ export class MatronJournalClient {
      * which refetches the list. Resolves to null once the journal took it, otherwise the reason.
      */
     public async runRoutine(id: string): Promise<string | null> {
+        const rules = await loadRoutineRules();
+        if (typeof rules === "string") return rules;
         const api = this.api;
         if (!api || this.state.routines?.busyIds?.has(id)) return null;
         this.markRoutineBusy(id, true);
         try {
-            const raw = await api.runRoutine(id);
-            const message = (await routineRules()).routineRunMessage(raw);
+            const message = rules.routineRunMessage(await api.runRoutine(id));
             return this.api === api ? message : null;
         } catch (error) {
-            return this.api === api ? await routineFailure(error, false) : null;
+            return this.api === api ? routineFailure(rules, error, false) : null;
         } finally {
             if (this.api === api) this.markRoutineBusy(id, false);
         }
@@ -4344,11 +4346,12 @@ export class MatronJournalClient {
         name: string,
         draft: RoutineDraft,
     ): Promise<string | undefined> {
+        const rules = await loadRoutineRules();
+        if (typeof rules === "string") return rules;
         const api = this.api;
         if (!api) return "Not signed in.";
         const isNew = existingId === undefined;
         if (isNew && !this.state.routines?.list) await this.loadRoutines();
-        const rules = await routineRules();
         const { routineErrorMessage, routineFormError, routineRequestBody, RoutineRules, ROUTINES_UNSUPPORTED } = rules;
         const problem = routineFormError(name, draft);
         if (problem) return problem;
@@ -4377,18 +4380,20 @@ export class MatronJournalClient {
             if (this.api !== api) return undefined;
             // An edit of a routine deleted elsewhere: drop it from the list, as a pause does.
             if (!isNew && error instanceof JournalApiError && error.status === 404) void this.loadRoutines();
-            return await routineFailure(error, isNew);
+            return routineFailure(rules, error, isNew);
         }
     }
 
     /** DELETE /routines/:key. A routine already gone counts as deleted. */
     public async deleteRoutine(id: string): Promise<string | undefined> {
+        const rules = await loadRoutineRules();
+        if (typeof rules === "string") return rules;
         const api = this.api;
         if (!api) return "Not signed in.";
         try {
             await api.deleteRoutine(id);
         } catch (error) {
-            if (!(error instanceof JournalApiError && error.status === 404)) return await routineFailure(error, false);
+            if (!(error instanceof JournalApiError && error.status === 404)) return routineFailure(rules, error, false);
         }
         if (this.api !== api) return undefined;
         // Any load in flight was asked before the delete: its answer may still have the routine.
@@ -8025,10 +8030,23 @@ function coordinatorIdIn(raw: unknown): string | null | undefined {
  * The routines rules and wording. Only the Coordinator sheets call the routines methods, and they
  * import this module themselves, so it ships in their chunk rather than at startup, and is already
  * loaded by the time a sheet calls in.
+ *
+ * Each write loads it before reading any state or sending its request, never between a response
+ * and the state update: a yield there would let another write (a delete racing a pause) land first
+ * and then be undone. The list read fetches it alongside the GET, under its generation check.
  */
 type RoutineRulesModule = typeof import("./routines");
 function routineRules(): Promise<RoutineRulesModule> {
     return import("./routines");
+}
+
+/** The rules, or the message to show if their chunk could not be fetched. */
+async function loadRoutineRules(): Promise<RoutineRulesModule | string> {
+    try {
+        return await routineRules();
+    } catch (error) {
+        return errorMessage(error);
+    }
 }
 
 /** The `{routine}` of a create or edit answer, or null when malformed. */
@@ -8037,10 +8055,9 @@ function routineIn(rules: RoutineRulesModule, raw: unknown): Routine | null {
 }
 
 /** A failed routines write in the sheet's words. */
-async function routineFailure(error: unknown, collection: boolean): Promise<string> {
+function routineFailure(rules: RoutineRulesModule, error: unknown, collection: boolean): string {
     if (error instanceof JournalApiError) {
-        const rules = await routineRules().catch(() => null);
-        const message = rules?.routineErrorMessage(error.status, error.body, collection);
+        const message = rules.routineErrorMessage(error.status, error.body, collection);
         if (message) return message;
     }
     return errorMessage(error);
