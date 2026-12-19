@@ -395,25 +395,30 @@ export const BoxesPage = deferred<BoxesPageProps>(
     () => import("./new/boxes/BoxesPage").then((module) => module.BoxesPage),
     (props, failed) => {
         const newLook = getLook("shell") === "new";
-        const opsTitle = newLook ? "Boxes" : "Ops";
         return (
-            <div className="mj_BoxesPage" aria-busy={!failed}>
-                <div className="mj_TrackerPane_top mj_BoxesPage_top">
-                    {newLook ? null : (
-                        <>
-                            <button
-                                type="button"
-                                className="mj_IconButton mj_TrackerPane_close"
-                                aria-label={`Close ${opsTitle.toLowerCase()}`}
-                                onClick={() => props.client.closeOpsView()}
-                            >
-                                <CloseIcon />
-                            </button>
-                            <h1 className="mj_TrackerPane_title">{opsTitle}</h1>
-                        </>
-                    )}
-                    <ShellHistoryArrows at="ops" />
-                </div>
+            <div className="mj_BoxesPage" aria-busy={!failed} data-look={newLook ? "new" : undefined}>
+                {newLook ? (
+                    // The page's own styles load with its chunk, so the row is laid out inline until then.
+                    <header
+                        className="mn_Boxes_head"
+                        style={{ display: "flex", justifyContent: "flex-end", padding: "var(--matron-space-5)" }}
+                    >
+                        <ShellHistoryArrows at="ops" />
+                    </header>
+                ) : (
+                    <div className="mj_TrackerPane_top mj_BoxesPage_top">
+                        <button
+                            type="button"
+                            className="mj_IconButton mj_TrackerPane_close"
+                            aria-label="Close ops"
+                            onClick={() => props.client.closeOpsView()}
+                        >
+                            <CloseIcon />
+                        </button>
+                        <h1 className="mj_TrackerPane_title">Ops</h1>
+                        <ShellHistoryArrows at="ops" />
+                    </div>
+                )}
                 {failed ? (
                     <p className="mj_DeferredFailed" role="alert">
                         {LOAD_FAILED}

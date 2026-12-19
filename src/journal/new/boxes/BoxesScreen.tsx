@@ -77,6 +77,8 @@ export interface BoxesScreenProps {
     onUsageVisible?: (visible: boolean) => void;
     /** Open on this tab (fixtures, tests). */
     initialTab?: "now" | "history";
+    /** At the end of the title row: the installed window's Back and Forward there (SH-8). */
+    headerEnd?: React.ReactNode;
 }
 
 export type WakeOutcome = "up" | "booting" | "failed";
@@ -750,6 +752,7 @@ export function BoxesScreen({
     loadTokens,
     onUsageVisible,
     initialTab = "now",
+    headerEnd,
 }: BoxesScreenProps): React.ReactElement {
     const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId);
     const [wakes, setWakes] = useState<Record<number, Waking>>(() => (onWake ? storedWakes(Date.now()) : {}));
@@ -898,14 +901,17 @@ export function BoxesScreen({
             data-layout={narrow ? "narrow" : "table"}
         >
             <div className="mn_Boxes">
-                <h2 className="mn_Boxes_title" id="mn-boxes-title">
-                    <span>Boxes</span>
-                    {rows.length ? (
-                        <span className="mn_Boxes_count">
-                            {rows.length} {rows.length === 1 ? "box" : "boxes"}
-                        </span>
-                    ) : null}
-                </h2>
+                <header className="mn_Boxes_head">
+                    <h2 className="mn_Boxes_title" id="mn-boxes-title">
+                        <span>Boxes</span>
+                        {rows.length ? (
+                            <span className="mn_Boxes_count">
+                                {rows.length} {rows.length === 1 ? "box" : "boxes"}
+                            </span>
+                        ) : null}
+                    </h2>
+                    {headerEnd}
+                </header>
                 {notice ? (
                     <p
                         className={`mn_BxNote mn_BxNote_${notice.tone ?? "quiet"}`}
