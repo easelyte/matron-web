@@ -22,6 +22,7 @@ import React, {
 import { createPortal } from "react-dom";
 
 import matronLogo from "../../res/matron-logo-simple.svg";
+import { rootWidth, subscribeRootWidth } from "./root-width";
 import { dismissBootSplash } from "./boot-splash";
 import { namedPastedFiles } from "./pasted-files";
 import { leaveResetPage, takeResetLink, useForgotPasswordEnabled } from "./reset-link";
@@ -438,13 +439,7 @@ export function initialLeftPanelWidth(newShell = false, defaultWidth = LEFT_PANE
     );
 }
 function useLeftPanelResize(newShell: boolean, defaultWidth: number) {
-    const room = useSyncExternalStore(
-        (measure) => {
-            window.addEventListener("resize", measure);
-            return () => window.removeEventListener("resize", measure);
-        },
-        () => document.documentElement.clientWidth,
-    );
+    const room = useSyncExternalStore(subscribeRootWidth, rootWidth);
     return usePersistedSplit(LEFT_PANEL_SIZE_KEY, newShell ? SHELL_LEFT_PANEL_DEFAULT_WIDTH : defaultWidth, (width) =>
         clampLeftPanelWidth(width, room - railWidth(newShell), newShell),
     );
