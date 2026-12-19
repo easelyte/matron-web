@@ -204,6 +204,30 @@ async function runAudio(page, name, width) {
     check(name + " viewer audio body", (await page.locator(".mj_MediaViewer_audioCard").count()) === 1);
     await page.keyboard.press("Escape");
 }
+// A voice note with its words: one bubble, the player filling it, the words plain under it, and the
+// wave and length read from the recording.
+async function runWords(page, name) {
+    const voice = page.locator('.mn_VoicePlayer[title="Voice note"]');
+    await voice.waitFor(timeout);
+    await page.waitForFunction(
+        () => new Set([...document.querySelectorAll(".mn_VoicePlayer_wave i")].map((i) => i.style.height)).size > 6,
+        null,
+        timeout,
+    );
+    const words = page.locator(".mj_VoiceNoteTranscript").last();
+    const bubble = voice.locator("xpath=ancestor::*[contains(@class,'mj_EventTile_line')][1]");
+    const [vb, wb, bb] = [await rect(voice), await rect(words), await rect(bubble)];
+    check(name + " words: duration", (await voice.locator(".mn_VoicePlayer_duration").textContent()) === "0:30");
+    check(
+        name + " words: player fills the bubble",
+        vb.width >= bb.width - 24 && vb.x >= bb.x && vb.x + vb.width <= bb.x + bb.width + 1,
+    );
+    check(name + " words: under the player", wb.y >= vb.y + vb.height - 1 && wb.x + wb.width <= bb.x + bb.width + 1);
+    check(
+        name + " words: no quote bar",
+        (await words.evaluate((el) => getComputedStyle(el).borderInlineStartWidth)) === "0px",
+    );
+}
 async function runReply(page, name, width) {
     const card = page.locator(".mj_ReplyCard");
     await card.waitFor(timeout);
@@ -244,7 +268,7 @@ try {
     for (const width of [1440, 390])
         for (const theme of ["light", "dark"]) {
             const name = width + " " + theme;
-            for (const mode of ["media=1&mediaCases=audio", "replyCards=images"]) {
+            for (const mode of ["media=1&mediaCases=audio", "media=1&mediaCases=audio-words", "replyCards=images"]) {
                 const { context, page, errors } = await openPage(browser, {
                     viewport: { width, height: 844 },
                     theme,
@@ -252,7 +276,8 @@ try {
                     url: `${base}/?screen=chats&look.chats=new&look.shell=new&theme=${theme}&${mode}`,
                 });
                 try {
-                    if (mode.startsWith("media")) await runAudio(page, name, width);
+                    if (mode.endsWith("audio-words")) await runWords(page, name);
+                    else if (mode.startsWith("media")) await runAudio(page, name, width);
                     else await runReply(page, name, width);
                 } catch (error) {
                     check(name + " " + mode + ": " + error.message, false);

@@ -42,6 +42,25 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
         events.at(-1)!.sender = "user:alice";
         return events;
     }
+    if (cases === "audio-words") {
+        // A voice note whose words the journal kept (payload transcript): they fold into its bubble,
+        // once from each side.
+        for (const [sender, words] of [
+            ["agent:alice", "The polling change is in. Wakeups are down to twelve a minute."],
+            ["user:alice", "Anton, can you tell me what are the recipes we chose for the last shopping batch?"],
+        ]) {
+            add("file", {
+                blob_ref: "fixture-audio-words-" + events.length,
+                filename: "voice-note.wav",
+                content_type: "audio/wav",
+                size: 96000,
+                duration: 30,
+                transcript: words,
+            });
+            events.at(-1)!.sender = sender;
+        }
+        return events;
+    }
     let imageId = 0;
     const image = (width: number, height: number, caption?: string) => {
         const id = ++imageId;
@@ -127,7 +146,7 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
 
 export function chatMediaBlob(id: string): Blob | undefined {
     if (id.startsWith("fixture-audio-")) {
-        // 30 seconds of generated silent PCM, no recording or external bytes.
+        // 30 seconds of a generated tone, no recording or external bytes.
         const bytes = new Uint8Array(44 + 8000 * 30);
         const view = new DataView(bytes.buffer);
         const str = (offset: number, value: string) =>
@@ -147,7 +166,11 @@ export function chatMediaBlob(id: string): Blob | undefined {
         view.setUint16(34, 8, true);
         str(36, "data");
         view.setUint32(40, bytes.length - 44, true);
-        bytes.fill(128, 44);
+        // A tone whose loudness swells and fades, so a voice note's decoded wave is not flat.
+        for (let i = 0; i < 8000 * 30; i++) {
+            const loud = 0.15 + 0.85 * Math.abs(Math.sin(i / 8000 / 1.7));
+            bytes[44 + i] = 128 + Math.round(Math.sin(i / 9) * 100 * loud);
+        }
         return new Blob([bytes], { type: "audio/wav" });
     }
     const match = /^fixture-landscape-(\d+)-(\d+)-(\d+)$/.exec(id);
