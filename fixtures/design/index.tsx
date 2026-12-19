@@ -88,6 +88,7 @@ import {
 } from "./chats-demo";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
 import {
+    COMMENT_REFS,
     INLINE_PILLS,
     LINK_WRAP,
     ORDERED_LISTS,
@@ -1005,7 +1006,10 @@ function mountChats(): void {
         };
     }
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
-        if ((params.has("coordinatorIdentity") || params.has("itemLinkAny")) && num === 12)
+        // commentRefs: #12 is a mission, #13 a milestone, #99 is unknown.
+        if (params.has("commentRefs") && num === 13)
+            return { status: "found", hit: { kind: "milestone", id: "milestone_13", num, title: "First draft" } };
+        if ((params.has("coordinatorIdentity") || params.has("itemLinkAny") || params.has("commentRefs")) && num === 12)
             return { status: "found", hit: { kind: "mission", id: "mission_12", num, title: "Release readiness" } };
         const title = params.has("itemPanel") && num === 41 ? "Review the example release" : ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
@@ -2081,7 +2085,9 @@ function mountChats(): void {
             author: "agent" as const,
             device_id: 1,
             kind: "comment" as const,
-            body: params.has("taskBox")
+            body: params.has("commentRefs")
+              ? COMMENT_REFS
+              : params.has("taskBox")
                 ? TASK_LIST
                 : params.has("linkWrap")
                   ? LINK_WRAP
@@ -2135,7 +2141,11 @@ function mountChats(): void {
                         ...comment,
                         id: `example-comment-${num}`,
                         item_id: id,
-                        body: params.has("linkWrap") ? LINK_WRAP : "The example checklist is ready. Shall we proceed?",
+                        body: params.has("commentRefs")
+                            ? COMMENT_REFS
+                            : params.has("linkWrap")
+                              ? LINK_WRAP
+                              : "The example checklist is ready. Shall we proceed?",
                     },
                 ],
             };

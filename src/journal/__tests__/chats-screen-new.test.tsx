@@ -606,6 +606,21 @@ describe("new chat screen", () => {
         expect(bar().getAttribute("aria-expanded")).toBe("false");
     });
 
+    it("shows no pinned summary in the Coordinator chat, but keeps it in other chats", async () => {
+        await lookOn();
+        const summary = "• First line";
+        const client = await render({
+            conversations: [
+                { ...CONVERSATION, summary, summary_updated_at: T },
+                { ...CONVERSATION, id: "c2", summary, summary_updated_at: T },
+            ],
+            coordinatorConvoId: CONVERSATION.id,
+        });
+        expect(container.querySelector(".mj_PinnedSummary")).toBeNull();
+        await act(async () => patchState(client, { selectedConversationId: "c2" }));
+        expect(container.querySelector(".mj_PinnedSummary")).not.toBeNull();
+    });
+
     it("renders a single summary bullet followed by prose as paragraphs, with just the header control", async () => {
         await lookOn();
         const summary = "- Status\n\nThe release is ready.";
@@ -1722,6 +1737,48 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             "Weekly",
         ]);
         expect(panel.textContent).not.toContain("5-hour");
+    });
+
+    describe("usage popover footer", () => {
+        const openPanel = async (sessionStatus: Record<string, unknown>): Promise<Element> => {
+            setPane(1440, 1440);
+            await render({ sessionStatus: { ...STATUS, ...sessionStatus } });
+            await lookOn();
+            await settle();
+            await act(async () =>
+                header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
+            );
+            return header().querySelector(".mn_UsagePanel")!;
+        };
+
+        it("ends in one muted line: model, effort, folder", async () => {
+            const panel = await openPanel({
+                model: "claude-opus-5-5",
+                effort: "high",
+                workdir: "/home/sam/work/example-app",
+            });
+            const footer = panel.querySelector(".mn_UsagePanel_footer")!;
+            expect(footer.textContent).toBe("Opus \u00b7 high \u00b7 ~/work/example-app");
+            expect(footer.getAttribute("title")).toBe("claude-opus-5-5 \u00b7 high \u00b7 /home/sam/work/example-app");
+            expect(footer.parentElement!.lastElementChild).toBe(footer);
+        });
+
+        it("leaves out a missing effort, with no empty segment", async () => {
+            const panel = await openPanel({
+                model: "claude-opus-5-5",
+                effort: undefined,
+                workdir: "~/work/example-app",
+            });
+            expect(panel.querySelector(".mn_UsagePanel_footer")!.textContent).toBe("Opus \u00b7 ~/work/example-app");
+        });
+
+        it("drops the Box, Agent, Model and Working folder rows", async () => {
+            const panel = await openPanel({ model: "claude-opus-5-5", effort: "high", workdir: "/srv/app" });
+            expect(panel.querySelector(".mn_UsagePanel_details, dl, dt, dd")).toBeNull();
+            for (const label of ["Box", "Agent", "Model and effort", "Working folder"]) {
+                expect(panel.textContent).not.toContain(label);
+            }
+        });
     });
 
     it("reconciles the popover's weekly quota with the active account window, not the newest report", async () => {

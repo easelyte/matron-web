@@ -3239,11 +3239,182 @@ describe("attachment composer", () => {
         expect(audio?.controls).toBe(true);
         expect(audio?.getAttribute("src")).toBe("blob:https://journal.example/voice-1");
         expect(mediaUrl).toHaveBeenCalledWith("voice-1");
-        expect(rendered.container.querySelector(".mj_Audio")?.textContent).toContain("voice-note.m4a");
+        // A recorded voice note says so instead of its file name.
+        expect(rendered.container.querySelector(".mj_Audio")?.textContent).toContain("Voice note");
         expect(rendered.container.querySelector("[data-event-id] a.mj_File")).toBeNull();
         // Loaded by scrolling into view, not by a click: it must not start playing on its own.
         expect(play).not.toHaveBeenCalled();
         play.mockRestore();
+    });
+
+    it("shows a voice note's words in its own bubble and leaves the bridge's copy out", async () => {
+        const client = signedInClient({
+            events: [
+                {
+                    seq: 1,
+                    convo_id: "c1",
+                    ts: 1_000,
+                    sender: "user:2",
+                    type: "file",
+                    payload: {
+                        blob_ref: "voice-words",
+                        name: "voice-note.m4a",
+                        content_type: "audio/mp4",
+                        size: 1000,
+                        caption: "typed with it",
+                    },
+                },
+                {
+                    seq: 2,
+                    convo_id: "c1",
+                    ts: 2_000,
+                    sender: "agent:1",
+                    type: "text",
+                    payload: { body: "[Voice note transcription]: please check the order totals" },
+                },
+                {
+                    seq: 3,
+                    convo_id: "c1",
+                    ts: 3_000,
+                    sender: "agent:1",
+                    type: "text",
+                    payload: { body: "On it." },
+                },
+            ],
+        });
+        jest.spyOn(client, "mediaUrl").mockResolvedValue("blob:https://journal.example/voice-words");
+        const request = jest.spyOn(client.voiceNoteLookups, "request");
+        rendered = await renderClient(client);
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(rendered.container.querySelector('[data-event-id="2"]')).toBeNull();
+        const bubble = rendered.container.querySelector('[data-event-id="1"]')!;
+        expect(bubble.querySelector(".mj_Audio, .mj_File")?.textContent).toContain("Voice note");
+        const words = bubble.querySelector(".mj_VoiceNoteTranscript");
+        expect(words?.textContent).toBe("please check the order totals");
+        // The words sit between the player and the typed caption.
+        const caption = bubble.querySelector(".mj_FileCaption")!;
+        expect(words!.compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // The copy is the note's words already: the journal is not asked.
+        expect(request).not.toHaveBeenCalled();
+        expect(rendered.container.querySelector('[data-event-id="3"]')?.textContent).toContain("On it.");
+    });
+
+    it("asks the journal for a voice note's words while no copy has arrived", async () => {
+        const client = signedInClient({
+            events: [
+                {
+                    seq: 1,
+                    convo_id: "c1",
+                    ts: Date.now(),
+                    sender: "user:2",
+                    type: "file",
+                    payload: { blob_ref: "voice-ask", name: "voice-note.m4a", content_type: "audio/mp4", size: 1000 },
+                },
+            ],
+        });
+        jest.spyOn(client, "mediaUrl").mockResolvedValue("blob:https://journal.example/voice-ask");
+        let answer: (response: { status: string; transcript?: string }) => void = () => undefined;
+        const api = {
+            mediaTranscript: jest.fn(
+                () => new Promise<{ status: string; transcript?: string }>((resolve) => (answer = resolve)),
+            ),
+        };
+        (client as unknown as { api: unknown }).api = api;
+        rendered = await renderClient(client);
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(api.mediaTranscript).toHaveBeenCalledWith("voice-ask", 0);
+        // A fresh note reads "Transcribing…" while the journal is asked.
+        expect(rendered.container.querySelector(".mj_VoiceNoteTranscribing")?.textContent).toBe("Transcribing…");
+        await act(async () => {
+            answer({ status: "done", transcript: "words from the journal" });
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(rendered.container.querySelector(".mj_VoiceNoteTranscript")?.textContent).toBe("words from the journal");
+        expect(rendered.container.querySelector(".mj_VoiceNoteTranscribing")).toBeNull();
+    });
+
+    it("asks the journal about fresh paired notes and corrects a pairing made by order", async () => {
+        const now = Date.now();
+        const voice = (seq: number, blob: string): JournalEvent => ({
+            seq,
+            convo_id: "c1",
+            ts: now - 60_000 + seq * 1000,
+            sender: "user:2",
+            type: "file",
+            payload: { blob_ref: blob, name: "voice-note.m4a", content_type: "audio/mp4", size: 1000 },
+        });
+        const copyOf = (seq: number, words: string): JournalEvent => ({
+            seq,
+            convo_id: "c1",
+            ts: now - 60_000 + seq * 1000,
+            sender: "agent:1",
+            type: "text",
+            payload: { body: `[Voice note transcription]: ${words}` },
+        });
+        // Two notes, then their two copies: by order alone the first copy goes to the newer note.
+        const client = signedInClient({
+            events: [
+                voice(1, "blob-first"),
+                voice(2, "blob-second"),
+                copyOf(3, "first words"),
+                copyOf(4, "second words"),
+            ],
+        });
+        jest.spyOn(client, "mediaUrl").mockResolvedValue("blob:https://journal.example/voice");
+        const journal: Record<string, string> = { "blob-first": "first words", "blob-second": "second words" };
+        const api = {
+            mediaTranscript: jest.fn(async (blob: string) => ({ status: "done", transcript: journal[blob] })),
+        };
+        (client as unknown as { api: unknown }).api = api;
+        rendered = await renderClient(client);
+        const wordsOf = (seq: number): string | null | undefined =>
+            rendered!.container.querySelector(`[data-event-id="${seq}"] .mj_VoiceNoteTranscript`)?.textContent;
+        await act(async () => {
+            for (let i = 0; i < 6; i += 1) await Promise.resolve();
+        });
+
+        expect(api.mediaTranscript).toHaveBeenCalledWith("blob-first", 0);
+        expect(api.mediaTranscript).toHaveBeenCalledWith("blob-second", 0);
+        expect(wordsOf(1)).toBe("first words");
+        expect(wordsOf(2)).toBe("second words");
+        expect(rendered.container.querySelector('[data-event-id="3"]')).toBeNull();
+        expect(rendered.container.querySelector('[data-event-id="4"]')).toBeNull();
+    });
+
+    it("keeps a picked audio file's name and asks for no words", async () => {
+        const client = signedInClient({
+            events: [
+                {
+                    seq: 1,
+                    convo_id: "c1",
+                    ts: Date.now(),
+                    sender: "user:2",
+                    type: "file",
+                    payload: {
+                        blob_ref: "picked",
+                        name: "interview.mp3",
+                        content_type: "audio/mpeg",
+                        size: 1000,
+                        as_file: true,
+                    },
+                },
+            ],
+        });
+        jest.spyOn(client, "mediaUrl").mockResolvedValue("blob:https://journal.example/picked");
+        const request = jest.spyOn(client.voiceNoteLookups, "request");
+        rendered = await renderClient(client);
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(rendered.container.querySelector('[data-event-id="1"]')?.textContent).toContain("interview.mp3");
+        expect(request).not.toHaveBeenCalled();
     });
 
     it("loads a small audio attachment only once its row scrolls into view", async () => {
@@ -3307,7 +3478,13 @@ describe("attachment composer", () => {
                     ts: 1,
                     sender: "user:2",
                     type: "file",
-                    payload: { blob_ref: "voice-3", filename: "flaky.m4a", content_type: "audio/mp4", size: 1000 },
+                    payload: {
+                        blob_ref: "voice-3",
+                        filename: "flaky.m4a",
+                        content_type: "audio/mp4",
+                        size: 1000,
+                        as_file: true,
+                    },
                 },
             ],
         });
@@ -3424,7 +3601,14 @@ describe("attachment composer", () => {
                     ts: 2,
                     sender: "user:2",
                     type: "file",
-                    payload: { blob_ref: "voice-name", name: "memo.m4a", content_type: "audio/mp4", size: 1000 },
+                    // Picked as a file, so it keeps its name (a recorded voice note says "Voice note").
+                    payload: {
+                        blob_ref: "voice-name",
+                        name: "memo.m4a",
+                        content_type: "audio/mp4",
+                        size: 1000,
+                        as_file: true,
+                    },
                 },
             ],
         });
@@ -3943,6 +4127,30 @@ describe("EventRow context menu and source sheet", () => {
         await openRowMenu(rendered.container, 5);
         await clickMenuItem(rendered.container, "Copy");
         expect(writeText).toHaveBeenLastCalledWith("bold and code");
+    });
+
+    test("a voice note offers Copy for the words its bubble shows", async () => {
+        const writeText = jest.fn().mockResolvedValue(undefined);
+        Object.assign(navigator, { clipboard: { writeText } });
+        rendered = await renderAppWithEvents([
+            {
+                seq: 6,
+                convo_id: "c1",
+                ts: 1,
+                sender: "user:2",
+                type: "file",
+                payload: { blob_ref: "voice-copy", name: "voice-note.m4a", content_type: "audio/mp4", size: 1000 },
+            },
+            textEvent(7, "[Voice note transcription]: please check the totals"),
+        ]);
+        await openRowMenu(rendered.container, 6);
+        expect(
+            [...rendered.container.querySelectorAll('.mj_EventRowMenu [role="menuitem"]')].map(
+                (node) => node.textContent,
+            ),
+        ).toEqual(["Copy", "View source"]);
+        await clickMenuItem(rendered.container, "Copy");
+        expect(writeText).toHaveBeenLastCalledWith("please check the totals");
     });
 
     test("a non-text event hides Copy, keeps View source", async () => {
