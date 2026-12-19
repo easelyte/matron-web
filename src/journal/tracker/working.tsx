@@ -49,6 +49,18 @@ export function useWorkingLabel(working: TrackerWorking | null | undefined): str
     return workingLabel(working, Date.now());
 }
 
+/** The new look's working pill mark: three dots that bob in a staggered wave (CSS only; static
+ *  under reduced motion). Only mounted while the agent works, so nothing animates at rest. */
+export function ActivityDots(): React.ReactElement {
+    return (
+        <span className="mn_ActivityDots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+        </span>
+    );
+}
+
 export function WorkingIndicator({
     label,
     floating = false,
@@ -60,7 +72,7 @@ export function WorkingIndicator({
     if (floating) {
         return (
             <div className="mj_Activity mj_TypingIndicator mj_TrackerWorking" role="status">
-                <span aria-hidden="true" />
+                <ActivityDots />
                 <span className="mn_ActivityText">{label}</span>
             </div>
         );

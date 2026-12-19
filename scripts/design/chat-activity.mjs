@@ -13,7 +13,9 @@ Please see LICENSE files in the repository root for full details.
  *   - after scrolling the thread 500 px up, the pill has not moved (±0.5 px);
  *   - its bottom edge is level (±0.5 px) with the jump-to-latest arrow that the scroll brings up;
  *   - the live action clock uses the prototype’s seconds, text roles and spacing, and sleeps
- *     when the page is hidden or the chat is idle.
+ *     when the page is hidden or the chat is idle;
+ *   - the pill is the prototype's v1 "dot wave": 28 px tall, a 12 px weight-500 primary label, and
+ *     three 5 px working-colour dots that animate transform and opacity only.
  *
  *   node scripts/design/chat-activity.mjs [--strict]     (after `pnpm build:design`)
  *
@@ -189,22 +191,67 @@ for (const theme of ["light", "dark"]) {
             line: e.lineHeight,
             variant: e.fontVariantNumeric,
             gap: elapsed.getBoundingClientRect().left - verb.getBoundingClientRect().right,
-            verbRole: v.color === role("secondary"),
+            verbWeight: v.fontWeight,
+            verbRole: v.color === role("primary"),
             elapsedRole: e.color === role("tertiary"),
             offset: new DOMMatrix(getComputedStyle(verb.parentElement).transform).m42,
+            height: el.getBoundingClientRect().height,
+            dots: [...el.querySelectorAll(".mn_ActivityDots > i")]
+                .map((dot) => {
+                    const d = getComputedStyle(dot);
+                    const r = dot.getBoundingClientRect();
+                    const working = (() => {
+                        const probe = document.createElement("span");
+                        probe.style.color = "var(--matron-status-working)";
+                        el.append(probe);
+                        const color = getComputedStyle(probe).color;
+                        probe.remove();
+                        return color;
+                    })();
+                    return `${r.width}x${r.height} ${d.backgroundColor === working} ${d.animationName} ${d.opacity}`;
+                })
+                .join(", "),
         };
     });
+    // v1 "dot wave" (product owner's pick): 28 px pill, 12 px label in weight 500 and the primary
+    // ink, so the old 11 px secondary label expectations moved with it. The time stays tertiary.
     for (const [key, expected] of Object.entries({
-        font: "11px",
+        font: "12px",
         weight: "400",
-        line: "11px",
+        verbWeight: "500",
+        line: "12px",
         variant: "tabular-nums",
         gap: 4,
         verbRole: true,
         elapsedRole: true,
         offset: 0.75,
+        height: 28,
+        // The harness runs with reduced motion: still dots stepping down in opacity.
+        dots: "5x5 true none 1, 5x5 true none 0.65, 5x5 true none 0.35",
     }))
         equal(key, type[key], expected);
+    // With motion allowed, the same dots run the staggered wave (transform + opacity keyframes).
+    // The harness page's own freeze sheet (animation: none !important) is lifted for this read.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    equal(
+        "dot wave",
+        await pill.evaluate((el) => {
+            const freeze = [...document.querySelectorAll("head style")].filter((s) =>
+                s.textContent.includes("animation:none!important"),
+            );
+            for (const s of freeze) s.disabled = true;
+            const wave = [...el.querySelectorAll(".mn_ActivityDots > i")]
+                .map((dot) => {
+                    const d = getComputedStyle(dot);
+                    return `${d.animationName} ${d.animationDuration} ${d.animationDelay} ${d.willChange}`;
+                })
+                .join(", ");
+            for (const s of freeze) s.disabled = false;
+            return wave;
+        }),
+        ["0s", "0.14s", "0.28s"].map((delay) => `mn-activity-wave 1.1s ${delay} transform, opacity`).join(", "),
+    );
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await visibility(true);
     equal("hidden interval", await timers(), 0);
     const hiddenTicks = await ticks();
@@ -232,4 +279,4 @@ server.close();
 if (failures.length) {
     console.error(`chat activity: ${failures.length} failure(s) across ${checked} checks\n${failures.join("\n")}`);
     if (strict) process.exit(1);
-} else console.log(`chat activity: ${checked} checks: fixed pill geometry, elapsed text and visibility-aware clock`);
+} else console.log(`chat activity: ${checked} checks: fixed pill geometry, elapsed text, visibility-aware clock and dot wave`);

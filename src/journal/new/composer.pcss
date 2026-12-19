@@ -192,7 +192,8 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb · 12 s". */
+/* Activity pill: left-aligned 8px above the bar, three dots in a staggered wave, "verb · 12 s".
+   28 tall with a 12 px label (the prototype's v1 "dot wave"). */
 [data-look="new"] .mj_TypingIndicator.mj_Activity {
     position: absolute;
     bottom: var(--matron-space-4);
@@ -200,26 +201,84 @@ Please see LICENSE files in the repository root for full details.
     z-index: 3;
     display: inline-flex;
     max-width: calc(100% - 2 * var(--mn-pill-left) - 3 * var(--matron-height-send));
-    height: var(--matron-height-pill);
+    height: calc(var(--matron-height-pill) + var(--matron-space-2));
     box-sizing: border-box;
     align-items: center;
     gap: var(--matron-space-3);
     overflow: hidden;
+    isolation: isolate;
     margin: 0;
-    padding: 0 var(--matron-space-composer-pill-inset) 0 var(--matron-space-compact-inline);
+    padding: 0 var(--matron-space-6) 0 var(--matron-space-5);
     border-radius: var(--matron-radius-row);
     background: var(--matron-surface-card);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
-    color: var(--matron-text-secondary);
-    font-size: var(--matron-type-label);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
 }
 
-[data-look="new"] .mj_TypingIndicator.mj_Activity > span:first-child {
-    width: var(--matron-size-dot);
-    height: var(--matron-size-dot);
-    margin: 0;
-    background: var(--matron-status-working);
+/* Undo the old look's single pulsing dot (.mj_Activity > span) on the dots' wrapper. */
+[data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityDots {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-1);
     flex: none;
+    width: auto;
+    height: 100%;
+    margin: 0;
+    border-radius: 0;
+    background: none;
+    animation: none;
+}
+
+/* 5 px working-colour dots bob 3 px: transform and opacity only, so the wave stays on the compositor. */
+[data-look="new"] .mn_ActivityDots > i {
+    --mn-dot-rise: calc(-1.5 * var(--matron-space-1));
+    display: block;
+    width: calc(var(--matron-space-2) + var(--matron-border-hair));
+    height: calc(var(--matron-space-2) + var(--matron-border-hair));
+    border-radius: var(--matron-radius-full);
+    background: var(--matron-status-working);
+    opacity: 0.45;
+    will-change: transform, opacity;
+    animation: mn-activity-wave 1.1s ease-in-out infinite;
+}
+
+[data-look="new"] .mn_ActivityDots > i:nth-child(2) {
+    animation-delay: 0.14s;
+}
+
+[data-look="new"] .mn_ActivityDots > i:nth-child(3) {
+    animation-delay: 0.28s;
+}
+
+@keyframes mn-activity-wave {
+    0%,
+    56%,
+    100% {
+        transform: translateY(0);
+        opacity: 0.45;
+    }
+
+    28% {
+        transform: translateY(var(--mn-dot-rise));
+        opacity: 1;
+    }
+}
+
+/* Still dots that fade left to right, so the pill keeps reading as "in progress". */
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"] .mn_ActivityDots > i {
+        animation: none;
+        opacity: 1;
+    }
+
+    [data-look="new"] .mn_ActivityDots > i:nth-child(2) {
+        opacity: 0.65;
+    }
+
+    [data-look="new"] .mn_ActivityDots > i:nth-child(3) {
+        opacity: 0.35;
+    }
 }
 
 [data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText {
@@ -232,12 +291,14 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-2);
     white-space: nowrap;
+    font-weight: var(--matron-weight-medium);
     line-height: var(--matron-line-tight-ratio);
     transform: translateY(0.75px);
 }
 
 [data-look="new"] .mn_ActivityElapsed {
     color: var(--matron-text-tertiary);
+    font-weight: var(--matron-weight-regular);
     font-variant-numeric: tabular-nums;
 }
 
