@@ -40,6 +40,7 @@ export function BoxesMount({
     usageTokens,
     onUsageVisible,
     session,
+    headerEnd,
 }: {
     client?: MatronJournalClient;
     /** null while the first load is in flight. */
@@ -57,6 +58,8 @@ export function BoxesMount({
     onUsageVisible?: (visible: boolean) => void;
     /** The sign-in session (MatronJournalClient.sessionGeneration), so a cached answer stays in its session. */
     session?: () => number;
+    /** The title row's end: the installed window's Back and Forward. */
+    headerEnd?: React.ReactNode;
 }): React.ReactElement {
     const live = state.boxStatuses;
     // Settings → Boxes holds the freshest defaults (unsaved picks included) once loaded; otherwise
@@ -119,6 +122,7 @@ export function BoxesMount({
                 loadHistory={usageHistory ? loadHistory : undefined}
                 loadTokens={usageTokens}
                 onUsageVisible={onUsageVisible}
+                headerEnd={headerEnd}
             />
         </BoxPictureClient.Provider>
     );

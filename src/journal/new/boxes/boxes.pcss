@@ -46,11 +46,24 @@ Please see LICENSE files in the repository root for full details.
     flex-direction: column;
 }
 
-[data-look="new"] .mn_Boxes_title {
+/* The title row: Back and Forward (installed window) at its end, as in For you's and Memories' head. */
+[data-look="new"] .mn_Boxes_head {
     display: flex;
     align-items: baseline;
     gap: var(--matron-space-4);
     margin: 0 0 var(--matron-space-roomy-inset);
+}
+
+[data-look="new"] .mn_Boxes_head > .mn_ShellHistory {
+    align-self: center;
+    margin-inline-start: auto;
+}
+
+[data-look="new"] .mn_Boxes_title {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-4);
+    margin: 0;
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
     letter-spacing: var(--matron-tracking-page-title-em);

@@ -13,6 +13,7 @@ import { MatronJournalClient } from "../client";
 import { lookStorageKey, reloadLooks } from "../look";
 import { BoxesScreen, WAKE_GIVE_UP_MS, WAKE_STORAGE_PREFIX } from "../new/boxes/BoxesScreen";
 import { BoxesMount } from "../new/boxes/BoxesMount";
+import { ShellHistoryContext } from "../new/shell/HistoryArrows";
 import * as model from "../new/boxes/model";
 import { boxRow } from "../new/boxes/model";
 import { boxSlot } from "../new/chats/model";
@@ -657,15 +658,40 @@ describe("on the Ops page", () => {
         expect(source).toMatch(/import\("\.\/new\/boxes\/BoxesPage"\)/);
     });
 
-    it("has one title in the new shell: the screen's own head, no bar title or close", async () => {
+    it("has one title in the new shell: the screen's own head, and no top bar above it", async () => {
         window.localStorage.setItem(lookStorageKey("shell"), "new");
         reloadLooks();
         await mountOps();
         expect(container.querySelectorAll("h1, h2")).toHaveLength(1);
         expect(container.querySelector(".mn_Boxes_title")?.textContent).toContain("Boxes");
-        expect(container.querySelector(".mj_BoxesPage_top .mj_TrackerPane_title")).toBeNull();
-        expect(container.querySelector(".mj_BoxesPage_top .mj_TrackerPane_close")).toBeNull();
-        expect(container.querySelector(".mj_BoxesPage_top")).not.toBeNull();
+        expect(container.querySelector(".mj_BoxesPage_top")).toBeNull();
+    });
+
+    it("carries the installed window's Back and Forward in the title row, not a bar of their own", async () => {
+        window.localStorage.setItem(lookStorageKey("shell"), "new");
+        reloadLooks();
+        const controls = { canBack: true, canForward: false, back: () => {}, forward: () => {} };
+        await act(async () => {
+            root.render(
+                <ShellHistoryContext.Provider value={{ controls, slot: "ops", phone: false }}>
+                    <BoxesPage
+                        client={fakeClient([boxA, boxB]) as unknown as MatronJournalClient}
+                        state={{ opsView: { open: true }, boxStatuses: {} } as unknown as ClientState}
+                    />
+                </ShellHistoryContext.Provider>,
+            );
+        });
+        for (let i = 0; i < 2; i++)
+            await act(async () => {
+                await new Promise((r) => setTimeout(r, 0));
+            });
+        const head = container.querySelector(".mn_Boxes_head")!;
+        expect(head.querySelector(".mn_Boxes_title")?.textContent).toContain("Boxes");
+        expect(head.querySelector(".mn_Boxes_count")?.textContent).toBe("2 boxes");
+        expect(head.querySelectorAll(".mn_ShellHistory")).toHaveLength(1);
+        expect(container.querySelectorAll(".mn_ShellHistory")).toHaveLength(1);
+        expect(container.querySelector("#mn-boxes-title")?.textContent).not.toContain("Back");
+        expect(container.querySelector(".mj_BoxesPage_top")).toBeNull();
     });
 
     it("keeps the bar's title and close in the old look", async () => {
