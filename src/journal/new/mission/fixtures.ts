@@ -194,3 +194,36 @@ export function briefMissionFixture(
     if (marks.due) detail.mission.due = marks.due;
     return detail;
 }
+
+/**
+ * The full item behind each waiting ref of `missionFixture`, as reading it returns: the question
+ * with Claude's pick and its reason, the decision with a pick and no reason, and the notice.
+ */
+export function waitingItemFixture(
+    ref: Pick<MissionDetail["items"][number], "id" | "num" | "kind" | "title" | "awaiting" | "updated_at">,
+    now: number,
+): TrackerItem {
+    const picks: Record<number, Pick<TrackerItem, "actions" | "recommended_action" | "recommended_reason">> = {
+        301: {
+            actions: ["Pause it too", "Keep it"],
+            recommended_action: "Keep it",
+            recommended_reason: "A reconnect still takes 4 s, so the first message after a wake would be late.",
+        },
+        302: { actions: ["Everyone", "Behind a setting"], recommended_action: "Behind a setting" },
+    };
+    return {
+        ...closedDecisionFixture(now),
+        id: ref.id,
+        num: ref.num,
+        kind: ref.kind,
+        state: "open",
+        resolution: null,
+        awaiting: ref.awaiting,
+        title: ref.title,
+        updated_at: ref.updated_at,
+        closed_at: null,
+        chosen_action: null,
+        actions: undefined,
+        ...picks[ref.num],
+    };
+}

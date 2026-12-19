@@ -85,6 +85,32 @@ expect(
     "mission page fails the lead role outside the lead",
     missionProblems("desktop", missionMeasures(undefined, undefined, ["Chats"], "desktop")).length === 1,
 );
+expect(
+    "mission page fails a second surface card",
+    missionProblems("desktop", { ...missionMeasures(undefined, undefined, [], "desktop"), cards: ["div.mn_Card"] })
+        .length === 1,
+);
+const gapsWith = (name, value, platform) =>
+    missionMeasures(undefined, undefined, [], platform).gaps.map(([n, got]) => [n, n === name ? value : got]);
+expect(
+    "mission page fails a 12px gap between a waiting question and Claude's pick",
+    missionProblems("phone", { ...missionMeasures(), gaps: gapsWith("question to Claude's pick", 12, "phone") })
+        .length === 1,
+);
+expect(
+    "mission page fails a missing footer",
+    missionProblems("desktop", {
+        ...missionMeasures(undefined, undefined, [], "desktop"),
+        gaps: gapsWith("sections to the footer", null, "desktop"),
+    }).length === 1,
+);
+expect(
+    "mission page does not measure the waiting-to-timeline gap side by side",
+    missionProblems("desktop", {
+        ...missionMeasures(undefined, undefined, [], "desktop"),
+        gaps: gapsWith("waiting to the timeline", null, "desktop"),
+    }).length === 0,
+);
 const leadRun = [15, 500, false, false, "div.mn_BriefLead_big", "The poll backoff is merged"];
 expect("type roles allow the brief's 15px lead on a phone", typeRoleFindings("phone", [leadRun], "brief").length === 0);
 expect("type roles keep the dense phone rule elsewhere", typeRoleFindings("phone", [leadRun], "secondary").length > 0);

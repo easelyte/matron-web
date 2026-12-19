@@ -246,11 +246,6 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
 }
 
-/* 24 to what follows the timeline while cards still follow it (12 on a phone, plus its gap). */
-[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_DoneSection {
-    margin-bottom: var(--matron-space-7);
-}
-
 [data-look="new"] .mn_BriefH {
     display: flex;
     align-items: baseline;
@@ -453,37 +448,257 @@ Please see LICENSE files in the repository root for full details.
     text-decoration: underline;
 }
 
-/* One column (narrow): what waits first, then the timeline, then the rest. */
-[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_DoneSection {
-    order: 2;
+[data-look="new"] .mn_DoneDecisions {
+    margin-top: var(--matron-space-6);
 }
 
-[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_ChatsCard {
-    order: 3;
+/* ---------- Waiting and the timeline ---------- */
+
+/* One column (narrow): what waits on you, then the timeline, 20 apart. Wide: the timeline, and
+   beside it the waiting card. Waiting comes first in the markup, so it is first to reach by
+   keyboard on both. */
+[data-look="new"] .mn_BriefCols {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--matron-space-6) + var(--matron-space-4));
+    min-width: 0;
 }
 
-[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_TasksCard {
-    order: 4;
+@container page (min-width: 1000px) {
+    [data-look="new"] .mn_BriefCols {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+        column-gap: var(--matron-space-7);
+        align-items: start;
+    }
+
+    [data-look="new"] .mn_BriefCols > .mn_DoneSection {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    [data-look="new"] .mn_BriefCols > .mn_WaitCard {
+        grid-column: 2;
+        grid-row: 1;
+    }
+}
+
+/* The page's one card. */
+[data-look="new"] .mn_WaitCard {
+    box-sizing: border-box;
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    overflow-wrap: anywhere;
 }
 
 @container page (max-width: 599px) {
-    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_NeedsCard {
-        order: 1;
-    }
-
-    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_DoneSection {
-        order: 2;
-    }
-
-    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_ChatsCard {
-        order: 3;
-    }
-
-    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_TasksCard {
-        order: 4;
+    [data-look="new"] .mn_WaitCard {
+        padding: var(--matron-space-5);
     }
 }
 
-[data-look="new"] .mn_DoneDecisions {
+[data-look="new"] .mn_WaitCard_dot {
+    flex: none;
+    align-self: center;
+    width: var(--matron-space-3);
+    height: var(--matron-space-3);
+    border-radius: var(--matron-radius-full);
+    background: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_WaitAsk {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+}
+
+/* Asks sit 10 either side of a hairline. */
+[data-look="new"] .mn_WaitAsk + .mn_WaitAsk {
+    margin-top: var(--matron-space-5);
+    padding-top: var(--matron-space-5);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_WaitAsk_q {
+    margin: 0;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_WaitAsk_rec {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--matron-space-2);
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_WaitAsk_rec b {
+    color: var(--matron-text-primary);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_WaitAsk_mark {
+    flex: none;
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+    margin-top: var(--matron-space-1);
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_WaitAsk_acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_WaitAsk_reply {
+    margin-left: var(--matron-space-2);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
+    line-height: var(--matron-line-body-ratio);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_WaitAsk_reply:hover {
+    color: var(--matron-text-primary);
+}
+
+/* ---------- Footer ---------- */
+
+/* Quiet pills to everything else on the mission, Close mission… quiet on the right. 24 below the
+   sections above it (20 on a phone): the page's 12 gap plus this margin. */
+[data-look="new"] .mn_BriefFoot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-3);
     margin-top: var(--matron-space-6);
+    padding-top: var(--matron-space-5);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_BriefFoot {
+        margin-top: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mn_BriefFoot_gap {
+        flex-basis: 100%;
+        height: 0;
+    }
+}
+
+[data-look="new"] .mn_BriefFoot_pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-4);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-full);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-regular);
+    line-height: var(--matron-line-body-ratio);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BriefFoot_pill[aria-expanded="true"] {
+    border-color: var(--matron-text-tertiary);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_BriefFoot_pill svg {
+    flex: none;
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_BriefFoot_count {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_BriefFoot_gap {
+    flex: 1;
+}
+
+[data-look="new"] .mn_BriefFoot_close {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-tertiary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-regular);
+    line-height: var(--matron-line-body-ratio);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BriefFoot_close:hover {
+    color: var(--matron-status-failed);
+}
+
+/* What a pill opens, under the footer. */
+[data-look="new"] .mn_FootPanel {
+    margin-top: var(--matron-space-6);
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_FootPanel {
+        margin-top: var(--matron-space-4);
+    }
+}
+
+[data-look="new"] .mn_DecList {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_DecList_row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+    width: 100%;
+    padding: var(--matron-space-3) 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DecList_title {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_DecList_meta {
+    flex: none;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
 }
