@@ -20,7 +20,8 @@ import React, {
     type ReactNode,
 } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
 import remarkParse from "remark-parse";
 import { type Processor, unified } from "unified";
 
@@ -94,7 +95,17 @@ export function exceedsMarkdownRenderLimit(text: string): boolean {
 // from, so the plain-text extraction agrees with what the operator sees. A regex stripper is
 // wrong here: it deletes paired intraword underscores (AWS_ACCESS_KEY_ID, foo_bar_baz) that
 // CommonMark never treats as emphasis, silently corrupting identifiers/paths/config on paste.
-const plainTextProcessor = unified().use(remarkParse).use(remarkGfm);
+const plainTextProcessor = unified().use(remarkParse).use(remarkGfmParse);
+
+// remark-gfm, without its Markdown serializer. The app only parses Markdown, and remark-gfm
+// also registers the GFM to-Markdown handlers, which bring the whole mdast-util-to-markdown
+// serializer (and markdown-table) into the entry chunk for nothing. The grammar and the mdast
+// handlers are the same ones remark-gfm adds.
+function remarkGfmParse(this: Processor): void {
+    const data = this.data();
+    (data.micromarkExtensions ??= []).push(gfm());
+    (data.fromMarkdownExtensions ??= []).push(gfmFromMarkdown());
+}
 
 // ReactMarkdown creates a processor for each message. The GFM grammar and mdast
 // handlers are independent of the document (the copy processor already reuses

@@ -402,7 +402,15 @@ import {
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
 import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, type ChatsSkin } from "./chats-look";
-import { boxInitial, boxSlot, isRoomConversation, type ChatTab, relativeAge } from "./new/chats/model";
+import {
+    boxInitial,
+    boxSlot,
+    isRoomConversation,
+    type ChatTab,
+    nextBackgroundExpiry,
+    relativeAge,
+    workingInBackground,
+} from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -952,6 +960,8 @@ interface ConversationRowProps {
     collapsedCount: number;
     subagentCount: number;
     runningSubagents: number;
+    /** The agent still works in the background (a lease in force at the list's clock). */
+    background: boolean;
     unreadCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
@@ -982,6 +992,7 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedCount,
     subagentCount,
     runningSubagents,
+    background,
     unreadCount,
     collapsedUnread,
     agents,
@@ -1016,6 +1027,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 age={age}
                 subagentCount={subagentCount}
                 runningSubagents={runningSubagents}
+                background={background}
                 unreadCount={unreadCount}
                 preview={preview}
                 agents={agents}
@@ -1274,6 +1286,27 @@ function ConversationListView({
         const timer = setTimeout(forceDayTick, nextMidnight - now.getTime() + 1000);
         return () => clearTimeout(timer);
     });
+
+    // A background-work lease runs out without a frame: one timer to the soonest expiry redraws the
+    // list then, so its quieter ring goes away on time. Re-armed on every render, never polled.
+    // A timer can fire early by the clock (the system clock moved back while it was armed), so the
+    // callback re-arms for what is left rather than redrawing a ring that is still due.
+    const nextLeaseExpiry = nextBackgroundExpiry(state.conversations, Date.now());
+    useEffect(() => {
+        if (nextLeaseExpiry === undefined) return;
+        let timer: ReturnType<typeof setTimeout>;
+        const arm = (): void => {
+            timer = setTimeout(
+                () => {
+                    if (Date.now() <= nextLeaseExpiry) arm();
+                    else forceDayTick();
+                },
+                Math.max(0, nextLeaseExpiry - Date.now()) + 50,
+            );
+        };
+        arm();
+        return () => clearTimeout(timer);
+    }, [nextLeaseExpiry]);
 
     // Message-content search (Apple-parity "Messages" section). The box already filters chat
     // titles in-memory as you type; here we additionally hit the server's FTS endpoint, debounced
@@ -1795,6 +1828,7 @@ function ConversationListView({
                 age={chatsOn ? relativeAge(renderNow - (conversation.last_ts ?? conversation.created_at)) : undefined}
                 subagentCount={subagents?.count ?? 0}
                 runningSubagents={subagents?.running ?? 0}
+                background={workingInBackground(conversation, renderNow)}
                 unreadCount={conversation.unread_count + (subagents?.unread ?? 0)}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}

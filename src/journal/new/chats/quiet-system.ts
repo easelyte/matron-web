@@ -156,6 +156,8 @@ export function coordinatorQuiet(transcript: readonly JournalEvent[], username?:
         if (
             own ||
             (reply && (userTurn(event.payload.turn_causes) ?? lastInputWasUser)) ||
+            // A briefing (briefing_publish) is written for the user: never folded, whatever started the turn.
+            (reply && !!asString(event.payload.briefing_id)) ||
             event.type === "prompt" ||
             event.type === "item" ||
             (event.type === "permission_request" && !malformedAgentRequest(event)) ||

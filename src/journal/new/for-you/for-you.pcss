@@ -43,6 +43,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_ForYou {
     display: grid;
     grid-template-columns: var(--mn-fy-list-width, var(--matron-width-list)) auto minmax(0, 1fr);
+    /* One row that is exactly the screen's height: neither column's content can size it. */
+    grid-template-rows: minmax(0, 1fr);
     height: 100%;
     min-height: 0;
     background: var(--matron-surface-page);
@@ -76,10 +78,14 @@ Please see LICENSE files in the repository root for full details.
     content: "";
 }
 
+/* The detail pane is a column: the item (header, thread, pinned reply bar) fills it and the thread
+   alone scrolls, so the pane never does. Overflow here would let the reply bar float up the pane. */
 [data-look="new"] .mn_FyDetail {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     min-height: 0;
-    overflow: auto;
+    overflow: hidden;
     background: var(--matron-surface-card);
 }
 
@@ -492,7 +498,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 100%;
+    flex: 1 1 0;
     margin: 0;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-body);

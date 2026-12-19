@@ -1103,6 +1103,67 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(client.getSnapshot().focusTarget).toBeUndefined();
     });
 
+    it("shows a routine-started briefing in full in Quiet, while the turn's steps and replies stay folded", async () => {
+        await lookOn();
+        const routine = { turn_causes: [{ kind: "routine" }] };
+        const briefingBody = [
+            "## Morning briefing",
+            "",
+            "- Release checklist: two items left, both waiting on review.",
+            "- Billing migration: the dry run passed; the cut-over is booked for Thursday.",
+            "- Nothing needs you before noon.",
+        ].join("\n");
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 2000,
+                type: "tool_output",
+                payload: { ...routine, command: "git status", output: "clean" },
+            },
+            { ...EVENTS[1], seq: 4, ts: T + 3000, payload: { ...routine, body: "Routine reply" } },
+            {
+                ...EVENTS[1],
+                seq: 5,
+                ts: T + 4000,
+                payload: { ...routine, body: briefingBody, briefing_id: "b1" },
+            },
+            {
+                ...EVENTS[1],
+                seq: 6,
+                ts: T + 5000,
+                type: "tool_output",
+                payload: { ...routine, command: "ls", output: "" },
+            },
+        ];
+        await render({
+            coordinatorConvoId: CONVERSATION.id,
+            events,
+            userSettings: { notices: true, display_mode: "quiet" },
+        });
+        const briefing = body().querySelector<HTMLElement>('[data-event-id="5"]');
+        expect(briefing).not.toBeNull();
+        expect(briefing!.closest(".mj_SystemGroup")).toBeNull();
+        expect(briefing!.querySelector(".mj_BriefingBadge")).not.toBeNull();
+        for (const line of [
+            "Morning briefing",
+            "Release checklist: two items left, both waiting on review.",
+            "Billing migration: the dry run passed; the cut-over is booked for Thursday.",
+            "Nothing needs you before noon.",
+        ])
+            expect(briefing!.textContent).toContain(line);
+        // The briefing breaks the run: the step and reply before it, and the step after, still fold.
+        const folds = [...body().querySelectorAll<HTMLDetailsElement>(".mj_SystemGroup")];
+        expect(folds).toHaveLength(2);
+        expect(folds[0].textContent).toContain("Routine reply");
+        expect(folds.every((fold) => !fold.open && !fold.textContent?.includes("Morning briefing"))).toBe(true);
+        expect(
+            folds[0].compareDocumentPosition(briefing!) & Node.DOCUMENT_POSITION_FOLLOWING &&
+                briefing!.compareDocumentPosition(folds[1]) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    });
+
     it.each([
         ["quiet", true],
         ["standard", false],

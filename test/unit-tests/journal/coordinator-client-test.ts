@@ -479,6 +479,24 @@ describe("Coordinator routines", () => {
         await expect(client.saveRoutine(undefined, "another", draft)).resolves.toMatch(/50 routines/);
     });
 
+    it("keeps a routine deleted while its pause was in flight out of the list", async () => {
+        const { client, internals } = makeClient();
+        internals.api!.routines.mockResolvedValue({ routines: [row(), row({ id: "rt_2", name: "unseen" })] });
+        await client.loadRoutines();
+        let answerPatch!: (raw: unknown) => void;
+        let answerDelete!: () => void;
+        internals.api!.patchRoutine.mockReturnValue(new Promise((resolve) => (answerPatch = resolve)));
+        internals.api!.deleteRoutine.mockReturnValue(new Promise<void>((resolve) => (answerDelete = resolve)));
+        const pause = client.setRoutineEnabled("rt_1", false);
+        const remove = client.deleteRoutine("rt_1");
+        await flush();
+        // The pause answers first, the delete right after: the delete is the last word.
+        answerPatch({ routine: row({ enabled: false }) });
+        answerDelete();
+        await Promise.all([pause, remove]);
+        expect(client.getSnapshot().routines?.list?.map((routine) => routine.id)).toEqual(["rt_2"]);
+    });
+
     it("deletes, counting a routine already gone as deleted", async () => {
         const { client, internals } = makeClient();
         internals.api!.routines.mockResolvedValue({ routines: [row(), row({ id: "rt_2", name: "unseen" })] });
