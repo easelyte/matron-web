@@ -41,8 +41,18 @@ try {
                         await img.waitFor();
                         await img.evaluate((el) => el.decode());
                         const m = await card.evaluate((el) => {
+                            // The new look draws the caption as its own bubble right after the card.
                             const img = el.querySelector("img"),
-                                cap = el.querySelector(".mn_MediaCaption,figcaption");
+                                cap =
+                                    el.querySelector("figcaption") ??
+                                    el.closest(".mn_MediaWithCaption")?.querySelector(":scope > .mn_MediaCaption");
+                            const capStyle = getComputedStyle(cap);
+                            const lines = Math.round(
+                                (cap.getBoundingClientRect().height -
+                                    parseFloat(capStyle.paddingTop) -
+                                    parseFloat(capStyle.paddingBottom)) /
+                                    parseFloat(capStyle.lineHeight),
+                            );
                             const rect = (e) => e.getBoundingClientRect().toJSON();
                             const tap = el.querySelector(".mn_MediaImageButton, .mj_ImageFrame");
                             const boxes = [tap, tap.closest(".mn_MediaTile"), tap.closest(".mn_MediaSingle")].filter(
@@ -61,21 +71,32 @@ try {
                             return {
                                 img: rect(img),
                                 cap: rect(cap),
+                                lines,
+                                outside: !el.contains(cap),
                                 card: rect(el),
                                 native: [img.naturalWidth, img.naturalHeight],
                                 tap: rect(tap),
                                 transparent,
                             };
                         });
+                        // Current look: the caption keeps a readable measure under the picture. New look:
+                        // the caption is a bubble sized to its own text, so it wraps only at a readable
+                        // measure, and lines up with the card on the sender's side.
+                        const readable = Math.min(240, width * 0.6);
+                        const captionOk =
+                            look === "current"
+                                ? m.cap.width >= (role === "user" && width === 390 ? 160 : readable) &&
+                                  Math.abs(m.img.x - m.cap.x) < 3
+                                : m.outside &&
+                                  (m.lines === 1 || m.cap.width >= readable) &&
+                                  (role === "user"
+                                      ? Math.abs(m.card.x + m.card.width - m.cap.x - m.cap.width) < 1
+                                      : Math.abs(m.card.x - m.cap.x) < 1);
                         const ok =
-                            m.cap.width >=
-                                (look === "current" && role === "user" && width === 390
-                                    ? 160
-                                    : Math.min(240, width * 0.6)) &&
+                            captionOk &&
                             m.img.height <= (width === 390 ? 240 : 320) + 1 &&
                             m.img.width <= m.native[0] + 1 &&
                             m.img.height <= m.native[1] + 1 &&
-                            Math.abs(m.img.x - m.cap.x) < 3 &&
                             Math.min(m.tap.width, m.tap.height) >= 43.9 &&
                             ((m.img.width >= m.tap.width - 0.1 && m.img.height >= m.tap.height - 0.1) || m.transparent);
                         console.log(

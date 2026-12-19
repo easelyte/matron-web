@@ -1361,6 +1361,11 @@ export interface TrackerItem {
     /** Every label of the user's latest answer on the item itself (a one-tap answer reads as one
      *  label); `[]` before one. Absent on a journal that predates multi-select. */
     chosen_actions?: string[];
+    /** The one of `actions` the agent would pick, drawn as the primary button; null or absent when
+     *  none (and on a journal that predates the field). */
+    recommended_action?: string | null;
+    /** One line on why, shown muted under the buttons; null when none was given. */
+    recommended_reason?: string | null;
     /** Null when the owning session is idle; absent on a journal that predates the field and on
      *  another person's item. */
     working?: TrackerWorking | null;
@@ -1399,6 +1404,11 @@ export interface TrackerComment {
     multi_select?: boolean;
     /** Every label of the user's latest answer to this comment's `actions`; `[]` before one. */
     chosen_actions?: string[];
+    /** The one of `actions` the agent would pick, drawn as the primary button; null or absent when
+     *  none (and on a journal that predates the field). */
+    recommended_action?: string | null;
+    /** One line on why, shown muted under the buttons; null when none was given. */
+    recommended_reason?: string | null;
     /** Set on the user's tap comment: the tapped label, and the id of the comment it answers
      *  (null when it answered the item's own buttons). */
     action?: string | null;

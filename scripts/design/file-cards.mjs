@@ -34,9 +34,10 @@ try {
                 await large.locator("table").waitFor();
                 assert.equal(await large.locator("tr").count(), 4);
                 assert.equal(await large.locator("td,th").count(), 16);
-                // A caption takes the agent message's text style, inside the card.
+                // A caption is the agent message's own bubble, right under the card.
                 const notes = page.locator(".mn_FileCard").filter({ hasText: "notes.md" });
-                const caption = notes.locator(".mn_FileCardCaption");
+                assert.equal(await notes.locator(".mn_FileCardCaption").count(), 0);
+                const caption = notes.locator("xpath=following-sibling::*[1][contains(@class, 'mn_FileCardCaption')]");
                 assert.equal(await caption.textContent(), "Random pick: docs/notes.md");
                 assert.equal(await page.locator(".mj_FileCaption").count(), 0);
                 const style = (loc) =>
@@ -49,14 +50,20 @@ try {
                             cs.color,
                             cs.paddingTop,
                             cs.paddingLeft,
+                            cs.backgroundColor,
+                            cs.borderTopWidth,
+                            cs.borderTopColor,
+                            cs.borderTopLeftRadius,
+                            cs.boxShadow,
                         ].join("|");
                     });
                 const message = page.locator(".mj_Markdown").filter({ hasText: "Random pick" });
                 assert.equal(await style(caption), await style(message), `${theme} ${width} caption style`);
                 const cardBox = await notes.boundingBox();
                 const capBox = await caption.boundingBox();
-                assert.ok(capBox.x >= cardBox.x && capBox.x + capBox.width <= cardBox.x + cardBox.width + 0.5);
-                assert.ok(capBox.y + capBox.height <= cardBox.y + cardBox.height + 0.5);
+                assert.ok(Math.abs(capBox.x - cardBox.x) <= 0.5, `${theme} ${width} caption aligned to the card`);
+                const gap = capBox.y - (cardBox.y + cardBox.height);
+                assert.ok(gap >= -0.5 && gap <= 6.5, `${theme} ${width} caption right under the card: ${gap}`);
             } finally {
                 await context.close();
             }

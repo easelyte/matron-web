@@ -198,6 +198,30 @@ export function retiredActionSets(
     return retired;
 }
 
+/**
+ * The label the agent recommends among `actions` (the item's own, or one comment's), or null: none
+ * was given, the journal predates the field, the label is no longer offered, or the set is ticked
+ * rather than tapped. Narrowed with typeof because the field crosses a JSON boundary.
+ */
+export function recommendedAction(
+    row: Pick<TrackerItem, "recommended_action" | "multi_select">,
+    actions: readonly string[],
+): string | null {
+    const label = row.recommended_action;
+    if (typeof label !== "string" || row.multi_select === true) return null;
+    return actions.includes(label) ? label : null;
+}
+
+/** The one-line reason that goes with `recommendedAction`, or null. */
+export function recommendedReason(
+    row: Pick<TrackerItem, "recommended_action" | "recommended_reason" | "multi_select">,
+    actions: readonly string[],
+): string | null {
+    const reason = row.recommended_reason;
+    if (recommendedAction(row, actions) === null || typeof reason !== "string") return null;
+    return reason.trim() || null;
+}
+
 /** The newest set of answers on an item: where it was posed and whether it has been answered. */
 export interface NewestActionSet {
     /** The item's id when the item's own set is the newest, else the asking comment's id. */
@@ -207,6 +231,8 @@ export interface NewestActionSet {
     actions: string[];
     multiSelect: boolean;
     answered: boolean;
+    /** The label the agent recommends in this set (`recommendedAction`), or null. */
+    recommended: string | null;
 }
 
 /**
@@ -216,7 +242,10 @@ export interface NewestActionSet {
  * (`offeredItemActions`). Null when nothing offers answers.
  */
 export function newestActionSet(
-    item: Pick<TrackerItem, "id" | "multi_select" | "chosen_action" | "chosen_actions" | "retired">,
+    item: Pick<
+        TrackerItem,
+        "id" | "multi_select" | "chosen_action" | "chosen_actions" | "retired" | "recommended_action"
+    >,
     itemActions: string[],
     thread: readonly TrackerComment[],
 ): NewestActionSet | null {
@@ -229,6 +258,7 @@ export function newestActionSet(
             actions: comment.actions ?? [],
             multiSelect: comment.multi_select === true,
             answered: retired.has(comment.id),
+            recommended: recommendedAction(comment, comment.actions ?? []),
         };
     }
     if (itemActions.length === 0) return null;
@@ -238,6 +268,7 @@ export function newestActionSet(
         actions: itemActions,
         multiSelect: item.multi_select === true,
         answered: retired.has(item.id),
+        recommended: recommendedAction(item, itemActions),
     };
 }
 

@@ -114,11 +114,17 @@ function bundleSizes() {
         deferredModules.filter((module) => sources.some((source) => source.endsWith(module))),
     );
     if (eager.length) throw new Error(`Interaction-only modules in startup chunks: ${eager.join(", ")}`);
+    // The app parses Markdown but never writes it: the serializer remark-gfm would bring has no use.
+    const serializer = "/node_modules/mdast-util-to-markdown/lib/index.js";
+    if (jsSources.some(({ sources }) => sources.some((source) => source.endsWith(serializer)))) {
+        throw new Error(`The Markdown serializer is in the bundle: ${serializer}`);
+    }
     // The async cache group keeps these modules in a single download, not a copy per sheet.
     const sharedModules = [
         "/src/journal/PinDialogs.tsx",
         "/src/journal/GoToNumberDialog.tsx",
         "/src/journal/routine-draft.ts",
+        "/src/journal/routines.ts",
         "/src/journal/ops/format.ts",
         "/src/journal/tracker/SearchPage.tsx",
         "/src/journal/tracker/ItemRow.tsx",
