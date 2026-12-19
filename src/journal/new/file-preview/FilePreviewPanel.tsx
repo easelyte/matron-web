@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { EmptyState } from "../primitives/EmptyState";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
-import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
+import { SIDE_PANEL_MAX, SIDE_PANEL_MIN, sidePanelMemory } from "../side-panel/side-panel";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
@@ -26,6 +26,7 @@ import type { PreviewParts } from "./parts";
 import {
     attachmentPreviewMime,
     chipFor,
+    focusAfterPanel,
     opensDirectly,
     filePreviewRoom,
     extensionOf,
@@ -189,11 +190,16 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
             .filter(Boolean)
             .join(" · ");
 
-        const persisted = useSidePanelWidth(convoId);
+        const [placement, setPlacement] = useState<PreviewPlacement>(() => ({
+            mode: "over",
+            width: sidePanelMemory.width(convoId),
+        }));
+        // Narrower than the chat's width for want of room: the separator moves, and reads, from there.
+        const limited = placement.width < sidePanelMemory.width(convoId);
+        const persisted = useSidePanelWidth(convoId, limited ? placement.width : SIDE_PANEL_MAX);
         const preferred = persisted.preferred;
         const preferredRef = useRef(preferred);
         preferredRef.current = preferred;
-        const [placement, setPlacement] = useState<PreviewPlacement>({ mode: "over", width: preferred });
         const panelRef = useRef<HTMLElement>(null);
         const closeRef = useRef<HTMLButtonElement>(null);
         const onCloseRef = useRef(onClose);
@@ -264,8 +270,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 // The chip, or the same file's chip after a re-render, or the pane it was in.
                 const last = openerRef.current;
                 const ref = source.kind === "blob" ? source.blobRef : undefined;
-                const target = last.isConnected ? last : ((ref ? chipFor(ref) : null) ?? host);
-                target?.focus({ preventScroll: true });
+                focusAfterPanel(last.isConnected && last !== host ? last : ref ? chipFor(ref) : null, host);
             },
             [],
         );
@@ -289,18 +294,21 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 aria-label="File preview"
                 style={{ width: `${placement.width}px` }}
             >
-                <div
-                    className="mn_FilePreview_grip"
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Resize the file preview"
-                    aria-valuemin={SIDE_PANEL_MIN}
-                    aria-valuemax={SIDE_PANEL_MAX}
-                    aria-valuenow={preferred}
-                    tabIndex={0}
-                    onKeyDown={persisted.onKeyDown}
-                    {...persisted.handle}
-                />
+                {/* A narrow card preview covers the view: no desktop width to set. */}
+                {!(request.narrow && opensDirectly()) && (
+                    <div
+                        className="mn_FilePreview_grip"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Resize the file preview"
+                        aria-valuemin={SIDE_PANEL_MIN}
+                        aria-valuemax={Math.max(SIDE_PANEL_MIN, limited ? placement.width : SIDE_PANEL_MAX)}
+                        aria-valuenow={persisted.width}
+                        tabIndex={0}
+                        onKeyDown={persisted.onKeyDown}
+                        {...persisted.handle}
+                    />
+                )}
                 <header className="mn_FilePreview_header">
                     <span className="mn_FilePreview_badge" aria-hidden>
                         {fileBadge(name)}

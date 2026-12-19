@@ -16,12 +16,13 @@ Please see LICENSE files in the repository root for full details.
  *   Esc itself (escapeClosesSidePanel).
  * - Per chat, whether a panel was open, which one, and its width are kept in this browser
  *   (localStorage, the last SIDE_PANEL_MEMORY_LIMIT chats, per account). A chat with no record of
- *   its own opens a panel at the width used last.
+ *   its own opens a panel at the width used last. A chat arriving on a desktop brings back Tasks,
+ *   its subagent or its file, if still there (FilePreviewRoot); an item preview keeps only its width.
  *
  * Phones keep their sheets and pages: the width does not apply to them.
  */
 
-import { storedSession } from "../../client";
+import { sidePanelSession } from "./use-chat-side-panel";
 
 export const SIDE_PANEL_MIN = 320;
 export const SIDE_PANEL_MAX = 520;
@@ -42,10 +43,7 @@ export type SidePanelFile =
 
 /** The panel open beside a chat, enough to open it again. */
 export type SidePanelOpen =
-    | { panel: "tasks" }
-    | { panel: "subagent"; childId: string }
-    | { panel: "file"; file: SidePanelFile }
-    | { panel: "item"; num: number };
+    { panel: "tasks" } | { panel: "subagent"; childId: string } | { panel: "file"; file: SidePanelFile };
 
 export interface SidePanelRecord {
     open?: SidePanelOpen;
@@ -62,29 +60,62 @@ interface Stored {
 const STORAGE_ID = "matron-side-panels";
 
 function storageKey(): string {
-    const session = storedSession();
+    const session = sidePanelSession();
     return session ? `${STORAGE_ID}:${encodeURIComponent(session.serverUrl)}:${session.userId}` : STORAGE_ID;
 }
 
-function parse(raw: string | null): Stored {
-    try {
-        const value = JSON.parse(raw ?? "null") as Partial<Stored> | null;
-        if (value && Array.isArray(value.chats)) {
-            return {
-                width: typeof value.width === "number" ? clampSidePanelWidth(value.width) : undefined,
-                chats: value.chats.filter(
-                    (entry): entry is [string, SidePanelRecord] =>
-                        Array.isArray(entry) &&
-                        typeof entry[0] === "string" &&
-                        !!entry[1] &&
-                        typeof entry[1] === "object",
-                ),
-            };
-        }
-    } catch {
-        // A damaged record starts over.
+type Json = Record<string, unknown>;
+const isObject = (value: unknown): value is Json => !!value && typeof value === "object" && !Array.isArray(value);
+const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+const isWidth = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const isFlag = (value: unknown): boolean => value === undefined || typeof value === "boolean";
+
+function parseFile(value: unknown): SidePanelFile | undefined {
+    if (!isObject(value)) return undefined;
+    if (value.kind === "path") return isText(value.path) ? { kind: "path", path: value.path } : undefined;
+    const { blobRef, name, mime, size, download, card } = value;
+    if (value.kind !== "blob" || !isText(blobRef) || !isText(name) || typeof mime !== "string") return undefined;
+    if (!isWidth(size) || size < 0 || !isFlag(download) || !isFlag(card)) return undefined;
+    return {
+        kind: "blob",
+        blobRef,
+        name,
+        mime,
+        size,
+        ...(download ? { download: true } : {}),
+        ...(card ? { card: true } : {}),
+    };
+}
+
+function parseOpen(value: unknown): SidePanelOpen | undefined {
+    if (!isObject(value)) return undefined;
+    if (value.panel === "tasks") return { panel: "tasks" };
+    if (value.panel === "subagent")
+        return isText(value.childId) ? { panel: "subagent", childId: value.childId } : undefined;
+    if (value.panel === "file") {
+        const file = parseFile(value.file);
+        return file && { panel: "file", file };
     }
-    return { chats: [] };
+    return undefined;
+}
+
+/** Only what has the right shape is kept: a damaged record loses its panel, or starts over. */
+function parse(raw: string | null): Stored {
+    let value: unknown;
+    try {
+        value = JSON.parse(raw ?? "null");
+    } catch {
+        return { chats: [] };
+    }
+    if (!isObject(value) || !Array.isArray(value.chats)) return { chats: [] };
+    const chats: [string, SidePanelRecord][] = [];
+    for (const entry of value.chats) {
+        if (!Array.isArray(entry) || !isText(entry[0]) || !isObject(entry[1])) continue;
+        const open = parseOpen(entry[1].open);
+        const width = isWidth(entry[1].width) ? clampSidePanelWidth(entry[1].width) : undefined;
+        chats.push([entry[0], { ...(open ? { open } : {}), ...(width === undefined ? {} : { width }) }]);
+    }
+    return { width: isWidth(value.width) ? clampSidePanelWidth(value.width) : undefined, chats };
 }
 
 /**
@@ -98,17 +129,25 @@ class SidePanelMemory {
     private listeners = new Set<() => void>();
     private version = 0;
 
-    /** The stored records, read again only when storage holds something else (another tab, a reset). */
+    /**
+     * The stored records, read again only when storage holds something else (another tab, a reset).
+     * Another account never sees this one's records, even where storage is blocked.
+     */
     private load(): Stored {
         const key = storageKey();
-        let raw = this.raw;
+        if (key !== this.key) {
+            this.key = key;
+            this.raw = null;
+            this.value = { chats: [] };
+            this.version += 1;
+        }
+        let raw: string | null;
         try {
             raw = localStorage.getItem(key);
         } catch {
-            // Memory only.
+            return this.value; // Memory only.
         }
-        if (key !== this.key || raw !== this.raw) {
-            this.key = key;
+        if (raw !== this.raw) {
             this.raw = raw;
             this.value = parse(raw);
             this.version += 1;
@@ -120,8 +159,10 @@ class SidePanelMemory {
         this.value = next;
         this.version += 1;
         try {
-            this.raw = JSON.stringify(next);
-            localStorage.setItem(this.key ?? storageKey(), this.raw);
+            const raw = JSON.stringify(next);
+            localStorage.setItem(this.key ?? storageKey(), raw);
+            // Only once written: a failed write keeps the change for this page.
+            this.raw = raw;
         } catch {
             // The choice still holds for this page.
         }

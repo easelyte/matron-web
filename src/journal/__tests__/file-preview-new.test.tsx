@@ -625,7 +625,16 @@ describe("the file preview panel", () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    // Room beside the view for the widest panel: the grip reads the width shown, which a narrow
+    // view would cap.
+    const roomy = (): void => {
+        jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+            () => ({ left: 0, right: 1400, width: 1400 }) as DOMRect,
+        );
+    };
+
     it("remembers the grip width across mounts, clamps it, and resets it", async () => {
+        roomy();
         const request = markdown("md1", "notes.md");
         let aside = await panel(request);
         const grip = () => aside.querySelector(".mn_FilePreview_grip")!;
@@ -644,6 +653,7 @@ describe("the file preview panel", () => {
     });
 
     it("resizes from its grip with the arrow keys, between 320 and 520", async () => {
+        roomy();
         const aside = await panel(markdown("md1", "notes.md"));
         const grip = aside.querySelector<HTMLElement>(".mn_FilePreview_grip")!;
         expect(grip.getAttribute("aria-valuenow")).toBe("380");
@@ -699,6 +709,14 @@ describe("the file preview panel follows the page", () => {
         const aside = await open(notes);
         expect(aside.style.width).toBe("424px");
         expect(sidePanelMemory.width()).toBe(520);
+        // The separator reads the width shown, and moves from it.
+        const grip = aside.querySelector<HTMLElement>(".mn_FilePreview_grip")!;
+        expect(grip.getAttribute("aria-valuenow")).toBe("424");
+        expect(grip.getAttribute("aria-valuemax")).toBe("424");
+        await act(async () => grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+        expect(sidePanelMemory.width()).toBe(414);
+        expect(aside.style.width).toBe("414px");
+        sidePanelMemory.setWidth(undefined, 520);
         room = 1200;
         await act(async () => {
             window.dispatchEvent(new Event("resize"));

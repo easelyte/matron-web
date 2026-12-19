@@ -230,6 +230,19 @@ export function filePreviewRoom(row: HTMLElement, host: HTMLElement, panel: Elem
 }
 
 /** The chip on screen for an attachment, if any (the one that opened it may have re-rendered). */
+/**
+ * Gives the focus back when a panel closes with it: to `target` (the opener, or its chip after a
+ * re-render), else to the composer beside the panel, so it never falls to the page.
+ */
+export function focusAfterPanel(target: HTMLElement | null | undefined, host: HTMLElement | null | undefined): void {
+    const field = host?.querySelector<HTMLElement>(".mj_Composer textarea, .mj_Composer [contenteditable='true']");
+    for (const element of [target, field]) {
+        if (!element?.isConnected) continue;
+        element.focus({ preventScroll: true });
+        if (document.activeElement === element) return;
+    }
+}
+
 export function chipFor(ref: string): HTMLElement | null {
     for (const chip of document.querySelectorAll<HTMLElement>("[data-file-ref]")) {
         if (chip.dataset.fileRef === ref) return chip;

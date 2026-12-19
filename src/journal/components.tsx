@@ -272,7 +272,7 @@ import {
 } from "./markdown-preview";
 import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
 import { FilePreviewHost } from "./new/file-preview/host";
-import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
+import { useSidePanelArrival } from "./new/side-panel/use-chat-side-panel";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -10002,7 +10002,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const tasksBeneath = tasksLook && sidePane?.kind === "tasks" && !!state.chatTasks;
     // Per chat, the pane that was open comes back with the chat (new/side-panel/side-panel.ts).
     const sidePaneChat = chatOnScreen ? state.selectedConversationId : undefined;
-    useChatSidePanelMemory(client, sidePaneChat, sidePane);
+    const sidePaneKey =
+        sidePane?.kind === "tasks"
+            ? "tasks"
+            : sidePane?.kind === "subchat"
+              ? `subagent:${sidePane.childId}`
+              : undefined;
+    useSidePanelArrival(client, sidePaneChat, sidePaneKey, Boolean(markdownPreview.target || fileViewer.target));
     // The chat's side pane opening takes the slot from the Markdown inspector and the file viewer.
     const sidePaneOpen = sidePane?.kind;
     useEffect(() => {
@@ -10319,6 +10325,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             )}
                             tasks={tasksBeneath}
                             convoId={sidePaneChat}
+                            side={sidePaneKey}
                             closeOthers={closePreviewNeighbours}
                             viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
                         />

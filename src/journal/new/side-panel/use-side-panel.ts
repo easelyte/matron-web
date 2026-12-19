@@ -27,7 +27,8 @@ export const SIDE_PANEL_ESCAPE_OWNERS =
  * item's reply).
  */
 export function escapeClosesSidePanel(event: KeyboardEvent): boolean {
-    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return false;
+    // keyCode 229: an input method still composing, where the browser leaves isComposing false.
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return false;
     if (document.querySelector(SIDE_PANEL_ESCAPE_OWNERS)) return false;
     const target = event.target;
     if (target instanceof Element) {

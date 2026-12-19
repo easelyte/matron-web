@@ -13,8 +13,8 @@ import { ErrorView } from "../../error-view";
 import { ItemDetail } from "../../tracker/ItemDetail";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { RichTextContext } from "../../markdown";
-import { filePreviewRoom, hostMinimum, opensDirectly, placePreview } from "./place";
-import { SIDE_PANEL_DEFAULT, SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
+import { filePreviewRoom, focusAfterPanel, hostMinimum, opensDirectly, placePreview } from "./place";
+import { SIDE_PANEL_MAX, SIDE_PANEL_MIN, sidePanelMemory } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ClientState } from "../../types";
 import "../for-you/item-detail.pcss";
@@ -30,7 +30,6 @@ export function ItemPreviewPanel({
     signal,
     hidden = false,
     convoId,
-    quiet = false,
 }: {
     client: MatronJournalClient;
     num: number;
@@ -42,18 +41,18 @@ export function ItemPreviewPanel({
     hidden?: boolean;
     /** The chat it sits beside, whose panel width it uses (side-panel.ts). */
     convoId?: string;
-    /** Shown again for a chat coming back: the focus stays where it is. */
-    quiet?: boolean;
 }): React.ReactElement {
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
     const [record, setRecord] = useState<NonNullable<ClientState["trackerItem"]>>();
     const [failure, setFailure] = useState<"none" | "network" | "server">();
     const [attempt, setAttempt] = useState(0);
-    const [placement, setPlacement] = useState<{ mode: "sheet" | "over" | "squeeze"; width: number }>({
+    const [placement, setPlacement] = useState<{ mode: "sheet" | "over" | "squeeze"; width: number }>(() => ({
         mode: "over",
-        width: SIDE_PANEL_DEFAULT,
-    });
-    const persisted = useSidePanelWidth(convoId);
+        width: sidePanelMemory.width(convoId),
+    }));
+    // Narrower than the chat's width for want of room: the separator moves, and reads, from there.
+    const limited = placement.width < sidePanelMemory.width(convoId);
+    const persisted = useSidePanelWidth(convoId, limited ? placement.width : SIDE_PANEL_MAX);
     // Hidden under a file opened from it, the file preview takes Esc first.
     useSidePanelEscape(onClose, !hidden);
     const panel = useRef<HTMLElement>(null);
@@ -106,9 +105,10 @@ export function ItemPreviewPanel({
         };
     }, [row, host, persisted.preferred]);
     useEffect(() => {
-        if (!quiet) close.current?.focus({ preventScroll: true });
+        close.current?.focus({ preventScroll: true });
         return () => {
-            if (document.activeElement === document.body) opener.focus({ preventScroll: true });
+            if (!document.activeElement || document.activeElement === document.body)
+                focusAfterPanel(opener !== host ? opener : null, host);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [opener]);
@@ -154,8 +154,8 @@ export function ItemPreviewPanel({
                         aria-orientation="vertical"
                         aria-label="Resize the item preview"
                         aria-valuemin={SIDE_PANEL_MIN}
-                        aria-valuemax={SIDE_PANEL_MAX}
-                        aria-valuenow={persisted.preferred}
+                        aria-valuemax={Math.max(SIDE_PANEL_MIN, limited ? placement.width : SIDE_PANEL_MAX)}
+                        aria-valuenow={persisted.width}
                         tabIndex={0}
                         onKeyDown={persisted.onKeyDown}
                         {...persisted.handle}

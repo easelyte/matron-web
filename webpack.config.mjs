@@ -211,8 +211,8 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
-                    // Every side panel (Tasks, subagent, file and item previews) loads the
-                    // panel hooks and the shared X; keep one copy rather than one per panel.
+                    // Every side panel (Tasks, subagent, file and item previews) loads the memory,
+                    // the panel hooks and the shared X; keep one copy rather than one per panel.
                     sidePanelShared: {
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/]new[\\/]side-panel[\\/](?:side-panel\.ts|use-side-panel\.ts|side-panel\.pcss)$/,
