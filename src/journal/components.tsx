@@ -261,6 +261,7 @@ import {
 } from "./tracker/cards";
 import { needsUser } from "./tracker/format";
 import { NeedsYouBadge } from "./tracker/glyphs";
+import { ActivityDots } from "./tracker/working";
 import {
     isPreviewableMarkdown,
     MarkdownPreviewContext,
@@ -8631,7 +8632,7 @@ function Timeline({
                 // The new look's activity pill sits in the overlay layer with Stop and the jump
                 // arrows: fixed 8 px above the bar, so it stays put while the thread scrolls.
                 <div className="mj_TypingIndicator mj_Activity" data-spec="chat.activity">
-                    <span />
+                    <ActivityDots />
                     <chatsSkin.ActivityText
                         text={
                             lastTurnLive.mode === "running" && lastTurnLive.running

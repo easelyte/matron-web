@@ -2320,6 +2320,11 @@ describe("new chat screen: the activity pill", () => {
         expect(container.querySelectorAll('[data-spec="chat.activity"]')).toHaveLength(1);
         expect(container.textContent).toContain("Message 3 of the turn.");
         expect(pill!.textContent).toMatch(/^(Working|Thinking|Running.*?) · \d+ s$/);
+        // v1 "dot wave": three decorative dots lead the words while the agent runs.
+        const dots = pill!.querySelector(":scope > .mn_ActivityDots");
+        expect(dots?.getAttribute("aria-hidden")).toBe("true");
+        expect(dots?.querySelectorAll(":scope > i")).toHaveLength(3);
+        expect(pill!.firstElementChild).toBe(dots);
         // The turn's card no longer carries a "Working…" line where the turn began.
         const card = container.querySelector(".mj_TurnCard");
         expect(card).not.toBeNull();
@@ -2348,6 +2353,7 @@ describe("new chat screen: the activity pill", () => {
         });
         await lookOn();
         expect(container.querySelector('[data-spec="chat.activity"]')).toBeNull();
+        expect(container.querySelector(".mn_ActivityDots")).toBeNull();
     });
 });
 
