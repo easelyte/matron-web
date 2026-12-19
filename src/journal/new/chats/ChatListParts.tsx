@@ -44,6 +44,7 @@ import {
     isRoomConversation,
     ROW_STATE_LABELS,
     rowState,
+    workingInBackground,
 } from "./model";
 
 export interface ChatRowProps {
@@ -107,6 +108,7 @@ export function ChatRow({
               undefined;
     const relative = lastTs !== undefined && age !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
+    const background = workingInBackground(conversation, runningSubagents);
     const worker = workerKind(conversation);
     const autoTitle = conversation.auto_title?.trim();
     const retitled = Boolean(autoTitle && autoTitle !== conversation.title.trim());
@@ -138,7 +140,7 @@ export function ChatRow({
                 aria-current={selected ? "page" : undefined}
                 aria-label={`Open ${room ? "room" : "chat"} ${retitled && !pin && !coordinator ? rowTitle : name}${
                     missionName ? `, on mission ${missionName}` : ""
-                }, ${ROW_STATE_LABELS[state]}${
+                }, ${ROW_STATE_LABELS[state]}${background ? ", working in the background" : ""}${
                     boxName ? `, on ${boxName}` : ""
                 }, last activity ${timestamp}${isNew ? ", new session" : ""}${
                     needsYou > 0 ? `, ${needsYou} ${needsYou === 1 ? "item needs" : "items need"} you` : ""
@@ -152,7 +154,11 @@ export function ChatRow({
             >
                 <span
                     className={`mn_ChatAvatar${coordinator ? " mn_CoordinatorAvatar" : pin || pinned ? " mn_ChatAvatar_pin" : room ? " mn_ChatAvatar_room" : ""}${
-                        state === "running" ? " mn_ChatAvatar_running" : ""
+                        state === "running"
+                            ? " mn_ChatAvatar_running"
+                            : background
+                              ? " mn_ChatAvatar_running mn_ChatAvatar_background"
+                              : ""
                     }`}
                     data-box={boxName && !room && !pin && !pinned ? slot : undefined}
                     aria-hidden="true"

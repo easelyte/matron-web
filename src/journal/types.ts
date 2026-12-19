@@ -240,6 +240,9 @@ export interface Conversation {
     auto_title?: string | null;
     session_state: string;
     session_outcome?: string | null;
+    /** True while a waiting session's agent still has background work running (a background
+     *  subagent or command its last turn started). Absent otherwise, and from older journals. */
+    background?: boolean;
     last_seq: number;
     unread_count: number;
     snippet: string;

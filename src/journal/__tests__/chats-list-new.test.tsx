@@ -387,6 +387,36 @@ describe("chats list, new look", () => {
         expect(document.querySelector('[role="menu"]')).not.toBeNull();
     });
 
+    it("draws the running ring quieter on a waiting chat whose agent works in the background", async () => {
+        await render(
+            signedInClient([
+                convo("bg", { session_state: "waiting", background: true }),
+                convo("run", { session_state: "running" }),
+                convo("idle", { session_state: "waiting" }),
+                convo("done", { session_state: "done", background: true }),
+            ]),
+        );
+        await turnOn();
+        const avatarOf = (id: string): Element => {
+            const row = [...panel().querySelectorAll<HTMLElement>(".mn_ChatRow")].find((r) =>
+                r.getAttribute("aria-label")?.includes(`Chat ${id},`),
+            )!;
+            return row.querySelector(".mn_ChatAvatar")!;
+        };
+        const classes = (id: string): [boolean, boolean] => [
+            avatarOf(id).classList.contains("mn_ChatAvatar_running"),
+            avatarOf(id).classList.contains("mn_ChatAvatar_background"),
+        ];
+        expect(classes("bg")).toEqual([true, true]);
+        expect(classes("run")).toEqual([true, false]);
+        expect(classes("idle")).toEqual([false, false]);
+        expect(classes("done")).toEqual([false, false]);
+        expect(avatarOf("bg").closest("button")?.getAttribute("aria-label")).toContain(
+            "Waiting for you, working in the background",
+        );
+        expect(avatarOf("idle").closest("button")?.getAttribute("aria-label")).not.toContain("background");
+    });
+
     it("draws rows with a box avatar, a state line and the time on the right", async () => {
         await render(
             signedInClient([

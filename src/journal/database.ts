@@ -238,6 +238,9 @@ async function applyEventToConversation(
         }
     } else if (event.type === "session_status" && typeof event.payload.state === "string") {
         conversation.session_state = event.payload.state;
+        // Every status rewrites it: only a waiting one that carries it keeps it.
+        if (event.payload.state === "waiting" && event.payload.background === true) conversation.background = true;
+        else delete conversation.background;
         if (hasValidSessionOutcome(event.payload.session_outcome)) {
             conversation.session_outcome = event.payload.session_outcome;
         }
@@ -372,8 +375,11 @@ export class JournalDatabase {
                     if (typeof summary.last_seq === "number" && Number.isFinite(summary.last_seq)) {
                         // Preserve locally-newer terminal state (cross-tab shared-IndexedDB stale-snapshot guard).
                         if (summary.last_seq >= existing.last_seq) {
-                            if (typeof summary.session_state === "string")
+                            if (typeof summary.session_state === "string") {
                                 existing.session_state = summary.session_state;
+                                if (summary.background === true) existing.background = true;
+                                else delete existing.background;
+                            }
                             if (summary.session_outcome !== undefined) {
                                 existing.session_outcome = summary.session_outcome;
                             }

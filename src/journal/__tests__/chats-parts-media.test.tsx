@@ -253,6 +253,37 @@ it("counts completed and failed children in the new sidebar icon", async () => {
     expect(client.getSnapshot().subChatPane?.childId).toBe(child.id);
 });
 
+it("keeps a quieter running ring on a waiting chat whose subagent still runs", async () => {
+    const client = await render(true);
+    const avatar = (): Element => container.querySelector(".mn_ChatRow .mn_ChatAvatar")!;
+    const show = async (conversations: Conversation[]): Promise<void> => {
+        await act(async () => {
+            (client as unknown as { patch: (update: Partial<ClientState>) => void }).patch({
+                conversations,
+                collapsedSubagentParentIds: new Set([parent.id]),
+            });
+        });
+    };
+    // The turn ended, a background subagent still runs.
+    await show([{ ...parent, session_state: "waiting" }, child]);
+    expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(true);
+    expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(true);
+    expect(container.querySelector(".mn_ChatRow")?.getAttribute("aria-label")).toContain(
+        "Waiting for you, working in the background",
+    );
+    // It finished: no ring.
+    await show([
+        { ...parent, session_state: "waiting" },
+        { ...child, session_state: "done" },
+    ]);
+    expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(false);
+    expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(false);
+    // A running turn keeps the full ring.
+    await show([parent, child]);
+    expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(true);
+    expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(false);
+});
+
 it("switches sibling transcripts and shows only reported context and model", async () => {
     const client = await render(true);
     const sibling = {

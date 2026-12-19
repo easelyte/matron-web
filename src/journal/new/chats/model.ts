@@ -138,6 +138,16 @@ export function rowState(conversation: Pick<Conversation, "session_state">): Row
     return roomRunState(conversation.session_state);
 }
 
+/** A waiting chat whose agent still works after its turn ended: the journal says so (a background
+ *  subagent or command), or one of its subagents is still running. Its row keeps the running ring,
+ *  drawn quieter. */
+export function workingInBackground(
+    conversation: Pick<Conversation, "session_state" | "background">,
+    runningSubagents: number,
+): boolean {
+    return rowState(conversation) === "waiting" && (conversation.background === true || runningSubagents > 0);
+}
+
 export const ROW_STATE_LABELS: Record<RowState, string> = {
     running: "Running",
     waiting: "Waiting for you",

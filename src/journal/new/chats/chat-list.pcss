@@ -333,6 +333,15 @@ Please see LICENSE files in the repository root for full details.
     content: "";
 }
 
+/* Working in the background (the turn ended, a background subagent or command still runs): the
+   same ring, quieter — a fainter arc that does not turn. */
+[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_background::after {
+    border-color: color-mix(in srgb, var(--matron-status-working) 20%, transparent);
+    border-top-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
+    border-right-color: color-mix(in srgb, var(--matron-status-working) 35%, transparent);
+    animation: none;
+}
+
 @keyframes mn_ChatRing {
     to {
         transform: rotate(1turn);
@@ -343,6 +352,9 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_running::after {
         border-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
         animation: none;
+    }
+    [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_background::after {
+        border-color: color-mix(in srgb, var(--matron-status-working) 35%, transparent);
     }
 }
 
