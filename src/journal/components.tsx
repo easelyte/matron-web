@@ -10112,7 +10112,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const summaryConversation = state.conversations.find(
         (conversation) => conversation.id === state.selectedConversationId,
     );
-    const pinnedSummary = (
+    // The Coordinator chat shows no pinned summary: it runs for weeks across every topic, so a
+    // two-line rolling summary of it says nothing useful.
+    const coordinatorOpen = !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
+    const pinnedSummary = coordinatorOpen ? null : (
         <PinnedSummary
             key={`summary:${state.selectedConversationId ?? "no-convo"}:${chatsSkin ? "new" : "current"}`}
             defaultCollapsed={Boolean(chatsSkin)}
@@ -10144,9 +10147,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 ref={setBodyEl}
                 className="mj_ChatView_body"
                 data-layout="bubble"
-                {...(chatsSkin && state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId
-                    ? { "data-coordinator": "" }
-                    : {})}
+                {...(chatsSkin && coordinatorOpen ? { "data-coordinator": "" } : {})}
                 {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
             >
                 {childMode ? (
