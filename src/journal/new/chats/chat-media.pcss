@@ -295,7 +295,10 @@ Please see LICENSE files in the repository root for full details.
 
 /* The subagent pane draws each row as its bubble: a media row is bare there too, and its caption
    takes the row bubble (media-parts.pcss). */
+/* Full pane width, as the timeline's media row: the card's own width resolves against the pane,
+   not against a caption-sized row. The group aligns card and caption to the sender's side. */
 [data-look="new"] .mj_SubChatPane_row:has(.mn_MediaWithCaption) {
+    width: 100%;
     padding: 0;
     background: transparent;
     box-shadow: none;

@@ -301,9 +301,10 @@ describe("caption as its own bubble", () => {
             expect(parts).toMatch(
                 /\.mj_SubChatPane_row\[data-self="true"\],\s*\[data-look="new"\] \.mj_SubChatPane_row\[data-self="true"\] \.mn_CaptionBubble \{[^}]*background: var\(--matron-surface-own-bubble\);/,
             );
-            expect(rule(media, '[data-look="new"] .mj_SubChatPane_row:has(.mn_MediaWithCaption)')).toMatch(
-                /background: transparent;/,
-            );
+            const paneRow = rule(media, '[data-look="new"] .mj_SubChatPane_row:has(.mn_MediaWithCaption)');
+            expect(paneRow).toMatch(/background: transparent;/);
+            // A definite row width, so the card does not shrink to a short caption's width.
+            expect(paneRow).toMatch(/(^|[^-])width: 100%;/);
             expect(
                 rule(
                     media,
