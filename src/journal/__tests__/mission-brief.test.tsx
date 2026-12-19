@@ -616,6 +616,7 @@ describe("Waiting on you", () => {
         );
         const answer = jest.spyOn(client, "answerConsentItem").mockResolvedValueOnce(false).mockResolvedValue(true);
         const seen = jest.spyOn(client, "markItemSeen").mockResolvedValue(true);
+        const reload = jest.spyOn(client, "loadMission").mockResolvedValue(undefined);
         const items = [waitingRef(), waitingRef({ id: "it_3", num: 3, kind: "notice", title: "Trace is clean" })];
         const shown = detail({}, { items });
         act(() =>
@@ -639,6 +640,9 @@ describe("Waiting on you", () => {
         expect(again[2]).toBe(first[2]);
         const firstAsk = container.querySelectorAll(".mn_WaitAsk")[0];
         expect(firstAsk.querySelectorAll(".mn_PillButton")).toHaveLength(0);
+        // Only the answer that landed reads the mission again.
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(reload).toHaveBeenCalledWith(2188);
         await tap("Seen");
         expect(seen).toHaveBeenCalledWith(3);
         // The item changes: read again, and its answers come back.

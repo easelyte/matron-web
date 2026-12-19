@@ -94,6 +94,10 @@ expect(
     "mission page fails a Waiting card drawn flat",
     missionProblems("phone", { ...missionMeasures(), waitFlat: true }).length === 1,
 );
+expect(
+    "mission page fails a desktop Waiting card stacked over the timeline",
+    missionProblems("desktop", { ...missionMeasures(undefined, undefined, [], "desktop"), beside: false }).length === 1,
+);
 const gapsWith = (name, value, platform) =>
     missionMeasures(undefined, undefined, [], platform).gaps.map(([n, got]) => [n, n === name ? value : got]);
 expect(

@@ -84,7 +84,10 @@ const TOLERANCE = 0.5;
  * The findings for one page's measures: `roles` is [role, selector, [size, weight, line] | null],
  * `gaps` [name, gap | null], `leadOutside` the text of runs set in the lead role outside the lead.
  */
-export function problems(platform, { roles, gaps, leadOutside, overflow = [], cards = [], waitFlat = false }) {
+export function problems(
+    platform,
+    { roles, gaps, leadOutside, overflow = [], cards = [], waitFlat = false, beside = true },
+) {
     const out = [];
     for (const [role, selector, got] of roles) {
         if (!got) {
@@ -108,6 +111,7 @@ export function problems(platform, { roles, gaps, leadOutside, overflow = [], ca
     for (const text of overflow) out.push(`timeline date does not fit its column: "${text}"`);
     for (const name of cards) out.push(`surface card besides Waiting on you: ${name}`);
     if (waitFlat) out.push("Waiting on you is not drawn as a card");
+    if (platform === "desktop" && !beside) out.push("Waiting on you is not beside the timeline");
     return out;
 }
 
@@ -187,7 +191,11 @@ async function measure(page) {
                 .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join(".")}`);
             // The Waiting card itself must be one.
             const waitFlat = [...host.querySelectorAll(".mn_WaitCard")].some((el) => !surface(el));
-            return { roles, gaps: measured, leadOutside, overflow, cards, waitFlat };
+            // A wide page sets the card beside the timeline, their tops level.
+            const wait = first(".mn_WaitCard")?.getBoundingClientRect();
+            const done = first(".mn_DoneSection")?.getBoundingClientRect();
+            const beside = !!wait && !!done && Math.abs(wait.top - done.top) <= 0.5 && wait.left >= done.right;
+            return { roles, gaps: measured, leadOutside, overflow, cards, waitFlat, beside };
         },
         { elements: ELEMENTS.map(([role, selector]) => [role, selector, ROLES[role]]), gaps: GAPS },
     );

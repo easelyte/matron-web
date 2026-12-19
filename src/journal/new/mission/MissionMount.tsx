@@ -99,7 +99,7 @@ export function MissionMount({
     const { mission } = detail;
     const onJump = useCallback(
         (milestone: Milestone) => void client.focusMessage(milestone.convo_id, milestone.seq),
-        [client],
+        [client, mission.num],
     );
     const onOpenConversation = useCallback((id: string) => void client.selectConversation(id), [client]);
     const [notice, setNotice] = useState<Feedback | null>(null);
@@ -142,6 +142,9 @@ export function MissionMount({
                 .then((ok) => {
                     if (!ok) return;
                     keys.current.delete(slot);
+                    // The write refreshes the inbox, not this mission: read it again so an answered
+                    // or closed item leaves the card even when no live marker arrives.
+                    void client.loadMission(mission.num);
                     if (at !== undefined) setSent((current) => new Map(current).set(ask.num, at));
                 })
                 .finally(() =>

@@ -719,3 +719,14 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--matron-weight-medium);
     line-height: var(--matron-line-body-ratio);
 }
+
+/* A long answer wraps inside its button rather than running off a phone. */
+[data-look="new"] .mn_WaitAsk_acts .mn_PillButton {
+    max-width: 100%;
+    height: auto;
+    min-height: var(--matron-height-pill);
+    padding-block: var(--matron-space-1);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
