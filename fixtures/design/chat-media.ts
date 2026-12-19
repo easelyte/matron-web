@@ -31,10 +31,13 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
                 caption,
             });
         audio("mix", "mixed-landscape-review-with-a-very-long-name.wav", 30);
+        // Sent as files: a user's audio without as_file counts as a voice note.
         audio("a", "track-a.wav", 30);
         events.at(-1)!.sender = "user:alice";
+        events.at(-1)!.payload.as_file = true;
         audio("b", "track-b.wav", undefined, "Two options for the short cut");
         events.at(-1)!.sender = "user:alice";
+        events.at(-1)!.payload.as_file = true;
         audio("voice", "voice-note.wav", 30, "Use the quieter option.");
         events.at(-1)!.sender = "user:alice";
         return events;
