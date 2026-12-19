@@ -76,6 +76,10 @@ expect(
     "mission page fails a line height of normal",
     missionProblems("phone", missionMeasures([15, 500, NaN])).length > 0,
 );
+expect(
+    "mission page fails a timeline date that overflows its column",
+    missionProblems("phone", { ...missionMeasures(), overflow: ["Today 10:26 AM"] }).length === 1,
+);
 expect("mission page fails a 10px head gap", missionProblems("phone", missionMeasures(undefined, 10)).length > 0);
 expect(
     "mission page fails the lead role outside the lead",

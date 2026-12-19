@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * own input), items waiting on the user and with the agent, and the project it is filed in.
  */
 
-import type { MissionDetail, Project } from "../../types";
+import type { MissionDetail, Project, TrackerItem } from "../../types";
 
 const MIN = 60_000;
 
@@ -144,6 +144,38 @@ export function missionFixture(now: number): { detail: MissionDetail; project: P
  * (the lead, then the rest), the activity rollup and when it last moved. Health and due are not
  * sent by the journal yet; pass them to see the head's marks.
  */
+/** A decision on the mission that was closed: the brief's timeline shows it as "Decided". */
+export function closedDecisionFixture(now: number): TrackerItem {
+    return {
+        id: "it_300",
+        num: 300,
+        kind: "decision",
+        state: "closed",
+        resolution: "decided",
+        awaiting: null,
+        rank: 0,
+        title: "Pause timers only; keep the websocket heartbeat",
+        body: "",
+        labels: [],
+        links: [],
+        supersedes: null,
+        origin_convo_id: "c-trace",
+        created_by: "agent",
+        created_at: now - 30 * 60 * MIN,
+        updated_at: now - 26 * 60 * MIN,
+        closed_at: now - 26 * 60 * MIN,
+        last_user_input_at: now - 26 * 60 * MIN,
+        mission_id: "ms_fixture",
+        mission_num: 188,
+        comment_count: 0,
+        last_comment_at: null,
+        attachments: [],
+        has_image: false,
+        actions: ["Timers only", "Timers and heartbeat"],
+        chosen_action: "Timers only",
+    };
+}
+
 export function briefMissionFixture(
     detail: MissionDetail,
     now: number,
@@ -156,6 +188,8 @@ export function briefMissionFixture(
         activity: "running",
         last_activity_at: now - 22 * MIN,
     });
+    const merged = detail.milestones.find((milestone) => milestone.num === 3);
+    if (merged) merged.body = "Hidden tabs poll once a minute. https://github.com/example/app/pull/405";
     if (marks.health) detail.mission.health = marks.health as MissionDetail["mission"]["health"];
     if (marks.due) detail.mission.due = marks.due;
     return detail;

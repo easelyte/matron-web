@@ -129,7 +129,11 @@ import {
     type FixtureItems,
     type FixtureState,
 } from "../../src/journal/new/for-you/fixtures";
-import { briefMissionFixture, missionFixture } from "../../src/journal/new/mission/fixtures";
+import {
+    briefMissionFixture,
+    closedDecisionFixture,
+    missionFixture,
+} from "../../src/journal/new/mission/fixtures";
 import { projectFixture, projectSummaryFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
 import {
@@ -726,6 +730,10 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     }
     const client = new MatronJournalClient();
     stubClient(client);
+    // The brief's timeline reads the mission's closed decisions on open.
+    if (params.get("look.mission") === "next") {
+        client.fetchMissionClosedItems = async () => ({ items: [closedDecisionFixture(now)], cursor: null });
+    }
     const state: ClientState = {
         ...client.getSnapshot(),
         userSettings: { notices: false, display_mode: fixtureMode },

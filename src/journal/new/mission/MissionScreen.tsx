@@ -18,7 +18,8 @@ Please see LICENSE files in the repository root for full details.
  *
  * The brief layout (`layout="brief"`, staged behind look.mission=next) sets the head in the bar
  * title role with the health and due marks, and leads the Overview with where the mission stands
- * (MissionBrief.tsx) in place of the Status card.
+ * (MissionBrief.tsx) in place of the Status card, and shows the Done so far timeline (milestones
+ * and the closed decisions, which it loads on open) in place of the Milestones card.
  */
 
 import { snippetText } from "../../plain-text";
@@ -51,7 +52,7 @@ import {
     type MissionLayout,
     type MissionTab,
 } from "./model";
-import { BriefHeadMarks, BriefLead } from "./MissionBrief";
+import { BriefHeadMarks, BriefLead, DoneTimeline } from "./MissionBrief";
 import "../legacy-palette.pcss";
 import "./mission.pcss";
 import { shortAge } from "../page/parts";
@@ -395,10 +396,12 @@ export function MissionScreen({
         }
     };
 
-    // MissionMount keys the screen by mission id; keep the scan across tab changes.
+    // MissionMount keys the screen by mission id; keep the scan across tab changes. The brief's
+    // timeline shows the closed decisions, so it reads the first page on open.
+    const brief = layout === "brief";
     useEffect(() => {
-        if (tab === "board" && done === null && !failed) void load(null);
-    }, [tab, done, failed, loadClosedItems]);
+        if ((tab === "board" || brief) && done === null && !failed) void load(null);
+    }, [tab, brief, done, failed, loadClosedItems]);
 
     const closed = mission.state === "closed";
     const handedTo = closed ? mission.handed_over?.to?.trim() || null : null;
@@ -417,7 +420,6 @@ export function MissionScreen({
         : null;
     const canMove = !closed && !!onMove && moveTargets.some((target) => target.id !== mission.project_id);
     const canClose = !closed && !!onClose;
-    const brief = layout === "brief";
 
     const menuItems: MenuItem[] = [
         ...(canClose
@@ -649,8 +651,14 @@ export function MissionScreen({
                         {closedCard}
                         <div className="mn_Cols">
                             <div className="mn_Col">
+                                <DoneTimeline
+                                    milestones={detail.milestones ?? []}
+                                    closed={done}
+                                    now={now}
+                                    onJump={onJump}
+                                    onOpenItem={onOpenItem}
+                                />
                                 {chatsCard}
-                                {milestonesCard}
                             </div>
                             <div className="mn_Col">
                                 {needsCard}
