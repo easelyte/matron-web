@@ -75,14 +75,14 @@ export function problems(platform, { roles, gaps, leadOutside }) {
         const want = ROLES[role];
         const names = ["size", "weight", "line height"];
         want.forEach((value, i) => {
-            if (Math.abs(got[i] - value) > TOLERANCE)
+            if (!(Math.abs(got[i] - value) <= TOLERANCE))
                 out.push(`${role} ${selector}: ${names[i]} ${got[i]}, want ${value}`);
         });
     }
     for (const [name, got] of gaps) {
         const want = GAPS.find(([n]) => n === name)[platform === "phone" ? 3 : 4];
         if (got === null) out.push(`gap ${name}: not on the page`);
-        else if (Math.abs(got - want) > TOLERANCE) out.push(`gap ${name}: ${got}px, want ${want}`);
+        else if (!(Math.abs(got - want) <= TOLERANCE)) out.push(`gap ${name}: ${got}px, want ${want}`);
     }
     for (const text of leadOutside) out.push(`lead role outside the lead: "${text}"`);
     return out;

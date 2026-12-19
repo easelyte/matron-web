@@ -95,28 +95,25 @@ export type MissionLayout = "cards" | "brief";
 
 /**
  * The status split for the brief: when it opens with a paragraph, that paragraph is the lead
- * (where the mission stands) and the rest goes under it; a status that opens with anything else
- * (a list, a code block) has no lead. Null when there is no status. The split falls between the
- * parser's own blocks, so it never cuts a fence or a list, and the halves render apart, so the
- * reference-link definitions go with both.
+ * (where the mission stands) and the rest goes under it. The split falls between the parser's
+ * own blocks, so it never cuts a fence or a list. A status that opens with anything else, or that
+ * defines references (links, footnotes) one half could need from the other, is not split: it all
+ * goes under, with no lead. Null when there is no status.
  */
 export function splitStatus(status: string | null | undefined): { lead: string | null; rest: string | null } | null {
-    const text = (status ?? "").replace(/\r\n?/g, "\n").trim();
-    if (!text) return null;
+    const text = (status ?? "").replace(/\r\n?/g, "\n").trimEnd();
+    if (!text.trim()) return null;
     if (exceedsMarkdownRenderLimit(text)) return { lead: null, rest: text };
     const blocks = markdownBlocks(text);
-    const content = blocks.filter((block) => block.type !== "definition");
-    if (content.length === 0) return null;
-    const definitions = blocks
-        .filter((block) => block.type === "definition")
-        .map((block) => text.slice(block.start, block.end));
-    const withDefinitions = (part: string): string =>
-        definitions.length ? `${part}\n\n${definitions.join("\n")}` : part;
-    const [first, second] = content;
-    if (first.type !== "paragraph") return { lead: null, rest: text };
-    const lead = withDefinitions(text.slice(first.start, first.end));
-    const last = content[content.length - 1];
-    return { lead, rest: second ? withDefinitions(text.slice(second.start, last.end)) : null };
+    if (blocks.length === 0) return null;
+    const [first, second] = blocks;
+    // Definitions can sit anywhere (even inside a quote), so any sign of one keeps it whole.
+    const defines = /^\s*(?:>\s*)*\[[^\]]+\]:/m.test(text);
+    if (first.type !== "paragraph" || defines) return { lead: null, rest: text };
+    return {
+        lead: text.slice(first.start, first.end),
+        rest: second ? text.slice(second.start, blocks[blocks.length - 1].end) : null,
+    };
 }
 
 /** What Claude is doing on the mission, in the Apple apps' four values. */

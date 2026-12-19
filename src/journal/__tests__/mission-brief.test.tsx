@@ -85,21 +85,15 @@ describe("brief model", () => {
             rest: null,
         });
         expect(splitStatus("One.\r\n\r\nTwo.")).toEqual({ lead: "One.", rest: "Two." });
-        // Reference definitions go with both halves, so a link in either still resolves.
-        expect(
-            splitStatus("See [trace][t].\n\nThen [pr][p].\n\n[t]: https://a.example\n[p]: https://b.example"),
-        ).toEqual({
-            lead: "See [trace][t].\n\n[t]: https://a.example\n[p]: https://b.example",
-            rest: "Then [pr][p].\n\n[t]: https://a.example\n[p]: https://b.example",
-        });
+        // A status that defines references stays whole: either half could need them.
+        const linked = "See [trace][t].\n\nThen more.\n\n[t]: https://a.example";
+        expect(splitStatus(linked)).toEqual({ lead: null, rest: linked });
+        expect(splitStatus("See note[^n].\n\nMore.\n\n[^n]: A note.")).toMatchObject({ lead: null });
+        expect(splitStatus("    code first\n\nThen.")).toEqual({ lead: null, rest: "    code first\n\nThen." });
         // A blank line inside a fence stays in one half; a status that opens with a list has no lead.
         const fenced = "Lead.\n\n```\na\n\nb\n```\n\nAfter.";
         expect(splitStatus(fenced)).toEqual({ lead: "Lead.", rest: "```\na\n\nb\n```\n\nAfter." });
         expect(splitStatus("- one\n- two\n\nThen.")).toEqual({ lead: null, rest: "- one\n- two\n\nThen." });
-        expect(splitStatus("See [trace][t].\n\n[t]:\n  https://a.example")).toEqual({
-            lead: "See [trace][t].\n\n[t]:\n  https://a.example",
-            rest: null,
-        });
         expect(splitStatus("  \n\n ")).toBeNull();
         expect(splitStatus(null)).toBeNull();
     });
