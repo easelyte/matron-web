@@ -61,6 +61,14 @@ semibold. A content title inside, such as a request's own title, is body semibol
 | Caption   | 12 `meta`                                              | 12 `meta`                             | 12 `meta`                                    | secondary lines, notes, field and box labels                  |
 | Label     | 11 `label`                                             | 11 `label`                            | 11 `label`                                   | small-caps section labels, timestamps, counts                 |
 
+**Named exception: the mission and project briefs.** The mission page's brief layout (staged
+behind `look.mission=next`) and, later, the project page's use five roles on phone and desktop
+alike, line height 1.4 for each: title 16 `bar` semibold; lead 15 `row-title` medium (where it
+stands, and nothing else); section heading 15 `row-title` semibold; body 13; meta 12. No 11. The
+15 lead and headings on a phone are the exception to the dense secondary rule above: at 13 the
+page would lose its one big line. `design:type-roles` checks them as the `brief` kind, and
+`design:mission-page` checks each role and the gaps against the prototype.
+
 Tokens are `--matron-type-<name>`. Fields are body size where focus cannot zoom. iOS zooms into a
 field under 16px when it takes focus (see `src/journal/controls.pcss`). `src/journal/ios-field-zoom.ts`
 marks the page `data-field-zoom="safe"` in two cases:

@@ -107,6 +107,22 @@ function remarkGfmParse(this: Processor): void {
     (data.fromMarkdownExtensions ??= []).push(gfmFromMarkdown());
 }
 
+/**
+ * The top-level blocks of markdown source (paragraph, list, code, definition, ...) with their
+ * source offsets, from the same parser MarkdownBody renders with: a caller can split a text
+ * between blocks without cutting a fence or a list in two.
+ */
+export function markdownBlocks(source: string): { type: string; start: number; end: number }[] {
+    const tree = plainTextProcessor.parse(source) as {
+        children: { type: string; position?: { start: { offset?: number }; end: { offset?: number } } }[];
+    };
+    return tree.children.flatMap((node) => {
+        const start = node.position?.start.offset;
+        const end = node.position?.end.offset;
+        return start === undefined || end === undefined ? [] : [{ type: node.type, start, end }];
+    });
+}
+
 // ReactMarkdown creates a processor for each message. The GFM grammar and mdast
 // handlers are independent of the document (the copy processor already reuses
 // them across parses). Share those extensions, while each render keeps its own

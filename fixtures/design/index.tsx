@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
  *   ?gallery=1&theme=light                                 one entry per shared component
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
+ *   &look.mission=next &health=on|risk|off &due=2026-06-12  the staged brief layout, with its head marks
  *   #screen=project                                       the project summary
  *   &pview=history|missions|files                          a project drill-down
  *   &pempty=next,needs,history,missions,files &pneeds=many    empty sections or extra waits
@@ -128,7 +129,12 @@ import {
     type FixtureItems,
     type FixtureState,
 } from "../../src/journal/new/for-you/fixtures";
-import { missionFixture } from "../../src/journal/new/mission/fixtures";
+import {
+    briefMissionFixture,
+    closedDecisionFixture,
+    waitingItemFixture,
+    missionFixture,
+} from "../../src/journal/new/mission/fixtures";
 import { projectFixture, projectSummaryFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
 import {
@@ -689,6 +695,9 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     const project = projectFixture(now);
     const empty = params.get("empty");
     if (params.has("mdTables")) detail.mission.body = PHONE_TABLES;
+    if (params.get("look.mission") === "next") {
+        briefMissionFixture(detail, now, { health: params.get("health"), due: params.get("due") });
+    }
     if (empty === "mission-no-milestones") detail.milestones = [];
     if (empty === "mission-completed") {
         Object.assign(detail.mission, { state: "closed", close_summary: "Finished." });
@@ -722,6 +731,15 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     }
     const client = new MatronJournalClient();
     stubClient(client);
+    // The brief's timeline reads the mission's closed decisions on open.
+    if (params.get("look.mission") === "next") {
+        client.fetchMissionClosedItems = async () => ({ items: [closedDecisionFixture(now)], cursor: null });
+        // The waiting card reads each waiting item for its answers and Claude's pick.
+        client.readItem = async (num) => {
+            const ref = detail.items.find((item) => item.num === num);
+            return ref ? { item: waitingItemFixture(ref, now), comments: [] } : null;
+        };
+    }
     const state: ClientState = {
         ...client.getSnapshot(),
         userSettings: { notices: false, display_mode: fixtureMode },

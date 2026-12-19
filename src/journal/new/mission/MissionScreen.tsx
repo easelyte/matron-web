@@ -15,15 +15,34 @@ Please see LICENSE files in the repository root for full details.
  * columns by who has them, with the closed ones fetched when the board opens.
  *
  * The "…" menu and the tasks card offer Close mission… and Move to project…; both open a sheet.
+ *
+ * The brief layout (`layout="brief"`, staged behind look.mission=next) sets the head in the bar
+ * title role with the health and due marks, and leads the Overview with where the mission stands
+ * (MissionBrief.tsx) in place of the Status card, and shows the Done so far timeline (milestones
+ * and the closed decisions, which it loads on open) in place of the Milestones card. Beside it
+ * (above it on a narrow page) the Waiting on you card answers the items that wait on the user, and
+ * a pill footer opens the chats, decisions and About under it, the board, the project's files,
+ * and Close mission…; the other cards are not drawn.
  */
 
 import { snippetText } from "../../plain-text";
 import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import { ChevronLeftIcon, ChevronRightIcon, ClipboardIcon, CloseIcon, KebabIcon, ProjectsIcon } from "../../icons";
+import {
+    ChecklistIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    ClipboardIcon,
+    CloseIcon,
+    ConversationsIcon,
+    DecisionsIcon,
+    FileIcon,
+    ImageFileIcon,
+    KebabIcon,
+    ProjectsIcon,
+} from "../../icons";
 import { MarkdownBody } from "../../markdown";
-import { displayRawTitle } from "../../SessionTag";
 import type {
     MissionConversation,
     MissionDetail,
@@ -41,11 +60,24 @@ import {
     boardColumns,
     closeQuestion,
     conversationGroups,
+    conversationTitle,
     convoDot,
+    decidedItems,
     MILESTONE_STEP,
     shownMilestones,
+    type MissionLayout,
     type MissionTab,
+    type WaitingAsk,
 } from "./model";
+import {
+    BriefFoot,
+    BriefHeadMarks,
+    BriefLead,
+    DecisionList,
+    DoneTimeline,
+    WaitingCard,
+    type FootPill,
+} from "./MissionBrief";
 import "../legacy-palette.pcss";
 import "./mission.pcss";
 import { shortAge } from "../page/parts";
@@ -63,6 +95,8 @@ export interface MissionScreenProps {
     project?: Pick<Project, "num" | "title"> | null;
     now: number;
     initialTab?: MissionTab;
+    /** Today's cards, or the brief layout staged behind look.mission=next. */
+    layout?: MissionLayout;
     onBack: () => void;
     onOpenProject?: (num: number) => void;
     onOpenItem: (num: number) => void;
@@ -79,14 +113,19 @@ export interface MissionScreenProps {
     onCopyLink?: () => void;
     /** The board's Done column, a page at a time. */
     loadClosedItems?: (cursor: string | null) => Promise<ClosedItemsPage>;
+    /** The brief's Waiting card: each waiting item's answers once read, and the ones being sent. */
+    asks?: ReadonlyMap<number, WaitingAsk>;
+    answering?: ReadonlySet<number>;
+    onAnswer?: (ask: WaitingAsk, label: string) => void;
+    /** The brief's Files pill: the files of the mission's project. Without it, no Files pill. */
+    onOpenFiles?: () => void;
 }
 
+/** The brief's footer panels: what a pill opens under the footer. */
+type FootPanel = "chats" | "decisions" | "about";
+
 function ConvoRow({ convo, onOpen }: { convo: MissionConversation; onOpen: (id: string) => void }): React.ReactElement {
-    const title = convo.auto_title?.trim()
-        ? displayRawTitle(convo.auto_title)
-        : convo.title
-          ? displayRawTitle(convo.title)
-          : convo.id;
+    const title = conversationTitle(convo);
     return (
         <button type="button" className="mn_ConvoRow" title="Open this chat" onClick={() => onOpen(convo.id)}>
             <span className={`mn_Dot mn_Dot_${convoDot(convo)}`} aria-hidden="true" />
@@ -344,6 +383,7 @@ export function MissionScreen({
     project,
     now,
     initialTab = "overview",
+    layout = "cards",
     onBack,
     onOpenProject,
     onOpenItem,
@@ -356,12 +396,17 @@ export function MissionScreen({
     onCopyLink,
     loadClosedItems,
     sharedWith,
+    asks,
+    answering,
+    onAnswer,
+    onOpenFiles,
 }: MissionScreenProps): React.ReactElement {
     const { mission } = detail;
     const [tab, setTab] = useState<MissionTab>(initialTab);
     const [inputsOnly, setInputsOnly] = useState(false);
     const [limit, setLimit] = useState(MILESTONE_STEP);
     const [sheet, setSheet] = useState<"close" | "move" | null>(null);
+    const [panel, setPanel] = useState<FootPanel | null>(null);
     const menuTrigger = useRef<HTMLButtonElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
 
@@ -371,29 +416,49 @@ export function MissionScreen({
     const [failed, setFailed] = useState(false);
     const loadingRef = useRef(false);
 
+    // Bumped when the brief drops its closed items to read them again: a read already in flight
+    // then lands on nothing, and the effect below starts the fresh one once it settles.
+    const generation = useRef(0);
     const load = async (from: string | null): Promise<void> => {
         if (!loadClosedItems || loadingRef.current) return;
         loadingRef.current = true;
+        const started = generation.current;
         setLoading(true);
         setFailed(false);
         try {
             const page = await loadClosedItems(from);
+            if (generation.current !== started) return;
             setDone((current) => [
                 ...new Map([...(from ? (current ?? []) : []), ...page.items].map((item) => [item.id, item])).values(),
             ]);
             setCursor(page.cursor);
         } catch {
-            setFailed(true);
+            if (generation.current === started) setFailed(true);
         } finally {
             loadingRef.current = false;
             setLoading(false);
         }
     };
 
-    // MissionMount keys the screen by mission id; keep the scan across tab changes.
+    // MissionMount keys the screen by mission id; keep the scan across tab changes. The brief's
+    // timeline shows the closed decisions, so it reads the first page on open.
+    const brief = layout === "brief";
     useEffect(() => {
-        if (tab === "board" && done === null && !failed) void load(null);
-    }, [tab, done, failed, loadClosedItems]);
+        if ((tab === "board" || brief) && done === null && !failed && !loading) void load(null);
+    }, [tab, brief, done, failed, loading, loadClosedItems]);
+    // An item that closes or reopens leaves or joins the open list, and any item change touches
+    // the mission: the brief reads its closed decisions again, so the timeline does not keep a
+    // stale snapshot.
+    const openKey = `${mission.updated_at}|${detail.items.map((item) => `${item.id}:${item.state}`).join(",")}`;
+    const seenOpenKey = useRef(openKey);
+    useEffect(() => {
+        if (!brief || seenOpenKey.current === openKey) return;
+        seenOpenKey.current = openKey;
+        generation.current += 1;
+        setDone(null);
+        setCursor(null);
+        setFailed(false);
+    }, [brief, openKey]);
 
     const closed = mission.state === "closed";
     const handedTo = closed ? mission.handed_over?.to?.trim() || null : null;
@@ -454,8 +519,8 @@ export function MissionScreen({
             </Card>
         ) : null;
 
-    const chatsCard = (
-        <Card title="Chats" count={detail.conversations.length} className="mn_ChatsCard">
+    const chatRows = (
+        <>
             <h3 className="mn_Section">On it now</h3>
             {groups.now.length === 0 ? <p className="mn_Empty">No sessions on it now.</p> : null}
             {groups.now.map((convo) => (
@@ -469,6 +534,12 @@ export function MissionScreen({
                     ))}
                 </>
             ) : null}
+        </>
+    );
+
+    const chatsCard = (
+        <Card title="Chats" count={detail.conversations.length} className="mn_ChatsCard">
+            {chatRows}
         </Card>
     );
 
@@ -552,6 +623,88 @@ export function MissionScreen({
         </details>
     ) : null;
 
+    const closedRead = {
+        more: !!cursor,
+        loading,
+        failed,
+        onMore: () => void load(failed && done === null ? null : cursor),
+    };
+    // The footer's counts: what the page holds. The decisions count waits for every closed page.
+    const openDecisions = detail.items.filter((item) => item.kind === "decision" && item.state === "open");
+    const decisionCount = done !== null && !cursor ? openDecisions.length + decidedItems(done).length : undefined;
+    const panelId = (id: FootPanel): string => `mission-${mission.num}-${id}`;
+    const toggle = (id: FootPanel) => (): void => setPanel((current) => (current === id ? null : id));
+    const pills: FootPill[] = [
+        {
+            id: "chats",
+            label: "Chats",
+            icon: <ConversationsIcon aria-hidden="true" />,
+            count: detail.conversations.length,
+            expanded: panel === "chats",
+            controls: panelId("chats"),
+            onSelect: toggle("chats"),
+        },
+        {
+            id: "items",
+            label: "Items",
+            icon: <ChecklistIcon aria-hidden="true" />,
+            count: detail.items.length,
+            onSelect: () => setTab("board"),
+        },
+        ...(onOpenFiles
+            ? [{ id: "files", label: "Files", icon: <ImageFileIcon aria-hidden="true" />, onSelect: onOpenFiles }]
+            : []),
+        {
+            id: "decisions",
+            label: "Decisions",
+            icon: <DecisionsIcon aria-hidden="true" />,
+            count: decisionCount,
+            expanded: panel === "decisions",
+            controls: panelId("decisions"),
+            onSelect: toggle("decisions"),
+        },
+        {
+            id: "about",
+            label: "About",
+            icon: <FileIcon aria-hidden="true" />,
+            expanded: panel === "about",
+            controls: panelId("about"),
+            onSelect: toggle("about"),
+        },
+    ];
+    const panelTitle: Record<FootPanel, string> = {
+        chats: "Chats",
+        decisions: "Decisions",
+        about: "About this mission",
+    };
+    const footPanel = panel ? (
+        <section id={panelId(panel)} className="mn_BriefSection mn_FootPanel" aria-label={panelTitle[panel]}>
+            <h2 className="mn_BriefH">
+                <span className="mn_BriefH_title">{panelTitle[panel]}</span>
+            </h2>
+            {panel === "chats" ? chatRows : null}
+            {panel === "decisions" ? (
+                <DecisionList
+                    open={openDecisions}
+                    closed={done}
+                    decisions={closedRead}
+                    now={now}
+                    onOpenItem={onOpenItem}
+                />
+            ) : null}
+            {panel === "about" ? (
+                <>
+                    {mission.body.trim() ? (
+                        <div className="mn_Prose">{markdown(mission.body, `mission-${mission.num}`)}</div>
+                    ) : (
+                        <p className="mn_BriefEmpty">No description.</p>
+                    )}
+                    {sharedWith}
+                </>
+            ) : null}
+        </section>
+    ) : null;
+
     const tabs = (
         <div className="mn_Seg" role="tablist" aria-label="Mission view">
             {(["overview", "board"] as const).map((id) => (
@@ -574,6 +727,7 @@ export function MissionScreen({
             className="mn_PageHost mn_MissionHost"
             data-closed={closed || undefined}
             data-crumb={project ? "" : undefined}
+            data-layout={brief ? "brief" : undefined}
         >
             <div className="mn_Page">
                 <div className="mn_PageHead">
@@ -598,7 +752,7 @@ export function MissionScreen({
                     ) : null}
                     <TrackerHeadArrows />
                     <span className="mn_Break mn_Break_top" aria-hidden="true" />
-                    <span className="mn_Num mn_MissionNum">#{mission.num}</span>
+                    {brief ? null : <span className="mn_Num mn_MissionNum">#{mission.num}</span>}
                     <div className="mn_Heading">
                         {project ? (
                             <button
@@ -616,10 +770,11 @@ export function MissionScreen({
                         {project ? <span className="mn_Break mn_Break_crumb" aria-hidden="true" /> : null}
                         <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
                     </div>
+                    {brief ? <BriefHeadMarks mission={mission} /> : null}
                     {closed ? (
                         <span className="mn_StateTag">{handedTo ? `Handed to ${handedTo}` : "Closed"}</span>
                     ) : null}
-                    <NeedsYouPill count={columns.needsYou.length} />
+                    {brief ? null : <NeedsYouPill count={columns.needsYou.length} />}
                     <span className="mn_Break mn_Break_tabs" aria-hidden="true" />
                     {tabs}
                 </div>
@@ -635,6 +790,30 @@ export function MissionScreen({
                         load={load}
                         showDone={!!loadClosedItems}
                     />
+                ) : brief ? (
+                    <>
+                        <BriefLead detail={detail} now={now} onTrackerLink={onTrackerLink} />
+                        {closedCard}
+                        <div className="mn_BriefCols">
+                            <WaitingCard
+                                items={columns.needsYou}
+                                asks={asks}
+                                busy={answering}
+                                onAnswer={onAnswer}
+                                onOpenItem={onOpenItem}
+                            />
+                            <DoneTimeline
+                                milestones={detail.milestones ?? []}
+                                closed={done}
+                                decisions={closedRead}
+                                now={now}
+                                onJump={onJump}
+                                onOpenItem={onOpenItem}
+                            />
+                        </div>
+                        <BriefFoot pills={pills} onClose={canClose ? () => setSheet("close") : undefined} />
+                        {footPanel}
+                    </>
                 ) : (
                     <>
                         {closedCard}

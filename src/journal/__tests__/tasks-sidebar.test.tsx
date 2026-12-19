@@ -19,6 +19,7 @@ import { PREVIEW_DEFAULT, PREVIEW_MAX } from "../new/file-preview/place";
 import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN } from "../new/shell/split";
 import { SHELL_PHONE_MAX, SHELL_STACKED_MAX } from "../new/shell/shell-layout";
 import { coverMode, placeTaskSidebar } from "../new/tasks/TaskSidebarPlacement";
+import { SIDE_PANEL_MIN, sidePanelMemory } from "../new/side-panel/side-panel";
 import { ChatTasksPane } from "../tracker/ChatTasksPane";
 import type { ChatTasksState, Conversation } from "../types";
 import { trackerItem } from "./tracker-fixtures";
@@ -174,20 +175,24 @@ describe("where the sidebar goes by window width", () => {
         expect(placeTaskSidebar(width, 1000, SPLIT_DETAIL_MIN).mode).toBe(mode);
     });
 
-    it("narrows the beside sidebar to its minimum before squeezing the chat", () => {
+    it("narrows the beside sidebar to 320, then lies over the chat rather than squeeze it", () => {
         expect(placeTaskSidebar(1200, SPLIT_DETAIL_MIN + PREVIEW_DEFAULT, SPLIT_DETAIL_MIN)).toEqual({
             mode: "beside",
             width: PREVIEW_DEFAULT,
         });
-        expect(placeTaskSidebar(1100, SPLIT_DETAIL_MIN + SPLIT_LIST_MIN, SPLIT_DETAIL_MIN)).toEqual({
+        expect(placeTaskSidebar(1100, SPLIT_DETAIL_MIN + SIDE_PANEL_MIN, SPLIT_DETAIL_MIN)).toEqual({
             mode: "beside",
-            width: SPLIT_LIST_MIN,
+            width: SIDE_PANEL_MIN,
+        });
+        expect(placeTaskSidebar(1100, SPLIT_DETAIL_MIN + SPLIT_LIST_MIN, SPLIT_DETAIL_MIN)).toEqual({
+            mode: "over",
+            width: PREVIEW_DEFAULT,
         });
     });
 });
 
 describe("the resizable Tasks sidebar", () => {
-    const key = "matron-list-width.tasks-sidebar";
+    const kept = (): number | undefined => sidePanelMemory.get("c1")?.width;
     let room: number;
     let rect: jest.SpyInstance;
     const initialWidth = window.innerWidth;
@@ -232,13 +237,13 @@ describe("the resizable Tasks sidebar", () => {
     it("drags left to widen, remembers on remount, supports arrows and double-click reset", async () => {
         await mount(scene());
         expect(sidebar().style.width).toBe(`${PREVIEW_DEFAULT}px`);
-        expect(grip().getAttribute("aria-valuemin")).toBe(String(SPLIT_LIST_MIN));
+        expect(grip().getAttribute("aria-valuemin")).toBe(String(SIDE_PANEL_MIN));
         expect(grip().getAttribute("aria-valuemax")).toBe(String(PREVIEW_MAX));
         pointer("pointerdown", 600);
         pointer("pointermove", 550);
         pointer("pointerup", 550);
         expect(sidebar().style.width).toBe("430px");
-        expect(localStorage.getItem(key)).toBe("430");
+        expect(kept()).toBe(430);
         await act(async () => root!.render(null));
         await act(async () => root!.render(scene()));
         expect(sidebar().style.width).toBe("430px");
@@ -248,7 +253,7 @@ describe("the resizable Tasks sidebar", () => {
         expect(sidebar().style.width).toBe("430px");
         act(() => grip().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
         expect(sidebar().style.width).toBe(`${PREVIEW_DEFAULT}px`);
-        expect(localStorage.getItem(key)).toBeNull();
+        expect(kept()).toBe(PREVIEW_DEFAULT);
     });
 
     it("clamps to the available room without losing the saved choice, and removes the grip when overlaid", async () => {
@@ -258,7 +263,7 @@ describe("the resizable Tasks sidebar", () => {
         await resizeRoom(750);
         expect(sidebar().style.width).toBe("334px");
         expect(grip().getAttribute("aria-valuemax")).toBe("334");
-        expect(localStorage.getItem(key)).toBe(String(PREVIEW_MAX));
+        expect(kept()).toBe(PREVIEW_MAX);
         window.innerWidth = 1050;
         await resizeRoom(690);
         expect(sidebar().dataset.mode).toBe("over");
@@ -269,22 +274,23 @@ describe("the resizable Tasks sidebar", () => {
         pointer("pointerdown", 600);
         pointer("pointermove", 2000);
         pointer("pointerup", 2000);
-        expect(sidebar().style.width).toBe(`${SPLIT_LIST_MIN}px`);
+        expect(sidebar().style.width).toBe(`${SIDE_PANEL_MIN}px`);
         arrow("ArrowRight");
-        expect(grip().getAttribute("aria-valuenow")).toBe(String(SPLIT_LIST_MIN));
+        expect(grip().getAttribute("aria-valuenow")).toBe(String(SIDE_PANEL_MIN));
         await resizeRoom(750);
         arrow("Home");
         arrow("ArrowLeft");
         expect(sidebar().style.width).toBe("334px");
-        expect(localStorage.getItem(key)).toBe("334");
+        expect(kept()).toBe(334);
     });
 });
 
-describe("a file preview over the sidebar (option C)", () => {
+describe("a file tapped in the sidebar (one panel at a time)", () => {
     async function scene(): Promise<{
         rerender: (tasks: boolean) => Promise<void>;
         chip: HTMLButtonElement;
         toggle: jest.Mock;
+        closeOthers: jest.Mock;
     }> {
         (globalThis as { fetch?: unknown }).fetch = jest.fn(
             async () => ({ ok: true, text: async () => "x" }) as Response,
@@ -298,6 +304,7 @@ describe("a file preview over the sidebar (option C)", () => {
         const host = React.createRef<HTMLDivElement>();
         const intercept: { current?: FileLinkIntercept } = {};
         const toggle = jest.fn();
+        const closeOthers = jest.fn();
         function Scene({ tasks }: { tasks: boolean }): React.ReactElement {
             return (
                 <div ref={rowRef}>
@@ -310,6 +317,7 @@ describe("a file preview over the sidebar (option C)", () => {
                             <button type="button" {...fileChipAttrs("zz1", "notes.md", "text/markdown", 12)}>
                                 notes.md
                             </button>
+                            <textarea aria-label="Reply" />
                         </aside>
                     ) : null}
                     <FilePreviewRoot
@@ -320,7 +328,7 @@ describe("a file preview over the sidebar (option C)", () => {
                         split={false}
                         intercept={intercept as { current: FileLinkIntercept | undefined }}
                         othersOpen={false}
-                        closeOthers={() => undefined}
+                        closeOthers={closeOthers}
                         viewKey="a"
                         tasks={tasks}
                     />
@@ -331,41 +339,52 @@ describe("a file preview over the sidebar (option C)", () => {
         return {
             chip: element.querySelector<HTMLButtonElement>("[data-file-ref]")!,
             toggle,
+            closeOthers,
             rerender: async (tasks) => act(async () => root!.render(<Scene tasks={tasks} />)),
         };
     }
 
-    it("takes a file in the sidebar, and ‹ Tasks closes it", async () => {
-        const { chip } = await scene();
+    it("takes a file in the sidebar in its place, with no way back to a sidebar underneath", async () => {
+        const { chip, closeOthers } = await scene();
         await act(async () => chip.click());
         const panel = document.querySelector("aside.mn_FilePreview")!;
         expect(panel).not.toBeNull();
-        const back = panel.querySelector<HTMLButtonElement>('button[aria-label="Back to Tasks and decisions"]')!;
-        expect(back.textContent).toBe("Tasks");
-        await act(async () => back.click());
-        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+        expect(closeOthers).toHaveBeenCalledTimes(1);
+        expect(panel.querySelector('button[aria-label="Back to Tasks and decisions"]')).toBeNull();
     });
 
-    it("gives the sidebar back on the header's tasks button, which closes the sidebar only on a second press", async () => {
+    it("covers the sidebar instead of closing it, so an unsent reply survives, and shows it again on close", async () => {
+        const { chip, closeOthers } = await scene();
+        const tasks = document.querySelector<HTMLElement>("aside.mj_ChatTasks")!;
+        const reply = tasks.querySelector("textarea")!;
+        reply.value = "Half a reply";
+        await act(async () => chip.click());
+        // The other panels close; the sidebar stays mounted, hidden and out of reach.
+        expect(closeOthers).toHaveBeenCalledWith(true);
+        expect(document.querySelector("aside.mj_ChatTasks")).toBe(tasks);
+        expect(tasks.inert).toBe(true);
+        expect(tasks.style.display).toBe("none");
+        await act(async () => document.querySelector<HTMLButtonElement>(".mn_FilePreview_close")!.click());
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+        expect(tasks.inert).toBe(false);
+        expect(tasks.style.display).toBe("");
+        expect(reply.value).toBe("Half a reply");
+    });
+
+    it("leaves the header's tasks button to the sidebar", async () => {
         const { chip, toggle } = await scene();
         await act(async () => chip.click());
-        expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
         const button = document.querySelector<HTMLButtonElement>(".mj_ChatTasksToggle")!;
-        await act(async () => button.click());
-        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
-        expect(toggle).not.toHaveBeenCalled();
         await act(async () => button.click());
         expect(toggle).toHaveBeenCalledTimes(1);
     });
 
-    it("closes when the sidebar opens while it shows, and has no ‹ Tasks without the sidebar", async () => {
+    it("closes when the sidebar opens while it shows", async () => {
         const { chip, rerender } = await scene();
         await act(async () => chip.click());
         await rerender(false);
-        // The sidebar closed under it: the preview stays, without the way back.
-        const panel = document.querySelector("aside.mn_FilePreview");
-        expect(panel).not.toBeNull();
-        expect(panel!.querySelector(".mn_FilePreview_tasks")).toBeNull();
+        // The sidebar closed for it: the preview stays.
+        expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
         await rerender(true);
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
     });

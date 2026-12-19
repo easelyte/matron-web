@@ -13,21 +13,12 @@ import { ErrorView } from "../../error-view";
 import { ItemDetail } from "../../tracker/ItemDetail";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { RichTextContext } from "../../markdown";
-import { usePersistedSplit } from "../../use-persisted-split";
-import {
-    clampWidth,
-    filePreviewRoom,
-    hostMinimum,
-    opensDirectly,
-    placePreview,
-    PREVIEW_MIN,
-    PREVIEW_MAX,
-} from "./place";
+import { filePreviewRoom, focusAfterPanel, hostMinimum, opensDirectly, placePreview } from "./place";
+import { SIDE_PANEL_MAX, SIDE_PANEL_MIN, sidePanelMemory } from "../side-panel/side-panel";
+import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ClientState } from "../../types";
 import "../for-you/item-detail.pcss";
 import "./item-preview.pcss";
-
-const ITEM_PREVIEW_DEFAULT = 470;
 
 export function ItemPreviewPanel({
     client,
@@ -38,6 +29,7 @@ export function ItemPreviewPanel({
     onClose,
     signal,
     hidden = false,
+    convoId,
 }: {
     client: MatronJournalClient;
     num: number;
@@ -47,16 +39,22 @@ export function ItemPreviewPanel({
     onClose: () => void;
     signal?: AbortSignal;
     hidden?: boolean;
+    /** The chat it sits beside, whose panel width it uses (side-panel.ts). */
+    convoId?: string;
 }): React.ReactElement {
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
     const [record, setRecord] = useState<NonNullable<ClientState["trackerItem"]>>();
     const [failure, setFailure] = useState<"none" | "network" | "server">();
     const [attempt, setAttempt] = useState(0);
-    const [placement, setPlacement] = useState<{ mode: "sheet" | "over" | "squeeze"; width: number }>({
+    const [placement, setPlacement] = useState<{ mode: "sheet" | "over" | "squeeze"; width: number }>(() => ({
         mode: "over",
-        width: ITEM_PREVIEW_DEFAULT,
-    });
-    const persisted = usePersistedSplit("matron-list-width.item-preview", ITEM_PREVIEW_DEFAULT, clampWidth, -1);
+        width: sidePanelMemory.width(convoId),
+    }));
+    // The widest the room allows now: the separator reads, moves and saves within it.
+    const [reach, setReach] = useState(SIDE_PANEL_MAX);
+    const persisted = useSidePanelWidth(convoId, reach);
+    // Hidden under a file opened from it, the file preview takes Esc first.
+    useSidePanelEscape(onClose, !hidden);
     const panel = useRef<HTMLElement>(null);
     const close = useRef<HTMLButtonElement>(null);
     useEffect(() => {
@@ -86,14 +84,15 @@ export function ItemPreviewPanel({
     useLayoutEffect(() => {
         if (!row || !host) return;
         const measure = (): void => {
+            const space = {
+                windowWidth: window.innerWidth,
+                room: filePreviewRoom(row, host, panel.current),
+                hostMin: hostMinimum(host, false),
+            };
             const next = opensDirectly()
                 ? { mode: "sheet" as const, width: window.innerWidth }
-                : placePreview({
-                      windowWidth: window.innerWidth,
-                      room: filePreviewRoom(row, host, panel.current),
-                      hostMin: hostMinimum(host, false),
-                      preferred: persisted.width,
-                  });
+                : placePreview({ ...space, preferred: persisted.preferred });
+            if (!opensDirectly()) setReach(placePreview({ ...space, preferred: SIDE_PANEL_MAX }).width);
             setPlacement((old) => (old.mode === next.mode && old.width === next.width ? old : next));
         };
         measure();
@@ -105,12 +104,14 @@ export function ItemPreviewPanel({
             observer?.disconnect();
             window.removeEventListener("resize", measure);
         };
-    }, [row, host, persisted.width]);
+    }, [row, host, persisted.preferred]);
     useEffect(() => {
         close.current?.focus({ preventScroll: true });
         return () => {
-            if (document.activeElement === document.body) opener.focus({ preventScroll: true });
+            if (!document.activeElement || document.activeElement === document.body)
+                focusAfterPanel(opener !== host ? opener : null, host);
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [opener]);
     const title = record?.item.title ?? `Item #${num}`;
     return (
@@ -126,13 +127,10 @@ export function ItemPreviewPanel({
                 role={!hidden && placement.mode === "sheet" ? "dialog" : undefined}
                 aria-modal={!hidden && placement.mode === "sheet" ? true : undefined}
                 aria-label="Item preview"
+                data-side-panel=""
                 style={{ width: placement.width, display: hidden ? "none" : undefined }}
                 onKeyDown={(event) => {
-                    if (event.key === "Escape" && !event.defaultPrevented) {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        onClose();
-                    } else if (event.key === "Tab" && placement.mode === "sheet") {
+                    if (event.key === "Tab" && placement.mode === "sheet") {
                         const controls = [
                             ...event.currentTarget.querySelectorAll<HTMLElement>(
                                 'button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]',
@@ -156,19 +154,11 @@ export function ItemPreviewPanel({
                         role="separator"
                         aria-orientation="vertical"
                         aria-label="Resize the item preview"
-                        aria-valuemin={PREVIEW_MIN}
-                        aria-valuemax={PREVIEW_MAX}
+                        aria-valuemin={SIDE_PANEL_MIN}
+                        aria-valuemax={Math.max(SIDE_PANEL_MIN, reach)}
                         aria-valuenow={persisted.width}
                         tabIndex={0}
-                        onKeyDown={(event) => {
-                            const step = event.shiftKey ? 40 : 10;
-                            if (event.key === "ArrowLeft") persisted.resize(persisted.width + step);
-                            else if (event.key === "ArrowRight") persisted.resize(persisted.width - step);
-                            else if (event.key === "Home") persisted.resize(PREVIEW_MAX);
-                            else if (event.key === "End") persisted.resize(PREVIEW_MIN);
-                            else return;
-                            event.preventDefault();
-                        }}
+                        onKeyDown={persisted.onKeyDown}
                         {...persisted.handle}
                     />
                 )}

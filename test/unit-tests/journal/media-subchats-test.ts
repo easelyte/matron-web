@@ -427,25 +427,27 @@ describe("the subagent pane: focus, keyboard and switching", () => {
     it("resizes from the keyboard within its limits", async () => {
         const client = signedInClient([PARENT, LINT], "parent");
         jest.spyOn(client, "conversationEvents").mockResolvedValue([]);
-        layOut(1400, 300); // a 1100px chat area: the pane can grow to 680px
+        layOut(1400, 300); // a 1100px chat area: room for the widest side panel, 520px
         const container = await renderClient(client);
         await act(async () => client.openSubChat(LINT.id));
         const handle = container.querySelector<HTMLElement>('[role="separator"][aria-label="Resize subagent pane"]')!;
         const pane = container.querySelector<HTMLElement>("aside.mj_SubChatPane")!;
         expect(handle.tabIndex).toBe(0);
         expect(handle.getAttribute("aria-valuenow")).toBe("380");
-        expect(handle.getAttribute("aria-valuemax")).toBe("680");
+        expect(handle.getAttribute("aria-valuemax")).toBe("520");
         const press = async (key: string): Promise<void> =>
             act(async () => {
                 handle.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
             });
         await press("ArrowLeft");
-        expect(pane.style.width).toBe("396px");
+        expect(pane.style.width).toBe("390px");
         await press("ArrowRight");
         await press("ArrowRight");
-        expect(pane.style.width).toBe("380px");
+        expect(pane.style.width).toBe("370px");
+        await press("Home");
+        expect(handle.getAttribute("aria-valuenow")).toBe("520");
         await press("End");
-        expect(handle.getAttribute("aria-valuenow")).toBe("680");
+        expect(handle.getAttribute("aria-valuenow")).toBe("320");
     });
 
     it("never shows the previous subagent's rows while the next one loads", async () => {
@@ -481,7 +483,7 @@ describe("the subagent pane and the Markdown preview, and Escape", () => {
         payload: { blob_ref: "notes-md", name: "notes.md", size: 120, content_type: "text/markdown" },
     };
 
-    it("stays beside the chat when a Markdown preview opens beside it", async () => {
+    it("gives the slot to a Markdown preview opened from it: one panel at a time", async () => {
         const client = signedInClient([PARENT, LINT], "parent");
         jest.spyOn(client, "conversationEvents").mockResolvedValue([MD_FILE]);
         layOut(1400, 300);
@@ -493,8 +495,7 @@ describe("the subagent pane and the Markdown preview, and Escape", () => {
                 ?.click(),
         );
         expect(container.querySelector(".mj_MdPreview")).not.toBeNull();
-        const pane = container.querySelector("aside.mj_SubChatPane");
-        expect(pane?.classList.contains("mj_SubChatPane_covering")).toBe(false);
+        expect(container.querySelector("aside.mj_SubChatPane")).toBeNull();
         expect(container.querySelector(".mj_ChatView_wrapper")?.hasAttribute("inert")).toBe(false);
     });
 
@@ -510,7 +511,7 @@ describe("the subagent pane and the Markdown preview, and Escape", () => {
         expect(client.getSnapshot().subChatPane).toBeUndefined();
     });
 
-    it("leaves Escape alone beside the chat", async () => {
+    it("closes on Escape beside the chat too", async () => {
         const client = signedInClient([PARENT, LINT], "parent");
         jest.spyOn(client, "conversationEvents").mockResolvedValue([]);
         layOut(1400, 300);
@@ -519,7 +520,7 @@ describe("the subagent pane and the Markdown preview, and Escape", () => {
         await act(async () => {
             document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         });
-        expect(client.getSnapshot().subChatPane).toEqual({ parentId: "parent", childId: LINT.id });
+        expect(client.getSnapshot().subChatPane).toBeUndefined();
     });
 });
 

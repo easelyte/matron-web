@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * own input), items waiting on the user and with the agent, and the project it is filed in.
  */
 
-import type { MissionDetail, Project } from "../../types";
+import type { MissionDetail, Project, TrackerItem } from "../../types";
 
 const MIN = 60_000;
 
@@ -137,4 +137,93 @@ export function missionFixture(now: number): { detail: MissionDetail; project: P
         ],
     };
     return { detail, project, others };
+}
+
+/**
+ * The brief layout's extras on the same mission (look.mission=next): a status in two paragraphs
+ * (the lead, then the rest), the activity rollup and when it last moved. Health and due are not
+ * sent by the journal yet; pass them to see the head's marks.
+ */
+/** A decision on the mission that was closed: the brief's timeline shows it as "Decided". */
+export function closedDecisionFixture(now: number): TrackerItem {
+    return {
+        id: "it_300",
+        num: 300,
+        kind: "decision",
+        state: "closed",
+        resolution: "decided",
+        awaiting: null,
+        rank: 0,
+        title: "Pause timers only; keep the websocket heartbeat",
+        body: "",
+        labels: [],
+        links: [],
+        supersedes: null,
+        origin_convo_id: "c-trace",
+        created_by: "agent",
+        created_at: now - 30 * 60 * MIN,
+        updated_at: now - 26 * 60 * MIN,
+        closed_at: now - 26 * 60 * MIN,
+        last_user_input_at: now - 26 * 60 * MIN,
+        mission_id: "ms_fixture",
+        mission_num: 188,
+        comment_count: 0,
+        last_comment_at: null,
+        attachments: [],
+        has_image: false,
+        actions: ["Timers only", "Timers and heartbeat"],
+        chosen_action: "Timers only",
+    };
+}
+
+export function briefMissionFixture(
+    detail: MissionDetail,
+    now: number,
+    marks: { health?: string | null; due?: string | null } = {},
+): MissionDetail {
+    Object.assign(detail.mission, {
+        status:
+            "The poll backoff is merged. One animation still fires in hidden tabs.\n\n" +
+            "Hidden tabs now poll once a minute, down from every five seconds. I need your call on whether to pause the websocket heartbeat too.",
+        activity: "running",
+        last_activity_at: now - 22 * MIN,
+    });
+    const merged = detail.milestones.find((milestone) => milestone.num === 3);
+    if (merged) merged.body = "Hidden tabs poll once a minute. https://github.com/example/app/pull/405";
+    if (marks.health) detail.mission.health = marks.health as MissionDetail["mission"]["health"];
+    if (marks.due) detail.mission.due = marks.due;
+    return detail;
+}
+
+/**
+ * The full item behind each waiting ref of `missionFixture`, as reading it returns: the question
+ * with Claude's pick and its reason, the decision with a pick and no reason, and the notice.
+ */
+export function waitingItemFixture(
+    ref: Pick<MissionDetail["items"][number], "id" | "num" | "kind" | "title" | "awaiting" | "updated_at">,
+    now: number,
+): TrackerItem {
+    const picks: Record<number, Pick<TrackerItem, "actions" | "recommended_action" | "recommended_reason">> = {
+        301: {
+            actions: ["Pause it too", "Keep it"],
+            recommended_action: "Keep it",
+            recommended_reason: "A reconnect still takes 4 s, so the first message after a wake would be late.",
+        },
+        302: { actions: ["Everyone", "Behind a setting"], recommended_action: "Behind a setting" },
+    };
+    return {
+        ...closedDecisionFixture(now),
+        id: ref.id,
+        num: ref.num,
+        kind: ref.kind,
+        state: "open",
+        resolution: null,
+        awaiting: ref.awaiting,
+        title: ref.title,
+        updated_at: ref.updated_at,
+        closed_at: null,
+        chosen_action: null,
+        actions: undefined,
+        ...picks[ref.num],
+    };
 }

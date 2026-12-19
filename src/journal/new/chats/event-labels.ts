@@ -141,8 +141,11 @@ Bash failed$|Command failed · retried
         return [new RegExp("^" + rule.slice(0, i)), rule.slice(i + 1)] as const;
     });
 
+/** The bridge tags room messages `room`; `room_message` is the older (turn-cause) name, kept for safety. */
+export const isRoomNoticeKind = (kind?: string): boolean => kind === "room" || kind === "room_message";
+
 export function plainNotice(text: string, kind?: string): string {
-    if (kind === "room_message" && text.includes(": ")) return "Got a message from " + text.split(": ")[0];
+    if (isRoomNoticeKind(kind) && text.includes(": ")) return "Got a message from " + text.split(": ")[0];
     if (kind === "link" && text === "Example link") return "Shared a link";
     if (kind === "other" && text === "Example other") return "Update";
     for (const [pattern, after] of wording) {

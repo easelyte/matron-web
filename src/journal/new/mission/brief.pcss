@@ -1,0 +1,732 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The mission page's brief layout (MissionBrief.tsx, look.mission=next). Five type roles, line
+   height 1.4 for all: the title in the bar role (16/600), the lead (15/500), section headings
+   (15/600), body (13) and meta (12). The head, the lead and what follows sit 12 apart. */
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Page {
+    gap: var(--matron-space-6);
+}
+
+/* ---------- Head ---------- */
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageTitle {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-bar);
+    font-weight: var(--matron-weight-semibold);
+    letter-spacing: 0;
+    line-height: var(--matron-line-body-ratio);
+}
+
+@container page (min-width: 600px) {
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageHead .mn_PageTitle {
+        margin-block-start: calc(
+            (var(--matron-height-compact-button) - var(--matron-type-bar) * var(--matron-line-body-ratio)) / 2
+        );
+        color: var(--matron-text-primary);
+    }
+
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageHead > .mn_BriefMarks {
+        align-self: baseline;
+    }
+}
+
+/* Health and due: quiet meta after the title. */
+[data-look="new"] .mn_BriefMarks {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-6);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefHealth {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"] .mn_BriefHealth[data-health="risk"] {
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_BriefHealth[data-health="off"] {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] :is(.mn_BriefHealth_dot, .mn_BriefNow_dot) {
+    flex: none;
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
+    border-radius: var(--matron-radius-full);
+    background: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_BriefHealth[data-health="risk"] .mn_BriefHealth_dot {
+    background: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_BriefHealth[data-health="off"] .mn_BriefHealth_dot {
+    background: var(--matron-status-failed);
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageTitle {
+        padding-top: calc((var(--matron-height-glass) - var(--matron-type-bar) * var(--matron-line-body-ratio)) / 2);
+        line-height: var(--matron-line-body-ratio);
+    }
+
+    [data-look="new"] .mn_MissionHost[data-layout="brief"][data-crumb] .mn_Heading {
+        padding-top: calc(
+            (
+                    var(--matron-height-glass) - var(--matron-line-meta) - var(--matron-type-bar) *
+                        var(--matron-line-body-ratio)
+                ) /
+                2
+        );
+    }
+
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageHead > .mn_BriefMarks {
+        order: 8;
+    }
+}
+
+/* ---------- Where it stands ---------- */
+
+/* 6 between its lines; the next section's heading sits 24 below it (20 on a phone): the page's
+   12 gap plus this margin. */
+[data-look="new"] .mn_BriefLead {
+    overflow-wrap: anywhere;
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+    min-width: 0;
+    margin-bottom: var(--matron-space-6);
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_BriefLead {
+        margin-bottom: var(--matron-space-4);
+    }
+
+    /* The Overview | Board switch closes the head: the lead sits the head's 12 below it. */
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Seg {
+        margin-bottom: 0;
+    }
+}
+
+[data-look="new"] .mn_BriefLead :is(p, ul, ol) {
+    margin: 0;
+}
+
+[data-look="new"] .mn_BriefLead_big {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--matron-weight-medium);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefLead_para {
+    max-width: 72ch;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefLead_para p + p {
+    margin-top: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BriefLead_empty {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+/* "Claude now: … · since … · updated …": one meta line, wrapping between its parts. */
+[data-look="new"] .mn_BriefNow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-1) var(--matron-space-2);
+    margin: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefNow > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Inline, so a long chat title wraps inside it instead of widening the page. */
+[data-look="new"] .mn_BriefNow_doing {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_BriefNow_dot {
+    display: inline-block;
+    margin-right: var(--matron-space-2);
+    vertical-align: middle;
+}
+
+[data-look="new"] .mn_BriefNow[data-activity="running"] .mn_BriefNow_dot {
+    background: var(--matron-status-working);
+}
+
+[data-look="new"] .mn_BriefNow[data-activity="waiting"] .mn_BriefNow_dot {
+    background: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_BriefNow:is([data-activity="idle"], [data-activity="quiet"]) .mn_BriefNow_dot {
+    background: var(--matron-text-tertiary);
+}
+
+/* ---------- Section headings ---------- */
+
+/* The cards' small-caps labels become section headings: 15 semibold, sentence case, 6 above
+   their content. */
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Card_head {
+    margin-bottom: var(--matron-space-3);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--matron-weight-semibold);
+    letter-spacing: 0;
+    line-height: var(--matron-line-body-ratio);
+    text-transform: none;
+}
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Card_head :is(.mn_Card_count, .mn_Card_trailing) {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-regular);
+}
+
+/* A card's sub-heads ("On it now", "Earlier") read as meta, not small caps. */
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Section {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
+    letter-spacing: 0;
+    line-height: var(--matron-line-body-ratio);
+    text-transform: none;
+}
+
+/* The brief uses no 11: the cards' row meta moves up to the 12 meta role, and the sharing card's
+   label becomes a section heading like the others. */
+[data-look="new"]
+    .mn_MissionHost[data-layout="brief"]
+    :is(.mn_ConvoRow_meta, .mn_SwitchLabel, .mn_MilestoneRow_body, .mn_MilestoneRow_age, .mn_NeedRow_age) {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_SharedList h4 {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    letter-spacing: 0;
+    line-height: var(--matron-line-body-ratio);
+    text-transform: none;
+}
+
+/* ---------- Sections on the page ---------- */
+
+/* A section heading: 15 semibold, a meta note after it, a control on the right; 6 above its
+   content. Sections are not cards: spacing and hairlines separate them. */
+[data-look="new"] .mn_BriefSection {
+    min-width: 0;
+}
+
+[data-look="new"] .mn_BriefH {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+    margin: 0 0 var(--matron-space-3);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] :is(.mn_BriefH_note, .mn_BriefH_trailing) {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-regular);
+}
+
+[data-look="new"] .mn_BriefH_trailing {
+    margin-left: auto;
+    align-self: center;
+}
+
+[data-look="new"] :is(.mn_BriefEmpty, .mn_BriefMore) {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefMore {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-secondary);
+    font-family: inherit;
+    font-weight: var(--matron-weight-medium);
+    cursor: pointer;
+}
+
+/* ---------- Done so far ---------- */
+
+/* One line of time: the date column (fits "Today 10:18 AM" and "Yesterday"), the node on a
+   hairline, then the row. Rows 16 apart; a row's title and its sub-line 4 apart. */
+[data-look="new"] .mn_DoneList {
+    --mn-done-when: calc(var(--matron-height-field) * 2.4);
+
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_DoneRow {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--mn-done-when) var(--matron-space-7) minmax(0, 1fr);
+    column-gap: var(--matron-space-3);
+    padding-bottom: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_DoneRow:last-child {
+    padding-bottom: 0;
+}
+
+[data-look="new"] .mn_DoneRow::before {
+    position: absolute;
+    top: var(--matron-space-4);
+    bottom: 0;
+    left: calc(var(--mn-done-when) + var(--matron-space-3) + var(--matron-space-4) - var(--matron-border-hair) / 2);
+    width: var(--matron-border-hair);
+    background: var(--matron-line-default);
+    content: "";
+}
+
+[data-look="new"] .mn_DoneRow:last-child::before {
+    display: none;
+}
+
+[data-look="new"] .mn_DoneRow_when {
+    padding-top: var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_DoneRow_node {
+    position: relative;
+    z-index: 1;
+    width: var(--matron-space-4);
+    height: var(--matron-space-4);
+    margin: var(--matron-space-2) 0 0 var(--matron-space-2);
+    border-radius: var(--matron-radius-full);
+    background: var(--matron-status-done);
+    box-shadow: 0 0 0 var(--matron-space-1) var(--matron-surface-page);
+}
+
+[data-look="new"] .mn_DoneRow[data-kind="input"] .mn_DoneRow_node {
+    background: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_DoneRow[data-kind="decision"] .mn_DoneRow_node {
+    background: var(--matron-kind-decision);
+}
+
+[data-look="new"] .mn_DoneRow_main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--matron-space-2);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_DoneRow_open {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--matron-space-2);
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DoneRow_title {
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_DoneRow_decided {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_DoneRow_sub {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_DoneRow[data-kind="decision"] .mn_DoneRow_sub {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_DoneRow_open:hover .mn_DoneRow_title {
+    text-decoration: underline;
+    text-underline-offset: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_DoneRow_open:focus-visible,
+[data-look="new"] .mn_DonePr:focus-visible {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-space-1);
+    border-radius: var(--matron-radius-inset);
+}
+
+/* Proof: a pull request is one meta line, "PR #412 owner/repo". */
+[data-look="new"] .mn_DoneRow_proof {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-1) var(--matron-space-6);
+}
+
+[data-look="new"] .mn_DonePr {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    min-width: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_DonePr svg {
+    flex: none;
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_DonePr_num {
+    color: var(--matron-text-primary);
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"] .mn_DonePr:hover .mn_DonePr_num {
+    text-decoration: underline;
+}
+
+[data-look="new"] .mn_DoneDecisions {
+    margin-top: var(--matron-space-6);
+}
+
+/* ---------- Waiting and the timeline ---------- */
+
+/* One column (narrow): what waits on you, then the timeline, 20 apart. Wide: the timeline, and
+   beside it the waiting card. Waiting comes first in the markup, so it is first to reach by
+   keyboard on both. */
+[data-look="new"] .mn_BriefCols {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--matron-space-6) + var(--matron-space-4));
+    min-width: 0;
+}
+
+@container page (min-width: 1000px) {
+    [data-look="new"] .mn_BriefCols {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+        column-gap: var(--matron-space-7);
+        align-items: start;
+    }
+
+    [data-look="new"] .mn_BriefCols > .mn_DoneSection {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    [data-look="new"] .mn_BriefCols > .mn_WaitCard {
+        grid-column: 2;
+        grid-row: 1;
+    }
+}
+
+/* The page's one card. */
+[data-look="new"] .mn_WaitCard {
+    box-sizing: border-box;
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    overflow-wrap: anywhere;
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_WaitCard {
+        padding: var(--matron-space-5);
+    }
+}
+
+[data-look="new"] .mn_WaitCard_dot {
+    flex: none;
+    align-self: center;
+    width: var(--matron-space-3);
+    height: var(--matron-space-3);
+    border-radius: var(--matron-radius-full);
+    background: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_WaitAsk {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+}
+
+/* Asks sit 10 either side of a hairline. */
+[data-look="new"] .mn_WaitAsk + .mn_WaitAsk {
+    margin-top: var(--matron-space-5);
+    padding-top: var(--matron-space-5);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_WaitAsk_q {
+    margin: 0;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_WaitAsk_rec {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--matron-space-2);
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_WaitAsk_rec b {
+    color: var(--matron-text-primary);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_WaitAsk_mark {
+    flex: none;
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+    margin-top: var(--matron-space-1);
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_WaitAsk_acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_WaitAsk_reply {
+    margin-left: var(--matron-space-2);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
+    line-height: var(--matron-line-body-ratio);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_WaitAsk_reply:hover {
+    color: var(--matron-text-primary);
+}
+
+/* ---------- Footer ---------- */
+
+/* Quiet pills to everything else on the mission, Close mission… quiet on the right. 24 below the
+   sections above it (20 on a phone): the page's 12 gap plus this margin. */
+[data-look="new"] .mn_BriefFoot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-3);
+    margin-top: var(--matron-space-6);
+    padding-top: var(--matron-space-5);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_BriefFoot {
+        margin-top: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mn_BriefFoot_gap {
+        flex-basis: 100%;
+        height: 0;
+    }
+}
+
+[data-look="new"] .mn_BriefFoot_pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-4);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-full);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-regular);
+    line-height: var(--matron-line-body-ratio);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BriefFoot_pill[aria-expanded="true"] {
+    border-color: var(--matron-text-tertiary);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_BriefFoot_pill svg {
+    flex: none;
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_BriefFoot_count {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_BriefFoot_gap {
+    flex: 1;
+}
+
+[data-look="new"] .mn_BriefFoot_close {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-tertiary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-regular);
+    line-height: var(--matron-line-body-ratio);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BriefFoot_close:hover {
+    color: var(--matron-status-failed);
+}
+
+/* What a pill opens, under the footer. */
+[data-look="new"] .mn_FootPanel {
+    margin-top: var(--matron-space-6);
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_FootPanel {
+        margin-top: var(--matron-space-4);
+    }
+}
+
+[data-look="new"] .mn_DecList {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_DecList_row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+    width: 100%;
+    padding: var(--matron-space-3) 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DecList_title {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_DecList_meta {
+    flex: none;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+/* Shared with, inside the About panel: on the page, not a second card. */
+[data-look="new"] .mn_FootPanel .mn_SharedList {
+    margin-top: var(--matron-space-7);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+[data-look="new"] .mn_WaitAsk_from {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
+    line-height: var(--matron-line-body-ratio);
+}
+
+/* A long answer wraps inside its button rather than running off a phone. */
+[data-look="new"] .mn_WaitAsk_acts .mn_PillButton {
+    max-width: 100%;
+    height: auto;
+    min-height: var(--matron-height-pill);
+    padding-block: var(--matron-space-1);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+}

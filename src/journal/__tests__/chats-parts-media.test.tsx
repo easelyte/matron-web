@@ -16,6 +16,7 @@ import { SubChatPane } from "../subchat-pane";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
 import { mediaPartsEvents } from "../new/chats/parts-fixtures-media";
+import { sidePanelMemory } from "../new/side-panel/side-panel";
 import type { ClientState, Conversation } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -169,8 +170,8 @@ it.each([false, true])("retains the standalone child header (new=%s)", async (ne
     expect(header.closest(".mj_ChatView_body")?.getAttribute("data-look")).toBe(newLook ? "new" : null);
 });
 
-it("persists the subagent split, clamps for the current chat room, and resets", async () => {
-    const key = "matron-list-width.subchat";
+it("keeps the subagent width for its chat between 320 and 520, clamps for the chat room, and resets", async () => {
+    const kept = (): number | undefined => sidePanelMemory.get(parent.id)?.width;
     const client = new MatronJournalClient();
     jest.spyOn(client, "conversationEvents").mockResolvedValue([]);
     const pane = async (room: number) =>
@@ -188,19 +189,22 @@ it("persists the subagent split, clamps for the current chat room, and resets", 
         );
     const divider = () => container.querySelector(".mj_SubChatPane_resizer")!;
     await pane(1200);
-    await act(async () => divider().dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
-    expect(divider().getAttribute("aria-valuenow")).toBe("780");
-    expect(localStorage.getItem(key)).toBe("780");
+    expect(divider().getAttribute("aria-valuenow")).toBe("380");
+    await act(async () => divider().dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+    expect(divider().getAttribute("aria-valuenow")).toBe("520");
+    expect(kept()).toBe(520);
     await act(async () => root.unmount());
     root = createRoot(container);
     await pane(900);
     expect(divider().getAttribute("aria-valuenow")).toBe("480");
-    expect(localStorage.getItem(key)).toBe("780");
+    expect(kept()).toBe(520);
     await pane(1200);
-    expect(divider().getAttribute("aria-valuenow")).toBe("780");
+    expect(divider().getAttribute("aria-valuenow")).toBe("520");
+    await act(async () => divider().dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
+    expect(divider().getAttribute("aria-valuenow")).toBe("320");
     await act(async () => divider().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
     expect(divider().getAttribute("aria-valuenow")).toBe("380");
-    expect(localStorage.getItem(key)).toBeNull();
+    expect(kept()).toBe(380);
 });
 
 it("draws the new strip as semantic chips and switches the read-only pane", async () => {

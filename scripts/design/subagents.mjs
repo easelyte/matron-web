@@ -255,7 +255,8 @@ try {
                     [
                         width === 390
                             ? Math.abs(box.y - 56) <= 1 && Math.abs(box.y + box.height - 844) <= 1
-                            : box.width >= 350 && box.width <= 390 && box.x > 800,
+                            : // The side panel width (320 to 520), less what keeps the chat its minimum.
+                              box.width >= 320 && box.width <= 390 && box.x > 800,
                         "sheet placement",
                     ],
                     [width !== 390 || phoneTitle === "15px 600", "phone sheet title 15px semibold"],
