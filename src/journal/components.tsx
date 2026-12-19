@@ -1278,10 +1278,22 @@ function ConversationListView({
 
     // A background-work lease runs out without a frame: one timer to the soonest expiry redraws the
     // list then, so its quieter ring goes away on time. Re-armed on every render, never polled.
+    // A timer can fire early by the clock (the system clock moved back while it was armed), so the
+    // callback re-arms for what is left rather than redrawing a ring that is still due.
     const nextLeaseExpiry = nextBackgroundExpiry(state.conversations, Date.now());
     useEffect(() => {
         if (nextLeaseExpiry === undefined) return;
-        const timer = setTimeout(forceDayTick, Math.max(0, nextLeaseExpiry - Date.now()) + 50);
+        let timer: ReturnType<typeof setTimeout>;
+        const arm = (): void => {
+            timer = setTimeout(
+                () => {
+                    if (Date.now() <= nextLeaseExpiry) arm();
+                    else forceDayTick();
+                },
+                Math.max(0, nextLeaseExpiry - Date.now()) + 50,
+            );
+        };
+        arm();
         return () => clearTimeout(timer);
     }, [nextLeaseExpiry]);
 

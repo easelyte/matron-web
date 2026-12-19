@@ -419,6 +419,29 @@ describe("chats list, new look", () => {
         expect(avatarOf("idle").closest("button")?.getAttribute("aria-label")).not.toContain("background");
     });
 
+    it("re-arms when its timer fires before the lease is over by the clock", async () => {
+        const start = Date.now();
+        jest.useFakeTimers({ now: start, doNotFake: ["queueMicrotask", "nextTick"] });
+        try {
+            await render(signedInClient([convo("bg", { session_state: "waiting", background_until: start + 5_000 })]));
+            await turnOn();
+            const avatar = (): Element => panel().querySelector(".mn_ChatRow .mn_ChatAvatar")!;
+            // The clock moves back 10 s while the timer is armed: it fires with the lease still due.
+            await act(async () => {
+                jest.setSystemTime(start - 10_000);
+                jest.advanceTimersByTime(5_100);
+            });
+            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(true);
+            // The re-armed timer ends it once the lease is over by the clock.
+            await act(async () => {
+                jest.advanceTimersByTime(20_000);
+            });
+            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it("drops the quieter ring when the lease runs out, with no new frame", async () => {
         jest.useFakeTimers({ now: Date.now(), doNotFake: ["queueMicrotask", "nextTick"] });
         try {
