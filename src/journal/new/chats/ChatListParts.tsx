@@ -44,7 +44,6 @@ import {
     isRoomConversation,
     ROW_STATE_LABELS,
     rowState,
-    workingInBackground,
 } from "./model";
 
 export interface ChatRowProps {
@@ -65,6 +64,8 @@ export interface ChatRowProps {
     age?: string;
     subagentCount: number;
     runningSubagents: number;
+    /** The agent still works in the background (workingInBackground at the list's clock). */
+    background?: boolean;
     unreadCount: number;
     preview: string;
     agents: ClientState["agents"];
@@ -91,6 +92,7 @@ export function ChatRow({
     age,
     subagentCount,
     runningSubagents,
+    background = false,
     unreadCount,
     preview,
     agents,
@@ -108,7 +110,6 @@ export function ChatRow({
               undefined;
     const relative = lastTs !== undefined && age !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
-    const background = workingInBackground(conversation, runningSubagents);
     const worker = workerKind(conversation);
     const autoTitle = conversation.auto_title?.trim();
     const retitled = Boolean(autoTitle && autoTitle !== conversation.title.trim());

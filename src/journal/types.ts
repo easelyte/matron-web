@@ -240,9 +240,10 @@ export interface Conversation {
     auto_title?: string | null;
     session_state: string;
     session_outcome?: string | null;
-    /** True while a waiting session's agent still has background work running (a background
-     *  subagent or command its last turn started). Absent otherwise, and from older journals. */
-    background?: boolean;
+    /** A waiting session's background-work lease (epoch ms): its agent still works in the background
+     *  (a subagent or command its last turn started) until then, unless the bridge renews it. Absent
+     *  otherwise, and from older journals. */
+    background_until?: number;
     last_seq: number;
     unread_count: number;
     snippet: string;

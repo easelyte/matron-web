@@ -45,23 +45,28 @@ describe("background work on a waiting session", () => {
     const read = async (database: JournalDatabase): Promise<Conversation> =>
         (await database.conversations()).find((c) => c.id === "chat")!;
 
-    it("keeps the flag from the snapshot and follows every status event", async () => {
+    it("keeps the lease from the snapshot and follows every status event", async () => {
         const database = await JournalDatabase.open("https://journal.example", 1, "tester");
-        await database.replaceWithSnapshot({ seq: 0, conversations: [conversation("chat", { background: true })] });
-        expect((await read(database)).background).toBe(true);
+        await database.replaceWithSnapshot({
+            seq: 0,
+            conversations: [conversation("chat", { background_until: 5_000 })],
+        });
+        expect((await read(database)).background_until).toBe(5_000);
 
         await database.applyJournal(status(1, { state: "running" }));
-        expect((await read(database)).background).toBeUndefined();
+        expect((await read(database)).background_until).toBeUndefined();
 
-        await database.applyJournal(status(2, { state: "waiting", background: true }));
-        expect((await read(database)).background).toBe(true);
+        await database.applyJournal(status(2, { state: "waiting", background_until: 9_000, silent: true }));
+        expect((await read(database)).background_until).toBe(9_000);
 
         // The work is gone: a waiting status without the key clears it.
-        await database.applyJournal(status(3, { state: "waiting" }));
-        expect((await read(database)).background).toBeUndefined();
+        await database.applyJournal(status(3, { state: "waiting", silent: true }));
+        expect((await read(database)).background_until).toBeUndefined();
 
-        // Only a waiting status keeps it.
-        await database.applyJournal(status(4, { state: "done", background: true }));
-        expect((await read(database)).background).toBeUndefined();
+        // Only a waiting status keeps it, and only a positive integer is a lease.
+        await database.applyJournal(status(4, { state: "done", background_until: 9_000 }));
+        expect((await read(database)).background_until).toBeUndefined();
+        await database.applyJournal(status(5, { state: "waiting", background_until: "9000" }));
+        expect((await read(database)).background_until).toBeUndefined();
     });
 });

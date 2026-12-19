@@ -56,6 +56,13 @@ function hasValidSessionOutcome(value: unknown): value is Conversation["session_
     return value === null || typeof value === "string";
 }
 
+/** A background-work lease worth keeping: a positive epoch ms on a waiting state, else undefined. */
+function backgroundLease(state: unknown, until: unknown): number | undefined {
+    return state === "waiting" && typeof until === "number" && Number.isSafeInteger(until) && until > 0
+        ? until
+        : undefined;
+}
+
 function validateSnapshotRows(snapshot: SnapshotResponse): void {
     if (!snapshot || !Array.isArray(snapshot.conversations)) throw new Error("malformed snapshot");
     // replaceWithSnapshot writes snapshot.seq as the durable cursor, and the resync that follows a
@@ -238,9 +245,10 @@ async function applyEventToConversation(
         }
     } else if (event.type === "session_status" && typeof event.payload.state === "string") {
         conversation.session_state = event.payload.state;
-        // Every status rewrites it: only a waiting one that carries it keeps it.
-        if (event.payload.state === "waiting" && event.payload.background === true) conversation.background = true;
-        else delete conversation.background;
+        // Every status rewrites the lease: only a waiting one that carries it keeps it.
+        const until = backgroundLease(event.payload.state, event.payload.background_until);
+        if (until !== undefined) conversation.background_until = until;
+        else delete conversation.background_until;
         if (hasValidSessionOutcome(event.payload.session_outcome)) {
             conversation.session_outcome = event.payload.session_outcome;
         }
@@ -377,8 +385,9 @@ export class JournalDatabase {
                         if (summary.last_seq >= existing.last_seq) {
                             if (typeof summary.session_state === "string") {
                                 existing.session_state = summary.session_state;
-                                if (summary.background === true) existing.background = true;
-                                else delete existing.background;
+                                const until = backgroundLease(summary.session_state, summary.background_until);
+                                if (until !== undefined) existing.background_until = until;
+                                else delete existing.background_until;
                             }
                             if (summary.session_outcome !== undefined) {
                                 existing.session_outcome = summary.session_outcome;

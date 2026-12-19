@@ -138,14 +138,32 @@ export function rowState(conversation: Pick<Conversation, "session_state">): Row
     return roomRunState(conversation.session_state);
 }
 
-/** A waiting chat whose agent still works after its turn ended: the journal says so (a background
- *  subagent or command), or one of its subagents is still running. Its row keeps the running ring,
- *  drawn quieter. */
+/** A waiting chat whose agent still works after its turn ended (a background subagent or command),
+ *  while the bridge's lease on that has not run out. Its row keeps the running ring, drawn quieter. */
 export function workingInBackground(
-    conversation: Pick<Conversation, "session_state" | "background">,
-    runningSubagents: number,
+    conversation: Pick<Conversation, "session_state" | "background_until">,
+    now: number,
 ): boolean {
-    return rowState(conversation) === "waiting" && (conversation.background === true || runningSubagents > 0);
+    return (
+        rowState(conversation) === "waiting" &&
+        typeof conversation.background_until === "number" &&
+        conversation.background_until > now
+    );
+}
+
+/** When the soonest background-work lease still in force runs out, if any: the one moment the
+ *  list has to redraw for it. */
+export function nextBackgroundExpiry(
+    conversations: readonly Pick<Conversation, "session_state" | "background_until">[],
+    now: number,
+): number | undefined {
+    let next: number | undefined;
+    for (const conversation of conversations) {
+        if (!workingInBackground(conversation, now)) continue;
+        const until = conversation.background_until!;
+        if (next === undefined || until < next) next = until;
+    }
+    return next;
 }
 
 export const ROW_STATE_LABELS: Record<RowState, string> = {

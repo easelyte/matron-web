@@ -253,7 +253,7 @@ it("counts completed and failed children in the new sidebar icon", async () => {
     expect(client.getSnapshot().subChatPane?.childId).toBe(child.id);
 });
 
-it("keeps a quieter running ring on a waiting chat whose subagent still runs", async () => {
+it("leaves the ring to the lease: a running subagent alone does not draw it", async () => {
     const client = await render(true);
     const avatar = (): Element => container.querySelector(".mn_ChatRow .mn_ChatAvatar")!;
     const show = async (conversations: Conversation[]): Promise<void> => {
@@ -264,20 +264,13 @@ it("keeps a quieter running ring on a waiting chat whose subagent still runs", a
             });
         });
     };
-    // The turn ended, a background subagent still runs.
+    // A child row stuck at running (it never got its last status) is not evidence on its own.
     await show([{ ...parent, session_state: "waiting" }, child]);
+    expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(false);
+    // The bridge's lease covers background subagents: with it, the quieter ring.
+    await show([{ ...parent, session_state: "waiting", background_until: Date.now() + 60_000 }, child]);
     expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(true);
     expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(true);
-    expect(container.querySelector(".mn_ChatRow")?.getAttribute("aria-label")).toContain(
-        "Waiting for you, working in the background",
-    );
-    // It finished: no ring.
-    await show([
-        { ...parent, session_state: "waiting" },
-        { ...child, session_state: "done" },
-    ]);
-    expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(false);
-    expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(false);
     // A running turn keeps the full ring.
     await show([parent, child]);
     expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(true);
