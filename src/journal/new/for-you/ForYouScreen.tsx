@@ -28,6 +28,8 @@ import { ShellHistoryArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
 import { usePersistedSplit } from "../../use-persisted-split";
 import { SPLIT_LIST_MIN, splitListWidth } from "../shell/split";
 import { SHELL_STACKED_MAX } from "../shell/shell-layout";
+import { ChatBubbleIcon } from "../shell/rail-icons";
+import { createLongPressController, type LongPressController } from "../../longPress";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
 import {
     consentChoices,
@@ -49,7 +51,7 @@ import "../composer.pcss";
 import "./for-you.pcss";
 import "./item-detail.pcss";
 
-export type RowMenuAction = "secondary" | "mark-done" | "open" | "copy-link" | "dismiss";
+export type RowMenuAction = "secondary" | "mark-done" | "open" | "go-to-chat" | "copy-link" | "dismiss";
 
 export interface ForYouScreenProps {
     items: ForYouItem[];
@@ -83,7 +85,8 @@ const LIST_DEFAULT = 435;
 /** The current frame stacks by the width of the For you pane, not the whole shell. */
 const STACKED_MAX = 700;
 
-/** The row menu's items (FY-15): the secondary option, Mark done, Open in detail, Copy link, Dismiss. */
+/** The row menu's items (FY-15): the secondary option, Mark done, Open in detail, Go to chat (when the
+ *  item's owner chat can be opened), Copy link, Dismiss. */
 export function rowMenuItems(
     item: ForYouItem,
     row: ForYouRow,
@@ -105,6 +108,8 @@ export function rowMenuItems(
     const closable = item.open && item.kind !== "approval";
     if (closable) items.push({ label: "Mark done", icon: <CheckIcon />, onSelect: () => run("mark-done") });
     items.push({ label: "Open in detail", icon: <ChevronRightIcon />, onSelect: () => run("open") });
+    if (item.ownerChat)
+        items.push({ label: "Go to chat", icon: <ChatBubbleIcon />, onSelect: () => run("go-to-chat") });
     items.push({ label: "Copy link", icon: <ClipboardIcon />, onSelect: () => run("copy-link") });
     if (closable) {
         items.push({
@@ -118,6 +123,75 @@ export function rowMenuItems(
     return items;
 }
 
+/** A row's touch handlers: a long-press opens the row menu (the phone's right-click). */
+interface RowPress {
+    onPointerDown: (num: number, event: React.PointerEvent<HTMLElement>) => void;
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => void;
+    onPointerUp: (event: React.PointerEvent<HTMLElement>) => void;
+    onPointerCancel: (event: React.PointerEvent<HTMLElement>) => void;
+    onClickCapture: (event: React.MouseEvent<HTMLElement>) => void;
+    /** A touch is held on a row: its long-press opens the menu, not the browser's own contextmenu. */
+    pressing: () => boolean;
+}
+
+/**
+ * Long-press on a row (touch only): held 500 ms without moving, it opens the row menu under the
+ * row, and the tap that ends the press is swallowed so it does not open the item as well.
+ */
+function useRowLongPress(open: (num: number, row: HTMLElement) => void): RowPress {
+    const openRef = useRef(open);
+    openRef.current = open;
+    const target = useRef<{ num: number; row: HTMLElement; pointerId: number } | null>(null);
+    const fired = useRef(false);
+    const controller = useRef<LongPressController | null>(null);
+    if (!controller.current) {
+        controller.current = createLongPressController({
+            delayMs: 500,
+            onFire: () => {
+                const press = target.current;
+                if (!press?.row.isConnected) return;
+                fired.current = true;
+                openRef.current(press.num, press.row);
+            },
+        });
+    }
+    useEffect(() => () => controller.current?.onPointerCancel(), []);
+    return useMemo(
+        (): RowPress => ({
+            onPointerDown(num, event) {
+                if (event.pointerType !== "touch") return;
+                fired.current = false;
+                target.current = { num, row: event.currentTarget, pointerId: event.pointerId };
+                controller.current!.onPointerDown(event.clientX, event.clientY);
+            },
+            onPointerMove(event) {
+                if (target.current?.pointerId !== event.pointerId) return;
+                controller.current!.onPointerMove(event.clientX, event.clientY);
+            },
+            onPointerUp(event) {
+                if (target.current?.pointerId !== event.pointerId) return;
+                controller.current!.onPointerUp();
+                if (!fired.current) target.current = null;
+            },
+            onPointerCancel(event) {
+                if (target.current?.pointerId !== event.pointerId) return;
+                controller.current!.onPointerCancel();
+                fired.current = false;
+                target.current = null;
+            },
+            onClickCapture(event) {
+                if (!fired.current) return;
+                event.preventDefault();
+                event.stopPropagation();
+                fired.current = false;
+                target.current = null;
+            },
+            pressing: () => target.current !== null,
+        }),
+        [],
+    );
+}
+
 const Row = React.memo(function Row({
     item,
     row,
@@ -126,6 +200,7 @@ const Row = React.memo(function Row({
     onOpen,
     onAnswer,
     onContextMenu,
+    press,
 }: {
     item: ForYouItem;
     row: ForYouRow;
@@ -134,6 +209,7 @@ const Row = React.memo(function Row({
     onOpen: (num: number) => void;
     onAnswer: (num: number, label: string) => void;
     onContextMenu: (num: number, at: { x: number; y: number }) => void;
+    press: RowPress;
 }): React.ReactElement {
     return (
         <li
@@ -141,8 +217,15 @@ const Row = React.memo(function Row({
             data-num={row.num}
             onContextMenu={(event) => {
                 event.preventDefault();
+                // A touch browser's own long-press contextmenu: the row's long-press opens the menu.
+                if (press.pressing()) return;
                 onContextMenu(row.num, { x: event.clientX, y: event.clientY });
             }}
+            onPointerDown={(event) => press.onPointerDown(row.num, event)}
+            onPointerMove={press.onPointerMove}
+            onPointerUp={press.onPointerUp}
+            onPointerCancel={press.onPointerCancel}
+            onClickCapture={press.onClickCapture}
         >
             <button
                 type="button"
@@ -247,7 +330,8 @@ export function ForYouScreen({
     // field reads "Search For you". Only the phone layout shows the button, so its tap says which.
     const [openedFromButton, setOpenedFromButton] = useState(false);
     const deferredQuery = useDeferredValue(query);
-    const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number } } | null>(null);
+    // The row menu: at the pointer (right-click), or under the row's end (long-press, `touch`).
+    const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number }; touch?: boolean } | null>(null);
     // The split's room (the screen less the divider), measured as it resizes; the list shows
     // narrower than chosen where the detail would otherwise go under 416.
     const screenRef = useRef<HTMLDivElement>(null);
@@ -312,6 +396,10 @@ export function ForYouScreen({
 
     const openMenu = useCallback((num: number, at: { x: number; y: number }) => setMenu({ num, at }), []);
     const closeMenu = useCallback(() => setMenu(null), []);
+    const press = useRowLongPress((num, element) => {
+        const rect = element.getBoundingClientRect();
+        setMenu({ num, at: { x: rect.right, y: rect.bottom }, touch: true });
+    });
     const menuEntry = menu ? byNum.get(menu.num) : undefined;
 
     const selectTab = (next: ForYouTab): void => {
@@ -419,6 +507,7 @@ export function ForYouScreen({
                                     onOpen={onOpen}
                                     onAnswer={onAnswer}
                                     onContextMenu={openMenu}
+                                    press={press}
                                 />
                             ))}
                         </ul>
@@ -458,6 +547,7 @@ export function ForYouScreen({
                     <PopoverMenu
                         variant="glass"
                         at={menu.at}
+                        align={menu.touch ? "end" : "start"}
                         label={`#${menuEntry.row.num}`}
                         items={rowMenuItems(menuEntry.item, menuEntry.row, (action, label) =>
                             onMenu(menuEntry.row.num, action, label),
