@@ -9,7 +9,17 @@ import React from "react";
 
 import { PrototypeIcon } from "../prototype-icon";
 
-/** The inline item, mission or conversation chip, in place of the link's original text. */
+export type ItemRefKind = "item" | "mission" | "milestone" | "project" | "convo";
+
+const GLYPH = {
+    item: "kind_t",
+    mission: "projects",
+    milestone: "flag",
+    project: "folder",
+    convo: "convos",
+} as const;
+
+/** The inline item, mission, milestone, project or conversation chip, in place of the link's original text. */
 export function ItemRef({
     num,
     title,
@@ -17,7 +27,7 @@ export function ItemRef({
 }: {
     num?: number;
     title?: string;
-    kind?: "item" | "mission" | "convo";
+    kind?: ItemRefKind;
 }): React.ReactElement {
     const text = title?.trim().replace(/\s+/gu, " ");
     const label = text && /.{33}/u.test(text) ? (text.match(/^.{1,31}(?= )/u)?.[0] ?? "") + "…" : text;
@@ -25,7 +35,7 @@ export function ItemRef({
     return (
         <span className="mn_ItemRef" data-kind={kind} title={title}>
             <span className="mn_ItemRef_glyph">
-                <PrototypeIcon name={kind === "convo" ? "convos" : kind === "mission" ? "projects" : "kind_t"} />
+                <PrototypeIcon name={GLYPH[kind]} />
             </span>
             {num !== undefined && <span className="mn_ItemRef_number">#{num}</span>}
             {label && (
