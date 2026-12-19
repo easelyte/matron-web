@@ -59,8 +59,9 @@ async function pair(page, scope, name, width, overlay) {
             (overlay ? close(buttons[1].top, box.y + 6) : close(buttons[1].top + size / 2, box.y + box.height / 2)),
     );
 }
+// A recorded voice note is titled "Voice note" (upstream), not by its file name.
 async function runAudio(page, name, width) {
-    const voice = page.locator('.mn_VoicePlayer[title="voice-note.wav"]');
+    const voice = page.locator('.mn_VoicePlayer[title="Voice note"]');
     await voice.waitFor(timeout);
     voiceGeometry[name] = await voice.evaluate((el) => {
         const size = (node) => {
