@@ -219,9 +219,31 @@ export function TrackerLink({ user, num, linkText, ItemRef, anchor, children }: 
     const target = legacyTarget(outcome, num, linkText);
     return (
         <a {...anchor} title={target?.hint ?? anchor.title}>
-            {children}
-            {target?.label ? <span className="mj_TrackerLinkTarget">{target.label}</span> : null}
+            {target?.label
+                ? withTail(children, <span className="mj_TrackerLinkTarget">{target.label}</span>)
+                : children}
         </a>
+    );
+}
+
+/** The link's words as a head that wraps and a tail, its last word and the chip, that does not. */
+function withTail(children: React.ReactNode, chip: React.ReactElement): React.ReactNode {
+    const nodes = React.Children.toArray(children);
+    const last = nodes.pop();
+    const [, head = "", word = last] = typeof last === "string" ? (/^([^]*\s)?(\S*)$/u.exec(last) ?? []) : [];
+    return (
+        <>
+            {nodes.length || head ? (
+                <span className="mj_TrackerLinkHead">
+                    {nodes}
+                    {head}
+                </span>
+            ) : null}
+            <span className="mj_TrackerLinkTail">
+                {word}
+                {chip}
+            </span>
+        </>
     );
 }
 
