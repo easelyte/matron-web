@@ -31,7 +31,7 @@ import type { Highlighter } from "./highlighter";
 import { parseOwnTrackerUrl } from "./link-path";
 import { parseContactLink } from "./contact-link";
 import { ChatsLookContext, type ChatsSkin } from "./chats-look";
-import { TrackerLinkTarget } from "./tracker-link-title";
+import { TrackerLink } from "./tracker-link-title";
 import type { MatronLinkKind, TrackerLinkHandler } from "./types";
 
 // Provided by the new-look surfaces, not by the global Chats preference (which
@@ -710,34 +710,36 @@ function componentsFor(
                 // the custom scheme.
                 if (!onTrackerLink) return <a {...props}>{children}</a>;
                 const target = trackerLinkNumber(tracker, href!);
+                const anchor = {
+                    ...props,
+                    href,
+                    className: "mj_TrackerLink",
+                    onClick: (clickEvent: React.MouseEvent<HTMLAnchorElement>) => {
+                        // A modified click on an https link keeps the browser's own meaning
+                        // (new tab, new window).
+                        if (tracker.kind === "link" && isModifiedClick(clickEvent)) return;
+                        clickEvent.preventDefault();
+                        onTrackerLink(tracker.kind, tracker.target);
+                    },
+                };
+                if (target) {
+                    // Keyed by its target, so a re-rendered link never shows the previous one's chip.
+                    return (
+                        <TrackerLink
+                            key={`${target.user ?? ""}/${target.num}`}
+                            user={target.user}
+                            num={target.num}
+                            linkText={hastText(node)}
+                            ItemRef={pillSkin?.ItemRef}
+                            anchor={anchor}
+                        >
+                            {children}
+                        </TrackerLink>
+                    );
+                }
                 return (
-                    <a
-                        {...props}
-                        href={href}
-                        className="mj_TrackerLink"
-                        onClick={(clickEvent) => {
-                            // A modified click on an https link keeps the browser's own meaning
-                            // (new tab, new window).
-                            if (tracker.kind === "link" && isModifiedClick(clickEvent)) return;
-                            clickEvent.preventDefault();
-                            onTrackerLink(tracker.kind, tracker.target);
-                        }}
-                    >
-                        {target ? (
-                            // Keyed by its target, so a re-rendered link never shows the previous one's chip.
-                            <TrackerLinkTarget
-                                key={`${target.user ?? ""}/${target.num}`}
-                                user={target.user}
-                                num={target.num}
-                                linkText={hastText(node)}
-                                inlineItem={tracker.kind === "item"}
-                                inlineMission={tracker.kind === "mission"}
-                                autoItem={tracker.kind === "link"}
-                                ItemRef={pillSkin?.ItemRef}
-                            >
-                                {children}
-                            </TrackerLinkTarget>
-                        ) : tracker.kind === "convo" && skin ? (
+                    <a {...anchor}>
+                        {tracker.kind === "convo" && skin ? (
                             <skin.ItemRef
                                 kind="convo"
                                 title={hastText(node) === href ? String(tracker.target) : hastText(node)}

@@ -171,28 +171,24 @@ export function writtenLink(text: string): { num: number | null; title: string }
     return { num: match ? Number(match[1]) : null, title };
 }
 
-interface TrackerLinkTargetProps {
+interface TrackerLinkProps {
     user: string | null;
     num: number;
     linkText: string;
-    inlineItem?: boolean;
-    autoItem?: boolean;
-    inlineMission?: boolean;
+    /** The record pill of the new look; without it the link keeps its text and gets a chip. */
     ItemRef?: React.ComponentType<{ num?: number; title?: string; kind?: ItemRefKind }>;
+    anchor: React.AnchorHTMLAttributes<HTMLAnchorElement>;
     children?: React.ReactNode;
 }
 
-/** The chip inside a tracker link: what the number points at. Nothing while unknown, or when the link text already names it. */
-export function TrackerLinkTarget({
-    user,
-    num,
-    linkText,
-    inlineItem,
-    autoItem,
-    inlineMission,
-    ItemRef,
-    children,
-}: TrackerLinkTargetProps): React.ReactElement | null {
+/**
+ * A tracker link: what its number points at. A record the journal names (kind and title) is its
+ * pill, once, in place of the link's words. Anything else keeps the link's words: a number that
+ * cannot be resolved gets a quiet "not found" chip; a lookup that failed, or has not answered yet,
+ * adds nothing. Where the link's words differ from the record's title, the difference is the
+ * link's tooltip, so keyboard focus can reveal it as well.
+ */
+export function TrackerLink({ user, num, linkText, ItemRef, anchor, children }: TrackerLinkProps): React.ReactElement {
     const info = useContext(TrackerLinkInfoContext);
     const [outcome, setOutcome] = useState<NumberLookupOutcome | null>(null);
 
@@ -212,54 +208,39 @@ export function TrackerLinkTarget({
         };
     }, [info, user, num]);
 
-    const kind = inlineMission
-        ? "mission"
-        : (inlineItem || autoItem) && outcome?.status === "found"
-          ? outcome.hit.kind
-          : inlineItem
-            ? "item"
-            : undefined;
-    if (ItemRef && kind) {
-        const title = outcome?.status === "found" ? outcome.hit.title : undefined;
-        return <ItemRef num={num} title={title} kind={kind} />;
+    if (ItemRef && outcome?.status === "found" && outcome.hit.title) {
+        return (
+            // The glyph says the kind only to the eye, so the link's name says it in words.
+            <a {...anchor} aria-label={`${outcome.hit.kind} #${num} ${outcome.hit.title}`}>
+                <ItemRef num={num} title={outcome.hit.title} kind={outcome.hit.kind} />
+            </a>
+        );
     }
-
+    const target = legacyTarget(outcome, num, linkText);
     return (
-        <>
+        <a {...anchor} title={target?.hint ?? anchor.title}>
             {children}
-            <LegacyTrackerLinkTarget outcome={outcome} num={num} linkText={linkText} />
-        </>
+            {target?.label ? <span className="mj_TrackerLinkTarget">{target.label}</span> : null}
+        </a>
     );
 }
 
-function LegacyTrackerLinkTarget({
-    outcome,
-    num,
-    linkText,
-}: {
-    outcome: NumberLookupOutcome | null;
-    num: number;
-    linkText: string;
-}): React.ReactElement | null {
+function legacyTarget(
+    outcome: NumberLookupOutcome | null,
+    num: number,
+    linkText: string,
+): { label: string | null; hint?: string } | null {
     if (!outcome || outcome.status === "failed") return null;
     if (outcome.status === "none") {
-        return (
-            <span className="mj_TrackerLinkTarget" title={`#${num} does not exist, or is not visible to you`}>
-                not found
-            </span>
-        );
+        return { label: "not found", hint: `#${num} does not exist, or is not visible to you` };
     }
     const { kind, title } = outcome.hit;
     const written = writtenLink(linkText);
     const wrongNumber = written.num !== null && written.num !== num;
     if (!title) {
-        return wrongNumber ? (
-            <span className="mj_TrackerLinkTarget" title={`This link says #${written.num} but goes to #${num}.`}>
-                {kind}
-            </span>
-        ) : (
-            <span className="mj_TrackerLinkTarget">{kind}</span>
-        );
+        return wrongNumber
+            ? { label: kind, hint: `This link says #${written.num} but goes to #${num}.` }
+            : { label: kind };
     }
     // The link already says what it points at: a chip would only repeat it. A label like "here" or
     // a lone word that happens to start the title says nothing, so it keeps the chip.
@@ -270,9 +251,5 @@ function LegacyTrackerLinkTarget({
     let hint = title;
     if (wrongNumber) hint = `This link says #${written.num} but goes to #${num}, the ${kind} "${title}".`;
     else if (claimed && written.title) hint = `#${num} is not "${written.title}": it is the ${kind} "${title}".`;
-    return (
-        <span className="mj_TrackerLinkTarget" title={hint}>
-            {kind} · {title}
-        </span>
-    );
+    return { label: `${kind} · ${title}`, hint };
 }

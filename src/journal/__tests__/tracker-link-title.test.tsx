@@ -101,7 +101,7 @@ describe("tracker link titles", () => {
         const view = await render(`[#12 Merge https://example.com/org/repo/pull/11 (search fix)](${OWN}/12)`, info);
 
         expect(chip(view)?.textContent).toContain("item · Merge https://example.com/org/repo/pull/10");
-        expect(chip(view)?.getAttribute("title")).toContain("#12 is not");
+        expect(view.querySelector("a.mj_TrackerLink")?.getAttribute("title")).toContain("#12 is not");
     });
 
     it("keeps a link whose written title is not its target's plain, with the difference in the tooltip", async () => {
@@ -109,7 +109,7 @@ describe("tracker link titles", () => {
         const view = await render(`[#12 Merge: release notes export](${OWN}/12)`, info);
 
         expect(chip(view)?.textContent).toBe("item · Office move to the new building");
-        expect(chip(view)?.getAttribute("title")).toContain("#12 is not");
+        expect(view.querySelector("a.mj_TrackerLink")?.getAttribute("title")).toContain("#12 is not");
     });
 
     it("treats a link whose text is its own URL as a bare link, not a wrong title", async () => {
@@ -137,7 +137,7 @@ describe("tracker link titles", () => {
         const view = await render(`[#13](${OWN}/12)`, info);
 
         expect(chip(view)?.textContent).toBe("item");
-        expect(chip(view)?.getAttribute("title")).toContain("#13 but goes to #12");
+        expect(view.querySelector("a.mj_TrackerLink")?.getAttribute("title")).toContain("#13 but goes to #12");
     });
 
     it("shows a number that does not exist as a quiet chip", async () => {
@@ -177,30 +177,30 @@ describe("tracker link titles", () => {
     });
 });
 
-describe("references in an item comment", () => {
-    // Item comments are prose, not chat messages: no chatMessage prop, new look on.
-    async function renderComment(text: string, info: TrackerLinkInfo, newLook = true): Promise<HTMLDivElement> {
-        container = document.createElement("div");
-        document.body.append(container);
-        const skin = newLook ? await loadChatsSkin() : undefined;
-        await act(async () => {
-            root = createRoot(container!);
-            root.render(
-                <ChatsLookContext.Provider value={skin}>
-                    <TrackerLinkInfoContext.Provider value={info}>
-                        <RichTextContext.Provider value>
-                            <MarkdownBody text={text} label="comment" onTrackerLink={jest.fn()} />
-                        </RichTextContext.Provider>
-                    </TrackerLinkInfoContext.Provider>
-                </ChatsLookContext.Provider>,
-            );
-        });
-        await act(async () => {
-            await Promise.resolve();
-        });
-        return container;
-    }
+// Item comments are prose, not chat messages: no chatMessage prop, new look on.
+async function renderComment(text: string, info: TrackerLinkInfo, newLook = true): Promise<HTMLDivElement> {
+    container = document.createElement("div");
+    document.body.append(container);
+    const skin = newLook ? await loadChatsSkin() : undefined;
+    await act(async () => {
+        root = createRoot(container!);
+        root.render(
+            <ChatsLookContext.Provider value={skin}>
+                <TrackerLinkInfoContext.Provider value={info}>
+                    <RichTextContext.Provider value>
+                        <MarkdownBody text={text} label="comment" onTrackerLink={jest.fn()} />
+                    </RichTextContext.Provider>
+                </TrackerLinkInfoContext.Provider>
+            </ChatsLookContext.Provider>,
+        );
+    });
+    await act(async () => {
+        await Promise.resolve();
+    });
+    return container;
+}
 
+describe("references in an item comment", () => {
     const noWarning = (view: HTMLElement): void => {
         expect(view.querySelector(".mj_TrackerLinkTarget")).toBeNull();
         expect(view.textContent).not.toContain("⚠");
@@ -247,7 +247,7 @@ describe("references in an item comment", () => {
 
         expect(chip(view)?.textContent).toBe("mission · Viral patterns");
         expect(chip(view)?.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(false);
-        expect(chip(view)?.getAttribute("title")).toContain('#12 is not "Content radar"');
+        expect(view.querySelector("a.mj_TrackerLink")?.getAttribute("title")).toContain('#12 is not "Content radar"');
         expect(view.textContent).not.toContain("⚠");
     });
 
@@ -259,6 +259,44 @@ describe("references in an item comment", () => {
         expect(view.querySelector("a")?.textContent).toBe("#99 Gonenot found");
         expect(chip(view)?.className).toBe("mj_TrackerLinkTarget");
         expect(view.textContent).not.toContain("⚠");
+    });
+
+    it.each(["item", "mission"])("keeps the link text and a quiet chip for an unknown matron://%s/99", async (kind) => {
+        const info = jest.fn().mockResolvedValue({ status: "none" });
+        const view = await renderComment(`See [Old radar notes](matron://${kind}/99).`, info);
+        expect(view.querySelector(".mn_ItemRef")).toBeNull();
+        expect(view.querySelector("a")?.textContent).toBe("Old radar notesnot found");
+        expect(chip(view)?.className).toBe("mj_TrackerLinkTarget");
+        expect(view.textContent).not.toContain("⚠");
+    });
+
+    it("keeps a descriptive label when the lookup fails or sends no title", async () => {
+        for (const outcome of [
+            { status: "failed" },
+            { status: "found", hit: { kind: "mission", id: "m_12", num: 12 } },
+        ]) {
+            const view = await renderComment(
+                "See [Content radar](matron://mission/12).",
+                jest.fn().mockResolvedValue(outcome),
+            );
+            expect(view.querySelector(".mn_ItemRef")).toBeNull();
+            expect(view.querySelector("a")?.textContent).toContain("Content radar");
+            await act(async () => root?.unmount());
+            container?.remove();
+        }
+    });
+
+    it("renders an explicit matron://project link as a project pill", async () => {
+        const info = jest.fn().mockResolvedValue(found("project", "Launch", 5));
+        const view = await renderComment("See [Launch plan](matron://project/5).", info);
+        expect(view.querySelectorAll('.mn_ItemRef[data-kind="project"]')).toHaveLength(1);
+        expect(view.querySelector("a")?.textContent).toBe("#5 Launch");
+    });
+
+    it("names the record's kind in the pill link's accessible name", async () => {
+        const info = jest.fn().mockResolvedValue(found("mission", "Release readiness"));
+        const view = await renderComment(`[#12](${OWN}/12)`, info);
+        expect(view.querySelector("a")?.getAttribute("aria-label")).toBe("mission #12 Release readiness");
     });
 });
 
@@ -361,8 +399,8 @@ describe("inline item references", () => {
 
     it("keeps a number when an item title is unavailable", async () => {
         const view = await render("matron://item/12", jest.fn().mockResolvedValue({ status: "failed" }), true);
-        expect(view.querySelector("a")?.textContent).toBe("#12");
-        expect(view.querySelector(".mn_ItemRef")).not.toBeNull();
+        expect(view.querySelector("a")?.textContent).toBe("matron://item/12");
+        expect(view.querySelector(".mn_ItemRef")).toBeNull();
     });
 });
 
