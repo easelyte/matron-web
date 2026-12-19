@@ -658,7 +658,14 @@ function OrderedList({ node, start, ...props }: ComponentPropsWithoutRef<"ol"> &
     return <ol {...props} start={start} style={style} />;
 }
 
-function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin, richText = false) {
+function componentsFor(
+    source: string,
+    onTrackerLink?: TrackerLinkHandler,
+    skin?: ChatsSkin,
+    richText = false,
+    // Where the new look is on, a link to a numbered record is its pill in any prose, not only in chat messages.
+    pillSkin: ChatsSkin | undefined = skin,
+) {
     // Keep short single-word cells (including hyphenated identifiers) atomic. Longer
     // cells can shrink and wrap naturally, so only a truly wide table scrolls.
     const cell =
@@ -726,7 +733,7 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
                                 inlineItem={tracker.kind === "item"}
                                 inlineMission={tracker.kind === "mission"}
                                 autoItem={tracker.kind === "link"}
-                                ItemRef={skin?.ItemRef}
+                                ItemRef={pillSkin?.ItemRef}
                             >
                                 {children}
                             </TrackerLinkTarget>
@@ -846,7 +853,13 @@ function MarkdownBodyComponent({
     }
 
     const urlTransform = onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform;
-    const components = componentsFor(text, onTrackerLink, chatMessage ? skin : undefined, richText && !isDocument);
+    const components = componentsFor(
+        text,
+        onTrackerLink,
+        chatMessage ? skin : undefined,
+        richText && !isDocument,
+        skin,
+    );
     const markdown =
         skin && chatMessage && !isDocument
             ? skin.withBlockedLinks(components, urlTransform)

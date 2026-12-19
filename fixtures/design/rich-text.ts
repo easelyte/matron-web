@@ -15,6 +15,10 @@ See the release notes before Friday.
 
 For the handoff, check [Release documentation and verification checklist](matron://convo/c-e1) for context. The next steps are in [#22](matron://item/22), with supplies to order before the weekend. Confirm the plan once both are ready.`;
 
+/** An item comment that links records by number: a mission (shortened title), a milestone, an unknown number. */
+const OWN_LINKS = `${window.location.origin}/u/alice`;
+export const COMMENT_REFS = `What: a trends tab. It belongs to [#12 Release plan](${OWN_LINKS}/12), after [#13](${OWN_LINKS}/13) and next to [#21](matron://item/21). Not [#99 Old notes](${OWN_LINKS}/99).`;
+
 /** Long unbreakable-ish links, a long title chip and inline code: none may leave their bubble. */
 export const LINK_WRAP = `Docs: [#123 Side panel docs: select a passage and ask the agent about it](matron://item/123) is ready.
 

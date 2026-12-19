@@ -72,7 +72,6 @@ describe("tracker link titles", () => {
 
         expect(info).toHaveBeenCalledWith("alice", 12);
         expect(chip(view)?.textContent).toBe("item · Ship the release notes");
-        expect(chip(view)?.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(false);
     });
 
     it("shows no chip when the link already carries the right title", async () => {
@@ -92,25 +91,24 @@ describe("tracker link titles", () => {
         expect(chips).toHaveLength(2);
         for (const c of chips) {
             expect(c.textContent).toBe("item · Here is the release plan");
-            expect(c.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(false);
         }
     });
 
-    it("flags a link titled after another record with an address on the same site", async () => {
+    it("explains in the tooltip a link titled after another record with an address on the same site", async () => {
         const info = jest
             .fn()
             .mockResolvedValue(found("item", "Merge https://example.com/org/repo/pull/10 (live tracking fix)"));
         const view = await render(`[#12 Merge https://example.com/org/repo/pull/11 (search fix)](${OWN}/12)`, info);
 
-        expect(chip(view)?.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(true);
+        expect(chip(view)?.textContent).toContain("item · Merge https://example.com/org/repo/pull/10");
+        expect(chip(view)?.getAttribute("title")).toContain("#12 is not");
     });
 
-    it("flags a link whose written title is not its target's", async () => {
+    it("keeps a link whose written title is not its target's plain, with the difference in the tooltip", async () => {
         const info = jest.fn().mockResolvedValue(found("item", "Office move to the new building"));
         const view = await render(`[#12 Merge: release notes export](${OWN}/12)`, info);
 
-        expect(chip(view)?.textContent).toBe("⚠ item · Office move to the new building");
-        expect(chip(view)?.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(true);
+        expect(chip(view)?.textContent).toBe("item · Office move to the new building");
         expect(chip(view)?.getAttribute("title")).toContain("#12 is not");
     });
 
@@ -122,7 +120,6 @@ describe("tracker link titles", () => {
         expect(chips).toHaveLength(2);
         for (const c of chips) {
             expect(c.textContent).toBe("item · Ship the release notes");
-            expect(c.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(false);
         }
     });
 
@@ -132,24 +129,22 @@ describe("tracker link titles", () => {
 
         for (const c of view.querySelectorAll<HTMLElement>("a.mj_TrackerLink .mj_TrackerLinkTarget")) {
             expect(c.textContent).toBe("item · Ship the release notes");
-            expect(c.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(false);
         }
     });
 
-    it("flags a link whose text names another number, even when the journal sends no title", async () => {
+    it("keeps a link whose text names another number plain, even when the journal sends no title", async () => {
         const info = jest.fn().mockResolvedValue({ status: "found", hit: { kind: "item", id: "it_12", num: 12 } });
         const view = await render(`[#13](${OWN}/12)`, info);
 
-        expect(chip(view)?.textContent).toBe("⚠ item");
-        expect(chip(view)?.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(true);
+        expect(chip(view)?.textContent).toBe("item");
+        expect(chip(view)?.getAttribute("title")).toContain("#13 but goes to #12");
     });
 
-    it("flags a number that does not exist", async () => {
+    it("shows a number that does not exist as a quiet chip", async () => {
         const info = jest.fn().mockResolvedValue({ status: "none" });
         const view = await render(`[#99](${OWN}/99)`, info);
 
-        expect(chip(view)?.textContent).toBe("⚠ not found");
-        expect(chip(view)?.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(true);
+        expect(chip(view)?.textContent).toBe("not found");
     });
 
     it("shows nothing extra when the journal cannot be asked", async () => {
@@ -179,6 +174,91 @@ describe("tracker link titles", () => {
         const view = await render(`[#12](${OWN}/12)`);
         expect(view.querySelector("a.mj_TrackerLink")?.textContent).toBe("#12");
         expect(chip(view)).toBeNull();
+    });
+});
+
+describe("references in an item comment", () => {
+    // Item comments are prose, not chat messages: no chatMessage prop, new look on.
+    async function renderComment(text: string, info: TrackerLinkInfo, newLook = true): Promise<HTMLDivElement> {
+        container = document.createElement("div");
+        document.body.append(container);
+        const skin = newLook ? await loadChatsSkin() : undefined;
+        await act(async () => {
+            root = createRoot(container!);
+            root.render(
+                <ChatsLookContext.Provider value={skin}>
+                    <TrackerLinkInfoContext.Provider value={info}>
+                        <RichTextContext.Provider value>
+                            <MarkdownBody text={text} label="comment" onTrackerLink={jest.fn()} />
+                        </RichTextContext.Provider>
+                    </TrackerLinkInfoContext.Provider>
+                </ChatsLookContext.Provider>,
+            );
+        });
+        await act(async () => {
+            await Promise.resolve();
+        });
+        return container;
+    }
+
+    const noWarning = (view: HTMLElement): void => {
+        expect(view.querySelector(".mj_TrackerLinkTarget")).toBeNull();
+        expect(view.textContent).not.toContain("⚠");
+        expect(view.querySelector('[class*="mismatch"]')).toBeNull();
+    };
+
+    it("renders a link to a mission as one mission pill, with no repeated text and no warning", async () => {
+        const info = jest.fn().mockResolvedValue(found("mission", "Viral patterns", 12));
+        const view = await renderComment(`It belongs to [#12 Content radar](${OWN}/12).`, info);
+
+        const links = view.querySelectorAll("a.mj_TrackerLink");
+        expect(links).toHaveLength(1);
+        expect(links[0].querySelectorAll('.mn_ItemRef[data-kind="mission"]')).toHaveLength(1);
+        expect(links[0].textContent).toBe("#12 Viral patterns");
+        expect(view.textContent).not.toContain("Content radar");
+        noWarning(view);
+    });
+
+    it("renders a link to a milestone or project as its own pill", async () => {
+        const info = jest
+            .fn()
+            .mockImplementation((_user: string | null, num: number) =>
+                Promise.resolve(num === 3 ? found("milestone", "First draft", 3) : found("project", "Launch", 5)),
+            );
+        const view = await renderComment(`[#3](${OWN}/3) and [#5 Launch plan](${OWN}/5)`, info);
+
+        expect(view.querySelectorAll('.mn_ItemRef[data-kind="milestone"]')).toHaveLength(1);
+        expect(view.querySelectorAll('.mn_ItemRef[data-kind="project"]')).toHaveLength(1);
+        noWarning(view);
+    });
+
+    it("renders an item link as the item pill, whatever its link text says", async () => {
+        const info = jest.fn().mockResolvedValue(found("item", "Paint the gate"));
+        const view = await renderComment(`[#12 Paint it](${OWN}/12)`, info);
+
+        expect(view.querySelectorAll('.mn_ItemRef[data-kind="item"]')).toHaveLength(1);
+        expect(view.querySelector("a")?.textContent).toBe("#12 Paint the gate");
+        noWarning(view);
+    });
+
+    it("gives no red to a link title that differs from the record's, in the old look too", async () => {
+        const info = jest.fn().mockResolvedValue(found("mission", "Viral patterns", 12));
+        const view = await renderComment(`[#12 Content radar](${OWN}/12)`, info, false);
+
+        expect(chip(view)?.textContent).toBe("mission · Viral patterns");
+        expect(chip(view)?.classList.contains("mj_TrackerLinkTarget--mismatch")).toBe(false);
+        expect(chip(view)?.getAttribute("title")).toContain('#12 is not "Content radar"');
+        expect(view.textContent).not.toContain("⚠");
+    });
+
+    it("shows an unresolvable reference as a quiet chip: no red, no warning sign", async () => {
+        const info = jest.fn().mockResolvedValue({ status: "none" });
+        const view = await renderComment(`See [#99 Gone](${OWN}/99).`, info);
+
+        expect(view.querySelector(".mn_ItemRef")).toBeNull();
+        expect(view.querySelector("a")?.textContent).toBe("#99 Gonenot found");
+        expect(chip(view)?.className).toBe("mj_TrackerLinkTarget");
+        expect(view.textContent).not.toContain("⚠");
     });
 });
 

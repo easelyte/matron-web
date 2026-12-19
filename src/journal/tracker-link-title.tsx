@@ -8,12 +8,13 @@ Please see LICENSE files in the repository root for full details.
 // The title beside a tracker link. Agents sometimes link a real number that is not the one they
 // meant, and a bare `#412` gives the reader no way to tell. So every tracker link in rendered
 // markdown that does not already name its target shows what its number really is: its kind and
-// title. A link whose text carries the right title gets no chip. When the link text names a
-// different title (or a number that does not exist), the chip is marked as a mismatch, so the
-// wrong link stands out at a glance.
+// title. A link whose text carries the right title gets no chip. A link whose text names a
+// different title keeps the plain chip and says so in its tooltip; a number that does not exist
+// gets a plain "not found" chip. Neither is flagged in red: the record is real, or just unknown.
 
 import React, { useContext, useEffect, useState } from "react";
 
+import type { ItemRefKind } from "./new/chats/item-ref";
 import type { NumberLookupOutcome } from "./types";
 
 /** Looks a link up: `user` from a `/u/<name>/<n>` link, or null for an own-number link. */
@@ -177,7 +178,7 @@ interface TrackerLinkTargetProps {
     inlineItem?: boolean;
     autoItem?: boolean;
     inlineMission?: boolean;
-    ItemRef?: React.ComponentType<{ num?: number; title?: string; kind?: "item" | "mission" | "convo" }>;
+    ItemRef?: React.ComponentType<{ num?: number; title?: string; kind?: ItemRefKind }>;
     children?: React.ReactNode;
 }
 
@@ -218,7 +219,7 @@ export function TrackerLinkTarget({
           : inlineItem
             ? "item"
             : undefined;
-    if (ItemRef && (kind === "item" || kind === "mission")) {
+    if (ItemRef && kind) {
         const title = outcome?.status === "found" ? outcome.hit.title : undefined;
         return <ItemRef num={num} title={title} kind={kind} />;
     }
@@ -243,11 +244,8 @@ function LegacyTrackerLinkTarget({
     if (!outcome || outcome.status === "failed") return null;
     if (outcome.status === "none") {
         return (
-            <span
-                className="mj_TrackerLinkTarget mj_TrackerLinkTarget--mismatch"
-                title={`#${num} does not exist, or is not visible to you`}
-            >
-                ⚠ not found
+            <span className="mj_TrackerLinkTarget" title={`#${num} does not exist, or is not visible to you`}>
+                not found
             </span>
         );
     }
@@ -256,11 +254,8 @@ function LegacyTrackerLinkTarget({
     const wrongNumber = written.num !== null && written.num !== num;
     if (!title) {
         return wrongNumber ? (
-            <span
-                className="mj_TrackerLinkTarget mj_TrackerLinkTarget--mismatch"
-                title={`This link says #${written.num} but goes to #${num}.`}
-            >
-                ⚠ {kind}
+            <span className="mj_TrackerLinkTarget" title={`This link says #${written.num} but goes to #${num}.`}>
+                {kind}
             </span>
         ) : (
             <span className="mj_TrackerLinkTarget">{kind}</span>
@@ -270,18 +265,13 @@ function LegacyTrackerLinkTarget({
     // a lone word that happens to start the title says nothing, so it keeps the chip.
     const claimed = claims(written);
     if (!wrongNumber && claimed && written.title && titleMatches(written.title, title)) return null;
-    // Link text that names something ("#12 Some title", or a few words) and does not match is
-    // flagged; a label like "here" or "read more" is not a claim about the target.
-    const mismatch = wrongNumber || (claimed && !!written.title);
+    // Link text that names something ("#12 Some title", or a few words) and does not match gets
+    // the difference in the tooltip only; a label like "here" or "read more" is no claim at all.
     let hint = title;
     if (wrongNumber) hint = `This link says #${written.num} but goes to #${num}, the ${kind} "${title}".`;
-    else if (mismatch) hint = `#${num} is not "${written.title}": it is the ${kind} "${title}".`;
+    else if (claimed && written.title) hint = `#${num} is not "${written.title}": it is the ${kind} "${title}".`;
     return (
-        <span
-            className={mismatch ? "mj_TrackerLinkTarget mj_TrackerLinkTarget--mismatch" : "mj_TrackerLinkTarget"}
-            title={hint}
-        >
-            {mismatch ? "⚠ " : ""}
+        <span className="mj_TrackerLinkTarget" title={hint}>
             {kind} · {title}
         </span>
     );
