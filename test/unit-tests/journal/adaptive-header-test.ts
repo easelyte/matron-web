@@ -392,6 +392,50 @@ describe("useDismissablePopover", () => {
         }
     });
 
+    it("moves an in-header panel with its opener when the row's fit shows or hides an item", async () => {
+        // The new look's header, 400px wide from x=0; the panel is 200px wide.
+        const rects = new Map<string, () => Partial<DOMRect>>();
+        let openerRight = 300;
+        rects.set("header", () => ({ left: 0, right: 400, width: 400, top: 0, bottom: 60 }));
+        rects.set("opener", () => ({ left: openerRight - 30, right: openerRight, width: 30, top: 20, bottom: 50 }));
+        jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            const own = rects.get(this.dataset.probe ?? "")?.();
+            if (own) return own as DOMRect;
+            // The panel: laid out at x=0, then moved by its translate.
+            const shift = parseFloat(this.style.translate) || 0;
+            return { left: shift, right: shift + 200, width: 200, top: 50, bottom: 150 } as DOMRect;
+        });
+        function InHeader(): React.ReactElement {
+            const openerRef = useRef<HTMLButtonElement>(null);
+            const panelRef = useRef<HTMLDivElement>(null);
+            useDismissablePopover(true, jest.fn(), { openerRef, panelRef });
+            return React.createElement(
+                "div",
+                { "data-look": "new" },
+                React.createElement(
+                    "div",
+                    { className: "mj_ChatHeader", "data-probe": "header" },
+                    React.createElement("button", { ref: openerRef, "data-probe": "opener" }, "Open"),
+                    React.createElement("button", { "data-header-item": "tasks" }, "Tasks"),
+                    React.createElement("div", { ref: panelRef, style: { position: "absolute" } }, "Panel"),
+                ),
+            );
+        }
+        const container = document.createElement("div");
+        document.body.append(container);
+        const root = createRoot(container);
+        mountedProbes.push({ container, root });
+        await act(async () => root.render(React.createElement(InHeader)));
+        const panel = container.querySelector<HTMLElement>('[style*="absolute"]')!;
+        expect(panel.style.translate).toBe("100px");
+        // The fit moves Tasks out: the opener moves right by a button, the header keeps its size.
+        openerRight = 336;
+        await act(async () => {
+            container.querySelector<HTMLElement>('[data-header-item="tasks"]')!.hidden = true;
+        });
+        expect(panel.getBoundingClientRect().left).toBe(136);
+    });
+
     it("removes all document listeners when closed and unmounted", async () => {
         const removeEventListener = jest.spyOn(document, "removeEventListener");
         const close = jest.fn();
