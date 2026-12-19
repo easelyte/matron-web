@@ -132,6 +132,7 @@ import {
 import {
     briefMissionFixture,
     closedDecisionFixture,
+    waitingItemFixture,
     missionFixture,
 } from "../../src/journal/new/mission/fixtures";
 import { projectFixture, projectSummaryFixture } from "../../src/journal/new/project/fixtures";
@@ -733,6 +734,11 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     // The brief's timeline reads the mission's closed decisions on open.
     if (params.get("look.mission") === "next") {
         client.fetchMissionClosedItems = async () => ({ items: [closedDecisionFixture(now)], cursor: null });
+        // The waiting card reads each waiting item for its answers and Claude's pick.
+        client.readItem = async (num) => {
+            const ref = detail.items.find((item) => item.num === num);
+            return ref ? { item: waitingItemFixture(ref, now), comments: [] } : null;
+        };
     }
     const state: ClientState = {
         ...client.getSnapshot(),

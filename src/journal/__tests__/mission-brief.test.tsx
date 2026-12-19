@@ -23,12 +23,14 @@ import {
     prLinks,
     splitStatus,
     timelineWhen,
+    waitingAsk,
     withoutPrUrls,
 } from "../new/mission/model";
+import { MissionMount } from "../new/mission/MissionMount";
 import { MissionScreen, type MissionScreenProps } from "../new/mission/MissionScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState, Milestone, MissionDetail, TrackerItem } from "../types";
-import { trackerItem, trackerMission, trackerMissionDetail, trackerProject } from "./tracker-fixtures";
+import { trackerComment, trackerItem, trackerMission, trackerMissionDetail, trackerProject } from "./tracker-fixtures";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -481,5 +483,272 @@ describe("Done so far", () => {
         await act(async () => undefined);
         expect(loadClosedItems).toHaveBeenCalledTimes(4);
         expect(loadClosedItems).toHaveBeenLastCalledWith(null);
+    });
+});
+
+const waitingRef = (over: Partial<MissionDetail["items"][number]> = {}): MissionDetail["items"][number] => ({
+    id: "it_1",
+    num: 1,
+    kind: "question",
+    state: "open",
+    awaiting: "user",
+    title: "Pause the heartbeat too?",
+    origin_convo_id: "c1",
+    updated_at: NOW - 60 * MIN,
+    ...over,
+});
+
+const asked = (over: Partial<TrackerItem> = {}): TrackerItem =>
+    trackerItem({
+        title: "Pause the heartbeat too?",
+        actions: ["Pause it", "Keep it"],
+        recommended_action: "Keep it",
+        recommended_reason: "A reconnect still takes 4 s.",
+        ...over,
+    });
+
+describe("Waiting on you", () => {
+    it("offers the live set of answers with Claude's pick and reason", () => {
+        expect(waitingAsk(waitingRef(), asked(), [])).toEqual({
+            num: 1,
+            title: "Pause the heartbeat too?",
+            options: ["Pause it", "Keep it"],
+            notice: false,
+            recommended: "Keep it",
+            reason: "A reconnect still takes 4 s.",
+            replyTo: undefined,
+        });
+        // A pick without a reason, and none at all.
+        expect(waitingAsk(waitingRef(), asked({ recommended_reason: null }), [])).toMatchObject({
+            recommended: "Keep it",
+            reason: null,
+        });
+        expect(waitingAsk(waitingRef(), asked({ recommended_action: null }), [])).toMatchObject({
+            options: ["Pause it", "Keep it"],
+            recommended: null,
+            reason: null,
+        });
+    });
+
+    it("answers a follow-up's newer set, and none that is answered, ticked, unread or signed", () => {
+        const followUp = trackerComment({
+            id: "cm_9",
+            author: "agent",
+            actions: ["Now", "Later"],
+            recommended_action: "Later",
+            recommended_reason: "After the release.",
+            body: "Ship the patch now?",
+        });
+        expect(waitingAsk(waitingRef(), asked(), [followUp])).toMatchObject({
+            // The follow-up's own question, under the item's title: the answers are read against it.
+            title: "Ship the patch now?",
+            from: "Pause the heartbeat too?",
+            options: ["Now", "Later"],
+            replyTo: "cm_9",
+            recommended: "Later",
+            reason: "After the release.",
+        });
+        const none = (item: TrackerItem, thread: Parameters<typeof waitingAsk>[2] = []) =>
+            waitingAsk(waitingRef(), item, thread).options;
+        expect(none(asked({ chosen_action: "Keep it" }))).toEqual([]);
+        expect(none(asked({ multi_select: true }))).toEqual([]);
+        expect(none(asked(), null)).toEqual([]);
+        expect(none(asked({ step_up: true }))).toEqual([]);
+        expect(none(asked({ labels: ["consent"] }))).toEqual([]);
+        expect(none(asked({ awaiting: "agent" }))).toEqual([]);
+        expect(none(asked({ kind: "task" }))).toEqual([]);
+        // Not read yet: the ref's title alone.
+        expect(waitingAsk(waitingRef({ title: "From the list" }), null, null)).toMatchObject({
+            title: "From the list",
+            options: [],
+        });
+        expect(
+            waitingAsk(waitingRef({ kind: "notice" }), asked({ kind: "notice", actions: undefined }), []),
+        ).toMatchObject({ notice: true, options: ["Seen"], recommended: null });
+    });
+
+    it("is the page's one card, before the timeline, with the pick filled and Reply", () => {
+        const onAnswer = jest.fn();
+        const onOpenItem = jest.fn();
+        const items = [waitingRef(), waitingRef({ id: "it_2", num: 2, title: "Ship it?" })];
+        const asks = new Map([[1, waitingAsk(items[0], asked(), [])]]);
+        render({ detail: detail({}, { items }), asks, onAnswer, onOpenItem });
+        const card = one(".mn_WaitCard")!;
+        expect(card.querySelector(".mn_BriefH")!.textContent).toBe("Waiting on you2");
+        // Waiting comes first in the markup, so it is first to reach on a phone.
+        expect(card.compareDocumentPosition(one(".mn_DoneSection")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(container.querySelectorAll(".mn_Card")).toHaveLength(0);
+        expect(one(".mn_NeedsCard")).toBeNull();
+        expect(one(".mn_ChatsCard")).toBeNull();
+        const [first, second] = card.querySelectorAll(".mn_WaitAsk");
+        expect(first.querySelector(".mn_WaitAsk_rec")!.textContent).toBe(
+            "Claude would pick Keep it. A reconnect still takes 4 s.",
+        );
+        const buttons = [...first.querySelectorAll(".mn_PillButton")];
+        expect(buttons.map((b) => [b.textContent, b.className.includes("filled")])).toEqual([
+            ["Pause it", false],
+            ["Keep it", true],
+        ]);
+        act(() => (buttons[1] as HTMLElement).click());
+        expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ num: 1 }), "Keep it");
+        // Not read yet: no buttons, Open instead of Reply.
+        expect(second.querySelectorAll(".mn_PillButton")).toHaveLength(0);
+        expect(second.querySelector(".mn_WaitAsk_rec")).toBeNull();
+        act(() => (second.querySelector(".mn_WaitAsk_reply") as HTMLElement).click());
+        expect(second.querySelector(".mn_WaitAsk_reply")!.textContent).toBe("Open");
+        expect(onOpenItem).toHaveBeenCalledWith(2);
+    });
+
+    it("has no card when nothing waits", () => {
+        render({ detail: detail({}, { items: [] }) });
+        expect(one(".mn_WaitCard")).toBeNull();
+    });
+
+    it("reads each waiting item, answers with one key per tap until it lands, and hides the answered", async () => {
+        const client = new MatronJournalClient();
+        const read = jest.spyOn(client, "readItem").mockImplementation(async (num) =>
+            num === 3
+                ? { item: asked({ id: "it_3", num: 3, kind: "notice", actions: undefined }), comments: [] }
+                : {
+                      item: asked(),
+                      comments: [trackerComment({ id: "cm_9", author: "agent", actions: ["Now", "Later"] })],
+                  },
+        );
+        const answer = jest.spyOn(client, "answerConsentItem").mockResolvedValueOnce(false).mockResolvedValue(true);
+        const seen = jest.spyOn(client, "markItemSeen").mockResolvedValue(true);
+        const reload = jest.spyOn(client, "loadMission").mockResolvedValue(undefined);
+        const snapshot = jest.spyOn(client, "getSnapshot");
+        snapshot.mockReturnValue({
+            ...client.getSnapshot(),
+            trackerView: { open: true, view: "missions", selectedMissionId: 2188 },
+        } as ClientState);
+        const items = [waitingRef(), waitingRef({ id: "it_3", num: 3, kind: "notice", title: "Trace is clean" })];
+        const shown = detail({}, { items });
+        act(() =>
+            root.render(<MissionMount client={client} detail={shown} layout="brief" now={NOW} onBack={jest.fn()} />),
+        );
+        await act(async () => undefined);
+        expect(read.mock.calls.map(([num]) => num)).toEqual([1, 3]);
+        const tap = async (label: string) => {
+            const target = [...container.querySelectorAll(".mn_WaitCard .mn_PillButton")].find(
+                (b) => b.textContent === label,
+            ) as HTMLElement;
+            await act(async () => target.click());
+        };
+        await tap("Later");
+        await tap("Later");
+        expect(answer).toHaveBeenCalledTimes(2);
+        const [first, again] = answer.mock.calls;
+        expect(first.slice(0, 2)).toEqual([1, "Later"]);
+        expect(first[3]).toBe("cm_9");
+        // The failed tap's key is reused, so a retry is not a second answer.
+        expect(again[2]).toBe(first[2]);
+        const firstAsk = container.querySelectorAll(".mn_WaitAsk")[0];
+        expect(firstAsk.querySelectorAll(".mn_PillButton")).toHaveLength(0);
+        // Each settled answer reads the mission again, the refused one too.
+        expect(reload).toHaveBeenCalledTimes(2);
+        expect(reload).toHaveBeenCalledWith(2188);
+        // Another mission opened meanwhile: this one is not read over it.
+        snapshot.mockReturnValue({
+            ...client.getSnapshot(),
+            trackerView: { open: true, view: "missions", selectedMissionId: 9 },
+        } as ClientState);
+        await tap("Seen");
+        expect(seen).toHaveBeenCalledWith(3);
+        expect(reload).toHaveBeenCalledTimes(2);
+        // The item changes: read again, and its answers come back.
+        const moved = detail({}, { items: [waitingRef({ updated_at: NOW })] });
+        act(() =>
+            root.render(<MissionMount client={client} detail={moved} layout="brief" now={NOW} onBack={jest.fn()} />),
+        );
+        await act(async () => undefined);
+        expect(read).toHaveBeenCalledTimes(3);
+        expect(container.querySelectorAll(".mn_WaitAsk")[0].querySelectorAll(".mn_PillButton")).toHaveLength(2);
+    });
+});
+
+describe("Pill footer", () => {
+    const pill = (label: string) =>
+        [...container.querySelectorAll(".mn_BriefFoot_pill")].find((b) => b.textContent?.startsWith(label)) as
+            HTMLElement | undefined;
+
+    it("lists Chats, Items, Files, Decisions and About with counts, and Close mission quietly", async () => {
+        const onOpenFiles = jest.fn();
+        const loadClosedItems = jest.fn().mockResolvedValue({ items: [decision()], cursor: null });
+        render({
+            detail: detail({}, { items: [waitingRef({ kind: "decision" })] }),
+            onOpenFiles,
+            loadClosedItems,
+            onClose: jest.fn().mockResolvedValue(null),
+        });
+        await act(async () => undefined);
+        expect([...container.querySelectorAll(".mn_BriefFoot_pill")].map((b) => b.textContent)).toEqual([
+            "Chats2",
+            "Items1",
+            "Files",
+            "Decisions2",
+            "About",
+        ]);
+        act(() => pill("Files")!.click());
+        expect(onOpenFiles).toHaveBeenCalled();
+        act(() => (one(".mn_BriefFoot_close") as HTMLElement).click());
+        expect(document.querySelector(".mn_Sheet, [role='dialog']")).not.toBeNull();
+    });
+
+    it("opens the chats, decisions and about panels in turn, and Items opens the board", async () => {
+        const onOpenConversation = jest.fn();
+        const loadClosedItems = jest.fn().mockResolvedValue({ items: [decision()], cursor: "more" });
+        render({ onOpenConversation, loadClosedItems });
+        await act(async () => undefined);
+        // More closed pages to read: no decisions count yet.
+        expect(pill("Decisions")!.textContent).toBe("Decisions");
+        act(() => pill("Chats")!.click());
+        expect(pill("Chats")!.getAttribute("aria-expanded")).toBe("true");
+        const panel = document.getElementById(pill("Chats")!.getAttribute("aria-controls")!)!;
+        expect(panel.querySelectorAll(".mn_ConvoRow")).toHaveLength(2);
+        act(() => (panel.querySelector(".mn_ConvoRow") as HTMLElement).click());
+        expect(onOpenConversation).toHaveBeenCalledWith("c1");
+        act(() => pill("Decisions")!.click());
+        expect(pill("Chats")!.getAttribute("aria-expanded")).toBe("false");
+        expect(one(".mn_FootPanel .mn_DecList_title")!.textContent).toBe("Decided: Keep the heartbeat");
+        act(() => pill("About")!.click());
+        expect(one(".mn_FootPanel")!.getAttribute("aria-label")).toBe("About this mission");
+        act(() => pill("About")!.click());
+        expect(one(".mn_FootPanel")).toBeNull();
+        act(() => pill("Items")!.click());
+        expect(one(".mn_Board")).not.toBeNull();
+    });
+
+    it("says the decisions are loading, retries a failed read, and offers earlier ones", async () => {
+        const loadClosedItems = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({
+                items: [trackerItem({ id: "it_5", num: 5, kind: "task", state: "closed" })],
+                cursor: "next",
+            })
+            .mockResolvedValue({ items: [decision()], cursor: null });
+        render({ loadClosedItems });
+        act(() => pill("Decisions")!.click());
+        expect(one(".mn_FootPanel .mn_BriefEmpty")!.textContent).toBe("Loading…");
+        await act(async () => undefined);
+        const retry = () => one(".mn_FootPanel .mn_DoneDecisions button") as HTMLElement;
+        expect(retry().textContent).toBe("Try again");
+        // A failed read does not claim there are none.
+        expect(one(".mn_FootPanel")!.textContent).not.toContain("No decisions");
+        await act(async () => retry().click());
+        // Only a task on the first page: the decision may be on the next.
+        expect(one(".mn_FootPanel .mn_BriefEmpty")!.textContent).toBe("None so far.");
+        expect(retry().textContent).toBe("Earlier decisions");
+        await act(async () => retry().click());
+        expect(loadClosedItems).toHaveBeenLastCalledWith("next");
+        expect(one(".mn_FootPanel .mn_DecList_title")!.textContent).toBe("Decided: Keep the heartbeat");
+        expect(pill("Decisions")!.textContent).toBe("Decisions1");
+    });
+
+    it("has no Files pill without a project, and no Close once closed", () => {
+        render({ detail: detail({ state: "closed" }), onClose: jest.fn() });
+        expect(pill("Files")).toBeUndefined();
+        expect(one(".mn_BriefFoot_close")).toBeNull();
     });
 });

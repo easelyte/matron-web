@@ -19,8 +19,12 @@ import type {
     MissionHealth,
     MissionItemRef,
     Milestone,
+    TrackerComment,
     TrackerItem,
 } from "../../types";
+import { needsApprovalKey, newestActionSet, offeredItemActions, recommendedReason } from "../../tracker/format";
+import { rowOffersItemAnswers } from "../for-you/model";
+import { snippetText } from "../../plain-text";
 import { shortAge } from "../page/parts";
 
 export { shortAge };
@@ -277,8 +281,7 @@ export function doneRows(
         prs: prLinks(milestone.title, milestone.body),
     }));
     if (!inputsOnly) {
-        for (const item of closed) {
-            if (item.kind !== "decision" || item.state !== "closed" || item.resolution === "cancelled") continue;
+        for (const item of decidedItems(closed)) {
             rows.push({
                 kind: "decision",
                 at: item.closed_at ?? item.updated_at,
@@ -288,6 +291,13 @@ export function doneRows(
         }
     }
     return rows.sort((a, b) => b.at - a.at);
+}
+
+/** The decisions among the mission's closed items that were not cancelled, newest close first. */
+export function decidedItems(closed: readonly TrackerItem[]): TrackerItem[] {
+    return closed
+        .filter((item) => item.kind === "decision" && item.state === "closed" && item.resolution !== "cancelled")
+        .sort((a, b) => (b.closed_at ?? b.updated_at) - (a.closed_at ?? a.updated_at));
 }
 
 /**
@@ -313,4 +323,64 @@ export function decisionWords(
 export function timelineWhen(at: number, now: number): string {
     const when = fixedWhen(at, now);
     return Math.round((startOfDay(now) - startOfDay(at)) / DAY) <= 0 && when ? `Today ${when}` : when;
+}
+
+/* ---------- Waiting on you ---------- */
+
+/** One open item that waits on the user, as the Waiting card asks it. */
+export interface WaitingAsk {
+    num: number;
+    /** The question the answers answer: the item's title, or the follow-up comment that asks them. */
+    title: string;
+    /** The item's title above a follow-up's question, so the answers are read against the right one. */
+    from?: string;
+    /** The one-tap answers of the item's live set, in order; empty when it is answered in the item. */
+    options: string[];
+    /** The follow-up comment that asks `options`; absent when they are the item's own. */
+    replyTo?: string;
+    /** A notice: its one tap is Seen, which closes it. */
+    notice: boolean;
+    /** The answer Claude recommends (one of `options`) and why, each only when given. */
+    recommended: string | null;
+    reason: string | null;
+}
+
+/**
+ * What the Waiting card offers for an item: the same live set of answers For you offers (the
+ * newest set, the item's own or a follow-up's), with Claude's pick and its reason. No buttons while
+ * the item's thread is unread (`thread` null: a newer question may have replaced the item's own
+ * set), once the set is answered, for a ticked set, an approval, or an answer that must be signed
+ * on a device: those are answered in the item.
+ */
+export function waitingAsk(
+    ref: Pick<MissionItemRef, "num" | "title">,
+    item: TrackerItem | null,
+    thread: readonly TrackerComment[] | null,
+): WaitingAsk {
+    const ask: WaitingAsk = {
+        num: ref.num,
+        title: item?.title || ref.title,
+        options: [],
+        notice: false,
+        recommended: null,
+        reason: null,
+    };
+    if (!item || thread === null || item.state !== "open" || item.awaiting !== "user") return ask;
+    if (item.kind === "notice") return { ...ask, notice: true, options: ["Seen"] };
+    if (!rowOffersItemAnswers(item)) return ask;
+    const set = newestActionSet(item, offeredItemActions(item), thread);
+    if (!set || set.answered || set.multiSelect || set.actions.length === 0) return ask;
+    const comment = set.commentId ? (thread.find((entry) => entry.id === set.commentId) ?? null) : null;
+    if (set.commentId && !comment) return ask;
+    if (set.actions.some((label) => needsApprovalKey(item, label, comment))) return ask;
+    const recommended = set.recommended;
+    const question = comment ? snippetText(comment.body) : "";
+    return {
+        ...ask,
+        ...(comment ? { title: question || ask.title, from: ask.title } : {}),
+        options: set.actions,
+        replyTo: set.commentId ?? undefined,
+        recommended,
+        reason: recommended ? recommendedReason(comment ?? item, set.actions) : null,
+    };
 }

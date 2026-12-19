@@ -12,7 +12,9 @@ Please see LICENSE files in the repository root for full details.
  * section heading 15/600, body 13/400, meta 12. The head, the lead and its lines sit 12 and 6
  * apart; a section heading has 24 above it (20 on a phone) and 6 below it. Timeline rows sit 16
  * apart, a row's title 4 above its sub-line, and the date column fits "Today 10:26 AM" and
- * "Yesterday". The lead role is used for the lead only.
+ * "Yesterday". The lead role is used for the lead only. The Waiting card is the page's one
+ * surface card: its asks 6 between their lines and 10 apart, then the pill footer 24 below the
+ * sections (20 on a phone).
  *
  *   node scripts/design/mission-page.mjs [--strict]
  *
@@ -41,7 +43,6 @@ export const ELEMENTS = [
     ["lead", ".mn_BriefLead_big p"],
     ["body", ".mn_BriefLead_para p"],
     ["meta", ".mn_BriefNow"],
-    ["heading", ".mn_Card_head"],
     ["heading", ".mn_BriefH_title"],
     ["meta", ".mn_BriefH_note"],
     ["meta", ".mn_DoneRow_when"],
@@ -49,29 +50,32 @@ export const ELEMENTS = [
     ["body", ".mn_DoneRow_decided"],
     ["meta", ".mn_DoneRow_sub"],
     ["meta", ".mn_DonePr"],
+    ["item", ".mn_WaitAsk_q"],
+    ["meta", ".mn_WaitAsk_rec"],
+    ["mark", ".mn_WaitAsk_reply"],
+    ["meta", ".mn_BriefFoot_pill"],
+    ["meta", ".mn_BriefFoot_close"],
 ];
 
 /**
  * Expected gaps in px: [name, from (its bottom), to (the top of the next one after it), phone,
- * desktop, and optionally a container both must share].
+ * desktop (null: not measured there), and optionally a container both must share].
  */
 export const GAPS = [
     ["head to lead", ".mn_PageHead", ".mn_BriefLead", 12, 12],
     ["lead to paragraph", ".mn_BriefLead_big", ".mn_BriefLead_para", 6, 6],
     ["paragraph to Claude now", ".mn_BriefLead_para", ".mn_BriefNow", 6, 6],
-    [
-        // A card still follows on a phone (Needs you) until the waiting card lands: its box sits
-        // where the prototype's heading does.
-        "lead to the next section",
-        ".mn_BriefLead",
-        ".mn_BriefLead ~ .mn_Cols :is(.mn_Card, .mn_BriefSection), .mn_BriefLead ~ .mn_Card",
-        20,
-        24,
-    ],
-    ["heading to its content", ".mn_Card_head", ".mn_Card_head + *", 6, 6, ".mn_Card"],
+    // The Waiting card on a phone, the timeline's heading on a wide page.
+    ["lead to the next section", ".mn_BriefLead", ".mn_BriefCols > .mn_BriefSection", 20, 24],
+    // Side by side on a wide page.
+    ["waiting to the timeline", ".mn_WaitCard", ".mn_DoneSection", 20, null],
     ["section heading to its content", ".mn_BriefH", ".mn_BriefH + *", 6, 6, ".mn_BriefSection"],
     ["timeline row to row", ".mn_DoneRow_main", ".mn_DoneRow_main", 16, 16, ".mn_DoneList"],
     ["timeline title to sub-line", ".mn_DoneRow_title", ".mn_DoneRow_sub", 4, 4, ".mn_DoneRow"],
+    ["question to Claude's pick", ".mn_WaitAsk_q", ".mn_WaitAsk_rec", 6, 6, ".mn_WaitAsk"],
+    ["Claude's pick to the answers", ".mn_WaitAsk_rec", ".mn_WaitAsk_acts", 6, 6, ".mn_WaitAsk"],
+    ["ask to ask", ".mn_WaitAsk", ".mn_WaitAsk", 10, 10, ".mn_WaitCard"],
+    ["sections to the footer", ".mn_BriefCols", ".mn_BriefFoot", 20, 24],
 ];
 
 const TOLERANCE = 0.5;
@@ -80,7 +84,10 @@ const TOLERANCE = 0.5;
  * The findings for one page's measures: `roles` is [role, selector, [size, weight, line] | null],
  * `gaps` [name, gap | null], `leadOutside` the text of runs set in the lead role outside the lead.
  */
-export function problems(platform, { roles, gaps, leadOutside, overflow = [] }) {
+export function problems(
+    platform,
+    { roles, gaps, leadOutside, overflow = [], cards = [], waitFlat = false, beside = true },
+) {
     const out = [];
     for (const [role, selector, got] of roles) {
         if (!got) {
@@ -96,11 +103,15 @@ export function problems(platform, { roles, gaps, leadOutside, overflow = [] }) 
     }
     for (const [name, got] of gaps) {
         const want = GAPS.find(([n]) => n === name)[platform === "phone" ? 3 : 4];
+        if (want === null) continue;
         if (got === null) out.push(`gap ${name}: not on the page`);
         else if (!(Math.abs(got - want) <= TOLERANCE)) out.push(`gap ${name}: ${got}px, want ${want}`);
     }
     for (const text of leadOutside) out.push(`lead role outside the lead: "${text}"`);
     for (const text of overflow) out.push(`timeline date does not fit its column: "${text}"`);
+    for (const name of cards) out.push(`surface card besides Waiting on you: ${name}`);
+    if (waitFlat) out.push("Waiting on you is not drawn as a card");
+    if (platform === "desktop" && !beside) out.push("Waiting on you is not beside the timeline");
     return out;
 }
 
@@ -127,6 +138,7 @@ async function measure(page) {
             const measured = gaps.map(([name, from, to, phone, desktop, within]) => {
                 const want = window.innerWidth < 600 ? phone : desktop;
                 let worst = null;
+                if (want === null) return [name, null];
                 for (const a of [...host.querySelectorAll(from)].filter(visible)) {
                     const scope = within ? a.closest(within) : host;
                     if (!scope) continue;
@@ -161,7 +173,29 @@ async function measure(page) {
             const overflow = [...host.querySelectorAll(".mn_DoneRow_when")]
                 .filter((el) => visible(el) && el.scrollWidth > el.clientWidth + 0.5)
                 .map((el) => el.textContent);
-            return { roles, gaps: measured, leadOutside, overflow };
+            // A surface card: a filled, bordered, rounded box of some height that is not a control.
+            const surface = (el) => {
+                if (!visible(el) || el.closest("button, a, input, [role='tablist'], [role='switch']")) return false;
+                const cs = getComputedStyle(el);
+                const filled = cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent";
+                return (
+                    filled &&
+                    cs.borderTopStyle !== "none" &&
+                    parseFloat(cs.borderTopWidth) > 0 &&
+                    parseFloat(cs.borderTopLeftRadius) >= 8 &&
+                    el.getBoundingClientRect().height > 48
+                );
+            };
+            const cards = [...host.querySelectorAll("*")]
+                .filter((el) => surface(el) && !el.matches(".mn_WaitCard"))
+                .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join(".")}`);
+            // The Waiting card itself must be one.
+            const waitFlat = [...host.querySelectorAll(".mn_WaitCard")].some((el) => !surface(el));
+            // A wide page sets the card beside the timeline, their tops level.
+            const wait = first(".mn_WaitCard")?.getBoundingClientRect();
+            const done = first(".mn_DoneSection")?.getBoundingClientRect();
+            const beside = !!wait && !!done && Math.abs(wait.top - done.top) <= 0.5 && wait.left >= done.right;
+            return { roles, gaps: measured, leadOutside, overflow, cards, waitFlat, beside };
         },
         { elements: ELEMENTS.map(([role, selector]) => [role, selector, ROLES[role]]), gaps: GAPS },
     );
