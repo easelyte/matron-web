@@ -49,8 +49,13 @@ try {
                         const scroll = page.locator(".mj_TrackerDetail_scroll");
                         const jump = page.locator(".mn_FyDetail .mj_JumpToBottom");
                         const composer = page.locator(".mj_TrackerComposer");
-                        await scroll.evaluate((el) => {
+                        // Late layout (fonts, pills resolving) can grow the thread after one scroll, so keep
+                        // scrolling to the end until the jump button goes.
+                        await page.waitForFunction(() => {
+                            const el = document.querySelector(".mj_TrackerDetail_scroll");
                             el.scrollTop = el.scrollHeight;
+                            const button = document.querySelector(".mn_FyDetail .mj_JumpToBottom");
+                            return !button || !button.checkVisibility();
                         });
                         await jump.waitFor({ state: "hidden" });
                         await scroll.evaluate((el) => {
