@@ -602,28 +602,12 @@ Please see LICENSE files in the repository root for full details.
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
-/* The session's subtitle in full, which the header row may have shed: box, agent, model and
-   effort, working folder. */
-[data-look="new"] .mn_UsagePanel_details {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: var(--matron-space-2) var(--matron-space-5);
-    margin: 0;
-    padding-top: var(--matron-space-5);
-    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+/* Model, effort, working folder on one muted line. */
+[data-look="new"] .mn_UsagePanel_footer {
+    overflow: hidden;
+    color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
-}
-
-[data-look="new"] .mn_UsagePanel_details dt {
-    color: var(--matron-text-secondary);
-}
-
-[data-look="new"] .mn_UsagePanel_details dd {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    color: var(--matron-text-primary);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -875,7 +859,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"]
     .mj_EventTile[data-self="false"]
     :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
-    > .mj_Markdown {
+    > .mj_Markdown,
+[data-look="new"] .mj_EventTile[data-self="false"] .mn_CaptionBubble {
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
@@ -896,7 +881,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatView_body
     .mj_EventTile[data-self="false"]
     :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
-    > .mj_Markdown {
+    > .mj_Markdown,
+[data-look="new"].mj_ChatView_body .mj_EventTile[data-self="false"] .mn_CaptionBubble {
     width: fit-content;
     max-width: var(--mn-agent-bubble-max);
     padding: var(--matron-space-4) var(--matron-space-5);
@@ -917,7 +903,8 @@ Please see LICENSE files in the repository root for full details.
 
 /* Own: right-aligned, own-bubble fill, no avatar and no time inside the bubble. */
 [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
-[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
+[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated,
+[data-look="new"] .mj_EventTile[data-self="true"] .mn_CaptionBubble {
     max-width: var(--mn-pending-bubble-max);
     min-height: 0;
     padding: var(--matron-space-small-gap) var(--matron-space-5);
@@ -1719,7 +1706,8 @@ Please see LICENSE files in the repository root for full details.
         .mj_EventTile[data-self="false"]
         :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
         > .mj_Markdown,
-    [data-look="new"] .mj_EventTile .mj_Markdown {
+    [data-look="new"] .mj_EventTile .mj_Markdown,
+    [data-look="new"] .mj_EventTile[data-self] .mn_CaptionBubble {
         font-size: var(--matron-type-row-title);
         line-height: var(--matron-line-chat-ratio);
     }
@@ -2769,4 +2757,43 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-2) var(--matron-space-5);
     font-size: var(--matron-type-meta);
     color: var(--matron-text-secondary);
+}
+
+/* Reply with a quote: the hover button and the swipe glyph in the jump button's look. */
+[data-look="new"] .mj_QuoteReplyHover {
+    width: var(--matron-size-control-small);
+    height: var(--matron-size-control-small);
+    background: var(--matron-surface-card);
+    box-shadow:
+        0 0 0 var(--matron-border-hair) var(--matron-line-default),
+        var(--matron-shadow-float);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_QuoteReplyHover svg {
+    width: var(--matron-size-glyph-small);
+    height: var(--matron-size-glyph-small);
+}
+
+[data-look="new"] .mj_QuoteReplyHover:hover,
+[data-look="new"] .mj_QuoteReplyHover:focus-visible {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_QuoteReplySwipe {
+    width: var(--matron-height-button);
+    height: var(--matron-height-button);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_QuoteReplySwipe_armed {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"].mj_HeaderMenu.mj_QuoteReplySelection {
+    padding: var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
 }

@@ -1,0 +1,144 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The agent's recommended answer (`recommended_action`, with an optional `recommended_reason`):
+ * the item detail draws that button as the primary one and the others as secondary, with the
+ * reason as one muted line under the buttons, and the For you row offers it as its filled button.
+ */
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import type { MatronJournalClient } from "../client";
+import { fromTrackerItem, rowButton } from "../new/for-you/model";
+import { recommendedAction, recommendedReason } from "../tracker/format";
+import { ItemDetail } from "../tracker/ItemDetail";
+import type { TrackerComment, TrackerItem } from "../types";
+import { fakeSeen, trackerComment, trackerItem } from "./tracker-fixtures";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const BUTTONS = ["Approve", "Hold", "Rework"];
+
+const question = (over: Partial<TrackerItem> = {}): TrackerItem =>
+    trackerItem({ kind: "question", state: "open", awaiting: "user", actions: BUTTONS, ...over });
+
+function fakeClient(): MatronJournalClient {
+    return {
+        seen: fakeSeen(),
+        getSnapshot: jest.fn().mockReturnValue({ selectedConversationId: "c1", conversations: [] }),
+        commentItem: jest.fn().mockResolvedValue(true),
+        postTrackerComment: jest.fn().mockResolvedValue({ ok: true }),
+        loadMissions: jest.fn().mockResolvedValue(undefined),
+        loadItem: jest.fn().mockResolvedValue(undefined),
+        spawnConsentRows: jest.fn().mockResolvedValue({ request: null, outcome: null }),
+        canReplyToQueue: jest.fn().mockReturnValue(false),
+        readQueueEvents: jest.fn().mockResolvedValue([]),
+        addLiveListener: jest.fn().mockReturnValue(() => undefined),
+        subscribe: jest.fn().mockReturnValue(() => undefined),
+        readItem: jest.fn(),
+        trackerItemRevision: jest.fn().mockReturnValue("0:0"),
+    } as unknown as MatronJournalClient;
+}
+
+const roots: Root[] = [];
+afterEach(() => {
+    act(() => roots.splice(0).forEach((root) => root.unmount()));
+    document.body.innerHTML = "";
+});
+
+async function mount(item: TrackerItem, comments: TrackerComment[] = []): Promise<HTMLDivElement> {
+    const container = document.createElement("div");
+    document.body.append(container);
+    await act(async () => {
+        const root = createRoot(container);
+        roots.push(root);
+        root.render(<ItemDetail item={item} comments={comments} client={fakeClient()} onBack={jest.fn()} />);
+    });
+    return container;
+}
+
+const recommended = (container: HTMLElement): string[] =>
+    [...container.querySelectorAll(".mj_TrackerAction_recommended")].map((b) => b.textContent ?? "");
+const reasons = (container: HTMLElement): string[] =>
+    [...container.querySelectorAll(".mj_TrackerActions_reason")].map((p) => p.textContent ?? "");
+
+describe("recommendedAction", () => {
+    it("names an offered label, and nothing for a missing, stale, non-string or multi-select one", () => {
+        expect(recommendedAction({ recommended_action: "Hold" }, BUTTONS)).toBe("Hold");
+        expect(recommendedAction({}, BUTTONS)).toBeNull();
+        expect(recommendedAction({ recommended_action: null }, BUTTONS)).toBeNull();
+        expect(recommendedAction({ recommended_action: "Later" }, BUTTONS)).toBeNull();
+        expect(recommendedAction({ recommended_action: 3 as unknown as string }, BUTTONS)).toBeNull();
+        expect(recommendedAction({ recommended_action: "Hold", multi_select: true }, BUTTONS)).toBeNull();
+    });
+
+    it("gives the reason only with a recommendation", () => {
+        expect(recommendedReason({ recommended_action: "Hold", recommended_reason: " Wait " }, BUTTONS)).toBe("Wait");
+        expect(recommendedReason({ recommended_action: "Later", recommended_reason: "Wait" }, BUTTONS)).toBeNull();
+        expect(recommendedReason({ recommended_action: "Hold", recommended_reason: "  " }, BUTTONS)).toBeNull();
+    });
+});
+
+describe("the item detail draws the recommended answer as the primary button", () => {
+    it("marks the item's recommended button until the user has chosen, with the reason under the buttons", async () => {
+        const container = await mount(
+            question({ recommended_action: "Hold", recommended_reason: "Review is still open" }),
+        );
+        expect(recommended(container)).toEqual(["Hold"]);
+        expect(reasons(container)).toEqual(["Review is still open"]);
+        const row = container.querySelector(".mj_TrackerItemActions")!;
+        expect(row.nextElementSibling?.classList.contains("mj_TrackerActions_reason")).toBe(true);
+        // Without a recommendation nothing is marked; once the user has chosen, the choice is.
+        expect(recommended(await mount(question()))).toEqual([]);
+        const chosen = await mount(
+            question({ recommended_action: "Hold", recommended_reason: "Why", chosen_action: "Approve" }),
+        );
+        expect(recommended(chosen)).toEqual([]);
+        expect(reasons(chosen)).toEqual([]);
+    });
+
+    it("marks a follow-up question's recommended button under that comment", async () => {
+        const ask = trackerComment({
+            id: "ic_q",
+            author: "agent",
+            body: "Which colour?",
+            actions: ["Red", "Blue"],
+            recommended_action: "Blue",
+            recommended_reason: "Matches the logo",
+        });
+        const container = await mount(question({ actions: [], awaiting: "user" }), [ask]);
+        expect(recommended(container)).toEqual(["Blue"]);
+        expect(reasons(container)).toEqual(["Matches the logo"]);
+    });
+});
+
+describe("the For you row fills the recommended answer", () => {
+    it("offers the recommended label as its filled button", () => {
+        const item = fromTrackerItem(question({ recommended_action: "Rework" }), {}, []);
+        expect(rowButton(item)).toEqual({ label: "Rework", filled: true });
+    });
+
+    it("follows the newest set's recommendation, and falls back to the first answer without one", () => {
+        const thread = [
+            trackerComment({ id: "ic_b", author: "agent", actions: ["Now", "Later"], recommended_action: "Later" }),
+        ];
+        expect(rowButton(fromTrackerItem(question({ recommended_action: "Rework" }), {}, thread))).toEqual({
+            label: "Later",
+            filled: true,
+        });
+        expect(rowButton(fromTrackerItem(question(), {}, []))).toEqual({ label: "Approve", filled: true });
+    });
+
+    it("does not resurface the item's own recommendation when its thread is not read", () => {
+        // A follow-up was answered, so the item waits on the agent and the row reads no thread: a later
+        // set may have replaced the item's own, so its old recommendation is not filled.
+        const waiting = question({ awaiting: "agent", comment_count: 2, recommended_action: "Rework" });
+        expect(rowButton(fromTrackerItem(waiting, {}, undefined))).toEqual({ label: "Approve", filled: true });
+    });
+});

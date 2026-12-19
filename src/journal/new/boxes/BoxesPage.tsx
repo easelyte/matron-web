@@ -58,27 +58,25 @@ export function BoxesPage({ client, state }: { client: MatronJournalClient; stat
     const session = useCallback(() => client.sessionGeneration, [client]);
 
     // The new frame names this page Boxes, as its rail and tab bar do. There the screen's own head is
-    // the one title and the rail or tab bar is the way out, so the bar keeps only the history arrows.
+    // the one title and carries the history arrows (as For you, Memories and Search do), so the page
+    // has no top bar of its own; the rail or tab bar is the way out.
     const newLook = useLook("shell") === "new";
-    const opsTitle = newLook ? "Boxes" : "Ops";
     return (
         <div className="mj_BoxesPage" data-spec="boxes.page" data-look="new">
-            <div className="mj_TrackerPane_top mj_BoxesPage_top">
-                {newLook ? null : (
-                    <>
-                        <button
-                            type="button"
-                            className="mj_IconButton mj_TrackerPane_close"
-                            aria-label={`Close ${opsTitle.toLowerCase()}`}
-                            onClick={() => client.closeOpsView()}
-                        >
-                            <CloseIcon />
-                        </button>
-                        <h1 className="mj_TrackerPane_title">{opsTitle}</h1>
-                    </>
-                )}
-                <ShellHistoryArrows at="ops" />
-            </div>
+            {newLook ? null : (
+                <div className="mj_TrackerPane_top mj_BoxesPage_top">
+                    <button
+                        type="button"
+                        className="mj_IconButton mj_TrackerPane_close"
+                        aria-label="Close ops"
+                        onClick={() => client.closeOpsView()}
+                    >
+                        <CloseIcon />
+                    </button>
+                    <h1 className="mj_TrackerPane_title">Ops</h1>
+                    <ShellHistoryArrows at="ops" />
+                </div>
+            )}
             <div className="mj_BoxesPage_body">
                 <div className="mj_BoxesPage_column">
                     <BoxesMount
@@ -93,6 +91,7 @@ export function BoxesPage({ client, state }: { client: MatronJournalClient; stat
                         usageTokens={usageTokens}
                         onUsageVisible={setUsageOpen}
                         session={session}
+                        headerEnd={newLook ? <ShellHistoryArrows at="ops" /> : undefined}
                     />
                 </div>
             </div>

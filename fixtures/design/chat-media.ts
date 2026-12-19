@@ -31,12 +31,34 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
                 caption,
             });
         audio("mix", "mixed-landscape-review-with-a-very-long-name.wav", 30);
+        // Sent as files: a user's audio without as_file counts as a voice note.
         audio("a", "track-a.wav", 30);
         events.at(-1)!.sender = "user:alice";
+        events.at(-1)!.payload.as_file = true;
         audio("b", "track-b.wav", undefined, "Two options for the short cut");
         events.at(-1)!.sender = "user:alice";
+        events.at(-1)!.payload.as_file = true;
         audio("voice", "voice-note.wav", 30, "Use the quieter option.");
         events.at(-1)!.sender = "user:alice";
+        return events;
+    }
+    if (cases === "audio-words") {
+        // A voice note whose words the journal kept (payload transcript): they fold into its bubble,
+        // once from each side.
+        for (const [sender, words] of [
+            ["agent:alice", "The polling change is in. Wakeups are down to twelve a minute."],
+            ["user:alice", "Anton, can you tell me what are the recipes we chose for the last shopping batch?"],
+        ]) {
+            add("file", {
+                blob_ref: "fixture-audio-words-" + events.length,
+                filename: "voice-note.wav",
+                content_type: "audio/wav",
+                size: 96000,
+                duration: 30,
+                transcript: words,
+            });
+            events.at(-1)!.sender = sender;
+        }
         return events;
     }
     let imageId = 0;
@@ -91,6 +113,29 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
             size,
             caption,
         });
+    if (cases === "captions") {
+        // One captioned message per shape, from both sides: the caption is its own text bubble under the media.
+        const one = "Why not move this title into the header above?";
+        const long =
+            "The list is close. Two things before it ships: the title should move into the window header so the table starts higher, and the status column needs a fixed width so the bars line up across rows.";
+        const file = (name: string, caption: string) =>
+            add("file", { blob_ref: `fixture-${name}`, name, filename: name, size: 92_000, caption });
+        for (const sender of ["user:alice", "agent:alice"]) {
+            const from = events.length;
+            image(1600, 700, one);
+            ts += 180_000;
+            image(390, 844, long);
+            ts += 180_000;
+            for (let i = 0; i < 3; i++) image(640, 480, i === 2 ? "Three views of the same ridge." : undefined);
+            ts += 180_000;
+            video(1, 1000, "Screen recording of the bug, it starts at 0:12.");
+            ts += 180_000;
+            file("plan.docx", "Here is the plan we discussed. The dates in section 3 are still open.");
+            ts += 180_000;
+            for (const event of events.slice(from)) event.sender = sender;
+        }
+        return events;
+    }
     image(360, 600, "Portrait landscape with a long caption that wraps at the edge of the picture.");
     image(960, 240, "Wide landscape");
     for (let i = 0; i < 3; i++) image(640, 480, i === 2 ? "Three views" : undefined);
@@ -124,7 +169,7 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
 
 export function chatMediaBlob(id: string): Blob | undefined {
     if (id.startsWith("fixture-audio-")) {
-        // 30 seconds of generated silent PCM, no recording or external bytes.
+        // 30 seconds of a generated tone, no recording or external bytes.
         const bytes = new Uint8Array(44 + 8000 * 30);
         const view = new DataView(bytes.buffer);
         const str = (offset: number, value: string) =>
@@ -144,7 +189,11 @@ export function chatMediaBlob(id: string): Blob | undefined {
         view.setUint16(34, 8, true);
         str(36, "data");
         view.setUint32(40, bytes.length - 44, true);
-        bytes.fill(128, 44);
+        // A tone whose loudness swells and fades, so a voice note's decoded wave is not flat.
+        for (let i = 0; i < 8000 * 30; i++) {
+            const loud = 0.15 + 0.85 * Math.abs(Math.sin(i / 8000 / 1.7));
+            bytes[44 + i] = 128 + Math.round(Math.sin(i / 9) * 100 * loud);
+        }
         return new Blob([bytes], { type: "audio/wav" });
     }
     const match = /^fixture-landscape-(\d+)-(\d+)-(\d+)$/.exec(id);

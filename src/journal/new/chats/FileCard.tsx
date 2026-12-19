@@ -175,7 +175,7 @@ export function FileCard({ client, mediaId, filename, contentType, size, caption
     const cardOpen = ownViewer ? undefined : "";
     const attrs = fileChipAttrs(mediaId, filename, mime, size);
     const half = Math.ceil(filename.length / 2);
-    return (
+    const card = (
         <div className="mn_FileCard" data-group={group} ref={ref}>
             <header>
                 <span className="mn_FileCardBadge">{fileBadge(filename)}</span>
@@ -268,7 +268,14 @@ export function FileCard({ client, mediaId, filename, contentType, size, caption
                         )}
                     </div>
                 ))}
-            {caption && <div className="mn_FileCardCaption">{caption}</div>}
+        </div>
+    );
+    if (!caption) return card;
+    // As with media: the card at its own size, then the caption as an ordinary text bubble under it.
+    return (
+        <div className="mn_MediaWithCaption">
+            {card}
+            <div className="mn_FileCardCaption mn_CaptionBubble">{caption}</div>
         </div>
     );
 }

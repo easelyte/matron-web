@@ -117,7 +117,8 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
 }
 
-[data-look="new"] .mj_SubChatPane_row {
+[data-look="new"] .mj_SubChatPane_row,
+[data-look="new"] .mj_SubChatPane_row .mn_CaptionBubble {
     align-self: flex-start;
     max-width: 100%;
     box-sizing: border-box;
@@ -129,7 +130,8 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
 }
 
-[data-look="new"] .mj_SubChatPane_row[data-self="true"] {
+[data-look="new"] .mj_SubChatPane_row[data-self="true"],
+[data-look="new"] .mj_SubChatPane_row[data-self="true"] .mn_CaptionBubble {
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-own-bubble);
     box-shadow: none;
@@ -206,6 +208,36 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
     width: min(calc(var(--matron-width-list) * 0.85), var(--mn-pending-bubble-max));
     padding: var(--matron-space-small-gap) var(--matron-space-5);
+}
+
+/* A voice note with its words: one bubble, as in the prototype. The bubble is the player's width and
+   the words wrap inside it: they take no part in sizing the bubble (width 0) and then fill it. */
+[data-look="new"] :is(.mj_VoiceNoteTranscript, .mj_VoiceNoteTranscribing) {
+    box-sizing: border-box;
+    width: 0;
+    min-width: 100%;
+    margin-top: var(--matron-space-2);
+    padding: 0 var(--matron-space-5) var(--matron-space-small-gap);
+    border: 0;
+    color: inherit;
+    font-style: normal;
+}
+
+[data-look="new"] .mj_VoiceNoteTranscribing {
+    opacity: 0.8;
+}
+
+/* The player's own width is a share of a bubble that has no width of its own yet, so it counts as
+   auto there. With words the note's block gets the prototype's width instead and the player fills it. */
+[data-look="new"] div:has(> .mn_VoicePlayer):has(> :is(.mj_VoiceNoteTranscript, .mj_VoiceNoteTranscribing)) {
+    width: calc(var(--matron-width-list) * 0.85);
+    max-width: 100%;
+}
+
+[data-look="new"]
+    div:has(> .mn_VoicePlayer):has(> :is(.mj_VoiceNoteTranscript, .mj_VoiceNoteTranscribing))
+    > .mn_VoicePlayer {
+    width: 100%;
 }
 
 [data-look="new"] .mn_VoicePlayer_play,

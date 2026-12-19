@@ -305,6 +305,34 @@ export function modelLine(model: string, effort: string | null | undefined): str
     return level ? `${model} · ${level}` : model;
 }
 
+// "claude-opus-5-5" / "opus[1m]" -> "Opus": the model family as a word. An id with no known
+// family is shown as given, minus a vendor prefix.
+export function friendlyModel(model: string): string {
+    const family = /(opus|sonnet|haiku|fable)/i.exec(model)?.[1];
+    if (family) return family[0].toUpperCase() + family.slice(1).toLowerCase();
+    return model.replace(/^(claude|gpt|openai|anthropic)[-/]/i, "").trim() || model;
+}
+
+// "/home/sam/work/x" -> "~/work/x" (also /Users/sam, /root); other paths are left as they are.
+export function tildePath(path: string): string {
+    return path.replace(/^(?:\/home\/[^/]+|\/Users\/[^/]+|\/root)(?=\/|$)/, "~");
+}
+
+// The usage popover's one-line footer: "Opus · high · ~/work/studio-digest". Any part that is
+// missing is left out with its separator. `title` carries the unshortened values.
+export function sessionFooter(
+    status: Pick<SessionStatus, "model" | "effort" | "workdir"> | undefined,
+): { text: string; title: string } | undefined {
+    const model = status?.model?.trim();
+    const effort = status?.effort?.trim();
+    const workdir = status?.workdir?.trim();
+    const text = [model && friendlyModel(model), effort, workdir && tildePath(workdir)]
+        .filter(Boolean)
+        .join(" \u00b7 ");
+    if (!text) return undefined;
+    return { text, title: [model, effort, workdir].filter(Boolean).join(" \u00b7 ") };
+}
+
 // Absolute context size (tokens) past which the chat offers to compact. Absolute, not a
 // fraction of the window: the concern is cost, latency and recall at large sizes, which a
 // 1M-window model shares. Same threshold as the Apple clients.

@@ -257,6 +257,30 @@ it("counts completed and failed children in the new sidebar icon", async () => {
     expect(client.getSnapshot().subChatPane?.childId).toBe(child.id);
 });
 
+it("leaves the ring to the lease: a running subagent alone does not draw it", async () => {
+    const client = await render(true);
+    const avatar = (): Element => container.querySelector(".mn_ChatRow .mn_ChatAvatar")!;
+    const show = async (conversations: Conversation[]): Promise<void> => {
+        await act(async () => {
+            (client as unknown as { patch: (update: Partial<ClientState>) => void }).patch({
+                conversations,
+                collapsedSubagentParentIds: new Set([parent.id]),
+            });
+        });
+    };
+    // A child row stuck at running (it never got its last status) is not evidence on its own.
+    await show([{ ...parent, session_state: "waiting" }, child]);
+    expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(false);
+    // The bridge's lease covers background subagents: with it, the quieter ring.
+    await show([{ ...parent, session_state: "waiting", background_until: Date.now() + 60_000 }, child]);
+    expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(true);
+    expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(true);
+    // A running turn keeps the full ring.
+    await show([parent, child]);
+    expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(true);
+    expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(false);
+});
+
 it("switches sibling transcripts and shows only reported context and model", async () => {
     const client = await render(true);
     const sibling = {

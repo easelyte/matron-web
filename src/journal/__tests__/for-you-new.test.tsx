@@ -505,6 +505,31 @@ describe("For you look switch in the tracker pane", () => {
         expect(detail.querySelector("textarea")!.getAttribute("placeholder")).toBe("Reply to build-1…");
     });
 
+    it("lays the detail pane out as header, one scrolling thread, then the reply bar", () => {
+        setLook("for-you", "new");
+        const opened = fixtureTrackerItem(ITEMS, 106)!;
+        render({
+            inboxItems: [opened.item],
+            trackerView: { view: "inbox", selectedItemId: 106 },
+            trackerItem: { item: opened.item, comments: opened.comments },
+        } as Partial<ClientState>);
+        const pane = container.querySelector(".mn_FyDetail")!;
+        const item = pane.querySelector(".mj_TrackerDetail")!;
+        // The item is the pane's only child, and its parts run in the order the column pins them.
+        expect(pane.children).toHaveLength(1);
+        expect(pane.firstElementChild).toBe(item);
+        const parts = [...item.children].map((child) => child.className);
+        const head = parts.indexOf("mj_TrackerDetail_head");
+        const thread = parts.indexOf("mj_TrackerDetail_scroll");
+        const bar = parts.indexOf("mj_TrackerComposer");
+        expect(head).toBeGreaterThanOrEqual(0);
+        expect(thread).toBeGreaterThan(head);
+        expect(bar).toBeGreaterThan(thread);
+        // The bar is outside the thread, so scrolling the thread never moves it.
+        expect(item.querySelector(".mj_TrackerDetail_scroll .mj_TrackerComposer")).toBeNull();
+        expect(item.querySelector(".mj_TrackerDetail_scroll")!.contains(item.querySelector("textarea"))).toBe(false);
+    });
+
     it("names an approval as one in the new look's detail header", () => {
         setLook("for-you", "new");
         const opened = fixtureTrackerItem(ITEMS, 101)!;

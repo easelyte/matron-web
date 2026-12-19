@@ -221,6 +221,12 @@ export const prototypeDrawings = {
             {path("M19 4.5V8h-3.5")}
         </>
     ),
+    reply: (
+        <>
+            {path("m9 17-5-5 5-5")}
+            {path("M20 18v-2a4 4 0 0 0-4-4H4")}
+        </>
+    ),
     scales: (
         <>
             {path("M12 4v15M7 19h10M5 7h14")}

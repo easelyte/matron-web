@@ -121,7 +121,7 @@ const entry = (key: string): HTMLButtonElement =>
 function arrowHosts(): Element[] {
     return [...container.querySelectorAll(".mn_ShellHistory")].map((arrows) =>
         arrows.closest(
-            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_BoxesPage_top, .mj_TrackerPane_top, .mn_FyHeader, .mn_MemHeader, .mn_MemBar, .mn_Search_header, .mn_ShellNotFound',
+            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mn_Boxes_head, .mj_TrackerPane_top, .mn_FyHeader, .mn_MemHeader, .mn_MemBar, .mn_Search_header, .mn_ShellNotFound',
         )!,
     );
 }
@@ -189,17 +189,17 @@ describe("where Back and Forward sit in the installed window", () => {
         await settle();
         const hosts = arrowHosts();
         expect(hosts).toHaveLength(1);
-        expect(hosts[0].matches(".mj_TrackerPane_top:not(.mj_BoxesPage_top)")).toBe(true);
+        expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
     });
 
-    it("moves them to the Ops header on Ops, side by side", async () => {
+    it("moves them to the Boxes title row on Boxes, side by side", async () => {
         mockWindow(1200, true);
         await render(signedInClient([convo("c1")]));
         await act(async () => entry("ops").click());
         await settle();
         const hosts = arrowHosts();
         expect(hosts).toHaveLength(1);
-        expect(hosts[0].matches(".mj_BoxesPage_top")).toBe(true);
+        expect(hosts[0].matches(".mn_Boxes_head")).toBe(true);
     });
 
     it("puts them in the chat's header when the chat is shown stacked", async () => {
@@ -258,10 +258,10 @@ describe("where Back and Forward sit in the installed window", () => {
     });
 
     it.each([
-        ["For you", "decisions", ".mj_TrackerPane_top:not(.mj_BoxesPage_top)"],
-        ["Projects", "projects", ".mj_TrackerPane_top:not(.mj_BoxesPage_top)"],
-        ["Ops", "ops", ".mj_BoxesPage_top"],
-    ])("puts them in %s's own top bar at wide widths, never the hidden Chats list", async (_name, nav, bar) => {
+        ["For you", "decisions", ".mj_TrackerPane_top"],
+        ["Projects", "projects", ".mj_TrackerPane_top"],
+        ["Boxes", "ops", ".mn_Boxes_head"],
+    ])("puts them in %s's own header row at wide widths, never the hidden Chats list", async (_name, nav, bar) => {
         for (const width of [1280, 900, 760]) {
             mockWindow(width, true);
             await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));

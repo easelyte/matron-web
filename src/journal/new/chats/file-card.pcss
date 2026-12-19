@@ -151,17 +151,15 @@ Please see LICENSE files in the repository root for full details.
         height: 240px;
     }
 }
-/* A caption is an agent message's text: same padding, type and colour as the message bubble. */
-[data-look="new"] :is(.mn_FileCardCaption, .mn_ExpiredCaption) {
+/* A caption under an expired file: same padding, type and colour as the message bubble. A file
+   card's caption is the message bubble itself (chat-media.pcss, chat-screen.pcss). */
+[data-look="new"] .mn_ExpiredCaption {
     padding: var(--matron-space-4) var(--matron-space-5);
     font-size: var(--matron-type-body);
     line-height: var(--matron-line-chat-ratio);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
     color: var(--matron-text-primary);
-}
-[data-look="new"] .mn_FileCardCaption {
-    border-top: var(--matron-border-hair) solid var(--matron-line-default);
 }
 /* A caption under an expired file has no card to sit in, so it is its own bubble. */
 [data-look="new"] .mn_ExpiredCaption {
@@ -175,7 +173,7 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--matron-shadow-glass);
 }
 @media (max-width: 599px) {
-    [data-look="new"] :is(.mn_FileCardCaption, .mn_ExpiredCaption) {
+    [data-look="new"] .mn_ExpiredCaption {
         font-size: var(--matron-type-row-title);
     }
 }

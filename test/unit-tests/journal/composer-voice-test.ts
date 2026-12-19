@@ -13,6 +13,8 @@ import { MatronJournalClient } from "../../../src/journal/client";
 import { MatronApp } from "../../../src/journal/components";
 import { loadChatsSkin } from "../../../src/journal/chats-look";
 import { reloadLooks, setLook } from "../../../src/journal/look";
+import { addQuote, makeQuote, quotesFor, resetQuotesForTests } from "../../../src/journal/quote-lists";
+import { quoteDraftKey, syncQuoteAccount } from "../../../src/journal/quote-reply";
 import * as voiceRecorder from "../../../src/journal/voice-recorder";
 import type { ClientState, Conversation, PendingMessage, Session } from "../../../src/journal/types";
 
@@ -752,6 +754,35 @@ describe("Composer voice recording", () => {
         await advance(0);
 
         expect(sendVoiceNote.mock.calls[0][3]).toBeUndefined();
+    });
+
+    it("never takes the quotes waiting above the field: the note sends the typed caption, the chips stay", async () => {
+        resetQuotesForTests();
+        syncQuoteAccount(SESSION);
+        const draft = quoteDraftKey(SESSION, "A")!;
+        addQuote(
+            makeQuote({
+                draft,
+                convoId: "A",
+                seq: 4,
+                author: "Opus",
+                label: "Opus",
+                time: "9:00",
+                text: "Ready?",
+                passage: false,
+            })!,
+        );
+        const client = makeClient();
+        const sendVoiceNote = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        const { container } = await renderComposer(false, client);
+        await typeDraft(container, "yes");
+
+        await startRecording(container);
+        await click(container, "Stop and send voice message");
+        await advance(0);
+
+        expect(sendVoiceNote.mock.calls[0][3]).toBe("yes");
+        expect(quotesFor(draft).map((quote) => quote.text)).toEqual(["Ready?"]);
     });
 
     it("restores focus to the mic after discard completion", async () => {

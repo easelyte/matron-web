@@ -89,6 +89,19 @@ describe("chat media runs", () => {
         recording.payload.as_file = true;
         expect(audioEvent(recording)).toBe(true);
     });
+    it("keeps any user-sent audio that is not a file out of the media card, as a voice note", () => {
+        const memo = event(9, {
+            sender: "user:alice",
+            type: "file",
+            payload: { blob_ref: "audio-9", filename: "memo-from-phone.m4a", content_type: "audio/mp4" },
+        });
+        expect(audioEvent(memo)).toBe(false);
+        memo.payload.as_file = true;
+        expect(audioEvent(memo)).toBe(true);
+        expect(audioEvent({ ...memo, sender: "agent:alice", payload: { ...memo.payload, as_file: undefined } })).toBe(
+            true,
+        );
+    });
     it("does not join media separated by an event hidden from the rendered rows", () => {
         const a = event(1),
             b = event(3),

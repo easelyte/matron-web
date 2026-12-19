@@ -9,6 +9,7 @@ import type { MatronJournalClient } from "../../client";
 import { mediaRenderKind } from "../../media-viewer";
 import type { TurnSegment } from "../../turn-assembly";
 import { asString, mediaFileName, type JournalEvent } from "../../types";
+import { isVoiceNote } from "../../voice-note-fold";
 
 // The MIME type wins over the extension: a voice note or an audio upload is often a .webm with
 // an audio/* type, and must stay an audio file.
@@ -22,7 +23,9 @@ export function audioEvent(event: JournalEvent): boolean {
     const name = mediaFileName(event.payload);
     return (
         event.type === "file" &&
-        (event.payload.as_file === true || (!event.payload.voice_note && !/^voice-note\./i.test(name))) &&
+        // Any voice note (by the shared definition) keeps its own player, title and words.
+        (event.payload.as_file === true ||
+            (!isVoiceNote(event) && !event.payload.voice_note && !/^voice-note\./i.test(name))) &&
         mediaRenderKind(false, asString(event.payload.content_type), name) === "audio"
     );
 }

@@ -567,6 +567,45 @@ describe("DesktopNotifier", () => {
         expect(notification.shown.map((shown) => shown.options?.body)).toEqual(["Turn finished"]);
     });
 
+    it("gives each frame of a replay batch its own prior state", async () => {
+        const api: Api = {
+            notifySettings: jest
+                .fn()
+                .mockResolvedValue({ mode: "all", events: { other_done: true }, has_coordinator: false }),
+            coordinator: jest.fn().mockResolvedValue({ convo_id: null }),
+        };
+        const { client, notifier, notification } = setup({ api });
+        signedIn(client, { conversations: [conversation("c2", { session_state: "running" })] });
+        notifier.start();
+        await flush();
+        // A batch: the turn ends, a background lease follows, a new turn starts. Every frame is
+        // tracked before any is classified, and the list already reads the batch's last state.
+        const ended = event({ type: "session_status", payload: { state: "waiting" } });
+        const lease = event({ type: "session_status", payload: { state: "waiting", background_until: NOW + 60_000 } });
+        const next = event({ type: "session_status", payload: { state: "running" } });
+        for (const f of [ended, lease, next]) frame(client, f);
+        signedIn(client, { conversations: [conversation("c2", { session_state: "running", last_seq: 1 })] });
+        for (const f of [ended, lease, next]) deliver(client, f);
+        expect(notification.shown.map((shown) => shown.options?.body)).toEqual(["Turn finished"]);
+    });
+
+    it("never alerts for a silent status, even running to waiting", async () => {
+        const api: Api = {
+            notifySettings: jest
+                .fn()
+                .mockResolvedValue({ mode: "all", events: { other_done: true }, has_coordinator: false }),
+            coordinator: jest.fn().mockResolvedValue({ convo_id: null }),
+        };
+        const { client, notifier, notification } = setup({ api });
+        signedIn(client, { conversations: [conversation("c2", { session_state: "running" })] });
+        notifier.start();
+        await flush();
+        const ended = event({ type: "session_status", payload: { state: "waiting", silent: true } });
+        frame(client, ended);
+        deliver(client, ended);
+        expect(notification.shown).toHaveLength(0);
+    });
+
     it("notifies only what needs the user until the settings have been read", async () => {
         const api: Api = {
             notifySettings: jest.fn().mockRejectedValue(new Error("offline")),

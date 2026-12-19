@@ -41,20 +41,9 @@ import { isBoxDevice } from "./boxes";
 import { getLook } from "./look";
 import { JournalDatabase } from "./database";
 import { mergeSessionStatus } from "./status";
-import {
-    parseRoutine,
-    parseRoutineList,
-    type Routine,
-    type RoutineDraft,
-    routineErrorMessage,
-    routineFormError,
-    routineRequestBody,
-    routineRunMessage,
-    RoutineRules,
-    ROUTINES_UNSUPPORTED,
-    sortRoutines,
-} from "./routines";
+import type { Routine, RoutineDraft } from "./routines";
 import { newestOwnMessageSeq } from "./jump-to-message";
+import { VoiceNoteLookups } from "./voice-note-lookups";
 import { othersLinkMessage, parseOwnTrackerUrl, parseTrackerLinkPath, type TrackerLinkPath } from "./link-path";
 import {
     DEFAULT_PIN_LIMIT,
@@ -821,6 +810,10 @@ export class MatronJournalClient {
     // File previews: one FilesApi bound to the current session, built lazily on first use
     // and torn down (blob URLs revoked) on sign-out. Mirrors the mediaUrls ownership model.
     private filesApiInstance?: FilesApi;
+    /** The journal's words for voice notes whose bridge copy is not in the timeline. */
+    public readonly voiceNoteLookups = new VoiceNoteLookups((mediaId, waitSeconds) =>
+        this.api ? this.api.mediaTranscript(mediaId, waitSeconds) : Promise.reject(new Error("Not signed in")),
+    );
     // Blob ids the server answered 404 for: reaped, permanently. Never re-requested.
     private readonly expiredMedia = new Set<string>();
     private readonly readHighWater = new Map<string, number>();
@@ -1293,6 +1286,7 @@ export class MatronJournalClient {
         this.filesApiInstance?.dispose();
         this.filesApiInstance = undefined;
         this.expiredMedia.clear();
+        this.voiceNoteLookups.clear();
         this.startIntents = startedSessionIntents();
         this.newVerdictPending.clear();
         // The archived-conversations key is deliberately left in place: it is a per-device
@@ -4282,7 +4276,9 @@ export class MatronJournalClient {
         const gen = ++this.routinesGen;
         this.patchRoutines({ loading: true });
         try {
-            const list = parseRoutineList(await api.routines());
+            // The GET goes out at once; the generation check below covers a write landing meanwhile.
+            const [{ parseRoutineList }, raw] = await Promise.all([routineRules(), api.routines()]);
+            const list = parseRoutineList(raw);
             if (this.api !== api || this.routinesGen !== gen) return;
             if (!list) {
                 this.patchRoutines({ loading: false, error: "The journal sent a malformed routines list." });
@@ -4301,18 +4297,20 @@ export class MatronJournalClient {
 
     /** Pause (false) or resume (true). Resolves to the message to show, or undefined. */
     public async setRoutineEnabled(id: string, enabled: boolean): Promise<string | undefined> {
+        const rules = await loadRoutineRules();
+        if (typeof rules === "string") return rules;
         const api = this.api;
         if (!api || this.state.routines?.busyIds?.has(id)) return undefined;
         this.markRoutineBusy(id, true);
         try {
             const raw = await api.patchRoutine(id, { enabled });
             if (this.api !== api) return undefined;
-            this.replaceRoutine(routineIn(raw));
+            this.replaceRoutine(rules, routineIn(rules, raw));
             return undefined;
         } catch (error) {
             if (this.api !== api) return undefined;
             if (error instanceof JournalApiError && error.status === 404) void this.loadRoutines();
-            return routineFailure(error, false);
+            return routineFailure(rules, error, false);
         } finally {
             if (this.api === api) this.markRoutineBusy(id, false);
         }
@@ -4323,14 +4321,16 @@ export class MatronJournalClient {
      * which refetches the list. Resolves to null once the journal took it, otherwise the reason.
      */
     public async runRoutine(id: string): Promise<string | null> {
+        const rules = await loadRoutineRules();
+        if (typeof rules === "string") return rules;
         const api = this.api;
         if (!api || this.state.routines?.busyIds?.has(id)) return null;
         this.markRoutineBusy(id, true);
         try {
-            const message = routineRunMessage(await api.runRoutine(id));
+            const message = rules.routineRunMessage(await api.runRoutine(id));
             return this.api === api ? message : null;
         } catch (error) {
-            return this.api === api ? routineFailure(error, false) : null;
+            return this.api === api ? routineFailure(rules, error, false) : null;
         } finally {
             if (this.api === api) this.markRoutineBusy(id, false);
         }
@@ -4346,10 +4346,13 @@ export class MatronJournalClient {
         name: string,
         draft: RoutineDraft,
     ): Promise<string | undefined> {
+        const rules = await loadRoutineRules();
+        if (typeof rules === "string") return rules;
         const api = this.api;
         if (!api) return "Not signed in.";
         const isNew = existingId === undefined;
         if (isNew && !this.state.routines?.list) await this.loadRoutines();
+        const { routineErrorMessage, routineFormError, routineRequestBody, RoutineRules, ROUTINES_UNSUPPORTED } = rules;
         const problem = routineFormError(name, draft);
         if (problem) return problem;
         const routines = this.state.routines;
@@ -4371,24 +4374,26 @@ export class MatronJournalClient {
                 ? await api.createRoutine({ ...body, name, tz: draft.tz })
                 : await api.patchRoutine(existingId, body);
             if (this.api !== api) return undefined;
-            this.replaceRoutine(routineIn(raw));
+            this.replaceRoutine(rules, routineIn(rules, raw));
             return undefined;
         } catch (error) {
             if (this.api !== api) return undefined;
             // An edit of a routine deleted elsewhere: drop it from the list, as a pause does.
             if (!isNew && error instanceof JournalApiError && error.status === 404) void this.loadRoutines();
-            return routineFailure(error, isNew);
+            return routineFailure(rules, error, isNew);
         }
     }
 
     /** DELETE /routines/:key. A routine already gone counts as deleted. */
     public async deleteRoutine(id: string): Promise<string | undefined> {
+        const rules = await loadRoutineRules();
+        if (typeof rules === "string") return rules;
         const api = this.api;
         if (!api) return "Not signed in.";
         try {
             await api.deleteRoutine(id);
         } catch (error) {
-            if (!(error instanceof JournalApiError && error.status === 404)) return routineFailure(error, false);
+            if (!(error instanceof JournalApiError && error.status === 404)) return routineFailure(rules, error, false);
         }
         if (this.api !== api) return undefined;
         // Any load in flight was asked before the delete: its answer may still have the routine.
@@ -4411,14 +4416,14 @@ export class MatronJournalClient {
 
     // One routine's fresh copy goes into the list at once, before the marker's refetch lands. Any
     // load already in flight was asked before this write, so its answer is dropped.
-    private replaceRoutine(routine: Routine | null): void {
+    private replaceRoutine(rules: RoutineRulesModule, routine: Routine | null): void {
         if (!routine) {
             void this.loadRoutines();
             return;
         }
         this.routinesGen += 1;
         const others = (this.state.routines?.list ?? []).filter((row) => row.id !== routine.id);
-        this.patchRoutines({ list: sortRoutines([...others, routine]), loading: false });
+        this.patchRoutines({ list: rules.sortRoutines([...others, routine]), loading: false });
     }
 
     private scheduleRoutinesRefetch(): void {
@@ -8021,15 +8026,38 @@ function coordinatorIdIn(raw: unknown): string | null | undefined {
     return typeof id === "string" ? id || null : undefined;
 }
 
+/**
+ * The routines rules and wording. Only the Coordinator sheets call the routines methods, and they
+ * import this module themselves, so it ships in their chunk rather than at startup, and is already
+ * loaded by the time a sheet calls in.
+ *
+ * Each write loads it before reading any state or sending its request, never between a response
+ * and the state update: a yield there would let another write (a delete racing a pause) land first
+ * and then be undone. The list read fetches it alongside the GET, under its generation check.
+ */
+type RoutineRulesModule = typeof import("./routines");
+function routineRules(): Promise<RoutineRulesModule> {
+    return import("./routines");
+}
+
+/** The rules, or the message to show if their chunk could not be fetched. */
+async function loadRoutineRules(): Promise<RoutineRulesModule | string> {
+    try {
+        return await routineRules();
+    } catch (error) {
+        return errorMessage(error);
+    }
+}
+
 /** The `{routine}` of a create or edit answer, or null when malformed. */
-function routineIn(raw: unknown): Routine | null {
-    return parseRoutine(raw && typeof raw === "object" ? (raw as { routine?: unknown }).routine : undefined);
+function routineIn(rules: RoutineRulesModule, raw: unknown): Routine | null {
+    return rules.parseRoutine(raw && typeof raw === "object" ? (raw as { routine?: unknown }).routine : undefined);
 }
 
 /** A failed routines write in the sheet's words. */
-function routineFailure(error: unknown, collection: boolean): string {
+function routineFailure(rules: RoutineRulesModule, error: unknown, collection: boolean): string {
     if (error instanceof JournalApiError) {
-        const message = routineErrorMessage(error.status, error.body, collection);
+        const message = rules.routineErrorMessage(error.status, error.body, collection);
         if (message) return message;
     }
     return errorMessage(error);

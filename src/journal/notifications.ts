@@ -560,6 +560,8 @@ const CHANNEL = "matron-desktop-notifications";
 // Events older than this when they arrive (a reconnect replaying what was missed) only update the
 // list: a burst of stale notifications after a laptop wakes says nothing the badge does not.
 export const STALE_EVENT_MS = 2 * 60_000;
+// How many recent status frames per conversation keep their prior state (see sessionStates).
+const SESSION_BEFORES_KEPT = 256;
 
 function defaultEnvironment(): NotifierEnvironment {
     const nav = typeof navigator === "undefined" ? undefined : navigator;
@@ -611,7 +613,12 @@ export class DesktopNotifier {
     // Each conversation's session state as the journal frames reached this tab, and the state
     // before the latest session_status frame. Every tab sees every frame, but only one applies
     // each event, so the client's own conversation list can miss the "running" another tab applied.
-    private readonly sessionStates = new Map<string, { seq: number; state: string; before: string | undefined }>();
+    // `befores` keeps the state before each recent frame by seq: a replay batch tracks all its frames
+    // before any is classified, so each one must find its own prior state, not the batch's last.
+    private readonly sessionStates = new Map<
+        string,
+        { seq: number; state: string; befores: Map<number, string | undefined> }
+    >();
     // The notification on screen per conversation, closed on sign-out.
     private readonly open = new Map<string, NotificationLike>();
     private coordinatorId: string | null = null;
@@ -977,13 +984,17 @@ export class DesktopNotifier {
         // without a frame).
         const row = this.client.getSnapshot().conversations.find((candidate) => candidate.id === event.convo_id);
         const before = row && (!known || row.last_seq > known.seq) ? row.session_state : known?.state;
-        this.sessionStates.set(event.convo_id, { seq: event.seq, state: event.payload.state, before });
+        const befores = known?.befores ?? new Map<number, string | undefined>();
+        befores.set(event.seq, before);
+        // Bounded: a frame is classified right after it is tracked, so only a batch's worth is needed.
+        while (befores.size > SESSION_BEFORES_KEPT) befores.delete(befores.keys().next().value as number);
+        this.sessionStates.set(event.convo_id, { seq: event.seq, state: event.payload.state, befores });
     }
 
     /** The session state before this event: from the frames when they saw it, else the client's list. */
     private stateBefore(event: JournalEvent, previous: Conversation | undefined): string | undefined {
         const known = event.type === "session_status" ? this.sessionStates.get(event.convo_id) : undefined;
-        return known && known.seq === event.seq ? known.before : previous?.session_state;
+        return known?.befores.has(event.seq) ? known.befores.get(event.seq) : previous?.session_state;
     }
 
     private onJournalEvent(event: JournalEvent, previous: Conversation | undefined): void {

@@ -363,19 +363,24 @@ describe("new chat screen", () => {
                 expect(menu.getAttribute("data-look")).toBe("new");
                 expect(menu.classList.contains("mn_Menu_opaque")).toBe(false);
                 const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-                expect(items.map((item) => item.textContent)).toEqual(["Copy", "Copy as Markdown", "View source"]);
+                expect(items.map((item) => item.textContent)).toEqual([
+                    "Reply",
+                    "Copy",
+                    "Copy as Markdown",
+                    "View source",
+                ]);
                 expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(1);
                 expect(document.activeElement).toBe(items[0]);
                 return items;
             };
             let items = await open();
-            await act(async () => items[0].click());
+            await act(async () => items[1].click());
             expect(copy).toHaveBeenLastCalledWith("Hello café");
             items = await open();
-            await act(async () => items[1].click());
+            await act(async () => items[2].click());
             expect(copy).toHaveBeenLastCalledWith("**Hello** café");
             items = await open();
-            await act(async () => items[2].click());
+            await act(async () => items[3].click());
             const dialog = container.querySelector<HTMLElement>('[aria-label="Event source"]')!;
             expect(dialog.querySelector(".mj_EventSource_grab")).not.toBeNull();
             const json = JSON.stringify(event, null, 2);
@@ -396,6 +401,56 @@ describe("new chat screen", () => {
             copy.mockRestore();
         }
     });
+
+    it.each(["user:alice", "agent:claude"])(
+        "keeps a captioned image from %s one message: card and caption bubble in one row and one menu",
+        async (sender) => {
+            const image: JournalEvent = {
+                seq: 3,
+                convo_id: "c1",
+                ts: T + 2000,
+                sender,
+                type: "image",
+                payload: {
+                    blob_ref: "media-a",
+                    filename: "wide.png",
+                    content_type: "image/png",
+                    dims: { width: 1600, height: 700 },
+                    caption: "Why not move this title up?",
+                },
+            };
+            const copy = jest.spyOn(clipboard, "copyText").mockResolvedValue(true);
+            try {
+                const client = await render({ events: [...EVENTS, image] });
+                jest.spyOn(client, "mediaPreviewUrl").mockResolvedValue("blob:media-a");
+                await lookOn();
+                const card = body().querySelector<HTMLElement>(".mn_MediaCard")!;
+                const caption = body().querySelector<HTMLElement>(".mn_CaptionBubble")!;
+                expect(caption.textContent).toBe("Why not move this title up?");
+                expect(card.contains(caption)).toBe(false);
+                expect(card.classList.contains("mn_MediaCard_captioned")).toBe(false);
+                // One row: no second sender line or avatar between the card and its caption.
+                const row = card.closest(".mj_EventTile")!;
+                expect(caption.closest(".mj_EventTile")).toBe(row);
+                expect(caption.closest(".mn_MediaWithCaption")).toBe(card.parentElement);
+                expect(row.querySelectorAll(".mj_SenderName")).toHaveLength(sender.startsWith("agent:") ? 1 : 0);
+                await act(async () => {
+                    caption.dispatchEvent(
+                        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+                    );
+                });
+                const menu = container.querySelector(".mj_EventRowMenu")!;
+                const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+                expect(items.map((item) => item.textContent)).toContain("View source");
+                await act(async () => items.find((item) => item.textContent === "View source")!.click());
+                expect(container.querySelector('[aria-label="Event source"] pre')?.textContent).toBe(
+                    JSON.stringify(image, null, 2),
+                );
+            } finally {
+                copy.mockRestore();
+            }
+        },
+    );
 
     it("uses the new chat look on the portaled command palette and shares the composer's rows", async () => {
         await lookOn();
@@ -599,6 +654,21 @@ describe("new chat screen", () => {
         expect(bar().getAttribute("aria-expanded")).toBe("false");
         await act(async () => patchState(client, { selectedConversationId: "c1" }));
         expect(bar().getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("shows no pinned summary in the Coordinator chat, but keeps it in other chats", async () => {
+        await lookOn();
+        const summary = "• First line";
+        const client = await render({
+            conversations: [
+                { ...CONVERSATION, summary, summary_updated_at: T },
+                { ...CONVERSATION, id: "c2", summary, summary_updated_at: T },
+            ],
+            coordinatorConvoId: CONVERSATION.id,
+        });
+        expect(container.querySelector(".mj_PinnedSummary")).toBeNull();
+        await act(async () => patchState(client, { selectedConversationId: "c2" }));
+        expect(container.querySelector(".mj_PinnedSummary")).not.toBeNull();
     });
 
     it("renders a single summary bullet followed by prose as paragraphs, with just the header control", async () => {
@@ -1081,6 +1151,67 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(target?.textContent).toContain("Alert reply");
         expect(target?.classList.contains("mj_EventTile_focused")).toBe(true);
         expect(client.getSnapshot().focusTarget).toBeUndefined();
+    });
+
+    it("shows a routine-started briefing in full in Quiet, while the turn's steps and replies stay folded", async () => {
+        await lookOn();
+        const routine = { turn_causes: [{ kind: "routine" }] };
+        const briefingBody = [
+            "## Morning briefing",
+            "",
+            "- Release checklist: two items left, both waiting on review.",
+            "- Billing migration: the dry run passed; the cut-over is booked for Thursday.",
+            "- Nothing needs you before noon.",
+        ].join("\n");
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 2000,
+                type: "tool_output",
+                payload: { ...routine, command: "git status", output: "clean" },
+            },
+            { ...EVENTS[1], seq: 4, ts: T + 3000, payload: { ...routine, body: "Routine reply" } },
+            {
+                ...EVENTS[1],
+                seq: 5,
+                ts: T + 4000,
+                payload: { ...routine, body: briefingBody, briefing_id: "b1" },
+            },
+            {
+                ...EVENTS[1],
+                seq: 6,
+                ts: T + 5000,
+                type: "tool_output",
+                payload: { ...routine, command: "ls", output: "" },
+            },
+        ];
+        await render({
+            coordinatorConvoId: CONVERSATION.id,
+            events,
+            userSettings: { notices: true, display_mode: "quiet" },
+        });
+        const briefing = body().querySelector<HTMLElement>('[data-event-id="5"]');
+        expect(briefing).not.toBeNull();
+        expect(briefing!.closest(".mj_SystemGroup")).toBeNull();
+        expect(briefing!.querySelector(".mj_BriefingBadge")).not.toBeNull();
+        for (const line of [
+            "Morning briefing",
+            "Release checklist: two items left, both waiting on review.",
+            "Billing migration: the dry run passed; the cut-over is booked for Thursday.",
+            "Nothing needs you before noon.",
+        ])
+            expect(briefing!.textContent).toContain(line);
+        // The briefing breaks the run: the step and reply before it, and the step after, still fold.
+        const folds = [...body().querySelectorAll<HTMLDetailsElement>(".mj_SystemGroup")];
+        expect(folds).toHaveLength(2);
+        expect(folds[0].textContent).toContain("Routine reply");
+        expect(folds.every((fold) => !fold.open && !fold.textContent?.includes("Morning briefing"))).toBe(true);
+        expect(
+            folds[0].compareDocumentPosition(briefing!) & Node.DOCUMENT_POSITION_FOLLOWING &&
+                briefing!.compareDocumentPosition(folds[1]) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
     });
 
     it.each([
@@ -1719,6 +1850,48 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(panel.textContent).not.toContain("5-hour");
     });
 
+    describe("usage popover footer", () => {
+        const openPanel = async (sessionStatus: Record<string, unknown>): Promise<Element> => {
+            setPane(1440, 1440);
+            await render({ sessionStatus: { ...STATUS, ...sessionStatus } });
+            await lookOn();
+            await settle();
+            await act(async () =>
+                header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
+            );
+            return header().querySelector(".mn_UsagePanel")!;
+        };
+
+        it("ends in one muted line: model, effort, folder", async () => {
+            const panel = await openPanel({
+                model: "claude-opus-5-5",
+                effort: "high",
+                workdir: "/home/sam/work/example-app",
+            });
+            const footer = panel.querySelector(".mn_UsagePanel_footer")!;
+            expect(footer.textContent).toBe("Opus \u00b7 high \u00b7 ~/work/example-app");
+            expect(footer.getAttribute("title")).toBe("claude-opus-5-5 \u00b7 high \u00b7 /home/sam/work/example-app");
+            expect(footer.parentElement!.lastElementChild).toBe(footer);
+        });
+
+        it("leaves out a missing effort, with no empty segment", async () => {
+            const panel = await openPanel({
+                model: "claude-opus-5-5",
+                effort: undefined,
+                workdir: "~/work/example-app",
+            });
+            expect(panel.querySelector(".mn_UsagePanel_footer")!.textContent).toBe("Opus \u00b7 ~/work/example-app");
+        });
+
+        it("drops the Box, Agent, Model and Working folder rows", async () => {
+            const panel = await openPanel({ model: "claude-opus-5-5", effort: "high", workdir: "/srv/app" });
+            expect(panel.querySelector(".mn_UsagePanel_details, dl, dt, dd")).toBeNull();
+            for (const label of ["Box", "Agent", "Model and effort", "Working folder"]) {
+                expect(panel.textContent).not.toContain(label);
+            }
+        });
+    });
+
     it("reconciles the popover's weekly quota with the active account window, not the newest report", async () => {
         setPane(500);
         const now = Date.now();
@@ -2223,7 +2396,7 @@ describe("new chat screen: timeline styles", () => {
             /width: fit-content;\s*max-width: var\(--mn-agent-bubble-max\);[^}]*background: var\(--matron-surface-card\);[^}]*box-shadow: var\(--matron-shadow-glass\);/,
         );
         expect(css).toMatch(
-            /\.mj_EventTile\[data-self="true"\] \.mj_EventTile_line\.mj_EventTile_line_dated \{[^}]*background: var\(--matron-surface-own-bubble\);/,
+            /\.mj_EventTile\[data-self="true"\] \.mj_EventTile_line\.mj_EventTile_line_dated,\s*\[data-look="new"\] \.mj_EventTile\[data-self="true"\] \.mn_CaptionBubble \{[^}]*background: var\(--matron-surface-own-bubble\);/,
         );
     });
 });

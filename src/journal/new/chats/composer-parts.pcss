@@ -225,6 +225,32 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-status-failed);
 }
 
+/* A quote chip: the file chip with who and when, then two lines of the quoted text (one on a
+   phone), its glyph level with the first line. */
+[data-look="new"].mj_ChatView_body .mj_QuoteChip .mj_StagedAttachment_icon {
+    align-self: flex-start;
+    margin-top: var(--matron-space-1);
+}
+
+[data-look="new"].mj_ChatView_body .mj_QuoteChip_text {
+    color: var(--matron-text-secondary);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mj_ChatView_body .mj_QuoteChip {
+        max-width: 100%;
+        flex: 1 1 100%;
+    }
+
+    [data-look="new"].mj_ChatView_body .mj_QuoteChip .mj_StagedAttachment_meta {
+        flex: 1 1 auto;
+    }
+
+    [data-look="new"].mj_ChatView_body .mj_StagedAttachment_detail.mj_QuoteChip_text {
+        -webkit-line-clamp: 1;
+    }
+}
+
 /* Keep the progress meter below the file detail when a send is in flight. */
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_queued,
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_uploading {
