@@ -6,12 +6,13 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * Reply with a quote: how a message becomes a quote and the markdown it sends (quote-reply.ts has
- * the lists). Only the lazily loaded Reply controls use this, so it stays out of the first load:
+ * Reply with a quote: how a message becomes a quote, the markdown it sends, and adding and
+ * removing quotes (quote-reply.ts has the lists and the send). Only the lazily loaded Reply controls use this, so it stays out of the first load:
  * each quote carries its finished block, and a send just joins them.
  */
 
-import { joinQuoted, type Quote } from "./quote-reply";
+import { useSyncExternalStore } from "react";
+import { joinQuoted, MAX_QUOTES, type Quote, quotesFor, setQuotes, subscribeQuotes } from "./quote-reply";
 
 /** A whole message quotes at most this many characters; a selected passage quotes as selected. */
 export const WHOLE_MESSAGE_CHARS = 280;
@@ -97,4 +98,34 @@ export function makeQuote(fields: Omit<Quote, "key" | "text" | "block"> & { text
     if (!text) return null;
     const quote = { ...fields, text };
     return { ...quote, key: `${fields.seq}:${text}`, block: quoteBlock(quote) };
+}
+
+// ---- adding and removing (the Reply controls and the chips) ----
+
+const NONE: readonly Quote[] = [];
+
+/** Adds a quote to its conversation: "duplicate" when it is already there, "full" at MAX_QUOTES. */
+export function addQuote(quote: Quote): "added" | "duplicate" | "full" {
+    const list = quotesFor(quote.draft);
+    if (list.some((entry) => entry.key === quote.key)) return "duplicate";
+    if (list.length >= MAX_QUOTES) return "full";
+    setQuotes(quote.draft, [...list, quote]);
+    return "added";
+}
+
+export function removeQuote(draft: string, key: string): void {
+    const list = quotesFor(draft);
+    if (!list.some((entry) => entry.key === key)) return;
+    setQuotes(
+        draft,
+        list.filter((entry) => entry.key !== key),
+    );
+}
+
+export function useQuotes(draft: string | undefined): readonly Quote[] {
+    return useSyncExternalStore(
+        subscribeQuotes,
+        () => quotesFor(draft),
+        () => NONE,
+    );
 }

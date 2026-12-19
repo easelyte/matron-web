@@ -32,8 +32,6 @@ Please see LICENSE files in the repository root for full details.
  * changes or signs out, so one account never sees or sends another's quotes.
  */
 
-import { useSyncExternalStore } from "react";
-
 export interface Quote {
     /** Identifies the quote in its conversation's list: the message and the quoted text. */
     key: string;
@@ -68,13 +66,20 @@ export const isCommandText = (typed: string): boolean => typed.trimStart().start
 
 /**
  * What a send carries: the quotes waiting in `draft` and the typed text, or the typed text alone
- * when it is a slash command (the quotes then stay for the next message). `sent` is the quotes it
- * took, for clearQuotes once the message is safely queued.
+ * when it is a slash command (the quotes then stay for the next message). `drop` clears the quotes
+ * it took (`sent`) once the message is safely queued, keeping any added meanwhile.
  */
-export function quotedSend(draft: string | undefined, typed: string): { text: string; sent: readonly Quote[] } {
+export function quotedSend(
+    draft: string | undefined,
+    typed: string,
+): { text: string; sent: readonly Quote[]; drop: () => void } {
     const waiting = quotesFor(draft);
-    if (!waiting.length || isCommandText(typed)) return { text: typed, sent: EMPTY };
-    return { text: joinQuoted(waiting, typed), sent: waiting };
+    const sent = isCommandText(typed) ? EMPTY : waiting;
+    return {
+        text: sent.length ? joinQuoted(sent, typed) : typed,
+        sent,
+        drop: () => draft && clearQuotes(draft, sent),
+    };
 }
 
 // ---- the per-conversation lists ----
@@ -109,36 +114,27 @@ export function syncQuoteAccount(session: QuoteAccount | null | undefined): void
     emit();
 }
 
+/** Replaces a list and tells the subscribers (useQuotes). */
+export function setQuotes(draft: string, list: readonly Quote[]): void {
+    lists.set(draft, list);
+    emit();
+}
+
+/** Subscribes to every list's changes (useSyncExternalStore). */
+export const subscribeQuotes = (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+};
+
 export function quotesFor(draft: string | undefined): readonly Quote[] {
     return (draft && lists.get(draft)) || EMPTY;
-}
-
-/** Adds a quote to its conversation: "duplicate" when it is already there, "full" at MAX_QUOTES. */
-export function addQuote(quote: Quote): "added" | "duplicate" | "full" {
-    const list = quotesFor(quote.draft);
-    if (list.some((entry) => entry.key === quote.key)) return "duplicate";
-    if (list.length >= MAX_QUOTES) return "full";
-    lists.set(quote.draft, [...list, quote]);
-    emit();
-    return "added";
-}
-
-export function removeQuote(draft: string, key: string): void {
-    const list = quotesFor(draft);
-    if (!list.some((entry) => entry.key === key)) return;
-    lists.set(
-        draft,
-        list.filter((entry) => entry.key !== key),
-    );
-    emit();
 }
 
 /** Removes the newest quote (Esc in the field); false when there is none. */
 export function removeLastQuote(draft: string): boolean {
     const list = quotesFor(draft);
     if (!list.length) return false;
-    lists.set(draft, list.slice(0, -1));
-    emit();
+    setQuotes(draft, list.slice(0, -1));
     return true;
 }
 
@@ -146,22 +142,7 @@ export function removeLastQuote(draft: string): boolean {
 export function clearQuotes(draft: string, sent: readonly Quote[] = quotesFor(draft)): void {
     const list = quotesFor(draft);
     const next = list.filter((entry) => !sent.includes(entry));
-    if (next.length === list.length) return;
-    lists.set(draft, next);
-    emit();
-}
-
-const subscribe = (listener: () => void): (() => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-};
-
-export function useQuotes(draft: string | undefined): readonly Quote[] {
-    return useSyncExternalStore(
-        subscribe,
-        () => quotesFor(draft),
-        () => EMPTY,
-    );
+    if (next.length !== list.length) setQuotes(draft, next);
 }
 
 export function resetQuotesForTests(): void {

@@ -14,16 +14,22 @@ import { MatronApp, resetCoordinatorEventsForTests } from "../components";
 import { reloadLooks, setLook } from "../look";
 import { MarkdownBody } from "../markdown";
 import { formatMessageTime } from "../room-sender";
-import { formatQuotedMessage, makeQuote, quoteExcerpt, quoteLink, withoutQuoteBlocks } from "../quote-format";
 import {
     addQuote,
+    formatQuotedMessage,
+    makeQuote,
+    quoteExcerpt,
+    quoteLink,
+    removeQuote,
+    withoutQuoteBlocks,
+} from "../quote-format";
+import {
     clearQuotes,
     MAX_QUOTES,
     quoteDraftKey,
     quotedSend,
     quotesFor,
     removeLastQuote,
-    removeQuote,
     resetQuotesForTests,
     syncQuoteAccount,
 } from "../quote-reply";
@@ -230,11 +236,13 @@ describe("each conversation's quotes", () => {
 
     it("sends a slash command as typed and leaves the quotes for the next message", () => {
         addQuote(quote(1, "one"));
-        expect(quotedSend(C1, "  /compact")).toEqual({ text: "  /compact", sent: [] });
+        expect(quotedSend(C1, "  /compact")).toMatchObject({ text: "  /compact", sent: [] });
         const send = quotedSend(C1, "ok");
         expect(send.text).toBe("> [Opus, 14:02](matron://convo/c1#seq-1)\n>\n> one\n\nok");
         expect(send.sent).toEqual(quotesFor(C1));
-        expect(quotedSend(C2, "ok")).toEqual({ text: "ok", sent: [] });
+        expect(quotedSend(C2, "ok")).toMatchObject({ text: "ok", sent: [] });
+        send.drop();
+        expect(quotesFor(C1)).toEqual([]);
     });
 });
 
@@ -420,9 +428,12 @@ describe.each([
             }),
         );
         expect(chips()).toHaveLength(1);
+        // The Esc that removes a chip is spent: a side panel's Esc handler leaves it alone.
+        const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
         await act(async () => {
-            field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            field().dispatchEvent(escape);
         });
+        expect(escape.defaultPrevented).toBe(true);
         expect(chips()).toEqual([]);
     });
 

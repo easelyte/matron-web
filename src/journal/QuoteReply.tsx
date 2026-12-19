@@ -21,13 +21,15 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CloseIcon, ReplyIcon } from "./icons";
+import { CloseIcon } from "./icons";
+import { ReplyIcon } from "./reply-icon";
+import type { ChatsSkin } from "./chats-look";
 import type { Feedback } from "./feedback";
 import { markdownToPlainText } from "./markdown";
-import { makeQuote, withoutQuoteBlocks } from "./quote-format";
-import { addQuote, MAX_QUOTES, type Quote, removeQuote } from "./quote-reply";
+import { addQuote, makeQuote, removeQuote, useQuotes, withoutQuoteBlocks } from "./quote-format";
+import { MAX_QUOTES, quoteDraftKey } from "./quote-reply";
 import { formatMessageTime } from "./room-sender";
-import { asString, type JournalEvent } from "./types";
+import { asString, displaySender, type JournalEvent, type Session } from "./types";
 import "./quote-reply.pcss";
 
 /** The text messages a quote can come from. */
@@ -401,32 +403,42 @@ export function QuoteReplyLayer({
 }
 
 /**
- * Adds a message (or a passage of it, `text`) to the list `draft`. A refused one (already there,
+ * Adds a message (or a passage of it, `text`) to its chat's quotes. A refused one (already there,
  * or the list is full) moves the caret to the field too, as the Reply control pressed goes away.
  */
 export function quoteEvent(
     event: JournalEvent,
     text: string | undefined,
     {
-        draft,
-        author,
-        label,
+        session,
+        skin,
+        coordinator,
         feedback,
-        field,
+        panel,
     }: {
-        draft: string;
-        author: string;
-        label: string;
+        session: Session | null | undefined;
+        /** The new look's skin, which names an agent by its model. */
+        skin: ChatsSkin | undefined;
+        coordinator: string | null | undefined;
         feedback?: (feedback: Feedback) => void;
-        field: () => HTMLTextAreaElement | null | undefined;
+        /** The timeline: the composer it belongs to gets the caret. */
+        panel: React.RefObject<HTMLElement | null>;
     },
 ): void {
+    const draft = quoteDraftKey(session, event.convo_id);
+    if (!draft) return;
+    const own = event.sender.startsWith("user:");
+    const author = own
+        ? displaySender(event.sender)
+        : event.convo_id === coordinator && skin
+          ? "Coordinator"
+          : (skin?.messageAgentName(event) ?? displaySender(event.sender));
     const quote = makeQuote({
         draft,
         convoId: event.convo_id,
         seq: event.seq,
         author,
-        label,
+        label: own && author === session?.username ? "You" : author,
         time: formatMessageTime(event.ts),
         // A whole message quotes what it said, not the quotes it carried itself.
         text: text ?? markdownToPlainText(withoutQuoteBlocks(asString(event.payload.body))),
@@ -434,20 +446,33 @@ export function quoteEvent(
     });
     const added = quote ? addQuote(quote) : "duplicate";
     if (added === "full") feedback?.({ message: `${MAX_QUOTES} quotes at most. Remove one first.`, failed: true });
-    if (added !== "added") field()?.focus();
+    if (added !== "added")
+        panel.current
+            ?.closest(".mj_ChatView_body")
+            ?.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input")
+            ?.focus();
 }
 
-/** The quotes above the composer, in the attachment tray's chip look. */
+/**
+ * The quotes above the composer, in the attachment tray's chip look. A new one puts the caret in
+ * the field, ready for the reply; so does removing one, as its button goes away.
+ */
 export function QuoteTray({
     draft,
-    quotes,
-    onRemoved,
+    field,
 }: {
-    /** The list the chips are in (quoteDraftKey). */
+    /** The list the chips show (quoteDraftKey). */
     draft: string;
-    quotes: readonly Quote[];
-    onRemoved: () => void;
-}): React.ReactElement {
+    field: React.RefObject<HTMLTextAreaElement | null>;
+}): React.ReactElement | null {
+    const quotes = useQuotes(draft);
+    const seen = useRef({ draft, count: quotes.length });
+    useEffect(() => {
+        const before = seen.current;
+        seen.current = { draft, count: quotes.length };
+        if (before.draft === draft && quotes.length > before.count) field.current?.focus();
+    }, [draft, quotes.length, field]);
+    if (!quotes.length) return null;
     return (
         <div className="mj_AttachmentTray mj_QuoteTray" role="list" aria-label="Quotes">
             {quotes.map((quote) => (
@@ -472,7 +497,7 @@ export function QuoteTray({
                         title="Remove"
                         onClick={() => {
                             removeQuote(draft, quote.key);
-                            onRemoved();
+                            field.current?.focus();
                         }}
                     >
                         <CloseIcon aria-hidden />
