@@ -601,6 +601,21 @@ describe("new chat screen", () => {
         expect(bar().getAttribute("aria-expanded")).toBe("false");
     });
 
+    it("shows no pinned summary in the Coordinator chat, but keeps it in other chats", async () => {
+        await lookOn();
+        const summary = "• First line";
+        const client = await render({
+            conversations: [
+                { ...CONVERSATION, summary, summary_updated_at: T },
+                { ...CONVERSATION, id: "c2", summary, summary_updated_at: T },
+            ],
+            coordinatorConvoId: CONVERSATION.id,
+        });
+        expect(container.querySelector(".mj_PinnedSummary")).toBeNull();
+        await act(async () => patchState(client, { selectedConversationId: "c2" }));
+        expect(container.querySelector(".mj_PinnedSummary")).not.toBeNull();
+    });
+
     it("renders a single summary bullet followed by prose as paragraphs, with just the header control", async () => {
         await lookOn();
         const summary = "- Status\n\nThe release is ready.";
