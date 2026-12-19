@@ -92,18 +92,27 @@ export function missionLink(serverUrl: string, user: string, num: number): strin
 /** The page's two layouts: today's cards, or the brief (lead, done timeline, waiting card). */
 export type MissionLayout = "cards" | "brief";
 
+const REFERENCE_DEFINITION = /^ {0,3}\[[^\]]+\]:\s*\S/;
+
 /**
  * The status split for the brief: its first paragraph is the lead (where the mission stands), the
- * rest the paragraph under it. Null when there is no status.
+ * rest the paragraph under it. Null when there is no status. The two halves render apart, so any
+ * reference-link definitions go with both, and either half's links still resolve.
  */
 export function splitStatus(status: string | null | undefined): { lead: string; rest: string | null } | null {
-    const paragraphs = (status ?? "")
+    const lines = (status ?? "").replace(/\r\n?/g, "\n").split("\n");
+    const definitions = lines.filter((line) => REFERENCE_DEFINITION.test(line));
+    const paragraphs = lines
+        .filter((line) => !REFERENCE_DEFINITION.test(line))
+        .join("\n")
         .split(/\n[ \t]*\n/)
         .map((part) => part.trim())
         .filter(Boolean);
     if (paragraphs.length === 0) return null;
+    const withDefinitions = (text: string): string =>
+        definitions.length ? `${text}\n\n${definitions.join("\n")}` : text;
     const rest = paragraphs.slice(1).join("\n\n");
-    return { lead: paragraphs[0], rest: rest || null };
+    return { lead: withDefinitions(paragraphs[0]), rest: rest ? withDefinitions(rest) : null };
 }
 
 /** What Claude is doing on the mission, in the Apple apps' four values. */
@@ -154,7 +163,7 @@ export interface ClaudeNow {
     activity: MissionActivity;
     /** "working in Hidden-tab trace", "waiting on you", "idle", "quiet". */
     doing: string;
-    /** "since 10:20" ("last step 10:20" while it works); null without a time. */
+    /** "last active 10:20": when anything last happened on the mission; null without a time. */
     since: string | null;
     /** "updated 12m ago"; null without a status time. */
     updated: string | null;
@@ -177,7 +186,8 @@ export function claudeNow(detail: MissionDetail, now: number): ClaudeNow | null 
     return {
         activity,
         doing,
-        since: when ? `${activity === "running" ? "last step" : "since"} ${when}` : null,
+        // The journal's last activity covers status edits too, so it is named for what it is.
+        since: when ? `last active ${when}` : null,
         updated: age ? (age === "now" ? "updated just now" : `updated ${age} ago`) : null,
     };
 }

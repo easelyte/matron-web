@@ -92,17 +92,29 @@ async function measure(page) {
             const host = document.querySelector(".mn_MissionHost");
             const visible = (el) => el.checkVisibility() && el.getBoundingClientRect().height > 0;
             const first = (selector) => [...host.querySelectorAll(selector)].find(visible) ?? null;
-            const roles = elements.map(([role, selector]) => {
-                const el = first(selector);
-                if (!el) return [role, selector, null];
+            const style = (el) => {
                 const cs = getComputedStyle(el);
-                return [role, selector, [parseFloat(cs.fontSize), Number(cs.fontWeight), parseFloat(cs.lineHeight)]];
+                return [parseFloat(cs.fontSize), Number(cs.fontWeight), parseFloat(cs.lineHeight)];
+            };
+            // Every visible match: the first one off its role stands for the selector.
+            const roles = elements.map(([role, selector, want]) => {
+                const all = [...host.querySelectorAll(selector)].filter(visible).map(style);
+                if (!all.length) return [role, selector, null];
+                return [role, selector, all.find((got) => got.some((v, i) => Math.abs(v - want[i]) > 0.5)) ?? all[0]];
             });
             const round = (n) => Math.round(n * 10) / 10;
-            const measured = gaps.map(([name, from, to]) => {
-                const a = first(from);
-                const b = a && [...host.querySelectorAll(to)].find((el) => visible(el) && el !== a);
-                return [name, a && b ? round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom) : null];
+            // Every visible `from` is measured to its first visible `to`; the one furthest off counts.
+            const measured = gaps.map(([name, from, to, phone, desktop]) => {
+                const want = window.innerWidth < 600 ? phone : desktop;
+                let worst = null;
+                for (const a of [...host.querySelectorAll(from)].filter(visible)) {
+                    const scope = to.startsWith(from) ? a.parentElement : host;
+                    const b = [...scope.querySelectorAll(to)].find((el) => visible(el) && el !== a && !a.contains(el));
+                    if (!b) continue;
+                    const gap = round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
+                    if (worst === null || Math.abs(gap - want) > Math.abs(worst - want)) worst = gap;
+                }
+                return [name, worst];
             });
             const leadOutside = [];
             for (const el of host.querySelectorAll("*")) {
@@ -117,7 +129,7 @@ async function measure(page) {
             }
             return { roles, gaps: measured, leadOutside };
         },
-        { elements: ELEMENTS, gaps: GAPS },
+        { elements: ELEMENTS.map(([role, selector]) => [role, selector, ROLES[role]]), gaps: GAPS },
     );
 }
 

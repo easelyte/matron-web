@@ -84,6 +84,14 @@ describe("brief model", () => {
             lead: "Only a lead.\nStill the lead.",
             rest: null,
         });
+        expect(splitStatus("One.\r\n\r\nTwo.")).toEqual({ lead: "One.", rest: "Two." });
+        // Reference definitions go with both halves, so a link in either still resolves.
+        expect(
+            splitStatus("See [trace][t].\n\nThen [pr][p].\n\n[t]: https://a.example\n[p]: https://b.example"),
+        ).toEqual({
+            lead: "See [trace][t].\n\n[t]: https://a.example\n[p]: https://b.example",
+            rest: "Then [pr][p].\n\n[t]: https://a.example\n[p]: https://b.example",
+        });
         expect(splitStatus("  \n\n ")).toBeNull();
         expect(splitStatus(null)).toBeNull();
     });
@@ -109,13 +117,13 @@ describe("brief model", () => {
         expect(claudeNow(detail(), NOW)).toEqual({
             activity: "running",
             doing: "working in Hidden-tab trace",
-            since: expect.stringMatching(/^last step 10:20/),
+            since: expect.stringMatching(/^last active 10:20/),
             updated: "updated 12m ago",
         });
         const waiting = detail({ activity: "waiting" });
         expect(claudeNow(waiting, NOW)).toMatchObject({
             doing: "waiting on you",
-            since: expect.stringMatching(/^since/),
+            since: expect.stringMatching(/^last active/),
         });
         expect(claudeNow(detail({ activity: "waiting", needs_you: 0 }), NOW)?.doing).toBe("waiting for a reply");
         expect(claudeNow(detail({ activity: "idle", status: null, last_activity_at: null }), NOW)).toEqual({
@@ -147,7 +155,7 @@ describe("MissionScreen, brief layout", () => {
             "Hidden tabs poll once a minute. One animation still fires.",
         );
         expect(one(".mn_BriefNow")!.textContent).toMatch(
-            /^Claude now: working in Hidden-tab trace· last step 10:20.*· updated 12m ago$/,
+            /^Claude now: working in Hidden-tab trace· last active 10:20.*· updated 12m ago$/,
         );
         expect(one(".mn_BriefNow")!.getAttribute("data-activity")).toBe("running");
     });

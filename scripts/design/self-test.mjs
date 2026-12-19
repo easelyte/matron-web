@@ -54,21 +54,28 @@ expect("length compare rejects 1px off", !same("length", "15px", "16px"));
 expect("weight compare is exact", !same("weight", "600", "700"));
 // The mission page's brief: right measures pass; a 14px lead, a 10px gap and the lead role on a
 // row title each fail; the phone's 15px lead passes as the brief kind and fails as secondary.
-const missionMeasures = (role, gap, outside = []) => ({
+const missionMeasures = (role, gap, outside = [], platform = "phone") => ({
     roles: MISSION_ELEMENTS.map(([name, selector]) => [
         name,
         selector,
         name === "lead" && role ? role : MISSION_ROLES[name],
     ]),
-    gaps: MISSION_GAPS.map(([name, , , phone]) => [name, name === "head to lead" && gap !== undefined ? gap : phone]),
+    gaps: MISSION_GAPS.map(([name, , , phone, desktop]) => [
+        name,
+        name === "head to lead" && gap !== undefined ? gap : platform === "phone" ? phone : desktop,
+    ]),
     leadOutside: outside,
 });
 expect("mission page passes the prototype's numbers", missionProblems("phone", missionMeasures()).length === 0);
+expect(
+    "mission page passes the prototype's desktop numbers",
+    missionProblems("desktop", missionMeasures(undefined, undefined, [], "desktop")).length === 0,
+);
 expect("mission page fails a 14px lead", missionProblems("phone", missionMeasures([14, 500, 19.6])).length > 0);
 expect("mission page fails a 10px head gap", missionProblems("phone", missionMeasures(undefined, 10)).length > 0);
 expect(
     "mission page fails the lead role outside the lead",
-    missionProblems("desktop", missionMeasures(undefined, undefined, ["Chats"])).length > 0,
+    missionProblems("desktop", missionMeasures(undefined, undefined, ["Chats"], "desktop")).length === 1,
 );
 const leadRun = [15, 500, false, false, "div.mn_BriefLead_big", "The poll backoff is merged"];
 expect("type roles allow the brief's 15px lead on a phone", typeRoleFindings("phone", [leadRun], "brief").length === 0);

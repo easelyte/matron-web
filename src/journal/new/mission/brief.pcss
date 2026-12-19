@@ -104,6 +104,7 @@ Please see LICENSE files in the repository root for full details.
 /* 6 between its lines; the next section's heading sits 24 below it (20 on a phone): the page's
    12 gap plus this margin. */
 [data-look="new"] .mn_BriefLead {
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     gap: var(--matron-space-3);
@@ -162,11 +163,20 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
+[data-look="new"] .mn_BriefNow > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Inline, so a long chat title wraps inside it instead of widening the page. */
 [data-look="new"] .mn_BriefNow_doing {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--matron-space-2);
     color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_BriefNow_dot {
+    display: inline-block;
+    margin-right: var(--matron-space-2);
+    vertical-align: middle;
 }
 
 [data-look="new"] .mn_BriefNow[data-activity="running"] .mn_BriefNow_dot {
