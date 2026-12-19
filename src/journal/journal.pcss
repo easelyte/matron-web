@@ -3963,15 +3963,15 @@ button.mj_File {
 /* A voice note's words, under its player: marked off by a thin accent bar on the leading edge so
    they read apart from a caption typed with the note. */
 .mj_VoiceNoteTranscript {
-    margin-top: 6px;
-    padding-inline-start: 10px;
+    margin-top: var(--mj-space-1-5x);
+    padding-inline-start: calc(var(--mj-space-2x) + var(--mj-space-0-5x));
     border-inline-start: 3px solid color-mix(in srgb, var(--mj-color-text-action-accent) 45%, transparent);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
 
 .mj_VoiceNoteTranscribing {
-    margin-top: 6px;
+    margin-top: var(--mj-space-1-5x);
     font-style: italic;
     color: var(--mj-color-text-secondary);
 }
