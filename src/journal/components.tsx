@@ -202,13 +202,27 @@ const EventRowMenu = deferred(
     () => null,
     false,
 );
+/** A loaded event by sequence number: binary search over the seq-ordered list, then a scan. */
+function findEventBySeq(events: readonly JournalEvent[], seq: number): JournalEvent | undefined {
+    let low = 0;
+    let high = events.length - 1;
+    while (low <= high) {
+        const middle = (low + high) >> 1;
+        const at = events[middle].seq;
+        if (at === seq) return events[middle];
+        if (at < seq) low = middle + 1;
+        else high = middle - 1;
+    }
+    return events.find((event) => event.seq === seq);
+}
 // Reply with a quote: the timeline's Reply buttons and the composer's quote chips.
+const loadQuoteReply = () => import(/* webpackChunkName: "quote-reply" */ "./QuoteReply");
 const QuoteReplyLayer = deferred(
-    () => import(/* webpackChunkName: "quote-reply" */ "./QuoteReply").then((m) => m.QuoteReplyLayer),
+    () => loadQuoteReply().then((m) => m.QuoteReplyLayer),
     () => null,
 );
 const QuoteTray = deferred(
-    () => import(/* webpackChunkName: "quote-reply" */ "./QuoteReply").then((m) => m.QuoteTray),
+    () => loadQuoteReply().then((m) => m.QuoteTray),
     () => null,
 );
 const EventSourceSheet = deferred(
@@ -236,17 +250,8 @@ const EventSourceSheet = deferred(
 
 import { createLongPressController, type LongPressController } from "./longPress";
 
-import { MarkdownBody, markdownToPlainText, RichTextContext } from "./markdown";
-import {
-    addQuote,
-    clearQuotes,
-    formatQuotedMessage,
-    makeQuote,
-    MAX_QUOTES,
-    quotesFor,
-    removeLastQuote,
-    useQuotes,
-} from "./quote-reply";
+import { MarkdownBody, RichTextContext } from "./markdown";
+import { clearQuotes, quoteDraftKey, quotedSend, removeLastQuote, syncQuoteAccount, useQuotes } from "./quote-reply";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
@@ -7637,31 +7642,34 @@ function Timeline({
     const sourceOpenerRef = useRef<HTMLElement | null>(null);
     // Reply with a quote: the message (or a passage of it) goes above the composer as a chip.
     const quoteFeedback = useFeedback();
-    const eventsBySeq = useMemo(() => new Map(state.events.map((event) => [event.seq, event])), [state.events]);
-    const eventForSeq = useCallback((seq: number) => eventsBySeq.get(seq), [eventsBySeq]);
+    // Looked up on demand (a click, a hover), so a history update builds nothing.
+    const quoteEvents = useRef(state.events);
+    quoteEvents.current = state.events;
+    const eventForSeq = useCallback((seq: number) => findEventBySeq(quoteEvents.current, seq), []);
     const quoteUsername = state.session?.username;
     const quoteCoordinator = state.coordinatorConvoId;
+    const quoteSession = state.session;
     const quoteMessage = useCallback(
         (event: JournalEvent, text?: string): void => {
+            const draft = quoteDraftKey(quoteSession, event.convo_id);
+            if (!draft) return;
             const own = event.sender.startsWith("user:");
             const author = own
                 ? displaySender(event.sender)
                 : event.convo_id === quoteCoordinator && chatsSkin
                   ? "Coordinator"
                   : (chatsSkin?.messageAgentName(event) ?? displaySender(event.sender));
-            const quote = makeQuote({
-                convoId: event.convo_id,
-                seq: event.seq,
-                author,
-                label: own && displaySender(event.sender) === quoteUsername ? "You" : author,
-                time: formatMessageTime(event.ts),
-                text: text ?? markdownToPlainText(asString(event.payload.body)),
-                passage: text !== undefined,
-            });
-            if (quote && addQuote(quote) === "full")
-                quoteFeedback?.({ message: `${MAX_QUOTES} quotes at most. Remove one first.`, failed: true });
+            const label = own && displaySender(event.sender) === quoteUsername ? "You" : author;
+            const field = () =>
+                scrollRef.current
+                    ?.closest(".mj_ChatView_body")
+                    ?.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input");
+            // The Reply controls' chunk (loaded with the timeline) builds the quote.
+            void loadQuoteReply().then((m) =>
+                m.quoteEvent(event, text, { draft, author, label, feedback: quoteFeedback, field }),
+            );
         },
-        [chatsSkin, quoteCoordinator, quoteUsername, quoteFeedback],
+        [chatsSkin, quoteCoordinator, quoteUsername, quoteFeedback, quoteSession],
     );
     // Media viewer: the corpus is every image/file event in this conversation;
     // openViewer is threaded to AuthenticatedMedia via MediaViewerContext.
@@ -8725,6 +8733,7 @@ function Timeline({
                     eventFor={eventForSeq}
                     onQuote={quoteMessage}
                     newLook={Boolean(chatsSkin)}
+                    lastSeq={state.events[state.events.length - 1]?.seq}
                 />
             )}
             {menu.state && (
@@ -8903,10 +8912,18 @@ function Composer({
     // in flight. Like the send button, the draft clears as the send starts (the promise below
     // settles only after the upload) and comes back if the voice note couldn't be saved.
     const onVoiceRecorded = (blob: Blob, { contextKey: capturedConvo, sessionGen }: VoiceRecordingContext): void => {
-        const caption =
+        const typed =
             convoIdRef.current === capturedConvo && !sendingConvos.current.has(capturedConvo)
                 ? bodyRef.current.trim()
                 : "";
+        // The quotes waiting in the chat go with the note's caption, as they do with a file's. A note
+        // sent away from the composer (the app-wide bar, its Retry) carries neither the draft nor
+        // the quotes: both stay in the composer.
+        const quoted =
+            convoIdRef.current === capturedConvo && !sendingConvos.current.has(capturedConvo)
+                ? quotedSend(quoteDraftKey(client.getSnapshot().session, capturedConvo), typed)
+                : { text: typed, sent: [] };
+        const caption = typed;
         if (caption) {
             // The caption leaves the field now, so it joins sent history now (ending any walk) rather
             // than after the upload: a failed note puts it back in the field anyway.
@@ -8918,9 +8935,10 @@ function Composer({
             voice.reportSendFailure("Couldn't save the recording — try again.");
         };
         void client
-            .sendVoiceNote(blob, capturedConvo, sessionGen, caption || undefined)
+            .sendVoiceNote(blob, capturedConvo, sessionGen, quoted.text || undefined)
             .then((outcome) => {
                 if (outcome !== "sent" && outcome !== "persisted-terminal") failed();
+                else dropSentQuotes(capturedConvo, quoted.sent);
             })
             .catch(failed);
     };
@@ -9116,17 +9134,20 @@ function Composer({
     const tray = convoId ? (state.composerAttachments[convoId] ?? []) : [];
     // The quotes waiting to go in front of the text (Reply with a quote). A new one puts the caret
     // in the field, ready for the reply.
-    const quotes = useQuotes(convoId);
-    const quoteCount = useRef({ convoId, count: quotes.length });
+    const quoteDraft = quoteDraftKey(state.session, convoId);
+    const quotes = useQuotes(quoteDraft);
+    const quoteCount = useRef({ quoteDraft, count: quotes.length });
     useEffect(() => {
         const before = quoteCount.current;
-        quoteCount.current = { convoId, count: quotes.length };
-        if (before.convoId === convoId && quotes.length > before.count) textarea.current?.focus();
-    }, [convoId, quotes.length]);
-    // The message text a send carries: the quotes, a blank line, then what was typed.
-    const withQuotes = (cid: string, typed: string): { text: string; sent: ReturnType<typeof quotesFor> } => {
-        const sent = quotesFor(cid);
-        return { text: sent.length ? formatQuotedMessage(sent, typed) : typed, sent };
+        quoteCount.current = { quoteDraft, count: quotes.length };
+        if (before.quoteDraft === quoteDraft && quotes.length > before.count) textarea.current?.focus();
+    }, [quoteDraft, quotes.length]);
+    // The message text a send carries: the quotes, a blank line, then what was typed (quotedSend).
+    const withQuotes = (cid: string, typed: string) =>
+        quotedSend(quoteDraftKey(client.getSnapshot().session, cid), typed);
+    const dropSentQuotes = (cid: string, sent: ReturnType<typeof withQuotes>["sent"]): void => {
+        const draft = quoteDraftKey(client.getSnapshot().session, cid);
+        if (draft && sent.length) clearQuotes(draft, sent);
     };
     // A send already uploading, or a file that can never upload, holds the send until it's done or removed.
     const trayHeld = tray.some((item) => item.unsendable || item.state === "queued" || item.state === "uploading");
@@ -9145,8 +9166,9 @@ function Composer({
             clearSentDraft(cid, submittedRevision);
         }
         try {
-            const { captionDelivered } = await client.sendStagedFiles(cid, quoted.text);
-            if (captionDelivered) clearQuotes(cid, quoted.sent);
+            const { captionDelivered, captionStored } = await client.sendStagedFiles(cid, quoted.text);
+            // The quotes go once the caption carrying them is safely in the outbox.
+            if (captionStored) dropSentQuotes(cid, quoted.sent);
             if (caption && !captionDelivered) restoreDraft(cid, submitted);
             const folder = captionDelivered ? recentFolderArgument(submitted) : undefined;
             if (folder) store.record(folder);
@@ -9174,7 +9196,7 @@ function Composer({
         sendingConvos.current.add(cid);
         try {
             if (await client.sendMessage(quoted.text, cid)) {
-                clearQuotes(cid, quoted.sent);
+                dropSentQuotes(cid, quoted.sent);
                 // Recall gives back what was typed, not the quotes in front of it.
                 sentHistory.record(submitted.trim(), cid);
                 const folder = recentFolderArgument(submitted);
@@ -9228,8 +9250,8 @@ function Composer({
                         onSelectSuggestion={selectSuggestion}
                     />
                 )}
-                {convoId && quotes.length > 0 && (
-                    <QuoteTray convoId={convoId} quotes={quotes} onRemoved={() => textarea.current?.focus()} />
+                {quoteDraft && quotes.length > 0 && (
+                    <QuoteTray draft={quoteDraft} quotes={quotes} onRemoved={() => textarea.current?.focus()} />
                 )}
                 {convoId && tray.length > 0 && (
                     <AttachmentTray
@@ -9350,9 +9372,9 @@ function Composer({
                                         // Esc with no palette or recall walk open removes the newest quote.
                                         if (
                                             event.key === "Escape" &&
-                                            convoId &&
+                                            quoteDraft &&
                                             !sentHistory.isNavigating &&
-                                            removeLastQuote(convoId)
+                                            removeLastQuote(quoteDraft)
                                         ) {
                                             event.preventDefault();
                                             event.stopPropagation();
@@ -10451,6 +10473,12 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
     useEffect(() => {
         if (state.phase !== "loading") dismissBootSplash();
     }, [state.phase]);
+    // Quotes waiting above a composer belong to the account: signing out or switching empties them.
+    const quoteServer = state.phase === "signed-in" ? state.session?.serverUrl : undefined;
+    const quoteUser = state.phase === "signed-in" ? state.session?.userId : undefined;
+    useEffect(() => {
+        syncQuoteAccount(quoteServer && quoteUser !== undefined ? { serverUrl: quoteServer, userId: quoteUser } : null);
+    }, [quoteServer, quoteUser]);
     if (state.phase === "loading")
         return (
             <div className="mj_App_splash mj_Loading">

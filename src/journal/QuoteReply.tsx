@@ -22,7 +22,11 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CloseIcon, ReplyIcon } from "./icons";
-import { type Quote, removeQuote } from "./quote-reply";
+import type { Feedback } from "./feedback";
+import { markdownToPlainText } from "./markdown";
+import { makeQuote, withoutQuoteBlocks } from "./quote-format";
+import { addQuote, MAX_QUOTES, type Quote, removeQuote } from "./quote-reply";
+import { formatMessageTime } from "./room-sender";
 import { asString, type JournalEvent } from "./types";
 import "./quote-reply.pcss";
 
@@ -42,9 +46,13 @@ const OWN_GESTURE = "pre, table, [role='region'], input, textarea, button, a, au
 /** How far a swipe must travel to reply, and how far the row follows the finger. */
 export const SWIPE_REPLY_PX = 56;
 const SWIPE_MAX_PX = 64;
+/** A touch held this long before moving is the long-press (500 ms), not a swipe. */
+const SWIPE_HOLD_MS = 400;
 
 interface Placed {
     seq: number;
+    /** The conversation the message is in: a click after a chat switch quotes nothing. */
+    convoId: string;
     left: number;
     top: number;
 }
@@ -54,8 +62,11 @@ export function QuoteReplyLayer({
     eventFor,
     onQuote,
     newLook,
+    lastSeq,
 }: {
     newLook: boolean;
+    /** The newest event's seq: the newest message is the timeline's keyboard stop. */
+    lastSeq: number | undefined;
     /** The scrolling message panel the rows live in. */
     panel: React.RefObject<HTMLElement | null>;
     eventFor: (seq: number) => JournalEvent | undefined;
@@ -70,6 +81,12 @@ export function QuoteReplyLayer({
     eventForRef.current = eventFor;
     const onQuoteRef = useRef(onQuote);
     onQuoteRef.current = onQuote;
+
+    /** The event a click resolves to, only while it is still in the conversation it was in. */
+    const eventIn = (placed: Pick<Placed, "seq" | "convoId">): JournalEvent | undefined => {
+        const event = eventForRef.current(placed.seq);
+        return quotableEvent(event) && event.convo_id === placed.convoId ? event : undefined;
+    };
 
     const rowAt = useCallback(
         (node: Node | null): { row: HTMLElement; event: JournalEvent } | undefined => {
@@ -101,9 +118,12 @@ export function QuoteReplyLayer({
                 top = bubble.top + gap;
             }
             setHover((current) =>
-                current?.seq === event.seq && current.left === left && current.top === top
+                current?.seq === event.seq &&
+                current.convoId === event.convo_id &&
+                current.left === left &&
+                current.top === top
                     ? current
-                    : { seq: event.seq, left, top },
+                    : { seq: event.seq, convoId: event.convo_id, left, top },
             );
         };
         const onOver = (pointer: PointerEvent): void => {
@@ -132,20 +152,29 @@ export function QuoteReplyLayer({
 
     // ---- a selected passage inside one message: Reply floats above it (below it on a touch
     // screen, where the system's own selection menu sits above).
+    /** The live selection, when it lies inside one quotable message. */
+    const readSelection = useCallback(():
+        (Omit<Placed, "left" | "top"> & { text: string; rect: DOMRect }) | undefined => {
+        const current = document.getSelection();
+        if (!current || current.isCollapsed || !current.rangeCount) return undefined;
+        const range = current.getRangeAt(0);
+        const found = rowAt(range.commonAncestorContainer);
+        // Both ends in the same message: a selection across two messages quotes neither.
+        if (!found || rowAt(range.startContainer)?.row !== found.row || rowAt(range.endContainer)?.row !== found.row)
+            return undefined;
+        const text = current.toString().trim();
+        if (!text) return undefined;
+        return { seq: found.event.seq, convoId: found.event.convo_id, text, rect: range.getBoundingClientRect() };
+    }, [rowAt]);
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const check = (): void => {
-            const current = document.getSelection();
-            if (!current || current.isCollapsed || !current.rangeCount) return setSelection(undefined);
-            const range = current.getRangeAt(0);
-            const found = rowAt(range.commonAncestorContainer);
-            const text = current.toString().trim();
-            if (!found || !text) return setSelection(undefined);
-            const rect = range.getBoundingClientRect();
+            const found = readSelection();
+            if (!found) return setSelection(undefined);
             const below = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+            const { rect, ...placed } = found;
             setSelection({
-                seq: found.event.seq,
-                text,
+                ...placed,
                 below,
                 left: rect.left + rect.width / 2,
                 top: below ? rect.bottom : rect.top,
@@ -162,7 +191,7 @@ export function QuoteReplyLayer({
             clearTimeout(timer);
             document.removeEventListener("selectionchange", onChange);
         };
-    }, [rowAt]);
+    }, [readSelection]);
     const selectionRef = useRef<HTMLDivElement>(null);
     // Keep the button on screen once its width is known.
     useLayoutEffect(() => {
@@ -181,7 +210,9 @@ export function QuoteReplyLayer({
     useEffect(() => {
         const node = panel.current;
         if (!node) return undefined;
-        let track: { row: HTMLElement; event: JournalEvent; x: number; y: number; on: boolean; dx: number } | undefined;
+        let track:
+            | { row: HTMLElement; event: JournalEvent; x: number; y: number; at: number; on: boolean; dx: number }
+            | undefined;
         const reset = (): void => {
             if (track?.on) track.row.style.transform = "";
             track = undefined;
@@ -194,7 +225,7 @@ export function QuoteReplyLayer({
             const found = rowAt(target);
             if (!found) return;
             const point = touch.touches[0];
-            track = { ...found, x: point.clientX, y: point.clientY, on: false, dx: 0 };
+            track = { ...found, x: point.clientX, y: point.clientY, at: Date.now(), on: false, dx: 0 };
         };
         const onMove = (touch: TouchEvent): void => {
             if (!track) return;
@@ -204,8 +235,13 @@ export function QuoteReplyLayer({
             if (!track.on) {
                 if (Math.abs(dy) > 10 && Math.abs(dy) >= dx) return reset();
                 if (dx < 12 || dx < Math.abs(dy) * 1.5) return;
+                // A hold is the long-press (the message menu): it never turns into a swipe too.
+                if (Date.now() - track.at >= SWIPE_HOLD_MS || document.querySelector(".mj_EventRowMenu"))
+                    return reset();
                 track.on = true;
             }
+            // Once the move turns mostly vertical it is a scroll after all: the swipe is off.
+            if (Math.abs(dy) > Math.abs(dx)) return reset();
             if (touch.cancelable) touch.preventDefault();
             track.dx = Math.max(0, Math.min(dx, SWIPE_MAX_PX));
             track.row.style.transform = `translateX(${track.dx}px)`;
@@ -234,6 +270,65 @@ export function QuoteReplyLayer({
         };
     }, [panel, rowAt]);
 
+    // ---- the keyboard: the newest message is the timeline's one Tab stop; Up and Down move between
+    // messages, Enter (or Shift+F10, the Menu key) opens the focused message's menu, R replies.
+    useEffect(() => {
+        const node = panel.current;
+        if (!node) return undefined;
+        const placeStop = (): void => {
+            const rows = [...node.querySelectorAll<HTMLElement>("[data-event-id]")].filter(
+                (row) => rowAt(row)?.row === row,
+            );
+            const newest = rows[rows.length - 1];
+            const stops = [...node.querySelectorAll<HTMLElement>('[data-event-id][tabindex="0"]')];
+            // The stop follows the newest message, unless the reader is on another one right now.
+            if (!newest || stops.some((stop) => stop === document.activeElement)) return;
+            for (const stop of stops) if (stop !== newest) stop.tabIndex = -1;
+            if (newest.tabIndex !== 0) newest.tabIndex = 0;
+        };
+        placeStop();
+        // Rows re-render as new nodes (a skin switch, a turn regrouping): put the stop back on them.
+        let queued = false;
+        const observer = new MutationObserver(() => {
+            if (queued) return;
+            queued = true;
+            queueMicrotask(() => {
+                queued = false;
+                placeStop();
+            });
+        });
+        observer.observe(node, { childList: true, subtree: true });
+        return () => observer.disconnect();
+    }, [panel, rowAt, lastSeq]);
+    useEffect(() => {
+        const node = panel.current;
+        if (!node) return undefined;
+        const onKey = (key: KeyboardEvent): void => {
+            const row = key.target instanceof HTMLElement && key.target.matches("[data-event-id]") ? key.target : null;
+            const found = row ? rowAt(row) : undefined;
+            if (!row || found?.row !== row || key.altKey || key.metaKey || key.ctrlKey) return;
+            if (key.key === "ArrowUp" || key.key === "ArrowDown") {
+                const rows = [...node.querySelectorAll<HTMLElement>("[data-event-id]")].filter(
+                    (candidate) => rowAt(candidate)?.row === candidate,
+                );
+                const next = rows[rows.indexOf(row) + (key.key === "ArrowUp" ? -1 : 1)];
+                if (!next) return;
+                key.preventDefault();
+                row.tabIndex = -1;
+                next.tabIndex = 0;
+                next.focus();
+            } else if (key.key === "Enter" && !key.shiftKey) {
+                key.preventDefault();
+                row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+            } else if ((key.key === "r" || key.key === "R") && !key.shiftKey) {
+                key.preventDefault();
+                onQuoteRef.current(found.event);
+            }
+        };
+        node.addEventListener("keydown", onKey);
+        return () => node.removeEventListener("keydown", onKey);
+    }, [panel, rowAt]);
+
     return (
         <>
             {hover && (
@@ -249,9 +344,9 @@ export function QuoteReplyLayer({
                         if (!(next instanceof Node) || !panel.current?.contains(next)) setHover(undefined);
                     }}
                     onClick={() => {
-                        const event = eventForRef.current(hover.seq);
+                        const event = eventIn(hover);
                         setHover(undefined);
-                        if (quotableEvent(event)) onQuote(event);
+                        if (event) onQuote(event);
                     }}
                 >
                     <ReplyIcon aria-hidden />
@@ -274,11 +369,17 @@ export function QuoteReplyLayer({
                         onPointerDown={(pointer) => pointer.preventDefault()}
                         onMouseDown={(mouse) => mouse.preventDefault()}
                         onClick={() => {
-                            const event = eventForRef.current(selection.seq);
-                            const text = selection.text;
+                            // What is selected now, not what was when the button appeared: it must
+                            // still be the same message of the same chat.
+                            const live = readSelection();
                             setSelection(undefined);
+                            const event =
+                                live && live.seq === selection.seq && live.convoId === selection.convoId
+                                    ? eventIn(live)
+                                    : undefined;
+                            if (!event || !live) return;
                             document.getSelection()?.removeAllRanges();
-                            if (quotableEvent(event)) onQuote(event, text);
+                            onQuote(event, live.text);
                         }}
                     >
                         <ReplyIcon aria-hidden />
@@ -299,13 +400,51 @@ export function QuoteReplyLayer({
     );
 }
 
+/**
+ * Adds a message (or a passage of it, `text`) to the list `draft`. A refused one (already there,
+ * or the list is full) moves the caret to the field too, as the Reply control pressed goes away.
+ */
+export function quoteEvent(
+    event: JournalEvent,
+    text: string | undefined,
+    {
+        draft,
+        author,
+        label,
+        feedback,
+        field,
+    }: {
+        draft: string;
+        author: string;
+        label: string;
+        feedback?: (feedback: Feedback) => void;
+        field: () => HTMLTextAreaElement | null | undefined;
+    },
+): void {
+    const quote = makeQuote({
+        draft,
+        convoId: event.convo_id,
+        seq: event.seq,
+        author,
+        label,
+        time: formatMessageTime(event.ts),
+        // A whole message quotes what it said, not the quotes it carried itself.
+        text: text ?? markdownToPlainText(withoutQuoteBlocks(asString(event.payload.body))),
+        passage: text !== undefined,
+    });
+    const added = quote ? addQuote(quote) : "duplicate";
+    if (added === "full") feedback?.({ message: `${MAX_QUOTES} quotes at most. Remove one first.`, failed: true });
+    if (added !== "added") field()?.focus();
+}
+
 /** The quotes above the composer, in the attachment tray's chip look. */
 export function QuoteTray({
-    convoId,
+    draft,
     quotes,
     onRemoved,
 }: {
-    convoId: string;
+    /** The list the chips are in (quoteDraftKey). */
+    draft: string;
     quotes: readonly Quote[];
     onRemoved: () => void;
 }): React.ReactElement {
@@ -332,7 +471,7 @@ export function QuoteTray({
                         aria-label={`Remove quote from ${quote.label}`}
                         title="Remove"
                         onClick={() => {
-                            removeQuote(convoId, quote.key);
+                            removeQuote(draft, quote.key);
                             onRemoved();
                         }}
                     >

@@ -2902,6 +2902,16 @@ describe("MatronJournalClient attachment tray", () => {
         expect(client.getSnapshot().composerAttachments).toEqual({ c2: [expect.anything()] });
     });
 
+    it("reports the caption stored only once its outbox write succeeded", async () => {
+        const { client, state } = trayClient();
+        state.database = fakeDatabase({ addToOutbox: jest.fn().mockRejectedValue(new Error("quota")) });
+        client.stageFiles([png("a.png")]);
+        await expect(client.sendStagedFiles("c1", "caption")).resolves.toMatchObject({
+            captionDelivered: true,
+            captionStored: false,
+        });
+    });
+
     it("marks an empty file unsendable, and holds the send until it is removed", async () => {
         const { client, uploadMedia } = trayClient();
 
@@ -2911,11 +2921,16 @@ describe("MatronJournalClient attachment tray", () => {
         await expect(client.sendStagedFiles("c1", "hi")).resolves.toEqual({
             outcome: "skipped",
             captionDelivered: false,
+            captionStored: false,
         });
         expect(uploadMedia).not.toHaveBeenCalled();
 
         client.removeStagedFile("c1", tray(client)[1].id);
-        await expect(client.sendStagedFiles("c1", "hi")).resolves.toEqual({ outcome: "sent", captionDelivered: true });
+        await expect(client.sendStagedFiles("c1", "hi")).resolves.toEqual({
+            outcome: "sent",
+            captionDelivered: true,
+            captionStored: true,
+        });
     });
 
     it("sends a lone file with the text as its caption and no batch keys", async () => {
@@ -2925,6 +2940,7 @@ describe("MatronJournalClient attachment tray", () => {
         await expect(client.sendStagedFiles("c1", "  look at this  ")).resolves.toEqual({
             outcome: "sent",
             captionDelivered: true,
+            captionStored: true,
         });
 
         expect(frames(send)).toHaveLength(1);
@@ -3021,6 +3037,7 @@ describe("MatronJournalClient attachment tray", () => {
         await expect(client.sendStagedFiles("c1", "")).resolves.toEqual({
             outcome: "skipped",
             captionDelivered: false,
+            captionStored: false,
         });
 
         release?.();
@@ -3042,6 +3059,7 @@ describe("MatronJournalClient attachment tray", () => {
         await expect(client.sendStagedFiles("c1", "caption")).resolves.toEqual({
             outcome: "failed",
             captionDelivered: true,
+            captionStored: true,
         });
 
         expect(frames(send)).toHaveLength(1);
@@ -3055,7 +3073,11 @@ describe("MatronJournalClient attachment tray", () => {
             { id: batchId, index: 3, total: 3 },
         ]);
 
-        await expect(client.sendStagedFiles("c1", "")).resolves.toEqual({ outcome: "sent", captionDelivered: false });
+        await expect(client.sendStagedFiles("c1", "")).resolves.toEqual({
+            outcome: "sent",
+            captionDelivered: false,
+            captionStored: false,
+        });
         expect(frames(send).map((frame) => [frame.payload.batch_id, frame.payload.batch_index])).toEqual([
             [batchId, 1],
             [batchId, 2],
@@ -3072,6 +3094,7 @@ describe("MatronJournalClient attachment tray", () => {
         await expect(client.sendStagedFiles("c1", "caption")).resolves.toEqual({
             outcome: "failed",
             captionDelivered: true,
+            captionStored: true,
         });
 
         expect(tray(client)).toEqual([
@@ -3086,6 +3109,7 @@ describe("MatronJournalClient attachment tray", () => {
         await expect(client.sendStagedFiles("c1", "caption")).resolves.toEqual({
             outcome: "failed",
             captionDelivered: false,
+            captionStored: false,
         });
 
         expect(send).not.toHaveBeenCalled();

@@ -14,18 +14,18 @@ import { MatronApp, resetCoordinatorEventsForTests } from "../components";
 import { reloadLooks, setLook } from "../look";
 import { MarkdownBody } from "../markdown";
 import { formatMessageTime } from "../room-sender";
+import { formatQuotedMessage, makeQuote, quoteExcerpt, quoteLink, withoutQuoteBlocks } from "../quote-format";
 import {
     addQuote,
     clearQuotes,
-    formatQuotedMessage,
-    makeQuote,
     MAX_QUOTES,
-    quoteExcerpt,
-    quoteLink,
+    quoteDraftKey,
+    quotedSend,
     quotesFor,
     removeLastQuote,
     removeQuote,
     resetQuotesForTests,
+    syncQuoteAccount,
 } from "../quote-reply";
 import { SWIPE_REPLY_PX } from "../QuoteReply";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
@@ -34,8 +34,13 @@ jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const ACCOUNT = { serverUrl: "https://journal.example", userId: 2 };
+const C1 = quoteDraftKey(ACCOUNT, "c1")!;
+const C2 = quoteDraftKey(ACCOUNT, "c2")!;
+
 const quote = (seq: number, text: string, extra: Partial<Parameters<typeof makeQuote>[0]> = {}) =>
     makeQuote({
+        draft: C1,
         convoId: "c1",
         seq,
         author: "Opus",
@@ -85,9 +90,18 @@ describe("the quoted message text", () => {
         expect(whole.endsWith("word…")).toBe(true);
         expect(quote(2, long, { passage: true }).text).toBe(long.trim());
         expect(quoteExcerpt("a\n\n\n\nb  \nc", 50)).toBe("a\n\nb\nc");
-        expect(makeQuote({ convoId: "c1", seq: 1, author: "a", label: "a", time: "", text: "  ", passage: true })).toBe(
-            null,
-        );
+        expect(
+            makeQuote({
+                draft: C1,
+                convoId: "c1",
+                seq: 1,
+                author: "a",
+                label: "a",
+                time: "",
+                text: "  ",
+                passage: true,
+            }),
+        ).toBe(null);
     });
 
     it("renders in the timeline as a quote whose attribution is plain text", async () => {
@@ -116,6 +130,65 @@ describe("the quoted message text", () => {
     });
 });
 
+describe("quoted text that looks like markdown", () => {
+    const tricky = [
+        "> previous",
+        "# heading",
+        "[run](https://example.com)",
+        "![pic](https://example.com/a.png)",
+        "`code` and ```fence```",
+        "1. item",
+        "2) item",
+        "- item",
+        "+ item",
+        "*em* and _em_ and **strong** and ~~gone~~",
+        "<b>html</b> &amp; | a | b |",
+        "    indented",
+        "---",
+        "===",
+    ];
+
+    it("renders literally inside the quote, with no heading, code, link, emphasis, list or nested quote", async () => {
+        const host = document.createElement("div");
+        document.body.append(host);
+        const root = createRoot(host);
+        await act(async () =>
+            root.render(
+                <MarkdownBody
+                    text={formatQuotedMessage([quote(42, tricky.join("\n"), { passage: true })], "ok")}
+                    label="t"
+                    onTrackerLink={jest.fn()}
+                />,
+            ),
+        );
+        const block = host.querySelector("blockquote")!;
+        expect(
+            block.querySelector("h1, h2, h3, code, pre, img, em, strong, del, ul, ol, hr, table, b, blockquote"),
+        ).toBeNull();
+        // The attribution is inert; a bare address still links, showing itself, as in the original.
+        expect([...block.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent])).toEqual([
+            [null, "Opus, 14:02"],
+            ["https://example.com", "https://example.com"],
+            ["https://example.com/a.png", "https://example.com/a.png"],
+        ]);
+        const text = block.textContent!.replace(/\s+/g, " ");
+        for (const line of tricky) expect(text).toContain(line.trim());
+        await act(async () => root.unmount());
+        host.remove();
+    });
+
+    it("keeps underscores inside words and plain punctuation unescaped", () => {
+        expect(formatQuotedMessage([quote(1, "snake_case_name, done. Ok!")], "")).toBe(
+            "> [Opus, 14:02](matron://convo/c1#seq-1)\n>\n> snake_case_name, done. Ok!",
+        );
+    });
+
+    it("drops a message's own quote blocks when replying to a reply, keeping fenced lines", () => {
+        expect(withoutQuoteBlocks("> [bob, 9:00](x)\n>\n> old\n\nnew answer")).toBe("\nnew answer");
+        expect(withoutQuoteBlocks("```\n> kept\n```\n> gone")).toBe("```\n> kept\n```");
+    });
+});
+
 describe("each conversation's quotes", () => {
     it("adds up to the cap, refuses a duplicate, removes one, the newest or the sent ones", () => {
         expect(addQuote(quote(1, "one"))).toBe("added");
@@ -124,18 +197,44 @@ describe("each conversation's quotes", () => {
         expect(addQuote(quote(1, "a passage of one", { passage: true }))).toBe("added");
         expect(addQuote(quote(2, "two"))).toBe("added");
         expect(addQuote(quote(3, "three"))).toBe("full");
-        expect(quotesFor("c1")).toHaveLength(MAX_QUOTES);
-        expect(quotesFor("c2")).toHaveLength(0);
-        removeQuote("c1", quotesFor("c1")[1].key);
-        expect(quotesFor("c1").map((entry) => entry.text)).toEqual(["one", "two"]);
-        expect(removeLastQuote("c1")).toBe(true);
-        expect(quotesFor("c1").map((entry) => entry.text)).toEqual(["one"]);
-        const sent = quotesFor("c1");
+        expect(quotesFor(C1)).toHaveLength(MAX_QUOTES);
+        expect(quotesFor(C2)).toHaveLength(0);
+        removeQuote(C1, quotesFor(C1)[1].key);
+        expect(quotesFor(C1).map((entry) => entry.text)).toEqual(["one", "two"]);
+        expect(removeLastQuote(C1)).toBe(true);
+        expect(quotesFor(C1).map((entry) => entry.text)).toEqual(["one"]);
+        const sent = quotesFor(C1);
         addQuote(quote(4, "added while sending"));
-        clearQuotes("c1", sent);
-        expect(quotesFor("c1").map((entry) => entry.text)).toEqual(["added while sending"]);
-        expect(removeLastQuote("c1")).toBe(true);
-        expect(removeLastQuote("c1")).toBe(false);
+        clearQuotes(C1, sent);
+        expect(quotesFor(C1).map((entry) => entry.text)).toEqual(["added while sending"]);
+        expect(removeLastQuote(C1)).toBe(true);
+        expect(removeLastQuote(C1)).toBe(false);
+    });
+
+    it("keeps each account's quotes apart and empties them on sign-out or an account switch", () => {
+        const other = quoteDraftKey({ serverUrl: "https://journal.example", userId: 3 }, "c1")!;
+        expect(other).not.toBe(C1);
+        expect(quoteDraftKey(null, "c1")).toBeUndefined();
+        syncQuoteAccount(ACCOUNT);
+        addQuote(quote(1, "one"));
+        expect(quotesFor(other)).toHaveLength(0);
+        syncQuoteAccount(ACCOUNT);
+        expect(quotesFor(C1)).toHaveLength(1);
+        syncQuoteAccount(null);
+        expect(quotesFor(C1)).toHaveLength(0);
+        syncQuoteAccount(ACCOUNT);
+        addQuote(quote(1, "one"));
+        syncQuoteAccount({ serverUrl: "https://journal.example", userId: 3 });
+        expect(quotesFor(C1)).toHaveLength(0);
+    });
+
+    it("sends a slash command as typed and leaves the quotes for the next message", () => {
+        addQuote(quote(1, "one"));
+        expect(quotedSend(C1, "  /compact")).toEqual({ text: "  /compact", sent: [] });
+        const send = quotedSend(C1, "ok");
+        expect(send.text).toBe("> [Opus, 14:02](matron://convo/c1#seq-1)\n>\n> one\n\nok");
+        expect(send.sent).toEqual(quotesFor(C1));
+        expect(quotedSend(C2, "ok")).toEqual({ text: "ok", sent: [] });
     });
 });
 
@@ -217,6 +316,21 @@ async function render(newLook: boolean): Promise<MatronJournalClient> {
     return client;
 }
 
+const patch = (client: MatronJournalClient, update: Partial<ClientState>) =>
+    act(async () => (client as unknown as { patch(update: Partial<ClientState>): void }).patch(update));
+const sendButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!;
+function select(start: Node, startAt: number, end: Node, endAt: number): void {
+    const range = document.createRange();
+    range.setStart(start, startAt);
+    range.setEnd(end, endAt);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+}
+const lastText = (seq: number) => [...row(seq).querySelectorAll(".mj_Markdown p")].pop()!.lastChild!;
+const key = (target: Element, name: string) =>
+    act(async () => {
+        target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+    });
 const row = (seq: number) => container.querySelector<HTMLElement>(`[data-event-id="${seq}"]`)!;
 const chips = () =>
     [...container.querySelectorAll(".mj_QuoteTray .mj_QuoteChip")].map((chip) => [
@@ -344,7 +458,7 @@ describe.each([
             expect(button.textContent).toBe("Reply");
             await act(async () => button.click());
             expect(chips()[0][1]).toBe("done. Two");
-            expect(quotesFor("c1")[0].passage).toBe(true);
+            expect(quotesFor(quoteDraftKey(SESSION, "c1"))[0].passage).toBe(true);
             expect(container.querySelector(".mj_QuoteReplySelection")).toBeNull();
         } finally {
             Range.prototype.getBoundingClientRect = rect;
@@ -376,5 +490,169 @@ describe.each([
         await act(async () => target.dispatchEvent(touch("touchend", 0, 0)));
         expect(row(2).style.transform).toBe("");
         expect(chips()).toHaveLength(1);
+    });
+
+    it("offers no Reply for a selection across two messages, and quotes nothing once it has moved", async () => {
+        jest.useFakeTimers();
+        const rect = Range.prototype.getBoundingClientRect;
+        Range.prototype.getBoundingClientRect = () => new DOMRect(100, 200, 80, 16);
+        try {
+            await render(newLook);
+            select(lastText(1), 1, lastText(2), 5);
+            await act(async () => {
+                document.dispatchEvent(new Event("selectionchange"));
+                jest.advanceTimersByTime(200);
+            });
+            expect(container.querySelector(".mj_QuoteReplySelection")).toBeNull();
+
+            select(lastText(2), 1, lastText(2), 11);
+            await act(async () => {
+                document.dispatchEvent(new Event("selectionchange"));
+                jest.advanceTimersByTime(200);
+            });
+            const button = container.querySelector<HTMLButtonElement>(".mj_QuoteReplySelection button")!;
+            // The selection moves to the other message before the click, faster than the button follows.
+            select(lastText(1), 1, lastText(1), 6);
+            await act(async () => button.click());
+            expect(chips()).toEqual([]);
+            expect(container.querySelector(".mj_QuoteReplySelection")).toBeNull();
+        } finally {
+            Range.prototype.getBoundingClientRect = rect;
+            jest.useRealTimers();
+        }
+    });
+
+    it("quotes nothing from a Reply button left over from the chat before", async () => {
+        const client = await render(newLook);
+        await act(async () => row(2).querySelector(".mj_Markdown")!.dispatchEvent(pointer("pointerover", "mouse")));
+        const button = container.querySelector<HTMLButtonElement>(".mj_QuoteReplyHover")!;
+        await patch(client, {
+            selectedConversationId: "c2",
+            events: EVENTS.map((event) => ({ ...event, convo_id: "c2" })),
+        });
+        await act(async () => button.click());
+        expect(quotesFor(quoteDraftKey(SESSION, "c1"))).toEqual([]);
+        expect(quotesFor(quoteDraftKey(SESSION, "c2"))).toEqual([]);
+    });
+
+    it("drops the swipe once the move turns vertical, and leaves a held touch to the long-press", async () => {
+        await render(newLook);
+        const target = row(2).querySelector(".mj_Markdown")!;
+        await act(async () => {
+            target.dispatchEvent(touch("touchstart", 10, 10));
+            target.dispatchEvent(touch("touchmove", 40, 11));
+            target.dispatchEvent(touch("touchmove", 90, 12));
+        });
+        expect(container.querySelector(".mj_QuoteReplySwipe_armed")).not.toBeNull();
+        await act(async () => target.dispatchEvent(touch("touchmove", 70, 120)));
+        expect(row(2).style.transform).toBe("");
+        expect(container.querySelector(".mj_QuoteReplySwipe")).toBeNull();
+        await act(async () => target.dispatchEvent(touch("touchmove", 90, 12)));
+        await act(async () => target.dispatchEvent(touch("touchend", 0, 0)));
+        expect(chips()).toEqual([]);
+
+        const now = jest.spyOn(Date, "now");
+        try {
+            now.mockReturnValue(1000);
+            await act(async () => target.dispatchEvent(touch("touchstart", 10, 10)));
+            now.mockReturnValue(1450);
+            await act(async () => {
+                target.dispatchEvent(touch("touchmove", 40, 11));
+                target.dispatchEvent(touch("touchmove", 90, 12));
+            });
+            expect(row(2).style.transform).toBe("");
+            await act(async () => target.dispatchEvent(touch("touchend", 0, 0)));
+            expect(chips()).toEqual([]);
+        } finally {
+            now.mockRestore();
+        }
+    });
+
+    it("replies from the keyboard: the newest message is a Tab stop, arrows move, Enter opens the menu, R replies", async () => {
+        await render(newLook);
+        expect(row(2).tabIndex).toBe(0);
+        expect(row(1).tabIndex).toBe(-1);
+        await act(async () => row(2).focus());
+        await key(row(2), "ArrowUp");
+        expect(document.activeElement).toBe(row(1));
+        expect(row(1).tabIndex).toBe(0);
+        expect(row(2).tabIndex).toBe(-1);
+        await key(row(1), "Enter");
+        const items = [...container.querySelectorAll<HTMLButtonElement>('.mj_EventRowMenu [role="menuitem"]')];
+        expect(items[0]?.textContent).toBe("Reply");
+        await key(document.activeElement ?? row(1), "Escape");
+        await act(async () => row(1).focus());
+        await key(row(1), "r");
+        expect(chips()).toEqual([[`You · ${time(T - 2000)}`, "Where are we?"]]);
+        expect(document.activeElement).toBe(field());
+    });
+
+    it("moves focus to the field when the chips are full", async () => {
+        await render(newLook);
+        await act(async () => {
+            for (const seq of [7, 8, 9])
+                addQuote(quote(seq, `earlier ${seq}`, { draft: quoteDraftKey(SESSION, "c1")! }));
+        });
+        await act(async () => row(2).focus());
+        expect(document.activeElement).toBe(row(2));
+        await key(row(2), "r");
+        expect(chips()).toHaveLength(MAX_QUOTES);
+        expect(document.activeElement).toBe(field());
+    });
+
+    it("sends a slash command as typed and keeps the chips", async () => {
+        const client = await render(newLook);
+        const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
+        await menuReply(2);
+        await type("/compact");
+        await act(async () => sendButton().click());
+        const sent = send.mock.calls.map((call) => call[0]);
+        expect(sent.every((text) => !text.includes("> "))).toBe(true);
+        expect(chips()).toHaveLength(1);
+    });
+
+    it("empties the chips when another account signs in", async () => {
+        const client = await render(newLook);
+        await menuReply(2);
+        expect(chips()).toHaveLength(1);
+        await patch(client, { session: { ...SESSION, userId: 3, username: "bob" } });
+        expect(chips()).toEqual([]);
+        await patch(client, { session: SESSION });
+        expect(chips()).toEqual([]);
+    });
+
+    it("keeps the chips when the files went out but the text was not stored", async () => {
+        const client = await render(newLook);
+        const sendStaged = jest
+            .spyOn(client, "sendStagedFiles")
+            .mockResolvedValue({ outcome: "sent", captionDelivered: false, captionStored: false });
+        await menuReply(2);
+        await act(async () => client.stageFiles([new File(["x"], "notes.txt", { type: "text/plain" })]));
+        await type("read this");
+        await act(async () => sendButton().click());
+        expect(sendStaged.mock.calls[0][1]).toContain("> Nearly done. Two checks left.\n\nread this");
+        expect(chips()).toHaveLength(1);
+        sendStaged.mockResolvedValue({ outcome: "sent", captionDelivered: true, captionStored: true });
+        await act(async () => client.stageFiles([new File(["y"], "more.txt", { type: "text/plain" })]));
+        await act(async () => sendButton().click());
+        expect(chips()).toEqual([]);
+    });
+
+    it("quotes what a reply said, not the quote it carried", async () => {
+        const client = await render(newLook);
+        const reply: JournalEvent = {
+            seq: 3,
+            convo_id: "c1",
+            ts: T - 500,
+            sender: "agent:claude",
+            type: "text",
+            payload: {
+                body: "> [bob, 9:00](matron://convo/c1#seq-1)\n>\n> Where are we?\n\nAll green.",
+                model: "claude-opus-4",
+            },
+        };
+        await patch(client, { events: [...EVENTS, reply] });
+        await menuReply(3);
+        expect(chips()[0][1]).toBe("All green.");
     });
 });

@@ -827,6 +827,8 @@ export class MatronJournalClient {
     private readonly readTimers = new Map<string, number>();
     private pendingFiles = new Map<string, File>();
     private transientAttachmentErrors = new Map<string, PendingMessage>();
+    // A staged send's attachments, watched for their outbox write: the ones whose write succeeded.
+    private readonly watchedOutboxWrites = new Map<string, boolean>();
     private readonly dismissedAttachments = new Set<string>();
     private readonly attachmentOperations = new Map<string, Promise<void>>();
     private readonly retryingAttachments = new Set<string>();
@@ -2808,8 +2810,8 @@ export class MatronJournalClient {
     public async sendStagedFiles(
         convoId: string,
         caption: string,
-    ): Promise<{ outcome: "sent" | "failed" | "skipped"; captionDelivered: boolean }> {
-        const skipped = { outcome: "skipped" as const, captionDelivered: false };
+    ): Promise<{ outcome: "sent" | "failed" | "skipped"; captionDelivered: boolean; captionStored: boolean }> {
+        const skipped = { outcome: "skipped" as const, captionDelivered: false, captionStored: false };
         const gen = this.sessionGen;
         const api = this.api;
         const db = this.database;
@@ -2872,12 +2874,14 @@ export class MatronJournalClient {
         plan: { id: string; file: File; batch?: AttachmentBatchTag }[],
         text: string,
         owner: AttachmentOwner,
-    ): Promise<{ outcome: "sent" | "failed" | "skipped"; captionDelivered: boolean }> {
+    ): Promise<{ outcome: "sent" | "failed" | "skipped"; captionDelivered: boolean; captionStored: boolean }> {
         const { gen, api, db } = owner;
         let captionDelivered = false;
+        // The caption is in the outbox: it survives a reload, so whatever it carries can leave the composer.
+        let captionStored = false;
         for (const [index, step] of plan.entries()) {
             if (this.sessionGen !== gen || this.api !== api || this.database !== db) {
-                return { outcome: "skipped", captionDelivered };
+                return { outcome: "skipped", captionDelivered, captionStored };
             }
             let mediaId: string;
             try {
@@ -2886,7 +2890,7 @@ export class MatronJournalClient {
                 this.updateStaged(convoId, step.id, { state: "uploading", progress: 0 });
                 mediaId = await this.uploadStagedFile(convoId, step.id, step.file, api);
             } catch (error) {
-                if (this.sessionGen !== gen) return { outcome: "skipped", captionDelivered };
+                if (this.sessionGen !== gen) return { outcome: "skipped", captionDelivered, captionStored };
                 const unsent = new Map(plan.slice(index).map((later) => [later.id, later.batch]));
                 this.setTray(
                     convoId,
@@ -2902,7 +2906,7 @@ export class MatronJournalClient {
                         return kept;
                     }),
                 );
-                return { outcome: "failed", captionDelivered };
+                return { outcome: "failed", captionDelivered, captionStored };
             }
             const message = this.buildPendingAttachment(step.file, convoId, index === 0 ? text : undefined);
             message.blobRef = mediaId;
@@ -2915,14 +2919,21 @@ export class MatronJournalClient {
             // From here the outbox owns it: a failed frame becomes a retryable tile in the timeline,
             // and the text is with it either way.
             if (message.caption) captionDelivered = true;
+            if (message.caption) this.watchedOutboxWrites.set(message.localId, false);
+            let dispatched = true;
             try {
                 await this.emitPendingAttachment(message, owner);
             } catch (error) {
                 console.warn("matron: attachment frame not dispatched", error);
-                return { outcome: "failed", captionDelivered };
+                dispatched = false;
             }
+            if (message.caption) {
+                captionStored = this.watchedOutboxWrites.get(message.localId) === true;
+                this.watchedOutboxWrites.delete(message.localId);
+            }
+            if (!dispatched) return { outcome: "failed", captionDelivered, captionStored };
         }
-        return { outcome: "sent", captionDelivered };
+        return { outcome: "sent", captionDelivered, captionStored };
     }
 
     private trayOf(convoId: string): ComposerAttachment[] {
@@ -7724,6 +7735,7 @@ export class MatronJournalClient {
         if (this.sessionGen !== gen || this.database !== db || this.dismissedAttachments.has(message.localId))
             return false;
         this.transientAttachmentErrors.delete(message.localId);
+        if (this.watchedOutboxWrites.has(message.localId)) this.watchedOutboxWrites.set(message.localId, true);
         return true;
     }
 
