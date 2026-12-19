@@ -1,0 +1,239 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The mission page's brief layout (MissionBrief.tsx, look.mission=next). Five type roles, line
+   height 1.4 for all: the title in the bar role (16/600), the lead (15/500), section headings
+   (15/600), body (13) and meta (12). The head, the lead and what follows sit 12 apart. */
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Page {
+    gap: var(--matron-space-6);
+}
+
+/* ---------- Head ---------- */
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageTitle {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-bar);
+    font-weight: var(--matron-weight-semibold);
+    letter-spacing: 0;
+    line-height: var(--matron-line-body-ratio);
+}
+
+@container page (min-width: 600px) {
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageHead .mn_PageTitle {
+        margin-block-start: calc(
+            (var(--matron-height-compact-button) - var(--matron-type-bar) * var(--matron-line-body-ratio)) / 2
+        );
+        color: var(--matron-text-primary);
+    }
+
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageHead > .mn_BriefMarks {
+        align-self: baseline;
+    }
+}
+
+/* Health and due: quiet meta after the title. */
+[data-look="new"] .mn_BriefMarks {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-6);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefHealth {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"] .mn_BriefHealth[data-health="risk"] {
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_BriefHealth[data-health="off"] {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] :is(.mn_BriefHealth_dot, .mn_BriefNow_dot) {
+    flex: none;
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
+    border-radius: var(--matron-radius-full);
+    background: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_BriefHealth[data-health="risk"] .mn_BriefHealth_dot {
+    background: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_BriefHealth[data-health="off"] .mn_BriefHealth_dot {
+    background: var(--matron-status-failed);
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageTitle {
+        padding-top: calc((var(--matron-height-glass) - var(--matron-type-bar) * var(--matron-line-body-ratio)) / 2);
+        line-height: var(--matron-line-body-ratio);
+    }
+
+    [data-look="new"] .mn_MissionHost[data-layout="brief"][data-crumb] .mn_Heading {
+        padding-top: calc(
+            (
+                    var(--matron-height-glass) - var(--matron-line-meta) - var(--matron-type-bar) *
+                        var(--matron-line-body-ratio)
+                ) /
+                2
+        );
+    }
+
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_PageHead > .mn_BriefMarks {
+        order: 8;
+    }
+}
+
+/* ---------- Where it stands ---------- */
+
+/* 6 between its lines; the next section's heading sits 24 below it (20 on a phone): the page's
+   12 gap plus this margin. */
+[data-look="new"] .mn_BriefLead {
+    overflow-wrap: anywhere;
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+    min-width: 0;
+    margin-bottom: var(--matron-space-6);
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_BriefLead {
+        margin-bottom: var(--matron-space-4);
+    }
+
+    /* The Overview | Board switch closes the head: the lead sits the head's 12 below it. */
+    [data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Seg {
+        margin-bottom: 0;
+    }
+}
+
+[data-look="new"] .mn_BriefLead :is(p, ul, ol) {
+    margin: 0;
+}
+
+[data-look="new"] .mn_BriefLead_big {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--matron-weight-medium);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefLead_para {
+    max-width: 72ch;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefLead_para p + p {
+    margin-top: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BriefLead_empty {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+/* "Claude now: … · since … · updated …": one meta line, wrapping between its parts. */
+[data-look="new"] .mn_BriefNow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-1) var(--matron-space-2);
+    margin: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_BriefNow > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Inline, so a long chat title wraps inside it instead of widening the page. */
+[data-look="new"] .mn_BriefNow_doing {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_BriefNow_dot {
+    display: inline-block;
+    margin-right: var(--matron-space-2);
+    vertical-align: middle;
+}
+
+[data-look="new"] .mn_BriefNow[data-activity="running"] .mn_BriefNow_dot {
+    background: var(--matron-status-working);
+}
+
+[data-look="new"] .mn_BriefNow[data-activity="waiting"] .mn_BriefNow_dot {
+    background: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_BriefNow:is([data-activity="idle"], [data-activity="quiet"]) .mn_BriefNow_dot {
+    background: var(--matron-text-tertiary);
+}
+
+/* ---------- Section headings ---------- */
+
+/* The cards' small-caps labels become section headings: 15 semibold, sentence case, 6 above
+   their content. */
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Card_head {
+    margin-bottom: var(--matron-space-3);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--matron-weight-semibold);
+    letter-spacing: 0;
+    line-height: var(--matron-line-body-ratio);
+    text-transform: none;
+}
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Card_head :is(.mn_Card_count, .mn_Card_trailing) {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-regular);
+}
+
+/* A card's sub-heads ("On it now", "Earlier") read as meta, not small caps. */
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_Section {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
+    letter-spacing: 0;
+    line-height: var(--matron-line-body-ratio);
+    text-transform: none;
+}
+
+/* The brief uses no 11: the cards' row meta moves up to the 12 meta role, and the sharing card's
+   label becomes a section heading like the others. */
+[data-look="new"]
+    .mn_MissionHost[data-layout="brief"]
+    :is(.mn_ConvoRow_meta, .mn_SwitchLabel, .mn_MilestoneRow_body, .mn_MilestoneRow_age, .mn_NeedRow_age) {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_MissionHost[data-layout="brief"] .mn_SharedList h4 {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    letter-spacing: 0;
+    line-height: var(--matron-line-body-ratio);
+    text-transform: none;
+}

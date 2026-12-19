@@ -1511,7 +1511,16 @@ export interface Mission {
     status_contributor?: string;
     /** Set on a mission closed by handing it over to another person. */
     handed_over?: { to: string };
+    /** How the mission is going, set by an agent or a person, and who set it. Not sent by the
+     *  journal yet: the mission page draws nothing without it. */
+    health?: MissionHealth | null;
+    health_by?: TrackerActor | null;
+    /** The day the mission is due (YYYY-MM-DD). Not sent by the journal yet; optional after. */
+    due?: string | null;
 }
+
+/** A mission's health: on track, at risk or off track. */
+export type MissionHealth = "on" | "risk" | "off";
 
 /**
  * The owner's project a shared mission is filed in (`owner_project` on a shared row): its name and
