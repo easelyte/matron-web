@@ -623,6 +623,12 @@ export function MissionScreen({
         </details>
     ) : null;
 
+    const closedRead = {
+        more: !!cursor,
+        loading,
+        failed,
+        onMore: () => void load(failed && done === null ? null : cursor),
+    };
     // The footer's counts: what the page holds. The decisions count waits for every closed page.
     const openDecisions = detail.items.filter((item) => item.kind === "decision" && item.state === "open");
     const decisionCount = done !== null && !cursor ? openDecisions.length + decidedItems(done).length : undefined;
@@ -678,7 +684,13 @@ export function MissionScreen({
             </h2>
             {panel === "chats" ? chatRows : null}
             {panel === "decisions" ? (
-                <DecisionList open={openDecisions} closed={done ?? []} now={now} onOpenItem={onOpenItem} />
+                <DecisionList
+                    open={openDecisions}
+                    closed={done}
+                    decisions={closedRead}
+                    now={now}
+                    onOpenItem={onOpenItem}
+                />
             ) : null}
             {panel === "about" ? (
                 <>
@@ -793,12 +805,7 @@ export function MissionScreen({
                             <DoneTimeline
                                 milestones={detail.milestones ?? []}
                                 closed={done}
-                                decisions={{
-                                    more: !!cursor,
-                                    loading,
-                                    failed,
-                                    onMore: () => void load(failed && done === null ? null : cursor),
-                                }}
+                                decisions={closedRead}
                                 now={now}
                                 onJump={onJump}
                                 onOpenItem={onOpenItem}

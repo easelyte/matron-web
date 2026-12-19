@@ -84,7 +84,7 @@ const TOLERANCE = 0.5;
  * The findings for one page's measures: `roles` is [role, selector, [size, weight, line] | null],
  * `gaps` [name, gap | null], `leadOutside` the text of runs set in the lead role outside the lead.
  */
-export function problems(platform, { roles, gaps, leadOutside, overflow = [], cards = [] }) {
+export function problems(platform, { roles, gaps, leadOutside, overflow = [], cards = [], waitFlat = false }) {
     const out = [];
     for (const [role, selector, got] of roles) {
         if (!got) {
@@ -106,7 +106,8 @@ export function problems(platform, { roles, gaps, leadOutside, overflow = [], ca
     }
     for (const text of leadOutside) out.push(`lead role outside the lead: "${text}"`);
     for (const text of overflow) out.push(`timeline date does not fit its column: "${text}"`);
-    for (const name of cards) out.push(`a surface card besides Waiting on you: ${name}`);
+    for (const name of cards) out.push(`surface card besides Waiting on you: ${name}`);
+    if (waitFlat) out.push("Waiting on you is not drawn as a card");
     return out;
 }
 
@@ -169,21 +170,24 @@ async function measure(page) {
                 .filter((el) => visible(el) && el.scrollWidth > el.clientWidth + 0.5)
                 .map((el) => el.textContent);
             // A surface card: a filled, bordered, rounded box of some height that is not a control.
+            const surface = (el) => {
+                if (!visible(el) || el.closest("button, a, input, [role='tablist'], [role='switch']")) return false;
+                const cs = getComputedStyle(el);
+                const filled = cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent";
+                return (
+                    filled &&
+                    cs.borderTopStyle !== "none" &&
+                    parseFloat(cs.borderTopWidth) > 0 &&
+                    parseFloat(cs.borderTopLeftRadius) >= 8 &&
+                    el.getBoundingClientRect().height > 48
+                );
+            };
             const cards = [...host.querySelectorAll("*")]
-                .filter((el) => {
-                    if (!visible(el) || el.closest("button, a, input, [role='tablist'], [role='switch']")) return false;
-                    const cs = getComputedStyle(el);
-                    const filled = cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent";
-                    return (
-                        filled &&
-                        parseFloat(cs.borderTopWidth) > 0 &&
-                        parseFloat(cs.borderTopLeftRadius) >= 8 &&
-                        el.getBoundingClientRect().height > 48
-                    );
-                })
-                .filter((el) => !el.matches(".mn_WaitCard"))
+                .filter((el) => surface(el) && !el.matches(".mn_WaitCard"))
                 .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join(".")}`);
-            return { roles, gaps: measured, leadOutside, overflow, cards };
+            // The Waiting card itself must be one.
+            const waitFlat = [...host.querySelectorAll(".mn_WaitCard")].some((el) => !surface(el));
+            return { roles, gaps: measured, leadOutside, overflow, cards, waitFlat };
         },
         { elements: ELEMENTS.map(([role, selector]) => [role, selector, ROLES[role]]), gaps: GAPS },
     );

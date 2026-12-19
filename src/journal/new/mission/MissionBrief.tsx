@@ -318,7 +318,8 @@ export function WaitingCard({
                 const sending = busy?.has(ref.num) ?? false;
                 return (
                     <div key={ref.id} className="mn_WaitAsk">
-                        <p className="mn_WaitAsk_q">{ask.title}</p>
+                        {ask.from && options.length ? <p className="mn_WaitAsk_from">{ask.from}</p> : null}
+                        <p className="mn_WaitAsk_q">{options.length || !ask.from ? ask.title : ask.from}</p>
                         {ask.recommended && options.length ? (
                             <p className="mn_WaitAsk_rec">
                                 <PickMark />
@@ -407,41 +408,70 @@ export function BriefFoot({
 export function DecisionList({
     open,
     closed,
+    decisions,
     now,
     onOpenItem,
 }: {
     open: readonly MissionItemRef[];
-    closed: readonly TrackerItem[];
+    /** The closed items loaded so far; null before the first page is in. */
+    closed: readonly TrackerItem[] | null;
+    /** The closed items' read: more pages to fetch, in flight, or failed (with a retry). */
+    decisions?: { more: boolean; loading: boolean; failed: boolean; onMore: () => void };
     now: number;
     onOpenItem: (num: number) => void;
 }): React.ReactElement {
-    const decided = decidedItems(closed);
-    if (open.length === 0 && decided.length === 0) return <p className="mn_BriefEmpty">No decisions yet.</p>;
+    const decided = decidedItems(closed ?? []);
+    const pending = closed === null && !decisions?.failed;
+    const read =
+        decisions && (decisions.failed || decisions.more) ? (
+            <p className="mn_BriefEmpty mn_DoneDecisions" role={decisions.failed ? "alert" : undefined}>
+                {decisions.failed ? "Couldn't load the decisions. " : null}
+                <button type="button" className="mn_BriefMore" disabled={decisions.loading} onClick={decisions.onMore}>
+                    {decisions.loading ? "Loading…" : decisions.failed ? "Try again" : "Earlier decisions"}
+                </button>
+            </p>
+        ) : null;
+    if (open.length === 0 && decided.length === 0)
+        return (
+            <>
+                <p className="mn_BriefEmpty">
+                    {pending ? "Loading…" : decisions?.more ? "None so far." : "No decisions yet."}
+                </p>
+                {read}
+            </>
+        );
     return (
-        <ul className="mn_DecList">
-            {open.map((item) => (
-                <li key={item.id}>
-                    <button type="button" className="mn_DecList_row" onClick={() => onOpenItem(item.num)}>
-                        <KindGlyph kind="decision" />
-                        <span className="mn_DecList_title">{item.title}</span>
-                        <span className="mn_DecList_meta">{item.awaiting === "user" ? "waiting on you" : "open"}</span>
-                    </button>
-                </li>
-            ))}
-            {decided.map((item) => {
-                const { title, by } = decisionWords(item);
-                return (
+        <>
+            <ul className="mn_DecList">
+                {open.map((item) => (
                     <li key={item.id}>
                         <button type="button" className="mn_DecList_row" onClick={() => onOpenItem(item.num)}>
                             <KindGlyph kind="decision" />
-                            <span className="mn_DecList_title">{title}</span>
+                            <span className="mn_DecList_title">{item.title}</span>
                             <span className="mn_DecList_meta">
-                                {[by, timelineWhen(item.closed_at ?? item.updated_at, now)].filter(Boolean).join(" · ")}
+                                {item.awaiting === "user" ? "waiting on you" : "open"}
                             </span>
                         </button>
                     </li>
-                );
-            })}
-        </ul>
+                ))}
+                {decided.map((item) => {
+                    const { title, by } = decisionWords(item);
+                    return (
+                        <li key={item.id}>
+                            <button type="button" className="mn_DecList_row" onClick={() => onOpenItem(item.num)}>
+                                <KindGlyph kind="decision" />
+                                <span className="mn_DecList_title">{title}</span>
+                                <span className="mn_DecList_meta">
+                                    {[by, timelineWhen(item.closed_at ?? item.updated_at, now)]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                </span>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+            {read}
+        </>
     );
 }

@@ -90,6 +90,10 @@ expect(
     missionProblems("desktop", { ...missionMeasures(undefined, undefined, [], "desktop"), cards: ["div.mn_Card"] })
         .length === 1,
 );
+expect(
+    "mission page fails a Waiting card drawn flat",
+    missionProblems("phone", { ...missionMeasures(), waitFlat: true }).length === 1,
+);
 const gapsWith = (name, value, platform) =>
     missionMeasures(undefined, undefined, [], platform).gaps.map(([n, got]) => [n, n === name ? value : got]);
 expect(

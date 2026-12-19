@@ -537,8 +537,12 @@ describe("Waiting on you", () => {
             actions: ["Now", "Later"],
             recommended_action: "Later",
             recommended_reason: "After the release.",
+            body: "Ship the patch now?",
         });
         expect(waitingAsk(waitingRef(), asked(), [followUp])).toMatchObject({
+            // The follow-up's own question, under the item's title: the answers are read against it.
+            title: "Ship the patch now?",
+            from: "Pause the heartbeat too?",
             options: ["Now", "Later"],
             replyTo: "cm_9",
             recommended: "Later",
@@ -698,6 +702,31 @@ describe("Pill footer", () => {
         expect(one(".mn_FootPanel")).toBeNull();
         act(() => pill("Items")!.click());
         expect(one(".mn_Board")).not.toBeNull();
+    });
+
+    it("says the decisions are loading, retries a failed read, and offers earlier ones", async () => {
+        const loadClosedItems = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({
+                items: [trackerItem({ id: "it_5", num: 5, kind: "task", state: "closed" })],
+                cursor: "next",
+            })
+            .mockResolvedValue({ items: [decision()], cursor: null });
+        render({ loadClosedItems });
+        act(() => pill("Decisions")!.click());
+        expect(one(".mn_FootPanel .mn_BriefEmpty")!.textContent).toBe("Loading…");
+        await act(async () => undefined);
+        const retry = () => one(".mn_FootPanel .mn_DoneDecisions button") as HTMLElement;
+        expect(retry().textContent).toBe("Try again");
+        await act(async () => retry().click());
+        // Only a task on the first page: the decision may be on the next.
+        expect(one(".mn_FootPanel .mn_BriefEmpty")!.textContent).toBe("None so far.");
+        expect(retry().textContent).toBe("Earlier decisions");
+        await act(async () => retry().click());
+        expect(loadClosedItems).toHaveBeenLastCalledWith("next");
+        expect(one(".mn_FootPanel .mn_DecList_title")!.textContent).toBe("Decided: Keep the heartbeat");
+        expect(pill("Decisions")!.textContent).toBe("Decisions1");
     });
 
     it("has no Files pill without a project, and no Close once closed", () => {

@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { MatronJournalClient } from "../../client";
 import type { Feedback } from "../../feedback";
 import { copyText } from "../../clipboard";
+import { useLook } from "../../look";
 import { moveTargets } from "../../tracker/ProjectFiling";
 import type { MissionDetail, MissionItemRef, Milestone, Project, TrackerComment, TrackerItem } from "../../types";
 import { FeedbackToast } from "../primitives/primitives";
@@ -102,6 +103,8 @@ export function MissionMount({
     );
     const onOpenConversation = useCallback((id: string) => void client.selectConversation(id), [client]);
     const [notice, setNotice] = useState<Feedback | null>(null);
+    // The Files pill opens the project page's Files section, which only the new project page has.
+    const projectsLook = useLook("projects");
 
     const brief = layout === "brief";
     const waiting = useMemo(() => (brief ? boardColumns(detail.items).needsYou : []), [brief, detail.items]);
@@ -180,7 +183,11 @@ export function MissionMount({
                 asks={asks}
                 answering={answering}
                 onAnswer={onAnswer}
-                onOpenFiles={project ? () => client.openTrackerProject(project.num, "files") : undefined}
+                onOpenFiles={
+                    project && projectsLook === "new"
+                        ? () => client.openTrackerProject(project.num, "files")
+                        : undefined
+                }
             />
             {notice && <FeedbackToast feedback={notice} onExpire={() => setNotice(null)} />}
         </>

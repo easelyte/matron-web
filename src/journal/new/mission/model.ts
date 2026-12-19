@@ -24,6 +24,7 @@ import type {
 } from "../../types";
 import { needsApprovalKey, newestActionSet, offeredItemActions, recommendedReason } from "../../tracker/format";
 import { rowOffersItemAnswers } from "../for-you/model";
+import { snippetText } from "../../plain-text";
 import { shortAge } from "../page/parts";
 
 export { shortAge };
@@ -329,7 +330,10 @@ export function timelineWhen(at: number, now: number): string {
 /** One open item that waits on the user, as the Waiting card asks it. */
 export interface WaitingAsk {
     num: number;
+    /** The question the answers answer: the item's title, or the follow-up comment that asks them. */
     title: string;
+    /** The item's title above a follow-up's question, so the answers are read against the right one. */
+    from?: string;
     /** The one-tap answers of the item's live set, in order; empty when it is answered in the item. */
     options: string[];
     /** The follow-up comment that asks `options`; absent when they are the item's own. */
@@ -370,8 +374,10 @@ export function waitingAsk(
     if (set.commentId && !comment) return ask;
     if (set.actions.some((label) => needsApprovalKey(item, label, comment))) return ask;
     const recommended = set.recommended;
+    const question = comment ? snippetText(comment.body) : "";
     return {
         ...ask,
+        ...(comment ? { title: question || ask.title, from: ask.title } : {}),
         options: set.actions,
         replyTo: set.commentId ?? undefined,
         recommended,
