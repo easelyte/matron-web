@@ -132,13 +132,24 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-fill);
 }
 
-/* Keep punctuation with legacy link targets in item detail and memory prose. */
+/* A legacy link and its target chip flow inline like the pills. tracker-link-title.tsx splits the
+   link's words into a head, which wraps word by word, and a tail (the last word and the chip),
+   which does not. The run around them does not wrap either, so brackets and punctuation stay
+   with the link's first word and with the chip. */
 [data-look="new"] .mn_ItemRef_run:has(> .mj_TrackerLink):not(:has(.mn_ItemRef)) {
-    display: inline-flex;
-    align-items: baseline;
-    max-width: 100%;
-    white-space: normal;
     overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_ItemRef_run:has(.mj_TrackerLinkTail) {
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_TrackerLinkHead {
+    white-space: normal;
+}
+
+[data-look="new"] .mj_TrackerLinkTail {
+    white-space: nowrap;
 }
 
 [data-look="new"] .mn_ItemRef_run > .mj_TrackerLink {

@@ -35,7 +35,7 @@ try {
                 await prose.screenshot({ path: path.join(out, `${name}.png`) });
 
                 await prose.locator(".mj_TrackerLinkTarget").waitFor();
-                const { plainHeight, references, wrapped, missing, washes } = await prose.evaluate((body) => {
+                const { plainHeight, references, wrapped, missing, washes, pieces } = await prose.evaluate((body) => {
                     const [chatLine, itemLine, plainLine, wrapped, missing] = body.querySelectorAll("p");
                     function lines(paragraph) {
                         const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
@@ -56,6 +56,32 @@ try {
                         }
                         return { height: paragraph.getBoundingClientRect().height, count: starts.length };
                     }
+                    // How far each pill text fragment's baseline sits from the plain text on its line. Text
+                    // boxes in one font share a descent, so equal bottoms mean equal baselines.
+                    function pillPieces(paragraph) {
+                        const half = parseFloat(getComputedStyle(paragraph).lineHeight) / 2;
+                        const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+                        const range = document.createRange();
+                        const boxes = [];
+                        while (walker.nextNode()) {
+                            const node = walker.currentNode;
+                            if (!node.data.trim() || node.parentElement.closest(".mj_ScreenReaderOnly")) continue;
+                            const pill = !!node.parentElement.closest(".mn_ItemRef, .mj_TrackerLinkTarget");
+                            range.selectNodeContents(node);
+                            for (const rect of range.getClientRects()) {
+                                if (rect.width) boxes.push({ pill, top: rect.top, bottom: rect.bottom });
+                            }
+                        }
+                        const plain = boxes.filter((box) => !box.pill);
+                        return boxes
+                            .filter((box) => box.pill)
+                            .map((box) => {
+                                const line = plain.filter((other) => Math.abs(other.top - box.top) < half);
+                                return line.length
+                                    ? Math.max(...line.map((other) => Math.abs(other.bottom - box.bottom)))
+                                    : null;
+                            });
+                    }
                     // The bottom of an empty inline block with baseline alignment is its baseline.
                     function baseline(parent) {
                         const marker = document.createElement("span");
@@ -69,6 +95,7 @@ try {
                         plainHeight: lines(plainLine).height,
                         wrapped: lines(wrapped),
                         missing: lines(missing),
+                        pieces: pillPieces(wrapped),
                         // Every painted fragment of every pill and the quiet "not found" chip.
                         washes: [...body.querySelectorAll(".mn_ItemRef, .mj_TrackerLinkTarget")].flatMap((el) =>
                             [...el.getClientRects()].map((rect) => rect.height),
@@ -107,6 +134,10 @@ try {
                 assert.ok(washes.length >= 5, `${name} pill fragments measured`);
                 assert.equal(new Set(washes).size, 1, `${name} every pill and chip is one height: ${washes}`);
                 assert.ok(washes[0] < plainHeight - 1, `${name} pill height ${washes[0]} fits inside the line`);
+                assert.ok(pieces.length >= 4 && !pieces.includes(null), `${name} wrapped pill pieces: ${pieces}`);
+                for (const offset of pieces) {
+                    assert.ok(offset <= 1, `${name} wrapped pill piece baseline is ${offset}px off its line`);
+                }
                 assert.deepEqual(
                     references.map((ref) => ref.kind),
                     ["convo", "item"],
@@ -166,6 +197,41 @@ try {
                 await link.focus();
                 assert.ok(await link.evaluate((el) => el.matches(":focus-visible")));
                 assert.deepEqual(await colours(first, 20), [true, true]);
+
+                // A "not found" chip never parts from the link's last word or the punctuation after it,
+                // wherever the line ends: grow the text before the link, and the link itself, word by word.
+                const parted = await prose.locator(".mj_TrackerLinkTarget").evaluate((chip) => {
+                    const paragraph = chip.closest("p");
+                    const lead = paragraph.firstChild;
+                    const words = document.createTreeWalker(chip.closest("a"), NodeFilter.SHOW_TEXT).nextNode();
+                    const [leadText, linkText] = [lead.data, words.data];
+                    const range = document.createRange();
+                    const top = (node, offset) => {
+                        range.setStart(node, offset);
+                        range.setEnd(node, offset + 1);
+                        return range.getBoundingClientRect().top;
+                    };
+                    const found = [];
+                    for (let n = 0; n < 280; n++) {
+                        words.data = n < 140 ? linkText : `${linkText} and the older radar notes`;
+                        lead.data = "x".repeat(n % 7) + " " + "word ".repeat(Math.floor((n % 140) / 7)) + leadText;
+                        const texts = [];
+                        const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+                        while (walker.nextNode()) texts.push(walker.currentNode);
+                        const at = texts.findIndex((node) => chip.contains(node));
+                        const [before, inside, after] = [texts[at - 1], texts[at], texts[at + 1]];
+                        const chipTop = top(inside, 0);
+                        if (
+                            Math.abs(top(before, before.data.length - 1) - chipTop) > 2 ||
+                            Math.abs(top(after, 0) - chipTop) > 2
+                        )
+                            found.push(n);
+                    }
+                    lead.data = leadText;
+                    words.data = linkText;
+                    return found;
+                });
+                assert.deepEqual(parted, [], `${name} the not-found chip stays with its link and full stop`);
                 assert.deepEqual(networkProblems(errors, blocked), []);
                 console.log(
                     `${engine.name()} ${name}: ${plainHeight}px line boxes, ${washes[0]}px pills, 0px chat and item baseline offsets`,
