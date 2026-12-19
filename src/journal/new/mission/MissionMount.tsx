@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /*
  * Mounts the new mission page on the live client: the loaded mission detail in, taps out to the
  * same client calls the current mission page makes. Shown in place of the current page when
- * `look.mission` is `new` (see TrackerPane).
+ * `look.mission` is `new`, or `next` for the staged brief layout (see TrackerPane).
  */
 
 import React, { useCallback, useState } from "react";
@@ -22,6 +22,7 @@ import { FeedbackToast } from "../primitives/primitives";
 import { missionLink } from "./model";
 import { ShareSurface } from "../sharing/entry";
 import { MissionScreen } from "./MissionScreen";
+import type { MissionLayout } from "./model";
 
 export function MissionMount({
     client,
@@ -30,6 +31,7 @@ export function MissionMount({
     projects,
     onBack,
     onOpenProject,
+    layout = "cards",
     now = Date.now(),
 }: {
     client: MatronJournalClient;
@@ -39,6 +41,7 @@ export function MissionMount({
     projects?: Project[];
     onBack: () => void;
     onOpenProject?: (num: number) => void;
+    layout?: MissionLayout;
     now?: number;
 }): React.ReactElement {
     const { mission } = detail;
@@ -60,6 +63,7 @@ export function MissionMount({
                 key={mission.id}
                 sharedWith={<ShareSurface key={mission.id} client={client} kind="mission" id={mission.id} />}
                 detail={detail}
+                layout={layout}
                 project={project}
                 now={now}
                 onBack={onBack}

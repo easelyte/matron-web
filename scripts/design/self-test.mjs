@@ -26,6 +26,13 @@ import { darkAudit } from "./phone.mjs";
 import { PAGES, layoutProblems, networkProblems, pinProblems, shellUrl, sweepProblems } from "./shell.mjs";
 import { checkRows } from "./shoot.mjs";
 import { normalizePath, iconHash } from "./icon-hash.mjs";
+import {
+    ELEMENTS as MISSION_ELEMENTS,
+    GAPS as MISSION_GAPS,
+    ROLES as MISSION_ROLES,
+    problems as missionProblems,
+} from "./mission-page.mjs";
+import { findings as typeRoleFindings } from "./type-roles.mjs";
 
 let failures = 0;
 function expect(name, cond, detail = "") {
@@ -45,6 +52,27 @@ expect("colour compare rejects a one-step change", !same("colour", "rgb(10, 96, 
 expect("colour compare accepts hex against rgb", same("colour", "rgb(10, 96, 109)", "#0a606d"));
 expect("length compare rejects 1px off", !same("length", "15px", "16px"));
 expect("weight compare is exact", !same("weight", "600", "700"));
+// The mission page's brief: right measures pass; a 14px lead, a 10px gap and the lead role on a
+// row title each fail; the phone's 15px lead passes as the brief kind and fails as secondary.
+const missionMeasures = (role, gap, outside = []) => ({
+    roles: MISSION_ELEMENTS.map(([name, selector]) => [
+        name,
+        selector,
+        name === "lead" && role ? role : MISSION_ROLES[name],
+    ]),
+    gaps: MISSION_GAPS.map(([name, , , phone]) => [name, name === "head to lead" && gap !== undefined ? gap : phone]),
+    leadOutside: outside,
+});
+expect("mission page passes the prototype's numbers", missionProblems("phone", missionMeasures()).length === 0);
+expect("mission page fails a 14px lead", missionProblems("phone", missionMeasures([14, 500, 19.6])).length > 0);
+expect("mission page fails a 10px head gap", missionProblems("phone", missionMeasures(undefined, 10)).length > 0);
+expect(
+    "mission page fails the lead role outside the lead",
+    missionProblems("desktop", missionMeasures(undefined, undefined, ["Chats"])).length > 0,
+);
+const leadRun = [15, 500, false, false, "div.mn_BriefLead_big", "The poll backoff is merged"];
+expect("type roles allow the brief's 15px lead on a phone", typeRoleFindings("phone", [leadRun], "brief").length === 0);
+expect("type roles keep the dense phone rule elsewhere", typeRoleFindings("phone", [leadRun], "secondary").length > 0);
 const css = parseGeneratedCss(fs.readFileSync(path.join(DESIGN, "generated", "css", "matron-tokens.css"), "utf8"));
 expect(
     "generated css parses light and dark",

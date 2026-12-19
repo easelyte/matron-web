@@ -39,11 +39,15 @@ export const ROLES = {
         // Dense: the header title is the only 15 (semibold); a content title is body semibold.
         secondary: { text: [13, 12, 11], titles: [15] },
         sheet: { text: [13, 12, 11], titles: [15] },
+        // Named exception: the mission and project briefs keep their 15 lead and section headings
+        // on a phone too, under the bar title's 16, and drop the 11 (docs/design-tokens.md).
+        brief: { text: [15, 13, 12], titles: [16] },
     },
     desktop: {
         primary: { text: [15, 13, 12, 11], titles: [20, 15] },
         secondary: { text: [15, 13, 12, 11], titles: [20, 15] },
         sheet: { text: [13, 12, 11], titles: [16] },
+        brief: { text: [15, 13, 12], titles: [16] },
     },
 };
 export const BODY = 13;
@@ -143,6 +147,15 @@ export const CASES = [
         query: "screen=mission",
         scope: ".mn_MissionHost",
         ready: ".mn_ConvoRow",
+        enforce: true,
+    },
+    {
+        // The brief layout staged behind look.mission=next, with the head's health and due marks.
+        name: "mission-brief",
+        kind: "brief",
+        query: "screen=mission&look.mission=next&health=risk&due=2026-06-12",
+        scope: ".mn_MissionHost",
+        ready: ".mn_BriefLead",
         enforce: true,
     },
     {
@@ -309,10 +322,12 @@ export const CASES = [
     },
 ];
 
-const LOOKS = "shell chats newsession projects mission settings files for-you memories search tasks"
-    .split(" ")
-    .map((k) => `look.${k}=new`)
-    .join("&");
+const LOOKS = (query) =>
+    "shell chats newsession projects mission settings files for-you memories search tasks"
+        .split(" ")
+        .filter((k) => !query.includes(`look.${k}=`))
+        .map((k) => `look.${k}=new`)
+        .join("&");
 const PLATFORMS = [
     ["phone", 390, 844],
     ["desktop", 1440, 900],
@@ -391,7 +406,7 @@ async function main() {
                         viewport: { width, height },
                         theme: "light",
                         now: "2026-06-10T10:42:00Z",
-                        url: `${base}/?${query}&${LOOKS}&platform=${platform === "phone" ? "iphone" : "web"}&theme=light`,
+                        url: `${base}/?${query}&${LOOKS(query)}&platform=${platform === "phone" ? "iphone" : "web"}&theme=light`,
                     });
                     context = opened.context;
                     opened.page.setDefaultTimeout(10000);
