@@ -36,6 +36,10 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerDetail {
+    /* Sized by the pane's flex column, not by a percentage of it: late content cannot change it. */
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
     position: relative;
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
@@ -200,6 +204,8 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Scroll column: title first, then context, body, thread, answers ---------- */
 
 [data-look="new"] .mn_FyDetail .mj_TrackerDetail_scroll {
+    /* The thread is the one scroller, and the containing block for anything placed inside it. */
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--matron-space-4);

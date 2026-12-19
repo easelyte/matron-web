@@ -88,6 +88,7 @@ import {
 } from "./chats-demo";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
 import {
+    COMMENT_REFS,
     INLINE_PILLS,
     LINK_WRAP,
     ORDERED_LISTS,
@@ -217,6 +218,11 @@ const FIXTURE_IMAGE = URL.createObjectURL(
         { type: "image/svg+xml" },
     ),
 );
+
+/** The stand-in for a tall inline image (item-reply-bar check): 600 wide, 1400 high. */
+const TALL_IMAGE_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1400" viewBox="0 0 600 1400">' +
+    '<rect width="600" height="1400" fill="#e8eef0"/><path d="M0 0L600 1400M600 0L0 1400" stroke="#0a606d" stroke-width="6"/></svg>';
 
 const params = new URLSearchParams(window.location.search);
 // The fixtures render Standard (today's look) unless a check asks for `mode=quiet` or `mode=developer`;
@@ -513,6 +519,12 @@ function stubClient(client: MatronJournalClient): void {
             const key = "fixture-image-bad-bytes";
             if (!demoUrls.has(key)) demoUrls.set(key, URL.createObjectURL(chatMediaBlob(key)!));
             return Promise.resolve(demoUrls.get(key)!);
+        }
+        if (blobRef.startsWith("fixture-tall-")) {
+            // Late, tall images: the thread grows well after the first paint, as a slow connection does.
+            if (!demoUrls.has(blobRef))
+                demoUrls.set(blobRef, URL.createObjectURL(new Blob([TALL_IMAGE_SVG], { type: "image/svg+xml" })));
+            return new Promise<string>((resolve) => setTimeout(() => resolve(demoUrls.get(blobRef)!), 400));
         }
         if (blobRef === "fixture-clip-4" && !resumeMedia) return new Promise<string>(() => undefined);
         if (blobRef === "fixture-clip-5") return Promise.reject(new Error("Couldn't load"));
@@ -1005,7 +1017,10 @@ function mountChats(): void {
         };
     }
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
-        if ((params.has("coordinatorIdentity") || params.has("itemLinkAny")) && num === 12)
+        // commentRefs: #12 is a mission, #13 a milestone, #99 is unknown.
+        if (params.has("commentRefs") && num === 13)
+            return { status: "found", hit: { kind: "milestone", id: "milestone_13", num, title: "First draft" } };
+        if ((params.has("coordinatorIdentity") || params.has("itemLinkAny") || params.has("commentRefs")) && num === 12)
             return { status: "found", hit: { kind: "mission", id: "mission_12", num, title: "Release readiness" } };
         const title = params.has("itemPanel") && num === 41 ? "Review the example release" : ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
@@ -2081,17 +2096,19 @@ function mountChats(): void {
             author: "agent" as const,
             device_id: 1,
             kind: "comment" as const,
-            body: params.has("taskBox")
-                ? TASK_LIST
-                : params.has("linkWrap")
-                  ? LINK_WRAP
-                  : mode === "headings"
-                    ? "The example release is ready for review. ".repeat(5) +
-                      "\n\n## What it confirms:\n\n- The checks passed.\n- " +
-                      "The remaining checklist is ready. ".repeat(25)
-                    : mode === "long"
-                      ? "The example release is ready for review. ".repeat(25)
-                      : "The example release is ready. Shall we proceed?",
+            body: params.has("commentRefs")
+                ? COMMENT_REFS
+                : params.has("taskBox")
+                  ? TASK_LIST
+                  : params.has("linkWrap")
+                    ? LINK_WRAP
+                    : mode === "headings"
+                      ? "The example release is ready for review. ".repeat(5) +
+                        "\n\n## What it confirms:\n\n- The checks passed.\n- " +
+                        "The remaining checklist is ready. ".repeat(25)
+                      : mode === "long"
+                        ? "The example release is ready for review. ".repeat(25)
+                        : "The example release is ready. Shall we proceed?",
             attachments:
                 mode === "images"
                     ? [1, 2, 3].map((i) => ({
@@ -2135,7 +2152,11 @@ function mountChats(): void {
                         ...comment,
                         id: `example-comment-${num}`,
                         item_id: id,
-                        body: params.has("linkWrap") ? LINK_WRAP : "The example checklist is ready. Shall we proceed?",
+                        body: params.has("commentRefs")
+                            ? COMMENT_REFS
+                            : params.has("linkWrap")
+                              ? LINK_WRAP
+                              : "The example checklist is ready. Shall we proceed?",
                     },
                 ],
             };
@@ -2690,18 +2711,18 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
         return {
             events: [
                 ...["plan.docx", "bundle.zip", "notes.md", "budget.csv", "budget-large.csv"].map((name, index) => ({
-                type: "file",
-                seq: index + 1,
-                convo_id: convoId,
-                sender: "agent:bob",
-                ts: now + index * 1000,
-                payload: {
-                    blob_ref: `fixture-${name}`,
-                    name,
-                    size: name === "budget-large.csv" ? 300_000 : 3000,
-                    ...(name === "notes.md" ? { caption: "Random pick: docs/notes.md" } : {}),
-                },
-            })),
+                    type: "file",
+                    seq: index + 1,
+                    convo_id: convoId,
+                    sender: "agent:bob",
+                    ts: now + index * 1000,
+                    payload: {
+                        blob_ref: `fixture-${name}`,
+                        name,
+                        size: name === "budget-large.csv" ? 300_000 : 3000,
+                        ...(name === "notes.md" ? { caption: "Random pick: docs/notes.md" } : {}),
+                    },
+                })),
                 {
                     type: "text",
                     seq: 6,
@@ -3061,6 +3082,32 @@ async function mountScreen(): Promise<void> {
                         created_at: now - 60_000,
                     },
                 ];
+        // Late tall images and a very long body in the thread, for the reply-bar check (&tall-images=N).
+        const tallCount = Number.parseInt(params.get("tall-images") ?? "", 10);
+        if (tallCount > 0) {
+            for (let n = 0; n < tallCount; n++) {
+                const ref = `fixture-tall-${n}.png`;
+                comments.push({
+                    id: `fixture-tall-${n}`,
+                    item_id: selectedItem.id,
+                    author: "agent" as const,
+                    device_id: selectedItem.origin_device_id,
+                    kind: "comment" as const,
+                    body: `Screenshot ${n + 1}: ${"A long line of context. ".repeat(n === 0 && params.get("tall-text") !== "short" ? 120 : 1)}\n\n![shot](attachment:${ref.replace(".", "_")})`,
+                    attachments: [
+                        {
+                            blob_ref: ref.replace(".", "_"),
+                            mime: "image/png",
+                            name: `shot-${n}.png`,
+                            size: 90_000,
+                            ...(params.has("tall-dims") ? { width: 1170, height: 2532 } : {}),
+                        },
+                    ],
+                    meta: null,
+                    created_at: now - 50_000 + n * 1000,
+                });
+            }
+        }
         // Synthetic thread cases for the answer-row layout check.
         const answerCase = params.get("answer-case");
         const answerBodies: Record<string, string> = {

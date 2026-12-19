@@ -128,6 +128,8 @@ import { JumpToBottom, scrollToEnd } from "./jump-to-bottom";
 import { newReplyCount, replyBaseline, sendDecision, type ReplyBaseline } from "./stay-reading";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
+import { foldVoiceNotes, isVoiceNote, voiceNotePayloadTranscript, type VoiceNoteFold } from "./voice-note-fold";
+import type { VoiceNoteLookups } from "./voice-note-lookups";
 import { NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
 import { renderSnippet } from "./snippet";
 
@@ -331,6 +333,7 @@ import {
     formatSampleAge,
     isSampleStale,
     modelLine,
+    sessionFooter,
     normalizePercent,
     resetDisplay,
     sampleAgeMs,
@@ -389,7 +392,15 @@ import {
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
 import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, type ChatsSkin } from "./chats-look";
-import { boxInitial, boxSlot, isRoomConversation, type ChatTab, relativeAge } from "./new/chats/model";
+import {
+    boxInitial,
+    boxSlot,
+    isRoomConversation,
+    type ChatTab,
+    nextBackgroundExpiry,
+    relativeAge,
+    workingInBackground,
+} from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -939,6 +950,8 @@ interface ConversationRowProps {
     collapsedCount: number;
     subagentCount: number;
     runningSubagents: number;
+    /** The agent still works in the background (a lease in force at the list's clock). */
+    background: boolean;
     unreadCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
@@ -969,6 +982,7 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedCount,
     subagentCount,
     runningSubagents,
+    background,
     unreadCount,
     collapsedUnread,
     agents,
@@ -1003,6 +1017,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 age={age}
                 subagentCount={subagentCount}
                 runningSubagents={runningSubagents}
+                background={background}
                 unreadCount={unreadCount}
                 preview={preview}
                 agents={agents}
@@ -1261,6 +1276,27 @@ function ConversationListView({
         const timer = setTimeout(forceDayTick, nextMidnight - now.getTime() + 1000);
         return () => clearTimeout(timer);
     });
+
+    // A background-work lease runs out without a frame: one timer to the soonest expiry redraws the
+    // list then, so its quieter ring goes away on time. Re-armed on every render, never polled.
+    // A timer can fire early by the clock (the system clock moved back while it was armed), so the
+    // callback re-arms for what is left rather than redrawing a ring that is still due.
+    const nextLeaseExpiry = nextBackgroundExpiry(state.conversations, Date.now());
+    useEffect(() => {
+        if (nextLeaseExpiry === undefined) return;
+        let timer: ReturnType<typeof setTimeout>;
+        const arm = (): void => {
+            timer = setTimeout(
+                () => {
+                    if (Date.now() <= nextLeaseExpiry) arm();
+                    else forceDayTick();
+                },
+                Math.max(0, nextLeaseExpiry - Date.now()) + 50,
+            );
+        };
+        arm();
+        return () => clearTimeout(timer);
+    }, [nextLeaseExpiry]);
 
     // Message-content search (Apple-parity "Messages" section). The box already filters chat
     // titles in-memory as you type; here we additionally hit the server's FTS endpoint, debounced
@@ -1782,6 +1818,7 @@ function ConversationListView({
                 age={chatsOn ? relativeAge(renderNow - (conversation.last_ts ?? conversation.created_at)) : undefined}
                 subagentCount={subagents?.count ?? 0}
                 runningSubagents={subagents?.running ?? 0}
+                background={workingInBackground(conversation, renderNow)}
                 unreadCount={conversation.unread_count + (subagents?.unread ?? 0)}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
@@ -4544,18 +4581,7 @@ function ChatHeader({
             boxName={boxName}
             now={usageNow}
             onCompact={usageCompact}
-            details={
-                desktop
-                    ? (
-                          [
-                              ["Box", boxName],
-                              ["Agent", agentName],
-                              ["Model and effort", status?.model && modelLine(status.model, status.effort)],
-                              ["Working folder", status?.workdir],
-                          ] as Array<[string, string | undefined]>
-                      ).filter((entry): entry is [string, string] => !!entry[1])
-                    : undefined
-            }
+            footer={desktop ? sessionFooter(status) : undefined}
         />
     );
     const usageGrid =
@@ -5639,12 +5665,15 @@ function InlineAudio({
     client,
     mediaId,
     filename,
+    title,
     contentType,
     size,
 }: {
     client: MatronJournalClient;
     mediaId: string;
     filename?: string;
+    /** What the chip and player say instead of the file name ("Voice note"). */
+    title?: string;
     contentType?: string;
     size?: number;
 }): React.ReactElement {
@@ -5655,7 +5684,7 @@ function InlineAudio({
     // `clicked` asks for playback once the blob is in; `inView` only loads it.
     const [clicked, setClicked] = useState(false);
     const { ref: holderRef, near: inView } = useNearMedia<HTMLButtonElement>(!autoload);
-    const name = filename || "audio";
+    const name = title || filename || "audio";
     const sizeLabel = formatBytes(size);
     if (!clicked && !(autoload && inView)) {
         return (
@@ -5671,6 +5700,7 @@ function InlineAudio({
             client={client}
             mediaId={mediaId}
             filename={filename}
+            title={title}
             contentType={contentType}
             sizeLabel={sizeLabel}
             autoPlay={clicked}
@@ -5682,6 +5712,7 @@ function InlineAudioPlayer({
     client,
     mediaId,
     filename,
+    title,
     contentType,
     sizeLabel,
     autoPlay,
@@ -5689,6 +5720,7 @@ function InlineAudioPlayer({
     client: MatronJournalClient;
     mediaId: string;
     filename?: string;
+    title?: string;
     contentType?: string;
     sizeLabel?: string;
     autoPlay: boolean;
@@ -5711,8 +5743,8 @@ function InlineAudioPlayer({
         const played = audioRef.current?.play();
         played?.catch(() => undefined);
     }, [autoPlay, url]);
-    if (expired) return <ExpiredFile filename={filename} contentType={contentType} />;
-    const name = filename || "audio";
+    if (expired) return <ExpiredFile filename={title || filename} contentType={contentType} />;
+    const name = title || filename || "audio";
     if (skin && url && !error) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
     return (
         <div className="mj_Audio">
@@ -5759,10 +5791,13 @@ function AuthenticatedMedia({
     dims,
     contentType,
     size,
+    title,
 }: {
     client: MatronJournalClient;
     mediaId: string;
     image: boolean;
+    /** What an audio chip says instead of the file name. */
+    title?: string;
     filename?: string;
     caption?: string;
     dims?: MediaDims;
@@ -5804,7 +5839,7 @@ function AuthenticatedMedia({
         return image ? (
             <ExpiredImage caption={caption} />
         ) : (
-            <ExpiredFile filename={filename} contentType={contentType} />
+            <ExpiredFile filename={title || filename} contentType={contentType} />
         );
     }
     if (error) return <div className="mj_Error">{error}</div>;
@@ -5859,7 +5894,14 @@ function AuthenticatedMedia({
     }
     if (mediaRenderKind(false, contentType, filename) === "audio") {
         return (
-            <InlineAudio client={client} mediaId={mediaId} filename={filename} contentType={contentType} size={size} />
+            <InlineAudio
+                client={client}
+                mediaId={mediaId}
+                filename={filename}
+                title={title}
+                contentType={contentType}
+                size={size}
+            />
         );
     }
     const sizeLabel = formatBytes(size);
@@ -6205,10 +6247,13 @@ function isFoldedTranscriptEvent(
         legacyQueuePromptSeqs: ReadonlySet<number>;
         permissionRequestSeqs: ReadonlySet<number>;
         itemCards: { hidden: ReadonlySet<number> };
+        /** The bridge's copies of voice notes' words, shown in the notes' own bubbles. */
+        voiceNotes: VoiceNoteFold;
     },
 ): boolean {
     return (
         TRANSCRIPT_HIDDEN_TYPES.has(event.type) ||
+        folds.voiceNotes.hiddenCopies.has(event.seq) ||
         isUnrenderableNoticeEvent(event) ||
         isQueuedReleaseReply(event, folds.queuedReleasePromptSeqs, folds.legacyQueuePromptSeqs) ||
         isSuppressedTrackerEvent(event) ||
@@ -6223,6 +6268,60 @@ export function isPermissionDecisionReply(event: JournalEvent, permissionRequest
     return permissionRequestSeqs.has(targetSeq);
 }
 
+// How long after sending a note it reads "Transcribing…" while the app is still asking the journal
+// for its words. An older note waits for the answer silently: its words are almost always there.
+const FRESH_VOICE_NOTE_MS = 10 * 60 * 1000;
+
+/**
+ * A voice note's words, under its player: the bridge's copy when it is in the timeline, else the
+ * words the note carries (the journal keeps them once the audio is deleted), else what the journal
+ * says when asked. Marked off by a bar on its leading edge so it reads apart from a typed caption.
+ */
+function VoiceNoteWords({
+    client,
+    event,
+    copied,
+}: {
+    client: MatronJournalClient;
+    event: JournalEvent;
+    copied?: string;
+}): React.ReactElement | null {
+    const lookups = client.voiceNoteLookups;
+    const blobRef = asString(event.payload.blob_ref);
+    const known = copied ?? voiceNotePayloadTranscript(event);
+    const fresh = Date.now() - event.ts < FRESH_VOICE_NOTE_MS;
+    // A note with no words yet asks the journal. So does a fresh note already paired with a copy:
+    // the journal's words let the pairing match by text (foldVoiceNotes), which corrects a copy
+    // that order alone gave to the wrong note.
+    const ask = (!known || (fresh && copied !== undefined)) && blobRef !== "" && event.payload.expired !== true;
+    const lookup = useSyncExternalStore(lookups.subscribe, () => (ask ? lookups.get(blobRef) : undefined));
+    // Every render: a lookup that got no answer is forgotten after a while, and asked again then.
+    useEffect(() => {
+        if (ask) lookups.request(blobRef);
+    });
+    const words = known ?? (lookup?.state === "words" ? lookup.words : undefined);
+    if (words) {
+        return (
+            <div className="mj_VoiceNoteTranscript" data-testid="voice-note-transcript">
+                {words}
+            </div>
+        );
+    }
+    const transcribing = lookup?.state === "transcribing" || (lookup?.state === "asking" && fresh);
+    return transcribing ? <div className="mj_VoiceNoteTranscribing">Transcribing…</div> : null;
+}
+
+/** The journal's words for a voice note where the client knows them: the words an expired note
+ *  carries, else a finished transcript lookup. Feeds foldVoiceNotes' match by text. */
+function voiceNoteJournalWords(lookups: VoiceNoteLookups): (note: JournalEvent) => string | undefined {
+    return (note) => {
+        const kept = voiceNotePayloadTranscript(note);
+        if (kept) return kept;
+        const lookup = lookups.get(asString(note.payload.blob_ref));
+        return lookup?.state === "words" ? lookup.words : undefined;
+    };
+}
+
 export function EventContent({
     client,
     event,
@@ -6233,6 +6332,7 @@ export function EventContent({
     itemCards = EMPTY_ITEM_CARD_FOLD,
     isReadOnly = false,
     queueEvents,
+    voiceNoteWords,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
@@ -6244,6 +6344,8 @@ export function EventContent({
     itemCards?: ItemCardFold;
     isReadOnly?: boolean;
     queueEvents?: readonly JournalEvent[];
+    /** A voice note's words from the bridge's copy of them (foldVoiceNotes). */
+    voiceNoteWords?: string;
 }): React.ReactElement | null {
     const skin = useContext(ChatsLookContext);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
@@ -6439,11 +6541,12 @@ export function EventContent({
         case "file": {
             const mediaId = asString(event.payload.blob_ref);
             const expired = event.payload.expired === true;
+            const voiceNote = isVoiceNote(event);
             return (
                 <div>
                     {expired ? (
                         <ExpiredFile
-                            filename={mediaFileName(event.payload) || undefined}
+                            filename={voiceNote ? "Voice note" : mediaFileName(event.payload) || undefined}
                             contentType={asString(event.payload.content_type) || undefined}
                         />
                     ) : mediaId && skin?.fileCardEvent(event) ? (
@@ -6453,6 +6556,7 @@ export function EventContent({
                             client={client}
                             mediaId={mediaId}
                             image={false}
+                            title={voiceNote ? "Voice note" : undefined}
                             filename={mediaFileName(event.payload) || "attachment"}
                             contentType={asString(event.payload.content_type) || undefined}
                             size={
@@ -6469,6 +6573,8 @@ export function EventContent({
                             )}
                         </>
                     )}
+                    {/* A voice note's words sit under its player, above anything typed with it. */}
+                    {voiceNote && <VoiceNoteWords client={client} event={event} copied={voiceNoteWords} />}
                     {asString(event.payload.caption) && !(mediaId && !expired && skin?.fileCardEvent(event)) && (
                         <div className={expired ? "mj_FileCaption mn_ExpiredCaption" : "mj_FileCaption"}>
                             {asString(event.payload.caption)}
@@ -6507,6 +6613,7 @@ function EventRow({
     rowHandlers,
     mediaEvents,
     findMatches,
+    voiceNoteWords,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
@@ -6526,6 +6633,7 @@ function EventRow({
     mediaEvents?: JournalEvent[];
     findMatches?: ReadonlyMap<number, FindMatch>;
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
+    voiceNoteWords?: string;
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
     const skin = useContext(ChatsLookContext);
@@ -6601,6 +6709,7 @@ function EventRow({
                                 itemCards={itemCards}
                                 isReadOnly={isReadOnly}
                                 queueEvents={queueEvents}
+                                voiceNoteWords={voiceNoteWords}
                             />
                         )}
                         {decoration?.noticeTime}
@@ -7642,14 +7751,19 @@ function Timeline({
         | undefined
     >(undefined);
     const historyScrollRestored = useRef(false);
+    // A voice note's words show in its own bubble; the bridge's copy of them is not drawn on its own.
+    // Refolded when a transcript lookup answers: the journal's words fix a pairing made by order.
+    const voiceLookups = client.voiceNoteLookups;
+    const voiceLookupsVersion = useSyncExternalStore(voiceLookups.subscribe, voiceLookups.version);
     const {
         visibleEvents: unfoldedEvents,
+        voiceNotes,
         answeredPromptReplies,
         spawnOutcomes,
         itemCards,
         agentChatResolutions,
         coordinatorDecisions,
-    } = useMemo(() => foldTranscript(state.events), [state.events]);
+    } = useMemo(() => foldTranscript(state.events, voiceLookups), [state.events, voiceLookups, voiceLookupsVersion]);
     const [allCoordinatorEvents, setAllCoordinatorEvents] = useCoordinatorEvents(client);
     const quietCoordinator =
         !!chatsSkin &&
@@ -8300,9 +8414,10 @@ function Timeline({
             return;
         }
         client.clearFocusTarget(focusTarget.token);
+        // A hit on a bridge copy folded into a voice note lands on that note.
         const seq = landingSeq(
             visibleEvents.map((event) => event.seq),
-            focusTarget.seq,
+            voiceNotes.copyNote.get(focusTarget.seq) ?? focusTarget.seq,
         );
         let index = seq === undefined ? -1 : rowKeys.indexOf(`${state.selectedConversationId}:e-${seq}`);
         if (index < 0)
@@ -8385,6 +8500,7 @@ function Timeline({
         displayRows,
         state.selectedConversationId,
         visibleEvents,
+        voiceNotes,
         rowKeys,
         reveal,
         cancelPendingScrollFrame,
@@ -8536,6 +8652,7 @@ function Timeline({
                                     findMatch={findMatches?.get(row.event.seq)}
                                     continuation={row.continuation}
                                     lastInSection={row.lastInSection}
+                                    voiceNoteWords={voiceNotes.words.get(row.event.seq)}
                                 />
                             );
                         }
@@ -8677,6 +8794,14 @@ function Timeline({
                 <EventRowMenu
                     menu={menu}
                     newLook={Boolean(chatsSkin)}
+                    // A voice note's words replace the bridge's copy of them (foldVoiceNotes), so the
+                    // note offers Copy for the words its bubble shows.
+                    voiceWords={
+                        isVoiceNote(menu.state.target)
+                            ? (voiceNotes.words.get(menu.state.target.seq) ??
+                              voiceNoteJournalWords(voiceLookups)(menu.state.target))
+                            : undefined
+                    }
                     onSource={(event, opener) => {
                         sourceOpenerRef.current = opener;
                         setSourceEvent(event);
@@ -9669,7 +9794,7 @@ export function PinnedSummary({
 }
 
 /** Shared transcript state: fold replies and card outcomes before hiding display-only events. */
-function foldTranscript(events: readonly JournalEvent[]) {
+function foldTranscript(events: readonly JournalEvent[], voiceLookups: VoiceNoteLookups) {
     const queuedReleasePromptSeqs = new Set<number>();
     const legacyQueuePromptSeqs = new Set<number>();
     const permissionRequestSeqs = new Set<number>();
@@ -9691,6 +9816,7 @@ function foldTranscript(events: readonly JournalEvent[]) {
         }
     }
     const itemCards = foldItemCards(events);
+    const voiceNotes = foldVoiceNotes(events, voiceNoteJournalWords(voiceLookups));
     const agentChatResolutions = readAgentChatResolutions(events);
     const coordinatorDecisions = readCoordinatorDecisions(events);
     const visibleEvents = events.filter(
@@ -9700,10 +9826,12 @@ function foldTranscript(events: readonly JournalEvent[]) {
                 legacyQueuePromptSeqs,
                 permissionRequestSeqs,
                 itemCards,
+                voiceNotes,
             }),
     );
     return {
         visibleEvents,
+        voiceNotes,
         answeredPromptReplies,
         spawnOutcomes,
         itemCards,
@@ -9718,12 +9846,13 @@ function foldTranscript(events: readonly JournalEvent[]) {
 function subChatTranscript(events: JournalEvent[], client: MatronJournalClient, skin?: ChatsSkin): SubChatRow[] {
     const {
         visibleEvents,
+        voiceNotes,
         answeredPromptReplies,
         spawnOutcomes,
         itemCards,
         agentChatResolutions,
         coordinatorDecisions,
-    } = foldTranscript(events);
+    } = foldTranscript(events, client.voiceNoteLookups);
     const queueEvents = events;
     const rows = (skin?.quietTranscript(visibleEvents) ?? visibleEvents).map((event) => ({ kind: "event", event }));
     return (skin?.groupMediaRows(rows, events, (id) => client.isMediaExpired(id)) ?? rows).map(
@@ -9743,6 +9872,7 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient, 
                         itemCards={itemCards}
                         isReadOnly
                         queueEvents={queueEvents}
+                        voiceNoteWords={voiceNotes.words.get(event.seq)}
                     />
                 ),
         }),
@@ -10136,7 +10266,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const summaryConversation = state.conversations.find(
         (conversation) => conversation.id === state.selectedConversationId,
     );
-    const pinnedSummary = (
+    // The Coordinator chat shows no pinned summary: it runs for weeks across every topic, so a
+    // two-line rolling summary of it says nothing useful.
+    const coordinatorOpen = !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
+    const pinnedSummary = coordinatorOpen ? null : (
         <PinnedSummary
             key={`summary:${state.selectedConversationId ?? "no-convo"}:${chatsSkin ? "new" : "current"}`}
             defaultCollapsed={Boolean(chatsSkin)}
@@ -10168,9 +10301,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 ref={setBodyEl}
                 className="mj_ChatView_body"
                 data-layout="bubble"
-                {...(chatsSkin && state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId
-                    ? { "data-coordinator": "" }
-                    : {})}
+                {...(chatsSkin && coordinatorOpen ? { "data-coordinator": "" } : {})}
                 {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
             >
                 {childMode ? (

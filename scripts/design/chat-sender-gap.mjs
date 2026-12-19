@@ -75,15 +75,11 @@ try {
                     url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&coordinator=1&theme=${theme}`,
                 });
                 try {
-                    await page.locator(".mj_PinnedSummary").waitFor();
-                    const m = await page.evaluate(() => {
-                        const pane = document.querySelector(".mj_ChatView_body").getBoundingClientRect();
-                        const bar = document.querySelector(".mj_PinnedSummary").getBoundingClientRect();
-                        return { left: bar.left - pane.left, right: pane.right - bar.right };
-                    });
+                    // The Coordinator chat shows no pinned summary (it covers weeks of every topic).
+                    await page.locator(".mj_ChatView_body[data-coordinator]").waitFor();
                     check(
-                        `${name} Coordinator summary spans the pane`,
-                        Math.abs(m.left - 16) < 0.5 && Math.abs(m.right - 16) < 0.5,
+                        `${name} Coordinator shows no summary`,
+                        (await page.locator(".mj_PinnedSummary").count()) === 0,
                     );
                 } finally {
                     await context.close();

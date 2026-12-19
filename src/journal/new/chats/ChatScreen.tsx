@@ -559,11 +559,11 @@ export function UsagePanel({
     boxStatuses,
     boxId = -1,
     agentKind,
-    details,
+    footer,
 }: {
-    /** The session's subtitle in full (box, agent, model and effort, working folder): the
-     *  header's row may have shed any of them. */
-    details?: ReadonlyArray<readonly [string, string]>;
+    /** One muted line under the vitals: model, effort, working folder (the header's row may
+     *  have shed them). `title` is the unshortened value. */
+    footer?: { text: string; title: string };
     boxStatus?: BoxStatus;
     boxStatuses?: Record<number, BoxStatus>;
     boxId?: number;
@@ -646,15 +646,10 @@ export function UsagePanel({
                         ))}
                     </div>
                 )}
-                {details && details.length > 0 && (
-                    <dl className="mn_UsagePanel_details" aria-label="Session">
-                        {details.map(([term, value]) => (
-                            <React.Fragment key={term}>
-                                <dt>{term}</dt>
-                                <dd title={value}>{value}</dd>
-                            </React.Fragment>
-                        ))}
-                    </dl>
+                {footer && (
+                    <div className="mn_UsagePanel_footer" title={footer.title}>
+                        {footer.text}
+                    </div>
                 )}
             </div>
         </div>

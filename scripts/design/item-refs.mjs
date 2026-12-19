@@ -120,7 +120,7 @@ try {
                     const pill = pills.nth(index);
                     assert.equal(await pill.locator(".mn_ItemRef_title").textContent(), visible);
                     assert.equal(await pill.getAttribute("title"), full);
-                    const name = index === 1 ? `#21 ${full}` : index === 3 ? `#22 ${full}` : full;
+                    const name = index === 1 ? `item #21 ${full}` : index === 3 ? `item #22 ${full}` : full;
                     assert.equal(await prose.getByRole("link", { name, exact: true }).count(), 1);
                 }
 
