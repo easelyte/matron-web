@@ -113,6 +113,29 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
             size,
             caption,
         });
+    if (cases === "captions") {
+        // One captioned message per shape, from both sides: the caption is its own text bubble under the media.
+        const one = "Why not move this title into the header above?";
+        const long =
+            "The list is close. Two things before it ships: the title should move into the window header so the table starts higher, and the status column needs a fixed width so the bars line up across rows.";
+        const file = (name: string, caption: string) =>
+            add("file", { blob_ref: `fixture-${name}`, name, filename: name, size: 92_000, caption });
+        for (const sender of ["user:alice", "agent:alice"]) {
+            const from = events.length;
+            image(1600, 700, one);
+            ts += 180_000;
+            image(390, 844, long);
+            ts += 180_000;
+            for (let i = 0; i < 3; i++) image(640, 480, i === 2 ? "Three views of the same ridge." : undefined);
+            ts += 180_000;
+            video(1, 1000, "Screen recording of the bug, it starts at 0:12.");
+            ts += 180_000;
+            file("plan.docx", "Here is the plan we discussed. The dates in section 3 are still open.");
+            ts += 180_000;
+            for (const event of events.slice(from)) event.sender = sender;
+        }
+        return events;
+    }
     image(360, 600, "Portrait landscape with a long caption that wraps at the edge of the picture.");
     image(960, 240, "Wide landscape");
     for (let i = 0; i < 3; i++) image(640, 480, i === 2 ? "Three views" : undefined);

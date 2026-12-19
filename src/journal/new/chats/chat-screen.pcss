@@ -859,7 +859,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"]
     .mj_EventTile[data-self="false"]
     :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
-    > .mj_Markdown {
+    > .mj_Markdown,
+[data-look="new"] .mj_EventTile[data-self="false"] .mn_CaptionBubble {
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
@@ -880,7 +881,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatView_body
     .mj_EventTile[data-self="false"]
     :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
-    > .mj_Markdown {
+    > .mj_Markdown,
+[data-look="new"].mj_ChatView_body .mj_EventTile[data-self="false"] .mn_CaptionBubble {
     width: fit-content;
     max-width: var(--mn-agent-bubble-max);
     padding: var(--matron-space-4) var(--matron-space-5);
@@ -901,7 +903,8 @@ Please see LICENSE files in the repository root for full details.
 
 /* Own: right-aligned, own-bubble fill, no avatar and no time inside the bubble. */
 [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
-[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
+[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated,
+[data-look="new"] .mj_EventTile[data-self="true"] .mn_CaptionBubble {
     max-width: var(--mn-pending-bubble-max);
     min-height: 0;
     padding: var(--matron-space-small-gap) var(--matron-space-5);
@@ -1703,7 +1706,8 @@ Please see LICENSE files in the repository root for full details.
         .mj_EventTile[data-self="false"]
         :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
         > .mj_Markdown,
-    [data-look="new"] .mj_EventTile .mj_Markdown {
+    [data-look="new"] .mj_EventTile .mj_Markdown,
+    [data-look="new"] .mj_EventTile[data-self] .mn_CaptionBubble {
         font-size: var(--matron-type-row-title);
         line-height: var(--matron-line-chat-ratio);
     }

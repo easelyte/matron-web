@@ -106,15 +106,23 @@ it.each(["plan.docx", "bundle.zip", "unknown.bin"])("renders %s as download-only
     expect(client.mediaUrl).not.toHaveBeenCalled();
 });
 
-it("draws a caption inside the card, after the preview", async () => {
+it("draws a caption as its own bubble under the card, as media does", async () => {
     await act(async () =>
         root.render(
             <FileCard client={client} mediaId="blob-a" filename="plan.docx" size={100} caption="Random pick" />,
         ),
     );
     const card = container.querySelector(".mn_FileCard")!;
-    expect(card.lastElementChild?.className).toBe("mn_FileCardCaption");
-    expect(card.lastElementChild?.textContent).toBe("Random pick");
+    expect(card.querySelector(".mn_FileCardCaption")).toBeNull();
+    const caption = card.nextElementSibling!;
+    expect(caption.className).toBe("mn_FileCardCaption mn_CaptionBubble");
+    expect(caption.textContent).toBe("Random pick");
+    expect(card.parentElement?.className).toBe("mn_MediaWithCaption");
+});
+
+it("leaves an uncaptioned card unwrapped", async () => {
+    await act(async () => root.render(<FileCard client={client} mediaId="blob-a" filename="plan.docx" size={100} />));
+    expect(container.firstElementChild?.className).toBe("mn_FileCard");
 });
 
 it("shows five escaped source lines and the count, with both accessible actions", async () => {

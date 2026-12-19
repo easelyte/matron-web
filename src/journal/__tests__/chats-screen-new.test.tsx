@@ -397,6 +397,56 @@ describe("new chat screen", () => {
         }
     });
 
+    it.each(["user:alice", "agent:claude"])(
+        "keeps a captioned image from %s one message: card and caption bubble in one row and one menu",
+        async (sender) => {
+            const image: JournalEvent = {
+                seq: 3,
+                convo_id: "c1",
+                ts: T + 2000,
+                sender,
+                type: "image",
+                payload: {
+                    blob_ref: "media-a",
+                    filename: "wide.png",
+                    content_type: "image/png",
+                    dims: { width: 1600, height: 700 },
+                    caption: "Why not move this title up?",
+                },
+            };
+            const copy = jest.spyOn(clipboard, "copyText").mockResolvedValue(true);
+            try {
+                const client = await render({ events: [...EVENTS, image] });
+                jest.spyOn(client, "mediaPreviewUrl").mockResolvedValue("blob:media-a");
+                await lookOn();
+                const card = body().querySelector<HTMLElement>(".mn_MediaCard")!;
+                const caption = body().querySelector<HTMLElement>(".mn_CaptionBubble")!;
+                expect(caption.textContent).toBe("Why not move this title up?");
+                expect(card.contains(caption)).toBe(false);
+                expect(card.classList.contains("mn_MediaCard_captioned")).toBe(false);
+                // One row: no second sender line or avatar between the card and its caption.
+                const row = card.closest(".mj_EventTile")!;
+                expect(caption.closest(".mj_EventTile")).toBe(row);
+                expect(caption.closest(".mn_MediaWithCaption")).toBe(card.parentElement);
+                expect(row.querySelectorAll(".mj_SenderName")).toHaveLength(sender.startsWith("agent:") ? 1 : 0);
+                await act(async () => {
+                    caption.dispatchEvent(
+                        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+                    );
+                });
+                const menu = container.querySelector(".mj_EventRowMenu")!;
+                const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+                expect(items.map((item) => item.textContent)).toContain("View source");
+                await act(async () => items.find((item) => item.textContent === "View source")!.click());
+                expect(container.querySelector('[aria-label="Event source"] pre')?.textContent).toBe(
+                    JSON.stringify(image, null, 2),
+                );
+            } finally {
+                copy.mockRestore();
+            }
+        },
+    );
+
     it("uses the new chat look on the portaled command palette and shares the composer's rows", async () => {
         await lookOn();
         await render();
@@ -2341,7 +2391,7 @@ describe("new chat screen: timeline styles", () => {
             /width: fit-content;\s*max-width: var\(--mn-agent-bubble-max\);[^}]*background: var\(--matron-surface-card\);[^}]*box-shadow: var\(--matron-shadow-glass\);/,
         );
         expect(css).toMatch(
-            /\.mj_EventTile\[data-self="true"\] \.mj_EventTile_line\.mj_EventTile_line_dated \{[^}]*background: var\(--matron-surface-own-bubble\);/,
+            /\.mj_EventTile\[data-self="true"\] \.mj_EventTile_line\.mj_EventTile_line_dated,\s*\[data-look="new"\] \.mj_EventTile\[data-self="true"\] \.mn_CaptionBubble \{[^}]*background: var\(--matron-surface-own-bubble\);/,
         );
     });
 });

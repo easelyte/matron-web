@@ -167,7 +167,10 @@ const screens = {
             "screen=chats&media=1&mediaCases=normal",
             {
                 "phone-tile-rule": [".mn_MediaGrid .mn_MediaTile", ".mn_MediaGrid"],
-                "caption-width": [".mn_MediaCard .mn_MediaCaption", ".mn_MediaCard"],
+                // A captioned card stays at its picture's width; the caption is its own bubble after it.
+                "caption-card": [".mn_MediaWithCaption > .mn_MediaCard", ".mj_ChatView_messageList"],
+                // The portrait's long caption keeps a readable measure: wider than the picture above it.
+                "caption-width": [".mn_MediaWithCaption > .mn_MediaCaption", ".mn_MediaWithCaption"],
                 "media-box": [".mn_MediaCard_image .mn_MediaSingle", ".mn_MediaCard"],
             },
         ],
@@ -326,7 +329,8 @@ const properties = {
     "file-csv-cell": ["fontSize", "padding", "border", "sampleLimit"],
     "file-badge-card": ["radius", "background", "badgeOnly"],
     "file-badge": ["fontSize", "fontWeight", "radius", "padding", "colour", "background"],
-    "caption-width": ["width"],
+    "caption-card": ["width"],
+    "caption-width": ["widerThanMedia"],
     "media-box": ["width", "height"],
     "phone-tile-rule": ["tileThreshold"],
     "milestone-title": ["fontSize", "fontWeight", "lineHeight", "clamp"],
@@ -518,6 +522,8 @@ function read({ roles, properties }) {
             directBackground: colour(s.backgroundColor),
             accessible: [e.getAttribute("role"), e.getAttribute("aria-label"), e.title],
             tileThreshold: role === "phone-tile-rule" ? tileThreshold() : null,
+            widerThanMedia:
+                role === "caption-width" ? r.width > e.previousElementSibling.getBoundingClientRect().width + 1 : null,
             statusOrder:
                 role === "chat-status-order"
                     ? [...e.children].map((x) =>

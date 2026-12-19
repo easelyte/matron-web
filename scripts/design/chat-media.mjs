@@ -269,23 +269,25 @@ try {
                     const frame = await bounds(card.locator(".mn_MediaSingle"));
                     const image = await bounds(card.locator("img"));
                     const outer = await bounds(card);
-                    const caption = await bounds(card.locator(".mn_MediaCaption"));
+                    // The caption is its own bubble right after the card, not inside it.
+                    const caption = await bounds(
+                        card.locator("xpath=following-sibling::*[1][contains(@class, 'mn_MediaCaption')]"),
+                    );
                     check(name + ` single ${index} cap`, image.height <= cap + 1);
                     check(name + ` single ${index} aspect`, close(image.width, image.height * ratio));
                     check(
                         name + ` single ${index} no letterbox`,
                         image.width <= frame.width + 1 && image.height <= frame.height + 1,
                     );
+                    check(name + ` single ${index} card hugs the picture`, close(outer.width, image.width));
                     check(
-                        name + ` single ${index} caption lane`,
-                        outer.width >= image.width + 1 && caption.width >= 230,
-                    );
-                    check(
-                        name + ` single ${index} caption within border`,
-                        caption.x >= outer.x + 0.9 &&
-                            caption.x + caption.width <= outer.x + outer.width - 0.9 &&
-                            caption.y >= frame.y + frame.height - 1 &&
-                            caption.y + caption.height <= outer.y + outer.height - 0.9,
+                        name + ` single ${index} caption bubble under the card`,
+                        !!caption &&
+                            // A long caption keeps a readable measure; a short one hugs its own text.
+                            (index === 0 ? caption.width >= 230 : caption.width < outer.width - 40) &&
+                            close(caption.x, outer.x) &&
+                            caption.y >= outer.y + outer.height - 0.5 &&
+                            caption.y <= outer.y + outer.height + 6.5,
                     );
                 }
                 for (const [size, seq] of [
@@ -327,7 +329,8 @@ try {
                     });
                     const { grid: g, tiles, gap, space, lane } = metrics;
                     check(name + ` grid ${size} height`, close(g.height, size === 2 ? cap / 2 : cap));
-                    check(name + ` grid ${size} width`, close(g.width + 2, Math.min(cap * 1.5, lane.width)));
+                    // A captioned grid is bare like any other: no card border around it.
+                    check(name + ` grid ${size} width`, close(g.width, Math.min(cap * 1.5, lane.width)));
                     check(
                         name + ` grid ${size} count and gap`,
                         tiles.length === size && close(gap, space) && close(tiles[1].x - tiles[0].right, gap),

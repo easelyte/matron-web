@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { JournalApiError } from "../api";
@@ -173,6 +175,151 @@ it.each(["agent:alice", "user:alice"])(
         const card = container.querySelector<HTMLElement>(".mn_MediaCard")!;
         expect(card.classList.contains("mn_MediaCard_image")).toBe(true);
         expect(card.style.getPropertyValue("--mn-media-height")).toBe("1600px");
-        expect(card.querySelector(".mn_MediaCaption")).not.toBeNull();
+        expect(card.querySelector(".mn_MediaCaption")).toBeNull();
+        expect(card.nextElementSibling?.classList.contains("mn_MediaCaption")).toBe(true);
     },
 );
+
+describe("caption as its own bubble", () => {
+    const captioned = (kind: "image" | "video" | "grid", sender = "agent:alice"): JournalEvent[] => {
+        const events = kind === "grid" ? [event(), event(), event()] : [event(kind === "video")];
+        events.forEach((e, index) => Object.assign(e, { seq: index + 1, ts: index + 1, sender }));
+        events.at(-1)!.payload.caption = "Short caption";
+        return events;
+    };
+    const renderAll = (events: JournalEvent[], rowHandlers?: Parameters<typeof ChatMedia>[0]["rowHandlers"]) =>
+        act(async () =>
+            root.render(
+                <MediaViewerContext.Provider value={{ openViewer }}>
+                    <ChatMedia client={client} events={events} rowHandlers={rowHandlers} />
+                </MediaViewerContext.Provider>,
+            ),
+        );
+
+    it.each([
+        ["image", "agent:alice"],
+        ["video", "agent:alice"],
+        ["grid", "agent:alice"],
+        ["image", "user:alice"],
+        ["grid", "user:alice"],
+    ] as const)("draws a captioned %s from %s as the bare card, then the caption bubble", async (kind, sender) => {
+        await renderAll(captioned(kind, sender));
+        const card = container.querySelector<HTMLElement>(".mn_MediaCard")!;
+        const caption = container.querySelector<HTMLElement>(".mn_MediaCaption")!;
+        expect(card.contains(caption)).toBe(false);
+        expect(card.classList.contains("mn_MediaCard_captioned")).toBe(false);
+        expect(caption.classList.contains("mn_CaptionBubble")).toBe(true);
+        expect(caption.textContent).toBe("Short caption");
+        const group = card.parentElement!;
+        expect(group.className).toBe("mn_MediaWithCaption");
+        expect([...group.children]).toEqual([card, caption]);
+    });
+
+    it("draws no caption bubble without a caption", async () => {
+        await renderAll([event()]);
+        expect(container.querySelector(".mn_MediaWithCaption > .mn_MediaCard")).not.toBeNull();
+        expect(container.querySelector(".mn_CaptionBubble")).toBeNull();
+    });
+
+    it("keeps a playing video's tile mounted when a captioned item joins its group", async () => {
+        const clip = { ...event(true), seq: 1, ts: 1 };
+        await renderAll([clip]);
+        const tile = container.querySelector<HTMLElement>('.mn_MediaTile[data-media-event="1"]')!;
+        await act(async () => button("Play clip.webm").click());
+        const player = tile.querySelector("video");
+        const still = { ...event(), seq: 2, ts: 2 };
+        still.payload = { ...still.payload, caption: "A clip and a still" };
+        await renderAll([clip, still]);
+        expect(container.querySelector(".mn_CaptionBubble")?.textContent).toBe("A clip and a still");
+        expect(container.querySelector('.mn_MediaTile[data-media-event="1"]')).toBe(tile);
+        expect(tile.querySelector("video")).toBe(player);
+    });
+
+    it("gives the caption bubble the last event's row handlers, so the message menu treats both as one", async () => {
+        const events = captioned("grid");
+        const onContextMenu = jest.fn();
+        const rowHandlers = jest.fn((target: JournalEvent) => ({
+            onContextMenu: () => onContextMenu(target.seq),
+            onPointerDown: jest.fn(),
+            onPointerMove: jest.fn(),
+            onPointerUp: jest.fn(),
+            onPointerCancel: jest.fn(),
+            onClickCapture: jest.fn(),
+        }));
+        await renderAll(events, rowHandlers as never);
+        const caption = container.querySelector<HTMLElement>(".mn_CaptionBubble")!;
+        await act(async () => {
+            caption.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        });
+        expect(onContextMenu).toHaveBeenCalledWith(3);
+    });
+
+    describe("styles", () => {
+        const media = readFileSync(join(__dirname, "../new/chats/chat-media.pcss"), "utf8");
+        const screen = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+        const rule = (css: string, selector: string) => {
+            const at = css.indexOf(selector + " {");
+            expect(at).toBeGreaterThanOrEqual(0);
+            return css.slice(at, css.indexOf("}", at));
+        };
+
+        it("never stretches a captioned card to the lane", () => {
+            expect(media).not.toMatch(/mn_MediaCard[\w]*\.mn_MediaCard_captioned/);
+            expect(media).not.toMatch(/:has\(\.mn_MediaCard_image\.mn_MediaCard_captioned\)/);
+            for (const block of media.split("}"))
+                if (/\.mn_MediaCard[\w]*[^{,]*\{/.test(block)) expect(block).not.toMatch(/(^|[^-])width: 100%;/);
+        });
+
+        it("sizes the caption to its text, one small gap under the card", () => {
+            expect(rule(media, '[data-look="new"] .mn_CaptionBubble')).toMatch(/width: fit-content;/);
+            const group = rule(media, '[data-look="new"] .mn_MediaWithCaption');
+            expect(group).toMatch(/flex-direction: column;/);
+            expect(group).toMatch(/gap: var\(--matron-space-2\);/);
+            expect(
+                rule(
+                    media,
+                    '[data-look="new"] :is(.mj_EventTile, .mj_SubChatPane_row)[data-self="true"] .mn_MediaWithCaption',
+                ),
+            ).toMatch(/align-items: flex-end;/);
+        });
+
+        it("lets an own caption use the plain bubble's full width", () => {
+            expect(
+                rule(
+                    media,
+                    '[data-look="new"] .mj_EventTile[data-self="true"] .mn_MediaWithCaption > .mn_CaptionBubble',
+                ),
+            ).toMatch(/max-width: 100%;/);
+            expect(screen).not.toMatch(/\.mn_CaptionBubble \{\s*max-width: var\(--mn-pending-own-width\);/);
+        });
+
+        it("draws the caption as the row bubble in the subagent pane, aligned to the sender's side", () => {
+            const parts = readFileSync(join(__dirname, "../new/chats/media-parts.pcss"), "utf8");
+            expect(parts).toMatch(
+                /\.mj_SubChatPane_row,\s*\[data-look="new"\] \.mj_SubChatPane_row \.mn_CaptionBubble \{[^}]*background: var\(--matron-surface-raised\);/,
+            );
+            expect(parts).toMatch(
+                /\.mj_SubChatPane_row\[data-self="true"\],\s*\[data-look="new"\] \.mj_SubChatPane_row\[data-self="true"\] \.mn_CaptionBubble \{[^}]*background: var\(--matron-surface-own-bubble\);/,
+            );
+            const paneRow = rule(media, '[data-look="new"] .mj_SubChatPane_row:has(.mn_MediaWithCaption)');
+            expect(paneRow).toMatch(/background: transparent;/);
+            // A definite row width, so the card does not shrink to a short caption's width.
+            expect(paneRow).toMatch(/(^|[^-])width: 100%;/);
+            expect(
+                rule(
+                    media,
+                    '[data-look="new"] .mj_SubChatPane_row[data-self="true"] .mn_MediaWithCaption > .mn_CaptionBubble',
+                ),
+            ).toMatch(/align-self: flex-end;/);
+        });
+
+        it("reuses the message bubble rules on both sides", () => {
+            expect(screen).toMatch(
+                /\.mj_EventTile\[data-self="true"\] \.mn_CaptionBubble \{[^}]*border-radius: var\(--matron-radius-bubble\);[^}]*background: var\(--matron-surface-own-bubble\);/,
+            );
+            expect(screen).toMatch(
+                /\.mj_ChatView_body \.mj_EventTile\[data-self="false"\] \.mn_CaptionBubble \{\s*width: fit-content;[^}]*background: var\(--matron-surface-card\);/,
+            );
+        });
+    });
+});
