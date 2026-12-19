@@ -301,6 +301,9 @@ describe("Done so far", () => {
             { url: "https://github.com/example/app/pull/42#issuecomment-1", repo: "example/app", num: 42 },
         ]);
         expect(withoutPrUrls("See https://github.com/example/app/pull/42#issuecomment-1.")).toBe("See.");
+        expect(prLinks("`https://github.com/example/app/pull/42/files`")[0].url).toBe(
+            "https://github.com/example/app/pull/42/files",
+        );
         expect(prLinks("https://github.com/example/app/pull/12")).toEqual([
             { url: "https://github.com/example/app/pull/12", repo: "example/app", num: 12 },
         ]);
@@ -339,6 +342,10 @@ describe("Done so far", () => {
             title: "Reversed: Keep the heartbeat",
             by: null,
         });
+        expect(
+            decisionWords(decision({ multi_select: true, chosen_action: "Docs", chosen_actions: ["Docs", "Billing"] }))
+                .by,
+        ).toBe("You chose Docs, Billing");
         expect(timelineWhen(NOW - 30 * MIN, NOW)).toMatch(/^Today 11:30/);
         expect(timelineWhen(NOW - 26 * 60 * MIN, NOW)).toBe("Yesterday");
     });

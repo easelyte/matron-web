@@ -138,7 +138,7 @@ async function measure(page) {
                     const b = within
                         ? next[0]
                         : next
-                              .filter((el) => el.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1)
+                              .filter((el) => el.getBoundingClientRect().top > a.getBoundingClientRect().top)
                               .sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0];
                     if (!b) continue;
                     const gap = round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom);

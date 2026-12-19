@@ -230,7 +230,7 @@ export interface PrLink {
 
 // A PR address with whatever follows it (/files, ?query, #comment), short of trailing punctuation.
 const PR_URL =
-    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?![\w])(?:[/?#][^\s<>()[\]]*[^\s<>()[\].,;:!?'"])?/g;
+    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?![\w])(?:[/?#][^\s<>()[\]`]*[^\s<>()[\]`.,;:!?'"])?/g;
 
 /** The GitHub pull requests a text links to, once each, in the order written. */
 export function prLinks(...texts: readonly (string | null | undefined)[]): PrLink[] {
@@ -294,12 +294,15 @@ export function doneRows(
  * A decision row's line: "Decided: …" (or "Reversed: …"), and "You chose …" when the user tapped
  * one of its answers. Nothing else on an item says who decided, so there is no line otherwise.
  */
-export function decisionWords(item: Pick<TrackerItem, "title" | "resolution" | "chosen_action">): {
+export function decisionWords(
+    item: Pick<TrackerItem, "title" | "resolution" | "chosen_action" | "chosen_actions" | "multi_select">,
+): {
     title: string;
     by: string | null;
 } {
     const verb = item.resolution === "reversed" ? "Reversed" : "Decided";
-    const chosen = item.chosen_action?.trim();
+    const ticked = item.multi_select ? (item.chosen_actions ?? []).map((label) => label.trim()).filter(Boolean) : [];
+    const chosen = ticked.length ? ticked.join(", ") : item.chosen_action?.trim();
     return { title: `${verb}: ${item.title}`, by: chosen ? `You chose ${chosen}` : null };
 }
 

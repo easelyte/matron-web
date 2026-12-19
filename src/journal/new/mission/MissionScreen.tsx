@@ -377,19 +377,24 @@ export function MissionScreen({
     const [failed, setFailed] = useState(false);
     const loadingRef = useRef(false);
 
+    // Bumped when the brief drops its closed items to read them again: a read already in flight
+    // then lands on nothing, and the effect below starts the fresh one once it settles.
+    const generation = useRef(0);
     const load = async (from: string | null): Promise<void> => {
         if (!loadClosedItems || loadingRef.current) return;
         loadingRef.current = true;
+        const started = generation.current;
         setLoading(true);
         setFailed(false);
         try {
             const page = await loadClosedItems(from);
+            if (generation.current !== started) return;
             setDone((current) => [
                 ...new Map([...(from ? (current ?? []) : []), ...page.items].map((item) => [item.id, item])).values(),
             ]);
             setCursor(page.cursor);
         } catch {
-            setFailed(true);
+            if (generation.current === started) setFailed(true);
         } finally {
             loadingRef.current = false;
             setLoading(false);
@@ -400,15 +405,17 @@ export function MissionScreen({
     // timeline shows the closed decisions, so it reads the first page on open.
     const brief = layout === "brief";
     useEffect(() => {
-        if ((tab === "board" || brief) && done === null && !failed) void load(null);
-    }, [tab, brief, done, failed, loadClosedItems]);
-    // An item that closes or reopens leaves or joins the open list: the brief reads its closed
-    // decisions again, so the timeline does not keep a stale snapshot.
-    const openKey = detail.items.map((item) => `${item.id}:${item.state}`).join(",");
+        if ((tab === "board" || brief) && done === null && !failed && !loading) void load(null);
+    }, [tab, brief, done, failed, loading, loadClosedItems]);
+    // An item that closes or reopens leaves or joins the open list, and any item change touches
+    // the mission: the brief reads its closed decisions again, so the timeline does not keep a
+    // stale snapshot.
+    const openKey = `${mission.updated_at}|${detail.items.map((item) => `${item.id}:${item.state}`).join(",")}`;
     const seenOpenKey = useRef(openKey);
     useEffect(() => {
         if (!brief || seenOpenKey.current === openKey) return;
         seenOpenKey.current = openKey;
+        generation.current += 1;
         setDone(null);
         setCursor(null);
         setFailed(false);
