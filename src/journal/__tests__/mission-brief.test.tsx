@@ -293,7 +293,14 @@ describe("Done so far", () => {
                 "Merged https://github.com/example/app/pull/405 and https://github.com/example/app/pull/405.",
                 "See https://github.com/example/web/pull/7/files",
             ),
-        ).toEqual([{ url: "https://github.com/example/app/pull/405", repo: "example/app", num: 405 }]);
+        ).toEqual([
+            { url: "https://github.com/example/app/pull/405", repo: "example/app", num: 405 },
+            { url: "https://github.com/example/web/pull/7/files", repo: "example/web", num: 7 },
+        ]);
+        expect(prLinks("See https://github.com/example/app/pull/42#issuecomment-1.")).toEqual([
+            { url: "https://github.com/example/app/pull/42#issuecomment-1", repo: "example/app", num: 42 },
+        ]);
+        expect(withoutPrUrls("See https://github.com/example/app/pull/42#issuecomment-1.")).toBe("See.");
         expect(prLinks("https://github.com/example/app/pull/12")).toEqual([
             { url: "https://github.com/example/app/pull/12", repo: "example/app", num: 12 },
         ]);
@@ -328,11 +335,9 @@ describe("Done so far", () => {
             title: "Decided: Keep the heartbeat",
             by: "You chose Timers only",
         });
-        expect(
-            decisionWords(decision({ resolution: "reversed", chosen_action: null, last_user_input_at: null })),
-        ).toEqual({
+        expect(decisionWords(decision({ resolution: "reversed", chosen_action: null }))).toEqual({
             title: "Reversed: Keep the heartbeat",
-            by: "Claude",
+            by: null,
         });
         expect(timelineWhen(NOW - 30 * MIN, NOW)).toMatch(/^Today 11:30/);
         expect(timelineWhen(NOW - 26 * 60 * MIN, NOW)).toBe("Yesterday");
@@ -428,5 +433,43 @@ describe("Done so far", () => {
         act(() => (container.querySelectorAll(".mn_Seg_item")[1] as HTMLElement).click());
         await act(async () => undefined);
         expect(loadClosedItems).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers earlier decisions and a retry, and reads them again when an item closes", async () => {
+        const loadClosedItems = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({ items: [decision()], cursor: "next" })
+            .mockResolvedValueOnce({ items: [decision({ id: "it_8", num: 8, title: "Older" })], cursor: null })
+            .mockResolvedValue({ items: [decision()], cursor: null });
+        const items = [
+            {
+                id: "it_1",
+                num: 1,
+                kind: "question" as const,
+                state: "open" as const,
+                awaiting: "user" as const,
+                title: "Q",
+                origin_convo_id: "c1",
+                updated_at: NOW,
+            },
+        ];
+        render({ detail: detail({}, { milestones: [], items }), loadClosedItems });
+        await act(async () => undefined);
+        expect(container.querySelector(".mn_DoneDecisions")!.textContent).toBe(
+            "Couldn't load the decisions. Try again",
+        );
+        act(() => (container.querySelector(".mn_DoneDecisions button") as HTMLElement).click());
+        await act(async () => undefined);
+        expect(loadClosedItems).toHaveBeenLastCalledWith(null);
+        act(() => (container.querySelector(".mn_DoneDecisions button") as HTMLElement).click());
+        await act(async () => undefined);
+        expect(loadClosedItems).toHaveBeenLastCalledWith("next");
+        expect(container.querySelectorAll('.mn_DoneRow[data-kind="decision"]')).toHaveLength(2);
+        expect(container.querySelector(".mn_DoneDecisions")).toBeNull();
+        render({ detail: detail({}, { milestones: [], items: [] }), loadClosedItems });
+        await act(async () => undefined);
+        expect(loadClosedItems).toHaveBeenCalledTimes(4);
+        expect(loadClosedItems).toHaveBeenLastCalledWith(null);
     });
 });

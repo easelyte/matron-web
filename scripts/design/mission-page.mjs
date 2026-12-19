@@ -130,15 +130,16 @@ async function measure(page) {
                     const scope = within ? a.closest(within) : host;
                     if (!scope) continue;
                     // The nearest one below it on screen (a narrow page reorders its sections).
-                    const b = [...scope.querySelectorAll(to)]
-                        .filter(
-                            (el) =>
-                                visible(el) &&
-                                after(a, el) &&
-                                !a.contains(el) &&
-                                el.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1,
-                        )
-                        .sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0];
+                    const next = [...scope.querySelectorAll(to)].filter(
+                        (el) => visible(el) && after(a, el) && !a.contains(el),
+                    );
+                    // Inside one container: the next one in reading order, overlapping or not.
+                    // Across the page: the nearest one below (a narrow page reorders sections).
+                    const b = within
+                        ? next[0]
+                        : next
+                              .filter((el) => el.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1)
+                              .sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0];
                     if (!b) continue;
                     const gap = round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
                     if (worst === null || Math.abs(gap - want) > Math.abs(worst - want)) worst = gap;

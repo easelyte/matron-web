@@ -228,7 +228,9 @@ export interface PrLink {
     num: number;
 }
 
-const PR_URL = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?![\w/])/g;
+// A PR address with whatever follows it (/files, ?query, #comment), short of trailing punctuation.
+const PR_URL =
+    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?![\w])(?:[/?#][^\s<>()[\]]*[^\s<>()[\].,;:!?'"])?/g;
 
 /** The GitHub pull requests a text links to, once each, in the order written. */
 export function prLinks(...texts: readonly (string | null | undefined)[]): PrLink[] {
@@ -288,17 +290,17 @@ export function doneRows(
     return rows.sort((a, b) => b.at - a.at);
 }
 
-/** A decision row's line: "Decided: …" (or "Reversed: …"), and who made it or what was picked. */
-export function decisionWords(
-    item: Pick<TrackerItem, "title" | "resolution" | "chosen_action" | "last_user_input_at">,
-): {
+/**
+ * A decision row's line: "Decided: …" (or "Reversed: …"), and "You chose …" when the user tapped
+ * one of its answers. Nothing else on an item says who decided, so there is no line otherwise.
+ */
+export function decisionWords(item: Pick<TrackerItem, "title" | "resolution" | "chosen_action">): {
     title: string;
-    by: string;
+    by: string | null;
 } {
     const verb = item.resolution === "reversed" ? "Reversed" : "Decided";
     const chosen = item.chosen_action?.trim();
-    const by = chosen ? `You chose ${chosen}` : item.last_user_input_at ? "You" : "Claude";
-    return { title: `${verb}: ${item.title}`, by };
+    return { title: `${verb}: ${item.title}`, by: chosen ? `You chose ${chosen}` : null };
 }
 
 /**

@@ -145,7 +145,7 @@ function DoneRowView({
                             <KindGlyph kind="decision" />
                             <span>{title}</span>
                         </span>
-                        <span className="mn_DoneRow_sub">{by}</span>
+                        {by ? <span className="mn_DoneRow_sub">{by}</span> : null}
                     </button>
                     <PrLines prs={row.prs} />
                 </span>
@@ -184,6 +184,7 @@ function DoneRowView({
 export function DoneTimeline({
     milestones,
     closed,
+    decisions,
     now,
     onJump,
     onOpenItem,
@@ -191,6 +192,8 @@ export function DoneTimeline({
     milestones: readonly Milestone[];
     /** The mission's closed items, when loaded: its decisions join the timeline. */
     closed: readonly TrackerItem[] | null;
+    /** The closed items' read: more pages to fetch, in flight, or failed (with a retry). */
+    decisions?: { more: boolean; loading: boolean; failed: boolean; onMore: () => void };
     now: number;
     onJump: (milestone: Milestone) => void;
     onOpenItem: (num: number) => void;
@@ -234,6 +237,19 @@ export function DoneTimeline({
                     ))}
                 </ol>
             )}
+            {decisions && !inputsOnly && (decisions.failed || (decisions.more && more <= 0)) ? (
+                <p className="mn_BriefEmpty mn_DoneDecisions" role={decisions.failed ? "alert" : undefined}>
+                    {decisions.failed ? "Couldn't load the decisions. " : null}
+                    <button
+                        type="button"
+                        className="mn_BriefMore"
+                        disabled={decisions.loading}
+                        onClick={decisions.onMore}
+                    >
+                        {decisions.loading ? "Loading…" : decisions.failed ? "Try again" : "Earlier decisions"}
+                    </button>
+                </p>
+            ) : null}
             {more > 0 ? (
                 <button type="button" className="mn_BriefMore" onClick={() => setLimit((n) => n + MILESTONE_STEP)}>
                     Show more ({more})

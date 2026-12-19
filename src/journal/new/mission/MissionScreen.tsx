@@ -402,6 +402,17 @@ export function MissionScreen({
     useEffect(() => {
         if ((tab === "board" || brief) && done === null && !failed) void load(null);
     }, [tab, brief, done, failed, loadClosedItems]);
+    // An item that closes or reopens leaves or joins the open list: the brief reads its closed
+    // decisions again, so the timeline does not keep a stale snapshot.
+    const openKey = detail.items.map((item) => `${item.id}:${item.state}`).join(",");
+    const seenOpenKey = useRef(openKey);
+    useEffect(() => {
+        if (!brief || seenOpenKey.current === openKey) return;
+        seenOpenKey.current = openKey;
+        setDone(null);
+        setCursor(null);
+        setFailed(false);
+    }, [brief, openKey]);
 
     const closed = mission.state === "closed";
     const handedTo = closed ? mission.handed_over?.to?.trim() || null : null;
@@ -654,6 +665,12 @@ export function MissionScreen({
                                 <DoneTimeline
                                     milestones={detail.milestones ?? []}
                                     closed={done}
+                                    decisions={{
+                                        more: !!cursor,
+                                        loading,
+                                        failed,
+                                        onMore: () => void load(failed && done === null ? null : cursor),
+                                    }}
                                     now={now}
                                     onJump={onJump}
                                     onOpenItem={onOpenItem}
