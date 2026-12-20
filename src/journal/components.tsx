@@ -3282,7 +3282,7 @@ export function HeaderShell({
 }
 
 // The items a header menu's arrow keys walk: actions, and the level choices' radio items.
-const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
+const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 
 interface OverflowMenuControls {
     dismiss: () => void;
@@ -3452,6 +3452,17 @@ function HeaderOverflowMenu({
     // The new look has no Favorites.
     const chatsOn = !!chatsSkin;
     const coordinator = chatsOn && id === state.coordinatorConvoId;
+    // Quiet folds the helper pills away from the header; this entry brings the list back.
+    const helperParentId = conversation.parent_convo_id || id;
+    const helperListShown = useSyncExternalStore(
+        watchHelperLists,
+        () => shownHelperLists.has(helperParentId),
+        () => false,
+    );
+    const helperCount =
+        useDisplayMode(client) === "quiet" && chatsOn && !row && !conversation.parent_convo_id
+            ? childrenOf(state.conversations, helperParentId).length
+            : 0;
     // A row has no laid-out header to measure: estimate its header's row at the pane's width.
     const rowHidden =
         !row || !chatsSkin
@@ -3827,6 +3838,18 @@ function HeaderOverflowMenu({
                             openUsage: showStatus,
                         })}
                         {notificationRow}
+                        {helperCount > 0 && (
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitemcheckbox"
+                                aria-checked={helperListShown}
+                                onClick={() => act(() => toggleHelperList(helperParentId))}
+                            >
+                                <Icon />
+                                Helper sessions ({helperCount})
+                            </button>
+                        )}
                         {chatsOn &&
                             shareCandidate &&
                             shareEligible &&
@@ -9723,6 +9746,18 @@ function StagedAttachmentChip({
     );
 }
 
+// Quiet keeps the helper pills out of the header until the header menu asks for them, per parent chat.
+const shownHelperLists = new Set<string>();
+const helperListWatchers = new Set<() => void>();
+const watchHelperLists = (watch: () => void): (() => void) => {
+    helperListWatchers.add(watch);
+    return () => void helperListWatchers.delete(watch);
+};
+function toggleHelperList(parentId: string): void {
+    if (!shownHelperLists.delete(parentId)) shownHelperLists.add(parentId);
+    helperListWatchers.forEach((watch) => watch());
+}
+
 export function SubagentStrip({
     client,
     state,
@@ -9736,12 +9771,18 @@ export function SubagentStrip({
     const selected = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
     const siblingOrChildParentId = mode === "parent" ? state.selectedConversationId : selected?.parent_convo_id;
     const siblingOrChildren = childrenOf(state.conversations, siblingOrChildParentId);
+    const listShown = useSyncExternalStore(
+        watchHelperLists,
+        () => shownHelperLists.has(siblingOrChildParentId ?? ""),
+        () => false,
+    );
+    const pillsHidden = useDisplayMode(client) === "quiet" && !!skin && !listShown && mode === "parent";
     // in child view the escape names its destination — look up the parent conversation.
     const parent =
         mode === "child" && selected?.parent_convo_id
             ? state.conversations.find((conversation) => conversation.id === selected.parent_convo_id)
             : undefined;
-    if (siblingOrChildren.length === 0 && !parent) return null;
+    if ((siblingOrChildren.length === 0 || pillsHidden) && !parent) return null;
 
     const runningFirst = (conversations: Conversation[]): Conversation[] => [
         ...conversations.filter((conversation) => conversation.session_state === "running"),
@@ -9771,7 +9812,7 @@ export function SubagentStrip({
                     <span className="mj_SubagentStrip_hairline" aria-hidden="true" />
                 </>
             )}
-            {ordered.length > 0 && (
+            {ordered.length > 0 && !pillsHidden && (
                 <div className="mj_SubagentStrip_run" role="list">
                     <span className="mj_SubagentStripLabel" aria-hidden="true">
                         {skin ? <skin.HelperLabel /> : "Subagents"}
