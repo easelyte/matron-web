@@ -99,11 +99,19 @@ async function shotState(page, state, phone) {
         return;
     }
     await expect(header).toBeVisible();
-    const fold = page.locator(".mj_QuietFold").filter({ hasText: "Daily briefing fired" }).first();
+    const routine = page.locator('[data-event-id="113"]');
+    const fold = page.locator(".mj_QuietFold").filter({ hasText: "Routine briefing: no open decisions." });
     if (["quiet", "expanded", "everything", "menu"].includes(state)) {
         if (state === "everything") {
             await expect(page.locator(".mj_QuietFold")).toHaveCount(0);
-            await page.getByText("Daily briefing fired", { exact: true }).first().scrollIntoViewIfNeeded();
+            await expect(routine).toBeAttached();
+            const group = routine.locator("xpath=ancestor::details[contains(@class,'mj_SystemGroup')]").first();
+            if ((await group.count()) && (await group.getAttribute("open")) === null) {
+                await group.locator(":scope > summary").click();
+            }
+            const label = routine.locator(".mj_SystemNotice_summary");
+            await expect(label).toHaveText("Daily briefing fired");
+            await label.scrollIntoViewIfNeeded();
         } else if (state === "menu") {
             await menuButton(page).click();
             await expect(page.getByRole("menuitemradio", { name: "Quiet" })).toHaveAttribute("aria-checked", "true");
@@ -113,16 +121,18 @@ async function shotState(page, state, phone) {
             );
             if (phone) await expect(page.getByRole("menuitem", { name: "Your requests" })).toBeVisible();
         } else {
-            const summary = fold.locator("summary");
-            await expect(summary).toContainText(/background events:.*1 routine/);
+            const summary = fold.locator(":scope > summary");
+            await expect(summary).toContainText("4 background events: 3 replies, 1 room message");
+            await expect(routine).toHaveCount(0);
             await expect(summary.locator("time")).toHaveAttribute(
                 "datetime",
-                await fold.locator("li time").first().getAttribute("datetime"),
+                await fold.locator(".mj_QuietFoldLine > time").first().getAttribute("datetime"),
             );
             await summary.scrollIntoViewIfNeeded();
             if (state === "expanded") {
                 await summary.click();
-                await expect(fold.locator("li").first()).toBeVisible();
+                await expect(fold.locator(".mj_QuietFoldLine").first()).toBeVisible();
+                await expect(routine).toHaveCount(0);
             }
         }
         return;

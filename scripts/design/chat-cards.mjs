@@ -221,8 +221,7 @@ async function checkQuiet(name, platform, viewport, theme) {
     await context.close();
 }
 
-// Quiet mode: system lines and step rows stay out of the thread (a failure still shows), while the
-// answer and the working pill remain.
+// Quiet keeps background failures in the disclosure and leaves answers and live activity visible.
 async function openMode(mode, query) {
     const { context, page } = await openPage(browser, {
         viewport: { width: 390, height: 844 },
@@ -235,22 +234,35 @@ async function openMode(mode, query) {
     return { context, page };
 }
 async function checkQuietMode() {
-    const lines = ".mj_QuietLine, .mj_SystemNotice, .mj_TrackerMissionNotice";
-    const counts = {};
-    for (const mode of ["standard", "quiet"]) {
-        const { context, page } = await openMode(mode, "quiet=1");
-        await page.locator(".mj_SystemGroup").evaluateAll((groups) => groups.forEach((group) => (group.open = true)));
-        counts[mode] = await page.locator(`.mj_ChatView_messageList ${lines}`).count();
-        if (mode === "quiet" && (await page.locator(".mj_ChatView_messageList > .mj_DateDivider").count()) > 1) {
+    const notices = await openMode("quiet", "quiet=1");
+    try {
+        const list = notices.page.locator(".mj_ChatView_messageList");
+        const foldLines = list.locator(".mj_QuietFoldLine");
+        const folded = await foldLines.evaluateAll((lines) => lines.map((line) => Number(line.dataset.eventId)));
+        // Scheduled-task and spawn failures belong in the fold. The fixture's
+        // older, untagged delivery and resume messages are still ordinary chat rows.
+        const failuresInFold = [sections.missed, sections.noCoordinator, sections.failedRoutine, sections.failedSpawn];
+        const inlineFailures = [sections.deliveryError, sections.resumeError];
+        const hidden = [sections.rename, sections.handoff, sections.routineNotice, sections.alert, sections.slowTool];
+        const inline = await list
+            .locator(".mj_EventTile[data-event-id]")
+            .evaluateAll((rows) => rows.map((row) => Number(row.dataset.eventId)));
+        const inlineNotices = await list.locator(".mj_QuietLine, .mj_SystemNotice, .mj_TrackerMissionNotice").count();
+        if (
+            inlineNotices ||
+            failuresInFold.some((seq) => !folded.includes(seq)) ||
+            inlineFailures.some((seq) => !inline.includes(seq)) ||
+            hidden.some((seq) => folded.includes(seq) || inline.includes(seq))
+        ) {
+            console.log("quiet mode", "unexpected notice placement", { inlineNotices, folded, inline });
+            failures++;
+        }
+        if ((await list.locator(":scope > .mj_DateDivider").count()) > 1) {
             console.log("quiet mode", "day dividers left with nothing under them");
             failures++;
         }
-        await context.close();
-    }
-    // The fixture is all system lines: Quiet keeps only its failures.
-    if (!(counts.quiet > 0 && counts.quiet * 4 < counts.standard)) {
-        console.log("quiet mode", "system lines", JSON.stringify(counts));
-        failures++;
+    } finally {
+        await notices.context.close();
     }
     const { context, page } = await openMode("quiet", "eventRows=live");
     const steps = await page.locator(".mj_ToolCard, .mj_TurnCard, .mj_SystemGroup").count();
