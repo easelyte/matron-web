@@ -25,7 +25,7 @@ import { parseComment } from "../../tracker/cards";
 import { stepSentence } from "../../turn-grouping";
 import { noticeText } from "../../turn-card";
 import { plainNotice } from "./event-labels";
-import { quietSystemEvent } from "./quiet-system";
+import { legacyHousekeepingNotice, quietSystemEvent } from "./quiet-system";
 import { eventTime, RunningNotice } from "./QuietLine";
 
 export function SystemCard({
@@ -283,11 +283,21 @@ function foldEntryText(event: JournalEvent): { label: string; full: string } {
     }
 }
 
-function foldPreview(text: string): string {
+function subscribeViewportWidth(onChange: () => void): () => void {
+    window.addEventListener("resize", onChange);
+    return () => window.removeEventListener("resize", onChange);
+}
+
+function foldPreviewBudget(): number {
+    // Leave room for the time, icon and row padding. The desktop chat lane caps the preview length.
+    return Math.max(20, Math.min(120, Math.floor((window.innerWidth - 126) / 6)));
+}
+
+function foldPreview(text: string, budget: number): string {
     const line = oneLine(text);
-    if (line.length <= 120) return line;
+    if (line.length <= budget) return line;
     // A space in the last position leaves room for the ellipsis.
-    const boundary = line.slice(0, 120).lastIndexOf(" ");
+    const boundary = line.slice(0, budget).lastIndexOf(" ");
     const preview = boundary < 0 ? "Background update" : line.slice(0, boundary).replace(/[:;,]$/, "");
     return `${preview}…`;
 }
@@ -304,6 +314,7 @@ export function QuietFold({
     renderItem?: (event: JournalEvent) => React.ReactNode;
 }): React.ReactElement {
     const [open, setOpen] = useState(false);
+    const budget = useSyncExternalStore(subscribeViewportWidth, foldPreviewBudget, () => 120);
     const counts = new Map<string, { count: number; plural: string }>();
     const rows = events.map((event) => {
         const [noun, glyph, plural = noun + "s"] = foldCategory(event, compact);
@@ -326,14 +337,14 @@ export function QuietFold({
                   asString(p.filename) ||
                   asString(p.display_path) ||
                   event.type.replaceAll("_", " ");
-        const entry = compact ? foldEntryText(event) : undefined;
+        const entry = compact && !legacyHousekeepingNotice(event) ? foldEntryText(event) : undefined;
         return (
             <li key={event.seq} className="mj_QuietFoldLine" data-event-id={event.seq}>
                 <time dateTime={new Date(event.ts).toISOString()}>{eventTime(event.ts)}</time>
                 <span aria-hidden="true">{glyph}</span>
                 {entry ? (
                     <details className="mj_QuietFoldEntry">
-                        <summary>{foldPreview(entry.label) || "Background update"}</summary>
+                        <summary>{foldPreview(entry.label, budget) || "Background update"}</summary>
                         {event.type === "item" && renderItem ? (
                             open && renderItem(event)
                         ) : (

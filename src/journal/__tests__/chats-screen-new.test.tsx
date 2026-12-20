@@ -1212,21 +1212,25 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ...EVENTS[1],
                 seq: 5,
                 payload: {
-                    notice: { kind: "error", summary: "Bash failed" },
+                    notice: { kind: "error", summary: "Bash failed", failed: true },
                     body: "Bash failed\nThe command returned an error.",
                 },
             },
         ];
+        setPane(390, 390);
         await render({ coordinatorConvoId: CONVERSATION.id, events });
         const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
         await act(async () => fold.querySelector("summary")!.click());
         expect(fold.open).toBe(true);
         const entries = [...fold.querySelectorAll<HTMLDetailsElement>(".mj_QuietFoldEntry")];
         expect(entries.map((entry) => entry.querySelector("summary")!.textContent)).toEqual([
-            `Replied: ${firstWords}…`,
+            "Replied: Release notes are ready for…",
             "Shared a file…",
             "Command failed · retried",
         ]);
+        setPane(1200, 1200);
+        await act(async () => window.dispatchEvent(new Event("resize")));
+        expect(entries[0].querySelector("summary")!.textContent).toBe(`Replied: ${firstWords}…`);
         expect(entries.every((entry) => !entry.open)).toBe(true);
         await act(async () => entries[0].querySelector("summary")!.click());
         expect(entries.map((entry) => entry.open)).toEqual([true, false, false]);
@@ -2043,7 +2047,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             at(1, "text", { body: "Run it" }),
             at(2, "tool_output", { command: "pnpm test", exit_code: 0, snippet: "ok" }),
             at(3, "text", {
-                notice: { kind: "session", session_event: "resuming", summary: "Session was idle, auto-resuming." },
+                notice: { kind: "resume", resume_event: "resuming", summary: "Session was idle, auto-resuming." },
             }),
             at(4, "text", { body: "All green.", from: "assistant" }),
         ];
@@ -2068,7 +2072,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ts: T + 3000,
                 payload: {
                     body: "Session was idle, auto-resuming.",
-                    notice: { kind: "session", session_event: "resuming", summary: "Session was idle, auto-resuming." },
+                    notice: { kind: "resume", resume_event: "resuming", summary: "Session was idle, auto-resuming." },
                 },
             };
             const sending: JournalEvent = {
@@ -2130,6 +2134,56 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
+    it.each([false, true])("keeps legacy failures on red rows in Quiet (Coordinator: %s)", async (coordinator) => {
+        await lookOn();
+        const exit = "[Session ended (exit 3221225794)]";
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            { ...EVENTS[1], seq: 3, payload: { body: exit } },
+            {
+                ...EVENTS[1],
+                seq: 4,
+                payload: { body: exit, notice: { kind: "error", icon: "!", summary: exit } },
+            },
+        ];
+        await render({ events, coordinatorConvoId: coordinator ? CONVERSATION.id : undefined });
+        expect(body().querySelectorAll('[data-event-id="3"] .mj_QuietLine_failed')).toHaveLength(1);
+        expect(body().querySelector('[data-event-id="3"]')?.textContent).toContain("Session ended unexpectedly");
+        expect(body().querySelectorAll('[data-event-id="4"] .mj_QuietLine_failed')).toHaveLength(1);
+        expect(body().querySelector(".mj_QuietFold")).toBeNull();
+    });
+
+    it.each([false, true])("preserves legacy housekeeping in Quiet (Coordinator: %s)", async (coordinator) => {
+        await lookOn();
+        const wake = "⏳ Session was idle, auto-resuming.";
+        const sending = "📬 Sending 2 queued messages:";
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            { ...EVENTS[1], seq: 3, payload: { body: wake } },
+            {
+                ...EVENTS[1],
+                seq: 4,
+                payload: { body: wake, notice: { kind: "session", icon: "⏳", summary: wake } },
+            },
+            {
+                ...EVENTS[1],
+                seq: 5,
+                payload: { body: sending, notice: { kind: "queue", icon: "📬", summary: sending } },
+            },
+        ];
+        await render({ events, coordinatorConvoId: coordinator ? CONVERSATION.id : undefined });
+        if (coordinator) {
+            const fold = body().querySelector(".mj_QuietFold");
+            expect(fold?.querySelector("summary")?.textContent).toEqual(expect.stringContaining("3 background events"));
+            expect(
+                [...fold!.querySelectorAll(".mj_QuietFoldLine")].map((row) => row.lastElementChild?.textContent),
+            ).toEqual([wake, wake, sending]);
+        } else {
+            expect(body().querySelector('[data-event-id="3"], [data-event-id="4"], [data-event-id="5"]')).toBeNull();
+        }
+        expect(body().textContent).not.toContain("Replied:");
+    });
+
     it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
         "groups failures that need no action only in Quiet (%s)",
         async (view) => {
@@ -2138,7 +2192,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ...EVENTS[1],
                 seq: 3,
                 ts: T + 3000,
-                payload: { body: "Bash failed", notice: { kind: "error", summary: "Bash failed" } },
+                payload: { body: "Bash failed", notice: { kind: "error", summary: "Bash failed", failed: true } },
             };
             const exit: JournalEvent = {
                 ...failure,
@@ -2146,7 +2200,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ts: T + 4000,
                 payload: {
                     body: "[Session ended (exit 1)]",
-                    notice: { kind: "error", summary: "[Session ended (exit 1)]" },
+                    notice: { kind: "error", summary: "[Session ended (exit 1)]", failed: true },
                 },
             };
             const delivery: JournalEvent = {

@@ -56,9 +56,10 @@ export function quietSystemEvent(event: JournalEvent, structuredOnly = false): b
             !isOperatorEvent(event) &&
             (event.payload.quietHousekeeping === true ||
                 systemNotice(event) !== null ||
-                (!structuredOnly &&
-                    (bridgeTextKind(asString(event.payload.body)) !== null ||
-                        idleResume.test(asString(event.payload.body).trim())))))
+                (structuredOnly
+                    ? legacyHousekeepingNotice(event) || quietNoticeFailure(event)
+                    : bridgeTextKind(asString(event.payload.body)) !== null ||
+                      idleResume.test(asString(event.payload.body).trim()))))
     );
 }
 
@@ -70,7 +71,8 @@ export function quietNoticeFailure(event: JournalEvent): boolean {
     // own words, which are not a failure report even when they mention one.
     if (event.payload.quietDone === true || kind === "slow_tool" || isRoomNoticeKind(kind)) return false;
     const body = asString(event.payload.body);
-    if (bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type)) return true;
+    if (taggedTextFailure(event) || bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type))
+        return true;
     if (event.type === "routine" && routineNotice(event.payload)?.glyph === "warning") return true;
     if (event.type === "spawn_outcome" && spawnOutcomeKind(event.payload) === "failed") return true;
     return (
@@ -134,27 +136,46 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
 }
 
 const CUT_NOTICE_KINDS = new Set(["routine", "alert", "handoff", "compact", "slow_tool", "steps"]);
-type HousekeepingNotice = "sending" | "delivered" | "resuming" | "resumed" | "resume_failed" | "ambiguous";
+type HousekeepingNotice = "queued" | "sending" | "delivered" | "resuming" | "resumed" | "resume_failed";
 
 function housekeepingNotice(event: JournalEvent): HousekeepingNotice | undefined {
     if (event.type !== "text" || isOperatorEvent(event)) return;
     const notice = event.payload.notice;
     if (!isObject(notice)) return;
     if (notice.kind === "queue") {
-        return notice.queue_event === "sending" || notice.queue_event === "delivered"
-            ? notice.queue_event
-            : "ambiguous";
+        const subtype = notice.queue_event;
+        if (subtype === "queued" || subtype === "sending" || subtype === "delivered") return subtype;
     }
-    if (notice.kind === "session" || notice.kind === "session_control") {
-        switch (notice.session_event) {
-            case "resuming":
-            case "resumed":
-            case "resume_failed":
-                return notice.session_event;
-            default:
-                return "ambiguous";
-        }
+    if (notice.kind === "resume") {
+        const subtype = notice.resume_event;
+        if (subtype === "resuming" || subtype === "resumed") return subtype;
+        if (subtype === "failed") return "resume_failed";
     }
+}
+
+/** Older bridge notices use the same Quiet rows and Coordinator disclosure as before. */
+export function legacyHousekeepingNotice(event: JournalEvent): boolean {
+    if (event.type !== "text" || isOperatorEvent(event) || housekeepingNotice(event)) return false;
+    const kind = systemNotice(event)?.kind;
+    if (kind === "queue" || kind === "resume" || kind === "session" || kind === "session_control") return true;
+    const body = asString(event.payload.body).trim();
+    return (
+        /^[⚡📬]\s*(Sending \d+ queued messages?|No queued messages)/u.test(body) ||
+        idleResume.test(body) ||
+        /^⏳\s*Session was idle/u.test(body)
+    );
+}
+
+function taggedTextFailure(event: JournalEvent): boolean {
+    const notice = event.payload.notice;
+    return (
+        event.type === "text" &&
+        ((isObject(notice) && notice.failed === true) || housekeepingNotice(event) === "resume_failed")
+    );
+}
+
+function legacyTextFailure(event: JournalEvent): boolean {
+    return event.type === "text" && !isOperatorEvent(event) && !taggedTextFailure(event) && quietNoticeFailure(event);
 }
 
 /** The journal is in sequence order and includes status frames and tool output hidden by Quiet. */
@@ -189,6 +210,7 @@ function quietBackgroundCut(event: JournalEvent): boolean {
     if (payload.awaiting === "user") return false;
     const housekeeping = housekeepingNotice(event);
     if (housekeeping) return housekeeping === "delivered" || housekeeping === "resumed";
+    if (legacyHousekeepingNotice(event)) return false;
     if (quietNoticeFailure(event)) return false;
     if (type === "mission") return payload.action === "updated";
     if (type === "routine") return payload.action === "fired";
@@ -215,7 +237,7 @@ function foldBackground(
         // The Coordinator still reads a cut notice to classify the following reply on older bridges.
         const fold = (!cutBackground || !awaitingUser) && (savedMemory || shouldFold(event));
         const housekeeping = pending && housekeepingNotice(event);
-        if (housekeeping === "ambiguous") {
+        if (cutBackground && (housekeeping === "queued" || legacyTextFailure(event))) {
             run = undefined;
             events.push({ ...event, payload: { ...event.payload, quietStandalone: true } });
             continue;
@@ -253,7 +275,7 @@ export function chatQuiet(transcript: readonly JournalEvent[], all: readonly Jou
             (event.type !== "item" &&
                 !isOperatorEvent(event) &&
                 quietSystemEvent(event, true) &&
-                (housekeepingNotice(event) === "resume_failed" || quietNoticeFailure(event)) &&
+                quietNoticeFailure(event) &&
                 !needsUser(event, true)),
         true,
         all,
@@ -282,7 +304,9 @@ export function coordinatorQuiet(
             quiet &&
             event.payload.quietDone !== true &&
             notice?.kind !== "queue" &&
-            (notice || (!cutBackground && !/^[⚡📬]\s*(Sending|No queued)/u.test(asString(event.payload.body))))
+            (notice ||
+                ((!cutBackground || legacyHousekeepingNotice(event) || legacyTextFailure(event)) &&
+                    !/^[⚡📬]\s*(Sending|No queued)/u.test(asString(event.payload.body))))
         )
             lastInputWasUser = false;
 

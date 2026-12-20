@@ -36,7 +36,7 @@ test("transcript keeps events for folding in rendered order", () => {
 test("Quiet keeps only the latest housekeeping line until output or a state change in its session", () => {
     const status = (seq: number, state: string) => event(seq, "session_status", { state });
     const idle = event(2, "text", {
-        notice: { kind: "session", session_event: "resuming", summary: "Preparing the conversation" },
+        notice: { kind: "resume", resume_event: "resuming", summary: "Preparing the conversation" },
     });
     const sending = event(3, "text", {
         notice: { kind: "queue", queue_event: "sending", summary: "Working through the outbox" },
@@ -87,7 +87,7 @@ test("Quiet drops background noise before building the disclosure and keeps fail
     const ask = event(15, "prompt", { question: "Send queued messages?", kind: "queued_release" });
     const missed = event(16, "routine", { action: "fired", routine_id: "r", name: "Cleanup", outcome: "missed" });
     const failure = notice(17, "queue", "Message not delivered · try again");
-    const exit = notice(18, "error", "[Session ended (exit 1)]");
+    const exit = notice(18, "error", "[Session ended (exit 1)]", { failed: true });
     const user = { ...event(19, "text", { body: "Session stopped." }), sender: "user:alice" };
     const saved = event(20, "routine", { action: "saved", routine_id: "r", name: "Cleanup" });
     const started = event(21, "mission", { action: "created", num: 1 });
@@ -113,23 +113,33 @@ test("tagged queue delivery retires only its session's sending line regardless o
     expect(chatQuiet([sending, delivery]).events).toEqual([]);
 });
 
-test("ambiguous queue and session notices stay visible without subtypes", () => {
+test("legacy queue and wake-up notices keep their Coordinator fold", () => {
     const rows = [
-        event(1, "text", { notice: { kind: "queue", summary: "Queued messages delivered" } }),
-        event(2, "text", { notice: { kind: "session", summary: "Waking this chat up" } }),
+        event(1, "text", { notice: { kind: "queue", icon: "📬", summary: "Queued messages delivered" } }),
+        event(2, "text", { notice: { kind: "session", icon: "⏳", summary: "Waking this chat up" } }),
+        event(3, "text", { notice: { kind: "resume", icon: "⏳", summary: "Resuming" } }),
     ];
-    for (const plan of [chatQuiet(rows), coordinatorQuiet(rows, "alice", true)]) {
-        expect(plan.events.map((row) => row.seq)).toEqual([1, 2]);
-        expect(plan.folded.size).toBe(0);
-    }
+    expect(chatQuiet(rows).events).toEqual(rows);
+    expect(chatQuiet(rows).folded.size).toBe(0);
+    const plan = coordinatorQuiet(rows, "alice", true);
+    expect(plan.folded.get(1)).toEqual(rows);
+});
+
+test("tagged queued notices stay visible and resumed notices retire the wake-up line", () => {
+    const queued = event(1, "text", { notice: { kind: "queue", queue_event: "queued", summary: "In outbox" } });
+    const wake = event(2, "text", { notice: { kind: "resume", resume_event: "resuming", summary: "Waking up" } });
+    const resumed = event(3, "text", { notice: { kind: "resume", resume_event: "resumed", summary: "Back" } });
+    const plan = coordinatorQuiet([queued, wake, resumed], "alice", true);
+    expect(plan.events.map((row) => row.seq)).toEqual([1]);
+    expect(plan.folded.size).toBe(0);
 });
 
 test("a terminal resume failure clears the wake-up line without a state change", () => {
     const wake = event(1, "text", {
-        notice: { kind: "session", session_event: "resuming", summary: "Waking this chat up" },
+        notice: { kind: "resume", resume_event: "resuming", summary: "Waking this chat up" },
     });
     const failure = event(2, "text", {
-        notice: { kind: "session", session_event: "resume_failed", summary: "This chat stayed asleep" },
+        notice: { kind: "resume", resume_event: "failed", summary: "This chat stayed asleep" },
     });
     const plan = chatQuiet([wake, failure]);
     expect(plan.events.map((row) => row.seq)).toEqual([2]);

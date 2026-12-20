@@ -239,19 +239,29 @@ async function checkQuietMode() {
         const list = notices.page.locator(".mj_ChatView_messageList");
         const foldLines = list.locator(".mj_QuietFoldLine");
         const folded = await foldLines.evaluateAll((lines) => lines.map((line) => Number(line.dataset.eventId)));
-        // Scheduled-task and spawn failures belong in the fold. The fixture's
-        // older, untagged delivery and resume messages are still ordinary chat rows.
+        // Scheduled-task and spawn failures belong in the fold. Older bridge failures keep red rows.
         const failuresInFold = [sections.missed, sections.noCoordinator, sections.failedRoutine, sections.failedSpawn];
-        const inlineFailures = [sections.deliveryError, sections.resumeError];
-        const hidden = [sections.rename, sections.handoff, sections.routineNotice, sections.alert, sections.slowTool];
+        const inlineFailures = [sections.exitError, sections.deliveryError, sections.resumeError];
+        const hidden = [
+            sections.rename,
+            sections.handoff,
+            sections.routineNotice,
+            sections.alert,
+            27, // Legacy sending notice
+            sections.queueNotice,
+            sections.slowTool,
+        ];
         const inline = await list
             .locator(".mj_EventTile[data-event-id]")
             .evaluateAll((rows) => rows.map((row) => Number(row.dataset.eventId)));
         const inlineNotices = await list.locator(".mj_QuietLine, .mj_SystemNotice, .mj_TrackerMissionNotice").count();
+        const failedRows = await list
+            .locator(".mj_EventTile[data-event-id] .mj_QuietLine_failed")
+            .evaluateAll((rows) => rows.map((row) => Number(row.closest(".mj_EventTile").dataset.eventId)));
         if (
-            inlineNotices ||
+            inlineNotices !== inlineFailures.length ||
             failuresInFold.some((seq) => !folded.includes(seq)) ||
-            inlineFailures.some((seq) => !inline.includes(seq)) ||
+            inlineFailures.some((seq) => !failedRows.includes(seq)) ||
             hidden.some((seq) => folded.includes(seq) || inline.includes(seq))
         ) {
             console.log("quiet mode", "unexpected notice placement", { inlineNotices, folded, inline });
