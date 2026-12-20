@@ -40,3 +40,9 @@ export function useDisplayMode(client: MatronJournalClient): DisplayMode {
 
 /** The old "Show the work" / Developer view switch, now derived from the mode. */
 export const showsTheWork = (mode: DisplayMode): boolean => mode === "developer";
+
+/**
+ * The chat header's second line keeps the box name only, except in Developer mode, which also
+ * shows the agent, model, effort and folder there. Set this to false to drop them in Developer too.
+ */
+export const HEADER_MODEL_IN_DEVELOPER = true;

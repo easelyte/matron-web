@@ -719,7 +719,7 @@ describe("new chat screen", () => {
     });
 
     it("skins the chat once the look is on and its chunk is loaded", async () => {
-        await render();
+        await render({ userSettings: { notices: true, display_mode: "developer" } });
         await act(async () => {
             setLook("chats", "new");
             await loadChatsSkin();
@@ -816,6 +816,7 @@ describe("new chat screen", () => {
 
     it("lays the header out as the design: one folder string, meters in words, controls in order", async () => {
         await render({
+            userSettings: { notices: true, display_mode: "developer" },
             conversations: [{ ...CONVERSATION, title: "🐣 [3b] Release checklist" }],
             sessionStatus: {
                 model: "claude-opus-4",
@@ -1603,7 +1604,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await settle();
         expect(header().querySelector(".mj_HeaderTitleDisclosure")).toBeNull();
         expect(header().querySelector(".mj_HeaderTitleCluster_compact")).toBeNull();
-        expect(header().querySelector(".mj_HeaderMeta .mn_ChatMeta_part")).not.toBeNull();
+        expect(header().querySelector(".mj_HeaderMeta .mn_ChatMeta_box")).not.toBeNull();
     });
 
     it("keeps the current look's title chevron on a narrow pane", async () => {
@@ -1634,9 +1635,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await resizeTo(800);
         expect(columns()).toEqual([]);
         // Without layout nothing else moves: the fit needs measured widths (design checks cover it).
-        expect(items()).toEqual(
-            expect.arrayContaining(["box", "agent", "model", "folder", "gauge", "tasks", "media", "compact", "rooms"]),
-        );
+        expect(items()).toEqual(expect.arrayContaining(["box", "gauge", "tasks", "media", "compact", "rooms"]));
         // No action has moved, so ⋯ lists none of them.
         const menu = await openMenu();
         expect(menu).not.toContain("Rooms · 1");
@@ -1695,6 +1694,20 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(client.getSnapshot().boxStatuses[7]).toEqual(current);
     });
 
+    it.each([
+        ["quiet", false],
+        ["standard", false],
+        ["developer", true],
+    ] as const)("keeps only the box name on the header's second line in %s: details %s", async (mode, details) => {
+        setPane(1440, 1440);
+        await render({ sessionStatus: STATUS, userSettings: { notices: true, display_mode: mode } });
+        await lookOn();
+        const meta = header().querySelector(".mj_HeaderMeta")!;
+        expect(meta.querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
+        expect(meta.querySelector(".mn_ChatMeta_part") !== null).toBe(details);
+        expect(meta.textContent?.includes("Opus")).toBe(details);
+    });
+
     it("keeps the header box name when only the conversation remembers it", async () => {
         await render({ agents: [], conversations: [{ ...CONVERSATION, agent_device_name: "box-a" }] });
         await lookOn();
@@ -1703,7 +1716,10 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     });
 
     it("identifies the owning box on a room header as well as a regular chat", async () => {
-        await render({ conversations: [{ ...CONVERSATION, participant_convos: ["c1", "c2"] }] });
+        await render({
+            conversations: [{ ...CONVERSATION, participant_convos: ["c1", "c2"] }],
+            userSettings: { notices: true, display_mode: "developer" },
+        });
         await lookOn();
         await settle();
         const chip = header().querySelector(".mn_ChatMeta_box");

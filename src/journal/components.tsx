@@ -330,7 +330,7 @@ import {
     recentFolderArgument,
 } from "./slash-palette";
 import { conversationSummary } from "./summary";
-import { showsTheWork, useDisplayMode } from "./display-mode";
+import { HEADER_MODEL_IN_DEVELOPER, showsTheWork, useDisplayMode } from "./display-mode";
 import { assembleTurns, isOperatorEvent, liveTurnOf, type Turn, threadRows, type ThreadRow } from "./turn-assembly";
 import { noticeText, TurnCard, type TurnCardMode, TurnErrorRow } from "./turn-card";
 import { V6Icon } from "./v6-icons";
@@ -4480,6 +4480,8 @@ function ChatHeader({
         convoId && state.conversationMissions?.convoId === convoId ? state.conversationMissions.links : [];
     // The new Chats look: an avatar, a box · model · folder line and its own control order.
     const boxName = skin?.headerBoxName(state, conversation);
+    const displayMode = useDisplayMode(client);
+    const headerDetails = HEADER_MODEL_IN_DEVELOPER && displayMode === "developer";
     const room = !!(skin && conversation && skin.isRoomConversation(conversation));
     const compactButton = context && (
         <CompactButton
@@ -4650,20 +4652,20 @@ function ChatHeader({
                 skin ? (
                     <skin.ChatHeaderMeta
                         boxName={boxName}
-                        agent={desktop ? agentName : undefined}
-                        model={status?.model}
-                        effort={status?.effort}
-                        workdir={status?.workdir}
+                        agent={desktop && headerDetails ? agentName : undefined}
+                        model={headerDetails ? status?.model : undefined}
+                        effort={headerDetails ? status?.effort : undefined}
+                        workdir={headerDetails ? status?.workdir : undefined}
                         room={room}
                         hidden={desktop ? hiddenItems : undefined}
-                        tail={desktopFit?.tail}
+                        tail={headerDetails ? desktopFit?.tail : room ? "model" : "box"}
                     />
                 ) : (
                     <>
-                        {status?.model && (
+                        {headerDetails && status?.model && (
                             <span className="mj_HeaderModel">{modelLine(status.model, status.effort)}</span>
                         )}
-                        <LimitsResetIndicator limits={limits} />
+                        {headerDetails && <LimitsResetIndicator limits={limits} />}
                         {/* The account the session runs under, after its workdir, as on the Mac. */}
                         {status?.email && <span className="mj_HeaderEmail">{status.email}</span>}
                         {runState && <span className={`mj_HeaderState mj_HeaderState_${runState}`}>{runState}</span>}
@@ -4672,13 +4674,13 @@ function ChatHeader({
                 )
             }
             subtitleCompact={
-                (shortModel || runState || browserTools) && (
+                ((headerDetails && shortModel) || runState || browserTools) && (
                     <span className="mj_HeaderMetaCompact">
                         {runState && (
                             <span className={`mj_HeaderStatusDot mj_HeaderStatusDot_${runState}`} aria-hidden="true" />
                         )}
                         {runState && <span className="mj_SrOnly">{runState}</span>}
-                        {shortModel && <span className="mj_HeaderModelShort">{shortModel}</span>}
+                        {headerDetails && shortModel && <span className="mj_HeaderModelShort">{shortModel}</span>}
                         {browserToolsIndicator()}
                     </span>
                 )
