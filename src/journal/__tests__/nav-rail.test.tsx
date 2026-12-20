@@ -12,7 +12,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
-import type { ClientState, Conversation, Session } from "../types";
+import type { ClientState, Conversation, DisplayMode, Session } from "../types";
 import { trackerItem } from "./tracker-fixtures";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -37,7 +37,11 @@ const convo = (id: string, over: Partial<Conversation> = {}): Conversation => ({
     ...over,
 });
 
-function signedInClient(conversations: Conversation[], archived: string[] = []): MatronJournalClient {
+function signedInClient(
+    conversations: Conversation[],
+    archived: string[] = [],
+    mode: DisplayMode = "standard",
+): MatronJournalClient {
     const client = new MatronJournalClient();
     (client as unknown as { state: ClientState }).state = {
         ...client.getSnapshot(),
@@ -52,6 +56,7 @@ function signedInClient(conversations: Conversation[], archived: string[] = []):
         pinnedIds: pinnedStore.read(SESSION).ids,
         favoriteIds: favoriteStore.read(SESSION).ids,
         unreadOverrideIds: unreadStore.read(SESSION).ids,
+        userSettings: { notices: true, display_mode: mode },
     };
     return client;
 }
@@ -142,6 +147,22 @@ describe("NavRail", () => {
         expect(entry("conversations").querySelector(".mj_NavRail_badge")?.textContent).toBe("3");
         expect(entry("conversations").getAttribute("aria-label")).toBe("Conversations, 3 unread");
         expect(entry("projects").querySelector(".mj_NavRail_badge")).toBeNull();
+    });
+
+    it("badges Conversations with the number of chats with unread in Quiet", async () => {
+        await render(
+            signedInClient(
+                [
+                    convo("c1", { unread_count: 3, read_up_to_seq: 2 }),
+                    convo("c2", { unread_count: 2, read_up_to_seq: 3 }),
+                    convo("c3", { unread_count: 4, read_up_to_seq: 1 }),
+                ],
+                ["c2"],
+                "quiet",
+            ),
+        );
+        expect(entry("conversations").querySelector(".mj_NavRail_badge")?.textContent).toBe("2");
+        expect(entry("conversations").getAttribute("aria-label")).toBe("Conversations, 2 unread");
     });
 
     it("badges For you with the open items awaiting the user", async () => {

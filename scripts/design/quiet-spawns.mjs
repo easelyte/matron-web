@@ -5,9 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-// Quiet shows an automatically approved spawn as its session card alone: no decided-item card,
-// no "session start" background row, no "Sent into the running turn" note. A spawn that still
-// waits on the person keeps its card and its item. Standard and Developer keep every row.
+// Quiet shows an automatically approved spawn as one line alone: no session card, no decided-item
+// card, no "session start" background row, no "Sent into the running turn" note. A spawn that
+// still waits on the person keeps its full card and its item. Standard and Developer keep every
+// row and every card.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium } from "@playwright/test";
@@ -42,16 +43,18 @@ try {
                 try {
                     const list = page.locator(".mj_ChatView_messageList");
                     await list.waitFor();
-                    await list.locator(".mj_SystemCard").first().waitFor();
+                    await list.locator(".mj_SystemCard, .mj_QuietLine").first().waitFor();
                     const ids = await list
                         .locator("[data-event-id]")
                         .evaluateAll((nodes) => nodes.map((node) => Number(node.getAttribute("data-event-id"))));
                     assert.deepEqual(ids, expected[mode][variant], `${name}: rows`);
                     const text = await list.innerText();
                     const cards = list.locator(".mj_SystemCard");
+                    const quiet = mode === "quiet";
+                    const started = quiet ? [] : ["Started", "Started"];
                     assert.deepEqual(
                         await cards.locator(".mj_SystemCard_status").allTextContents(),
-                        variant === "waiting" ? ["Started", "Started", "Asked"] : ["Started", "Started"],
+                        variant === "waiting" ? [...started, "Asked"] : started,
                         `${name}: session cards`,
                     );
                     if (mode === "quiet") {
@@ -59,11 +62,12 @@ try {
                         assert.doesNotMatch(text, /Approved automatically|Agent replied/, `${name}: decided items`);
                         assert.equal(await list.locator(".mj_QuietFold, .mj_SystemGroup").count(), 0, `${name}: folds`);
                         assert.doesNotMatch(text, /background event|session start/i, `${name}: session start rows`);
-                        // One line per spawn: each started card is a single row, nothing else under it.
-                        for (const card of (await cards.all()).slice(0, 2)) {
-                            const top = await card.locator(".mj_SystemCard_top").boundingBox();
-                            const box = await card.boundingBox();
-                            assert.ok(box.height - top.height <= 24, `${name}: card is one line (${box.height})`);
+                        // One line per approved spawn: a folded line, nothing else under it.
+                        const lines = list.locator(".mj_QuietLine", { hasText: "Started" });
+                        assert.equal(await lines.count(), 2, `${name}: folded spawn lines`);
+                        for (const line of await lines.all()) {
+                            const box = await line.boundingBox();
+                            assert.ok(box.height <= 48, `${name}: spawn is one line (${box.height})`);
                         }
                         if (variant === "waiting") {
                             assert.match(text, /Dog picture 3\?[\s\S]*Needs you/, `${name}: waiting item kept`);

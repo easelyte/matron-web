@@ -114,7 +114,7 @@ Spawn failed — timeout$|Could not start helper · timed out
 Spawn request resolved$|Helper request answered
 Agent spawn request$|Request to start a helper
 (.*?) → an agent chat · #(-?\d+)$|$1 requested an agent chat · #$2
-(-?\d+) important thing(s?) unseen for over (-?\d+) hour(s?)$|$1 important updates unread for over $3 h
+(-?\d+) important thing(s?) unseen for over (-?\d+) hour(s?)$|$1 important update$2 unread for over $3 h
 Reminder #-?\d+ \(set by the agent\): ["“”](.*?)["“”]$|Reminder · $1
 Timer #-?\d+: sending ["“”](.*?)["“”]$|Sending reminder · $1
 Idle (.*?) — asked .* status before.*|Idle $1 · asked to refresh project status

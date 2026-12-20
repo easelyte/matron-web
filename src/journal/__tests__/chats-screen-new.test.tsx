@@ -1009,20 +1009,53 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
         );
         return [
-            ...document.body.querySelectorAll('.mj_ConversationMenu :is([role="menuitem"], [role="menuitemradio"])'),
+            ...document.body.querySelectorAll(
+                '.mj_ConversationMenu :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"])',
+            ),
         ].map((item) => item.textContent ?? "");
     };
     const pickMenuItem = async (name: string): Promise<void> => {
         await act(async () =>
             [
                 ...document.body.querySelectorAll<HTMLButtonElement>(
-                    '.mj_ConversationMenu :is([role="menuitem"], [role="menuitemradio"])',
+                    '.mj_ConversationMenu :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"])',
                 ),
             ]
                 .find((item) => item.textContent === name)!
                 .click(),
         );
     };
+
+    it("keeps the helper pills out of the header in Quiet, and the menu brings the list back", async () => {
+        await lookOn();
+        const helper = { ...CONVERSATION, id: "h1", title: "Review", parent_convo_id: CONVERSATION.id };
+        const client = await render({
+            conversations: [CONVERSATION, helper],
+            userSettings: { notices: true, display_mode: "quiet" },
+        });
+        expect(container.querySelector(".mj_SubagentPill")).toBeNull();
+        expect(await openMenu()).toContain("Helper sessions (1)");
+        expect(document.body.querySelector('[role="menuitemcheckbox"][aria-checked="false"]')?.textContent).toBe(
+            "Helper sessions (1)",
+        );
+        await pickMenuItem("Helper sessions (1)");
+        expect(container.querySelector(".mj_SubagentPill")).not.toBeNull();
+        // Standard and Developer keep the pills, and have no menu entry for them.
+        await act(async () => patchState(client, { userSettings: { notices: true, display_mode: "standard" } }));
+        expect(container.querySelector(".mj_SubagentPill")).not.toBeNull();
+        expect(await openMenu()).not.toContain("Helper sessions (1)");
+    });
+
+    it("keeps the sibling switcher in a helper's own view in Quiet", async () => {
+        await lookOn();
+        const helper = { ...CONVERSATION, id: "h1", title: "Review", parent_convo_id: CONVERSATION.id };
+        await render({
+            conversations: [CONVERSATION, helper],
+            selectedConversationId: helper.id,
+            userSettings: { notices: true, display_mode: "quiet" },
+        });
+        expect(container.querySelector(".mj_SubagentPill")).not.toBeNull();
+    });
 
     it.each([
         ["ordinary", {}, true, false, true],
@@ -1260,6 +1293,95 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().querySelector(".mj_QuietFoldLine")).not.toBeNull();
         await act(async () => patchState(client, { userSettings: { notices: true, display_mode: "developer" } }));
         expect(body().querySelector(".mj_QuietFoldLine")).toBeNull();
+    });
+
+    it("keeps a finished reminder's full card in an ordinary Quiet chat", async () => {
+        await lookOn();
+        const reminder: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            ts: T + 2000,
+            type: "prompt",
+            payload: {
+                prompt_id: "timer_5_1700",
+                question: '⏰ The agent set itself reminder #5 — in 10 min (at 3pm): "Check the release".',
+                options: [{ id: "timer-cancel-5", label: "🚫 Cancel timer", value: "timer:cancel:5" }],
+            },
+        };
+        const fired: JournalEvent = {
+            ...EVENTS[1],
+            seq: 4,
+            ts: T + 3000,
+            payload: {
+                body: '⏰ Reminder #5 (set by the agent): "Check the release"',
+                notice: { kind: "reminder", summary: 'Reminder #5 (set by the agent): "Check the release"' },
+            },
+        };
+        const client = await render({
+            events: [...EVENTS, reminder, fired],
+            userSettings: { notices: true, display_mode: "quiet" },
+        });
+        const send = jest.spyOn(client, "sendPromptReply").mockReturnValue(true);
+        // Only the Coordinator has a collapsed line for now; here the card stays whole.
+        expect(body().querySelector(".mj_PromptCard")?.textContent).toContain("Check the release");
+        // A card whose reminder was cancelled by chat command stays live until the bridge tags that
+        // notice. A tap on it sends one reply and the answered card offers no second tap: the bridge
+        // answers a stale one with "No timer #N" and fires nothing.
+        const cancel = () =>
+            [...body().querySelectorAll<HTMLButtonElement>(".mj_PromptCard button")].find((button) =>
+                button.textContent?.includes("Cancel timer"),
+            )!;
+        await act(async () => cancel().click());
+        expect(send).toHaveBeenCalledTimes(1);
+        // The answered card offers no button to tap again.
+        expect(
+            [...body().querySelectorAll(".mj_PromptCard button")].some((button) =>
+                button.textContent?.includes("Cancel timer"),
+            ),
+        ).toBe(false);
+        expect(send.mock.calls[0].slice(0, 2)).toEqual([3, "timer:cancel:5"]);
+    });
+
+    it("keeps a pending reminder card in Quiet and moves a finished one into the collapsed line", async () => {
+        await lookOn();
+        const reminder: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            ts: T + 2000,
+            type: "prompt",
+            payload: {
+                prompt_id: "timer_5_1700",
+                question: '⏰ The agent set itself reminder #5 — in 10 min (at 3pm): "Check the release".',
+                options: [
+                    { id: "timer-send-5", label: "📤 Send now", value: "timer:send:5" },
+                    { id: "timer-cancel-5", label: "🚫 Cancel timer", value: "timer:cancel:5" },
+                ],
+            },
+        };
+        const fired: JournalEvent = {
+            ...EVENTS[1],
+            seq: 4,
+            ts: T + 3000,
+            payload: {
+                body: '⏰ Reminder #5 (set by the agent): "Check the release"',
+                notice: { kind: "reminder", summary: 'Reminder #5 (set by the agent): "Check the release"' },
+            },
+        };
+        const client = await render({
+            coordinatorConvoId: CONVERSATION.id,
+            events: [...EVENTS, reminder],
+            userSettings: { notices: true, display_mode: "quiet" as const },
+        });
+        // Pending: the whole card, with its buttons.
+        expect(body().querySelector(".mj_PromptCard")?.textContent).toContain("Cancel timer");
+        // Fired: no card; the reminder sits in the collapsed background line.
+        await act(async () => patchState(client, { events: [...EVENTS, reminder, fired] }));
+        expect(body().querySelector(".mj_PromptCard")).toBeNull();
+        expect(body().querySelector(".mj_QuietFold")?.textContent).toContain("Check the release");
+        // Everything shows the card again.
+        await openMenu();
+        await pickMenuItem("Everything");
+        expect(body().querySelector(".mj_PromptCard")).not.toBeNull();
     });
 
     it("hides tool steps and system lines in Quiet mode, keeps the answer and the working pill", async () => {

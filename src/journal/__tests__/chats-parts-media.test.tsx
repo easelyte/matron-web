@@ -76,6 +76,8 @@ async function render(newLook: boolean, selected = parent.id): Promise<MatronJou
         events,
         pendingMessages: [],
         connection: "online",
+        // Quiet (the default) keeps the helper pills out of the header.
+        userSettings: { notices: true, display_mode: "standard" },
     };
     jest.spyOn(client, "mediaUrl").mockResolvedValue("blob:fixture");
     jest.spyOn(client, "conversationEvents").mockResolvedValue(mediaPartsEvents(1782000000000, child.id));

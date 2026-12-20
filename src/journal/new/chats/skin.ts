@@ -75,7 +75,7 @@ export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
 export { coordinatorQuiet, quietNoticeFailure, quietSystemEvent, quietTranscript } from "./quiet-system";
-export { eventRowDecoration, quietLine, quietNoticePresentation } from "./QuietLine";
+export { eventRowDecoration, quietFold, quietLine, quietNoticePresentation } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
 export {
     estimateHeaderFit,
@@ -94,6 +94,7 @@ export { VoicePlayer } from "./VoicePlayer";
 export { NewVoiceRecordingBar } from "./NewVoiceRecordingBar";
 export { groupTimelineRows, systemThreadRows } from "./quiet-system";
 export { quietSpawnNoise } from "./quiet-spawns";
+export { collapseApproved, finishedReminders, quietCuts } from "./quiet-cuts";
 export { QuietFold, SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
 
 export { EmptyState } from "../primitives/EmptyState";
