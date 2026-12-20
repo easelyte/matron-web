@@ -2236,14 +2236,21 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                     view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
             });
             const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
-            const expectFailureStyling = () => {
+            const expectWarnings = () => {
                 expect(fold()).toBeNull();
-                expect(body().querySelector('[data-event-id="3"] .mj_SystemNotice_icon')?.textContent).toBe("!");
+                for (const event of [failure, exit]) {
+                    const row = body().querySelector(`[data-event-id="${event.seq}"]`);
+                    const warning = row?.querySelector('.mj_QuietLine_failed[role="alert"]');
+                    expect(warning?.querySelector(".mj_QuietLine_warningIcon")?.textContent).toBe("!");
+                    expect(row?.querySelector(".mj_SystemNotice")).toBeNull();
+                }
+            };
+            const expectFailureStyling = () => {
+                expectWarnings();
                 expect(body().querySelector('[data-event-id="6"]')?.textContent).toContain("Cleanup");
             };
             if (view === "agent room" || view === "people room") {
-                expect(fold()).toBeNull();
-                expect(body().querySelector('[data-event-id="3"] .mj_SystemNotice_icon')?.textContent).toBe("!");
+                expectWarnings();
                 expect(body().querySelector('[data-event-id="6"]')).toBeNull();
                 return;
             }

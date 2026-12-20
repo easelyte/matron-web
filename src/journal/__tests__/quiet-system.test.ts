@@ -113,6 +113,33 @@ test("tagged queue delivery retires only its session's sending line regardless o
     expect(chatQuiet([sending, delivery]).events).toEqual([]);
 });
 
+test("a tagged queue is visible until sending, delivery or failure supersedes it", () => {
+    const queue = (seq: number, queue_event: string | undefined, failed = false) =>
+        event(seq, "text", {
+            notice: {
+                kind: "queue",
+                summary: failed ? "Message not delivered · try again" : "Outbox",
+                queue_event,
+                queue_count: 2,
+                failed,
+            },
+        });
+    const queued = queue(1, "queued");
+    const sending = queue(2, "sending");
+    const delivered = queue(3, "delivered");
+    const failed = queue(4, undefined, true);
+    expect(chatQuiet([queued]).events.map((row) => row.seq)).toEqual([1]);
+    expect(chatQuiet([queued, sending]).events.map((row) => row.seq)).toEqual([2]);
+    expect(chatQuiet([queued, delivered]).events).toEqual([]);
+    for (const plan of [
+        chatQuiet([queued, sending, failed]),
+        coordinatorQuiet([queued, sending, failed], "alice", true),
+    ]) {
+        expect(plan.events.map((row) => row.seq)).toEqual([4]);
+        expect(plan.folded.get(4)).toEqual([failed]);
+    }
+});
+
 test("legacy queue and wake-up notices keep their Coordinator fold", () => {
     const rows = [
         event(1, "text", { notice: { kind: "queue", icon: "📬", summary: "Queued messages delivered" } }),
@@ -139,7 +166,12 @@ test("a terminal resume failure clears the wake-up line without a state change",
         notice: { kind: "resume", resume_event: "resuming", summary: "Waking this chat up" },
     });
     const failure = event(2, "text", {
-        notice: { kind: "resume", resume_event: "failed", summary: "This chat stayed asleep" },
+        notice: {
+            kind: "resume",
+            resume_event: "failed",
+            summary: "This chat stayed asleep · try again",
+            failed: true,
+        },
     });
     const plan = chatQuiet([wake, failure]);
     expect(plan.events.map((row) => row.seq)).toEqual([2]);

@@ -91,6 +91,7 @@ import { CompactNudge } from "./compact-nudge";
 import { CoordinatorEventNotice, isUnrenderableNoticeEvent } from "./coordinator-notices";
 import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import {
+    hasFailedNotice,
     isSystemNoticeEvent,
     sameTimelineSection as sameSection,
     isUnseenNudge,
@@ -6433,6 +6434,7 @@ export function EventContent({
         return child ? subagentStatus(child) : undefined;
     });
     const structuredOnly = useContext(StructuredChatEvents);
+    const failedNotice = hasFailedNotice(event);
     const quiet = skin?.quietLine(event, client, structuredOnly);
     if (quiet) return quiet;
     const folded = quietFolds
@@ -6455,11 +6457,12 @@ export function EventContent({
             if (asString(event.payload.fallback_for)) return null;
             const body = asString(event.payload.body);
             // A bridge notice about a turn it injected (payload.notice): one short row, the full
-            // text one click away.
+            // text one click away. Failures use the warning row.
             const notice = systemNotice(event);
-            if (notice) return <SystemNoticeRow client={client} event={event} notice={notice} body={body} />;
+            if (notice && !failedNotice)
+                return <SystemNoticeRow client={client} event={event} notice={notice} body={body} />;
             // A bridge "🔀 Subtask: …" line opens the subagent it started, once that is known.
-            const subtask = event.sender.startsWith("user:") ? undefined : subtaskDescription(body);
+            const subtask = failedNotice || event.sender.startsWith("user:") ? undefined : subtaskDescription(body);
             if (subtask) {
                 return (
                     <SubtaskLine client={client} convoId={event.convo_id} description={subtask}>
@@ -6469,18 +6472,28 @@ export function EventContent({
                     </SubtaskLine>
                 );
             }
-            return (
+            const content = (
                 <div className="mj_Markdown">
                     {/* A Coordinator briefing (payload.briefing_id) is an ordinary text event in the
                         Coordinator conversation; a small badge says what it is. */}
                     {asString(event.payload.briefing_id) ? <span className="mj_BriefingBadge">Briefing</span> : null}
                     <MarkdownBody
-                        text={body}
+                        text={body || (failedNotice ? (notice?.summary ?? "") : "")}
                         label={String(event.seq)}
                         chatMessage
                         onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
                     />
                 </div>
+            );
+            return failedNotice ? (
+                <div className="mj_QuietLine mj_QuietLine_failed" role="alert">
+                    <b className="mj_QuietLine_warningIcon" aria-hidden="true">
+                        !
+                    </b>
+                    {content}
+                </div>
+            ) : (
+                content
             );
         }
         case "item": {

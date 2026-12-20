@@ -6667,6 +6667,16 @@ button.mj_TrackerAttachmentChip_download:disabled {
     font: var(--mj-font-body-sm-regular);
 }
 
+.mj_QuietLine:has(> .mj_QuietLine_warningIcon) {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+}
+
+.mj_QuietLine_warningIcon {
+    color: var(--matron-status-failed, var(--mj-color-text-critical-primary));
+}
+
 @keyframes mj-v6-fade-in {
     from {
         opacity: 0;

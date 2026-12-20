@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import type { JournalEvent } from "./types";
+import { isObject, type JournalEvent } from "./types";
 
 /**
  * A bridge notice published beside a turn it injected into the session (a consent nudge, a
@@ -46,6 +46,11 @@ export function isSystemNoticeEvent(event: JournalEvent): boolean {
     return systemNotice(event) !== null;
 }
 
+export function hasFailedNotice(event: JournalEvent): boolean {
+    const notice = event.payload.notice;
+    return event.type === "text" && isObject(notice) && notice.failed === true;
+}
+
 /**
  * Two neighbouring timeline events share a sender section (one header, grouped bubbles) when they
  * have the same sender and neither is a notice row: a notice stands alone, so the agent reply after
@@ -68,5 +73,5 @@ export function stampedSession(event: JournalEvent): string | undefined {
 
 /** The bridge's "N important updates unread" nudge: the timeline leaves it out in every mode. */
 export function isUnseenNudge(event: JournalEvent): boolean {
-    return systemNotice(event)?.kind === "unseen";
+    return !hasFailedNotice(event) && systemNotice(event)?.kind === "unseen";
 }

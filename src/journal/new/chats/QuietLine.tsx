@@ -16,7 +16,7 @@ import { unanswerableAgentRequestNotice } from "../../agent-chat";
 import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest } from "./quiet-system";
 import { foldedAsk, type AskAnswers } from "./quiet-cuts";
 import { dateTimeFormat } from "../../date-format";
-import { systemNotice, type SystemNotice } from "../../system-notice";
+import { hasFailedNotice, systemNotice, type SystemNotice } from "../../system-notice";
 
 import { plainNotice, runningLabel } from "./event-labels";
 
@@ -43,7 +43,7 @@ export function eventRowDecoration(event: JournalEvent, client: MatronJournalCli
         event.type === "permission_request" &&
         ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind)) &&
         !malformedAgentRequest(event);
-    const notice = systemNotice(event);
+    const notice = !hasFailedNotice(event) && systemNotice(event);
     const noticeRow = !!notice || quietSystemEvent(event, structuredOnly) || compactCard;
     const noticeTime =
         noticeRow && !compactCard && !notice ? <time className="mj_SystemRow_time">{eventTime(event.ts)}</time> : null;
@@ -72,6 +72,11 @@ function quietRow(
             title={text}
             role={failed ? "alert" : undefined}
         >
+            {hasFailedNotice(event) && (
+                <b className="mj_QuietLine_warningIcon" aria-hidden="true">
+                    !
+                </b>
+            )}
             <Head>{detail ? <span className="mj_SystemNotice_summary">{label}</span> : label}</Head>
             {detail && <div className="mj_SystemNotice_body">{detail}</div>}
             {open && (
@@ -180,6 +185,11 @@ export function quietLine(
             );
         }
         default:
+            if (hasFailedNotice(event))
+                return quietRow(
+                    event,
+                    noticeText(asString(event.payload.body)) || systemNotice(event)?.summary || "Warning",
+                );
             if (structuredOnly && event.type === "text" && !quietSystemEvent(event, true)) return undefined;
             return !systemNotice(event) &&
                 ((event.type === "text" && quietSystemEvent(event)) || quietNoticeFailure(event))
