@@ -61,6 +61,21 @@ test("a transcript with nothing to cut is returned as is", () => {
     expect(quietCuts(rows)).toBe(rows);
 });
 
+test.each(["cancel", "edited", "expired"])("a queue release marked %s keeps its card", (action) => {
+    const card = ev("prompt", {
+        kind: "queued_release",
+        prompt_id: "pr_1",
+        items: [{ id: "pr_1::0", text: "Check the release" }],
+    });
+    const release = ev("prompt_reply", {
+        kind: "queued_release",
+        prompt_id: "pr_1",
+        action,
+        released: ["pr_1::0"],
+    });
+    expect(quietCuts([card], undefined, [card, release])).toEqual([card]);
+});
+
 describe("foldedAsk", () => {
     const none = { spawnOutcomes: new Map(), agentChatResolutions: new Map(), coordinatorDecisions: new Map() };
     const spawn = ev("permission_request", {

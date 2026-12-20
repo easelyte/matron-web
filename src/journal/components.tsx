@@ -7875,7 +7875,7 @@ function Timeline({
         // Quiet: an automatically approved spawn is its card alone. Display only; decides nothing.
         const cut =
             quietMode && chatsSkin
-                ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events), itemCards)
+                ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events), itemCards, state.events)
                 : shown;
         if (!quietMode || !chatsSkin) return cut;
         const approved = chatsSkin.collapseApproved(cut, {

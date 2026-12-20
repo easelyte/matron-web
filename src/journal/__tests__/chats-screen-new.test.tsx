@@ -1296,6 +1296,87 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().querySelector(".mj_QuietFoldLine")).toBeNull();
     });
 
+    it.each(["chat", "Coordinator", "agent room", "people room", "standard", "developer"] as const)(
+        "keeps queue controls while pending and hides delivery only in Quiet (%s)",
+        async (view) => {
+            await lookOn();
+            const card: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 2000,
+                type: "prompt",
+                payload: {
+                    kind: "queued_release",
+                    prompt_id: "pr_1",
+                    items: [{ id: "pr_1::0", text: "Please check the changelog." }],
+                    actions: [
+                        { id: "send", label: "Send now", intent: "primary" },
+                        { id: "cancel", label: "Cancel", intent: "neutral" },
+                    ],
+                },
+            };
+            const tap: JournalEvent = {
+                ...EVENTS[0],
+                seq: 4,
+                ts: T + 3000,
+                type: "prompt_reply",
+                payload: { target_seq: card.seq, choice: "send" },
+            };
+            const release: JournalEvent = {
+                ...card,
+                seq: 5,
+                ts: T + 4000,
+                type: "prompt_reply",
+                payload: { kind: "queued_release", action: "send", released: ["pr_1::0"] },
+            };
+            const person: JournalEvent = {
+                ...EVENTS[1],
+                seq: 6,
+                ts: T + 5000,
+                sender: "person:bob@peer.example",
+                payload: { body: "Hello." },
+            };
+            const events = (...replies: JournalEvent[]) => [
+                ...EVENTS,
+                card,
+                ...replies,
+                ...(view === "people room" ? [person] : []),
+            ];
+            const client = await render({
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+                userSettings:
+                    view === "standard" || view === "developer" ? { notices: true, display_mode: view } : undefined,
+                events: events(),
+            });
+            const row = () => body().querySelector(`[data-event-id="${card.seq}"]`);
+            const controls = () =>
+                [...(row()?.querySelectorAll(".mj_QueuedReleaseCard button") ?? [])].map((button) => button.textContent);
+            expect(controls()).toEqual(["Send now", "Cancel"]);
+            expect(row()?.textContent).toContain("Please check the changelog.");
+
+            const replies = view === "Coordinator" ? [] : [tap];
+            if (replies.length) {
+                await act(async () => patchState(client, { events: events(...replies) }));
+                expect(controls()).toEqual(["Send now", "Cancel"]);
+            }
+
+            await act(async () => patchState(client, { events: events(...replies, release) }));
+            if (view === "chat" || view === "Coordinator") {
+                expect(row()).toBeNull();
+                expect(body().textContent).not.toContain("Please check the changelog.");
+            } else {
+                expect(row()?.querySelector(".mj_Answered")?.textContent).toBe("Sent");
+            }
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expect(row()?.querySelector(".mj_Answered")?.textContent).toBe("Sent");
+            }
+        },
+    );
+
     it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
         "keeps a pending reminder card and folds a finished reminder where Quiet applies (%s)",
         async (view) => {

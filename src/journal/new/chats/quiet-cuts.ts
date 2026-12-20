@@ -14,6 +14,7 @@ import type { ItemCardFold } from "../../tracker/cards";
 import { agentChatCardKey, parseAgentChatRequest, settledChatAsk, type AgentChatResolution } from "../../agent-chat";
 import type { CoordinatorDecision } from "../../coordinator-consent";
 import { isPeopleCardPayload } from "../../people-card";
+import { foldReleasedActions, readQueueCard } from "../../queued-release";
 import { asString, spawnOutcomeKind, type EventPayload, type JournalEvent } from "../../types";
 import { systemNotice } from "../../system-notice";
 import { malformedAgentRequest } from "./quiet-system";
@@ -34,14 +35,19 @@ function quietTask(event: JournalEvent, itemCards?: ItemCardFold): boolean {
     return asString(p.awaiting) !== "user";
 }
 
-/** Whether Quiet leaves this event out of the transcript. */
-function quietCut(event: JournalEvent, itemCards?: ItemCardFold): boolean {
-    return event.type === "milestone" || quietTask(event, itemCards);
-}
-
 /** Quiet only: the transcript without the rows Quiet cuts. */
-export function quietCuts(events: readonly JournalEvent[], itemCards?: ItemCardFold): JournalEvent[] {
-    const cut = (event: JournalEvent): boolean => quietCut(event, itemCards);
+export function quietCuts(
+    events: readonly JournalEvent[],
+    itemCards?: ItemCardFold,
+    all: readonly JournalEvent[] = events,
+): JournalEvent[] {
+    // The raw transcript still contains the bridge's release records that the cards read.
+    const resolveQueue = foldReleasedActions(all);
+    const cut = (event: JournalEvent): boolean => {
+        if (event.type === "milestone" || quietTask(event, itemCards)) return true;
+        const card = readQueueCard(event);
+        return !!card && resolveQueue(card) === "send";
+    };
     return events.some(cut) ? events.filter((event) => !cut(event)) : (events as JournalEvent[]);
 }
 
