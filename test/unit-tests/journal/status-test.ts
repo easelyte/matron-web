@@ -278,14 +278,20 @@ describe("journal session status presentation", () => {
         expect(modelLine("opus", "  ")).toBe("opus");
     });
 
-    it("treats effort as tri-state: a string sets it, null clears it, absence keeps it", () => {
+    it("keeps an omitted effort while the model stays the same and clears an explicit null", () => {
         const held = mergeSessionStatus({ model: "m" }, { effort: "high" });
         expect(held.effort).toBe("high");
-        // A frame without the key says nothing about effort.
-        expect(mergeSessionStatus(held, { model: "m2" }).effort).toBe("high");
-        // An explicit null is the bridge disowning the level it was tracking.
+        expect(mergeSessionStatus(held, { model: "m" }).effort).toBe("high");
+        expect(mergeSessionStatus(held, { workdir: "/srv/app" }).effort).toBe("high");
         expect(mergeSessionStatus(held, { effort: null }).effort).toBeUndefined();
         expect(mergeSessionStatus(held, { effort: "low" }).effort).toBe("low");
+    });
+
+    it("clears effort on a model switch unless the same frame sets it", () => {
+        const held = { model: "m", effort: "high" };
+        expect(mergeSessionStatus(held, { model: "m2" })).toMatchObject({ model: "m2", effort: undefined });
+        expect(mergeSessionStatus(held, { model: "m2", effort: "low" })).toMatchObject({ model: "m2", effort: "low" });
+        expect(mergeSessionStatus(held, { model: "m2", effort: null }).effort).toBeUndefined();
     });
 
     it("keeps the /model and /effort offers until a frame replaces them, an empty list included", () => {

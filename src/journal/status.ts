@@ -8,6 +8,15 @@ Please see LICENSE files in the repository root for full details.
 import { dateTimeFormat } from "./date-format";
 import { type SessionStatus, type SessionStatusOption } from "./types";
 
+export const EFFORT_CHOICES = [
+    { value: "minimal", label: "Minimal" },
+    { value: "low", label: "Low" },
+    { value: "medium", label: "Medium" },
+    { value: "high", label: "High" },
+    { value: "xhigh", label: "X-High" },
+    { value: "max", label: "Max" },
+] as const;
+
 export function normalizePercent(p: number): number | null {
     return Number.isFinite(p) ? Math.min(Math.max(p, 0), 100) : null;
 }
@@ -281,23 +290,34 @@ function mergeOptions(
 }
 
 export function mergeSessionStatus(current: SessionStatus | undefined, update: SessionStatus): SessionStatus {
+    const model = update.model ?? current?.model;
     return {
-        model: update.model ?? current?.model,
+        model,
         extras: mergeExtras(current, update),
         workdir: update.workdir ?? current?.workdir,
         context: update.context ?? current?.context,
         limits: update.limits ?? current?.limits,
         vitals: update.vitals ?? current?.vitals,
         email: update.email ?? current?.email,
-        // Effort is tri-state on the wire: a string sets it, an explicit null is the bridge
-        // disowning the level it was tracking, and an absent key leaves the held value alone.
-        effort: "effort" in update ? (update.effort ?? undefined) : current?.effort,
+        // A reported effort (including null) applies to this frame's model. Hold an
+        // omitted effort only while the model stays the same.
+        effort: "effort" in update || model !== current?.model ? (update.effort ?? undefined) : current?.effort,
         model_options: mergeOptions(update.model_options, current?.model_options),
         effort_levels: mergeOptions(update.effort_levels, current?.effort_levels),
     };
 }
 
-// "opus" / "opus · high": the session's model with its effort level beside it, as the Mac
+export function sessionEffortLabel(
+    status: Pick<SessionStatus, "effort" | "effort_levels"> | undefined,
+): string | undefined {
+    const effort = status?.effort?.trim();
+    if (!effort) return undefined;
+    const bridgeLabel = status?.effort_levels?.find((option) => option.value === effort)?.label;
+    if (typeof bridgeLabel === "string" && bridgeLabel.trim()) return bridgeLabel.trim();
+    return EFFORT_CHOICES.find((option) => option.value === effort)?.label ?? effort[0].toUpperCase() + effort.slice(1);
+}
+
+// "opus" / "opus · High": the session's model with its effort level beside it, as the Mac
 // header's model line. An unknown effort adds nothing (no separator, no placeholder): the
 // bridge publishes no effort rather than a guess, so absent is the normal state.
 export function modelLine(model: string, effort: string | null | undefined): string {
@@ -318,19 +338,25 @@ export function tildePath(path: string): string {
     return path.replace(/^(?:\/home\/[^/]+|\/Users\/[^/]+|\/root)(?=\/|$)/, "~");
 }
 
-// The usage popover's one-line footer: "Opus · high · ~/work/studio-digest". Any part that is
-// missing is left out with its separator. `title` carries the unshortened values.
+// The usage popover's model line and optional working folder. The title carries the raw values.
 export function sessionFooter(
-    status: Pick<SessionStatus, "model" | "effort" | "workdir"> | undefined,
-): { text: string; title: string } | undefined {
+    status: Pick<SessionStatus, "model" | "effort" | "effort_levels" | "workdir"> | undefined,
+    agentKind: "claude" | "codex" | null,
+    showWorkdir: boolean,
+): { model?: string; workdir?: string; title: string } | undefined {
     const model = status?.model?.trim();
     const effort = status?.effort?.trim();
-    const workdir = status?.workdir?.trim();
-    const text = [model && friendlyModel(model), effort, workdir && tildePath(workdir)]
-        .filter(Boolean)
-        .join(" \u00b7 ");
-    if (!text) return undefined;
-    return { text, title: [model, effort, workdir].filter(Boolean).join(" \u00b7 ") };
+    const workdir = showWorkdir ? status?.workdir?.trim() : undefined;
+    if (!model && !workdir) return undefined;
+    const claude = agentKind === "claude" || (agentKind === null && /^claude(?:[-/]|$)/i.test(model ?? ""));
+    const name = model && friendlyModel(model);
+    const modelName = name && claude && !/^claude\b/i.test(name) ? `Claude ${name}` : name;
+    const effortLabel = sessionEffortLabel(status);
+    return {
+        model: modelName ? modelLine(modelName, effortLabel && `${effortLabel} effort`) : undefined,
+        workdir: workdir ? tildePath(workdir) : undefined,
+        title: [model, model && effort, workdir].filter(Boolean).join(" \u00b7 "),
+    };
 }
 
 // Absolute context size (tokens) past which the chat offers to compact. Absolute, not a
