@@ -141,7 +141,6 @@ const sections = {
     other: 25,
     compact: 26,
     exitError: 28,
-    unseen: 29,
     routineNotice: 30,
     alert: 31,
     control: 32,
@@ -197,6 +196,11 @@ async function checkQuiet(name, platform, viewport, theme) {
             console.log(name, key, actual);
             failures++;
         }
+    }
+    // The unseen-updates nudge (fixture seq 29) is left out of the timeline in every mode.
+    if (await page.locator('[data-event-id="29"]').count()) {
+        console.log(name, "unseen nudge shown");
+        failures++;
     }
     for (const [seq, label] of [
         [14, "Ran scheduled task · Daily check"],

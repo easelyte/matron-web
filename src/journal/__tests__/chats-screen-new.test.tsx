@@ -1688,6 +1688,31 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
+    it.each(["quiet", "standard", "developer"] as const)("leaves the unseen-updates nudge out in %s", async (mode) => {
+        const nudge: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            ts: T + 2000,
+            payload: {
+                body: "3 important things unseen for over 2 hours",
+                notice: { kind: "unseen", summary: "3 important things unseen for over 2 hours" },
+            },
+        };
+        const other: JournalEvent = {
+            ...EVENTS[1],
+            seq: 4,
+            ts: T + 3000,
+            payload: { body: "Waking the session", notice: { kind: "other", summary: "Waking the session" } },
+        };
+        await render({ events: [...EVENTS, nudge, other], userSettings: { notices: true, display_mode: mode } });
+        await lookOn();
+        await settle();
+        expect(body().textContent).not.toContain("important");
+        expect(body().textContent).not.toContain("important things unseen");
+        // Other notices are untouched: Developer still lists them.
+        if (mode === "developer") expect(body().textContent).toContain("Waking the session");
+    });
+
     it("has no chevron after the title on a phone, and keeps the meta line in the header", async () => {
         setPane(390, 390);
         await render({ sessionStatus: STATUS });

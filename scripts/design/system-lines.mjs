@@ -52,15 +52,15 @@ try {
                         await list.evaluate((el) => el.scrollHeight),
                     );
                     if (look === "current") {
-                        assert.equal(rows, 22);
-                        assert.equal(await list.locator("[data-event-id]").count(), 22);
+                        assert.equal(rows, 21); // the unseen nudge is not mounted
+                        assert.equal(await list.locator("[data-event-id]").count(), 21);
                         assert.match(text, /Session was idle|auto-resuming/);
                         assert.match(text, /Bash still running/);
                         assert.equal(await list.locator(".mj_SystemGroup,.mj_SystemCard").count(), 0);
                         assert.ok(await list.locator(".mj_PromptCard_spawn").count());
                     } else {
                         assert.doesNotMatch(text, /Routine session-health|auto-resuming|Bash still running|Readiness/);
-                        assert.equal(rows, 18);
+                        assert.equal(rows, 17); // the unseen nudge is not mounted
                         for (const seq of [1, 9, 10, 13])
                             assert.equal(
                                 await list.locator(`[data-event-id="${seq}"]`).count(),
@@ -74,12 +74,12 @@ try {
                         const groups = list.locator(".mj_SystemGroup");
                         assert.equal(await groups.count(), 3);
                         assert.deepEqual(await groups.locator(":scope > summary > span").allTextContents(), [
-                            "4 updates",
+                            "3 updates",
                             "5 updates",
                             "4 updates",
                         ]);
                         assert.deepEqual(await groups.locator(":scope > summary time").allTextContents(), [
-                            "08:15",
+                            "08:12",
                             "09:05",
                             "16:42",
                         ]);
@@ -94,7 +94,7 @@ try {
                         }
                         const expanded = await list.innerText();
                         assert.match(expanded, /Running a command · 10 min/);
-                        assert.match(expanded, /19 important things unseen/);
+                        assert.doesNotMatch(expanded, /important things unseen/);
                         assert.match(expanded, /Project renamed · Release ready/);
                         assert.match(expanded, /Project finished/);
                         assert.match(expanded, /Queued messages delivered/);
@@ -134,9 +134,7 @@ try {
                                 if (width === 390) await checkTargets(list);
                                 if ((await card.locator(".mj_SystemCard_status").innerText()) === "Started") {
                                     assert.ok(
-                                        await card
-                                            .getByRole("button", { name: "Stop chat", exact: true })
-                                            .isVisible(),
+                                        await card.getByRole("button", { name: "Stop chat", exact: true }).isVisible(),
                                     );
                                     assert.ok(
                                         await card.getByRole("button", { name: "Open", exact: true }).isVisible(),
@@ -176,10 +174,10 @@ try {
                 const list = page.locator(".mj_ChatView_messageList");
                 const group = list.locator(".mj_SystemGroup");
                 assert.equal(await group.count(), 1);
-                assert.match(await group.locator(":scope > summary").innerText(), /3 updates/);
+                assert.match(await group.locator(":scope > summary").innerText(), /2 updates/);
                 await group.locator(":scope > summary").click();
                 const cards = list.locator(".mj_SystemNotice[data-notice-kind], .mj_TrackerMissionNotice");
-                assert.equal(await cards.count(), 3);
+                assert.equal(await cards.count(), 2);
                 assert.equal(await list.locator(".mj_SystemCard").count(), 1);
                 assert.ok(await list.getByText("Build box requested an agent chat · #4134").isVisible());
                 for (const card of await cards.all()) {
@@ -195,9 +193,8 @@ try {
                     assert.equal(metrics.border, "0px");
                     assert.equal(metrics.background, "rgba(0, 0, 0, 0)", JSON.stringify(metrics));
                 }
-                await list.getByText("1 important thing unseen").click();
-                assert.ok(await list.getByText("A chat is waiting for your review.").isVisible());
-                assert.equal(await list.locator(".mn_ItemRef").count(), 4);
+                // The unseen-updates nudge is left out of the timeline in every mode.
+                assert.equal(await list.getByText("1 important thing unseen").count(), 0);
                 await list.getByText("Build box requested an agent chat · #4134").click();
                 await page.screenshot({ path: `${shots}/coordinator-${width}-${theme}.png` });
                 console.log("ok Coordinator event rows", width, theme);

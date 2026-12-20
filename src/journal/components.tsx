@@ -92,6 +92,7 @@ import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import {
     isSystemNoticeEvent,
     sameTimelineSection as sameSection,
+    isUnseenNudge,
     systemNotice,
     type SystemNotice,
 } from "./system-notice";
@@ -7812,7 +7813,10 @@ function Timeline({
         !!chatsSkin &&
         !(allCoordinatorEvents && state.selectedConversationId === state.coordinatorConvoId);
     const transcript = useMemo(() => {
-        const shown = chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents;
+        const kept = unfoldedEvents.some(isUnseenNudge)
+            ? unfoldedEvents.filter((event) => !isUnseenNudge(event))
+            : unfoldedEvents;
+        const shown = chatsSkin?.quietTranscript(kept) ?? kept;
         // Quiet: an automatically approved spawn is its card alone. Display only; decides nothing.
         return quietMode && chatsSkin ? chatsSkin.quietSpawnNoise(shown, state.events) : shown;
     }, [unfoldedEvents, chatsSkin, quietMode, state.events]);

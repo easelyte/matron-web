@@ -65,3 +65,8 @@ export function stampedSession(event: JournalEvent): string | undefined {
     const id = (event.payload?.from_session as { convo_id?: unknown } | undefined)?.convo_id;
     return typeof id === "string" && id ? id : undefined;
 }
+
+/** The bridge's "N important updates unread" nudge: the timeline leaves it out in every mode. */
+export function isUnseenNudge(event: JournalEvent): boolean {
+    return systemNotice(event)?.kind === "unseen";
+}
