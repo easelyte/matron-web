@@ -7791,7 +7791,7 @@ function Timeline({
     const transcript = useMemo(() => {
         const shown = chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents;
         // Quiet: an automatically approved spawn is its card alone. Display only; decides nothing.
-        return quietMode && chatsSkin ? chatsSkin.quietSpawnNoise(shown, state.events) : shown;
+        return quietMode && chatsSkin ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events)) : shown;
     }, [unfoldedEvents, chatsSkin, quietMode, state.events]);
     const username = state.session?.username;
     const quietPlan = useMemo(
