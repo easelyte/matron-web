@@ -8690,8 +8690,7 @@ function Timeline({
             if (target) {
                 const group = target.closest<HTMLDetailsElement>(".mj_SystemGroup");
                 if (group) group.open = true;
-                const entry = target.querySelector<HTMLDetailsElement>(".mj_QuietFoldEntry");
-                if (entry) entry.open = true;
+                target.querySelector<HTMLButtonElement>('.mj_QuietFoldEntry[aria-expanded="false"]')?.click();
                 if (!flashed) {
                     if (findMatches?.get(focusTarget.seq) !== "current") flash(target);
                     flashed = true;

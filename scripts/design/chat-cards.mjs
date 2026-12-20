@@ -271,6 +271,69 @@ async function checkQuietMode() {
             console.log("quiet mode", "day dividers left with nothing under them");
             failures++;
         }
+        const folds = list.locator(".mj_QuietFold");
+        const alignmentIssues = await folds.evaluateAll((groups) =>
+            groups.flatMap((group) => {
+                group.open = true;
+                let textColumn;
+                return [...group.querySelectorAll(".mj_QuietFoldLine")].flatMap((line) => {
+                    const head = line.querySelector(".mj_QuietFoldHead");
+                    const time = head?.querySelector("time");
+                    const icon = head?.querySelector('[aria-hidden="true"]');
+                    const preview = head?.querySelector(".mj_QuietFoldPreview");
+                    if (!time || !icon || !preview) return [line.dataset.eventId];
+                    const text = preview.getBoundingClientRect();
+                    if (!text.height) return [line.dataset.eventId];
+                    textColumn ??= text.left;
+                    const baseline = (cell) => {
+                        const marker = document.createElement("span");
+                        marker.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+                        cell.append(marker);
+                        const y = marker.getBoundingClientRect().top;
+                        marker.remove();
+                        return y;
+                    };
+                    const textBaseline = baseline(preview);
+                    const iconRect = icon.getBoundingClientRect();
+                    const aligned =
+                        time.getBoundingClientRect().right <= iconRect.left &&
+                        iconRect.right <= text.left &&
+                        Math.abs(baseline(time) - textBaseline) <= 1 &&
+                        Math.abs(baseline(icon) - textBaseline) <= 1 &&
+                        Math.abs(text.left - textColumn) <= 1;
+                    const tapTarget =
+                        head.tagName !== "BUTTON" ||
+                        (head.hasAttribute("aria-expanded") && head.getBoundingClientRect().height >= 44);
+                    return aligned && tapTarget ? [] : [line.dataset.eventId];
+                });
+            }),
+        );
+        if (!folded.length || alignmentIssues.length) {
+            console.log("quiet mode at 390px", "entries with misaligned columns or small tap targets", alignmentIssues);
+            failures++;
+        }
+
+        const button = foldLines.locator("button.mj_QuietFoldEntry").first();
+        if (!(await button.count())) {
+            console.log("quiet mode at 390px", "expandable entry button missing");
+            failures++;
+        } else {
+            await button.locator("time").click();
+            const expanded = await button.evaluate((head) => {
+                const preview = head.querySelector(".mj_QuietFoldPreview").getBoundingClientRect();
+                const full = head.nextElementSibling.getBoundingClientRect();
+                return (
+                    head.getAttribute("aria-expanded") === "true" &&
+                    full.height > 0 &&
+                    full.top >= head.getBoundingClientRect().bottom &&
+                    Math.abs(full.left - preview.left) <= 1
+                );
+            });
+            if (!expanded) {
+                console.log("quiet mode at 390px", "expanded text is missing or outside the preview column");
+                failures++;
+            }
+        }
     } finally {
         await notices.context.close();
     }

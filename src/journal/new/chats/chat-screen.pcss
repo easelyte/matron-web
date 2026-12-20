@@ -1904,35 +1904,62 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_QuietFold > ol {
     display: grid;
+    grid-template-columns: max-content max-content minmax(0, 1fr);
     gap: var(--matron-space-3);
     margin: 0 var(--matron-space-4) var(--matron-space-4) var(--matron-space-7);
     padding: var(--matron-space-2) var(--matron-space-4);
     user-select: text;
 }
 
+[data-look="new"] .mj_QuietFold > ol:has(> .mj_QuietFoldLine > .mj_TextButton) {
+    grid-template-columns: max-content max-content minmax(0, 1fr) auto;
+}
+
 [data-look="new"] .mj_QuietFoldLine {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr);
-    gap: var(--matron-space-3);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     overflow-wrap: anywhere;
 }
 
-[data-look="new"] .mj_QuietFoldEntry {
-    min-width: 0;
+[data-look="new"] .mj_QuietFoldHead {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    align-content: center;
+    text-align: start;
 }
 
-[data-look="new"] .mj_QuietFoldEntry > summary {
+[data-look="new"] .mj_QuietFoldLine:has(> .mj_TextButton) > .mj_QuietFoldHead {
+    grid-column-end: 4;
+}
+
+[data-look="new"] .mj_QuietFoldEntry {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
     cursor: pointer;
+}
+
+[data-look="new"] .mj_QuietFoldPreview {
+    grid-column: 3 / -1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 @media (max-width: 599px) {
-    [data-look="new"] .mj_QuietFoldEntry > summary {
-        align-content: center;
-        min-height: var(--matron-height-glass);
+    [data-look="new"] .mj_QuietFoldEntry {
+        min-height: max(44px, var(--matron-height-glass));
     }
+}
+
+[data-look="new"] .mj_QuietFoldEntry_body {
+    grid-column: 3 / -1;
 }
 
 [data-look="new"] .mj_QuietFoldEntry_text {
@@ -1940,9 +1967,10 @@ Please see LICENSE files in the repository root for full details.
     padding-block: var(--matron-space-2);
 }
 
-[data-look="new"] .mj_QuietFoldEntry + .mj_TextButton {
+[data-look="new"] .mj_QuietFoldLine > .mj_TextButton {
     grid-column: 4;
-    align-self: start;
+    grid-row: 1;
+    align-self: center;
 }
 
 [data-look="new"] .mj_SystemGroup > ol > .mj_EventTile[data-layout="bubble"] {

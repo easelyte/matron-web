@@ -1195,7 +1195,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
 
     it("previews background replies, notices and attachments at word boundaries and opens their full text", async () => {
         await lookOn();
-        const firstWords = "Release notes are ready for review. ".repeat(3).trim();
+        const firstWords =
+            "Release notes are ready for review. The changelog and installation guide have also been updated.";
         const tail = "Supercalifragilisticexpialidocious";
         const reply = `${firstWords}\n${tail}`;
         const longName = "x".repeat(160) + ".pdf";
@@ -1222,27 +1223,33 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
         await act(async () => fold.querySelector("summary")!.click());
         expect(fold.open).toBe(true);
-        const entries = [...fold.querySelectorAll<HTMLDetailsElement>(".mj_QuietFoldEntry")];
-        expect(entries.map((entry) => entry.querySelector("summary")!.textContent)).toEqual([
-            "Replied: Release notes are ready for…",
+        const entries = [...fold.querySelectorAll<HTMLButtonElement>("button.mj_QuietFoldEntry")];
+        const previews = () => entries.map((entry) => entry.querySelector(".mj_QuietFoldPreview")?.textContent);
+        const expanded = () => entries.map((entry) => entry.getAttribute("aria-expanded"));
+        const full = (index: number) =>
+            entries[index].parentElement!.querySelector<HTMLDivElement>(".mj_QuietFoldEntry_body")!;
+        expect(previews()).toEqual([
+            "Release notes are ready for review. The…",
             "Shared a file…",
             "Command failed · retried",
         ]);
         setPane(1200, 1200);
         await act(async () => window.dispatchEvent(new Event("resize")));
-        expect(entries[0].querySelector("summary")!.textContent).toBe(`Replied: ${firstWords}…`);
-        expect(entries.every((entry) => !entry.open)).toBe(true);
-        await act(async () => entries[0].querySelector("summary")!.click());
-        expect(entries.map((entry) => entry.open)).toEqual([true, false, false]);
-        expect(entries[0].querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(reply);
+        expect(previews()[0]).toBe(`${firstWords}…`);
+        expect(expanded()).toEqual(["false", "false", "false"]);
+        await act(async () => entries[0].querySelector("time")!.click());
+        expect(expanded()).toEqual(["true", "false", "false"]);
+        expect(full(0).hidden).toBe(false);
+        expect(full(0).textContent).toBe(reply);
         await act(async () => {
-            entries[0].querySelector("summary")!.click();
-            entries[1].querySelector("summary")!.click();
-            entries[2].querySelector("summary")!.click();
+            entries[0].click();
+            entries[1].click();
+            entries[2].click();
         });
-        expect(entries.map((entry) => entry.open)).toEqual([false, true, true]);
-        expect(entries[1].querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(longName);
-        expect(entries[2].querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(events[4].payload.body);
+        expect(expanded()).toEqual(["false", "true", "true"]);
+        expect(full(0).hidden).toBe(true);
+        expect(full(1).textContent).toBe(longName);
+        expect(full(2).textContent).toBe(events[4].payload.body);
     });
 
     it("keeps a user image between two Coordinator background folds in Quiet", async () => {
@@ -1544,14 +1551,16 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 expect(body().querySelector(".mj_PromptCard")).toBeNull();
                 const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
                 expect(fold?.open).toBe(false);
-                const entry = fold?.querySelector<HTMLDetailsElement>('[data-event-id="3"] .mj_QuietFoldEntry');
-                expect(entry?.querySelector("summary")?.textContent).toBe("Reminder: Check the release");
+                const entry = fold?.querySelector<HTMLButtonElement>('[data-event-id="3"] .mj_QuietFoldEntry');
+                expect(entry?.querySelector(".mj_QuietFoldPreview")?.textContent).toBe("Reminder: Check the release");
                 await act(async () => {
                     fold!.querySelector("summary")!.click();
-                    entry!.querySelector("summary")!.click();
+                    entry!.click();
                 });
-                expect(entry?.open).toBe(true);
-                expect(entry?.querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(reminder.payload.question);
+                expect(entry?.getAttribute("aria-expanded")).toBe("true");
+                expect(entry?.parentElement?.querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(
+                    reminder.payload.question,
+                );
                 expect(fold?.querySelector('[data-event-id="3"] time')?.getAttribute("datetime")).toBe(
                     new Date(reminder.ts).toISOString(),
                 );
@@ -1636,7 +1645,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await act(async () => summary.click());
             expect(disclosure.open).toBe(true);
             const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
-            expect(lines.map((line) => line.querySelector("summary")?.textContent)).toEqual([
+            expect(lines.map((line) => line.querySelector(".mj_QuietFoldPreview")?.textContent)).toEqual([
                 "Allowed a permission request: Read release notes",
                 "Denied a permission request: Update the changelog",
             ]);
@@ -1734,19 +1743,19 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 disclosure.dispatchEvent(new Event("toggle"));
             });
             expect(disclosure.open).toBe(true);
-            const entries = [...disclosure.querySelectorAll<HTMLDetailsElement>(".mj_QuietFoldEntry")];
-            expect(entries.map((entry) => entry.querySelector("summary")?.textContent)).toEqual([
-                "Replied to an item (Release checklist): Draft ready",
-                "Closed an item (Release checklist): Published",
+            const entries = [...disclosure.querySelectorAll<HTMLButtonElement>(".mj_QuietFoldEntry")];
+            expect(entries.map((entry) => entry.querySelector(".mj_QuietFoldPreview")?.textContent)).toEqual([
+                "#3 Release checklist",
+                "#4 Release checklist",
             ]);
-            expect(entries.every((entry) => !entry.open)).toBe(true);
-            await act(async () => entries.forEach((entry) => entry.querySelector("summary")!.click()));
+            expect(entries.every((entry) => entry.getAttribute("aria-expanded") === "false")).toBe(true);
+            await act(async () => entries.forEach((entry) => entry.click()));
             expect([...disclosure.querySelectorAll(".mj_ReplyCard_body")].map((card) => card.textContent)).toEqual([
                 "Draft ready",
                 "Published",
             ]);
             expect(
-                [...disclosure.querySelectorAll<HTMLTimeElement>(".mj_QuietFoldLine > time")].map(
+                [...disclosure.querySelectorAll<HTMLTimeElement>(".mj_QuietFoldHead > time")].map(
                     (time) => time.dateTime,
                 ),
             ).toEqual([agent, closed].map((event) => new Date(event.ts).toISOString()));
@@ -1809,7 +1818,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await act(async () => summary.click());
             expect(disclosure.open).toBe(true);
             const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
-            expect(lines.map((line) => line.querySelector("summary")?.textContent)).toEqual([
+            expect(lines.map((line) => line.querySelector(".mj_QuietFoldPreview")?.textContent)).toEqual([
                 "Memory saved: Check links. Check dates.",
                 "Memory saved: release notes",
                 "Memory saved",
@@ -1817,7 +1826,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
                 [saved, named, privateMemory].map((event) => new Date(event.ts).toISOString()),
             );
-            expect(disclosure.querySelector("button")).toBeNull();
+            expect(disclosure.querySelector("button:not(.mj_QuietFoldEntry)")).toBeNull();
             expect(body().querySelector('[data-event-id="6"] .mj_TrackerMemoryNotice')?.textContent).toContain(
                 "Saved a memory · waiting",
             );
@@ -1886,14 +1895,12 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().querySelector('[data-event-id="8"]')?.textContent).toContain("Approve");
         await act(async () => client.focusMessage(CONVERSATION.id, 5));
         expect(fold.open).toBe(true);
-        const invite = fold.querySelector<HTMLDetailsElement>('[data-event-id="5"] .mj_QuietFoldEntry')!;
-        await act(async () => {
-            if (!invite.open) invite.querySelector("summary")!.click();
-        });
-        expect(invite.querySelector(".mj_QuietFoldEntry_text")?.textContent).toContain(
+        const invite = fold.querySelector<HTMLButtonElement>('[data-event-id="5"] .mj_QuietFoldEntry')!;
+        expect(invite.getAttribute("aria-expanded")).toBe("true");
+        expect(invite.parentElement?.querySelector(".mj_QuietFoldEntry_text")?.textContent).toContain(
             "Why: Compare the two release schedules.",
         );
-        const open = fold.querySelector<HTMLButtonElement>('[data-event-id="3"] button')!;
+        const open = fold.querySelector<HTMLButtonElement>('[data-event-id="3"] .mj_TextButton')!;
         expect(open.textContent).toBe("Open");
         await act(async () => open.click());
         expect(select).toHaveBeenCalledWith("new-chat", { suppressNotFound: true });
@@ -1919,13 +1926,15 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         };
         const client = await render({ events: [...EVENTS, memory] });
         const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
-        const entry = fold.querySelector<HTMLDetailsElement>(".mj_QuietFoldEntry")!;
-        expect(entry.querySelector("summary")?.textContent).not.toContain("Hidden search phrase");
-        expect(entry.open).toBe(false);
+        const entry = fold.querySelector<HTMLButtonElement>(".mj_QuietFoldEntry")!;
+        expect(entry.querySelector(".mj_QuietFoldPreview")?.textContent).not.toContain("Hidden search phrase");
+        expect(entry.getAttribute("aria-expanded")).toBe("false");
         await act(async () => client.focusMessage(CONVERSATION.id, memory.seq, "search"));
         expect(fold.open).toBe(true);
-        expect(entry.open).toBe(true);
-        expect(entry.querySelector(".mj_QuietFoldEntry_text")?.textContent).toContain("Hidden search phrase");
+        expect(entry.getAttribute("aria-expanded")).toBe("true");
+        expect(entry.parentElement?.querySelector(".mj_QuietFoldEntry_text")?.textContent).toContain(
+            "Hidden search phrase",
+        );
     });
 
     it("keeps reply buttons after a contributor replies and folds after the local answer", async () => {
@@ -1959,7 +1968,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         comments = [...comments, local];
         await act(async () => client.refreshQueuedItem(item.num));
         expect(card()).toBeNull();
-        expect(body().querySelector(".mj_QuietFold")?.textContent).toContain(question.body);
+        const fold = body().querySelector(".mj_QuietFold")!;
+        expect(fold.querySelector(".mj_QuietFoldPreview")?.textContent).toBe(`#${item.num} ${item.title}`);
+        await act(async () => {
+            fold.querySelector("summary")!.click();
+            fold.querySelector<HTMLButtonElement>(".mj_QuietFoldEntry")!.click();
+        });
+        expect(card()?.textContent).toContain(question.body);
     });
 
     it.each([false, true])(
@@ -2175,9 +2190,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         if (coordinator) {
             const fold = body().querySelector(".mj_QuietFold");
             expect(fold?.querySelector("summary")?.textContent).toEqual(expect.stringContaining("3 background events"));
-            expect(
-                [...fold!.querySelectorAll(".mj_QuietFoldLine")].map((row) => row.lastElementChild?.textContent),
-            ).toEqual([wake, wake, sending]);
+            expect([...fold!.querySelectorAll(".mj_QuietFoldPreview")].map((preview) => preview.textContent)).toEqual([
+                wake,
+                wake,
+                sending,
+            ]);
         } else {
             expect(body().querySelector('[data-event-id="3"], [data-event-id="4"], [data-event-id="5"]')).toBeNull();
         }
@@ -2261,7 +2278,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await act(async () => summary.click());
             expect(disclosure.open).toBe(true);
             const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
-            expect(lines.map((line) => line.querySelector("summary")?.textContent)).toEqual([
+            expect(lines.map((line) => line.querySelector(".mj_QuietFoldPreview")?.textContent)).toEqual([
                 "Command failed · retried",
                 "Session ended unexpectedly",
             ]);

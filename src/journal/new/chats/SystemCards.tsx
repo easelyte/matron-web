@@ -5,10 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useState, useRef, useSyncExternalStore } from "react";
+import React, { useContext, useState, useRef, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { subagentStatus } from "../../subagent-card";
 import {
+    asNumber,
     asString,
     isObject,
     mediaFileName,
@@ -21,6 +22,7 @@ import { systemNotice } from "../../system-notice";
 import { eventToStep } from "../../turn-assembly";
 import { ChevronRightIcon } from "../../icons";
 import { oneLine } from "../../tracker/format";
+import { CardDetailsContext } from "../../tracker/card-detail";
 import { parseComment } from "../../tracker/cards";
 import { stepSentence } from "../../turn-grouping";
 import { noticeText } from "../../turn-card";
@@ -186,7 +188,7 @@ function foldCategory(event: JournalEvent, structuredOnly: boolean): [string, st
     return Object.hasOwn(foldCategories, event.type) ? foldCategories[event.type] : ["update", "·"];
 }
 
-function foldEntryText(event: JournalEvent): { label: string; full: string } {
+function foldEntryText(event: JournalEvent, itemTitle?: string): { label: string; full: string } {
     const p = event.payload;
     const body = asString(p.body).trim();
     const entry = (lead: string, text = "", full = text) => ({
@@ -230,10 +232,13 @@ function foldEntryText(event: JournalEvent): { label: string; full: string } {
     switch (event.type) {
         case "item": {
             const comment = parseComment(p.comment);
-            const lead = p.action === "closed" ? "Closed an item" : "Replied to an item";
-            const title = asString(p.title).trim();
+            const num = asNumber(p.num);
+            const title = asString(p.title).trim() || itemTitle?.trim();
             const text = [comment?.body, ...(comment?.attachmentNames ?? [])].filter(Boolean).join("\n");
-            return entry(title ? `${lead} (${title})` : lead, text);
+            const label =
+                [num > 0 ? `#${num}` : "", title].filter(Boolean).join(" ") ||
+                (p.action === "closed" ? "Item closed" : "Item reply");
+            return { label, full: text || label };
         }
         case "memory": {
             const action = p.action === "deleted" ? "deleted" : p.action === "saved" ? "saved" : "updated";
@@ -265,7 +270,7 @@ function foldEntryText(event: JournalEvent): { label: string; full: string } {
         case "prompt_reply":
             return entry("Answered a question", asString(p.choice) || asString(p.text) || body);
         case "text":
-            if (!quietSystemEvent(event, true)) return entry("Replied", body);
+            if (!quietSystemEvent(event, true)) return { label: body || "Reply", full: body || "Reply" };
             return {
                 label: plainNotice(noticeText(body.replace(/\s+/g, " "))) || "Background notice",
                 full: body || "Background notice",
@@ -314,6 +319,8 @@ export function QuietFold({
     renderItem?: (event: JournalEvent) => React.ReactNode;
 }): React.ReactElement {
     const [open, setOpen] = useState(false);
+    const [expandedEntries, setExpandedEntries] = useState<ReadonlySet<number>>(() => new Set());
+    const cardDetails = useContext(CardDetailsContext);
     const budget = useSyncExternalStore(subscribeViewportWidth, foldPreviewBudget, () => 120);
     const counts = new Map<string, { count: number; plural: string }>();
     const rows = events.map((event) => {
@@ -337,24 +344,54 @@ export function QuietFold({
                   asString(p.filename) ||
                   asString(p.display_path) ||
                   event.type.replaceAll("_", " ");
-        const entry = compact && !legacyHousekeepingNotice(event) ? foldEntryText(event) : undefined;
-        return (
-            <li key={event.seq} className="mj_QuietFoldLine" data-event-id={event.seq}>
+        const itemTitle = event.type === "item" ? cardDetails?.items.get(asNumber(p.num))?.item.title : undefined;
+        const entry = compact && !legacyHousekeepingNotice(event) ? foldEntryText(event, itemTitle) : undefined;
+        const expanded = expandedEntries.has(event.seq);
+        const columns = (
+            <>
                 <time dateTime={new Date(event.ts).toISOString()}>{eventTime(event.ts)}</time>
                 <span aria-hidden="true">{glyph}</span>
+            </>
+        );
+        return (
+            <li key={event.seq} className="mj_QuietFoldLine" data-event-id={event.seq}>
                 {entry ? (
-                    <details className="mj_QuietFoldEntry">
-                        <summary>{foldPreview(entry.label, budget) || "Background update"}</summary>
-                        {event.type === "item" && renderItem ? (
-                            open && renderItem(event)
-                        ) : (
-                            <div className="mj_QuietFoldEntry_text">{entry.full}</div>
-                        )}
-                    </details>
-                ) : event.type === "item" ? (
-                    open && renderItem?.(event)
+                    <>
+                        <button
+                            type="button"
+                            className="mj_QuietFoldHead mj_QuietFoldEntry"
+                            aria-expanded={expanded}
+                            onClick={() =>
+                                setExpandedEntries((previous) => {
+                                    const next = new Set(previous);
+                                    if (next.has(event.seq)) next.delete(event.seq);
+                                    else next.add(event.seq);
+                                    return next;
+                                })
+                            }
+                        >
+                            {columns}
+                            <span className="mj_QuietFoldPreview">
+                                {foldPreview(entry.label, budget) || "Background update"}
+                            </span>
+                        </button>
+                        <div className="mj_QuietFoldEntry_body" hidden={!expanded}>
+                            {event.type === "item" && renderItem ? (
+                                open && renderItem(event)
+                            ) : (
+                                <div className="mj_QuietFoldEntry_text">{entry.full}</div>
+                            )}
+                        </div>
+                    </>
                 ) : (
-                    <span>{text.trim().split("\n", 1)[0].slice(0, 140)}</span>
+                    <div className="mj_QuietFoldHead">
+                        {columns}
+                        {event.type === "item" ? (
+                            open && renderItem?.(event)
+                        ) : (
+                            <span className="mj_QuietFoldPreview">{text.trim().split("\n", 1)[0].slice(0, 140)}</span>
+                        )}
+                    </div>
                 )}
                 {onOpen && asString(p.quietOpen) && (
                     <button type="button" className="mj_TextButton" onClick={() => onOpen(asString(p.quietOpen))}>

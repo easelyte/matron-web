@@ -325,7 +325,7 @@ test("the collapsed line keeps an Open link for an approved spawn's room", async
     });
     try {
         await act(async () => root.render(<skin.QuietFold events={[line(1, "!room"), line(2)]} onOpen={open} />));
-        const buttons = [...container.querySelectorAll("button")];
+        const buttons = [...container.querySelectorAll<HTMLButtonElement>(".mj_QuietFoldLine > .mj_TextButton")];
         expect(buttons.map((button) => button.textContent)).toEqual(["Open"]);
         await act(async () => buttons[0].click());
         expect(open).toHaveBeenCalledWith("!room");
