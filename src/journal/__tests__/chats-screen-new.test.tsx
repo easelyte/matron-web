@@ -2109,9 +2109,16 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     });
 
     describe("usage popover footer", () => {
-        const openPanel = async (sessionStatus: Record<string, unknown>): Promise<Element> => {
-            setPane(1440, 1440);
-            await render({ sessionStatus: { ...STATUS, ...sessionStatus } });
+        const openPanel = async (
+            sessionStatus: Record<string, unknown>,
+            mode: "quiet" | "standard" | "developer" = "quiet",
+            width = 1440,
+        ): Promise<Element> => {
+            setPane(width, width);
+            await render({
+                sessionStatus: { ...STATUS, ...sessionStatus },
+                userSettings: { notices: true, display_mode: mode },
+            });
             await lookOn();
             await settle();
             await act(async () =>
@@ -2120,25 +2127,42 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             return header().querySelector(".mn_UsagePanel")!;
         };
 
-        it("ends in one muted line: model, effort, folder", async () => {
-            const panel = await openPanel({
-                model: "claude-opus-5-5",
-                effort: "high",
-                workdir: "/home/sam/work/example-app",
-            });
-            const footer = panel.querySelector(".mn_UsagePanel_footer")!;
-            expect(footer.textContent).toBe("Opus \u00b7 high \u00b7 ~/work/example-app");
-            expect(footer.getAttribute("title")).toBe("claude-opus-5-5 \u00b7 high \u00b7 /home/sam/work/example-app");
-            expect(footer.parentElement!.lastElementChild).toBe(footer);
+        it.each(["quiet", "standard", "developer"] as const)(
+            "shows model and effort below the meters in %s",
+            async (mode) => {
+                const panel = await openPanel(
+                    {
+                        model: "claude-opus-5-5",
+                        effort: "high",
+                        workdir: "/home/sam/work/example-app",
+                    },
+                    mode,
+                );
+                const [footer, workdir] = panel.querySelectorAll(".mn_UsagePanel_footer");
+                expect(footer.textContent).toBe("Claude Opus · High effort");
+                expect(footer.getAttribute("title")).toBe(
+                    "claude-opus-5-5 \u00b7 high \u00b7 /home/sam/work/example-app",
+                );
+                expect(workdir.textContent).toBe("~/work/example-app");
+                expect(footer.parentElement!.lastElementChild).toBe(workdir);
+            },
+        );
+
+        it("shows just the model when effort is null in a narrow usage popover", async () => {
+            const panel = await openPanel(
+                {
+                    model: "claude-opus-5-5",
+                    effort: null,
+                },
+                "quiet",
+                500,
+            );
+            expect(panel.querySelector(".mn_UsagePanel_footer")!.textContent).toBe("Claude Opus");
         });
 
-        it("leaves out a missing effort, with no empty segment", async () => {
-            const panel = await openPanel({
-                model: "claude-opus-5-5",
-                effort: undefined,
-                workdir: "~/work/example-app",
-            });
-            expect(panel.querySelector(".mn_UsagePanel_footer")!.textContent).toBe("Opus \u00b7 ~/work/example-app");
+        it("omits the model line when the model is unknown", async () => {
+            const panel = await openPanel({ model: undefined, effort: "high", workdir: undefined });
+            expect(panel.querySelector(".mn_UsagePanel_footer")).toBeNull();
         });
 
         it("drops the Box, Agent, Model and Working folder rows", async () => {

@@ -4495,7 +4495,7 @@ function ChatHeader({
     const namedTitle = conversation && skin?.namedChatTitle(state, conversation.id);
     const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
     const meters = skin ? skin.newHeaderMeters(builtMeters) : builtMeters;
-    const shortModel = status?.model ? shortModelName(status.model) : undefined;
+    const shortModel = status?.model ? modelLine(shortModelName(status.model), status.effort) : undefined;
     const browserTools = status?.extras?.includes("browser");
     const browserToolsIndicator = (label?: string): React.ReactNode =>
         browserTools && (
@@ -4639,7 +4639,7 @@ function ChatHeader({
             boxName={boxName}
             now={usageNow}
             onCompact={usageCompact}
-            footer={desktop ? sessionFooter(status) : undefined}
+            footer={sessionFooter(status, kind, desktop)}
         />
     );
     const usageGrid =

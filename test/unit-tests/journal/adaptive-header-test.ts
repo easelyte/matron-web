@@ -667,16 +667,17 @@ describe("useAdaptiveHeader", () => {
     });
 
     it.each([
-        ["quiet", null],
-        ["standard", null],
-        ["developer", "opus-5-5"],
-    ] as const)("shows only the browser tools icon in the compact subtitle (%s)", async (mode, shortModel) => {
+        ["quiet", "high", null],
+        ["standard", "high", null],
+        ["developer", "high", "opus-5-5 · high"],
+        ["developer", null, "opus-5-5"],
+    ] as const)("shows the compact subtitle for %s with effort %s", async (mode, effort, shortModel) => {
         const client = signedInClient();
         const internals = clientInternals(client);
         internals.state = {
             ...internals.state,
             selectedConversationId: PARENT.id,
-            sessionStatus: { model: "claude-opus-5-5", extras: ["browser"] },
+            sessionStatus: { model: "claude-opus-5-5", effort, extras: ["browser"] },
             userSettings: { notices: true, display_mode: mode },
         };
         const container = document.createElement("div");

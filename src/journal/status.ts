@@ -318,19 +318,25 @@ export function tildePath(path: string): string {
     return path.replace(/^(?:\/home\/[^/]+|\/Users\/[^/]+|\/root)(?=\/|$)/, "~");
 }
 
-// The usage popover's one-line footer: "Opus · high · ~/work/studio-digest". Any part that is
-// missing is left out with its separator. `title` carries the unshortened values.
+// The usage popover's model line and optional working folder. The title carries the raw values.
 export function sessionFooter(
     status: Pick<SessionStatus, "model" | "effort" | "workdir"> | undefined,
-): { text: string; title: string } | undefined {
+    agentKind: "claude" | "codex" | null,
+    showWorkdir: boolean,
+): { model?: string; workdir?: string; title: string } | undefined {
     const model = status?.model?.trim();
     const effort = status?.effort?.trim();
-    const workdir = status?.workdir?.trim();
-    const text = [model && friendlyModel(model), effort, workdir && tildePath(workdir)]
-        .filter(Boolean)
-        .join(" \u00b7 ");
-    if (!text) return undefined;
-    return { text, title: [model, effort, workdir].filter(Boolean).join(" \u00b7 ") };
+    const workdir = showWorkdir ? status?.workdir?.trim() : undefined;
+    if (!model && !workdir) return undefined;
+    const claude = agentKind === "claude" || (agentKind === null && /^claude(?:[-/]|$)/i.test(model ?? ""));
+    const name = model && friendlyModel(model);
+    const modelName = name && claude && !/^claude\b/i.test(name) ? `Claude ${name}` : name;
+    const effortLabel = effort && `${effort[0].toUpperCase()}${effort.slice(1)} effort`;
+    return {
+        model: modelName ? modelLine(modelName, effortLabel) : undefined,
+        workdir: workdir ? tildePath(workdir) : undefined,
+        title: [model, model && effort, workdir].filter(Boolean).join(" \u00b7 "),
+    };
 }
 
 // Absolute context size (tokens) past which the chat offers to compact. Absolute, not a

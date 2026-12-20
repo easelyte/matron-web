@@ -568,9 +568,8 @@ export function UsagePanel({
     agentKind,
     footer,
 }: {
-    /** One muted line under the vitals: model, effort, working folder (the header's row may
-     *  have shed them). `title` is the unshortened value. */
-    footer?: { text: string; title: string };
+    /** Model and effort below the meters, with the working folder when available. */
+    footer?: { model?: string; workdir?: string; title: string };
     boxStatus?: BoxStatus;
     boxStatuses?: Record<number, BoxStatus>;
     boxId?: number;
@@ -653,9 +652,14 @@ export function UsagePanel({
                         ))}
                     </div>
                 )}
-                {footer && (
+                {footer?.model && (
                     <div className="mn_UsagePanel_footer" title={footer.title}>
-                        {footer.text}
+                        {footer.model}
+                    </div>
+                )}
+                {footer?.workdir && (
+                    <div className="mn_UsagePanel_footer" title={footer.title}>
+                        {footer.workdir}
                     </div>
                 )}
             </div>
