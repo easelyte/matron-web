@@ -3466,7 +3466,7 @@ li.mj_AttachmentChip_error {
 .mj_PromptBody,
 .mj_PromptResolved {
     display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-columns: var(--mj-prompt-glyph-column, 24px) minmax(0, 1fr);
     align-items: start;
     row-gap: 6px;
 }
@@ -6951,6 +6951,14 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     overflow: hidden;
+}
+
+.mj_QueuedReleaseCard {
+    --mj-prompt-glyph-column: 24px;
+}
+
+.mj_QueuedReleaseCard > .mj_PromptOptions {
+    padding-inline-start: var(--mj-prompt-glyph-column);
 }
 
 .mj_QueuedReleaseCard textarea {

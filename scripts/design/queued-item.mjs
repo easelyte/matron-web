@@ -64,6 +64,17 @@ try {
                 const card = page
                     .locator(".mj_QueuedReleaseCard")
                     .filter({ has: page.getByRole("button", { name: "Edit", exact: true }) });
+                const send = card.getByRole("button", { name: "Send now", exact: true });
+                const sentCard = page
+                    .locator(".mj_QueuedReleaseCard")
+                    .filter({ has: page.getByText("Sent", { exact: true }) });
+                await send.waitFor();
+                await sentCard.waitFor();
+                const preview = await card.locator(".mj_QueuedRelease_preview").boundingBox();
+                const sentPreview = await sentCard.locator(".mj_QueuedRelease_preview").boundingBox();
+                const sent = await sentCard.getByText("Sent", { exact: true }).boundingBox();
+                assert.ok(Math.abs((await send.boundingBox()).x - preview.x) <= 1, "Send now aligns with the preview");
+                assert.ok(Math.abs(sent.x - sentPreview.x) <= 1, "Sent aligns with the preview");
                 const edit = card.getByRole("button", { name: "Edit", exact: true });
                 await page.route(editorChunk, (route) => route.abort());
                 await edit.click();
