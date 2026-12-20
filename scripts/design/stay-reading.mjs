@@ -79,7 +79,7 @@ try {
                     );
                     check(
                         `${tag} live announcement`,
-                        (await page.locator(".mj_JumpToBottom_live").textContent()) === "Sent.",
+                        (await page.locator(".mj_JumpToBottom_sent").textContent())?.trim() === "Sent.",
                         null,
                     );
                     const box = await pill.boundingBox();
