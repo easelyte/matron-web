@@ -1968,13 +1968,22 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         comments = [...comments, local];
         await act(async () => client.refreshQueuedItem(item.num));
         expect(card()).toBeNull();
-        const fold = body().querySelector(".mj_QuietFold")!;
+        const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
         expect(fold.querySelector(".mj_QuietFoldPreview")?.textContent).toBe(`#${item.num} ${item.title}`);
         await act(async () => {
+            const toggled = new Promise<void>((resolve) => {
+                fold.addEventListener("toggle", () => resolve(), { once: true });
+            });
             fold.querySelector("summary")!.click();
-            fold.querySelector<HTMLButtonElement>(".mj_QuietFoldEntry")!.click();
+            await toggled;
         });
-        expect(card()?.textContent).toContain(question.body);
+        expect(fold.open).toBe(true);
+        const entry = fold.querySelector<HTMLButtonElement>(".mj_QuietFoldEntry")!;
+        await act(async () => entry.click());
+        const details = fold.querySelector<HTMLDivElement>(".mj_QuietFoldEntry_body");
+        expect(entry.getAttribute("aria-expanded")).toBe("true");
+        expect(details?.hidden).toBe(false);
+        expect(details?.querySelector(".mj_ReplyCard_body")?.textContent).toBe(question.body);
     });
 
     it.each([false, true])(
