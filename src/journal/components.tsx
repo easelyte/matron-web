@@ -4490,6 +4490,8 @@ function ChatHeader({
     const boxName = skin?.headerBoxName(state, conversation);
     const displayMode = useDisplayMode(client);
     const headerDetails = HEADER_MODEL_IN_DEVELOPER && displayMode === "developer";
+    // Quiet keeps Compact out of the header row: it is the ⋯ menu's second entry.
+    const compactInMenu = !!skin && displayMode === "quiet";
     const room = !!(skin && conversation && skin.isRoomConversation(conversation));
     const compactButton = context && (
         <CompactButton
@@ -4553,8 +4555,8 @@ function ChatHeader({
         desktop ? { "data-header-item": key, hidden: hiddenItems.has(key) } : undefined;
     useLayoutEffect(() => {
         if (!skin || !headerRef.current) return;
-        return skin.observeHeaderFit(headerRef.current, hasCompact, false, setFit);
-    }, [skin, hasCompact, narrow]);
+        return skin.observeHeaderFit(headerRef.current, hasCompact && !compactInMenu, false, setFit);
+    }, [skin, hasCompact, compactInMenu, narrow]);
     // The phone's fold step: measured, else the pane-width bands.
     const step = skin && !desktop ? (fit && fit.step > 0 ? fit.step : (collapse.step ?? 0)) : 0;
     const [filesFor, setFilesFor] = useState<string>();
@@ -4568,6 +4570,7 @@ function ChatHeader({
         [
             ...(desktop ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])] : skin.phoneHiddenItems(step)),
             "rooms",
+            ...(compactInMenu ? ["compact"] : []),
         ],
         hasCompact,
         narrow && hasMeters,
@@ -4730,6 +4733,7 @@ function ChatHeader({
                         />
                     ),
                     context &&
+                        !compactInMenu &&
                         (desktop
                             ? !coordinatorChat && (
                                   <CompactButton
@@ -10361,6 +10365,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         [shellLook, installedWindow, canBack, canForward, back, forward, slot, shellSteps.phone],
     );
 
+    // Quiet has no "large conversation" bar: Compact is in the ⋯ menu.
+    const hideCompactNudge = useDisplayMode(client) === "quiet" && !!chatsSkin;
     const findInChat =
         state.chatSearch && state.chatSearch.conversationId === state.selectedConversationId ? (
             <FindInChatBar client={client} search={state.chatSearch} skin={chatsSkin} />
@@ -10417,7 +10423,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 {chatsSkin && findInChat}
                 {chatsSkin && subagentStrip}
                 {chatsSkin && pinnedSummary}
-                {!childMode && (
+                {!childMode && !hideCompactNudge && (
                     <CompactNudge
                         key={state.selectedConversationId}
                         context={state.sessionStatus?.context}

@@ -1665,6 +1665,29 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('[aria-label="Agent chat rooms"]')).not.toBeNull();
     });
 
+    it.each([
+        ["quiet", false],
+        ["standard", true],
+        ["developer", true],
+    ] as const)(
+        "keeps the large-conversation bar and the header Compact only outside Quiet (%s: %s)",
+        async (mode, bar) => {
+            setPane(1440, 1440);
+            await render({
+                sessionStatus: { ...STATUS, context: { tokens: 450_000, window: 1_000_000, pct: 45 } },
+                userSettings: { notices: true, display_mode: mode },
+            });
+            await lookOn();
+            await settle();
+            expect(container.querySelector(".mj_CompactNudge") !== null).toBe(bar);
+            expect(header().querySelector(".mj_CompactButton") !== null).toBe(bar);
+            const menu = await openMenu();
+            // Quiet: Compact is the second entry of ⋯, after Rooms when there are any (none here).
+            expect(menu.includes("Compact context")).toBe(!bar);
+            if (!bar) expect(menu[0]).toBe("Compact context");
+        },
+    );
+
     it("has no chevron after the title on a phone, and keeps the meta line in the header", async () => {
         setPane(390, 390);
         await render({ sessionStatus: STATUS });
@@ -1703,11 +1726,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await resizeTo(800);
         expect(columns()).toEqual([]);
         // Without layout nothing else moves: the fit needs measured widths (design checks cover it).
-        expect(items()).toEqual(expect.arrayContaining(["box", "gauge", "tasks", "media", "compact"]));
+        // Quiet keeps Compact out of the row (it is in ⋯).
+        expect(items()).toEqual(expect.arrayContaining(["box", "gauge", "tasks", "media"]));
+        expect(items()).not.toContain("compact");
         // No action has moved, so ⋯ lists none of them.
         const menu = await openMenu();
         // Rooms are always the first entry; the rest has not moved.
-        expect(menu[0]).toBe("Rooms · 1");
+        expect(menu.slice(0, 2)).toEqual(["Rooms · 1", "Compact context"]);
         expect(items()).not.toContain("rooms");
         expect(menu).not.toContain("Media, files & links");
         expect(menu).not.toContain("Session status");
@@ -2016,7 +2041,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     });
 
     it("keeps Files, Compact and the usage in the header on a wide pane", async () => {
-        await render({ sessionStatus: STATUS });
+        await render({ sessionStatus: STATUS, userSettings: { notices: true, display_mode: "standard" } });
         await lookOn();
         await settle();
         expect(header().querySelector(".mj_MediaBrowserToggle")).not.toBeNull();
