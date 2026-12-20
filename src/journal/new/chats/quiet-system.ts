@@ -132,14 +132,36 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
 }
 
 /** Each hidden seq maps to its run, whose first event anchors the disclosure. */
-export function coordinatorQuiet(transcript: readonly JournalEvent[], username?: string) {
+function foldBackground(transcript: readonly JournalEvent[], shouldFold: (event: JournalEvent) => boolean) {
     const events: JournalEvent[] = [];
     const folded = new Map<number, JournalEvent[]>();
+    let run: JournalEvent[] | undefined;
+    for (const event of transcript) {
+        if (!shouldFold(event)) {
+            run = undefined;
+            events.push(event);
+            continue;
+        }
+        if (!run) {
+            run = [];
+            events.push(event);
+        }
+        run.push(event);
+        folded.set(event.seq, run);
+    }
+    return { events, folded };
+}
+
+/** Ordinary chats disclose finished cards and standalone chat and session decisions. */
+export function chatQuiet(transcript: readonly JournalEvent[]) {
+    return foldBackground(transcript, (event) => event.payload.quietDone === true || event.type === "consent_decision");
+}
+
+export function coordinatorQuiet(transcript: readonly JournalEvent[], username?: string) {
     const ownSender = `user:${username}`;
     // A window can start mid-turn, with no preceding input loaded yet.
     let lastInputWasUser = true;
-    let run: JournalEvent[] | undefined;
-    for (const event of transcript) {
+    return foldBackground(transcript, (event) => {
         const message = ["text", "image", "file"].includes(event.type);
         const own = event.sender === ownSender;
         const operator = isOperatorEvent(event);
@@ -156,7 +178,7 @@ export function coordinatorQuiet(transcript: readonly JournalEvent[], username?:
         )
             lastInputWasUser = false;
 
-        if (
+        return !(
             own ||
             (reply && (userTurn(event.payload.turn_causes) ?? lastInputWasUser)) ||
             // A briefing (briefing_publish) is written for the user: never folded, whatever started the turn.
@@ -165,19 +187,8 @@ export function coordinatorQuiet(transcript: readonly JournalEvent[], username?:
             event.type === "item" ||
             (event.type === "permission_request" && !malformedAgentRequest(event)) ||
             needsUser(event)
-        ) {
-            run = undefined;
-            events.push(event);
-        } else {
-            if (!run) {
-                run = [];
-                events.push(event);
-            }
-            run.push(event);
-            folded.set(event.seq, run);
-        }
-    }
-    return { events, folded };
+        );
+    });
 }
 
 // A valid tag takes precedence over position. Older bridges and malformed lists have no tag.

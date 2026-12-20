@@ -160,6 +160,7 @@ const foldCategories: Record<string, [string, string, string?]> = {
     queue: ["queue notice", "◷"],
     spawn: ["session start", "↗"],
     consent: ["request", "◇"],
+    consent_decision: ["request", "◇"],
     invite: ["request", "◇"],
 };
 

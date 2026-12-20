@@ -7850,8 +7850,13 @@ function Timeline({
         coordinatorDecisions,
     } = useMemo(() => foldTranscript(state.events, voiceLookups), [state.events, voiceLookups, voiceLookupsVersion]);
     const [allCoordinatorEvents, setAllCoordinatorEvents] = useCoordinatorEvents(client);
+    // Side labels distinguish another person's messages from those of our own agents.
+    const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
+    const selected = client.selectedConversation();
+    const room = roomWithPerson || !!(selected && (selected.participants || isRoomConversation(selected)));
     const quietCoordinator =
         !!chatsSkin &&
+        !room &&
         !!state.coordinatorConvoId &&
         state.selectedConversationId === state.coordinatorConvoId &&
         !allCoordinatorEvents;
@@ -7860,6 +7865,7 @@ function Timeline({
     const quietMode =
         displayMode === "quiet" &&
         !!chatsSkin &&
+        !room &&
         !(allCoordinatorEvents && state.selectedConversationId === state.coordinatorConvoId);
     const transcript = useMemo(() => {
         const kept = unfoldedEvents.some(isUnseenNudge)
@@ -7871,9 +7877,7 @@ function Timeline({
             quietMode && chatsSkin
                 ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events), itemCards)
                 : shown;
-        // The Coordinator's collapsed line takes finished reminders and approved asks. Every other
-        // chat keeps their full cards for now.
-        return quietMode && quietCoordinator && chatsSkin
+        return quietMode && chatsSkin
             ? chatsSkin.finishedReminders(
                   chatsSkin.collapseApproved(cut, {
                       spawnOutcomes,
@@ -7892,7 +7896,6 @@ function Timeline({
         unfoldedEvents,
         chatsSkin,
         quietMode,
-        quietCoordinator,
         state.events,
         state.conversations,
         itemCards,
@@ -7903,13 +7906,15 @@ function Timeline({
     ]);
     const username = state.session?.username;
     const quietPlan = useMemo(
-        () => (quietCoordinator ? chatsSkin.coordinatorQuiet(transcript, username) : undefined),
-        [quietCoordinator, chatsSkin, transcript, username],
+        () =>
+            quietCoordinator
+                ? chatsSkin.coordinatorQuiet(transcript, username)
+                : quietMode
+                  ? chatsSkin.chatQuiet(transcript)
+                  : undefined,
+        [quietCoordinator, quietMode, chatsSkin, transcript, username],
     );
     const visibleEvents = quietPlan?.events ?? transcript;
-    // Side labels (ours / theirs) only make sense once another person has written into the room;
-    // two of the user's own agents keep their box names. Computed once per event list, not per row.
-    const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
     const timeline = useMemo(
         () =>
             [
@@ -8564,22 +8569,28 @@ function Timeline({
     useLayoutEffect(() => {
         const node = scrollRef.current;
         if (!node || !focusTarget || focusTarget.conversationId !== state.selectedConversationId) return;
-        if (quietPlan?.folded.has(focusTarget.seq)) {
+        const foldedRun = quietPlan?.folded.get(focusTarget.seq);
+        if (quietCoordinator && foldedRun) {
             setAllCoordinatorEvents(true);
             return;
         }
         client.clearFocusTarget(focusTarget.token);
         // A hit on a bridge copy folded into a voice note lands on that note.
-        const seq = landingSeq(
-            visibleEvents.map((event) => event.seq),
-            voiceNotes.copyNote.get(focusTarget.seq) ?? focusTarget.seq,
-        );
+        const seq = foldedRun
+            ? focusTarget.seq
+            : landingSeq(
+                  visibleEvents.map((event) => event.seq),
+                  voiceNotes.copyNote.get(focusTarget.seq) ?? focusTarget.seq,
+              );
         let index = seq === undefined ? -1 : rowKeys.indexOf(`${state.selectedConversationId}:e-${seq}`);
         if (index < 0)
             index = displayRows.findIndex((row) =>
-                (row.kind === "systemGroup" ? row.events : row.kind === "event" ? row.mediaEvents : undefined)?.some(
-                    (event) => event.seq === seq,
-                ),
+                (row.kind === "systemGroup" || row.kind === "quietFold"
+                    ? row.events
+                    : row.kind === "event"
+                      ? row.mediaEvents
+                      : undefined
+                )?.some((event) => event.seq === seq),
             );
         // Show the work OFF: a step or a narration line lives inside its turn's tile.
         const turnOfSeq =
@@ -8651,6 +8662,7 @@ function Timeline({
     }, [
         client,
         focusTarget,
+        quietCoordinator,
         quietPlan,
         displayRows,
         state.selectedConversationId,
