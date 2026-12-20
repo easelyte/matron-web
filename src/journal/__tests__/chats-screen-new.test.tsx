@@ -1237,6 +1237,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => window.dispatchEvent(new Event("resize")));
         expect(previews()[0]).toBe(`${firstWords}…`);
         expect(expanded()).toEqual(["false", "false", "false"]);
+        expect(entries.map((_, index) => full(index).textContent)).toEqual(["", "", ""]);
         await act(async () => entries[0].querySelector("time")!.click());
         expect(expanded()).toEqual(["true", "false", "false"]);
         expect(full(0).hidden).toBe(false);
@@ -1248,6 +1249,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         expect(expanded()).toEqual(["false", "true", "true"]);
         expect(full(0).hidden).toBe(true);
+        expect(full(0).textContent).toBe("");
         expect(full(1).textContent).toBe(longName);
         expect(full(2).textContent).toBe(events[4].payload.body);
     });

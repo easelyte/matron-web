@@ -378,11 +378,12 @@ export function QuietFold({
                             </span>
                         </button>
                         <div className="mj_QuietFoldEntry_body" hidden={!expanded}>
-                            {event.type === "item" && renderItem ? (
-                                open && renderItem(event)
-                            ) : (
-                                <div className="mj_QuietFoldEntry_text">{entry.full}</div>
-                            )}
+                            {expanded &&
+                                (event.type === "item" && renderItem ? (
+                                    open && renderItem(event)
+                                ) : (
+                                    <div className="mj_QuietFoldEntry_text">{entry.full}</div>
+                                ))}
                         </div>
                     </>
                 ) : (

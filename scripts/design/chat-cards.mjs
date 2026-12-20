@@ -297,13 +297,14 @@ async function checkQuietFoldSpacing() {
         const folds = page.locator(".mj_QuietFold");
         const mixedFold = folds.filter({ hasText: "Session was idle, auto-resuming." });
         await mixedFold.locator("summary").click();
+        const previews = mixedFold.locator(".mj_QuietFoldPreview");
         for (const label of [
             "Routine briefing: no open decisions.",
             "Session was idle, auto-resuming.",
             "#7 Upstream bridge",
             "Memory saved: Release checklist",
         ]) {
-            await mixedFold.getByText(label, { exact: true }).waitFor();
+            await previews.and(page.getByText(label, { exact: true })).waitFor();
         }
         const foldLines = folds.locator(".mj_QuietFoldLine");
         const alignmentIssues = await folds.evaluateAll((groups) =>
