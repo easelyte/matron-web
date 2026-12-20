@@ -16,7 +16,6 @@ import type { CoordinatorDecision } from "../../coordinator-consent";
 import { isPeopleCardPayload } from "../../people-card";
 import { foldReleasedActions, readQueueCard } from "../../queued-release";
 import { asString, spawnOutcomeKind, type EventPayload, type JournalEvent } from "../../types";
-import { systemNotice } from "../../system-notice";
 import { malformedAgentRequest } from "./quiet-system";
 
 const OTHER_KINDS = ["question", "decision", "notice"];
@@ -201,9 +200,8 @@ const timerNumber = (event: JournalEvent): string | undefined =>
 /**
  * Quiet only: a reminder card (`timer_<id>_<created>`, the Send now / Cancel prompt) that is done
  * becomes a plain notice, so it joins the collapsed background line instead of standing as a card.
- * Done is: a button on it was answered (Send now or Cancel), or the bridge's tagged reminder notice says
- * it fired. A daily reminder is not done by firing (it comes back); only by an answer. A pending
- * reminder keeps its card. `all` is every loaded event; `answered` is the timeline's answered prompts.
+ * A button reply, a tagged cancellation, or a tagged non-repeating failure finishes the card.
+ * `all` is every loaded event; `answered` is the timeline's answered prompts.
  */
 export function finishedReminders(
     events: readonly JournalEvent[],
@@ -211,24 +209,28 @@ export function finishedReminders(
     answered: ReadonlyMap<string, unknown>,
 ): JournalEvent[] {
     if (!events.some(timerNumber)) return events as JournalEvent[];
-    const doneBy = (event: JournalEvent, id: string, daily: boolean): boolean =>
+    const doneBy = (event: JournalEvent, id: string): boolean =>
         answered.has(`${event.convo_id}:${event.seq}`) ||
-        // Only the bridge's own reminder notice (a tagged event) says it fired; message text never does.
-        // The bridge's `/timer cancel` confirmation and its "fired but could not resume" failure carry no
-        // tag yet; once it sends them as kind `reminder` with the reminder id they are matched here too.
-        // Until then such a card stays live, and a stale tap on it is harmless (see the ordinary-chat
-        // reminder test): the bridge answers "No timer #N" and fires nothing.
-        (!daily &&
-            all.some((later) => {
-                if (later.seq <= event.seq || systemNotice(later)?.kind !== "reminder") return false;
-                return new RegExp(
-                    `(?:Reminder #${id} \\(set by the agent\\)|Timer #${id}: sending|Timer #${id} fired)`,
-                ).test(asString(later.payload.body));
-            }));
+        all.some((later) => {
+            if (later.seq <= event.seq || later.convo_id !== event.convo_id || later.type !== "text") return false;
+            const raw = later.payload.notice;
+            if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+            const notice = raw as Record<string, unknown>;
+            return (
+                notice.kind === "reminder" &&
+                (notice.reminder_event === "cancelled" ||
+                    (notice.reminder_event === "failed" &&
+                        (notice.reminder_repeats === undefined || notice.reminder_repeats === false))) &&
+                Array.isArray(notice.reminder_ids) &&
+                notice.reminder_ids.some(
+                    (value: unknown) => value === id || (typeof value === "number" && String(value) === id),
+                )
+            );
+        });
     return events.map((event) => {
         const id = timerNumber(event);
+        if (!id || !doneBy(event, id)) return event;
         const question = asString(event.payload.question);
-        if (!id || !doneBy(event, id, /\bdaily reminder\b/.test(question))) return event;
         const quoted = /"(.*)"/s.exec(question)?.[1] ?? question.replace(/^⏰\s*/u, "");
         const summary = `Reminder · ${quoted}`;
         return {

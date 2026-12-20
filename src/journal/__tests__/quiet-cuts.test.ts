@@ -200,59 +200,74 @@ describe("finishedReminders", () => {
     const question = '⏰ The agent set itself reminder #5 — in 10 min (at 3pm): "Check the release".';
     const card = (extra: Partial<JournalEvent["payload"]> = {}) =>
         ev("prompt", { prompt_id: "timer_5_1700", question, options: [], ...extra });
-    const note = (body: string) => ev("text", { body, notice: { kind: "reminder", summary: body } });
+    const note = (extra: Record<string, unknown> = {}, body = "Reminder status updated") =>
+        ev("text", { body, notice: { kind: "reminder", summary: body, ...extra } });
     const run = (events: JournalEvent[], answered = new Map<string, unknown>()) =>
         finishedReminders(events, events, answered);
 
     test("a pending reminder keeps its card", () => {
         const reminder = card();
-        expect(run([reminder, note('⏰ Reminder #6 (set by the agent): "Other"')])).toEqual([
-            reminder,
-            expect.anything(),
-        ]);
         expect(run([reminder])[0]).toBe(reminder);
     });
 
     test("a moved card is not read as a failure when its text mentions one", () => {
         const text = '⏰ The agent set itself reminder #5 — in 1h (at 3pm): "Check why CI failed".';
-        const [line] = run([
-            card({ question: text }),
-            note('⏰ Reminder #5 (set by the agent): "Check why CI failed"'),
-        ]);
+        const [line] = run([card({ question: text }), note({ reminder_ids: [5], reminder_event: "failed" })]);
+        expect(line.payload.quietDone).toBe(true);
         expect(quietNoticeFailure(line)).toBe(false);
     });
 
-    test("chat text never retires a pending reminder, only the bridge's tagged notice does", () => {
+    test("message text and legacy reminder notices never retire a pending reminder", () => {
         const reminder = card();
-        const chat = (body: string) => ev("text", { body });
         for (const body of [
-            "I haven't Cancelled timer #5 yet",
+            "Cancelled timer #5",
             '⏰ Reminder #5 (set by the agent): "Check the release"',
-            "Timer #5 fired, I think",
-        ])
-            expect(run([reminder, chat(body)])[0]).toBe(reminder);
+            '⏰ Timer #5: sending "Check the release"',
+            "Timer #5 fired, but could not resume",
+        ]) {
+            expect(run([reminder, ev("text", { body }), note({}, body)])[0]).toBe(reminder);
+        }
     });
 
-    test("a fired or answered reminder becomes a plain notice line", () => {
-        const fired = card();
-        const [line] = run([fired, note('⏰ Reminder #5 (set by the agent): "Check the release"')]);
+    test.each([
+        { reminder_event: "cancelled", reminder_ids: [6, 5], reminder_repeats: true },
+        { reminder_event: "failed", reminder_ids: [5] },
+        { reminder_event: "failed", reminder_ids: ["5"], reminder_repeats: false },
+    ])("a terminal reminder notice becomes a plain notice line (%j)", (fields) => {
+        const reminder = card();
+        const [line] = run([reminder, note(fields)]);
         expect(line.type).toBe("text");
-        expect(line.seq).toBe(fired.seq);
+        expect(line.seq).toBe(reminder.seq);
+        expect(line.payload.quietDone).toBe(true);
         expect(line.payload.notice).toMatchObject({ kind: "reminder", summary: "Reminder · Check the release" });
-        expect(run([card(), note('⏰ Timer #5: sending "Check the release"')])[0].type).toBe("text");
-        const tapped = card();
-        expect(run([tapped], new Map([[`${tapped.convo_id}:${tapped.seq}`, { choice: "timer:send:5" }]]))[0].type).toBe(
-            "text",
-        );
     });
 
-    test("a daily reminder is not done by firing, only by an answer", () => {
-        const daily = card({ question: question.replace("reminder #5", "a daily reminder #5") });
-        const fired = note('⏰ Reminder #5 (set by the agent, every day at 9am): "Check the release"');
-        expect(run([daily, fired])[0]).toBe(daily);
-        expect(run([daily], new Map([[`${daily.convo_id}:${daily.seq}`, { choice: "timer:cancel:5" }]]))[0].type).toBe(
-            "text",
-        );
+    test.each([
+        { reminder_event: "sending", reminder_ids: [5], reminder_repeats: false },
+        { reminder_event: "failed", reminder_ids: [5], reminder_repeats: true },
+        { reminder_event: "failed", reminder_ids: [5], reminder_repeats: null },
+        { reminder_event: "cancelled", reminder_ids: [6, 50] },
+        { reminder_event: "cancelled", reminder_ids: "5" },
+        { reminder_event: "cancelled" },
+        { reminder_ids: [5] },
+        { kind: "other", reminder_event: "cancelled", reminder_ids: [5] },
+    ])("a non-matching or non-terminal notice keeps the card live (%j)", (fields) => {
+        const reminder = card();
+        expect(run([reminder, note(fields)])[0]).toBe(reminder);
+    });
+
+    test("retirement requires a later notice from the same conversation", () => {
+        const fields = { reminder_event: "cancelled", reminder_ids: [5] };
+        const earlier = note(fields);
+        const reminder = card();
+        const other = { ...note(fields), convo_id: "other" };
+        expect(run([earlier, reminder, other])[1]).toBe(reminder);
+    });
+
+    test.each(["send", "cancel"])("a user's %s reply still finishes the reminder", (action) => {
+        const reminder = card();
+        const answered = new Map([[`${reminder.convo_id}:${reminder.seq}`, { choice: `timer:${action}:5` }]]);
+        expect(run([reminder], answered)[0].payload.quietDone).toBe(true);
     });
 });
 

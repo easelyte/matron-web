@@ -1403,8 +1403,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
-    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
-        "keeps a pending reminder card and folds a finished reminder where Quiet applies (%s)",
+    it.each(["chat", "Coordinator", "agent room", "people room", "standard", "developer"] as const)(
+        "keeps a sending reminder live and folds a terminal reminder where Quiet applies (%s)",
         async (view) => {
             await lookOn();
             const reminder: JournalEvent = {
@@ -1421,19 +1421,39 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                     ],
                 },
             };
-            const fired: JournalEvent = {
+            const sending: JournalEvent = {
                 ...EVENTS[1],
                 seq: 4,
                 ts: T + 3000,
                 payload: {
-                    body: '⏰ Reminder #5 (set by the agent): "Check the release"',
-                    notice: { kind: "reminder", summary: 'Reminder #5 (set by the agent): "Check the release"' },
+                    body: '⏰ Timer #5: sending "Check the release"',
+                    notice: {
+                        kind: "reminder",
+                        summary: 'Timer #5: sending "Check the release"',
+                        reminder_ids: [5],
+                        reminder_event: "sending",
+                        reminder_repeats: false,
+                    },
+                },
+            };
+            const terminal: JournalEvent = {
+                ...EVENTS[1],
+                seq: 5,
+                ts: T + 4000,
+                payload: {
+                    body: "Reminder status updated",
+                    notice: {
+                        kind: "reminder",
+                        summary: "Reminder status updated",
+                        reminder_ids: [5],
+                        reminder_event: view === "Coordinator" ? "failed" : "cancelled",
+                    },
                 },
             };
             const otherPerson: JournalEvent = {
                 ...EVENTS[1],
-                seq: 5,
-                ts: T + 4000,
+                seq: 6,
+                ts: T + 5000,
                 sender: "person:bob@peer.example",
                 payload: { body: "Thanks for the reminder." },
             };
@@ -1442,14 +1462,20 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
                 conversations:
                     view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+                userSettings:
+                    view === "standard" || view === "developer" ? { notices: true, display_mode: view } : undefined,
                 events: [...EVENTS, reminder, ...extra],
             });
-            expect(body().querySelector(".mj_PromptCard")?.textContent).toContain("Cancel timer");
-            await act(async () => patchState(client, { events: [...EVENTS, reminder, fired, ...extra] }));
-            if (view === "agent room" || view === "people room") {
-                expect(body().querySelector(".mj_PromptCard")).not.toBeNull();
+            const controls = () =>
+                [...body().querySelectorAll(".mj_PromptCard button")].map((button) => button.textContent);
+            expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
+            await act(async () => patchState(client, { events: [...EVENTS, reminder, sending, ...extra] }));
+            expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
+            await act(async () => patchState(client, { events: [...EVENTS, reminder, sending, terminal, ...extra] }));
+            if (view !== "chat" && view !== "Coordinator") {
+                expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
                 expect(body().querySelector(".mj_QuietFold")).toBeNull();
-                expect(body().textContent).toContain("Reminder · Check the release");
+                expect(body().textContent).toContain("Reminder status updated");
             } else {
                 expect(body().querySelector(".mj_PromptCard")).toBeNull();
                 const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
@@ -1462,7 +1488,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             if (view === "Coordinator") {
                 await openMenu();
                 await pickMenuItem("Everything");
-                expect(body().querySelector(".mj_PromptCard")).not.toBeNull();
+                expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
                 expect(body().querySelector(".mj_QuietFold")).toBeNull();
             }
         },
