@@ -1622,7 +1622,86 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().textContent).toContain("All green.");
     });
 
-    it("keeps a failure line in Quiet mode and a turn with only steps shows nothing", async () => {
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "groups failures that need no action only in Quiet (%s)",
+        async (view) => {
+            await lookOn();
+            const failure: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 3000,
+                payload: { body: "Bash failed", notice: { kind: "error", summary: "Bash failed" } },
+            };
+            const exit: JournalEvent = {
+                ...failure,
+                seq: 4,
+                ts: T + 4000,
+                payload: { body: "[Session ended (exit 1)]" },
+            };
+            const delivery: JournalEvent = {
+                ...failure,
+                seq: 5,
+                ts: T + 5000,
+                payload: { body: "⚠️ Could not deliver your message" },
+            };
+            const events = [...EVENTS, failure, exit, delivery];
+            if (view === "people room") {
+                events.push({
+                    ...exit,
+                    seq: 6,
+                    ts: T + 6000,
+                    sender: "person:bob@peer.example",
+                    payload: { body: "Hello." },
+                });
+            }
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+            });
+            const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
+            const expectFailureStyling = () => {
+                expect(fold()).toBeNull();
+                expect(body().querySelector('[data-event-id="3"] .mj_SystemNotice_icon')?.textContent).toBe("!");
+            };
+            if (view === "agent room" || view === "people room") {
+                expectFailureStyling();
+                return;
+            }
+            const disclosure = fold()!;
+            expect(disclosure.open).toBe(false);
+            const summary = disclosure.querySelector("summary")!;
+            expect(summary.textContent).toContain("2 background events");
+            await act(async () => summary.click());
+            expect(disclosure.open).toBe(true);
+            const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
+            expect(lines.map((line) => line.lastElementChild?.textContent)).toEqual([
+                "Bash failed",
+                "[Session ended (exit 1)]",
+            ]);
+            expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
+                [failure, exit].map((event) => new Date(event.ts).toISOString()),
+            );
+            expect(disclosure.querySelector(".mj_QuietLine_failed")).toBeNull();
+            expect(body().querySelectorAll('[data-event-id="3"], [data-event-id="4"]')).toHaveLength(2);
+            const actionable = body().querySelector('[data-event-id="5"]');
+            expect(actionable?.textContent).toContain("try again");
+            expect(actionable?.closest(".mj_QuietFold")).toBeNull();
+
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expectFailureStyling();
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expectFailureStyling();
+            }
+        },
+    );
+
+    it("hides a turn with only steps in Quiet", async () => {
         await lookOn();
         const events: JournalEvent[] = [
             { seq: 1, convo_id: "c1", ts: T + 1000, sender: "user:op", type: "text", payload: { body: "Go" } },

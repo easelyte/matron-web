@@ -152,9 +152,19 @@ function foldBackground(transcript: readonly JournalEvent[], shouldFold: (event:
     return { events, folded };
 }
 
-/** Ordinary chats disclose finished cards and standalone chat and session decisions. */
+/** Ordinary Quiet chats disclose finished cards, decisions and failures requiring no user action. */
 export function chatQuiet(transcript: readonly JournalEvent[]) {
-    return foldBackground(transcript, (event) => event.payload.quietDone === true || event.type === "consent_decision");
+    return foldBackground(
+        transcript,
+        (event) =>
+            event.payload.quietDone === true ||
+            event.type === "consent_decision" ||
+            (event.type !== "item" &&
+                !isOperatorEvent(event) &&
+                quietSystemEvent(event) &&
+                quietNoticeFailure(event) &&
+                !needsUser(event, true)),
+    );
 }
 
 export function coordinatorQuiet(transcript: readonly JournalEvent[], username?: string) {
