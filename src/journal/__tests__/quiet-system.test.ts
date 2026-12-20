@@ -33,6 +33,35 @@ test("transcript keeps events for folding in rendered order", () => {
     expect(quietTranscript(events)).toEqual(events);
 });
 
+test("Quiet keeps only the latest housekeeping line until output or a state change in its session", () => {
+    const status = (seq: number, state: string) => event(seq, "session_status", { state });
+    const idle = event(2, "text", { body: "⏳ Session was idle — auto-resuming it now." });
+    const sending = event(3, "text", { notice: { kind: "queue", summary: "Sending 2 queued messages" } });
+    const repeatedState = status(4, "idle");
+    const otherSession = { ...status(5, "running"), convo_id: "other" };
+    const quoted = { ...event(6, "text", { body: "Sending 3 queued messages" }), sender: "user:alice" };
+    const transcript = [idle, sending, quoted];
+    const all = [status(1, "idle"), idle, sending, repeatedState, otherSession, quoted];
+    const open = (raw: JournalEvent[]) => chatQuiet(transcript, raw).events.map((row) => row.seq);
+    expect(chatQuiet([idle]).events.map((row) => row.seq)).toEqual([2]);
+    expect(open(all)).toEqual([3, 6]);
+    for (const output of [
+        status(7, "running"),
+        event(7, "text", { body: "I’m back." }),
+        event(7, "tool_output", { command: "ls" }),
+        event(7, "prompt", { question: "Continue?" }),
+    ]) {
+        expect(open([...all, output])).toEqual([6]);
+    }
+    const awaiting = { ...sending, payload: { ...sending.payload, awaiting: "user" } };
+    const active = coordinatorQuiet([idle, sending], "alice", true);
+    expect(active.events.map((row) => row.seq)).toEqual([3]);
+    expect(active.folded.size).toBe(0);
+    const waiting = coordinatorQuiet([idle, awaiting], "alice", true, [idle, awaiting, status(7, "running")]);
+    expect(waiting.events.map((row) => row.seq)).toEqual([3]);
+    expect(waiting.folded.size).toBe(0);
+});
+
 test("Quiet drops background noise before building the disclosure and keeps failures and asks", () => {
     const notice = (seq: number, kind: string, summary: string) =>
         event(seq, "text", { body: summary, notice: { kind, summary } });

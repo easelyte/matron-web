@@ -55,7 +55,8 @@ export function quietSystemEvent(event: JournalEvent): boolean {
         (event.type === "item" && ["commented", "reopened"].includes(asString(event.payload.action))) ||
         (event.type === "text" &&
             !isOperatorEvent(event) &&
-            (systemNotice(event) !== null ||
+            (event.payload.quietHousekeeping === true ||
+                systemNotice(event) !== null ||
                 bridgeTextKind(asString(event.payload.body)) !== null ||
                 idleResume.test(asString(event.payload.body).trim())))
     );
@@ -144,6 +145,40 @@ const CUT_NOTICE_KINDS = new Set([
 ]);
 const queueDelivered = /^(?:(?:Delivered|Sent) \d+ queued messages?|Queued messages? delivered)[.!]?$/i;
 const idleHandoff = /^Idle .+? — (?:asked this session to refresh|compacting this session)\b/;
+const legacyIdleResume = /^Session was idle — auto-resuming it now\b/i;
+const sendingQueued = /^Sending \d+ queued messages?[.!:]?$/i;
+
+function sessionHousekeeping(event: JournalEvent): boolean {
+    if (event.type !== "text" || isOperatorEvent(event)) return false;
+    const notice = systemNotice(event);
+    return [asString(event.payload.body), notice?.summary ?? ""].some((text) => {
+        const line = noticeText(text);
+        return idleResume.test(line) || legacyIdleResume.test(line) || sendingQueued.test(line);
+    });
+}
+
+/** The journal is in sequence order and includes status frames and tool output hidden by Quiet. */
+function pendingHousekeeping(events: readonly JournalEvent[]): Map<string, number> {
+    const pending = new Map<string, number>();
+    const states = new Map<string, string>();
+    for (const event of events) {
+        const id = event.convo_id;
+        if (event.type === "session_status" && typeof event.payload.state === "string") {
+            if (states.get(id) !== event.payload.state) pending.delete(id);
+            states.set(id, event.payload.state);
+        } else if (sessionHousekeeping(event) && !quietNoticeFailure(event)) {
+            pending.set(id, event.seq);
+        } else if (
+            pending.has(id) &&
+            !isOperatorEvent(event) &&
+            ((event.type === "text" && !quietSystemEvent(event)) ||
+                ["tool_output", "diff", "file", "image", "prompt", "permission_request"].includes(event.type))
+        ) {
+            pending.delete(id);
+        }
+    }
+    return pending;
+}
 
 function quietBackgroundCut(event: JournalEvent): boolean {
     const { type, payload } = event;
@@ -161,7 +196,7 @@ function quietBackgroundCut(event: JournalEvent): boolean {
             CUT_NOTICE_KINDS.has(notice.kind) ||
             (notice.kind === "queue" && (queueDelivered.test(notice.summary) || queueDelivered.test(line)))
         );
-    return isSessionControlNote(body) || idleResume.test(line) || idleHandoff.test(line) || queueDelivered.test(line);
+    return isSessionControlNote(body) || idleHandoff.test(line) || queueDelivered.test(line);
 }
 
 /** Each folded seq maps to its run, whose first event anchors the disclosure. */
@@ -169,13 +204,23 @@ function foldBackground(
     transcript: readonly JournalEvent[],
     shouldFold: (event: JournalEvent) => boolean,
     cutBackground: boolean,
+    all: readonly JournalEvent[],
 ) {
+    const pending = cutBackground ? pendingHousekeeping(all) : undefined;
     const events: JournalEvent[] = [];
     const folded = new Map<number, JournalEvent[]>();
     let run: JournalEvent[] | undefined;
     for (const event of transcript) {
         // The Coordinator still reads a cut notice to classify the following reply on older bridges.
         const fold = shouldFold(event);
+        const awaitingUser = event.payload.awaiting === "user";
+        if (pending && sessionHousekeeping(event) && (awaitingUser || !quietNoticeFailure(event))) {
+            if (awaitingUser || pending.get(event.convo_id) === event.seq) {
+                run = undefined;
+                events.push({ ...event, payload: { ...event.payload, quietHousekeeping: true } });
+            }
+            continue;
+        }
         if (cutBackground && quietBackgroundCut(event)) continue;
         if (!fold) {
             run = undefined;
@@ -193,7 +238,7 @@ function foldBackground(
 }
 
 /** Ordinary Quiet chats disclose finished cards, decisions and failures requiring no user action. */
-export function chatQuiet(transcript: readonly JournalEvent[]) {
+export function chatQuiet(transcript: readonly JournalEvent[], all: readonly JournalEvent[] = transcript) {
     return foldBackground(
         transcript,
         (event) =>
@@ -205,10 +250,16 @@ export function chatQuiet(transcript: readonly JournalEvent[]) {
                 quietNoticeFailure(event) &&
                 !needsUser(event, true)),
         true,
+        all,
     );
 }
 
-export function coordinatorQuiet(transcript: readonly JournalEvent[], username?: string, cutBackground = false) {
+export function coordinatorQuiet(
+    transcript: readonly JournalEvent[],
+    username?: string,
+    cutBackground = false,
+    all: readonly JournalEvent[] = transcript,
+) {
     const ownSender = `user:${username}`;
     // A window can start mid-turn, with no preceding input loaded yet.
     let lastInputWasUser = true;
@@ -240,7 +291,7 @@ export function coordinatorQuiet(transcript: readonly JournalEvent[], username?:
             needsUser(event)
         );
     };
-    return foldBackground(transcript, shouldFold, cutBackground);
+    return foldBackground(transcript, shouldFold, cutBackground, all);
 }
 
 // A valid tag takes precedence over position. Older bridges and malformed lists have no tag.
@@ -421,7 +472,12 @@ export function groupSystemRows<
         }
         const quiet = row.kind === "event" && row.event && row.event.type !== "item" && quietSystemEvent(row.event);
         const failedEvent = quiet && quietNoticeFailure(row.event!);
-        if (!quiet || !row.event || needsUser(row.event, !!failedEvent)) {
+        if (
+            !quiet ||
+            !row.event ||
+            row.event.payload.quietHousekeeping === true ||
+            needsUser(row.event, !!failedEvent)
+        ) {
             flush();
             result.push(row);
             continue;

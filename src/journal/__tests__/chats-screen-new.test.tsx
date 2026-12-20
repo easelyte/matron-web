@@ -1697,6 +1697,68 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     });
 
     it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "shows session housekeeping in the appropriate modes (%s)",
+        async (view) => {
+            await lookOn();
+            const idle: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 3000,
+                payload: { body: "Session was idle, auto-resuming." },
+            };
+            const sending: JournalEvent = {
+                ...idle,
+                seq: 4,
+                ts: T + 4000,
+                payload: { body: "📬 Sending 2 queued messages:" },
+            };
+            const running: JournalEvent = {
+                ...sending,
+                seq: 5,
+                ts: T + 5000,
+                type: "session_status",
+                payload: { state: "running" },
+            };
+            const events = [
+                ...EVENTS.map((event) =>
+                    view === "people room" && event === EVENTS[1]
+                        ? { ...event, sender: "person:bob@peer.example" }
+                        : event,
+                ),
+                idle,
+            ];
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+            });
+            const line = (event: JournalEvent) => body().querySelector(`[data-event-id="${event.seq}"]`);
+            const room = view === "agent room" || view === "people room";
+            expect(line(idle)?.textContent).toContain("Resuming the inactive session");
+            await act(async () => patchState(client, { events: [...events, sending] }));
+            expect(!!line(idle)).toBe(room);
+            expect(line(sending)?.textContent).toContain("Sending 2 queued messages");
+            expect(line(sending)?.closest(".mj_QuietFold")).toBeNull();
+            await act(async () => patchState(client, { events: [...events, sending, running] }));
+            expect(!!line(idle)).toBe(room);
+            expect(!!line(sending)).toBe(room);
+
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expect(line(idle)).not.toBeNull();
+                expect(line(sending)).not.toBeNull();
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expect(line(idle)).not.toBeNull();
+                expect(line(sending)).not.toBeNull();
+            }
+        },
+    );
+
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
         "groups failures that need no action only in Quiet (%s)",
         async (view) => {
             await lookOn();

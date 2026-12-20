@@ -7906,11 +7906,11 @@ function Timeline({
     const quietPlan = useMemo(
         () =>
             quietCoordinator
-                ? chatsSkin.coordinatorQuiet(transcript, username, quietMode)
+                ? chatsSkin.coordinatorQuiet(transcript, username, quietMode, state.events)
                 : quietMode
-                  ? chatsSkin.chatQuiet(transcript)
+                  ? chatsSkin.chatQuiet(transcript, state.events)
                   : undefined,
-        [quietCoordinator, quietMode, chatsSkin, transcript, username],
+        [quietCoordinator, quietMode, chatsSkin, transcript, username, state.events],
     );
     const visibleEvents = quietPlan?.events ?? transcript;
     const timeline = useMemo(
@@ -8007,6 +8007,7 @@ function Timeline({
     const quietHidden = useCallback(
         (event: JournalEvent) =>
             !!chatsSkin &&
+            event.payload.quietHousekeeping !== true &&
             !(event.type === "item" && event.payload.action === "commented") &&
             chatsSkin.quietSystemEvent(event) &&
             !chatsSkin.quietNoticeFailure(event),
