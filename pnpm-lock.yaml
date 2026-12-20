@@ -10,7 +10,7 @@ overrides:
 
 patchedDependencies:
   pdfjs-dist@6.2.108:
-    hash: b586d42e2c4a9800102b7896bb20babdbf2d04ee28f61198fcddf5ac1a91e186
+    hash: d76fb520a4ec00f775af663788839cf6a8718ee645c03e61f46c69ceed5d7b55
     path: patches/pdfjs-dist@6.2.108.patch
 
 importers:
@@ -40,7 +40,7 @@ importers:
         version: 3.0.0
       pdfjs-dist:
         specifier: ^6.2.108
-        version: 6.2.108(patch_hash=b586d42e2c4a9800102b7896bb20babdbf2d04ee28f61198fcddf5ac1a91e186)
+        version: 6.2.108(patch_hash=d76fb520a4ec00f775af663788839cf6a8718ee645c03e61f46c69ceed5d7b55)
       qrcode-generator:
         specifier: ^2.0.4
         version: 2.0.4
@@ -9175,7 +9175,7 @@ snapshots:
   path-type@4.0.0:
     optional: true
 
-  pdfjs-dist@6.2.108(patch_hash=b586d42e2c4a9800102b7896bb20babdbf2d04ee28f61198fcddf5ac1a91e186):
+  pdfjs-dist@6.2.108(patch_hash=d76fb520a4ec00f775af663788839cf6a8718ee645c03e61f46c69ceed5d7b55):
     optionalDependencies:
       '@napi-rs/canvas': 1.0.6
 
