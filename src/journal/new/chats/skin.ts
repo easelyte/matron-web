@@ -94,7 +94,14 @@ export { VoicePlayer } from "./VoicePlayer";
 export { NewVoiceRecordingBar } from "./NewVoiceRecordingBar";
 export { groupTimelineRows, systemThreadRows } from "./quiet-system";
 export { quietSpawnNoise } from "./quiet-spawns";
-export { collapseApproved, collapseItemReplies, finishedPermissions, finishedReminders, quietCuts } from "./quiet-cuts";
+export {
+    collapseApproved,
+    collapseItemReplies,
+    finishedPermissions,
+    finishedReminders,
+    quietCuts,
+    quietItemNumbers,
+} from "./quiet-cuts";
 export { QuietFold, SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
 
 export { EmptyState } from "../primitives/EmptyState";

@@ -107,7 +107,7 @@ function agentText(event: JournalEvent): string {
  * approximates the step's duration: the bridge publishes a command at completion and a diff at
  * tool-use time, and neither carries a start time.
  */
-export function eventToStep(event: JournalEvent, previousTs?: number): Step | null {
+export function eventToStep(event: JournalEvent, previousTs?: number, structuredOnly = false): Step | null {
     const payload = event.payload;
     const ms = previousTs !== undefined && event.ts > previousTs ? event.ts - previousTs : undefined;
     if (event.type === "tool_output") {
@@ -152,11 +152,13 @@ export function eventToStep(event: JournalEvent, previousTs?: number): Step | nu
     // A tool call the bridge reports as a text line (a Claude subagent's calls, and the parent's
     // Task / WebSearch indicators): `payload.step` from a newer bridge, else the fixed wording.
     const body = agentText(event);
-    const indicator = body
-        ? (payloadStep(payload.step, `e${event.seq}`) ?? indicatorStep(body, `e${event.seq}`))
-        : null;
+    const indicator =
+        event.type === "text" && !isOperatorEvent(event) && !asString(payload.fallback_for)
+            ? (payloadStep(payload.step, `e${event.seq}`) ??
+              (structuredOnly ? null : indicatorStep(body, `e${event.seq}`)))
+            : null;
     if (indicator) return { ...indicator, ms, source: event };
-    const codexItem = CODEX_ITEM_TEXT.exec(body.trim());
+    const codexItem = structuredOnly ? null : CODEX_ITEM_TEXT.exec(body.trim());
     if (codexItem) {
         const name = codexItem[1];
         return {
@@ -202,12 +204,12 @@ export type ThreadRow =
 type Classified =
     { bucket: "step"; step: Step } | { bucket: "text"; text: string } | { bucket: "break" | "error" | "notice" };
 
-function classifyAgentEvent(event: JournalEvent, previousTs: number | undefined): Classified {
-    const step = eventToStep(event, previousTs);
+function classifyAgentEvent(event: JournalEvent, previousTs: number | undefined, structuredOnly: boolean): Classified {
+    const step = eventToStep(event, previousTs, structuredOnly);
     if (step) return { bucket: "step", step };
     if (event.type === "text") {
         const body = agentText(event);
-        const kind = bridgeTextKind(body);
+        const kind = structuredOnly ? null : bridgeTextKind(body);
         if (kind === "error") return { bucket: "error" };
         if (kind === "notice") return { bucket: "notice" };
         return { bucket: "text", text: body };
@@ -238,6 +240,7 @@ export function assembleTurns(
     quiet?: (event: JournalEvent) => boolean,
     mediaMessage?: (event: JournalEvent) => boolean,
     foldStart?: (event: JournalEvent) => boolean,
+    structuredOnly = false,
 ): Turn[] {
     const turns: Turn[] = [];
     let current: Turn | null = null;
@@ -280,7 +283,7 @@ export function assembleTurns(
             ? { bucket: "text" as const, text: "" }
             : quiet?.(event)
               ? { bucket: "notice" as const }
-              : classifyAgentEvent(event, lastTs);
+              : classifyAgentEvent(event, lastTs, structuredOnly);
         const message = !quiet || classified.bucket === "text";
         const session = stampedSession(event);
         if (

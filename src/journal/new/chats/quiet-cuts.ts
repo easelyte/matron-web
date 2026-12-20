@@ -10,28 +10,56 @@ Please see LICENSE files in the repository root for full details.
  * that waits on the person or reports a failure is never left out.
  */
 
-import { isRenderableItemMarker, parseComment, type ItemCardFold } from "../../tracker/cards";
+import { isRenderableItemMarker, type ItemCardFold } from "../../tracker/cards";
 import { agentChatCardKey, parseAgentChatRequest, settledChatAsk, type AgentChatResolution } from "../../agent-chat";
 import type { CoordinatorDecision } from "../../coordinator-consent";
 import { isPeopleCardPayload } from "../../people-card";
 import { foldReleasedActions, readQueueCard } from "../../queued-release";
-import { asString, spawnOutcomeKind, type EventPayload, type JournalEvent } from "../../types";
+import { asNumber, asString, isObject, spawnOutcomeKind, type EventPayload, type JournalEvent } from "../../types";
+import { liveReplyActions, type ItemDetail } from "../../tracker/card-detail";
+import { isPersonSender } from "../../room-sender";
 import { malformedAgentRequest } from "./quiet-system";
 
 const OTHER_KINDS = ["question", "decision", "notice"];
 
-/**
- * A task card that waits on nobody and says nothing: the agent's own bookkeeping. The card draws
- * its item's latest state (`itemCards`), so that is what is read. Closing replies are handled
- * separately by `collapseItemReplies`.
- */
-function quietTask(event: JournalEvent, itemCards?: ItemCardFold): boolean {
-    const p = itemCards?.restated.get(event.seq) ?? event.payload;
-    const action = asString(p.action);
-    if (event.type !== "item" || (action !== "created" && action !== "closed")) return false;
-    if (OTHER_KINDS.includes(asString(p.kind))) return false;
-    if (action === "closed") return !p.comment;
-    return asString(p.awaiting) !== "user";
+function personWrote(event: JournalEvent, p: EventPayload): boolean {
+    return (
+        p.by === "user" ||
+        event.sender.startsWith("user:") ||
+        isPersonSender(event.sender) ||
+        [p.person, p.contributor].some((person) => isObject(person) && person.via === "user")
+    );
+}
+
+function itemAwaitsPerson(p: EventPayload, detail: ItemDetail | undefined): boolean {
+    if (!detail || p.awaiting === "user" || detail.item.awaiting === "user") return true;
+    const id = isObject(p.comment) ? asString(p.comment.id) : "";
+    const comment = detail.comments.find((entry) => entry.id === id);
+    return Boolean(liveReplyActions(detail, comment));
+}
+
+function backgroundItem(event: JournalEvent, p: EventPayload): boolean {
+    return (
+        !personWrote(event, p) &&
+        (p.action === "closed" ||
+            (p.action === "commented" &&
+                (p.by === "agent" || (p.by === undefined && event.sender.startsWith("agent:")))))
+    );
+}
+
+function createdTask(p: EventPayload): boolean {
+    return p.action === "created" && !OTHER_KINDS.includes(asString(p.kind));
+}
+
+export function quietItemNumbers(events: readonly JournalEvent[], itemCards: ItemCardFold): number[] {
+    const numbers = new Set<number>();
+    for (const event of events) {
+        if (!isRenderableItemMarker(event)) continue;
+        const p = itemCards.restated.get(event.seq) ?? event.payload;
+        const num = asNumber(p.num);
+        if (num > 0 && (backgroundItem(event, p) || createdTask(p))) numbers.add(num);
+    }
+    return [...numbers];
 }
 
 /** Quiet only: mark tracker replies for the background disclosure, keeping the original cards. */
@@ -39,6 +67,7 @@ export function collapseItemReplies(
     events: readonly JournalEvent[],
     all: readonly JournalEvent[],
     itemCards: ItemCardFold,
+    details: ReadonlyMap<number, ItemDetail>,
 ): JournalEvent[] {
     if (!events.some(isRenderableItemMarker)) return events as JournalEvent[];
     const itemKey = (event: JournalEvent) =>
@@ -48,34 +77,37 @@ export function collapseItemReplies(
         if (isRenderableItemMarker(event)) latest.set(itemKey(event), event.payload);
     }
     return events.map((event) => {
-        if (event.type !== "item") return event;
+        if (!isRenderableItemMarker(event)) return event;
         const p = itemCards.restated.get(event.seq) ?? event.payload;
-        // An older reply can still be shown as "Needs you" after a newer marker changes the item.
-        if (
-            p.by === "user" ||
-            event.sender.startsWith("user:") ||
-            p.awaiting === "user" ||
-            latest.get(itemKey(event))?.awaiting === "user"
-        )
+        const detail = details.get(asNumber(p.num));
+        if (!backgroundItem(event, p) || latest.get(itemKey(event))?.awaiting === "user" || itemAwaitsPerson(p, detail))
             return event;
-        const agentReply =
-            p.action === "commented" && (p.by === "agent" || (p.by === undefined && event.sender.startsWith("agent:")));
-        const closingReply = p.action === "closed" && parseComment(p.comment);
-        return agentReply || closingReply ? { ...event, payload: { ...p, quietDone: true } } : event;
+        return { ...event, payload: { ...p, quietDone: true } };
     });
 }
 
-/** Quiet only: the transcript without the rows Quiet cuts. */
+/** Quiet only: the transcript without the rows Quiet cuts. Rooms use their existing marker rules. */
 export function quietCuts(
     events: readonly JournalEvent[],
     itemCards?: ItemCardFold,
     all: readonly JournalEvent[] = events,
+    details?: ReadonlyMap<number, ItemDetail>,
+    room = false,
 ): JournalEvent[] {
-    // The raw transcript still contains the bridge's release records that the cards read.
     const resolveQueue = foldReleasedActions(all);
     const cut = (event: JournalEvent): boolean => {
-        if (event.type === "milestone" || quietTask(event, itemCards)) return true;
-        const card = readQueueCard(event);
+        if (event.type === "milestone") return true;
+        if (event.type === "item") {
+            const p = itemCards?.restated.get(event.seq) ?? event.payload;
+            if (!details)
+                return (
+                    !OTHER_KINDS.includes(asString(p.kind)) &&
+                    (p.action === "closed" ? !p.comment : createdTask(p) && p.awaiting !== "user")
+                );
+            if (createdTask(p) && !personWrote(event, p) && !itemAwaitsPerson(p, details.get(asNumber(p.num))))
+                return true;
+        }
+        const card = !room && readQueueCard(event);
         return !!card && resolveQueue(card) === "send";
     };
     return events.some(cut) ? events.filter((event) => !cut(event)) : (events as JournalEvent[]);
@@ -104,14 +136,21 @@ export interface AskAnswers {
 export function foldedAsk(
     event: JournalEvent,
     answers: AskAnswers,
+    includeTerminal = false,
 ): { text: string; collapse?: boolean; backgroundText?: string; roomId?: string; stopConvoId?: string } | undefined {
     const p = event.payload;
-    if (event.type !== "permission_request" || malformedAgentRequest(event)) return undefined;
+    if (event.type !== "permission_request" || malformedAgentRequest(event) || p.awaiting === "user") return undefined;
     const key = agentChatCardKey(event);
     if (asString(p.kind) === "agent_chat") {
         const request = parseAgentChatRequest(p);
         const settled = settledChatAsk(answers.coordinatorDecisions.get(key), answers.agentChatResolutions.get(key));
-        if (!request || settled?.kind !== "answered" || !settled.approved) return undefined;
+        if (!request || !settled) return undefined;
+        if (settled.kind === "expired" || !settled.approved) {
+            if (!includeTerminal) return undefined;
+            const status = settled.kind === "expired" ? "Expired" : "Declined";
+            const topic = request.topic || request.fromConvoTitle;
+            return { text: `${status} chat request${topic ? `: ${topic}` : ""}`, collapse: true };
+        }
         const from = request.fromName || "Agent";
         const topic = request.topic || request.fromConvoTitle;
         return {
@@ -123,6 +162,11 @@ export function foldedAsk(
     if (asString(p.kind) !== "agent_spawn") return undefined;
     const outcome = answers.spawnOutcomes.get(asString(p.request_id));
     const kind = outcome ? spawnOutcomeKind(outcome) : undefined;
+    const title = asString(p.topic) || asString(p.task).split("\n", 1)[0] || "New chat request";
+    if (includeTerminal && (kind === "declined" || kind === "expired")) {
+        const status = kind === "declined" ? "Declined" : "Expired";
+        return { text: `${status} helper request: ${title}`, collapse: true };
+    }
     const started = kind === "started";
     if (!started && (outcome || !answers.coordinatorDecisions.get(key)?.approved)) return undefined;
     // The child that started and then failed reads as the full card does: Failed, not Started.
@@ -136,7 +180,6 @@ export function foldedAsk(
         started && child && answers.canStop && !finished && answers.coordinatorDecisions.get(key)?.approved
             ? child
             : undefined;
-    const title = asString(p.topic) || asString(p.task).split("\n")[0] || "New chat request";
     const text = `${asString(p.from_name) || asString(p.from_convo_title) || "Assistant"} · ${title} · ${started ? "Started" : "Approved"}`;
     // Approved but its session not started yet, or still running with Stop: one line. Else done.
     const collapse = !!outcome && !stopConvoId;
@@ -149,11 +192,15 @@ export function foldedAsk(
     };
 }
 
-/** Quiet only: the approved asks that are done become plain notices, so they join the collapsed line. */
-export function collapseApproved(events: readonly JournalEvent[], answers: AskAnswers): JournalEvent[] {
+/** Quiet only: finished asks become plain notices, so they join the collapsed line. */
+export function collapseApproved(
+    events: readonly JournalEvent[],
+    answers: AskAnswers,
+    includeTerminal = true,
+): JournalEvent[] {
     if (!events.some((event) => event.type === "permission_request")) return events as JournalEvent[];
     return events.map((event) => {
-        const fold = foldedAsk(event, { ...answers, canStop: true });
+        const fold = foldedAsk(event, { ...answers, canStop: true }, includeTerminal);
         if (!fold?.collapse) return event;
         const kind = asString(event.payload.kind) === "agent_chat" ? "invite" : "spawn";
         const summary = fold.backgroundText || fold.text;

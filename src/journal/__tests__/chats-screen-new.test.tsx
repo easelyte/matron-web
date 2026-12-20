@@ -20,6 +20,8 @@ import { agentName, hasSentReceipt, modelEffortLine, stepsSummary } from "../new
 import type { Step } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
+import { trackerComment, trackerItem } from "./tracker-fixtures";
+
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -109,8 +111,12 @@ afterEach(async () => {
     reloadLooks({ fresh: true });
 });
 
-async function render(overrides: Partial<ClientState> = {}): Promise<MatronJournalClient> {
+async function render(
+    overrides: Partial<ClientState> = {},
+    prepare?: (client: MatronJournalClient) => void,
+): Promise<MatronJournalClient> {
     const client = signedInClient(overrides);
+    prepare?.(client);
     await act(async () => root.render(<MatronApp client={client} />));
     return client;
 }
@@ -1525,7 +1531,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             if (view !== "chat" && view !== "Coordinator") {
                 expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
                 expect(body().querySelector(".mj_QuietFold")).toBeNull();
-                expect(body().textContent).toContain("Reminder status updated");
+                if (view === "standard" || view === "developer")
+                    expect(body().querySelector('[data-event-id="5"]')?.textContent).toContain(
+                        "Reminder status updated",
+                    );
+                else expect(body().querySelector('[data-event-id="5"]')).toBeNull();
             } else {
                 expect(body().querySelector(".mj_PromptCard")).toBeNull();
                 const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
@@ -1667,19 +1677,34 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             if (view === "people room") {
                 events.push({ ...EVENTS[0], seq: 7, ts: T + 7000, sender: "person:bob@peer.example" });
             }
-            const client = await render({
-                events,
-                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
-                conversations:
-                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
-            });
+            const client = await render(
+                {
+                    events,
+                    coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                    conversations:
+                        view === "agent room"
+                            ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }]
+                            : [CONVERSATION],
+                },
+                (client) =>
+                    jest.spyOn(client, "readItem").mockImplementation(async (num) => ({
+                        item: trackerItem({
+                            num,
+                            awaiting: num === 6 ? "user" : null,
+                            state: num === 4 ? "closed" : "open",
+                        }),
+                        comments: [],
+                    })),
+            );
             const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
             const expectFullCards = () => {
                 expect(fold()).toBeNull();
                 expect(body().querySelectorAll(".mj_ReplyCard")).toHaveLength(4);
             };
             if (view === "agent room" || view === "people room") {
-                expectFullCards();
+                expect(fold()).toBeNull();
+                expect(body().querySelectorAll(".mj_ReplyCard")).toHaveLength(1);
+                expect(body().querySelector(".mj_ReplyCard")?.textContent).toContain("Published");
                 return;
             }
             const disclosure = fold()!;
@@ -1759,7 +1784,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 expect(body().textContent).not.toContain("Memory saved: Check links.");
             };
             if (view === "agent room" || view === "people room") {
-                expectFullNotice();
+                expect(body().querySelector('[data-event-id="3"]')).toBeNull();
                 expect(body().querySelector(".mj_QuietFold")).toBeNull();
                 return;
             }
@@ -1859,6 +1884,77 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         }
     });
 
+    it.each([false, true])(
+        "keeps agent replies that look like bridge notices or tool steps (Coordinator %s)",
+        async (coordinator) => {
+            await lookOn();
+            const replies = ["Sent 1 queued message", "Session stopped.", "Sending 2 queued messages", "`WebSearch`"];
+            await render({
+                events: [
+                    ...EVENTS,
+                    ...replies.map((body, i) => ({
+                        ...EVENTS[1],
+                        seq: i + 3,
+                        ts: T + (i + 3) * 1000,
+                        payload: { body },
+                    })),
+                ],
+                coordinatorConvoId: coordinator ? CONVERSATION.id : undefined,
+            });
+            for (const reply of replies) expect(body().textContent).toContain(reply.replaceAll("`", ""));
+            expect(body().querySelector(".mj_QuietFold")).toBeNull();
+        },
+    );
+
+    it("retains the existing Quiet milestone suppression in a room", async () => {
+        await lookOn();
+        await render({
+            conversations: [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }],
+            events: [...EVENTS, { ...EVENTS[1], seq: 3, type: "milestone", payload: { title: "Review complete" } }],
+        });
+        expect(body().textContent).toContain("Nearly done.");
+        expect(body().textContent).not.toContain("Review complete");
+    });
+
+    it.each(["waiting", "actions"] as const)(
+        "keeps a tracker reply visible with live %s outside loaded markers",
+        async (mode) => {
+            await lookOn();
+            const comment = trackerComment({
+                author: "agent",
+                body: "Pick a title",
+                actions: mode === "actions" ? ["Use this title"] : [],
+            });
+            const item = trackerItem({ awaiting: mode === "waiting" ? "user" : null });
+            const marker: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                type: "item",
+                payload: {
+                    action: "commented",
+                    by: "agent",
+                    num: item.num,
+                    comment: { id: comment.id, body: comment.body },
+                },
+            };
+            type Detail = { item: typeof item; comments: (typeof comment)[] };
+            let resolve!: (detail: Detail) => void;
+            const pending = new Promise<Detail>((done) => {
+                resolve = done;
+            });
+            await render({ events: [...EVENTS, marker] }, (client) =>
+                jest.spyOn(client, "readItem").mockReturnValue(pending),
+            );
+            const card = () => body().querySelector(".mj_ReplyCard");
+            expect(card()?.textContent).toContain(comment.body);
+            expect(body().querySelector(".mj_QuietFold")).toBeNull();
+            await act(async () => resolve({ item, comments: [comment] }));
+            expect(card()).not.toBeNull();
+            expect(card()?.textContent).toContain(mode === "waiting" ? "Needs you" : "Use this title");
+            expect(card()?.closest(".mj_QuietFold")).toBeNull();
+        },
+    );
+
     it("hides tool steps and system lines in Quiet mode, keeps the answer and the working pill", async () => {
         await lookOn();
         const at = (seq: number, type: string, payload: Record<string, unknown>): JournalEvent => ({
@@ -1872,7 +1968,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const events = [
             at(1, "text", { body: "Run it" }),
             at(2, "tool_output", { command: "pnpm test", exit_code: 0, snippet: "ok" }),
-            at(3, "text", { body: "Session was idle, auto-resuming." }),
+            at(3, "text", { notice: { kind: "session", summary: "Session was idle, auto-resuming." } }),
             at(4, "text", { body: "All green.", from: "assistant" }),
         ];
         const conversations = [{ ...CONVERSATION, last_seq: 4, read_up_to_seq: 4, session_state: "running" }];
@@ -1894,13 +1990,19 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ...EVENTS[1],
                 seq: 3,
                 ts: T + 3000,
-                payload: { body: "Session was idle, auto-resuming." },
+                payload: {
+                    body: "Session was idle, auto-resuming.",
+                    notice: { kind: "session", summary: "Session was idle, auto-resuming." },
+                },
             };
             const sending: JournalEvent = {
                 ...idle,
                 seq: 4,
                 ts: T + 4000,
-                payload: { body: "📬 Sending 2 queued messages:" },
+                payload: {
+                    body: "📬 Sending 2 queued messages:",
+                    notice: { kind: "queue", summary: "Sending 2 queued messages" },
+                },
             };
             const running: JournalEvent = {
                 ...sending,
@@ -1925,14 +2027,18 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             });
             const line = (event: JournalEvent) => body().querySelector(`[data-event-id="${event.seq}"]`);
             const room = view === "agent room" || view === "people room";
-            expect(line(idle)?.textContent).toContain("Resuming the inactive session");
+            if (room) expect(line(idle)).toBeNull();
+            else expect(line(idle)?.textContent).toContain("Resuming the inactive session");
             await act(async () => patchState(client, { events: [...events, sending] }));
-            expect(!!line(idle)).toBe(room);
-            expect(line(sending)?.textContent).toContain("Sending 2 queued messages");
-            expect(line(sending)?.closest(".mj_QuietFold")).toBeNull();
+            expect(line(idle)).toBeNull();
+            if (room) expect(line(sending)).toBeNull();
+            else {
+                expect(line(sending)?.textContent).toContain("Sending 2 queued messages");
+                expect(line(sending)?.closest(".mj_QuietFold")).toBeNull();
+            }
             await act(async () => patchState(client, { events: [...events, sending, running] }));
-            expect(!!line(idle)).toBe(room);
-            expect(!!line(sending)).toBe(room);
+            expect(line(idle)).toBeNull();
+            expect(line(sending)).toBeNull();
 
             if (view === "Coordinator") {
                 await openMenu();
@@ -1962,13 +2068,19 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ...failure,
                 seq: 4,
                 ts: T + 4000,
-                payload: { body: "[Session ended (exit 1)]" },
+                payload: {
+                    body: "[Session ended (exit 1)]",
+                    notice: { kind: "error", summary: "[Session ended (exit 1)]" },
+                },
             };
             const delivery: JournalEvent = {
                 ...failure,
                 seq: 5,
                 ts: T + 5000,
-                payload: { body: "⚠️ Could not deliver your message" },
+                payload: {
+                    body: "Message not delivered · try again",
+                    notice: { kind: "error", summary: "Message not delivered · try again" },
+                },
             };
             const routine: JournalEvent = {
                 ...failure,
@@ -2000,7 +2112,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 expect(body().querySelector('[data-event-id="6"]')?.textContent).toContain("Cleanup");
             };
             if (view === "agent room" || view === "people room") {
-                expectFailureStyling();
+                expect(fold()).toBeNull();
+                expect(body().querySelector('[data-event-id="3"] .mj_SystemNotice_icon')?.textContent).toBe("!");
+                expect(body().querySelector('[data-event-id="6"]')).toBeNull();
                 return;
             }
             const disclosure = fold()!;

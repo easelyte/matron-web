@@ -29,6 +29,7 @@ import {
     type TrackerMilestoneKind,
     type TrackerResolution,
 } from "../types";
+import { CardDetailsContext } from "./card-detail";
 import { contributorWords, itemStatusText, kindLabel, milestoneKindLabel, oneLine } from "./format";
 import { MilestoneGlyph, TrackerGlyph } from "./glyphs";
 import { ChatsLookContext } from "../chats-look";
@@ -88,15 +89,16 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
     const open = (): void => client.openTrackerItem(num);
     const title = asString(payload.title).trim();
     const action = asString(payload.action);
-    const closed = action === "closed";
-    const awaiting = asString(payload.awaiting);
+    const detail = useContext(CardDetailsContext)?.items.get(num);
+    const closed = detail ? detail.item.state === "closed" : action === "closed";
+    const awaiting = detail ? detail.item.awaiting : asString(payload.awaiting);
     const needsYou = awaiting === "user" && !closed;
     const status = itemStatusText({
         state: closed ? "closed" : "open",
         awaiting: awaiting === "user" ? "user" : awaiting === "agent" ? "agent" : null,
-        resolution: closed ? resolution(payload) : null,
+        resolution: closed ? (detail ? detail.item.resolution : resolution(payload)) : null,
     });
-    const comment = closed ? parseComment(payload.comment) : null;
+    const comment = action === "closed" ? parseComment(payload.comment) : null;
 
     if (skin && comment) return <skin.ReplyCard client={client} event={event} />;
 

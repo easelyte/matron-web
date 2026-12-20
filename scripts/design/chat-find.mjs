@@ -297,7 +297,7 @@ try {
             url: `${base}/?screen=chats&chat=c-coord&coordinatorQuiet=1&look.chats=new&look.shell=new&find=1&mode=quiet${developer ? "&eventWork=1" : ""}`,
         });
         try {
-            const summary = page.getByText("6 background events: 1 routine, 3 replies, 1 room message, 1 alert", {
+            const summary = page.getByText("4 background events: 3 replies, 1 room message", {
                 exact: true,
             });
             const folded = page.locator(".mj_QuietFoldLine", { hasText: "Build monitor update" });
@@ -305,6 +305,26 @@ try {
             check(`${width} background reply collapsed`, await folded.isVisible(), false);
             await summary.click();
             await folded.waitFor();
+            if (width === 390) {
+                const preview = folded.locator(".mj_QuietFoldEntry > summary");
+                const metrics = await preview.evaluate((node) => {
+                    const shortHeight = node.getBoundingClientRect().height;
+                    const original = node.firstChild;
+                    const extra = document.createTextNode(" A longer update about the release.".repeat(8));
+                    node.append(extra);
+                    const text = document.createRange();
+                    text.setStartBefore(original);
+                    text.setEndAfter(extra);
+                    const lines = new Set([...text.getClientRects()].map((rect) => rect.top)).size;
+                    const overflow = node.scrollWidth > node.clientWidth;
+                    extra.remove();
+                    return { shortHeight, lines, overflow, ellipsis: getComputedStyle(node).textOverflow };
+                });
+                check("phone preview tap target is at least 44px", metrics.shortHeight >= 44, true);
+                check("phone long preview stays on one line", metrics.lines, 1);
+                check("phone long preview overflows its row", metrics.overflow, true);
+                check("phone long preview ends in an ellipsis", metrics.ellipsis, "ellipsis");
+            }
             await summary.click();
             await folded.waitFor({ state: "hidden" });
             await page.getByRole("button", { name: "Search in chat" }).click();

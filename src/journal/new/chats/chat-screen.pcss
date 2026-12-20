@@ -1917,8 +1917,22 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
+[data-look="new"] .mj_QuietFoldEntry {
+    min-width: 0;
+}
+
 [data-look="new"] .mj_QuietFoldEntry > summary {
     cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mj_QuietFoldEntry > summary {
+        align-content: center;
+        min-height: var(--matron-height-glass);
+    }
 }
 
 [data-look="new"] .mj_QuietFoldEntry_text {

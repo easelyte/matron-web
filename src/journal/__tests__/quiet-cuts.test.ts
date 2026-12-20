@@ -18,6 +18,8 @@ import type { AgentChatResolution } from "../agent-chat";
 import { foldItemCards } from "../tracker/cards";
 import type { JournalEvent } from "../types";
 
+import { trackerItem } from "./tracker-fixtures";
+
 let seq = 0;
 function ev(type: string, payload: JournalEvent["payload"] = {}): JournalEvent {
     seq += 1;
@@ -56,8 +58,13 @@ test("tracker reply folding respects authorship and the latest item state", () =
     const oldUser = { ...marker({}), sender: "user:alice" };
     const closed = marker({ action: "closed", comment: { attachments: [{ name: "result.txt" }] } });
     const userClosed = marker({ action: "closed", by: "user" });
+    const contributor = { by: "agent", person: { name: "bob", via: "user" } };
+    const sharedReply = marker(contributor);
+    const sharedClose = marker({ ...contributor, action: "closed" });
     const reopened = marker({ action: "reopened", awaiting: "user" });
-    const fold = (events: JournalEvent[], all = events) => collapseItemReplies(events, all, foldItemCards(all));
+    const details = new Map([[7, { item: trackerItem({ num: 7, awaiting: null }), comments: [] }]]);
+    const fold = (events: JournalEvent[], all = events) =>
+        collapseItemReplies(events, all, foldItemCards(all), details);
 
     expect(fold([agent, user, oldUser, closed, userClosed]).map((event) => event.payload.quietDone)).toEqual([
         true,
@@ -68,7 +75,20 @@ test("tracker reply folding respects authorship and the latest item state", () =
     ]);
     expect(fold([agent, closed, reopened])).toEqual([agent, closed, reopened]);
     expect(fold([marker({ awaiting: "user" })])[0].payload.quietDone).toBeUndefined();
-    expect(fold([marker({ action: "closed", comment: {} })])[0].payload.quietDone).toBeUndefined();
+    expect(fold([sharedReply, sharedClose])).toEqual([sharedReply, sharedClose]);
+});
+
+test.each(["task", "question"])("a closed %s without a comment enters the disclosure", (kind) => {
+    const closed = task({ num: 7, kind, action: "closed", resolution: "done" });
+    const waiting = task({ num: 8, kind, action: "closed", awaiting: "user" });
+    const details = new Map([[7, { item: trackerItem({ num: 7, state: "closed", awaiting: null }), comments: [] }]]);
+    const rows = [closed, waiting];
+    const cards = foldItemCards(rows);
+    const cut = quietCuts(rows, cards, rows, details);
+    expect(collapseItemReplies(cut, rows, cards, details).map((row) => row.payload.quietDone)).toEqual([
+        true,
+        undefined,
+    ]);
 });
 
 test("a task is judged by its item's latest state", () => {
@@ -319,6 +339,26 @@ describe("collapsed asks", () => {
         topic: "Release",
     });
     const key = (e: JournalEvent) => `${e.convo_id}:${e.seq}`;
+
+    describe.each([
+        ["declined", { kind: "answered", approved: false }],
+        ["expired", { kind: "expired" }],
+    ] as const)("durable %s outcomes", (outcome, resolution) => {
+        const answers = {
+            ...none,
+            spawnOutcomes: new Map([["r1", { outcome }]]),
+            agentChatResolutions: new Map([[key(chat), resolution]]),
+        };
+        const status = outcome === "declined" ? "Declined" : "Expired";
+        test.each([
+            ["helper request: Dog", spawn],
+            ["chat request: Release", chat],
+        ] as const)("fold the original %s with its status", (title, request) => {
+            const [line] = collapseApproved([request], answers);
+            expect(line.payload).toMatchObject({ quietDone: true, notice: { summary: `${status} ${title}` } });
+            expect(collapseApproved([request], answers, false)).toEqual([request]);
+        });
+    });
 
     test("a collapsed spawn keeps an Open link to its room", () => {
         const outcomes = new Map([["r1", { outcome: "started", room_id: "!child" }]]);

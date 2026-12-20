@@ -350,3 +350,30 @@ test("a card image opens the lightbox on the item's own media, not the chat's", 
         host.remove();
     }
 });
+
+test("an answered reply in a Quiet disclosure still shows its entire body and attachment", async () => {
+    const comment = trackerComment({
+        ...question,
+        chosen_action: "Approve",
+        body: `${"Review the release notes. ".repeat(12)}Keep the final paragraph.`,
+        attachments: [{ blob_ref: "aa11", mime: "text/plain", name: "release-notes.txt", size: 12 }],
+    });
+    const client = new MatronJournalClient();
+    jest.spyOn(client, "readItem").mockResolvedValue({ item, comments: [comment] });
+    const event = cardEvent(41, 1);
+    event.payload.quietDone = true;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        await act(async () => root.render(<ReplyCard client={client} event={event} />));
+        const content = host.querySelector(".mj_ReplyCard_expanded");
+        expect(content).not.toBeNull();
+        expect(content?.textContent).toContain("Keep the final paragraph.");
+        expect(content?.textContent).toContain("release-notes.txt");
+        expect(host.querySelector(".mj_ReplyCard_actions")).toBeNull();
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+});

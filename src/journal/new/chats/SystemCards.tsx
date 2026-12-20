@@ -176,12 +176,12 @@ const foldCategories: Record<string, [string, string, string?]> = {
     invite: ["request", "◇"],
 };
 
-function foldCategory(event: JournalEvent): [string, string, string?] {
+function foldCategory(event: JournalEvent, structuredOnly: boolean): [string, string, string?] {
     if (event.type === "item") return ["item reply", "💬", "item replies"];
     const notice = systemNotice(event);
     if (notice) return Object.hasOwn(foldCategories, notice.kind) ? foldCategories[notice.kind] : ["notice", "·"];
-    if (eventToStep(event)) return ["tool run", "⚙"];
-    if (["text", "image", "file"].includes(event.type) && !quietSystemEvent(event))
+    if (eventToStep(event, undefined, structuredOnly)) return ["tool run", "⚙"];
+    if (["text", "image", "file"].includes(event.type) && !quietSystemEvent(event, structuredOnly))
         return ["reply", event.type === "file" ? "📎" : "💬", "replies"];
     return Object.hasOwn(foldCategories, event.type) ? foldCategories[event.type] : ["update", "·"];
 }
@@ -265,7 +265,7 @@ function foldEntryText(event: JournalEvent): { label: string; full: string } {
         case "prompt_reply":
             return entry("Answered a question", asString(p.choice) || asString(p.text) || body);
         case "text":
-            if (!quietSystemEvent(event)) return entry("Replied", body);
+            if (!quietSystemEvent(event, true)) return entry("Replied", body);
             return {
                 label: plainNotice(noticeText(body.replace(/\s+/g, " "))) || "Background notice",
                 full: body || "Background notice",
@@ -306,7 +306,7 @@ export function QuietFold({
     const [open, setOpen] = useState(false);
     const counts = new Map<string, { count: number; plural: string }>();
     const rows = events.map((event) => {
-        const [noun, glyph, plural = noun + "s"] = foldCategory(event);
+        const [noun, glyph, plural = noun + "s"] = foldCategory(event, compact);
         const existing = counts.get(noun);
         if (existing) existing.count++;
         else counts.set(noun, { count: 1, plural });

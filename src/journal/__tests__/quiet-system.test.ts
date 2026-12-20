@@ -35,7 +35,7 @@ test("transcript keeps events for folding in rendered order", () => {
 
 test("Quiet keeps only the latest housekeeping line until output or a state change in its session", () => {
     const status = (seq: number, state: string) => event(seq, "session_status", { state });
-    const idle = event(2, "text", { body: "⏳ Session was idle — auto-resuming it now." });
+    const idle = event(2, "text", { notice: { kind: "session", summary: "Session was idle — auto-resuming it now." } });
     const sending = event(3, "text", { notice: { kind: "queue", summary: "Sending 2 queued messages" } });
     const repeatedState = status(4, "idle");
     const otherSession = { ...status(5, "running"), convo_id: "other" };
@@ -74,17 +74,17 @@ test("Quiet drops background noise before building the disclosure and keeps fail
         event(6, "diff", { display_path: "README.md" }),
         notice(7, "slow_tool", "Bash still running"),
         notice(8, "queue", "Sent 1 queued message"),
-        event(9, "text", { body: "📬 Delivered 2 queued messages" }),
-        event(10, "text", { body: "Session stopped." }),
+        notice(9, "queue", "Delivered 2 queued messages"),
+        notice(10, "session_control", "Session stopped."),
         notice(11, "compact", "Compacted the conversation"),
         notice(12, "alert", "Build monitor raised an alert"),
         notice(13, "handoff", "Idle 51 min — asked this session to refresh…"),
-        event(14, "text", { body: "Idle 51 min — compacting this session’s context (42%) before it sleeps." }),
+        notice(14, "handoff", "Idle 51 min — compacting this session’s context (42%) before it sleeps."),
     ];
     const ask = event(15, "prompt", { question: "Send queued messages?", kind: "queued_release" });
     const missed = event(16, "routine", { action: "fired", routine_id: "r", name: "Cleanup", outcome: "missed" });
     const failure = notice(17, "queue", "Message not delivered · try again");
-    const exit = event(18, "text", { body: "[Session ended (exit 1)]" });
+    const exit = notice(18, "error", "[Session ended (exit 1)]");
     const user = { ...event(19, "text", { body: "Session stopped." }), sender: "user:alice" };
     const saved = event(20, "routine", { action: "saved", routine_id: "r", name: "Cleanup" });
     const started = event(21, "mission", { action: "created", num: 1 });
@@ -97,6 +97,16 @@ test("Quiet drops background noise before building the disclosure and keeps fail
     expect(visible(chatQuiet(rows))).toEqual(new Set(kept));
     expect(visible(coordinatorQuiet(rows, "alice", true))).toEqual(new Set(kept));
     expect(visible(coordinatorQuiet(rows, "alice"))).toEqual(new Set(rows));
+});
+
+test("tagged queue delivery retires only its session's sending line without further output", () => {
+    const queue = (seq: number, summary: string) =>
+        event(seq, "text", { body: summary, notice: { kind: "queue", summary } });
+    const sending = queue(1, "Sending 2 queued messages");
+    const other = { ...queue(2, "Queued messages delivered"), convo_id: "other" };
+    const delivery = queue(3, "Queued messages delivered");
+    expect(chatQuiet([sending, other]).events.map((row) => row.seq)).toEqual([1]);
+    expect(chatQuiet([sending, delivery]).events).toEqual([]);
 });
 
 test("a hidden routine notice still identifies a legacy Coordinator reply as background", () => {

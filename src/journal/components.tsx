@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { ShareSurface, preloadSharing } from "./new/sharing/entry";
 import React, {
     type FormEvent,
+    createContext,
     useCallback,
     useContext,
     useEffect,
@@ -276,6 +277,7 @@ import {
     renderItemMarker,
 } from "./tracker/cards";
 import { needsUser } from "./tracker/format";
+import { CardDetailsContext, useCardDetails } from "./tracker/card-detail";
 import { NeedsYouBadge } from "./tracker/glyphs";
 import { ActivityDots } from "./tracker/working";
 import {
@@ -6388,6 +6390,8 @@ function voiceNoteJournalWords(lookups: VoiceNoteLookups): (note: JournalEvent) 
     };
 }
 
+const StructuredChatEvents = createContext(false);
+
 export function EventContent({
     client,
     event,
@@ -6424,7 +6428,8 @@ export function EventContent({
             quietFolds && spawnChild ? client.getSnapshot().conversations.find((c) => c.id === spawnChild) : undefined;
         return child ? subagentStatus(child) : undefined;
     });
-    const quiet = skin?.quietLine(event, client);
+    const structuredOnly = useContext(StructuredChatEvents);
+    const quiet = skin?.quietLine(event, client, structuredOnly);
     if (quiet) return quiet;
     const folded = quietFolds
         ? skin?.quietFold(event, client, {
@@ -6722,7 +6727,8 @@ function EventRow({
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
     const skin = useContext(ChatsLookContext);
-    const decoration = skin?.eventRowDecoration(event, client);
+    const structuredOnly = useContext(StructuredChatEvents);
+    const decoration = skin?.eventRowDecoration(event, client, structuredOnly);
     const noticeRow = decoration?.noticeRow ?? isSystemNoticeEvent(event);
     const own = !noticeRow && event.sender.startsWith("user:");
     const liRef = useRef<HTMLLIElement>(null);
@@ -7856,7 +7862,6 @@ function Timeline({
     const room = roomWithPerson || !!(selected && (selected.participants || isRoomConversation(selected)));
     const quietCoordinator =
         !!chatsSkin &&
-        !room &&
         !!state.coordinatorConvoId &&
         state.selectedConversationId === state.coordinatorConvoId &&
         !allCoordinatorEvents;
@@ -7865,8 +7870,13 @@ function Timeline({
     const quietMode =
         displayMode === "quiet" &&
         !!chatsSkin &&
-        !room &&
         !(allCoordinatorEvents && state.selectedConversationId === state.coordinatorConvoId);
+    const batchQuiet = quietMode && !room;
+    const quietNumbers = useMemo(
+        () => (batchQuiet && chatsSkin ? chatsSkin.quietItemNumbers(unfoldedEvents, itemCards) : []),
+        [batchQuiet, chatsSkin, unfoldedEvents, itemCards],
+    );
+    const cardDetails = useCardDetails(client, quietNumbers);
     const transcript = useMemo(() => {
         const kept = unfoldedEvents.some(isUnseenNudge)
             ? unfoldedEvents.filter((event) => !isUnseenNudge(event))
@@ -7875,25 +7885,41 @@ function Timeline({
         // Quiet: an automatically approved spawn is its card alone. Display only; decides nothing.
         const cut =
             quietMode && chatsSkin
-                ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events), itemCards, state.events)
+                ? chatsSkin.quietCuts(
+                      chatsSkin.quietSpawnNoise(shown, state.events, !batchQuiet),
+                      itemCards,
+                      state.events,
+                      batchQuiet ? cardDetails.items : undefined,
+                      room,
+                  )
                 : shown;
-        if (!quietMode || !chatsSkin) return cut;
-        const approved = chatsSkin.collapseApproved(cut, {
-            spawnOutcomes,
-            agentChatResolutions,
-            coordinatorDecisions,
-            childStatusOf: (id) => {
-                const child = state.conversations.find((c) => c.id === id);
-                return child ? subagentStatus(child) : undefined;
+        if (!quietMode || !chatsSkin || (!batchQuiet && !quietCoordinator)) return cut;
+        const approved = chatsSkin.collapseApproved(
+            cut,
+            {
+                spawnOutcomes,
+                agentChatResolutions,
+                coordinatorDecisions,
+                childStatusOf: (id) => {
+                    const child = state.conversations.find((c) => c.id === id);
+                    return child ? subagentStatus(child) : undefined;
+                },
             },
-        });
-        const permissions = chatsSkin.finishedPermissions(approved, answeredPromptReplies);
+            batchQuiet,
+        );
+        const permissions = batchQuiet ? chatsSkin.finishedPermissions(approved, answeredPromptReplies) : approved;
         const reminders = chatsSkin.finishedReminders(permissions, state.events, answeredPromptReplies);
-        return chatsSkin.collapseItemReplies(reminders, state.events, itemCards);
+        return batchQuiet
+            ? chatsSkin.collapseItemReplies(reminders, state.events, itemCards, cardDetails.items)
+            : reminders;
     }, [
         unfoldedEvents,
         chatsSkin,
         quietMode,
+        quietCoordinator,
+        batchQuiet,
+        room,
+        cardDetails,
         state.events,
         state.conversations,
         itemCards,
@@ -7906,11 +7932,11 @@ function Timeline({
     const quietPlan = useMemo(
         () =>
             quietCoordinator
-                ? chatsSkin.coordinatorQuiet(transcript, username, quietMode, state.events)
-                : quietMode
+                ? chatsSkin.coordinatorQuiet(transcript, username, batchQuiet, state.events)
+                : batchQuiet
                   ? chatsSkin.chatQuiet(transcript, state.events)
                   : undefined,
-        [quietCoordinator, quietMode, chatsSkin, transcript, username, state.events],
+        [quietCoordinator, batchQuiet, chatsSkin, transcript, username, state.events],
     );
     const visibleEvents = quietPlan?.events ?? transcript;
     const timeline = useMemo(
@@ -7969,11 +7995,12 @@ function Timeline({
                 ? []
                 : assembleTurns(
                       visibleEvents,
-                      chatsSkin?.quietSystemEvent,
+                      chatsSkin && ((event) => chatsSkin.quietSystemEvent(event, batchQuiet)),
                       chatsSkin?.mediaMessage,
                       quietPlan && ((event) => quietPlan.folded.has(event.seq)),
+                      batchQuiet,
                   ),
-        [showTheWork, visibleEvents, chatsSkin, quietPlan],
+        [showTheWork, visibleEvents, chatsSkin, quietPlan, batchQuiet],
     );
     turnsRef.current = turns;
     // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
@@ -8007,12 +8034,14 @@ function Timeline({
     const quietHidden = useCallback(
         (event: JournalEvent) =>
             !!chatsSkin &&
-            event.payload.quietHousekeeping !== true &&
-            event.payload.quietStandalone !== true &&
-            !(event.type === "item" && event.payload.action === "commented") &&
-            chatsSkin.quietSystemEvent(event) &&
+            (!batchQuiet ||
+                (event.payload.awaiting !== "user" &&
+                    event.payload.quietHousekeeping !== true &&
+                    event.payload.quietStandalone !== true &&
+                    !(event.type === "item" && event.payload.action === "commented"))) &&
+            chatsSkin.quietSystemEvent(event, batchQuiet) &&
             !chatsSkin.quietNoticeFailure(event),
-        [chatsSkin],
+        [chatsSkin, batchQuiet],
     );
     const lastTurn = liveTurnOf(turns);
     // Inside a helper's thread the newest turns open with their work in view; older ones keep
@@ -8192,8 +8221,10 @@ function Timeline({
                   return events ? { key: `${row.key}:fold`, kind: "quietFold", events } : row;
               })
             : unfoldedRows;
-        return chatsSkin?.groupTimelineRows(rows, visibleEvents, state.events, client, sessionRunning) ?? rows;
-    }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning]);
+        return (
+            chatsSkin?.groupTimelineRows(rows, visibleEvents, state.events, client, sessionRunning, batchQuiet) ?? rows
+        );
+    }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning, batchQuiet]);
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const cancelPendingScrollFrame = useCallback((): void => {
         if (pendingScrollFrame.current === undefined) return;
@@ -8786,7 +8817,7 @@ function Timeline({
                                     <chatsSkin.QuietFold
                                         key={row.key}
                                         events={row.events}
-                                        compact={quietMode}
+                                        compact={batchQuiet}
                                         renderItem={(event) => renderItemMarker(event, client)}
                                         onOpen={(room) =>
                                             void client.selectConversation(room, { suppressNotFound: true })
@@ -9018,7 +9049,11 @@ function Timeline({
 
     return (
         <MediaViewerContext.Provider value={mediaViewerValue}>
-            <QuietFolds.Provider value={quietMode && quietCoordinator}>{timelineMain}</QuietFolds.Provider>
+            <CardDetailsContext.Provider value={cardDetails}>
+                <StructuredChatEvents.Provider value={batchQuiet}>
+                    <QuietFolds.Provider value={quietMode && quietCoordinator}>{timelineMain}</QuietFolds.Provider>
+                </StructuredChatEvents.Provider>
+            </CardDetailsContext.Provider>
         </MediaViewerContext.Provider>
     );
 }
