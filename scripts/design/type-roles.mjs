@@ -257,7 +257,11 @@ export const CASES = [
         name: "session-status-sheet",
         kind: "sheet",
         query: "screen=chats&status=1&usage=1&title=short",
-        open: (p) => p.getByRole("button", { name: "Session status", exact: true }).click(),
+        open: async (p) => {
+            // A phone chat's header has no status avatar: the sheet opens from the ⋯ menu.
+            await p.getByRole("button", { name: "Conversation actions" }).click();
+            await p.getByRole("menuitem", { name: "Model and effort…" }).click();
+        },
         scope: SHEET,
         ready: ".mn_UsageDetail_head",
         only: "phone",

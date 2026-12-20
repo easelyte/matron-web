@@ -1415,11 +1415,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         await lookOn();
         await settle();
+        // The phone's Coordinator header keeps its avatar as the entry; a chat's is in the ⋯ menu.
+        const viaAvatar = width === 390 && coordinator;
         const opener = header().querySelector<HTMLButtonElement>(
-            width === 390 ? 'button[aria-label="Session status"]' : ".mj_HeaderOverflowTrigger",
+            viaAvatar ? 'button[aria-label="Session status"]' : ".mj_HeaderOverflowTrigger",
         )!;
         const openStatus = async (): Promise<void> => {
-            if (width === 390) await act(async () => opener.click());
+            if (viaAvatar) await act(async () => opener.click());
             else {
                 await openMenu();
                 await pickMenuItem("Model and effort…");
@@ -1473,14 +1475,41 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.activeElement).toBe(opener);
     });
 
-    it("does not add a status avatar to the current look or a desktop header", async () => {
+    it("has no avatar in a phone chat header; Session status stays in the ⋯ menu", async () => {
         setPane(390, 390);
         await render({ sessionStatus: STATUS });
-        expect(header().querySelector(".mn_ChatStatusAvatar")).toBeNull();
-        setPane(1440, 1440);
         await lookOn();
         await settle();
+        expect(header().querySelector(".mn_ChatAvatar")).toBeNull();
         expect(header().querySelector(".mn_ChatStatusAvatar")).toBeNull();
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        );
+        const items = [...document.body.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
+            (item) => item.textContent,
+        );
+        expect(items).toContain("Model and effort…");
+    });
+
+    it("keeps Session status in the ⋯ menu of a Codex chat that has no usage meter", async () => {
+        setPane(390, 390);
+        await render({ conversations: [{ ...CONVERSATION, agent_kind: "codex" }] });
+        await lookOn();
+        await settle();
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        );
+        const items = [...document.body.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
+            (item) => item.textContent,
+        );
+        expect(items).toContain("Session status");
+        expect(items).not.toContain("Model and effort…");
+        await act(async () =>
+            [...document.body.querySelectorAll<HTMLButtonElement>('.mj_ConversationMenu [role="menuitem"]')]
+                .find((item) => item.textContent === "Session status")!
+                .click(),
+        );
+        expect(document.body.querySelector('[role="dialog"][aria-label="Session status"]')).not.toBeNull();
     });
 
     // A conversation in one agent room, and notification settings loaded, so the bell and the rooms exist.

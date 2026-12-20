@@ -153,7 +153,7 @@ const cases = [
     ...[false, true].map((coordinator) => ({
         name: coordinator ? "coordinator" : "chat",
         params: chat + "&stream=1" + (coordinator ? "&coordinator=1" : ""),
-        wait: ".mn_ChatStatusAvatar",
+        wait: coordinator ? ".mn_ChatStatusAvatar" : ".mj_HeaderOverflowTrigger",
         async run(page, size) {
             const regressions = [];
             const usage = page.locator(".mn_SessionStatusSheet");
@@ -167,12 +167,21 @@ const cases = [
             await visibleSheet(usage, size);
             await closeSheet(page, usage);
             assert.ok(await trigger.evaluate((el) => el === document.activeElement), "Usage restores ⋯ focus");
-            const avatarPoint = await tap(page, page.getByRole("button", { name: "Session status", exact: true }));
-            await visibleSheet(status, size);
-            await stationaryScrolls(page, status);
-            await compatMouse(page, avatarPoint, true);
-            if (!(await status.isVisible())) regressions.push("compat mouse dismissed avatar Session status");
-            else await closeSheet(page, status);
+            if (coordinator) {
+                const avatarPoint = await tap(page, page.getByRole("button", { name: "Session status", exact: true }));
+                await visibleSheet(status, size);
+                await stationaryScrolls(page, status);
+                await compatMouse(page, avatarPoint, true);
+                if (!(await status.isVisible())) regressions.push("compat mouse dismissed avatar Session status");
+                else await closeSheet(page, status);
+            } else {
+                // A phone chat's header has no status avatar: Session status opens from ⋯.
+                await tap(page, trigger);
+                await tap(page, page.getByRole("menuitem", { name: "Model and effort…", exact: true }));
+                await visibleSheet(status, size);
+                await stationaryScrolls(page, status);
+                await closeSheet(page, status);
+            }
 
             // Run independently so the baseline reports every event that can dismiss Usage.
             for (const kind of ["document", ".mj_App_wrapper", ".mj_ChatView_body", "compat mouse"]) {

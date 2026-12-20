@@ -3328,7 +3328,10 @@ function HeaderOverflowMenu({
     glyph,
     row,
     fitHidden,
+    statusEntry = false,
 }: {
+    /** The chat has no other way into Session status (no model entry, no usage meter). */
+    statusEntry?: boolean;
     /** The new look's desktop row: the items its fit has moved into this menu. Your requests and
      *  Quiet view are fit items here; a hidden Your requests is listed in the menu. */
     fitHidden?: readonly string[];
@@ -3851,6 +3854,11 @@ function HeaderOverflowMenu({
                         {chatsSkin &&
                             (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
                             workerKind(conversation) !== "codex" && <chatsSkin.ModelEffortAction onOpen={showStatus} />}
+                        {/* A chat with neither a model to change nor a usage meter to open still reaches its
+                            status here. */}
+                        {chatsSkin && statusEntry && (
+                            <chatsSkin.ModelEffortAction onOpen={showStatus} label="Session status" />
+                        )}
                         <BrowserToolsMenuRow
                             client={client}
                             state={targetState}
@@ -4629,8 +4637,10 @@ function ChatHeader({
                     (namedTitle ?? (splitTitle(conversationTitle(conversation)).title || title))
                 ) : undefined
             }
+            // A phone's chat header goes without the avatar: the status sheet is in the ⋯ menu, and
+            // the busy dot sits before the box name. The Coordinator keeps its avatar and its tap.
             avatar={
-                skin && phone && conversation ? (
+                skin && phone && conversation && !coordinatorChat ? undefined : skin && phone && conversation ? (
                     <skin.PhoneStatusAvatar
                         key={conversation.id}
                         avatar={avatar}
@@ -4778,6 +4788,11 @@ function ChatHeader({
                         conversation={conversation}
                         state={state}
                         fitHidden={desktop ? desktopFit?.hidden : undefined}
+                        statusEntry={
+                            !!skin &&
+                            !hasMeters &&
+                            !((conversation.agent_kind === "claude" || !conversation.agent_kind) && kind !== "codex")
+                        }
                         extras={
                             skin
                                 ? narrowItems

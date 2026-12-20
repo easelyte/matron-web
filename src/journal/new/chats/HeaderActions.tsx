@@ -128,7 +128,13 @@ export function QuietToggle({
     );
 }
 
-export function ModelEffortAction({ onOpen }: { onOpen: (event: React.MouseEvent) => void }) {
+export function ModelEffortAction({
+    onOpen,
+    label = "Model and effort…",
+}: {
+    onOpen: (event: React.MouseEvent) => void;
+    label?: string;
+}) {
     return (
         <button
             className="mj_ConversationMenu_item"
@@ -142,7 +148,7 @@ export function ModelEffortAction({ onOpen }: { onOpen: (event: React.MouseEvent
                 <path d="M12 3.5l1.9 5.4 5.4 1.9-5.4 1.9L12 18.1l-1.9-5.4-5.4-1.9 5.4-1.9z" />
                 <path d="M18.5 15.5v4M16.5 17.5h4" />
             </Icon>
-            Model and effort…
+            {label}
         </button>
     );
 }

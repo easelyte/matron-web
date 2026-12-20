@@ -67,7 +67,7 @@ try {
                     base,
                     {
                         params: `screen=chats&status=1&usage=1&boxUsage=1&title=short${list ? "&list=1" : ""}`,
-                        wait: list ? ".mn_ChatRow" : ".mn_ChatStatusAvatar",
+                        wait: list ? ".mn_ChatRow" : ".mj_HeaderOverflowTrigger",
                     },
                     {
                         size: { width: 390, height: 844 },
@@ -88,7 +88,9 @@ try {
                     await trigger.tap();
                     await page.getByRole("menuitem", { name: "Usage", exact: true }).tap();
                 } else {
-                    await page.getByRole("button", { name: "Session status", exact: true }).tap();
+                    // A phone chat's header has no status avatar: the sheet opens from the ⋯ menu.
+                    await page.getByRole("button", { name: "Conversation actions", exact: true }).tap();
+                    await page.getByRole("menuitem", { name: "Model and effort…", exact: true }).tap();
                 }
                 const sheet = page
                     .getByRole("dialog", { name: "Session status", exact: true })
