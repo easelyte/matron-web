@@ -4514,7 +4514,6 @@ function ChatHeader({
     const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
     const weekly = skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow) ?? [];
     const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length) || weekly.length > 0;
-    const hasRooms = roomCount > 0;
     const hasCompact = !!context;
     // The row's meters: Context over the 5-hour window | the weeks. The box report supplies the
     // lines the session does not carry (every Codex line); a window already reset is left out.
@@ -4554,8 +4553,8 @@ function ChatHeader({
         desktop ? { "data-header-item": key, hidden: hiddenItems.has(key) } : undefined;
     useLayoutEffect(() => {
         if (!skin || !headerRef.current) return;
-        return skin.observeHeaderFit(headerRef.current, hasCompact, hasRooms, setFit);
-    }, [skin, hasCompact, hasRooms, narrow]);
+        return skin.observeHeaderFit(headerRef.current, hasCompact, false, setFit);
+    }, [skin, hasCompact, narrow]);
     // The phone's fold step: measured, else the pane-width bands.
     const step = skin && !desktop ? (fit && fit.step > 0 ? fit.step : (collapse.step ?? 0)) : 0;
     const [filesFor, setFilesFor] = useState<string>();
@@ -4565,7 +4564,11 @@ function ChatHeader({
     const narrowItems = skin?.narrowHeaderItems(
         client,
         convoId,
-        desktop ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])] : skin.phoneHiddenItems(step),
+        // Rooms never sit in the header of the new look: they are the first entry of ⋯.
+        [
+            ...(desktop ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])] : skin.phoneHiddenItems(step)),
+            "rooms",
+        ],
         hasCompact,
         narrow && hasMeters,
         setFilesFor,
@@ -4739,14 +4742,12 @@ function ChatHeader({
                               )
                             : step < 4 && compactButton),
 
-                    (desktop || (skin ? step < 3 : !controlsFolded)) && (
+                    !skin && !controlsFolded && (
                         <RoomsControl
                             key={`rooms-${conversation.id}`}
                             client={client}
                             state={state}
                             conversation={conversation}
-                            glyph={skin && <skin.RoomsGlyph />}
-                            fit={fitProps("rooms")}
                         />
                     ),
                     <>

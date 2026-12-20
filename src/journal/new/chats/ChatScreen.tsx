@@ -392,12 +392,12 @@ export function NarrowHeaderItems({
     );
     return (
         <>
+            {rooms}
+            {compact}
             {phone ? (
                 <>
-                    {rooms}
                     {files}
                     {usage}
-                    {compact}
                 </>
             ) : (
                 <>
@@ -408,8 +408,6 @@ export function NarrowHeaderItems({
                         </button>
                     )}
                     {files}
-                    {compact}
-                    {rooms}
                     {mission && (
                         <button
                             className="mj_ConversationMenu_item"

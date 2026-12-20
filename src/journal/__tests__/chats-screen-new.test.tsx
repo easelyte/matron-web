@@ -1081,7 +1081,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(header().querySelector(".mj_UsageCluster")).toBeNull();
 
         const items = await openMenu();
-        expect(items.slice(0, 3)).toEqual(["Media", "Usage", "Compact context"]);
+        expect(items.slice(0, 3)).toEqual(["Compact context", "Media", "Usage"]);
         expect(document.body.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
         expect(document.body.querySelector(".mj_ConversationMenu")?.parentElement).toBe(document.body);
         expect(document.body.querySelector(".mj_ConversationMenu > .mj_OverflowSection_separator")).toBeNull();
@@ -1342,7 +1342,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 "Quiet",
                 "Everything",
                 // The desktop Coordinator row has no Compact; it is always in the menu.
-                ...(width === 390 ? ["Your requests", "Media", "Usage", "Compact context"] : ["Compact context"]),
+                ...(width === 390 ? ["Your requests", "Compact context", "Media", "Usage"] : ["Compact context"]),
                 "Notifications",
                 "Model and effort…",
                 "Enable browser tools…",
@@ -1634,9 +1634,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await settle();
         expect(await openMenu()).toEqual([
             "Rooms · 1",
+            "Compact context",
             "Media",
             "Usage",
-            "Compact context",
             "Notifications · off",
             "Share",
             "Shared with",
@@ -1655,18 +1655,14 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('[role="menu"][aria-label="Notifications"]')).not.toBeNull();
     });
 
-    it("shows Rooms as an icon button with its count, and never a Rooms · n pill, in the new look", async () => {
+    it("puts Rooms first in the ⋯ menu, not in the header, in the new look", async () => {
         await withRoomAndSettings();
         await lookOn();
         await settle();
-        const rooms = header().querySelector(".mj_RoomsControl_trigger")!;
-        expect(rooms.textContent).toBe("1");
-        expect(rooms.textContent).not.toContain("Rooms");
-        expect(rooms.getAttribute("aria-haspopup")).toBeNull();
-        await act(async () => (rooms as HTMLButtonElement).click());
-        expect(container.querySelector(".mj_RoomsMenu")).toBeNull();
-        expect(container.querySelector('[data-tab="rooms"]')?.getAttribute("aria-pressed")).toBe("true");
-        expect(container.querySelector(".mn_ChatRow")?.textContent).toContain("Planning room");
+        expect(header().querySelector(".mj_RoomsControl_trigger")).toBeNull();
+        expect((await openMenu())[0]).toBe("Rooms · 1");
+        await pickMenuItem("Rooms · 1");
+        expect(document.body.querySelector('[aria-label="Agent chat rooms"]')).not.toBeNull();
     });
 
     it("has no chevron after the title on a phone, and keeps the meta line in the header", async () => {
@@ -1707,10 +1703,12 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await resizeTo(800);
         expect(columns()).toEqual([]);
         // Without layout nothing else moves: the fit needs measured widths (design checks cover it).
-        expect(items()).toEqual(expect.arrayContaining(["box", "gauge", "tasks", "media", "compact", "rooms"]));
+        expect(items()).toEqual(expect.arrayContaining(["box", "gauge", "tasks", "media", "compact"]));
         // No action has moved, so ⋯ lists none of them.
         const menu = await openMenu();
-        expect(menu).not.toContain("Rooms · 1");
+        // Rooms are always the first entry; the rest has not moved.
+        expect(menu[0]).toBe("Rooms · 1");
+        expect(items()).not.toContain("rooms");
         expect(menu).not.toContain("Media, files & links");
         expect(menu).not.toContain("Session status");
     });
