@@ -126,7 +126,7 @@ async function shotState(page, state, phone) {
             await expect(routine).toHaveCount(0);
             await expect(summary.locator("time")).toHaveAttribute(
                 "datetime",
-                await fold.locator(".mj_QuietFoldLine > time").first().getAttribute("datetime"),
+                await fold.locator(".mj_QuietFoldLine > .mj_QuietFoldHead > time").first().getAttribute("datetime"),
             );
             await summary.scrollIntoViewIfNeeded();
             if (state === "expanded") {

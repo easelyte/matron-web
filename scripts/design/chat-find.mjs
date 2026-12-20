@@ -306,21 +306,20 @@ try {
             await summary.click();
             await folded.waitFor();
             if (width === 390) {
-                const preview = folded.locator(".mj_QuietFoldEntry > summary");
+                const entry = folded.locator("button.mj_QuietFoldEntry");
+                const shortHeight = (await entry.boundingBox()).height;
+                const preview = entry.locator(".mj_QuietFoldPreview");
                 const metrics = await preview.evaluate((node) => {
-                    const shortHeight = node.getBoundingClientRect().height;
-                    const original = node.firstChild;
                     const extra = document.createTextNode(" A longer update about the release.".repeat(8));
                     node.append(extra);
                     const text = document.createRange();
-                    text.setStartBefore(original);
-                    text.setEndAfter(extra);
+                    text.selectNodeContents(node);
                     const lines = new Set([...text.getClientRects()].map((rect) => rect.top)).size;
                     const overflow = node.scrollWidth > node.clientWidth;
                     extra.remove();
-                    return { shortHeight, lines, overflow, ellipsis: getComputedStyle(node).textOverflow };
+                    return { lines, overflow, ellipsis: getComputedStyle(node).textOverflow };
                 });
-                check("phone preview tap target is at least 44px", metrics.shortHeight >= 44, true);
+                check("phone preview tap target is at least 44px", shortHeight >= 44, true);
                 check("phone long preview stays on one line", metrics.lines, 1);
                 check("phone long preview overflows its row", metrics.overflow, true);
                 check("phone long preview ends in an ellipsis", metrics.ellipsis, "ellipsis");
