@@ -1671,7 +1671,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             });
             const agent = item(3, { comment: { body: "Draft ready" } });
             const closed = item(4, { action: "closed", comment: { body: "Published" } });
-            const user = item(5, { by: "user", comment: { body: "Thanks" } });
+            const ownReply = trackerComment({
+                body: "Thanks",
+                attachments: [{ blob_ref: "file-5", name: "notes.txt", mime: "text/plain", size: 12 }],
+            });
+            const user = item(5, { by: "user", comment: { id: ownReply.id, body: ownReply.body } });
             const waiting = item(6, { awaiting: "user", comment: { body: "Which title should I use?" } });
             const events = [...EVENTS, agent, closed, user, waiting];
             if (view === "people room") {
@@ -1693,7 +1697,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                             awaiting: num === 6 ? "user" : null,
                             state: num === 4 ? "closed" : "open",
                         }),
-                        comments: [],
+                        comments: num === user.seq ? [ownReply] : [],
                     })),
             );
             const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
@@ -1713,8 +1717,14 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(summary.textContent).toContain("2 background events: 2 item replies");
             const userCard = body().querySelector(`.mj_ReplyCard a[href="matron://item/${user.seq}"]`);
             expect(userCard?.closest(".mj_ReplyCard_answered")?.textContent).toContain("Replied");
+            const userReply = userCard?.closest(".mj_ReplyCard");
+            expect(userReply?.textContent).toContain("Thanks");
+            expect(userReply?.textContent).toContain("notes.txt");
             expect(userCard?.closest(".mj_QuietFold")).toBeNull();
-            expect(body().querySelector(".mj_ReplyCard_body")?.textContent).toBe("Which title should I use?");
+            const waitingCard = body().querySelector(`.mj_ReplyCard a[href="matron://item/${waiting.seq}"]`);
+            expect(waitingCard?.closest(".mj_ReplyCard")?.querySelector(".mj_ReplyCard_body")?.textContent).toBe(
+                "Which title should I use?",
+            );
             await act(async () => {
                 summary.click();
                 disclosure.dispatchEvent(new Event("toggle"));
@@ -1848,6 +1858,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 target_device_id: 7,
                 from_name: "Bob",
                 topic: "Planning",
+                justification: "Compare the two release schedules.",
             }),
             at(6, "consent_decision", {
                 kind: "chat",
@@ -1871,6 +1882,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().querySelector('[data-event-id="8"]')?.textContent).toContain("Approve");
         await act(async () => client.focusMessage(CONVERSATION.id, 5));
         expect(fold.open).toBe(true);
+        const invite = fold.querySelector<HTMLDetailsElement>('[data-event-id="5"] .mj_QuietFoldEntry')!;
+        await act(async () => {
+            if (!invite.open) invite.querySelector("summary")!.click();
+        });
+        expect(invite.querySelector(".mj_QuietFoldEntry_text")?.textContent).toContain(
+            "Why: Compare the two release schedules.",
+        );
         const open = fold.querySelector<HTMLButtonElement>('[data-event-id="3"] button')!;
         expect(open.textContent).toBe("Open");
         await act(async () => open.click());
@@ -1882,6 +1900,62 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(body().querySelector('[data-event-id="3"]')?.textContent).toContain("Started");
             expect(body().querySelector('[data-event-id="5"]')?.textContent).toContain("Approved");
         }
+    });
+
+    it("opens the matching entry when search jumps into an ordinary Quiet disclosure", async () => {
+        await lookOn();
+        const memory: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            type: "memory",
+            payload: {
+                action: "saved",
+                description: "Check the release notes. ".repeat(8) + "Hidden search phrase",
+            },
+        };
+        const client = await render({ events: [...EVENTS, memory] });
+        const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
+        const entry = fold.querySelector<HTMLDetailsElement>(".mj_QuietFoldEntry")!;
+        expect(entry.querySelector("summary")?.textContent).not.toContain("Hidden search phrase");
+        expect(entry.open).toBe(false);
+        await act(async () => client.focusMessage(CONVERSATION.id, memory.seq, "search"));
+        expect(fold.open).toBe(true);
+        expect(entry.open).toBe(true);
+        expect(entry.querySelector(".mj_QuietFoldEntry_text")?.textContent).toContain("Hidden search phrase");
+    });
+
+    it("keeps reply buttons after a contributor replies and folds after the local answer", async () => {
+        await lookOn();
+        const question = trackerComment({ author: "agent", body: "Ready to publish?", actions: ["Publish"] });
+        const contributor = trackerComment({ id: "peer", contributor: { name: "Bob", via: "user" } });
+        const local = trackerComment({ id: "local", body: "Yes, publish it." });
+        const item = trackerItem({ awaiting: null });
+        const marker: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            type: "item",
+            payload: {
+                action: "commented",
+                by: "agent",
+                num: item.num,
+                comment: { id: question.id, body: question.body },
+            },
+        };
+        const events = [...EVENTS, marker];
+        let comments = [question, contributor];
+        const client = await render({ events, userSettings: { notices: true, display_mode: "standard" } }, (client) =>
+            jest.spyOn(client, "readItem").mockImplementation(async () => ({ item, comments })),
+        );
+        const card = () => body().querySelector(".mj_ReplyCard");
+        expect(card()?.textContent).toContain("Publish");
+        await act(async () => patchState(client, { userSettings: { notices: true, display_mode: "quiet" } }));
+        expect(card()?.textContent).toContain("Publish");
+        expect(body().querySelector(".mj_QuietFold")).toBeNull();
+
+        comments = [...comments, local];
+        await act(async () => client.refreshQueuedItem(item.num));
+        expect(card()).toBeNull();
+        expect(body().querySelector(".mj_QuietFold")?.textContent).toContain(question.body);
     });
 
     it.each([false, true])(
@@ -1968,7 +2042,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const events = [
             at(1, "text", { body: "Run it" }),
             at(2, "tool_output", { command: "pnpm test", exit_code: 0, snippet: "ok" }),
-            at(3, "text", { notice: { kind: "session", summary: "Session was idle, auto-resuming." } }),
+            at(3, "text", {
+                notice: { kind: "session", session_event: "resuming", summary: "Session was idle, auto-resuming." },
+            }),
             at(4, "text", { body: "All green.", from: "assistant" }),
         ];
         const conversations = [{ ...CONVERSATION, last_seq: 4, read_up_to_seq: 4, session_state: "running" }];
@@ -1992,7 +2068,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ts: T + 3000,
                 payload: {
                     body: "Session was idle, auto-resuming.",
-                    notice: { kind: "session", summary: "Session was idle, auto-resuming." },
+                    notice: { kind: "session", session_event: "resuming", summary: "Session was idle, auto-resuming." },
                 },
             };
             const sending: JournalEvent = {
@@ -2001,7 +2077,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ts: T + 4000,
                 payload: {
                     body: "📬 Sending 2 queued messages:",
-                    notice: { kind: "queue", summary: "Sending 2 queued messages" },
+                    notice: { kind: "queue", queue_event: "sending", summary: "Sending 2 queued messages" },
                 },
             };
             const running: JournalEvent = {

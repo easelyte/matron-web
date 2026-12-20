@@ -8,7 +8,6 @@ Please see LICENSE files in the repository root for full details.
 import { ShareSurface, preloadSharing } from "./new/sharing/entry";
 import React, {
     type FormEvent,
-    createContext,
     useCallback,
     useContext,
     useEffect,
@@ -407,7 +406,14 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, type ChatsSkin } from "./chats-look";
+import {
+    CHAT_PANE_NARROW_PX,
+    CHATS_FIELD_MAX_PX,
+    ChatsLookContext,
+    StructuredChatEvents,
+    useChatsLook,
+    type ChatsSkin,
+} from "./chats-look";
 import {
     boxInitial,
     boxSlot,
@@ -6390,8 +6396,6 @@ function voiceNoteJournalWords(lookups: VoiceNoteLookups): (note: JournalEvent) 
     };
 }
 
-const StructuredChatEvents = createContext(false);
-
 export function EventContent({
     client,
     event,
@@ -8673,6 +8677,8 @@ function Timeline({
             if (target) {
                 const group = target.closest<HTMLDetailsElement>(".mj_SystemGroup");
                 if (group) group.open = true;
+                const entry = target.querySelector<HTMLDetailsElement>(".mj_QuietFoldEntry");
+                if (entry) entry.open = true;
                 if (!flashed) {
                     if (findMatches?.get(focusTarget.seq) !== "current") flash(target);
                     flashed = true;

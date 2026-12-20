@@ -35,8 +35,12 @@ test("transcript keeps events for folding in rendered order", () => {
 
 test("Quiet keeps only the latest housekeeping line until output or a state change in its session", () => {
     const status = (seq: number, state: string) => event(seq, "session_status", { state });
-    const idle = event(2, "text", { notice: { kind: "session", summary: "Session was idle — auto-resuming it now." } });
-    const sending = event(3, "text", { notice: { kind: "queue", summary: "Sending 2 queued messages" } });
+    const idle = event(2, "text", {
+        notice: { kind: "session", session_event: "resuming", summary: "Preparing the conversation" },
+    });
+    const sending = event(3, "text", {
+        notice: { kind: "queue", queue_event: "sending", summary: "Working through the outbox" },
+    });
     const repeatedState = status(4, "idle");
     const otherSession = { ...status(5, "running"), convo_id: "other" };
     const quoted = { ...event(6, "text", { body: "Sending 3 queued messages" }), sender: "user:alice" };
@@ -63,8 +67,8 @@ test("Quiet keeps only the latest housekeeping line until output or a state chan
 });
 
 test("Quiet drops background noise before building the disclosure and keeps failures and asks", () => {
-    const notice = (seq: number, kind: string, summary: string) =>
-        event(seq, "text", { body: summary, notice: { kind, summary } });
+    const notice = (seq: number, kind: string, summary: string, fields = {}) =>
+        event(seq, "text", { body: summary, notice: { kind, summary, ...fields } });
     const noise = [
         event(1, "tool_output", { command: "git status", exit_code: 1 }),
         event(2, "mission", { action: "updated", num: 1 }),
@@ -73,9 +77,8 @@ test("Quiet drops background noise before building the disclosure and keeps fail
         event(5, "tool_output", { command: "git status", exit_code: 0 }),
         event(6, "diff", { display_path: "README.md" }),
         notice(7, "slow_tool", "Bash still running"),
-        notice(8, "queue", "Sent 1 queued message"),
-        notice(9, "queue", "Delivered 2 queued messages"),
-        notice(10, "session_control", "Session stopped."),
+        notice(8, "queue", "Outbox complete", { queue_event: "delivered" }),
+        notice(9, "queue", "Delivered 2 queued messages to this chat", { queue_event: "delivered" }),
         notice(11, "compact", "Compacted the conversation"),
         notice(12, "alert", "Build monitor raised an alert"),
         notice(13, "handoff", "Idle 51 min — asked this session to refresh…"),
@@ -89,24 +92,48 @@ test("Quiet drops background noise before building the disclosure and keeps fail
     const saved = event(20, "routine", { action: "saved", routine_id: "r", name: "Cleanup" });
     const started = event(21, "mission", { action: "created", num: 1 });
     const queued = notice(22, "queue", "Queued — this chat is mid-turn");
-    const kept = [ask, missed, failure, exit, user, saved, started, queued];
+    const ambiguousSession = notice(10, "session_control", "Session stopped.");
+    const kept = [ask, missed, failure, exit, user, saved, started, queued, ambiguousSession];
     const rows = [...noise, ...kept];
     const visible = ({ events, folded }: ReturnType<typeof chatQuiet>) =>
-        new Set([...events, ...folded.values()].flat());
+        new Set([...events, ...folded.values()].flat().map((event) => event.seq));
 
-    expect(visible(chatQuiet(rows))).toEqual(new Set(kept));
-    expect(visible(coordinatorQuiet(rows, "alice", true))).toEqual(new Set(kept));
-    expect(visible(coordinatorQuiet(rows, "alice"))).toEqual(new Set(rows));
+    expect(visible(chatQuiet(rows))).toEqual(new Set(kept.map((event) => event.seq)));
+    expect(visible(coordinatorQuiet(rows, "alice", true))).toEqual(new Set(kept.map((event) => event.seq)));
+    expect(visible(coordinatorQuiet(rows, "alice"))).toEqual(new Set(rows.map((event) => event.seq)));
 });
 
-test("tagged queue delivery retires only its session's sending line without further output", () => {
-    const queue = (seq: number, summary: string) =>
-        event(seq, "text", { body: summary, notice: { kind: "queue", summary } });
-    const sending = queue(1, "Sending 2 queued messages");
-    const other = { ...queue(2, "Queued messages delivered"), convo_id: "other" };
-    const delivery = queue(3, "Queued messages delivered");
+test("tagged queue delivery retires only its session's sending line regardless of notice copy", () => {
+    const queue = (seq: number, summary: string, queue_event: string) =>
+        event(seq, "text", { body: summary, notice: { kind: "queue", summary, queue_event } });
+    const sending = queue(1, "Working through the outbox", "sending");
+    const delivery = queue(3, "Delivered 2 queued messages to this chat", "delivered");
+    const other = { ...delivery, seq: 2, convo_id: "other" };
     expect(chatQuiet([sending, other]).events.map((row) => row.seq)).toEqual([1]);
     expect(chatQuiet([sending, delivery]).events).toEqual([]);
+});
+
+test("ambiguous queue and session notices stay visible without subtypes", () => {
+    const rows = [
+        event(1, "text", { notice: { kind: "queue", summary: "Queued messages delivered" } }),
+        event(2, "text", { notice: { kind: "session", summary: "Waking this chat up" } }),
+    ];
+    for (const plan of [chatQuiet(rows), coordinatorQuiet(rows, "alice", true)]) {
+        expect(plan.events.map((row) => row.seq)).toEqual([1, 2]);
+        expect(plan.folded.size).toBe(0);
+    }
+});
+
+test("a terminal resume failure clears the wake-up line without a state change", () => {
+    const wake = event(1, "text", {
+        notice: { kind: "session", session_event: "resuming", summary: "Waking this chat up" },
+    });
+    const failure = event(2, "text", {
+        notice: { kind: "session", session_event: "resume_failed", summary: "This chat stayed asleep" },
+    });
+    const plan = chatQuiet([wake, failure]);
+    expect(plan.events.map((row) => row.seq)).toEqual([2]);
+    expect(plan.folded.get(failure.seq)).toEqual([failure]);
 });
 
 test("a hidden routine notice still identifies a legacy Coordinator reply as background", () => {

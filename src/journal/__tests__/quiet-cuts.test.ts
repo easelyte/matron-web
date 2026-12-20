@@ -18,7 +18,7 @@ import type { AgentChatResolution } from "../agent-chat";
 import { foldItemCards } from "../tracker/cards";
 import type { JournalEvent } from "../types";
 
-import { trackerItem } from "./tracker-fixtures";
+import { trackerComment, trackerItem } from "./tracker-fixtures";
 
 let seq = 0;
 function ev(type: string, payload: JournalEvent["payload"] = {}): JournalEvent {
@@ -38,6 +38,16 @@ test("task cards are cut unless they wait on the person", () => {
     const waiting = task({ awaiting: "user" });
     const rows = [task({}), task({ awaiting: "agent" }), task({ action: "closed", resolution: "done" }), waiting];
     expect(quietCuts(rows)).toEqual([waiting]);
+});
+
+test("a created task with unanswered item actions stays visible", () => {
+    const row = task({ num: 7 });
+    const item = trackerItem({ num: 7, kind: "task", awaiting: null, actions: ["Ship it"] });
+    const cut = (comments: ReturnType<typeof trackerComment>[]) =>
+        quietCuts([row], foldItemCards([row]), [row], new Map([[7, { item, comments }]]));
+
+    expect(cut([])).toEqual([row]);
+    expect(cut([trackerComment({ body: "Ship it" })])).toEqual([]);
 });
 
 test("other item kinds and replies survive the task cut", () => {

@@ -18,7 +18,7 @@ import {
     threadRows,
     liveTurnOf,
 } from "../../turn-assembly";
-import { asString, spawnOutcomeKind, type JournalEvent } from "../../types";
+import { asString, isObject, spawnOutcomeKind, type JournalEvent } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { groupMediaRows, mediaMessage } from "./media-groups";
 import { isRoomNoticeKind, plainDuration, plainNotice, slowTool } from "./event-labels";
@@ -133,37 +133,28 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
     });
 }
 
-const CUT_NOTICE_KINDS = new Set([
-    "routine",
-    "alert",
-    "handoff",
-    "compact",
-    "session",
-    "session_control",
-    "slow_tool",
-    "steps",
-]);
-const queueDelivered = /^(?:(?:Delivered|Sent) \d+ queued messages?|Queued messages? delivered)[.!]?$/i;
-const legacyIdleResume = /^Session was idle — auto-resuming it now\b/i;
-const wakingChat = /^Waking this chat up\b/i;
-const sendingQueued = /^Sending \d+ queued messages?(?: now)?[.!:]?$/i;
+const CUT_NOTICE_KINDS = new Set(["routine", "alert", "handoff", "compact", "slow_tool", "steps"]);
+type HousekeepingNotice = "sending" | "delivered" | "resuming" | "resumed" | "resume_failed" | "ambiguous";
 
-function housekeepingKind(event: JournalEvent): "queue" | "session" | undefined {
-    if (isOperatorEvent(event)) return;
-    const notice = systemNotice(event);
-    if (!notice) return;
-    const line = noticeText(notice.summary);
-    if (notice.kind === "queue" && sendingQueued.test(line)) return "queue";
-    if (
-        (notice.kind === "session" || notice.kind === "session_control") &&
-        (idleResume.test(line) || legacyIdleResume.test(line) || wakingChat.test(line))
-    )
-        return "session";
-}
-
-function queueDelivery(event: JournalEvent): boolean {
-    const notice = systemNotice(event);
-    return !isOperatorEvent(event) && notice?.kind === "queue" && queueDelivered.test(noticeText(notice.summary));
+function housekeepingNotice(event: JournalEvent): HousekeepingNotice | undefined {
+    if (event.type !== "text" || isOperatorEvent(event)) return;
+    const notice = event.payload.notice;
+    if (!isObject(notice)) return;
+    if (notice.kind === "queue") {
+        return notice.queue_event === "sending" || notice.queue_event === "delivered"
+            ? notice.queue_event
+            : "ambiguous";
+    }
+    if (notice.kind === "session" || notice.kind === "session_control") {
+        switch (notice.session_event) {
+            case "resuming":
+            case "resumed":
+            case "resume_failed":
+                return notice.session_event;
+            default:
+                return "ambiguous";
+        }
+    }
 }
 
 /** The journal is in sequence order and includes status frames and tool output hidden by Quiet. */
@@ -172,17 +163,19 @@ function pendingHousekeeping(events: readonly JournalEvent[]): Map<string, { seq
     const states = new Map<string, string>();
     for (const event of events) {
         const id = event.convo_id;
-        const kind = housekeepingKind(event);
+        const notice = housekeepingNotice(event);
+        const current = pending.get(id);
         if (event.type === "session_status" && typeof event.payload.state === "string") {
             if (states.get(id) !== event.payload.state) pending.delete(id);
             states.set(id, event.payload.state);
-        } else if (kind && !quietNoticeFailure(event)) {
-            pending.set(id, { seq: event.seq, kind });
+        } else if (notice === "sending" || notice === "resuming") {
+            pending.set(id, { seq: event.seq, kind: notice === "sending" ? "queue" : "session" });
         } else if (
-            pending.has(id) &&
+            current &&
             !isOperatorEvent(event) &&
-            ((pending.get(id)?.kind === "queue" && queueDelivery(event)) ||
-                (event.type === "text" && !quietSystemEvent(event, true)) ||
+            ((current.kind === "queue" && notice === "delivered") ||
+                (current.kind === "session" && (notice === "resumed" || notice === "resume_failed")) ||
+                (event.type === "text" && !notice && !quietSystemEvent(event, true)) ||
                 ["tool_output", "diff", "file", "image", "prompt", "permission_request"].includes(event.type))
         ) {
             pending.delete(id);
@@ -193,13 +186,16 @@ function pendingHousekeeping(events: readonly JournalEvent[]): Map<string, { seq
 
 function quietBackgroundCut(event: JournalEvent): boolean {
     const { type, payload } = event;
-    if (payload.awaiting === "user" || quietNoticeFailure(event)) return false;
+    if (payload.awaiting === "user") return false;
+    const housekeeping = housekeepingNotice(event);
+    if (housekeeping) return housekeeping === "delivered" || housekeeping === "resumed";
+    if (quietNoticeFailure(event)) return false;
     if (type === "mission") return payload.action === "updated";
     if (type === "routine") return payload.action === "fired";
     if (isOperatorEvent(event)) return false;
     if (eventToStep(event, undefined, true)) return true;
     const notice = systemNotice(event);
-    return !!notice && (CUT_NOTICE_KINDS.has(notice.kind) || queueDelivery(event));
+    return !!notice && CUT_NOTICE_KINDS.has(notice.kind);
 }
 
 /** Each folded seq maps to its run, whose first event anchors the disclosure. */
@@ -218,8 +214,14 @@ function foldBackground(
         const savedMemory = cutBackground && event.type === "memory" && event.payload.action === "saved";
         // The Coordinator still reads a cut notice to classify the following reply on older bridges.
         const fold = (!cutBackground || !awaitingUser) && (savedMemory || shouldFold(event));
-        if (pending && housekeepingKind(event) && (awaitingUser || !quietNoticeFailure(event))) {
-            if (awaitingUser || pending.get(event.convo_id)?.seq === event.seq) {
+        const housekeeping = pending && housekeepingNotice(event);
+        if (housekeeping === "ambiguous") {
+            run = undefined;
+            events.push({ ...event, payload: { ...event.payload, quietStandalone: true } });
+            continue;
+        }
+        if (housekeeping === "sending" || housekeeping === "resuming") {
+            if (awaitingUser || pending?.get(event.convo_id)?.seq === event.seq) {
                 run = undefined;
                 events.push({ ...event, payload: { ...event.payload, quietHousekeeping: true } });
             }
@@ -251,7 +253,7 @@ export function chatQuiet(transcript: readonly JournalEvent[], all: readonly Jou
             (event.type !== "item" &&
                 !isOperatorEvent(event) &&
                 quietSystemEvent(event, true) &&
-                quietNoticeFailure(event) &&
+                (housekeepingNotice(event) === "resume_failed" || quietNoticeFailure(event)) &&
                 !needsUser(event, true)),
         true,
         all,

@@ -11,18 +11,26 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { isRenderableItemMarker, type ItemCardFold } from "../../tracker/cards";
-import { agentChatCardKey, parseAgentChatRequest, settledChatAsk, type AgentChatResolution } from "../../agent-chat";
+import {
+    agentChatCardKey,
+    agentChatFromLabel,
+    agentChatToLabel,
+    parseAgentChatRequest,
+    settledChatAsk,
+    type AgentChatResolution,
+} from "../../agent-chat";
 import type { CoordinatorDecision } from "../../coordinator-consent";
 import { isPeopleCardPayload } from "../../people-card";
 import { foldReleasedActions, readQueueCard } from "../../queued-release";
 import { asNumber, asString, isObject, spawnOutcomeKind, type EventPayload, type JournalEvent } from "../../types";
 import { liveReplyActions, type ItemDetail } from "../../tracker/card-detail";
+import { newestActionSet, offeredItemActions } from "../../tracker/format";
 import { isPersonSender } from "../../room-sender";
 import { malformedAgentRequest } from "./quiet-system";
 
 const OTHER_KINDS = ["question", "decision", "notice"];
 
-function personWrote(event: JournalEvent, p: EventPayload): boolean {
+export function personWrote(event: JournalEvent, p: EventPayload): boolean {
     return (
         p.by === "user" ||
         event.sender.startsWith("user:") ||
@@ -33,6 +41,20 @@ function personWrote(event: JournalEvent, p: EventPayload): boolean {
 
 function itemAwaitsPerson(p: EventPayload, detail: ItemDetail | undefined): boolean {
     if (!detail || p.awaiting === "user" || detail.item.awaiting === "user") return true;
+    if (createdTask(p) && detail.item.state === "open") {
+        const { item, comments } = detail;
+        const thread = comments.filter(
+            (entry) => entry.author !== "user" || (!entry.contributor && !entry.attribution),
+        );
+        const current = newestActionSet(item, offeredItemActions(item), thread);
+        if (current?.commentId === null && !current.answered) return true;
+        return Boolean(
+            liveReplyActions(
+                detail,
+                comments.find((entry) => entry.id === current?.commentId),
+            ),
+        );
+    }
     const id = isObject(p.comment) ? asString(p.comment.id) : "";
     const comment = detail.comments.find((entry) => entry.id === id);
     return Boolean(liveReplyActions(detail, comment));
@@ -205,11 +227,25 @@ export function collapseApproved(
         const kind = asString(event.payload.kind) === "agent_chat" ? "invite" : "spawn";
         const summary = fold.backgroundText || fold.text;
         const task = asString(event.payload.task).trim();
+        const request = includeTerminal && kind === "invite" ? parseAgentChatRequest(event.payload) : undefined;
+        const body = request
+            ? [
+                  summary,
+                  `From: ${agentChatFromLabel(request)}`,
+                  `To: ${agentChatToLabel(request)}`,
+                  request.topic && `About: ${request.topic}`,
+                  request.justification && `Why: ${request.justification}`,
+              ]
+                  .filter(Boolean)
+                  .join("\n")
+            : task && !summary.endsWith(`: ${task}`)
+              ? `${summary}\n\n${task}`
+              : summary;
         return {
             ...event,
             type: "text",
             payload: {
-                body: task && !summary.endsWith(`: ${task}`) ? `${summary}\n\n${task}` : summary,
+                body,
                 quietDone: true,
                 // The collapsed line keeps an Open link to the new room.
                 ...(fold.roomId ? { quietOpen: fold.roomId } : {}),

@@ -88,7 +88,7 @@ export function answeredLabel(comment: TrackerComment, thread: readonly TrackerC
 export function liveReplyActions(detail: ItemDetail, comment: TrackerComment | undefined) {
     if (!detail || detail.item.state !== "open" || !comment || answeredLabel(comment, detail.comments)) return;
     const actions = newestActionSet(detail.item, [], detail.comments);
-    return actions?.commentId === comment.id && !actions.answered ? actions : undefined;
+    return actions?.commentId === comment.id ? actions : undefined;
 }
 
 interface CardDetails {

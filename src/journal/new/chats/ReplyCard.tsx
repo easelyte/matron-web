@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { StructuredChatEvents } from "../../chats-look";
 import type { MatronJournalClient } from "../../client";
 import {
     asNumber,
@@ -25,6 +26,7 @@ import { closedStatusLabel, needsApprovalKey, newestActionSet } from "../../trac
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
 import { MediaTile } from "./ChatMedia";
 import { TrackerGlyph } from "../../tracker/glyphs";
+import { personWrote } from "./quiet-cuts";
 import "./reply-cards.pcss";
 
 import {
@@ -51,6 +53,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     const managed = details?.items.has(num) === true;
     const detail = managed ? (details?.items.get(num) ?? null) : localDetail;
     const [showMore, setShowMore] = useState(false);
+    const batchQuiet = useContext(StructuredChatEvents);
     const inQuietDisclosure = payload.quietDone === true;
     const expanded = inQuietDisclosure || showMore;
     const [overflow, setOverflow] = useState(false);
@@ -101,6 +104,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     const mediaCorpus = useMemo(() => (detail ? buildTrackerMediaCorpus(detail.item, detail.comments) : []), [detail]);
     const { value: mediaViewerValue, viewer } = useMediaViewerState(client, mediaCorpus);
     const comment = detail?.comments.find((entry) => entry.id === id);
+    const showOwnReply = batchQuiet && (comment?.author === "user" || personWrote(event, payload));
     const body = comment?.body ?? asString(marker.body);
     const visual = mediaCorpus.filter(
         (item) =>
@@ -248,7 +252,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                     {status}
                 </span>
             </div>
-            {(!answered || inQuietDisclosure) && (
+            {(!answered || inQuietDisclosure || showOwnReply) && (
                 <MediaViewerContext.Provider value={mediaViewerValue}>
                     {showPicture && (
                         <div className="mn_ReplyImage">
