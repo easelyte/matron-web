@@ -271,11 +271,47 @@ async function checkQuietMode() {
             console.log("quiet mode", "day dividers left with nothing under them");
             failures++;
         }
-        const folds = list.locator(".mj_QuietFold");
+    } finally {
+        await notices.context.close();
+    }
+    const { context, page } = await openMode("quiet", "eventRows=live");
+    const steps = await page.locator(".mj_ToolCard, .mj_TurnCard, .mj_SystemGroup").count();
+    if (steps) {
+        console.log("quiet mode working", "still shows", steps, "step or system rows");
+        failures++;
+    }
+    if (!(await page.locator(".mj_ChatView_messageList .mj_EventTile").first().isVisible())) {
+        console.log("quiet mode working", "answer missing");
+        failures++;
+    }
+    if (!(await page.locator('[data-spec="chat.activity"]').isVisible())) {
+        console.log("quiet mode working", "working pill missing");
+        failures++;
+    }
+    await context.close();
+}
+
+async function checkQuietFoldSpacing() {
+    const { context, page } = await openMode("quiet", "chat=c-coord&coordinatorQuiet=spacing");
+    try {
+        const folds = page.locator(".mj_QuietFold");
+        const mixedFold = folds.filter({ hasText: "Session was idle, auto-resuming." });
+        await mixedFold.locator("summary").click();
+        for (const label of [
+            "Routine briefing: no open decisions.",
+            "Session was idle, auto-resuming.",
+            "#7 Upstream bridge",
+            "Memory saved: Release checklist",
+        ]) {
+            await mixedFold.getByText(label, { exact: true }).waitFor();
+        }
+        const foldLines = folds.locator(".mj_QuietFoldLine");
         const alignmentIssues = await folds.evaluateAll((groups) =>
             groups.flatMap((group) => {
                 group.open = true;
                 let textColumn;
+                let previousTop;
+                let firstPitch;
                 return [...group.querySelectorAll(".mj_QuietFoldLine")].flatMap((line) => {
                     const head = line.querySelector(".mj_QuietFoldHead");
                     const time = head?.querySelector("time");
@@ -301,15 +337,29 @@ async function checkQuietMode() {
                         Math.abs(baseline(time) - textBaseline) <= 1 &&
                         Math.abs(baseline(icon) - textBaseline) <= 1 &&
                         Math.abs(text.left - textColumn) <= 1;
+                    const { top, height } = head.getBoundingClientRect();
+                    const pitch = previousTop === undefined ? undefined : top - previousTop;
+                    firstPitch ??= pitch;
+                    previousTop = top;
+                    const evenPitch =
+                        pitch === undefined || (pitch >= 32 && pitch <= 36 && Math.abs(pitch - firstPitch) <= 2);
+                    const area = getComputedStyle(head, "::after");
+                    const hitHeight = height - parseFloat(area.top) - parseFloat(area.bottom);
                     const tapTarget =
                         head.tagName !== "BUTTON" ||
-                        (head.hasAttribute("aria-expanded") && head.getBoundingClientRect().height >= 44);
-                    return aligned && tapTarget ? [] : [line.dataset.eventId];
+                        (head.hasAttribute("aria-expanded") && area.content !== "none" && hitHeight >= 44);
+                    return aligned && evenPitch && tapTarget
+                        ? []
+                        : [{ id: line.dataset.eventId, aligned, pitch, hitHeight }];
                 });
             }),
         );
-        if (!folded.length || alignmentIssues.length) {
-            console.log("quiet mode at 390px", "entries with misaligned columns or small tap targets", alignmentIssues);
+        if (!(await foldLines.count()) || alignmentIssues.length) {
+            console.log(
+                "quiet mode at 390px",
+                "entries with misaligned columns, uneven pitch or small tap targets",
+                alignmentIssues,
+            );
             failures++;
         }
 
@@ -318,7 +368,10 @@ async function checkQuietMode() {
             console.log("quiet mode at 390px", "expandable entry button missing");
             failures++;
         } else {
-            await button.locator("time").click();
+            await button.scrollIntoViewIfNeeded();
+            const row = await button.boundingBox();
+            // Tap just outside the visible row, inside its extended hit area.
+            await page.mouse.click(row.x + row.width / 2, row.y - 3);
             const expanded = await button.evaluate((head) => {
                 const preview = head.querySelector(".mj_QuietFoldPreview").getBoundingClientRect();
                 const full = head.nextElementSibling.getBoundingClientRect();
@@ -335,27 +388,13 @@ async function checkQuietMode() {
             }
         }
     } finally {
-        await notices.context.close();
+        await context.close();
     }
-    const { context, page } = await openMode("quiet", "eventRows=live");
-    const steps = await page.locator(".mj_ToolCard, .mj_TurnCard, .mj_SystemGroup").count();
-    if (steps) {
-        console.log("quiet mode working", "still shows", steps, "step or system rows");
-        failures++;
-    }
-    if (!(await page.locator(".mj_ChatView_messageList .mj_EventTile").first().isVisible())) {
-        console.log("quiet mode working", "answer missing");
-        failures++;
-    }
-    if (!(await page.locator('[data-spec="chat.activity"]').isVisible())) {
-        console.log("quiet mode working", "working pill missing");
-        failures++;
-    }
-    await context.close();
 }
 
 try {
     await checkQuietMode();
+    await checkQuietFoldSpacing();
     for (const [platform, width, height, dev] of [
         ["web", 1280, 860, "web"],
         ["iphone", 390, 844, "phone"],

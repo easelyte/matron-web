@@ -345,7 +345,9 @@ export function QuietFold({
                   asString(p.display_path) ||
                   event.type.replaceAll("_", " ");
         const itemTitle = event.type === "item" ? cardDetails?.items.get(asNumber(p.num))?.item.title : undefined;
-        const entry = compact && !legacyHousekeepingNotice(event) ? foldEntryText(event, itemTitle) : undefined;
+        const legacyHousekeeping = compact && legacyHousekeepingNotice(event);
+        const entry = compact && !legacyHousekeeping ? foldEntryText(event, itemTitle) : undefined;
+        const preview = legacyHousekeeping && glyph === "·" ? noticeText(text) || text : text;
         const expanded = expandedEntries.has(event.seq);
         const columns = (
             <>
@@ -389,7 +391,9 @@ export function QuietFold({
                         {event.type === "item" ? (
                             open && renderItem?.(event)
                         ) : (
-                            <span className="mj_QuietFoldPreview">{text.trim().split("\n", 1)[0].slice(0, 140)}</span>
+                            <span className="mj_QuietFoldPreview">
+                                {preview.trim().split("\n", 1)[0].slice(0, 140)}
+                            </span>
                         )}
                     </div>
                 )}

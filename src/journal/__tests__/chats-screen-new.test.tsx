@@ -2170,15 +2170,16 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
 
     it.each([false, true])("preserves legacy housekeeping in Quiet (Coordinator: %s)", async (coordinator) => {
         await lookOn();
-        const wake = "⏳ Session was idle, auto-resuming.";
+        const wake = "Session was idle, auto-resuming.";
+        const wakeWithIcon = `⏳ ${wake}`;
         const sending = "📬 Sending 2 queued messages:";
         const events: JournalEvent[] = [
             ...EVENTS,
-            { ...EVENTS[1], seq: 3, payload: { body: wake } },
+            { ...EVENTS[1], seq: 3, payload: { body: wakeWithIcon } },
             {
                 ...EVENTS[1],
                 seq: 4,
-                payload: { body: wake, notice: { kind: "session", icon: "⏳", summary: wake } },
+                payload: { body: wakeWithIcon, notice: { kind: "session", icon: "⏳", summary: wakeWithIcon } },
             },
             {
                 ...EVENTS[1],

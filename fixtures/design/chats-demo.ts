@@ -230,7 +230,7 @@ function demoQuestion(
     } as unknown as TrackerItem;
 }
 
-export function coordinatorQuietEvents(convoId: string, username: string): JournalEvent[] {
+export function coordinatorQuietEvents(convoId: string, username: string, spacing = false): JournalEvent[] {
     const reply = (body: string, ...kinds: string[]): JournalEvent["payload"] => ({
         body,
         from: "assistant",
@@ -253,6 +253,25 @@ export function coordinatorQuietEvents(convoId: string, username: string): Journ
         ["text", notice("error", "Message not delivered · try again")],
         ["prompt", { question: "Share the release notes?", options: ["Share", "Wait"] }],
     ];
+    if (spacing) {
+        rows.splice(
+            5,
+            0,
+            ["text", notice("session", "⏳ Session was idle, auto-resuming.")],
+            [
+                "item",
+                {
+                    num: 7,
+                    title: "Upstream bridge",
+                    action: "commented",
+                    by: "agent",
+                    comment: { body: "Ready for review." },
+                },
+                "journal",
+            ],
+            ["memory", { action: "saved", name: "Release checklist" }],
+        );
+    }
     return rows.map(([type, payload, sender = "agent:alice"], index) => ({
         convo_id: convoId,
         seq: index + 1,

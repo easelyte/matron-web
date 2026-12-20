@@ -307,7 +307,10 @@ try {
             await folded.waitFor();
             if (width === 390) {
                 const entry = folded.locator("button.mj_QuietFoldEntry");
-                const shortHeight = (await entry.boundingBox()).height;
+                const hitHeight = await entry.evaluate((button) => {
+                    const area = getComputedStyle(button, "::after");
+                    return button.getBoundingClientRect().height - parseFloat(area.top) - parseFloat(area.bottom);
+                });
                 const preview = entry.locator(".mj_QuietFoldPreview");
                 const metrics = await preview.evaluate((node) => {
                     const extra = document.createTextNode(" A longer update about the release.".repeat(8));
@@ -319,7 +322,7 @@ try {
                     extra.remove();
                     return { lines, overflow, ellipsis: getComputedStyle(node).textOverflow };
                 });
-                check("phone preview tap target is at least 44px", shortHeight >= 44, true);
+                check("phone preview tap target is at least 44px", hitHeight >= 44, true);
                 check("phone long preview stays on one line", metrics.lines, 1);
                 check("phone long preview overflows its row", metrics.overflow, true);
                 check("phone long preview ends in an ellipsis", metrics.ellipsis, "ellipsis");
