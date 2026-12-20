@@ -1074,7 +1074,7 @@ const ConversationRow = React.memo(function ConversationRow({
                     <SubRowStatus conversation={conversation} />
                 ) : pin ? (
                     <span className="mj_ConversationListPinGlyph mj_PinGlyph" aria-hidden="true">
-                        {pinGlyph(pin)}
+                        {conversation.parent_convo_id && !pin.emoji.trim() ? <V6Icon name="helper" /> : pinGlyph(pin)}
                     </span>
                 ) : pinned ? (
                     <span className="mj_ConversationListPinGlyph">
@@ -3890,7 +3890,7 @@ function HeaderOverflowMenu({
                                 aria-checked={helperListShown}
                                 onClick={() => act(() => toggleHelperList(helperParentId))}
                             >
-                                <Icon />
+                                <V6Icon name="helper" />
                                 Helper sessions ({helperCount})
                             </button>
                         )}
@@ -5095,7 +5095,7 @@ function SubChatHeader({
             titleNode={
                 namedTitle ?? (selected ? <TaggedTitle conversation={selected} agents={state.agents} /> : undefined)
             }
-            titleGlyph="↳"
+            titleGlyph={<V6Icon name="helper" />}
             titleBadge={<span className="mj_HeaderSubagentBadge">subagent</span>}
             subtitle={
                 <>

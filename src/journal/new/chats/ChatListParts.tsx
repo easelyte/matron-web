@@ -33,6 +33,7 @@ import { displayRawTitle, displayTitle } from "../../SessionTag";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { Avatar } from "../../Avatar";
+import { V6Icon } from "../../v6-icons";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import { CoordinatorIcon } from "../shell/rail-icons";
 import {
@@ -172,11 +173,17 @@ export function ChatRow({
                             mediaId={room ? undefined : boxAvatar}
                             fallback={
                                 pin ? (
-                                    pinGlyph(pin)
+                                    conversation.parent_convo_id && !pin.emoji.trim() ? (
+                                        <V6Icon name="helper" />
+                                    ) : (
+                                        pinGlyph(pin)
+                                    )
                                 ) : pinned ? (
                                     <PinIcon />
                                 ) : room ? (
                                     <ConversationsIcon />
+                                ) : conversation.parent_convo_id ? (
+                                    <V6Icon name="helper" />
                                 ) : (
                                     boxInitial(boxName)
                                 )

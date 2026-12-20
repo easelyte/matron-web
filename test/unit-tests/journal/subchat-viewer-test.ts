@@ -102,6 +102,7 @@ describe("read-only subchat viewer", () => {
         // the subtitle ("of Parent"), and the run-state reads "working"/"done".
         expect(header?.textContent).toContain("Research child");
         expect(header?.querySelector(".mj_HeaderSubagentBadge")?.textContent).toBe("subagent");
+        expect(header?.querySelector(".mj_HeaderTitleGlyph .mj_V6Icon_helper path")).not.toBeNull();
         expect(header?.querySelector(".mj_HeaderParentName")?.textContent).toBe("Parent");
         expect(header?.textContent).toContain(stateLabel);
         // Context is now the leading "ctx" usage meter, not a subtitle text field.

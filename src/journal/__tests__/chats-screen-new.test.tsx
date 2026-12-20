@@ -1036,11 +1036,19 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         expect(container.querySelector(".mj_SubagentPill")).toBeNull();
         expect(await openMenu()).toContain("Helper sessions (1)");
-        expect(document.body.querySelector('[role="menuitemcheckbox"][aria-checked="false"]')?.textContent).toBe(
-            "Helper sessions (1)",
-        );
+        const helperItem = document.body.querySelector('[role="menuitemcheckbox"][aria-checked="false"]');
+        expect(helperItem?.textContent).toBe("Helper sessions (1)");
+        expect(helperItem?.querySelector("svg.mj_V6Icon_helper path")).not.toBeNull();
         await pickMenuItem("Helper sessions (1)");
-        expect(container.querySelector(".mj_SubagentPill")).not.toBeNull();
+        const pill = container.querySelector<HTMLButtonElement>(".mj_SubagentPill")!;
+        await act(async () => pill.click());
+        await settle();
+        const paneHeader = container.querySelector(".mj_SubChatPane_header")!;
+        expect(paneHeader.querySelector("h2")?.textContent).toBe("Review");
+        expect(paneHeader.querySelector("h2 svg.mj_V6Icon_helper path")).not.toBeNull();
+        await act(async () =>
+            paneHeader.querySelector<HTMLButtonElement>('button[aria-label="Close subagent"]')!.click(),
+        );
         // Standard and Developer keep the pills, and have no menu entry for them.
         await act(async () => patchState(client, { userSettings: { notices: true, display_mode: "standard" } }));
         expect(container.querySelector(".mj_SubagentPill")).not.toBeNull();

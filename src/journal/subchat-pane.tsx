@@ -42,6 +42,7 @@ import { CHAT_COLUMN_MIN_WIDTH } from "./subtask";
 import { paneCoversChat, type ChatArea } from "./subchat-area";
 export { paneCoversChat, useChatArea, type ChatArea } from "./subchat-area";
 import { childrenOf, type Conversation, type JournalEvent } from "./types";
+import { V6Icon } from "./v6-icons";
 
 /** One transcript row and its rendered content. */
 export interface SubChatRow {
@@ -226,6 +227,7 @@ export function SubChatPane({
                         )}
                         <div className="mj_SubChatPane_heading">
                             <h2 className="mj_SubChatPane_title">
+                                <V6Icon name="helper" />
                                 {running && <span className="mj_Spinner mj_SubChatPane_spinner" aria-hidden="true" />}
                                 <span className="mj_SubChatPane_titleText">{title}</span>
                             </h2>
