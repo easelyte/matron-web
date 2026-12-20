@@ -214,7 +214,7 @@ const METRICS = // evaluated in page: (cfg) => metrics. cfg = selector map
                 ringColor: ring.borderTopColor,
             };
         }
-        const badge = h.querySelector(".mj_ChatTasksToggle .mj_TrackerNeedsYouBadge");
+        const badge = q(h, ".mj_ChatTasksToggle .mj_TrackerNeedsYouBadge")[0];
         if (badge) {
             const b = box(badge);
             const glyph = box(badge.closest("button").querySelector("svg"));
@@ -536,6 +536,13 @@ for (const theme of ["light", "dark"])
                 };
             });
             const gaps = layout.buttons.slice(1).map((b, i) => b.l - layout.buttons[i].r);
+            const actions = await page
+                .locator(".mj_ChatHeader .mj_HeaderControls button:visible")
+                .evaluateAll((buttons) =>
+                    buttons.map((button) => button.getAttribute("aria-label")?.replace(/, \d+ need you$/, "")),
+                );
+            const expectedActions = ["Search in chat", "Media, files and links", "Usage", "Conversation actions"];
+            if (!close(actions, expectedActions)) failures.push(`${name}: phone actions ${actions}`);
             const even = gaps.every((g) => Math.abs(g - gaps[0]) <= 1);
             if (!even || gaps.some((g) => g < 0)) failures.push(`${name}: phone actions not evenly spaced ${gaps}`);
             if (layout.buttons.at(-1).r > layout.header.r - 12)
@@ -554,7 +561,7 @@ for (const theme of ["light", "dark"])
         const titleX = fullGeometry[width].titleX;
         // Where this header differs from the prototype by design, the expectation is this header's
         // own ladder, not a skipped check: the mission chip (its gap while its number shows, its
-        // name from 507) and the button count (Rooms are in ⋯; a phone folds Compact below 413).
+        // name from 507) and the button count (Rooms stay in ⋯, and the 390px row fits three actions plus ⋯).
         const detailPane = width >= 778 ? Math.max(416, width - 517) : width - 82;
         const chipRow = width <= 700 ? detailPane - 50 : detailPane;
         const own = {
@@ -575,8 +582,11 @@ for (const theme of ["light", "dark"])
         const dark = theme === "dark";
         const surface = dark ? "rgb(28, 36, 49)" : "rgb(255, 255, 255)";
         const line = dark ? "rgb(44, 54, 70)" : "rgb(216, 209, 197)";
-        const checks = [
-            [
+        const checks = [];
+        if (width === 390) {
+            if (measured.badge) failures.push(`${name}: the folded Tasks control still shows its badge`);
+        } else {
+            checks.push([
                 measured.badge,
                 {
                     w: 17,
@@ -591,9 +601,7 @@ for (const theme of ["light", "dark"])
                     shadow: `${surface} 0px 0px 0px 2px`,
                 },
                 "Tasks badge",
-            ],
-        ];
-        if (width !== 390) {
+            ]);
             checks.push([
                 measured.avatarPaint,
                 {

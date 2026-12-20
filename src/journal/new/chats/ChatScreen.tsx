@@ -207,8 +207,12 @@ export function usageWord(meter: { id?: string | null; label: string }): string 
 }
 
 /** The Usage details button's gauge. */
-export function GaugeGlyph(): React.ReactElement {
+function GaugeGlyph(): React.ReactElement {
     return <PrototypeIcon name="gauge" />;
+}
+
+export function UsageGlyph(): React.ReactElement {
+    return <RingIcon />;
 }
 
 /** The header's Tasks, Files, Compact and ⋯ drawings, at the design's 1.5 stroke. */
@@ -323,7 +327,7 @@ export function SenderInitial({
  * The ⋯ menu's first items: the header actions that have moved out of the row, with the names and
  * actions of the buttons they stand in for. A missing handler hides its item. The desktop lists
  * them in the row's priority order (Tasks, Media, Compact, Rooms, the mission, then Session status
- * once its gauge has left); the phone keeps Rooms, Media, Usage and Compact.
+ * once its gauge has left); the phone keeps Rooms and Compact ahead of the other folded actions.
  */
 export function NarrowHeaderItems({
     onFiles,
@@ -372,7 +376,7 @@ export function NarrowHeaderItems({
             onPointerCancel={trackOpeningPointer}
             onClick={onUsage}
         >
-            {phone ? <RingIcon /> : <GaugeGlyph />}
+            {phone ? <UsageGlyph /> : <GaugeGlyph />}
             {phone ? "Usage" : "Session status"}
         </button>
     );
@@ -390,6 +394,12 @@ export function NarrowHeaderItems({
             Rooms · {roomCount}
         </button>
     );
+    const tasks = onTasks && (
+        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onTasks}>
+            <TasksGlyph />
+            Tasks and decisions
+        </button>
+    );
     return (
         <>
             {rooms}
@@ -398,15 +408,11 @@ export function NarrowHeaderItems({
                 <>
                     {files}
                     {usage}
+                    {tasks}
                 </>
             ) : (
                 <>
-                    {onTasks && (
-                        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onTasks}>
-                            <TasksGlyph />
-                            Tasks and decisions
-                        </button>
-                    )}
+                    {tasks}
                     {files}
                     {mission && (
                         <button
@@ -771,19 +777,17 @@ export function headerUsageCompact(client: MatronJournalClient, hasContext: bool
 }
 
 /**
- * Bind the actions that have left the row (and the phone-only Usage entry) to the ⋯ menu. `hidden`
- * is the fit's list (the phone's steps map onto Rooms, Compact and Media; see phoneHiddenItems).
+ * Bind the actions that have left the row to the ⋯ menu.
  */
 export function narrowHeaderItems(
     client: MatronJournalClient,
     conversationId: string | undefined,
     hidden: readonly string[],
     hasCompact: boolean,
-    hasUsage: boolean,
     openFiles: (id: string) => void,
     phone: boolean,
     roomCount: number,
-    desktop: { onTasks?: () => void; mission?: { label: string; open: () => void } } = {},
+    actions: { onTasks?: () => void; mission?: { label: string; open: () => void } } = {},
 ):
     | ((
           pick: (run: () => void) => void,
@@ -798,9 +802,9 @@ export function narrowHeaderItems(
     const foldRooms = moved.has("rooms") && roomCount > 0;
     const foldCompact = moved.has("compact") && hasCompact;
     const foldFiles = moved.has("media");
-    const foldTasks = !phone && moved.has("tasks") && desktop.onTasks;
-    const foldMission = !phone && moved.has("mission") && desktop.mission;
-    const foldUsage = hasUsage || (!phone && moved.has("gauge"));
+    const foldTasks = moved.has("tasks") && actions.onTasks;
+    const foldMission = !phone && moved.has("mission") && actions.mission;
+    const foldUsage = moved.has("gauge");
     if (!conversationId || !(foldRooms || foldFiles || foldCompact || foldUsage || foldTasks || foldMission))
         return undefined;
     return (pick, menu) => (
@@ -808,9 +812,9 @@ export function narrowHeaderItems(
             phone={phone}
             roomCount={roomCount}
             onRooms={foldRooms ? menu.openRooms : undefined}
-            onTasks={foldTasks ? () => pick(desktop.onTasks!) : undefined}
+            onTasks={foldTasks ? () => pick(actions.onTasks!) : undefined}
             mission={
-                foldMission ? { label: desktop.mission!.label, open: () => pick(desktop.mission!.open) } : undefined
+                foldMission ? { label: actions.mission!.label, open: () => pick(actions.mission!.open) } : undefined
             }
             onFiles={
                 foldFiles

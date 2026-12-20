@@ -63,6 +63,7 @@ export {
     StopGlyph,
     UsagePanel,
     UsageGaugeButton,
+    UsageGlyph,
     TasksGlyph,
     usageWord,
 } from "./ChatScreen";
@@ -85,7 +86,6 @@ export {
     namedChatTitle,
     newHeaderMeters,
     observeHeaderFit,
-    phoneHiddenItems,
 } from "./header-fit";
 export { ItemRef } from "./item-ref";
 export { SummaryBody, summaryBlocks } from "./SummaryBody";

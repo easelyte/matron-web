@@ -22,31 +22,25 @@ import {
 } from "../../../src/journal/new/chats/header-fit";
 
 describe("phone header action fit", () => {
+    const actions: HeaderItemKey[] = ["tasks", "requests", "gauge", "compact", "find", "media"];
+
     it.each([
-        [216, 2],
-        [215, 3],
-        [180, 3],
-        [179, 4],
-        [144, 4],
-        [143, 5],
-    ])("fits %i px of controls at step %i", (available, step) => {
-        expect(phoneHeaderStep(available, 36, true, true)).toBe(step);
+        [252, 6, []],
+        [251, 5, ["compact"]],
+        [215, 4, ["tasks", "compact"]],
+        [179, 3, ["gauge", "tasks", "compact"]],
+        [143, 2, ["media", "gauge", "tasks", "compact"]],
+        [107, 1, ["requests", "media", "gauge", "tasks", "compact"]],
+        [0, 1, ["requests", "media", "gauge", "tasks", "compact"]],
+    ])("fits %i px of controls into %i action slots plus ⋯", (available, step, hidden) => {
+        expect(phoneHeaderStep(available, 36)).toBe(step);
+        expect(phoneHiddenItems(step, actions)).toEqual(hidden);
     });
 
-    it("does not reserve space for absent rooms or compact", () => {
-        expect(phoneHeaderStep(180, 36, false, true)).toBe(2);
-        expect(phoneHeaderStep(179, 36, false, true)).toBe(4);
-        expect(phoneHeaderStep(180, 36, true, false)).toBe(2);
-        expect(phoneHeaderStep(179, 36, true, false)).toBe(3);
-        expect(phoneHeaderStep(144, 36, false, false)).toBe(2);
-        expect(phoneHeaderStep(143, 36, false, false)).toBe(5);
-    });
-
-    it("names the actions each phone step has moved into the menu", () => {
-        expect(phoneHiddenItems(2)).toEqual([]);
-        expect(phoneHiddenItems(3)).toEqual(["rooms"]);
-        expect(phoneHiddenItems(4)).toEqual(["rooms", "compact"]);
-        expect(phoneHiddenItems(5)).toEqual(["rooms", "compact", "media"]);
+    it("gives available actions the slots of absent actions", () => {
+        expect(phoneHiddenItems(2, ["find", "media", "gauge", "tasks"])).toEqual(["gauge", "tasks"]);
+        expect(phoneHiddenItems(3, ["find", "requests", "tasks", "compact"])).toEqual(["compact"]);
+        expect(phoneHiddenItems(4, ["find", "media", "tasks"])).toEqual([]);
     });
 });
 
@@ -339,7 +333,7 @@ describe("observeHeaderFit", () => {
             await Promise.resolve();
             flush();
         };
-        const stop = observeHeaderFit(header, true, true, jest.fn());
+        const stop = observeHeaderFit(header, jest.fn());
         try {
             flush();
             media.focus();
@@ -390,7 +384,7 @@ describe("observeHeaderFit", () => {
         const gauge = header.querySelector<HTMLElement>('[data-header-item="gauge"]')!;
         const media = header.querySelector<HTMLElement>('[data-header-item="media"]')!;
         const panel = gauge.querySelector<HTMLElement>(".panel")!;
-        const stop = observeHeaderFit(header, true, true, jest.fn());
+        const stop = observeHeaderFit(header, jest.fn());
         try {
             flush();
             panel.focus();
@@ -442,7 +436,7 @@ describe("observeHeaderFit", () => {
         const rangeRect = Range.prototype.getBoundingClientRect;
         Range.prototype.getBoundingClientRect = () => ({ width: 300 }) as DOMRect;
         const setFit = jest.fn();
-        const stop = observeHeaderFit(header, true, true, setFit);
+        const stop = observeHeaderFit(header, setFit);
         try {
             // The fit runs inside a narrow passing layout: Media leaves.
             expect(setFit.mock.calls.at(-1)![0](undefined).hidden).toEqual(["media"]);

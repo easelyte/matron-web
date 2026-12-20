@@ -1103,18 +1103,21 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
-    it("moves Files, Compact and the usage into the ⋯ menu on a phone", async () => {
+    it("folds Usage, Tasks and Compact into the ⋯ menu on a phone", async () => {
         setPane(390, 390);
         const client = await render({ sessionStatus: STATUS });
         await lookOn();
         await settle();
 
-        expect(header().querySelector(".mj_MediaBrowserToggle")).toBeNull();
-        expect(header().querySelector(".mj_CompactButton")).toBeNull();
+        expect(header().querySelector(".mj_MediaBrowserToggle:not([hidden])")).not.toBeNull();
+        expect(header().querySelector(".mj_CompactButton:not([hidden])")).toBeNull();
+        expect(header().querySelector(".mj_ChatTasksToggle:not([hidden])")).toBeNull();
+        expect(header().querySelector('[aria-label="Usage"]:not([hidden])')).toBeNull();
         expect(header().querySelector(".mj_UsageCluster")).toBeNull();
 
         const items = await openMenu();
-        expect(items.slice(0, 3)).toEqual(["Compact context", "Media", "Usage"]);
+        expect(items.slice(0, 3)).toEqual(["Compact context", "Usage", "Tasks and decisions"]);
+        expect(items).not.toContain("Media");
         expect(document.body.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
         expect(document.body.querySelector(".mj_ConversationMenu")?.parentElement).toBe(document.body);
         expect(document.body.querySelector(".mj_ConversationMenu > .mj_OverflowSection_separator")).toBeNull();
@@ -1138,9 +1141,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
         expect(document.activeElement).toBe(header().querySelector(".mj_HeaderOverflowTrigger"));
 
-        // Files opens the media browser.
+        // The folded Tasks entry opens the same pane as the inline button.
+        const toggleTasks = jest.spyOn(client, "toggleChatTasks");
         await openMenu();
-        await act(async () => item("Media").click());
+        await act(async () => item("Tasks and decisions").click());
+        expect(toggleTasks).toHaveBeenCalledWith(true);
+
+        await act(async () => header().querySelector<HTMLButtonElement>(".mj_MediaBrowserToggle")!.click());
         expect(document.body.querySelector(".mn_SessionStatusSheet")).toBeNull();
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
     });
@@ -1459,12 +1466,20 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await lookOn();
             await settle();
             expect(header().querySelector('[aria-label="Search in chat"]')).not.toBeNull();
+            if (width === 390) {
+                const controls = header().querySelectorAll(".mj_HeaderControls .mj_IconButton:not([hidden])");
+                expect(Array.from(controls, (button) => button.getAttribute("aria-label"))).toEqual([
+                    "Search in chat",
+                    "Your requests",
+                    "Conversation actions",
+                ]);
+            }
             expect(await openMenu()).toEqual([
                 "Routines",
                 "Quiet",
                 "Everything",
                 // The desktop Coordinator row has no Compact; it is always in the menu.
-                ...(width === 390 ? ["Your requests", "Compact context", "Media", "Usage"] : ["Compact context"]),
+                ...(width === 390 ? ["Compact context", "Media", "Usage", "Tasks and decisions"] : ["Compact context"]),
                 "Notifications",
                 "Model and effort…",
                 "Enable browser tools…",
@@ -1757,8 +1772,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(await openMenu()).toEqual([
             "Rooms · 1",
             "Compact context",
-            "Media",
             "Usage",
+            "Tasks and decisions",
             "Notifications · off",
             "Share",
             "Shared with",
@@ -2173,7 +2188,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                     effort: null,
                 },
                 "quiet",
-                500,
+                600,
             );
             expect(panel.querySelector(".mn_UsagePanel_footer")!.textContent).toBe("Claude Opus");
         });

@@ -284,12 +284,11 @@ try {
                 children: [...el.children].filter(drawn).length,
             };
         });
-        // One fold, not two: the gauge is in the row or in ⋯ as "Usage", never both. At 600 the row has
-        // it and ⋯ does not; at 599 ⋯ has it and the row does not.
+        // The row has one status entry across the breakpoint: the desktop gauge or the phone Usage button.
         await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
         const gauge = await page
             .locator(".mj_ChatHeader")
-            .getByRole("button", { name: "Session status", exact: true })
+            .getByRole("button", { name: wide ? "Session status" : "Usage", exact: true })
             .count();
         const menuStatus = await page
             .locator('.mj_ConversationMenu [role="menuitem"]')
@@ -303,73 +302,90 @@ try {
         await context.close();
     }
 
-    // Phone: the step fold, unchanged.
-    const buttons = [
-        "Search in chat",
-        "Tasks and decisions",
-        "Media, files and links",
-        "Compact conversation",
-        "Conversation actions",
+    const layouts = [
+        {
+            name: "chat",
+            fixture: "status=1&usage=1&title=short&header=reference",
+            edges: [341, 377, 413, 449],
+            actions: ["Media", "Usage", "Tasks and decisions", "Compact context"],
+            alwaysInMenu: ["Rooms · 2"],
+        },
+        {
+            name: "Quiet Coordinator",
+            fixture: "chat=c-coord&quietreq=menu&mode=quiet&status=1&usage=1",
+            // At 390 only Find and Your requests fit. Quiet keeps Compact in the menu.
+            widths: [320, 390, 430, 448, 486, 599],
+            edges: [390, 430, 448, 486],
+            actions: ["Your requests", "Media", "Usage", "Tasks and decisions"],
+            alwaysInMenu: ["Compact context"],
+        },
     ];
-    const foldOrder = [buttons[3], buttons[2]];
+    const buttonLabels = {
+        "Your requests": "Your requests",
+        Media: "Media, files and links",
+        Usage: "Usage",
+        "Tasks and decisions": "Tasks and decisions",
+        "Compact context": "Compact conversation",
+    };
     for (const theme of ["light", "dark"]) {
-        const edges = [413, 377];
-        const widths = [599, ...edges.flatMap((edge) => [edge, edge - 1]), 450, 390];
-        const { page, context } = await openPage(browser, {
-            viewport: { width: widths[0], height: 860 },
-            now: NOW,
-            theme,
-            url: base + "/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&title=short&header=reference",
-        });
-        const header = page.locator(".mj_ChatHeader");
-        const trigger = header.getByRole("button", { name: "Conversation actions" });
-        // Phone conversation menus are direct body children.
-        const menu = page.locator("body > .mj_ConversationMenu.mj_HeaderMenu_portal");
-        await trigger.click();
-        for (const width of [...widths, ...widths.slice().reverse()]) {
-            await page.setViewportSize({ width, height: 860 });
+        for (const { name, fixture, widths: samples, edges, actions, alwaysInMenu } of layouts) {
+            const widths = samples ?? [599, ...edges.flatMap((edge) => [edge, edge - 1]), 390];
+            const { page, context } = await openPage(browser, {
+                viewport: { width: widths[0], height: 860 },
+                now: NOW,
+                theme,
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&${fixture}&theme=${theme}`,
+            });
+            const header = page.locator(".mj_ChatHeader");
+            const trigger = header.getByRole("button", { name: "Conversation actions" });
+            const menu = page.locator("body > .mj_ConversationMenu.mj_HeaderMenu_portal");
+            const menuOrder = [
+                "Your requests",
+                "Rooms · 2",
+                "Compact context",
+                "Media",
+                "Usage",
+                "Tasks and decisions",
+            ];
+            const controls = ".mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton):visible";
+            const visible = () =>
+                header
+                    .locator(controls)
+                    .evaluateAll((buttons) =>
+                        buttons.map((button) => button.getAttribute("aria-label")?.replace(/, \d+ need you$/, "")),
+                    );
             await settle(page);
-            const name = `${theme} phone ${width}`;
-            const folded = foldOrder.filter((_, i) => width < edges[i]);
-            const bar = buttons.filter((button) => !folded.includes(button));
-            await page
-                .waitForFunction(
-                    (expected) => {
-                        const actual = [
-                            ...document.querySelectorAll(
-                                ".mj_ChatHeader .mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton)",
-                            ),
-                        ]
-                            .filter((button) => button.getBoundingClientRect().width > 0)
-                            .map((button) => button.getAttribute("aria-label"));
-                        return JSON.stringify(actual) === JSON.stringify(expected);
-                    },
-                    bar,
-                    { timeout: 3000 },
-                )
-                .catch(() => {});
-            if (!(await menu.isVisible())) await trigger.click();
-            const visible = await header
-                .locator(".mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton):visible")
-                .evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label")));
-            check(name + " header width", Math.round((await header.boundingBox()).width), width);
-            check(name + " bar", visible, bar);
-            const labels = ["Rooms · 2", "Compact context", "Media"];
-            const items = await menu.locator('[role="menuitem"]:visible').allTextContents();
-            const actions = items.map((text) => text.trim()).filter((text) => labels.includes(text));
-            // Rooms are always the first entry, then Compact and Media as they leave the row.
-            const expected = labels.filter((label, i) => i === 0 || folded.includes(foldOrder[i - 1]));
-            check(name + " menu", actions, expected);
-            check(name + " usage", items.filter((text) => text.trim() === "Usage").length, 1);
-            if (shots && theme === "light") {
-                await menu.screenshot({ path: join(shots, `after-menu-${width}.png`) });
-                await trigger.click();
-                await page.mouse.move(0, 0);
-                await header.screenshot({ path: join(shots, `after-${width}.png`) });
-                await trigger.click();
+            await trigger.click();
+            for (const width of [...widths, ...widths.slice().reverse()]) {
+                await page.setViewportSize({ width, height: 860 });
+                await settle(page);
+                const label = `${theme} phone ${name} ${width}`;
+                const shown = actions.filter((_, i) => width >= edges[i]);
+                const bar = ["Search in chat", ...shown.map((action) => buttonLabels[action]), "Conversation actions"];
+                if (!(await menu.isVisible())) await trigger.click();
+                check(label + " header width", Math.round((await header.boundingBox()).width), width);
+                check(label + " bar", await visible(), bar);
+                const items = (await menu.locator('[role="menuitem"]:visible').allTextContents()).map((text) =>
+                    text.trim(),
+                );
+                const expected = menuOrder.filter(
+                    (action) => alwaysInMenu.includes(action) || (actions.includes(action) && !shown.includes(action)),
+                );
+                check(
+                    label + " menu",
+                    items.filter((text) => menuOrder.includes(text)),
+                    expected,
+                );
+                if (shots && name === "chat" && theme === "light") {
+                    await menu.screenshot({ path: join(shots, `after-menu-${width}.png`) });
+                    await trigger.click();
+                    await page.mouse.move(0, 0);
+                    await header.screenshot({ path: join(shots, `after-${width}.png`) });
+                    await trigger.click();
+                }
             }
+            await context.close();
         }
-        await context.close();
     }
 } finally {
     await browser.close();

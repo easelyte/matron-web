@@ -1405,9 +1405,8 @@ Please see LICENSE files in the repository root for full details.
         text-overflow: ellipsis;
     }
 
-    /* Usage stays in the ⋯ menu on a phone. */
-    [data-look="new"] .mj_ChatHeader .mn_UsageGauge {
-        display: none;
+    [data-look="new"] .mj_ChatHeader .mn_PhoneHeaderActions {
+        display: contents;
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
@@ -1420,7 +1419,7 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-label);
     }
 
-    /* The controls: search, tasks and more, in one 44px row. */
+    /* The actions that fit and ⋯ share one 44px row. */
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
         height: var(--matron-height-glass);
         box-sizing: border-box;

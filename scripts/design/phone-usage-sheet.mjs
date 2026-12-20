@@ -22,7 +22,7 @@ const shots = path.join(OUT, "phone-usage-sheet");
 await mkdir(shots, { recursive: true });
 try {
     for (const theme of ["light", "dark"]) {
-        for (const size of SIZES) {
+        for (const size of [{ width: 320, height: 750 }, ...SIZES]) {
             for (const coordinator of [false, true]) {
                 const label = `${size.width} ${theme} ${coordinator ? "coordinator" : "chat"}`;
                 const { page, context, errors, blocked } = await openPage(phone, {
@@ -113,8 +113,16 @@ try {
                     await dialog.waitFor({ state: "detached" });
                     assert.ok(await avatar.evaluate((el) => el === document.activeElement), "focus returns");
                     const overflow = page.getByRole("button", { name: "Conversation actions", exact: true });
+                    const inlineUsage = page.getByRole("button", { name: "Usage", exact: true });
+                    const folded = !(await inlineUsage.isVisible());
+                    const menuUsage = page.getByRole("menuitem", { name: "Usage", exact: true });
                     await overflow.tap();
-                    await page.getByRole("menuitem", { name: "Usage", exact: true }).tap();
+                    assert.equal(await menuUsage.count(), Number(folded), "Usage appears once");
+                    if (folded) await menuUsage.tap();
+                    else {
+                        await overflow.tap();
+                        await inlineUsage.tap();
+                    }
                     await assertStatusSheet(panel);
                     assert.ok(await dialog.getByRole("button", { name: "Compact", exact: true }).isVisible());
                     for (const name of ["Context", "Claude Week", "Claude Fable", "Codex Weekly", "CPU", "RAM"]) {
@@ -123,8 +131,8 @@ try {
                     await dialog.getByRole("button", { name: "Close", exact: true }).tap();
                     await dialog.waitFor({ state: "detached" });
                     assert.ok(
-                        await overflow.evaluate((el) => el === document.activeElement),
-                        "Usage returns focus to ⋯",
+                        await (folded ? overflow : inlineUsage).evaluate((el) => el === document.activeElement),
+                        "Usage restores focus to its opener",
                     );
                     await openStatus();
                     await dialog.getByRole("button", { name: /^Model/ }).tap();

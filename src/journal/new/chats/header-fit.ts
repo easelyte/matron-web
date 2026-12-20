@@ -15,7 +15,7 @@ import { modelWeekId } from "../boxes/model";
 type UsageMeter = NonNullable<SessionStatus["limits"]>[number];
 
 /**
- * What the header shows. The phone keeps its fold steps (0 to 5); the desktop row lists the
+ * What the header shows. On the phone, step counts the available action slots. The desktop row (step 0) lists the
  * items it has moved out (`hidden`) and the subtitle field that ends the line (`tail`), which may
  * end in an ellipsis.
  */
@@ -33,25 +33,16 @@ export function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): N
         .map((entry) => entry.meter);
 }
 
-/** The phone has no inline usage or gauge. Keep the same fold order, counting
- * only actions that exist, and leave the prototype's 16px of title clearance. */
-export function phoneHeaderStep(
-    available: number,
-    buttonWidth: number,
-    hasRooms: boolean,
-    hasCompact: boolean,
-): number {
-    let count = 4 + Number(hasRooms) + Number(hasCompact);
-    if (available >= count * buttonWidth) return 2;
-    count -= Number(hasRooms);
-    if (available >= count * buttonWidth) return 3;
-    count -= Number(hasCompact);
-    return available >= count * buttonWidth ? 4 : 5;
+const PHONE_HEADER_PRIORITY: readonly HeaderItemKey[] = ["find", "requests", "media", "gauge", "tasks", "compact"];
+
+/** The number of action slots on the phone, reserving Find and a separate cell for ⋯. */
+export function phoneHeaderStep(available: number, buttonWidth: number): number {
+    return Math.max(1, Math.min(PHONE_HEADER_PRIORITY.length, Math.floor(available / buttonWidth) - 1));
 }
 
-/** The phone's fold steps as the actions they have moved into ⋯ (Rooms, then Compact, then Media). */
-export function phoneHiddenItems(step: number): HeaderItemKey[] {
-    return [step >= 3 && "rooms", step >= 4 && "compact", step >= 5 && "media"].filter(Boolean) as HeaderItemKey[];
+/** The available actions that did not fit, in priority order. */
+export function phoneHiddenItems(step: number, present: readonly HeaderItemKey[]): HeaderItemKey[] {
+    return PHONE_HEADER_PRIORITY.filter((key) => present.includes(key)).slice(step);
 }
 
 // ---------- The desktop row ----------
@@ -264,14 +255,13 @@ function fitDesktopRow(
 }
 
 /** The phone's fold step, from its natural meta line (see phoneHeaderStep). */
-function phoneStep(header: HTMLElement, content: number, hasRooms: boolean, hasCompact: boolean): number | undefined {
+function phoneStep(header: HTMLElement, content: number): number | undefined {
     const px = (prop: string): number => parseFloat(getComputedStyle(header).getPropertyValue(prop)) || 0;
-    // The phone prototype draws 36px cells in a 44px capsule. Its
-    // folder and usage are already gone; reserve the natural remaining
-    // meta line (including the mission number) or the 6rem title stub.
+    // The phone draws 36px cells in a 44px capsule. Reserve the natural meta line
+    // (including the mission number) or the 6rem title stub.
     const meta = header.querySelector<HTMLElement>(".mj_HeaderMeta");
     const controls = header.querySelector<HTMLElement>(".mj_HeaderControls");
-    const button = controls?.querySelector<HTMLElement>(".mj_IconButton");
+    const button = controls?.querySelector<HTMLElement>(".mj_HeaderOverflowTrigger");
     if (!controls || !button) return;
     let natural = 0;
     if (meta) {
@@ -290,7 +280,7 @@ function phoneStep(header: HTMLElement, content: number, hasRooms: boolean, hasC
             chip.getBoundingClientRect().width +
             (parseFloat(getComputedStyle(chip.parentElement!.parentElement!).columnGap) || 0);
     }
-    const stub = 6 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const stub = 6 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
     const leading = Array.from(
         header.querySelectorAll<HTMLElement>(":scope > .mj_BackButton, :scope > .mn_ChatStatusAvatar"),
     )
@@ -301,23 +291,23 @@ function phoneStep(header: HTMLElement, content: number, hasRooms: boolean, hasC
         content -
         leading.reduce((sum, width) => sum + width, 0) -
         (leading.length + 1) * px("column-gap") -
-        parseFloat(controlStyle.paddingLeft) -
-        parseFloat(controlStyle.paddingRight) -
+        (parseFloat(controlStyle.paddingLeft) || 0) -
+        (parseFloat(controlStyle.paddingRight) || 0) -
         Math.max(stub, natural) -
         16;
-    return phoneHeaderStep(available, button.getBoundingClientRect().width, hasRooms, hasCompact);
+    const buttonWidth = button.getBoundingClientRect().width;
+    return buttonWidth > 0 ? phoneHeaderStep(available, buttonWidth) : undefined;
 }
 
 /**
  * Keeps the header's fit current: on the header's own size (the pane, not the window: the list
  * divider and side panes change it), on any change of its content and on font load. A phone
  * window keeps the phone's fold steps; elsewhere the desktop row is fitted from measured widths
- * (fitDesktopRow). Without layout (no width yet) nothing is set and the caller's estimate stands.
+ * (fitDesktopRow). Before layout, the phone starts with two action slots and the desktop uses
+ * the caller's estimate.
  */
 export function observeHeaderFit(
     header: HTMLElement,
-    hasCompact: boolean,
-    hasRooms: boolean,
     setFit: React.Dispatch<React.SetStateAction<HeaderFit | undefined>>,
 ): () => void {
     let active = true;
@@ -327,7 +317,8 @@ export function observeHeaderFit(
     let last: HeaderFit | undefined;
     const measure = (confirm = false): void => {
         frame = undefined;
-        if (!active || !header.clientWidth) return;
+        const phone = window.innerWidth <= CHAT_PANE_NARROW_PX;
+        if (!active || (!phone && !header.clientWidth)) return;
         // A fit can run inside a passing layout (the shell mid-reflow). When the header is back
         // by the time the ResizeObservers look, they report nothing, so every fit is confirmed
         // by a second one in the next frame.
@@ -339,12 +330,19 @@ export function observeHeaderFit(
             });
         }
         let next: HeaderFit | undefined;
-        if (window.innerWidth <= CHAT_PANE_NARROW_PX) {
+        if (phone) {
             const css = getComputedStyle(header);
             const content =
                 header.clientWidth - parseFloat(css.paddingLeft || "0") - parseFloat(css.paddingRight || "0");
-            const step = phoneStep(header, content, hasRooms, hasCompact);
-            if (step !== undefined) next = { step, hidden: phoneHiddenItems(step) };
+            const step = header.clientWidth ? (phoneStep(header, content) ?? 2) : 2;
+            const present: HeaderItemKey[] = [
+                "find",
+                ...Array.from(
+                    header.querySelectorAll<HTMLElement>(".mj_HeaderControls [data-header-item]"),
+                    (node) => node.dataset.headerItem as HeaderItemKey,
+                ),
+            ];
+            next = { step, hidden: phoneHiddenItems(step, present) };
         } else {
             const focused = header.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
             next = fitDesktopRow(header, confirm || !focused ? undefined : { focused, previous: last?.hidden ?? [] });

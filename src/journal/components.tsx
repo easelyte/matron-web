@@ -3336,13 +3336,16 @@ function HeaderOverflowMenu({
     glyph,
     row,
     fitHidden,
+    phoneControls,
+    phoneUsage,
     statusEntry = false,
 }: {
     /** The chat has no other way into Session status (no model entry, no usage meter). */
     statusEntry?: boolean;
-    /** The new look's desktop row: the items its fit has moved into this menu. Your requests and
-     *  Quiet view are fit items here; a hidden Your requests is listed in the menu. */
+    /** Items the new look has folded into this menu. */
     fitHidden?: readonly string[];
+    phoneControls?: (usage: React.ReactNode) => React.ReactNode;
+    phoneUsage?: HeaderFitProps;
     row?: {
         left: number;
         top: number;
@@ -3478,7 +3481,7 @@ function HeaderOverflowMenu({
         !row || !chatsSkin
             ? []
             : phone
-              ? chatsSkin.phoneHiddenItems(6)
+              ? ["compact", "media", ...(meters.length > 0 ? ["gauge"] : [])]
               : chatsSkin.estimateHeaderFit(row.headerWidth, {
                     present: [
                         "find",
@@ -3585,7 +3588,9 @@ function HeaderOverflowMenu({
             if (opener?.isConnected) opener.focus();
         });
     };
-    const closeRequests = (focus = requestsOpener?.isConnected ? requestsOpener : openerRef.current): void => {
+    const closeRequests = (
+        focus = requestsOpener?.isConnected && !requestsOpener.hidden ? requestsOpener : openerRef.current,
+    ): void => {
         setRequestsOpener(null);
         if (focus) restoreHeaderFocus(focus);
     };
@@ -3614,11 +3619,36 @@ function HeaderOverflowMenu({
             }}
         />
     );
+    const requestsButton = coordinator && chatsSkin && requestsAvailable && !row && (
+        <button
+            className="mj_IconButton"
+            type="button"
+            aria-label="Your requests"
+            aria-haspopup="dialog"
+            aria-expanded={requestsOpener !== null}
+            title="Your requests"
+            onClick={(event) => {
+                close();
+                setRequestsOpener(event.currentTarget);
+            }}
+            data-header-item={fitHidden && "requests"}
+            hidden={fitHidden?.includes("requests")}
+        >
+            <chatsSkin.RequestsGlyph />
+        </button>
+    );
     const renderMenu = (menu: React.ReactElement): React.ReactElement =>
         portal ? createPortal(menu, document.body) : menu;
     return (
         <div
-            className={"mj_HeaderOverflow" + (coordinator && !phone && !row ? " mn_CoordinatorHeaderOverflow" : "")}
+            className={
+                "mj_HeaderOverflow" +
+                (phoneControls
+                    ? " mn_PhoneHeaderActions"
+                    : coordinator && !phone && !row
+                      ? " mn_CoordinatorHeaderOverflow"
+                      : "")
+            }
             tabIndex={portal && row ? -1 : undefined}
             onKeyDown={(event) => {
                 if (!portal || event.key !== "Tab") return;
@@ -3672,29 +3702,38 @@ function HeaderOverflowMenu({
         >
             {coordinator && chatsSkin && !phone && !row && (
                 <span className="mn_CoordinatorHeaderActions">
-                    {requestsAvailable && (
-                        <button
-                            className="mj_IconButton"
-                            type="button"
-                            aria-label="Your requests"
-                            aria-haspopup="dialog"
-                            aria-expanded={requestsOpener !== null}
-                            title="Your requests"
-                            onClick={(event) => setRequestsOpener(event.currentTarget)}
-                            {...(fitHidden && {
-                                "data-header-item": "requests",
-                                hidden: fitHidden.includes("requests"),
-                            })}
-                        >
-                            <chatsSkin.RequestsGlyph />
-                        </button>
-                    )}
+                    {requestsButton}
                     <chatsSkin.QuietToggle
                         allEvents={allEvents}
                         onToggle={() => setAllEvents(!allEvents)}
                         fit={fitHidden && { "data-header-item": "quiet", hidden: fitHidden.includes("quiet") }}
                     />
                 </span>
+            )}
+            {phoneControls && (
+                <>
+                    <span className="mn_CoordinatorHeaderActions">{requestsButton}</span>
+                    {phoneControls(
+                        chatsSkin && phoneUsage && (
+                            <button
+                                className="mj_IconButton"
+                                type="button"
+                                aria-label="Usage"
+                                aria-haspopup="dialog"
+                                title="Usage"
+                                onPointerDown={trackOpeningPointer}
+                                onPointerCancel={trackOpeningPointer}
+                                onClick={(event) => {
+                                    close();
+                                    openStatus(event, event.currentTarget);
+                                }}
+                                {...phoneUsage}
+                            >
+                                <chatsSkin.UsageGlyph />
+                            </button>
+                        ),
+                    )}
+                </>
             )}
             {!row && (
                 <button
@@ -3799,25 +3838,21 @@ function HeaderOverflowMenu({
                                 onAllEvents={(value) => act(() => setAllEvents(value))}
                             />
                         )}
-                        {coordinator &&
-                            chatsSkin &&
-                            (phone || fitHidden?.includes("requests")) &&
-                            !row &&
-                            requestsAvailable && (
-                                <button
-                                    className="mj_ConversationMenu_item"
-                                    type="button"
-                                    role="menuitem"
-                                    aria-haspopup="dialog"
-                                    onClick={() => {
-                                        close();
-                                        setRequestsOpener(openerRef.current);
-                                    }}
-                                >
-                                    <chatsSkin.RequestsGlyph />
-                                    Your requests
-                                </button>
-                            )}
+                        {coordinator && chatsSkin && fitHidden?.includes("requests") && !row && requestsAvailable && (
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitem"
+                                aria-haspopup="dialog"
+                                onClick={() => {
+                                    close();
+                                    setRequestsOpener(openerRef.current);
+                                }}
+                            >
+                                <chatsSkin.RequestsGlyph />
+                                Your requests
+                            </button>
+                        )}
                         {row &&
                             chatsSkin &&
                             chatsSkin.narrowHeaderItems(
@@ -3825,7 +3860,6 @@ function HeaderOverflowMenu({
                                 id,
                                 coordinator && !phone ? [...rowHidden, "compact"] : rowHidden,
                                 Boolean(targetStatus?.context),
-                                phone && meters.length > 0,
                                 () => setFilesOpen(true),
                                 phone,
                                 coordinator || phone ? 0 : rooms.length,
@@ -4525,18 +4559,12 @@ function ChatHeader({
     // Quiet keeps Compact out of the header row: it is the ⋯ menu's second entry.
     const compactInMenu = !!skin && displayMode === "quiet";
     const room = !!(skin && conversation && skin.isRoomConversation(conversation));
-    const compactButton = context && (
-        <CompactButton
-            client={client}
-            contextTokens={context.tokens}
-            iconOnly={controlsFolded || !!skin}
-            glyph={skin && <skin.CompactGlyph />}
-        />
+    const compactButton = !skin && context && (
+        <CompactButton client={client} contextTokens={context.tokens} iconOnly={controlsFolded} />
     );
     const usageNow = useMinuteClock();
     const usageCompact = skin?.headerUsageCompact(client, !!context);
-    // Phone usage lives in the ⋯ menu, independently of the action fold steps.
-    const narrow = !!(skin && collapse.narrow);
+    const narrow = !!skin && phone;
     // The new look's desktop row fits by priority (header-fit); the phone keeps its fold steps.
     const desktop = !!skin && !narrow;
     const roomCount = useConversationRooms(state, convoId ?? "").length;
@@ -4582,15 +4610,17 @@ function ChatHeader({
               }
             : undefined;
     const desktopFit = desktop ? (fit && fit.step === 0 ? fit : estimate) : undefined;
+    const phoneFit = narrow && fit && fit.step > 0 ? fit : undefined;
     const hiddenItems = new Set<string>(desktopFit?.hidden ?? []);
+    const phoneHidden: readonly string[] = phoneFit?.hidden ?? ["gauge", "tasks", "compact"];
     const fitProps = (key: string): HeaderFitProps | undefined =>
-        desktop ? { "data-header-item": key, hidden: hiddenItems.has(key) } : undefined;
+        skin
+            ? { "data-header-item": key, hidden: narrow ? phoneHidden.includes(key) : hiddenItems.has(key) }
+            : undefined;
     useLayoutEffect(() => {
         if (!skin || !headerRef.current) return;
-        return skin.observeHeaderFit(headerRef.current, hasCompact && !compactInMenu, false, setFit);
-    }, [skin, hasCompact, compactInMenu, narrow]);
-    // The phone's fold step: measured, else the pane-width bands.
-    const step = skin && !desktop ? (fit && fit.step > 0 ? fit.step : (collapse.step ?? 0)) : 0;
+        return skin.observeHeaderFit(headerRef.current, setFit);
+    }, [skin, narrow]);
     const [filesFor, setFilesFor] = useState<string>();
     const closeFiles = useCallback(() => setFilesFor(undefined), []);
     const tasksOpen = chatSidePane(state)?.kind === "tasks";
@@ -4600,12 +4630,13 @@ function ChatHeader({
         convoId,
         // Rooms never sit in the header of the new look: they are the first entry of ⋯.
         [
-            ...(desktop ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])] : skin.phoneHiddenItems(step)),
+            ...(desktop
+                ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])]
+                : phoneHidden.filter((key) => key !== "gauge" || hasMeters)),
             "rooms",
             ...(compactInMenu ? ["compact"] : []),
         ],
         hasCompact,
-        narrow && hasMeters,
         setFilesFor,
         phone,
         roomCount,
@@ -4657,6 +4688,33 @@ function ChatHeader({
                 )}
             </>
         ) : undefined;
+    const mediaButton = conversation && (
+        <MediaBrowserButton
+            key={`media:${conversation.id}`}
+            client={client}
+            convoId={conversation.id}
+            glyph={skin && <skin.FilesGlyph />}
+            fit={fitProps("media")}
+        />
+    );
+    const tasksButton = conversation && (
+        <ChatTasksButton
+            client={client}
+            state={state}
+            convoId={conversation.id}
+            glyph={skin && <skin.TasksGlyph />}
+            fit={fitProps("tasks")}
+        />
+    );
+    const fittedCompact = skin && context && !compactInMenu && (narrow || !coordinatorChat) && (
+        <CompactButton
+            client={client}
+            contextTokens={context.tokens}
+            iconOnly
+            glyph={<skin.CompactGlyph />}
+            fit={fitProps("compact")}
+        />
+    );
     const shellNavigation = useContext(MoreNavigationContext);
     const backToProject = shellNavigation?.projectChatBack && shellNavigation.canBack;
     return (
@@ -4675,8 +4733,8 @@ function ChatHeader({
                     (namedTitle ?? (splitTitle(conversationTitle(conversation)).title || title))
                 ) : undefined
             }
-            // A phone's chat header goes without the avatar: the status sheet is in the ⋯ menu, and
-            // the busy dot sits before the box name. The Coordinator keeps its avatar and its tap.
+            // A phone's chat header goes without the avatar: Usage opens the status sheet, and the busy dot
+            // sits before the box name. The Coordinator keeps its avatar and its tap.
             avatar={
                 skin && phone && conversation && !coordinatorChat ? undefined : skin && phone && conversation ? (
                     <skin.PhoneStatusAvatar
@@ -4744,8 +4802,8 @@ function ChatHeader({
                         conversation={conversation}
                         links={missionLinks}
                         glyph={skin && <skin.MissionGlyph />}
-                        compactName={!desktop && step >= 2 && hasMeters}
-                        fit={fitProps("mission")}
+                        compactName={narrow && hasMeters}
+                        fit={desktop ? fitProps("mission") : undefined}
                     />
                 ) : undefined
             }
@@ -4757,27 +4815,14 @@ function ChatHeader({
                 headerControlsInOrder(
                     skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />,
 
-                    skin && hasMeters && (
+                    desktop && hasMeters && (
                         <skin.UsageGaugeButton
                             Disclosure={HeaderDisclosure}
                             panel={usagePanel}
-                            hidden={desktop ? hiddenItems.has("gauge") : undefined}
+                            hidden={hiddenItems.has("gauge")}
                         />
                     ),
-                    context &&
-                        !compactInMenu &&
-                        (desktop
-                            ? !coordinatorChat && (
-                                  <CompactButton
-                                      client={client}
-                                      contextTokens={context.tokens}
-                                      iconOnly
-                                      glyph={<skin.CompactGlyph />}
-                                      fit={fitProps("compact")}
-                                  />
-                              )
-                            : step < 4 && compactButton),
-
+                    desktop && fittedCompact,
                     !skin && !controlsFolded && (
                         <RoomsControl
                             key={`rooms-${conversation.id}`}
@@ -4787,15 +4832,7 @@ function ChatHeader({
                         />
                     ),
                     <>
-                        {(desktop || step < 5) && (
-                            <MediaBrowserButton
-                                key={`media:${conversation.id}`}
-                                client={client}
-                                convoId={conversation.id}
-                                glyph={skin && <skin.FilesGlyph />}
-                                fit={fitProps("media")}
-                            />
-                        )}
+                        {!narrow && mediaButton}
                         {filesFor === conversation.id && (
                             <MediaBrowserPortal
                                 key={`media-menu:${conversation.id}`}
@@ -4805,13 +4842,7 @@ function ChatHeader({
                             />
                         )}
                     </>,
-                    <ChatTasksButton
-                        client={client}
-                        state={state}
-                        convoId={conversation.id}
-                        glyph={skin && <skin.TasksGlyph />}
-                        fit={fitProps("tasks")}
-                    />,
+                    !narrow && tasksButton,
                     !skin && (
                         <ConvoNotifyBell
                             key={`notify-${conversation.id}`}
@@ -4825,7 +4856,20 @@ function ChatHeader({
                         client={client}
                         conversation={conversation}
                         state={state}
-                        fitHidden={desktop ? desktopFit?.hidden : undefined}
+                        fitHidden={narrow ? phoneHidden : desktopFit?.hidden}
+                        phoneUsage={narrow && hasMeters ? fitProps("gauge") : undefined}
+                        phoneControls={
+                            narrow
+                                ? (usage) => (
+                                      <>
+                                          {mediaButton}
+                                          {usage}
+                                          {tasksButton}
+                                          {fittedCompact}
+                                      </>
+                                  )
+                                : undefined
+                        }
                         statusEntry={
                             !!skin &&
                             !hasMeters &&

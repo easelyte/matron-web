@@ -39,7 +39,7 @@ describe("the header's ⋯ items for actions that left the row", () => {
     });
 
     const items = (hidden: string[], phone = false, extra = {}): string[] => {
-        const render = narrowHeaderItems(client, "c1", hidden, true, phone, jest.fn(), phone, 2, extra);
+        const render = narrowHeaderItems(client, "c1", hidden, true, jest.fn(), phone, 2, extra);
         act(() => root.render(<>{render?.(pick, menu)}</>));
         return [...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent ?? "");
     };
@@ -88,7 +88,19 @@ describe("the header's ⋯ items for actions that left the row", () => {
         expect(items(["box", "agent", "model", "folder", "col1", "col2"])).toEqual([]);
     });
 
-    it("keeps the phone's own order: Rooms, Compact, Media, Usage", () => {
-        expect(items(["rooms", "compact", "media"], true)).toEqual(["Rooms · 2", "Compact context", "Media", "Usage"]);
+    it("lists folded phone controls and opens Tasks from the menu", () => {
+        const onTasks = jest.fn();
+        expect(items(["rooms", "compact", "media", "gauge", "tasks"], true, { onTasks })).toEqual([
+            "Rooms · 2",
+            "Compact context",
+            "Media",
+            "Usage",
+            "Tasks and decisions",
+        ]);
+        click("Tasks and decisions");
+        expect(onTasks).toHaveBeenCalledTimes(1);
+        click("Usage");
+        expect(menu.openUsage).toHaveBeenCalledTimes(1);
+        expect(items(["compact", "tasks"], true, { onTasks })).toEqual(["Compact context", "Tasks and decisions"]);
     });
 });
