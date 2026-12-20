@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * has no such setting yet, or sends a value this client does not know, reads as Quiet.
  */
 
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "./client";
 import type { DisplayMode } from "./types";
@@ -37,6 +37,13 @@ export function useDisplayMode(client: MatronJournalClient): DisplayMode {
         () => "quiet",
     );
 }
+
+/**
+ * Whether the timeline below folds the cards Quiet folds to one line (an approved ask, a reminder,
+ * a decision nobody waits on). On only in Quiet on the new look, and off under the Coordinator's
+ * Everything switch; anywhere else the cards show whole, as in Standard.
+ */
+export const QuietFolds = createContext(false);
 
 /** The old "Show the work" / Developer view switch, now derived from the mode. */
 export const showsTheWork = (mode: DisplayMode): boolean => mode === "developer";

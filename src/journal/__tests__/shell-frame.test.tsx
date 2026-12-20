@@ -68,6 +68,7 @@ function signedInClient(conversations: Conversation[], over: Partial<ClientState
         pinnedIds: pinnedStore.read(SESSION).ids,
         favoriteIds: favoriteStore.read(SESSION).ids,
         unreadOverrideIds: unreadStore.read(SESSION).ids,
+        userSettings: { notices: true, display_mode: "standard" },
         ...over,
     };
     return client;

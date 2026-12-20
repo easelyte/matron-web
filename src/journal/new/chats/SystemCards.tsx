@@ -172,7 +172,13 @@ function foldCategory(event: JournalEvent): [string, string, string?] {
     return Object.hasOwn(foldCategories, event.type) ? foldCategories[event.type] : ["update", "·"];
 }
 
-export function QuietFold({ events }: { events: JournalEvent[] }): React.ReactElement {
+export function QuietFold({
+    events,
+    onOpen,
+}: {
+    events: JournalEvent[];
+    onOpen?: (roomId: string) => void;
+}): React.ReactElement {
     const counts = new Map<string, { count: number; plural: string }>();
     const rows = events.map((event) => {
         const [noun, glyph, plural = noun + "s"] = foldCategory(event);
@@ -193,6 +199,11 @@ export function QuietFold({ events }: { events: JournalEvent[] }): React.ReactEl
                 <time dateTime={new Date(event.ts).toISOString()}>{eventTime(event.ts)}</time>
                 <span aria-hidden="true">{glyph}</span>
                 <span>{text.trim().split("\n", 1)[0].slice(0, 140)}</span>
+                {onOpen && asString(p.quietOpen) && (
+                    <button type="button" className="mj_TextButton" onClick={() => onOpen(asString(p.quietOpen))}>
+                        Open
+                    </button>
+                )}
             </li>
         );
     });

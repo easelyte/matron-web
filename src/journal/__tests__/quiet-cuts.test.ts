@@ -1,0 +1,282 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { collapseApproved, finishedReminders, foldedAsk, quietCuts } from "../new/chats/quiet-cuts";
+import { quietNoticeFailure } from "../new/chats/quiet-system";
+import type { AgentChatResolution } from "../agent-chat";
+import type { JournalEvent } from "../types";
+
+let seq = 0;
+function ev(type: string, payload: JournalEvent["payload"] = {}): JournalEvent {
+    seq += 1;
+    return { seq, type, payload, convo_id: "c", sender: "agent:box-a", ts: seq };
+}
+
+test("milestones of both kinds are cut; messages stay", () => {
+    const reply = ev("text", { body: "Done" });
+    const rows = [ev("milestone", { kind: "progress" }), reply, ev("milestone", { kind: "user_input" })];
+    expect(quietCuts(rows)).toEqual([reply]);
+});
+
+const task = (payload: JournalEvent["payload"]) => ev("item", { kind: "task", action: "created", ...payload });
+
+test("task cards are cut unless they wait on the person", () => {
+    const waiting = task({ awaiting: "user" });
+    const rows = [task({}), task({ awaiting: "agent" }), task({ action: "closed", resolution: "done" }), waiting];
+    expect(quietCuts(rows)).toEqual([waiting]);
+});
+
+test("other item kinds, closing comments and notes stay", () => {
+    const rows = [
+        ev("item", { kind: "decision", action: "created" }),
+        ev("item", { kind: "question", action: "closed" }),
+        task({ action: "closed", comment: { body: "Thanks" } }),
+        task({ action: "commented" }),
+    ];
+    expect(quietCuts(rows)).toEqual(rows);
+});
+
+test("a task is judged by its item's latest state", () => {
+    const reopened = task({});
+    const waiting = task({ action: "closed", awaiting: "user" });
+    const restated = new Map([
+        [reopened.seq, { ...reopened.payload, awaiting: "user" }],
+        [waiting.seq, { ...waiting.payload, action: "closed", awaiting: undefined }],
+    ]);
+    expect(quietCuts([reopened, waiting], { hidden: new Set(), restated })).toEqual([reopened]);
+});
+
+test("a transcript with nothing to cut is returned as is", () => {
+    const rows = [ev("text", { body: "Hi" })];
+    expect(quietCuts(rows)).toBe(rows);
+});
+
+describe("foldedAsk", () => {
+    const none = { spawnOutcomes: new Map(), agentChatResolutions: new Map(), coordinatorDecisions: new Map() };
+    const spawn = ev("permission_request", {
+        kind: "agent_spawn",
+        request_id: "r1",
+        task: "Draw a dog.",
+        topic: "Dog",
+    });
+    const chat = ev("permission_request", {
+        kind: "agent_chat",
+        request: "invite",
+        room_id: "!room",
+        from_device_id: 1,
+        target_device_id: 2,
+        from_name: "alice",
+        topic: "Release",
+    });
+    const key = (e: JournalEvent) => `${e.convo_id}:${e.seq}`;
+    const decision = (e: JournalEvent, approved: boolean) =>
+        new Map([[key(e), { kind: "spawn" as const, approved, reason: "", askId: "r1" }]]);
+
+    test("a spawn waiting on the person keeps its card", () => {
+        expect(foldedAsk(spawn, none)).toBeUndefined();
+    });
+
+    test("a spawn approved by the Coordinator folds, a declined one does not", () => {
+        expect(foldedAsk(spawn, { ...none, coordinatorDecisions: decision(spawn, true) })?.text).toBe(
+            "Assistant · Dog · Approved",
+        );
+        expect(foldedAsk(spawn, { ...none, coordinatorDecisions: decision(spawn, false) })).toBeUndefined();
+    });
+
+    test("a started spawn folds and opens its room; declined and failed ones keep the card", () => {
+        const outcome = (value: string) => new Map([["r1", { outcome: value, room_id: "!child" }]]);
+        const started = foldedAsk(spawn, { ...none, spawnOutcomes: outcome("started") });
+        expect(started).toMatchObject({ text: "Assistant · Dog · Started", roomId: "!child", collapse: true });
+        for (const value of ["declined", "failed", "expired", "other"]) {
+            expect(foldedAsk(spawn, { ...none, spawnOutcomes: outcome(value) })).toBeUndefined();
+        }
+        // A failure after the Coordinator approved still shows.
+        const both = { ...none, coordinatorDecisions: decision(spawn, true), spawnOutcomes: outcome("failed") };
+        expect(foldedAsk(spawn, both)).toBeUndefined();
+    });
+
+    test("a helper that started and then failed unfolds; a running one keeps Stop chat on the line", () => {
+        const started = new Map([["r1", { outcome: "started", room_id: "!child", child_convo_id: "child-1" }]]);
+        const base = { ...none, spawnOutcomes: started, coordinatorDecisions: decision(spawn, true), canStop: true };
+        expect(foldedAsk(spawn, { ...base, childStatus: "failed" })).toBeUndefined();
+        // Running with Stop: its own line. Ended (or never stoppable): the collapsed background line.
+        expect(foldedAsk(spawn, { ...base, childStatus: "running" })).toMatchObject({
+            stopConvoId: "child-1",
+            collapse: false,
+        });
+        expect(foldedAsk(spawn, { ...base, childStatus: "done" })).toMatchObject({ collapse: true });
+        expect(foldedAsk(spawn, { ...base, childStatusOf: () => "stopped" })).toMatchObject({ collapse: true });
+        expect(foldedAsk(spawn, { ...base, canStop: false })?.stopConvoId).toBeUndefined();
+        // Stop is the Coordinator's approved sessions only.
+        expect(foldedAsk(spawn, { ...base, coordinatorDecisions: new Map() })?.stopConvoId).toBeUndefined();
+    });
+
+    test("an agent chat folds once approved only", () => {
+        const resolved = (value: AgentChatResolution) => ({
+            ...none,
+            agentChatResolutions: new Map([[key(chat), value]]),
+        });
+        expect(foldedAsk(chat, none)).toBeUndefined();
+        expect(foldedAsk(chat, resolved({ kind: "answered", approved: true }))?.text).toBe(
+            "alice · Release · Approved",
+        );
+        expect(foldedAsk(chat, resolved({ kind: "answered", approved: true }))?.collapse).toBe(true);
+        expect(foldedAsk(chat, resolved({ kind: "answered", approved: false }))).toBeUndefined();
+        expect(foldedAsk(chat, resolved({ kind: "expired" }))).toBeUndefined();
+    });
+
+    test("a malformed request is left to its own notice", () => {
+        expect(foldedAsk(ev("permission_request", { kind: "agent_spawn" }), none)).toBeUndefined();
+    });
+});
+
+describe("finishedReminders", () => {
+    const question = '⏰ The agent set itself reminder #5 — in 10 min (at 3pm): "Check the release".';
+    const card = (extra: Partial<JournalEvent["payload"]> = {}) =>
+        ev("prompt", { prompt_id: "timer_5_1700", question, options: [], ...extra });
+    const note = (body: string) => ev("text", { body, notice: { kind: "reminder", summary: body } });
+    const run = (events: JournalEvent[], answered = new Map<string, unknown>()) =>
+        finishedReminders(events, events, answered);
+
+    test("a pending reminder keeps its card", () => {
+        const reminder = card();
+        expect(run([reminder, note('⏰ Reminder #6 (set by the agent): "Other"')])).toEqual([
+            reminder,
+            expect.anything(),
+        ]);
+        expect(run([reminder])[0]).toBe(reminder);
+    });
+
+    test("a moved card is not read as a failure when its text mentions one", () => {
+        const text = '⏰ The agent set itself reminder #5 — in 1h (at 3pm): "Check why CI failed".';
+        const [line] = run([
+            card({ question: text }),
+            note('⏰ Reminder #5 (set by the agent): "Check why CI failed"'),
+        ]);
+        expect(quietNoticeFailure(line)).toBe(false);
+    });
+
+    test("chat text never retires a pending reminder, only the bridge's tagged notice does", () => {
+        const reminder = card();
+        const chat = (body: string) => ev("text", { body });
+        for (const body of [
+            "I haven't Cancelled timer #5 yet",
+            '⏰ Reminder #5 (set by the agent): "Check the release"',
+            "Timer #5 fired, I think",
+        ])
+            expect(run([reminder, chat(body)])[0]).toBe(reminder);
+    });
+
+    test("a fired or answered reminder becomes a plain notice line", () => {
+        const fired = card();
+        const [line] = run([fired, note('⏰ Reminder #5 (set by the agent): "Check the release"')]);
+        expect(line.type).toBe("text");
+        expect(line.seq).toBe(fired.seq);
+        expect(line.payload.notice).toMatchObject({ kind: "reminder", summary: "Reminder · Check the release" });
+        expect(run([card(), note('⏰ Timer #5: sending "Check the release"')])[0].type).toBe("text");
+        const tapped = card();
+        expect(run([tapped], new Map([[`${tapped.convo_id}:${tapped.seq}`, { choice: "timer:send:5" }]]))[0].type).toBe(
+            "text",
+        );
+    });
+
+    test("a daily reminder is not done by firing, only by an answer", () => {
+        const daily = card({ question: question.replace("reminder #5", "a daily reminder #5") });
+        const fired = note('⏰ Reminder #5 (set by the agent, every day at 9am): "Check the release"');
+        expect(run([daily, fired])[0]).toBe(daily);
+        expect(run([daily], new Map([[`${daily.convo_id}:${daily.seq}`, { choice: "timer:cancel:5" }]]))[0].type).toBe(
+            "text",
+        );
+    });
+});
+
+describe("collapseApproved", () => {
+    const none = { spawnOutcomes: new Map(), agentChatResolutions: new Map(), coordinatorDecisions: new Map() };
+    const spawn = ev("permission_request", {
+        kind: "agent_spawn",
+        request_id: "r1",
+        task: "Draw a dog.",
+        topic: "Dog",
+    });
+    const key = `${spawn.convo_id}:${spawn.seq}`;
+    const started = new Map([["r1", { outcome: "started", child_convo_id: "child-1" }]]);
+    const coordinator = new Map([[key, { kind: "spawn" as const, approved: true, reason: "", askId: "r1" }]]);
+
+    test("a finished approved spawn becomes a notice for the collapsed line; a running one stays", () => {
+        const answers = { ...none, spawnOutcomes: started, coordinatorDecisions: coordinator };
+        const [done] = collapseApproved([spawn], { ...answers, childStatusOf: () => "done" });
+        expect(done.type).toBe("text");
+        expect(done.payload.notice).toMatchObject({ kind: "spawn", summary: "Assistant · Dog · Started" });
+        expect(collapseApproved([spawn], { ...answers, childStatusOf: () => "running" })[0]).toBe(spawn);
+        // Failed, waiting or declined keep their cards.
+        expect(collapseApproved([spawn], { ...answers, childStatusOf: () => "failed" })[0]).toBe(spawn);
+        expect(collapseApproved([spawn], none)[0]).toBe(spawn);
+    });
+
+    test("a spawn the person approved by tap has no Stop, so it collapses once it started", () => {
+        const [line] = collapseApproved([spawn], { ...none, spawnOutcomes: started });
+        expect(line.type).toBe("text");
+    });
+});
+
+describe("collapsed asks", () => {
+    const none = { spawnOutcomes: new Map(), agentChatResolutions: new Map(), coordinatorDecisions: new Map() };
+    const spawn = ev("permission_request", {
+        kind: "agent_spawn",
+        request_id: "r1",
+        task: "Draw a dog.",
+        topic: "Dog",
+    });
+    const chat = ev("permission_request", {
+        kind: "agent_chat",
+        request: "invite",
+        room_id: "!room",
+        from_device_id: 1,
+        target_device_id: 2,
+        from_name: "alice",
+        topic: "Release",
+    });
+    const key = (e: JournalEvent) => `${e.convo_id}:${e.seq}`;
+
+    test("a collapsed spawn keeps an Open link to its room", () => {
+        const outcomes = new Map([["r1", { outcome: "started", room_id: "!child" }]]);
+        const [line] = collapseApproved([spawn], { ...none, spawnOutcomes: outcomes });
+        expect(line.payload.quietOpen).toBe("!child");
+    });
+
+    test("the child's status is looked up by child id, else by room, as the full card does", () => {
+        const byRoom = new Map([["r1", { outcome: "started", room_id: "!child" }]]);
+        const asked: string[] = [];
+        const answers = {
+            ...none,
+            spawnOutcomes: byRoom,
+            childStatusOf: (id: string) => {
+                asked.push(id);
+                return "failed";
+            },
+        };
+        expect(collapseApproved([spawn], answers)[0]).toBe(spawn);
+        expect(asked).toEqual(["!child"]);
+    });
+
+    test("an agent chat is settled in the card's order: a Coordinator decision first, then the resolution", () => {
+        const approved = { kind: "answered", approved: true } as const;
+        const declinedByCoordinator = new Map([
+            [key(chat), { kind: "chat" as const, approved: false, reason: "", askId: "x" }],
+        ]);
+        const resolutions = new Map<string, AgentChatResolution>([[key(chat), approved]]);
+        // A decline by the Coordinator stays a decline, whatever a later close says.
+        expect(
+            foldedAsk(chat, {
+                ...none,
+                coordinatorDecisions: declinedByCoordinator,
+                agentChatResolutions: resolutions,
+            }),
+        ).toBeUndefined();
+        expect(foldedAsk(chat, { ...none, agentChatResolutions: resolutions })?.collapse).toBe(true);
+    });
+});

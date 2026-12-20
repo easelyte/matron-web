@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React from "react";
+import React, { useSyncExternalStore } from "react";
+import { sessionStopState, stopSpawnedSession, subscribeSessionStops } from "../../coordinator-consent";
 import { MissionNotice, MemoryNotice } from "../../tracker/cards";
 import { coordinatorEventNotice } from "../../coordinator-notices";
 import { type MatronJournalClient } from "../../client";
@@ -13,6 +14,7 @@ import { noticeText } from "../../turn-card";
 import { asString, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
 import { unanswerableAgentRequestNotice } from "../../agent-chat";
 import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest } from "./quiet-system";
+import { foldedAsk, type AskAnswers } from "./quiet-cuts";
 import { dateTimeFormat } from "../../date-format";
 import { systemNotice, type SystemNotice } from "../../system-notice";
 
@@ -53,7 +55,13 @@ export function eventRowDecoration(event: JournalEvent, client: MatronJournalCli
     return { noticeRow, noticeTime, receipt };
 }
 
-function quietRow(event: JournalEvent, text: string, detail?: string, open?: () => void): React.ReactElement {
+function quietRow(
+    event: JournalEvent,
+    text: string,
+    detail?: string,
+    open?: () => void,
+    extra?: React.ReactNode,
+): React.ReactElement {
     const failed = quietNoticeFailure(event);
     const label = repeat(event, plainNotice(text));
     const Tag = detail ? "details" : "div";
@@ -71,7 +79,41 @@ function quietRow(event: JournalEvent, text: string, detail?: string, open?: () 
                     Open
                 </button>
             )}
+            {extra}
         </Tag>
+    );
+}
+
+/** Stop chat for a Coordinator-approved helper that is still running, as the full card offers it. */
+function StopChatButton({ client, convoId }: { client: MatronJournalClient; convoId: string }) {
+    const stop = useSyncExternalStore(subscribeSessionStops, () => sessionStopState(convoId));
+    if (stop.kind === "sending") return <span>Stopping…</span>;
+    if (stop.kind === "sent") return <span>Stop sent</span>;
+    return (
+        <>
+            <button
+                type="button"
+                className="mj_TextButton"
+                onClick={() => void stopSpawnedSession(convoId, (target) => client.sendMessage("/stop", target))}
+            >
+                Stop chat
+            </button>
+            {stop.kind === "failed" && <span role="alert">{stop.message}</span>}
+        </>
+    );
+}
+
+/** Quiet: an ask that needs nothing more from the person, folded to one line (see `foldedAsk`). */
+export function quietFold(event: JournalEvent, client: MatronJournalClient, answers: AskAnswers) {
+    const fold = foldedAsk(event, answers);
+    if (!fold || fold.collapse) return undefined;
+    const { roomId, stopConvoId } = fold;
+    return quietRow(
+        event,
+        fold.text,
+        undefined,
+        roomId ? () => void client.selectConversation(roomId, { suppressNotFound: true }) : undefined,
+        stopConvoId ? <StopChatButton client={client} convoId={stopConvoId} /> : undefined,
     );
 }
 

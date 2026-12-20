@@ -40,6 +40,7 @@ import {
 import { INITIAL_SGR_STATE, parseAnsi, stripLeadingSgrFragment } from "./ansi";
 import {
     agentChatAnswersScope,
+    settledChatAsk,
     agentChatCardKey,
     agentChatFromLabel,
     agentChatHeadline,
@@ -191,7 +192,7 @@ import {
     messageTimeHasDate,
     roomSenderLabel,
 } from "./room-sender";
-import { convoNotifyState, notificationsFor, unreadTotal as countUnread } from "./notifications";
+import { convoNotifyState, notificationsFor, unreadChats, unreadTotal as countUnread } from "./notifications";
 import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationRooms } from "./ChatHeaderRooms";
 import { openingTap, type OpeningTap, trackOpeningPointer, useDismissablePopover } from "./use-dismissable-popover";
 import { useMinuteClock } from "./use-minute-clock";
@@ -331,13 +332,13 @@ import {
     recentFolderArgument,
 } from "./slash-palette";
 import { conversationSummary } from "./summary";
-import { HEADER_MODEL_IN_DEVELOPER, showsTheWork, useDisplayMode } from "./display-mode";
+import { HEADER_MODEL_IN_DEVELOPER, QuietFolds, showsTheWork, useDisplayMode } from "./display-mode";
 import { assembleTurns, isOperatorEvent, liveTurnOf, type Turn, threadRows, type ThreadRow } from "./turn-assembly";
 import { noticeText, TurnCard, type TurnCardMode, TurnErrorRow } from "./turn-card";
 import { V6Icon } from "./v6-icons";
 import { applyPaneBand } from "./pane-width";
 import { liveLine, type Step, stepSentence, stepsOf } from "./turn-grouping";
-import { helperForStep, helpersByTurn, SubagentCard } from "./subagent-card";
+import { helperForStep, helpersByTurn, SubagentCard, subagentStatus } from "./subagent-card";
 import { HeadlineList } from "./headline-list";
 import { previewLine } from "./activity-text";
 import {
@@ -1679,7 +1680,12 @@ function ConversationListView({
         : state.opsView?.open
           ? "ops"
           : "conversations";
-    const unreadTotal = countUnread(state.conversations, state.archivedIds, state.unreadOverrideIds);
+    // Quiet counts chats with something unread, not every unread message in them.
+    const unreadTotal = (useDisplayMode(client) === "quiet" ? unreadChats : countUnread)(
+        state.conversations,
+        state.archivedIds,
+        state.unreadOverrideIds,
+    );
     // The For you badge: open items awaiting the user, the inbox's own "Needs you" filter.
     const needsYouTotal = (state.inboxItems ?? []).filter(needsUser).length;
     // The Projects badge: what needs the user across the missions (the Mac's Missions total).
@@ -3282,7 +3288,7 @@ export function HeaderShell({
 }
 
 // The items a header menu's arrow keys walk: actions, and the level choices' radio items.
-const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
+const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 
 interface OverflowMenuControls {
     dismiss: () => void;
@@ -3455,6 +3461,17 @@ function HeaderOverflowMenu({
     // The new look has no Favorites.
     const chatsOn = !!chatsSkin;
     const coordinator = chatsOn && id === state.coordinatorConvoId;
+    // Quiet folds the helper pills away from the header; this entry brings the list back.
+    const helperParentId = conversation.parent_convo_id || id;
+    const helperListShown = useSyncExternalStore(
+        watchHelperLists,
+        () => shownHelperLists.has(helperParentId),
+        () => false,
+    );
+    const helperCount =
+        useDisplayMode(client) === "quiet" && chatsOn && !row && !conversation.parent_convo_id
+            ? childrenOf(state.conversations, helperParentId).length
+            : 0;
     // A row has no laid-out header to measure: estimate its header's row at the pane's width.
     const rowHidden =
         !row || !chatsSkin
@@ -3830,6 +3847,18 @@ function HeaderOverflowMenu({
                             openUsage: showStatus,
                         })}
                         {notificationRow}
+                        {helperCount > 0 && (
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitemcheckbox"
+                                aria-checked={helperListShown}
+                                onClick={() => act(() => toggleHelperList(helperParentId))}
+                            >
+                                <Icon />
+                                Helper sessions ({helperCount})
+                            </button>
+                        )}
                         {chatsOn &&
                             shareCandidate &&
                             shareEligible &&
@@ -5398,9 +5427,8 @@ function AgentChatRequestCard({
     }, [flightKey, follow]);
 
     // A Coordinator decision outranks everything: a later close of its consent item cannot undo it.
-    const settled: AgentChatResolution | undefined = coordinatorDecision
-        ? { kind: "answered", approved: coordinatorDecision.approved, byCoordinator: true }
-        : (resolution ?? rememberedResolution(remembered));
+    const settled: AgentChatResolution | undefined =
+        settledChatAsk(coordinatorDecision, resolution) ?? rememberedResolution(remembered);
 
     const handleAnswer = (decision: AgentChatDecision): void => {
         if (settled || agentChatAnswersInFlight.has(flightKey)) return;
@@ -6385,8 +6413,27 @@ export function EventContent({
 }): React.ReactElement | null {
     const skin = useContext(ChatsLookContext);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
+    const quietFolds = useContext(QuietFolds);
+    // A folded spawn follows its child session, as the full card does: a failed child unfolds it.
+    const spawnOutcome = spawnOutcomes.get(asString(event.payload.request_id));
+    const spawnChild = asString(spawnOutcome?.child_convo_id) || asString(spawnOutcome?.room_id);
+    const childStatus = useSyncExternalStore(client.subscribe ?? (() => () => undefined), () => {
+        const child =
+            quietFolds && spawnChild ? client.getSnapshot().conversations.find((c) => c.id === spawnChild) : undefined;
+        return child ? subagentStatus(child) : undefined;
+    });
     const quiet = skin?.quietLine(event, client);
     if (quiet) return quiet;
+    const folded = quietFolds
+        ? skin?.quietFold(event, client, {
+              spawnOutcomes,
+              agentChatResolutions,
+              coordinatorDecisions,
+              childStatus,
+              canStop: !isReadOnly,
+          })
+        : undefined;
+    if (folded) return folded;
     if (skin?.groupableMedia(event, (id) => client.isMediaExpired(id)))
         return <skin.ChatMedia client={client} events={[event]} />;
     switch (event.type) {
@@ -7818,8 +7865,40 @@ function Timeline({
             : unfoldedEvents;
         const shown = chatsSkin?.quietTranscript(kept) ?? kept;
         // Quiet: an automatically approved spawn is its card alone. Display only; decides nothing.
-        return quietMode && chatsSkin ? chatsSkin.quietSpawnNoise(shown, state.events) : shown;
-    }, [unfoldedEvents, chatsSkin, quietMode, state.events]);
+        const cut =
+            quietMode && chatsSkin
+                ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events), itemCards)
+                : shown;
+        // The Coordinator's collapsed line takes finished reminders and approved asks. Every other
+        // chat keeps their full cards for now.
+        return quietMode && quietCoordinator && chatsSkin
+            ? chatsSkin.finishedReminders(
+                  chatsSkin.collapseApproved(cut, {
+                      spawnOutcomes,
+                      agentChatResolutions,
+                      coordinatorDecisions,
+                      childStatusOf: (id) => {
+                          const child = state.conversations.find((c) => c.id === id);
+                          return child ? subagentStatus(child) : undefined;
+                      },
+                  }),
+                  state.events,
+                  answeredPromptReplies,
+              )
+            : cut;
+    }, [
+        unfoldedEvents,
+        chatsSkin,
+        quietMode,
+        quietCoordinator,
+        state.events,
+        state.conversations,
+        itemCards,
+        answeredPromptReplies,
+        spawnOutcomes,
+        agentChatResolutions,
+        coordinatorDecisions,
+    ]);
     const username = state.session?.username;
     const quietPlan = useMemo(
         () => (quietCoordinator ? chatsSkin.coordinatorQuiet(transcript, username) : undefined),
@@ -8685,7 +8764,17 @@ function Timeline({
                             return <DevHelperRow key={row.key} client={client} child={row.child} />;
                         }
                         if (row.kind === "quietFold") {
-                            return chatsSkin && <chatsSkin.QuietFold key={row.key} events={row.events} />;
+                            return (
+                                chatsSkin && (
+                                    <chatsSkin.QuietFold
+                                        key={row.key}
+                                        events={row.events}
+                                        onOpen={(room) =>
+                                            void client.selectConversation(room, { suppressNotFound: true })
+                                        }
+                                    />
+                                )
+                            );
                         }
                         if (row.kind === "systemGroup") {
                             if (!chatsSkin) return null;
@@ -8908,7 +8997,11 @@ function Timeline({
         </main>
     );
 
-    return <MediaViewerContext.Provider value={mediaViewerValue}>{timelineMain}</MediaViewerContext.Provider>;
+    return (
+        <MediaViewerContext.Provider value={mediaViewerValue}>
+            <QuietFolds.Provider value={quietMode && quietCoordinator}>{timelineMain}</QuietFolds.Provider>
+        </MediaViewerContext.Provider>
+    );
 }
 
 const SLASH_LISTBOX_ID = "mj_SlashPalette_listbox";
@@ -9685,6 +9778,18 @@ function StagedAttachmentChip({
     );
 }
 
+// Quiet keeps the helper pills out of the header until the header menu asks for them, per parent chat.
+const shownHelperLists = new Set<string>();
+const helperListWatchers = new Set<() => void>();
+const watchHelperLists = (watch: () => void): (() => void) => {
+    helperListWatchers.add(watch);
+    return () => void helperListWatchers.delete(watch);
+};
+function toggleHelperList(parentId: string): void {
+    if (!shownHelperLists.delete(parentId)) shownHelperLists.add(parentId);
+    helperListWatchers.forEach((watch) => watch());
+}
+
 export function SubagentStrip({
     client,
     state,
@@ -9698,12 +9803,18 @@ export function SubagentStrip({
     const selected = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
     const siblingOrChildParentId = mode === "parent" ? state.selectedConversationId : selected?.parent_convo_id;
     const siblingOrChildren = childrenOf(state.conversations, siblingOrChildParentId);
+    const listShown = useSyncExternalStore(
+        watchHelperLists,
+        () => shownHelperLists.has(siblingOrChildParentId ?? ""),
+        () => false,
+    );
+    const pillsHidden = useDisplayMode(client) === "quiet" && !!skin && !listShown && mode === "parent";
     // in child view the escape names its destination — look up the parent conversation.
     const parent =
         mode === "child" && selected?.parent_convo_id
             ? state.conversations.find((conversation) => conversation.id === selected.parent_convo_id)
             : undefined;
-    if (siblingOrChildren.length === 0 && !parent) return null;
+    if ((siblingOrChildren.length === 0 || pillsHidden) && !parent) return null;
 
     const runningFirst = (conversations: Conversation[]): Conversation[] => [
         ...conversations.filter((conversation) => conversation.session_state === "running"),
@@ -9733,7 +9844,7 @@ export function SubagentStrip({
                     <span className="mj_SubagentStrip_hairline" aria-hidden="true" />
                 </>
             )}
-            {ordered.length > 0 && (
+            {ordered.length > 0 && !pillsHidden && (
                 <div className="mj_SubagentStrip_run" role="list">
                     <span className="mj_SubagentStripLabel" aria-hidden="true">
                         {skin ? <skin.HelperLabel /> : "Subagents"}

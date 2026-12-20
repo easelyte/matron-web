@@ -64,7 +64,9 @@ export function quietSystemEvent(event: JournalEvent): boolean {
 export function quietNoticeFailure(event: JournalEvent): boolean {
     const notice = systemNotice(event);
     const kind = notice?.kind;
-    if (kind === "slow_tool" || isRoomNoticeKind(kind)) return false;
+    // A card moved into the collapsed line (collapseApproved, finishedReminders) carries the card's
+    // own words, which are not a failure report even when they mention one.
+    if (event.payload.quietDone === true || kind === "slow_tool" || isRoomNoticeKind(kind)) return false;
     const body = asString(event.payload.body);
     if (bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type)) return true;
     if (event.type === "routine" && routineNotice(event.payload)?.glyph === "warning") return true;
@@ -148,6 +150,7 @@ export function coordinatorQuiet(transcript: readonly JournalEvent[], username?:
         else if (
             event.type === "text" &&
             quiet &&
+            event.payload.quietDone !== true &&
             notice?.kind !== "queue" &&
             (notice || !/^[⚡📬]\s*(Sending|No queued)/u.test(asString(event.payload.body)))
         )

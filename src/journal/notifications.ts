@@ -484,6 +484,19 @@ export function unreadTotal(
 
 const TITLE_COUNT = /^\(\d+\) /;
 
+/** How many chats have something unread (the same chats `unreadTotal` counts, each once). */
+export function unreadChats(
+    conversations: ReadonlyArray<Pick<Conversation, "id" | "unread_count">>,
+    archivedIds: ReadonlySet<string>,
+    unreadOverrideIds: Set<string>,
+): number {
+    return conversations.filter(
+        (conversation) =>
+            !archivedIds.has(conversation.id) &&
+            (conversation.unread_count > 0 || effectiveUnread(conversation, unreadOverrideIds)),
+    ).length;
+}
+
 /** "(3) Matron"; the bare title at zero. */
 export function titleWithUnread(base: string, count: number): string {
     const bare = base.replace(TITLE_COUNT, "");

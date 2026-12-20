@@ -152,6 +152,18 @@ export function unanswerableAgentRequestNotice(payload: EventPayload): string {
     awaiting an answer. */
 export type AgentChatResolution = { kind: "answered"; approved: boolean; byCoordinator?: true } | { kind: "expired" };
 
+/**
+ * How an agent-chat card is settled, in the order the full card reads it: a Coordinator decision
+ * outranks everything (a later close of its consent item cannot undo it), then the journal's
+ * resolution. The fold and the card share this so they cannot disagree.
+ */
+export function settledChatAsk(
+    decision: { approved: boolean } | undefined,
+    resolution: AgentChatResolution | undefined,
+): AgentChatResolution | undefined {
+    return decision ? { kind: "answered", approved: decision.approved, byCoordinator: true } : resolution;
+}
+
 export function agentChatCardKey(event: Pick<JournalEvent, "convo_id" | "seq">): string {
     return `${event.convo_id}:${event.seq}`;
 }
