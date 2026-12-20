@@ -91,13 +91,79 @@ describe("sendTick", () => {
         expect(client.getSnapshot().sendTick).toBe(1);
     });
 
-    it("increments when a tray send starts", async () => {
+    it("increments once a tray send's first file has uploaded", async () => {
         const file = new File(["x"], "notes.txt", { type: "text/plain" });
-        const { client } = readyClient({ tray: [{ id: "a", file, state: "staged" }] });
+        file.arrayBuffer = async () => new ArrayBuffer(1);
+        const { client } = readyClient({
+            tray: [
+                { id: "a", file, state: "staged" },
+                { id: "b", file, state: "staged" },
+            ],
+        });
 
         await client.sendStagedFiles(PARENT.id, "");
 
         expect(client.getSnapshot().sendTick).toBe(1);
+    });
+
+    it("increments once a voice note is in the outbox", async () => {
+        const { client, database } = readyClient();
+
+        await client.sendVoiceNote(new Blob(["x"], { type: "audio/webm" }), PARENT.id);
+
+        expect(database.addToOutbox).toHaveBeenCalled();
+        expect(client.getSnapshot().sendTick).toBe(1);
+    });
+
+    it("records the tail as it stood at the send", async () => {
+        const { client, state } = readyClient();
+        state.state = {
+            ...state.state,
+            events: [7, 9, 8].map((seq) => ({
+                seq,
+                convo_id: PARENT.id,
+                ts: seq,
+                sender: "agent:a",
+                type: "text",
+                payload: {},
+            })),
+        };
+
+        await client.sendMessage("hello");
+
+        expect(client.getSnapshot().sendAfterSeq).toBe(9);
+    });
+
+    it("still uploads a voice note when a listener throws on its send", async () => {
+        const { client, state } = readyClient();
+        jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        const arrayBuffer = Object.getOwnPropertyDescriptor(Blob.prototype, "arrayBuffer");
+        Object.defineProperty(Blob.prototype, "arrayBuffer", {
+            configurable: true,
+            value: async () => new ArrayBuffer(1),
+        });
+        const unsubscribe = client.subscribe(() => {
+            if (client.getSnapshot().sendTick > 0) throw new Error("listener failed");
+        });
+
+        await client.sendVoiceNote(new Blob(["x"], { type: "audio/webm" }), PARENT.id);
+        unsubscribe();
+        if (arrayBuffer) Object.defineProperty(Blob.prototype, "arrayBuffer", arrayBuffer);
+        else delete (Blob.prototype as { arrayBuffer?: unknown }).arrayBuffer;
+
+        expect(client.getSnapshot().sendTick).toBe(1);
+        expect(state.api!.uploadMedia).toHaveBeenCalled();
+    });
+
+    it("does not increment when a tray send's upload fails", async () => {
+        const file = new File(["x"], "notes.txt", { type: "text/plain" });
+        const { client, state } = readyClient({ tray: [{ id: "a", file, state: "staged" }] });
+        state.api!.uploadMedia.mockRejectedValue(new Error("offline"));
+
+        await client.sendStagedFiles(PARENT.id, "");
+
+        expect(client.getSnapshot().sendTick).toBe(0);
+        expect(client.getSnapshot().composerAttachments[PARENT.id]?.[0]?.state).toBe("failed");
     });
 
     it("increments when an attachment retry finds a parent-conversation record", async () => {

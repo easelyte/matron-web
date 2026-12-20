@@ -2035,8 +2035,9 @@ function mountChats(): void {
         stub.loadSettings = async () => undefined;
         stub.accountEmail = async () => ({ email: null });
         stub.sendMessage = async (body: string) => {
+            const sendAfterSeq = Math.max(...events.map((event) => event.seq));
             append("user:alice", body);
-            patch({ events: [...events], sendTick: client.getSnapshot().sendTick + 1 });
+            patch({ events: [...events], sendTick: client.getSnapshot().sendTick + 1, sendAfterSeq });
             return true;
         };
         document.addEventListener("fixture-reply", () => {

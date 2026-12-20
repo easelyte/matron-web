@@ -2183,6 +2183,7 @@ describe("new chat screen: the message bar", () => {
         await act(async () =>
             patchState(client, {
                 sendTick: 1,
+                sendAfterSeq: Math.max(...EVENTS.map((event) => event.seq)),
                 events: [...EVENTS, { ...EVENTS[0], seq: 30, ts: T + 2000, payload: { body: "Another question" } }],
             }),
         );

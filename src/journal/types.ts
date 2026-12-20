@@ -868,6 +868,8 @@ export interface ClientState {
     /** Each conversation's attachment tray, by conversation id; a conversation with none has no key. */
     composerAttachments: Record<string, ComposerAttachment[]>;
     sendTick: number;
+    /** The newest event seq when `sendTick` last moved: replies after it are new since the send. */
+    sendAfterSeq: number;
     // A row the open timeline should scroll to and flash once it renders (a search hit, a
     // milestone, "jump to my last message"). Set by client.focusMessage after the history holding
     // `seq` has loaded; the timeline clears it by `token` once it has landed.
