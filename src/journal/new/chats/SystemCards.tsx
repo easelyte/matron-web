@@ -165,6 +165,7 @@ const foldCategories: Record<string, [string, string, string?]> = {
 };
 
 function foldCategory(event: JournalEvent): [string, string, string?] {
+    if (event.type === "item") return ["item reply", "💬", "item replies"];
     const notice = systemNotice(event);
     if (notice) return Object.hasOwn(foldCategories, notice.kind) ? foldCategories[notice.kind] : ["notice", "·"];
     if (eventToStep(event)) return ["tool run", "⚙"];
@@ -176,10 +177,13 @@ function foldCategory(event: JournalEvent): [string, string, string?] {
 export function QuietFold({
     events,
     onOpen,
+    renderItem,
 }: {
     events: JournalEvent[];
     onOpen?: (roomId: string) => void;
+    renderItem?: (event: JournalEvent) => React.ReactNode;
 }): React.ReactElement {
+    const [open, setOpen] = useState(false);
     const counts = new Map<string, { count: number; plural: string }>();
     const rows = events.map((event) => {
         const [noun, glyph, plural = noun + "s"] = foldCategory(event);
@@ -199,7 +203,11 @@ export function QuietFold({
             <li key={event.seq} className="mj_QuietFoldLine" data-event-id={event.seq}>
                 <time dateTime={new Date(event.ts).toISOString()}>{eventTime(event.ts)}</time>
                 <span aria-hidden="true">{glyph}</span>
-                <span>{text.trim().split("\n", 1)[0].slice(0, 140)}</span>
+                {event.type === "item" ? (
+                    open && renderItem?.(event)
+                ) : (
+                    <span>{text.trim().split("\n", 1)[0].slice(0, 140)}</span>
+                )}
                 {onOpen && asString(p.quietOpen) && (
                     <button type="button" className="mj_TextButton" onClick={() => onOpen(asString(p.quietOpen))}>
                         Open
@@ -212,7 +220,7 @@ export function QuietFold({
     const first = events[0];
     return (
         <li className="mj_QuietFoldRow">
-            <details className="mj_SystemGroup mj_QuietFold">
+            <details className="mj_SystemGroup mj_QuietFold" onToggle={(event) => setOpen(event.currentTarget.open)}>
                 <summary title={breakdown.join(", ")}>
                     <ChevronRightIcon />
                     <span>

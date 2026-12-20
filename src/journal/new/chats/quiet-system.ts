@@ -194,7 +194,7 @@ export function coordinatorQuiet(transcript: readonly JournalEvent[], username?:
             // A briefing (briefing_publish) is written for the user: never folded, whatever started the turn.
             (reply && !!asString(event.payload.briefing_id)) ||
             event.type === "prompt" ||
-            event.type === "item" ||
+            (event.type === "item" && event.payload.quietDone !== true) ||
             (event.type === "permission_request" && !malformedAgentRequest(event)) ||
             needsUser(event)
         );
@@ -492,8 +492,8 @@ export function systemThreadRows(turns: readonly Turn[], liveLastTurn: boolean):
             (!turn.notices.length && !turn.events.some(mediaMessage))
         )
             return threadRows([turn], { liveLastTurn: turn === live }).filter(
-                // Item notices already have an ordered segment inside the agent turn.
-                (row) => row.kind !== "notice" || row.event.type !== "item",
+                // Item notices have an ordered segment inside the turn, except disclosure anchors.
+                (row) => row.kind !== "notice" || row.event.type !== "item" || row.event.payload.quietDone === true,
             );
         return [
             ...(turn.operator ? [{ kind: "operator" as const, event: turn.operator }] : []),

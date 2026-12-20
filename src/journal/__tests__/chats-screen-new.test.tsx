@@ -1532,6 +1532,83 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "groups tracker reply cards where Quiet applies (%s)",
+        async (view) => {
+            await lookOn();
+            const item = (seq: number, payload: JournalEvent["payload"]): JournalEvent => ({
+                ...EVENTS[1],
+                seq,
+                ts: T + seq * 1000,
+                sender: "journal",
+                type: "item",
+                payload: {
+                    num: seq,
+                    title: "Release checklist",
+                    action: "commented",
+                    by: "agent",
+                    ...payload,
+                },
+            });
+            const agent = item(3, { comment: { body: "Draft ready" } });
+            const closed = item(4, { action: "closed", comment: { body: "Published" } });
+            const user = item(5, { by: "user", comment: { body: "Thanks" } });
+            const waiting = item(6, { awaiting: "user", comment: { body: "Which title should I use?" } });
+            const events = [...EVENTS, agent, closed, user, waiting];
+            if (view === "people room") {
+                events.push({ ...EVENTS[0], seq: 7, ts: T + 7000, sender: "person:bob@peer.example" });
+            }
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+            });
+            const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
+            const expectFullCards = () => {
+                expect(fold()).toBeNull();
+                expect(body().querySelectorAll(".mj_ReplyCard")).toHaveLength(4);
+            };
+            if (view === "agent room" || view === "people room") {
+                expectFullCards();
+                return;
+            }
+            const disclosure = fold()!;
+            expect(disclosure.open).toBe(false);
+            const summary = disclosure.querySelector("summary")!;
+            expect(summary.textContent).toContain("2 background events: 2 item replies");
+            const userCard = body().querySelector(`.mj_ReplyCard a[href="matron://item/${user.seq}"]`);
+            expect(userCard?.closest(".mj_ReplyCard_answered")?.textContent).toContain("Replied");
+            expect(userCard?.closest(".mj_QuietFold")).toBeNull();
+            expect(body().querySelector(".mj_ReplyCard_body")?.textContent).toBe("Which title should I use?");
+            await act(async () => {
+                summary.click();
+                disclosure.dispatchEvent(new Event("toggle"));
+            });
+            expect(disclosure.open).toBe(true);
+            expect([...disclosure.querySelectorAll(".mj_ReplyCard_body")].map((card) => card.textContent)).toEqual([
+                "Draft ready",
+                "Published",
+            ]);
+            expect(
+                [...disclosure.querySelectorAll<HTMLTimeElement>(".mj_QuietFoldLine > time")].map(
+                    (time) => time.dateTime,
+                ),
+            ).toEqual([agent, closed].map((event) => new Date(event.ts).toISOString()));
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expectFullCards();
+                await openMenu();
+                await pickMenuItem("Quiet");
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expectFullCards();
+            }
+        },
+    );
+
     it("groups approved asks and resolved requests in an ordinary Quiet chat and keeps Open", async () => {
         await lookOn();
         const at = (seq: number, type: string, payload: JournalEvent["payload"]): JournalEvent => ({

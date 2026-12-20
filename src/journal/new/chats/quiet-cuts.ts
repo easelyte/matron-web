@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * that waits on the person or reports a failure is never left out.
  */
 
-import type { ItemCardFold } from "../../tracker/cards";
+import { isRenderableItemMarker, parseComment, type ItemCardFold } from "../../tracker/cards";
 import { agentChatCardKey, parseAgentChatRequest, settledChatAsk, type AgentChatResolution } from "../../agent-chat";
 import type { CoordinatorDecision } from "../../coordinator-consent";
 import { isPeopleCardPayload } from "../../people-card";
@@ -23,8 +23,8 @@ const OTHER_KINDS = ["question", "decision", "notice"];
 
 /**
  * A task card that waits on nobody and says nothing: the agent's own bookkeeping. The card draws
- * its item's latest state (`itemCards`), so that is what is read. A closing comment is a reply
- * and stays.
+ * its item's latest state (`itemCards`), so that is what is read. Closing replies are handled
+ * separately by `collapseItemReplies`.
  */
 function quietTask(event: JournalEvent, itemCards?: ItemCardFold): boolean {
     const p = itemCards?.restated.get(event.seq) ?? event.payload;
@@ -33,6 +33,37 @@ function quietTask(event: JournalEvent, itemCards?: ItemCardFold): boolean {
     if (OTHER_KINDS.includes(asString(p.kind))) return false;
     if (action === "closed") return !p.comment;
     return asString(p.awaiting) !== "user";
+}
+
+/** Quiet only: mark tracker replies for the background disclosure, keeping the original cards. */
+export function collapseItemReplies(
+    events: readonly JournalEvent[],
+    all: readonly JournalEvent[],
+    itemCards: ItemCardFold,
+): JournalEvent[] {
+    if (!events.some(isRenderableItemMarker)) return events as JournalEvent[];
+    const itemKey = (event: JournalEvent) =>
+        JSON.stringify([event.convo_id, asString(event.payload.item_id) || event.payload.num]);
+    const latest = new Map<string, EventPayload>();
+    for (const event of all) {
+        if (isRenderableItemMarker(event)) latest.set(itemKey(event), event.payload);
+    }
+    return events.map((event) => {
+        if (event.type !== "item") return event;
+        const p = itemCards.restated.get(event.seq) ?? event.payload;
+        // An older reply can still be shown as "Needs you" after a newer marker changes the item.
+        if (
+            p.by === "user" ||
+            event.sender.startsWith("user:") ||
+            p.awaiting === "user" ||
+            latest.get(itemKey(event))?.awaiting === "user"
+        )
+            return event;
+        const agentReply =
+            p.action === "commented" && (p.by === "agent" || (p.by === undefined && event.sender.startsWith("agent:")));
+        const closingReply = p.action === "closed" && parseComment(p.comment);
+        return agentReply || closingReply ? { ...event, payload: { ...p, quietDone: true } } : event;
+    });
 }
 
 /** Quiet only: the transcript without the rows Quiet cuts. */

@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import {
     collapseApproved,
+    collapseItemReplies,
     finishedPermissions,
     finishedReminders,
     foldedAsk,
@@ -14,6 +15,7 @@ import {
 } from "../new/chats/quiet-cuts";
 import { quietNoticeFailure } from "../new/chats/quiet-system";
 import type { AgentChatResolution } from "../agent-chat";
+import { foldItemCards } from "../tracker/cards";
 import type { JournalEvent } from "../types";
 
 let seq = 0;
@@ -36,7 +38,7 @@ test("task cards are cut unless they wait on the person", () => {
     expect(quietCuts(rows)).toEqual([waiting]);
 });
 
-test("other item kinds, closing comments and notes stay", () => {
+test("other item kinds and replies survive the task cut", () => {
     const rows = [
         ev("item", { kind: "decision", action: "created" }),
         ev("item", { kind: "question", action: "closed" }),
@@ -44,6 +46,29 @@ test("other item kinds, closing comments and notes stay", () => {
         task({ action: "commented" }),
     ];
     expect(quietCuts(rows)).toEqual(rows);
+});
+
+test("tracker reply folding respects authorship and the latest item state", () => {
+    const marker = (payload: JournalEvent["payload"]) =>
+        task({ num: 7, item_id: "it_7", action: "commented", comment: { body: "Update" }, ...payload });
+    const agent = { ...marker({ by: "agent" }), sender: "journal" };
+    const user = { ...marker({ by: "user" }), sender: "journal" };
+    const oldUser = { ...marker({}), sender: "user:alice" };
+    const closed = marker({ action: "closed", comment: { attachments: [{ name: "result.txt" }] } });
+    const userClosed = marker({ action: "closed", by: "user" });
+    const reopened = marker({ action: "reopened", awaiting: "user" });
+    const fold = (events: JournalEvent[], all = events) => collapseItemReplies(events, all, foldItemCards(all));
+
+    expect(fold([agent, user, oldUser, closed, userClosed]).map((event) => event.payload.quietDone)).toEqual([
+        true,
+        undefined,
+        undefined,
+        true,
+        undefined,
+    ]);
+    expect(fold([agent, closed, reopened])).toEqual([agent, closed, reopened]);
+    expect(fold([marker({ awaiting: "user" })])[0].payload.quietDone).toBeUndefined();
+    expect(fold([marker({ action: "closed", comment: {} })])[0].payload.quietDone).toBeUndefined();
 });
 
 test("a task is judged by its item's latest state", () => {

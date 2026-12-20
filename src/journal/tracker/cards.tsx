@@ -65,7 +65,7 @@ interface MarkerComment {
     attachmentNames: string[];
 }
 
-function parseComment(value: unknown): MarkerComment | null {
+export function parseComment(value: unknown): MarkerComment | null {
     if (!isObject(value)) return null;
     // The card lists attachments by name, so an inline ref reads as its caption here.
     const body = inlineRefsToText(asString(value.body));

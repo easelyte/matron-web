@@ -7888,7 +7888,8 @@ function Timeline({
             },
         });
         const permissions = chatsSkin.finishedPermissions(approved, answeredPromptReplies);
-        return chatsSkin.finishedReminders(permissions, state.events, answeredPromptReplies);
+        const reminders = chatsSkin.finishedReminders(permissions, state.events, answeredPromptReplies);
+        return chatsSkin.collapseItemReplies(reminders, state.events, itemCards);
     }, [
         unfoldedEvents,
         chatsSkin,
@@ -8002,10 +8003,13 @@ function Timeline({
         }
         return map;
     }, [showTheWork, visibleEvents, helperChildren, state.hasOlderHistory]);
-    // Quiet: system lines go, except a failure, which has nothing else to say it.
+    // Quiet keeps failures and tracker replies that were left out of the background disclosure.
     const quietHidden = useCallback(
         (event: JournalEvent) =>
-            !!chatsSkin && chatsSkin.quietSystemEvent(event) && !chatsSkin.quietNoticeFailure(event),
+            !!chatsSkin &&
+            !(event.type === "item" && event.payload.action === "commented") &&
+            chatsSkin.quietSystemEvent(event) &&
+            !chatsSkin.quietNoticeFailure(event),
         [chatsSkin],
     );
     const lastTurn = liveTurnOf(turns);
@@ -8780,6 +8784,7 @@ function Timeline({
                                     <chatsSkin.QuietFold
                                         key={row.key}
                                         events={row.events}
+                                        renderItem={(event) => renderItemMarker(event, client)}
                                         onOpen={(room) =>
                                             void client.selectConversation(room, { suppressNotFound: true })
                                         }
