@@ -1917,6 +1917,20 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
+[data-look="new"] .mj_QuietFoldEntry > summary {
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_QuietFoldEntry_text {
+    white-space: pre-wrap;
+    padding-block: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_QuietFoldEntry + .mj_TextButton {
+    grid-column: 4;
+    align-self: start;
+}
+
 [data-look="new"] .mj_SystemGroup > ol > .mj_EventTile[data-layout="bubble"] {
     margin: 0;
 }

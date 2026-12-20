@@ -1187,6 +1187,54 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(client.getSnapshot().focusTarget).toBeUndefined();
     });
 
+    it("previews background replies, notices and attachments at word boundaries and opens their full text", async () => {
+        await lookOn();
+        const firstWords = "Release notes are ready for review. ".repeat(3).trim();
+        const tail = "Supercalifragilisticexpialidocious";
+        const reply = `${firstWords}\n${tail}`;
+        const longName = "x".repeat(160) + ".pdf";
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            { ...EVENTS[1], seq: 3, payload: { body: reply, turn_causes: [{ kind: "routine" }] } },
+            {
+                ...EVENTS[1],
+                seq: 4,
+                type: "file",
+                payload: { filename: longName, turn_causes: [{ kind: "routine" }] },
+            },
+            {
+                ...EVENTS[1],
+                seq: 5,
+                payload: {
+                    notice: { kind: "error", summary: "Bash failed" },
+                    body: "Bash failed\nThe command returned an error.",
+                },
+            },
+        ];
+        await render({ coordinatorConvoId: CONVERSATION.id, events });
+        const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
+        await act(async () => fold.querySelector("summary")!.click());
+        expect(fold.open).toBe(true);
+        const entries = [...fold.querySelectorAll<HTMLDetailsElement>(".mj_QuietFoldEntry")];
+        expect(entries.map((entry) => entry.querySelector("summary")!.textContent)).toEqual([
+            `Replied: ${firstWords}…`,
+            "Shared a file…",
+            "Command failed · retried",
+        ]);
+        expect(entries.every((entry) => !entry.open)).toBe(true);
+        await act(async () => entries[0].querySelector("summary")!.click());
+        expect(entries.map((entry) => entry.open)).toEqual([true, false, false]);
+        expect(entries[0].querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(reply);
+        await act(async () => {
+            entries[0].querySelector("summary")!.click();
+            entries[1].querySelector("summary")!.click();
+            entries[2].querySelector("summary")!.click();
+        });
+        expect(entries.map((entry) => entry.open)).toEqual([false, true, true]);
+        expect(entries[1].querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(longName);
+        expect(entries[2].querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(events[4].payload.body);
+    });
+
     it("keeps a user image between two Coordinator background folds in Quiet", async () => {
         await lookOn();
         const before: JournalEvent = {
@@ -1378,7 +1426,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             });
             const row = () => body().querySelector(`[data-event-id="${card.seq}"]`);
             const controls = () =>
-                [...(row()?.querySelectorAll(".mj_QueuedReleaseCard button") ?? [])].map((button) => button.textContent);
+                [...(row()?.querySelectorAll(".mj_QueuedReleaseCard button") ?? [])].map(
+                    (button) => button.textContent,
+                );
             expect(controls()).toEqual(["Send now", "Cancel"]);
             expect(row()?.textContent).toContain("Please check the changelog.");
 
@@ -1480,7 +1530,14 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 expect(body().querySelector(".mj_PromptCard")).toBeNull();
                 const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
                 expect(fold?.open).toBe(false);
-                expect(fold?.querySelector('[data-event-id="3"]')?.textContent).toContain("Check the release");
+                const entry = fold?.querySelector<HTMLDetailsElement>('[data-event-id="3"] .mj_QuietFoldEntry');
+                expect(entry?.querySelector("summary")?.textContent).toBe("Reminder: Check the release");
+                await act(async () => {
+                    fold!.querySelector("summary")!.click();
+                    entry!.querySelector("summary")!.click();
+                });
+                expect(entry?.open).toBe(true);
+                expect(entry?.querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(reminder.payload.question);
                 expect(fold?.querySelector('[data-event-id="3"] time')?.getAttribute("datetime")).toBe(
                     new Date(reminder.ts).toISOString(),
                 );
@@ -1565,9 +1622,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await act(async () => summary.click());
             expect(disclosure.open).toBe(true);
             const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
-            expect(lines.map((line) => line.lastElementChild?.textContent)).toEqual([
-                "Allowed · Read release notes",
-                "Denied · Update the changelog",
+            expect(lines.map((line) => line.querySelector("summary")?.textContent)).toEqual([
+                "Allowed a permission request: Read release notes",
+                "Denied a permission request: Update the changelog",
             ]);
             expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
                 [allow, deny].map((request) => new Date(request.ts).toISOString()),
@@ -1638,6 +1695,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 disclosure.dispatchEvent(new Event("toggle"));
             });
             expect(disclosure.open).toBe(true);
+            const entries = [...disclosure.querySelectorAll<HTMLDetailsElement>(".mj_QuietFoldEntry")];
+            expect(entries.map((entry) => entry.querySelector("summary")?.textContent)).toEqual([
+                "Replied to an item (Release checklist): Draft ready",
+                "Closed an item (Release checklist): Published",
+            ]);
+            expect(entries.every((entry) => !entry.open)).toBe(true);
+            await act(async () => entries.forEach((entry) => entry.querySelector("summary")!.click()));
             expect([...disclosure.querySelectorAll(".mj_ReplyCard_body")].map((card) => card.textContent)).toEqual([
                 "Draft ready",
                 "Published",
@@ -1706,7 +1770,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await act(async () => summary.click());
             expect(disclosure.open).toBe(true);
             const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
-            expect(lines.map((line) => line.lastElementChild?.textContent)).toEqual([
+            expect(lines.map((line) => line.querySelector("summary")?.textContent)).toEqual([
                 "Memory saved: Check links. Check dates.",
                 "Memory saved: release notes",
                 "Memory saved",
@@ -1776,7 +1840,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             "3 background events: 1 session start, 2 requests",
         );
         expect(fold.open).toBe(false);
-        expect(fold.textContent).toContain("Bob · Planning · Approved");
+        expect(fold.textContent).toContain("Approved a chat request from Bob: Planning");
         expect(fold.textContent).toContain("Coordinator declined the spawn request");
         expect(body().querySelector('[data-event-id="8"]')?.textContent).toContain("Review the release");
         expect(body().querySelector('[data-event-id="8"]')?.textContent).toContain("Approve");
@@ -1946,9 +2010,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await act(async () => summary.click());
             expect(disclosure.open).toBe(true);
             const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
-            expect(lines.map((line) => line.lastElementChild?.textContent)).toEqual([
-                "Bash failed",
-                "[Session ended (exit 1)]",
+            expect(lines.map((line) => line.querySelector("summary")?.textContent)).toEqual([
+                "Command failed · retried",
+                "Session ended unexpectedly",
             ]);
             expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
                 [failure, exit].map((event) => new Date(event.ts).toISOString()),

@@ -104,7 +104,7 @@ export interface AskAnswers {
 export function foldedAsk(
     event: JournalEvent,
     answers: AskAnswers,
-): { text: string; collapse?: boolean; roomId?: string; stopConvoId?: string } | undefined {
+): { text: string; collapse?: boolean; backgroundText?: string; roomId?: string; stopConvoId?: string } | undefined {
     const p = event.payload;
     if (event.type !== "permission_request" || malformedAgentRequest(event)) return undefined;
     const key = agentChatCardKey(event);
@@ -112,8 +112,11 @@ export function foldedAsk(
         const request = parseAgentChatRequest(p);
         const settled = settledChatAsk(answers.coordinatorDecisions.get(key), answers.agentChatResolutions.get(key));
         if (!request || settled?.kind !== "answered" || !settled.approved) return undefined;
+        const from = request.fromName || "Agent";
+        const topic = request.topic || request.fromConvoTitle;
         return {
-            text: `${request.fromName || "Agent"} · ${request.topic || request.fromConvoTitle || "Chat request"} · Approved`,
+            text: `${from} · ${topic || "Chat request"} · Approved`,
+            backgroundText: `Approved a chat request from ${from}${topic ? `: ${topic}` : ""}`,
             collapse: true,
         };
     }
@@ -140,6 +143,7 @@ export function foldedAsk(
     return {
         text,
         collapse,
+        backgroundText: `Started a helper session: ${title}`,
         stopConvoId,
         roomId: started ? asString(outcome?.room_id) || undefined : undefined,
     };
@@ -152,15 +156,17 @@ export function collapseApproved(events: readonly JournalEvent[], answers: AskAn
         const fold = foldedAsk(event, { ...answers, canStop: true });
         if (!fold?.collapse) return event;
         const kind = asString(event.payload.kind) === "agent_chat" ? "invite" : "spawn";
+        const summary = fold.backgroundText || fold.text;
+        const task = asString(event.payload.task).trim();
         return {
             ...event,
             type: "text",
             payload: {
-                body: fold.text,
+                body: task && !summary.endsWith(`: ${task}`) ? `${summary}\n\n${task}` : summary,
                 quietDone: true,
                 // The collapsed line keeps an Open link to the new room.
                 ...(fold.roomId ? { quietOpen: fold.roomId } : {}),
-                notice: { kind, icon: kind === "spawn" ? "↗" : "◇", summary: fold.text },
+                notice: { kind, icon: kind === "spawn" ? "↗" : "◇", summary },
             },
         };
     });
@@ -185,7 +191,8 @@ export function finishedPermissions(
         if (!answer) return event;
         // Match the full card's status, including durable replies without a choice.
         const status = answer.choice?.trim().toLocaleLowerCase() === "deny" ? "Denied" : "Allowed";
-        const summary = `${status} · ${asString(p.description, "Permission request")}`;
+        const description = asString(p.description).trim();
+        const summary = `${status} a permission request${description ? `: ${description}` : ""}`;
         return {
             ...event,
             type: "text",
@@ -232,7 +239,7 @@ export function finishedReminders(
         if (!id || !doneBy(event, id)) return event;
         const question = asString(event.payload.question);
         const quoted = /"(.*)"/s.exec(question)?.[1] ?? question.replace(/^⏰\s*/u, "");
-        const summary = `Reminder · ${quoted}`;
+        const summary = quoted ? `Reminder: ${quoted}` : "Reminder";
         return {
             ...event,
             type: "text",

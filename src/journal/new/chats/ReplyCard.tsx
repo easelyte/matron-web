@@ -113,7 +113,9 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     ) as TrackerItemKind;
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
     const [detail, setDetail] = useState<ItemDetail>(null);
-    const [expanded, setExpanded] = useState(false);
+    const [showMore, setShowMore] = useState(false);
+    const inQuietDisclosure = payload.quietDone === true;
+    const expanded = inQuietDisclosure || showMore;
     const [overflow, setOverflow] = useState(false);
     const [reply, setReply] = useState(false);
     const [draft, setDraft] = useState("");
@@ -338,12 +340,12 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                         </div>
                     )}
                     {!hasBody && payload.action === "reopened" && <span>Reopened</span>}
-                    {(overflow || expanded) && (
+                    {!inQuietDisclosure && (overflow || expanded) && (
                         <button
                             type="button"
                             className="mj_ReplyCard_text"
                             aria-expanded={expanded}
-                            onClick={() => setExpanded(!expanded)}
+                            onClick={() => setShowMore(!showMore)}
                         >
                             {expanded ? "less" : "more"}
                         </button>

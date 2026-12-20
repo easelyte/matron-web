@@ -239,7 +239,7 @@ describe("finishedReminders", () => {
         expect(line.type).toBe("text");
         expect(line.seq).toBe(reminder.seq);
         expect(line.payload.quietDone).toBe(true);
-        expect(line.payload.notice).toMatchObject({ kind: "reminder", summary: "Reminder · Check the release" });
+        expect(line.payload.notice).toMatchObject({ kind: "reminder", summary: "Reminder: Check the release" });
     });
 
     test.each([
@@ -287,7 +287,8 @@ describe("collapseApproved", () => {
         const answers = { ...none, spawnOutcomes: started, coordinatorDecisions: coordinator };
         const [done] = collapseApproved([spawn], { ...answers, childStatusOf: () => "done" });
         expect(done.type).toBe("text");
-        expect(done.payload.notice).toMatchObject({ kind: "spawn", summary: "Assistant · Dog · Started" });
+        expect(done.payload.notice).toMatchObject({ kind: "spawn", summary: "Started a helper session: Dog" });
+        expect(done.payload.body).toBe("Started a helper session: Dog\n\nDraw a dog.");
         expect(collapseApproved([spawn], { ...answers, childStatusOf: () => "running" })[0]).toBe(spawn);
         // Failed, waiting or declined keep their cards.
         expect(collapseApproved([spawn], { ...answers, childStatusOf: () => "failed" })[0]).toBe(spawn);

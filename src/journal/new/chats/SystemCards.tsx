@@ -8,12 +8,23 @@ Please see LICENSE files in the repository root for full details.
 import React, { useState, useRef, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { subagentStatus } from "../../subagent-card";
-import { asString, type JournalEvent } from "../../types";
+import {
+    asString,
+    isObject,
+    mediaFileName,
+    spawnOutcomeKind,
+    spawnOutcomeSnippet,
+    type JournalEvent,
+} from "../../types";
 import { coordinatorEventNotice } from "../../coordinator-notices";
 import { systemNotice } from "../../system-notice";
 import { eventToStep } from "../../turn-assembly";
 import { ChevronRightIcon } from "../../icons";
 import { oneLine } from "../../tracker/format";
+import { parseComment } from "../../tracker/cards";
+import { stepSentence } from "../../turn-grouping";
+import { noticeText } from "../../turn-card";
+import { plainNotice } from "./event-labels";
 import { quietSystemEvent } from "./quiet-system";
 import { eventTime, RunningNotice } from "./QuietLine";
 
@@ -175,12 +186,120 @@ function foldCategory(event: JournalEvent): [string, string, string?] {
     return Object.hasOwn(foldCategories, event.type) ? foldCategories[event.type] : ["update", "·"];
 }
 
+function foldEntryText(event: JournalEvent): { label: string; full: string } {
+    const p = event.payload;
+    const body = asString(p.body).trim();
+    const entry = (lead: string, text = "", full = text) => ({
+        label: text ? `${lead}: ${text}` : lead,
+        full: full || lead,
+    });
+    const notice = systemNotice(event);
+    if (notice) {
+        // The shared notice parser caps the summary for its own rows. Keep the original here.
+        const summary = isObject(p.notice) ? asString(p.notice.summary).trim() : notice.summary;
+        const flat = summary.replace(/\s+/g, " ");
+        const label = plainNotice(noticeText(flat) || flat, notice.kind);
+        return { label, full: body || summary };
+    }
+    const coordinator = coordinatorEventNotice(event);
+    if (coordinator) {
+        return {
+            label: plainNotice(coordinator.text),
+            full: [coordinator.text, asString(p.task)].filter(Boolean).join("\n"),
+        };
+    }
+    const step = eventToStep(event);
+    if (step) {
+        const label =
+            step.status === "failed"
+                ? "Tool run failed"
+                : step.status === "stopped"
+                  ? "Tool run stopped"
+                  : stepSentence(step);
+        return entry(
+            label,
+            asString(p.command),
+            [
+                asString(p.command) || asString(p.display_path) || asString(p.file_path),
+                body || asString(p.diff) || asString(p.patch) || asString(p.snippet),
+            ]
+                .filter(Boolean)
+                .join("\n"),
+        );
+    }
+    switch (event.type) {
+        case "item": {
+            const comment = parseComment(p.comment);
+            const lead = p.action === "closed" ? "Closed an item" : "Replied to an item";
+            const title = asString(p.title).trim();
+            const text = [comment?.body, ...(comment?.attachmentNames ?? [])].filter(Boolean).join("\n");
+            return entry(title ? `${lead} (${title})` : lead, text);
+        }
+        case "memory": {
+            const action = p.action === "deleted" ? "deleted" : p.action === "saved" ? "saved" : "updated";
+            return entry(`Memory ${action}`, asString(p.description).trim() || asString(p.name).trim());
+        }
+        case "image":
+        case "file": {
+            const name = mediaFileName(p);
+            const caption = asString(p.caption).trim();
+            return entry(
+                event.type === "image" ? "Shared an image" : "Shared a file",
+                caption || name,
+                [name, caption].filter(Boolean).join("\n"),
+            );
+        }
+        case "spawn_outcome": {
+            const text =
+                spawnOutcomeKind(p) === "failed"
+                    ? "Could not start a helper session"
+                    : plainNotice(noticeText(spawnOutcomeSnippet(p)));
+            return entry(text, "", asString(p.reason) || asString(p.task));
+        }
+        case "permission_request":
+            return entry(
+                p.kind === "agent_spawn" ? "Request to start a helper" : "Request to start a chat",
+                asString(p.topic),
+                asString(p.task) || asString(p.topic),
+            );
+        case "prompt_reply":
+            return entry("Answered a question", asString(p.choice) || asString(p.text) || body);
+        case "text":
+            if (!quietSystemEvent(event)) return entry("Replied", body);
+            return {
+                label: plainNotice(noticeText(body.replace(/\s+/g, " "))) || "Background notice",
+                full: body || "Background notice",
+            };
+        case "mission": {
+            const action = asString(p.action);
+            const verb = { created: "Started", closed: "Finished", joined: "Joined", left: "Left", updated: "Renamed" };
+            return entry(
+                `${Object.hasOwn(verb, action) ? verb[action as keyof typeof verb] : "Updated"} a project`,
+                asString(p.title),
+            );
+        }
+        default:
+            return entry("Background update", body || asString(p.title) || asString(p.snippet));
+    }
+}
+
+function foldPreview(text: string): string {
+    const line = oneLine(text);
+    if (line.length <= 120) return line;
+    // A space in the last position leaves room for the ellipsis.
+    const boundary = line.slice(0, 120).lastIndexOf(" ");
+    const preview = boundary < 0 ? "Background update" : line.slice(0, boundary).replace(/[:;,]$/, "");
+    return `${preview}…`;
+}
+
 export function QuietFold({
     events,
+    compact = true,
     onOpen,
     renderItem,
 }: {
     events: JournalEvent[];
+    compact?: boolean;
     onOpen?: (roomId: string) => void;
     renderItem?: (event: JournalEvent) => React.ReactNode;
 }): React.ReactElement {
@@ -207,11 +326,21 @@ export function QuietFold({
                   asString(p.filename) ||
                   asString(p.display_path) ||
                   event.type.replaceAll("_", " ");
+        const entry = compact ? foldEntryText(event) : undefined;
         return (
             <li key={event.seq} className="mj_QuietFoldLine" data-event-id={event.seq}>
                 <time dateTime={new Date(event.ts).toISOString()}>{eventTime(event.ts)}</time>
                 <span aria-hidden="true">{glyph}</span>
-                {event.type === "item" ? (
+                {entry ? (
+                    <details className="mj_QuietFoldEntry">
+                        <summary>{foldPreview(entry.label) || "Background update"}</summary>
+                        {event.type === "item" && renderItem ? (
+                            open && renderItem(event)
+                        ) : (
+                            <div className="mj_QuietFoldEntry_text">{entry.full}</div>
+                        )}
+                    </details>
+                ) : event.type === "item" ? (
                     open && renderItem?.(event)
                 ) : (
                     <span>{text.trim().split("\n", 1)[0].slice(0, 140)}</span>

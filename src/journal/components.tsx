@@ -8786,6 +8786,7 @@ function Timeline({
                                     <chatsSkin.QuietFold
                                         key={row.key}
                                         events={row.events}
+                                        compact={quietMode}
                                         renderItem={(event) => renderItemMarker(event, client)}
                                         onOpen={(room) =>
                                             void client.selectConversation(room, { suppressNotFound: true })
