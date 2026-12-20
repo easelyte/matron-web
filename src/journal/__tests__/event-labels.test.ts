@@ -64,6 +64,7 @@ test.each([
     ["Agent spawn request", "Request to start a helper", ""],
     ["alice → an agent chat · #14", "alice requested an agent chat · #14", ""],
     ["19 important things unseen for over 2 hours", "19 important updates unread for over 2 h", ""],
+    ["1 important thing unseen for over 1 hour", "1 important update unread for over 1 h", ""],
     ["Reminder #12 (set by the agent): “Check the release”", "Reminder · Check the release", ""],
     ["Timer #12: sending “Check the release”", "Sending reminder · Check the release", ""],
     [
