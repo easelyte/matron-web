@@ -4667,6 +4667,7 @@ function ChatHeader({
                         effort={headerDetails ? status?.effort : undefined}
                         workdir={headerDetails ? status?.workdir : undefined}
                         room={room}
+                        busy={phone && runState === "running"}
                         hidden={desktop ? hiddenItems : undefined}
                         tail={headerDetails ? desktopFit?.tail : room ? "model" : "box"}
                     />

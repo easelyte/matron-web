@@ -121,10 +121,13 @@ export function ChatHeaderMeta({
     effort,
     workdir,
     room = false,
+    busy = false,
     hidden,
     tail,
 }: {
     boxName?: string;
+    /** The agent is working: the dot before the box name blinks (a phone's busy mark). */
+    busy?: boolean;
     /** "Claude" or "Codex"; the desktop row only. */
     agent?: string;
     model?: string;
@@ -141,10 +144,16 @@ export function ChatHeaderMeta({
     const modelText = model ? modelEffortLine(model, effort) : room ? "Agent room" : undefined;
     return (
         <>
-            {boxName && (
-                <span className="mn_ChatMeta_box" data-box={boxSlot(boxName)} title={boxName} {...fit("box")}>
-                    <span className="mn_ChatMeta_dot" aria-hidden="true" />
-                    <span className="mn_ChatMeta_boxName">{boxName}</span>
+            {(boxName || busy) && (
+                <span
+                    className="mn_ChatMeta_box"
+                    data-box={boxName ? boxSlot(boxName) : undefined}
+                    title={boxName}
+                    {...fit("box")}
+                >
+                    <span className={`mn_ChatMeta_dot${busy ? " mn_ChatMeta_dot_busy" : ""}`} aria-hidden="true" />
+                    {busy && <span className="mj_SrOnly">Working</span>}
+                    {boxName && <span className="mn_ChatMeta_boxName">{boxName}</span>}
                 </span>
             )}
             {agent && hidden && !room && (

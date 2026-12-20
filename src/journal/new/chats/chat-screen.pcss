@@ -183,6 +183,29 @@ Please see LICENSE files in the repository root for full details.
     background: var(--mn-box, var(--matron-text-tertiary));
 }
 
+/* On a phone the dot is also the busy mark: it blinks while the agent works, and stays steady
+   when the person asks for reduced motion. */
+@keyframes mn-dot-blink {
+    50% {
+        opacity: 0.25;
+    }
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_ChatMeta_dot_busy {
+        animation: mn-dot-blink 1.2s ease-in-out infinite;
+    }
+}
+
+/* Reduced motion: no blink, and a steady state that still tells busy from idle: a ring, not a disc. */
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"] .mn_ChatMeta_dot_busy {
+        animation: none;
+        background: transparent;
+        box-shadow: inset 0 0 0 var(--matron-border-running-ring) var(--mn-box, var(--matron-text-tertiary));
+    }
+}
+
 [data-look="new"] .mn_ChatMeta_part {
     flex: none;
 }

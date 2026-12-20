@@ -1512,6 +1512,49 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('[role="dialog"][aria-label="Session status"]')).not.toBeNull();
     });
 
+    it.each([
+        [390, "running", true],
+        [390, "waiting", false],
+        [1440, "running", false],
+    ] as const)(
+        "marks the box-name dot busy only on a phone while the agent runs (%s, %s)",
+        async (width, state, busy) => {
+            setPane(width, width);
+            await render({ conversations: [{ ...CONVERSATION, session_state: state }], sessionStatus: STATUS });
+            await lookOn();
+            await settle();
+            const dot = header().querySelector(".mn_ChatMeta_dot");
+            expect(dot).not.toBeNull();
+            expect(dot!.classList.contains("mn_ChatMeta_dot_busy")).toBe(busy);
+        },
+    );
+
+    it("blinks the busy dot on a phone and holds it steady under reduced motion", () => {
+        const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+        expect(css).toMatch(
+            /@media \(max-width: 599px\) \{\s*\[data-look="new"\] \.mn_ChatMeta_dot_busy \{\s*animation: mn-dot-blink/,
+        );
+        expect(css).toMatch(
+            /@media \(prefers-reduced-motion: reduce\) \{\s*\[data-look="new"\] \.mn_ChatMeta_dot_busy \{\s*animation: none;\s*background: transparent;\s*box-shadow: inset/,
+        );
+    });
+
+    it("says Working to a screen reader and shows the busy dot even with no box name", async () => {
+        setPane(390, 390);
+        await render({
+            agents: [],
+            conversations: [{ ...CONVERSATION, session_state: "running", agent_device_name: undefined }],
+            sessionStatus: STATUS,
+        });
+        await lookOn();
+        await settle();
+        const chip = header().querySelector(".mj_HeaderMeta .mn_ChatMeta_box");
+        expect(chip).not.toBeNull();
+        expect(chip!.querySelector(".mn_ChatMeta_dot_busy")).not.toBeNull();
+        expect(chip!.querySelector(".mj_SrOnly")?.textContent).toBe("Working");
+        expect(chip!.querySelector(".mn_ChatMeta_boxName")).toBeNull();
+    });
+
     // A conversation in one agent room, and notification settings loaded, so the bell and the rooms exist.
     const withRoomAndSettings = async (): Promise<MatronJournalClient> => {
         const client = await render({
