@@ -1187,6 +1187,35 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(client.getSnapshot().focusTarget).toBeUndefined();
     });
 
+    it("keeps a user image between two Coordinator background folds in Quiet", async () => {
+        await lookOn();
+        const before: JournalEvent = {
+            ...EVENTS[1],
+            payload: { body: "Routine reply", turn_causes: [{ kind: "routine" }] },
+        };
+        const image: JournalEvent = {
+            ...EVENTS[0],
+            seq: 3,
+            ts: T + 2000,
+            sender: "user:op",
+            type: "image",
+            payload: { blob_ref: "image-3", filename: "upload.png" },
+        };
+        const after: JournalEvent = {
+            ...before,
+            seq: 4,
+            ts: T + 3000,
+            payload: { body: "Alert reply", turn_causes: [{ kind: "alert" }] },
+        };
+        await render({ coordinatorConvoId: CONVERSATION.id, events: [before, image, after] });
+
+        const rows = [...body().querySelectorAll('.mj_QuietFold, [data-event-id="3"]')];
+        expect(
+            rows.map((row) => row.querySelector("summary > span")?.textContent ?? row.getAttribute("data-event-id")),
+        ).toEqual(["1 background event: 1 reply", "3", "1 background event: 1 reply"]);
+        expect(rows[1].querySelector(".mn_MediaCard")).not.toBeNull();
+    });
+
     it("shows a routine-started briefing in full in Quiet, folds its background reply and omits tool runs", async () => {
         await lookOn();
         const routine = { turn_causes: [{ kind: "routine" }] };

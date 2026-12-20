@@ -283,6 +283,7 @@ export function coordinatorQuiet(
 
         return !(
             own ||
+            (cutBackground && operator) ||
             (reply && (userTurn(event.payload.turn_causes) ?? lastInputWasUser)) ||
             // A briefing (briefing_publish) is written for the user: never folded, whatever started the turn.
             (reply && !!asString(event.payload.briefing_id)) ||
