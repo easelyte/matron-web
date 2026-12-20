@@ -666,13 +666,18 @@ describe("useAdaptiveHeader", () => {
         expect(probe.container.textContent).toBe('{"usageCollapsed":true,"titleCollapsed":false}');
     });
 
-    it("shows only the browser tools icon in the compact subtitle", async () => {
+    it.each([
+        ["quiet", null],
+        ["standard", null],
+        ["developer", "opus-5-5"],
+    ] as const)("shows only the browser tools icon in the compact subtitle (%s)", async (mode, shortModel) => {
         const client = signedInClient();
         const internals = clientInternals(client);
         internals.state = {
             ...internals.state,
             selectedConversationId: PARENT.id,
             sessionStatus: { model: "claude-opus-5-5", extras: ["browser"] },
+            userSettings: { notices: true, display_mode: mode },
         };
         const container = document.createElement("div");
         document.body.append(container);
@@ -692,7 +697,8 @@ describe("useAdaptiveHeader", () => {
         expect(indicator?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
         expect(indicator?.textContent).toBe("");
         expect(compact.textContent).not.toContain("Browser tools");
-        expect(compact.querySelector(".mj_HeaderModelShort")?.textContent).toBe("opus-5-5");
+        // The short model is a Developer-mode detail, like the model and folder of the full line.
+        expect(compact.querySelector(".mj_HeaderModelShort")?.textContent ?? null).toBe(shortModel);
 
         await act(async () => compact.dispatchEvent(new MouseEvent("click", { bubbles: true })));
         expect(container.querySelector('.mj_TitlePopover [aria-label="Browser tools on"]')?.textContent).toBe(

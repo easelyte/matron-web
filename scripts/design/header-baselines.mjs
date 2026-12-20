@@ -187,7 +187,11 @@ const cases = [
     {
         name: "session-status",
         query: "screen=chats&status=1&usage=1&title=short",
-        open: (p) => p.getByRole("button", { name: "Session status", exact: true }).click(),
+        open: async (p) => {
+            // A phone chat's header has no status avatar: the sheet opens from the ⋯ menu.
+            await p.getByRole("button", { name: "Conversation actions" }).click();
+            await p.getByRole("menuitem", { name: "Model and effort…" }).click();
+        },
         head: ".mn_UsagePanel_sheetHead",
         title: "b",
         right: "button[aria-label=Close]",

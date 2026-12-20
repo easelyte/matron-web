@@ -188,7 +188,9 @@ const cases = [
         "screen=chats&status=1&usage=1&title=short",
         ".mn_UsagePanel_sheetHead > b",
         async (page) => {
-            await page.getByRole("button", { name: "Session status", exact: true }).click();
+            // A phone chat's header has no status avatar: the sheet opens from the ⋯ menu.
+            await page.getByRole("button", { name: "Conversation actions" }).click();
+            await page.getByRole("menuitem", { name: "Model and effort…" }).click();
         },
         (width) => width < 600,
     ],
@@ -197,7 +199,8 @@ const cases = [
         "screen=chats&status=1&usage=1&title=short",
         ".mn_UsagePanel_sheetHead > b",
         async (page) => {
-            await page.getByRole("button", { name: "Session status", exact: true }).click();
+            await page.getByRole("button", { name: "Conversation actions" }).click();
+            await page.getByRole("menuitem", { name: "Model and effort…" }).click();
             await page
                 .getByRole("dialog")
                 .getByRole("button", { name: /^Model/ })

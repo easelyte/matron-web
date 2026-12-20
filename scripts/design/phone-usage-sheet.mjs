@@ -33,12 +33,22 @@ try {
                     url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&boxUsage=1&title=short&theme=${theme}${coordinator ? "&coordinator=1" : ""}`,
                 });
                 try {
-                    const avatar = page
-                        .locator(".mj_ChatHeader")
-                        .getByRole("button", { name: "Session status", exact: true });
+                    // The Coordinator's phone header keeps its status avatar as the entry point. A chat's
+                    // header has none: its Session status sheet opens from the ⋯ menu ("Model and effort…"),
+                    // and focus returns to ⋯.
+                    const avatar = coordinator
+                        ? page.locator(".mj_ChatHeader").getByRole("button", { name: "Session status", exact: true })
+                        : page
+                              .locator(".mj_ChatHeader")
+                              .getByRole("button", { name: "Conversation actions", exact: true });
                     await avatar.waitFor({ timeout: 3000 });
                     const target = await avatar.boundingBox();
-                    assert.ok(target.width >= 44 && target.height >= 44, "44px tap target");
+                    if (coordinator) assert.ok(target.width >= 44 && target.height >= 44, "44px tap target");
+                    const openStatus = async () => {
+                        await avatar.tap();
+                        if (!coordinator)
+                            await page.getByRole("menuitem", { name: "Model and effort…", exact: true }).tap();
+                    };
                     // The CSS link remains after a chunk loads; WebKit's resource timing can omit
                     // script entries. Observe the actual request made by the first tap.
                     assert.equal(
@@ -50,7 +60,7 @@ try {
                         page.waitForRequest((request) => /session-status-sheet\..*\.js$/.test(request.url()), {
                             timeout: 5000,
                         }),
-                        avatar.tap(),
+                        openStatus(),
                     ]);
                     const dialog = page.getByRole("dialog", { name: "Session status", exact: true });
                     await dialog.waitFor({ timeout: 5000 });
@@ -116,7 +126,7 @@ try {
                         await overflow.evaluate((el) => el === document.activeElement),
                         "Usage returns focus to ⋯",
                     );
-                    await avatar.tap();
+                    await openStatus();
                     await dialog.getByRole("button", { name: /^Model/ }).tap();
                     const picker = page.getByRole("dialog", { name: "Model and effort", exact: true });
                     await picker.waitFor();
@@ -125,7 +135,7 @@ try {
                         await avatar.evaluate((el) => el === document.activeElement),
                         "focus returns from picker",
                     );
-                    await avatar.tap();
+                    await openStatus();
                     await dialog.getByRole("button", { name: /^Effort/ }).tap();
                     await picker.waitFor();
                     await page.keyboard.press("Escape");

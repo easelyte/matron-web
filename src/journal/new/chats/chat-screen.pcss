@@ -183,6 +183,29 @@ Please see LICENSE files in the repository root for full details.
     background: var(--mn-box, var(--matron-text-tertiary));
 }
 
+/* On a phone the dot is also the busy mark: it blinks while the agent works, and stays steady
+   when the person asks for reduced motion. */
+@keyframes mn-dot-blink {
+    50% {
+        opacity: 0.25;
+    }
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_ChatMeta_dot_busy {
+        animation: mn-dot-blink 1.2s ease-in-out infinite;
+    }
+}
+
+/* Reduced motion: no blink, and a steady state that still tells busy from idle: a ring, not a disc. */
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"] .mn_ChatMeta_dot_busy {
+        animation: none;
+        background: transparent;
+        box-shadow: inset 0 0 0 var(--matron-border-running-ring) var(--mn-box, var(--matron-text-tertiary));
+    }
+}
+
 [data-look="new"] .mn_ChatMeta_part {
     flex: none;
 }
@@ -749,6 +772,11 @@ Please see LICENSE files in the repository root for full details.
         grid-template-columns: auto auto minmax(0, 1fr) auto;
     }
 
+    /* A phone chat header has no avatar: Back, the title and the actions are the three tracks. */
+    [data-look="new"] .mj_ChatHeader:has(> .mj_BackButton):not(:has(> .mn_ChatAvatar, > .mn_ChatStatusAvatar)) {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
     [data-look="new"] .mj_ChatHeader .mj_BackButton {
         position: static;
         width: var(--matron-height-control);
@@ -1254,8 +1282,9 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Phone ---------- */
 
-/* A phone window (600px and under): the chat fills the screen. */
-@media (max-width: 600px) {
+/* A phone window (599px and under, the shell's SHELL_PHONE_MAX): the chat fills the screen. The
+   header's JS (no avatar, the busy dot) and this block change at the same width. */
+@media (max-width: 599px) {
     /* Back in a 44px circle, a 16px title over two lines at most; no glass on the web.
        On the page colour, so it runs on under the status bar's safe area without a seam. */
     [data-look="new"] .mj_ChatHeader {

@@ -93,6 +93,7 @@ import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import {
     isSystemNoticeEvent,
     sameTimelineSection as sameSection,
+    isUnseenNudge,
     systemNotice,
     type SystemNotice,
 } from "./system-notice";
@@ -331,7 +332,7 @@ import {
     recentFolderArgument,
 } from "./slash-palette";
 import { conversationSummary } from "./summary";
-import { QuietFolds, showsTheWork, useDisplayMode } from "./display-mode";
+import { HEADER_MODEL_IN_DEVELOPER, QuietFolds, showsTheWork, useDisplayMode } from "./display-mode";
 import { assembleTurns, isOperatorEvent, liveTurnOf, type Turn, threadRows, type ThreadRow } from "./turn-assembly";
 import { noticeText, TurnCard, type TurnCardMode, TurnErrorRow } from "./turn-card";
 import { V6Icon } from "./v6-icons";
@@ -3334,7 +3335,10 @@ function HeaderOverflowMenu({
     glyph,
     row,
     fitHidden,
+    statusEntry = false,
 }: {
+    /** The chat has no other way into Session status (no model entry, no usage meter). */
+    statusEntry?: boolean;
     /** The new look's desktop row: the items its fit has moved into this menu. Your requests and
      *  Quiet view are fit items here; a hidden Your requests is listed in the menu. */
     fitHidden?: readonly string[];
@@ -3880,6 +3884,11 @@ function HeaderOverflowMenu({
                         {chatsSkin &&
                             (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
                             workerKind(conversation) !== "codex" && <chatsSkin.ModelEffortAction onOpen={showStatus} />}
+                        {/* A chat with neither a model to change nor a usage meter to open still reaches its
+                            status here. */}
+                        {chatsSkin && statusEntry && (
+                            <chatsSkin.ModelEffortAction onOpen={showStatus} label="Session status" />
+                        )}
                         <BrowserToolsMenuRow
                             client={client}
                             state={targetState}
@@ -4509,6 +4518,10 @@ function ChatHeader({
         convoId && state.conversationMissions?.convoId === convoId ? state.conversationMissions.links : [];
     // The new Chats look: an avatar, a box · model · folder line and its own control order.
     const boxName = skin?.headerBoxName(state, conversation);
+    const displayMode = useDisplayMode(client);
+    const headerDetails = HEADER_MODEL_IN_DEVELOPER && displayMode === "developer";
+    // Quiet keeps Compact out of the header row: it is the ⋯ menu's second entry.
+    const compactInMenu = !!skin && displayMode === "quiet";
     const room = !!(skin && conversation && skin.isRoomConversation(conversation));
     const compactButton = context && (
         <CompactButton
@@ -4533,7 +4546,6 @@ function ChatHeader({
     const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
     const weekly = skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow) ?? [];
     const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length) || weekly.length > 0;
-    const hasRooms = roomCount > 0;
     const hasCompact = !!context;
     // The row's meters: Context over the 5-hour window | the weeks. The box report supplies the
     // lines the session does not carry (every Codex line); a window already reset is left out.
@@ -4573,8 +4585,8 @@ function ChatHeader({
         desktop ? { "data-header-item": key, hidden: hiddenItems.has(key) } : undefined;
     useLayoutEffect(() => {
         if (!skin || !headerRef.current) return;
-        return skin.observeHeaderFit(headerRef.current, hasCompact, hasRooms, setFit);
-    }, [skin, hasCompact, hasRooms, narrow]);
+        return skin.observeHeaderFit(headerRef.current, hasCompact && !compactInMenu, false, setFit);
+    }, [skin, hasCompact, compactInMenu, narrow]);
     // The phone's fold step: measured, else the pane-width bands.
     const step = skin && !desktop ? (fit && fit.step > 0 ? fit.step : (collapse.step ?? 0)) : 0;
     const [filesFor, setFilesFor] = useState<string>();
@@ -4584,7 +4596,12 @@ function ChatHeader({
     const narrowItems = skin?.narrowHeaderItems(
         client,
         convoId,
-        desktop ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])] : skin.phoneHiddenItems(step),
+        // Rooms never sit in the header of the new look: they are the first entry of ⋯.
+        [
+            ...(desktop ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])] : skin.phoneHiddenItems(step)),
+            "rooms",
+            ...(compactInMenu ? ["compact"] : []),
+        ],
         hasCompact,
         narrow && hasMeters,
         setFilesFor,
@@ -4656,8 +4673,10 @@ function ChatHeader({
                     (namedTitle ?? (splitTitle(conversationTitle(conversation)).title || title))
                 ) : undefined
             }
+            // A phone's chat header goes without the avatar: the status sheet is in the ⋯ menu, and
+            // the busy dot sits before the box name. The Coordinator keeps its avatar and its tap.
             avatar={
-                skin && phone && conversation ? (
+                skin && phone && conversation && !coordinatorChat ? undefined : skin && phone && conversation ? (
                     <skin.PhoneStatusAvatar
                         key={conversation.id}
                         avatar={avatar}
@@ -4679,20 +4698,21 @@ function ChatHeader({
                 skin ? (
                     <skin.ChatHeaderMeta
                         boxName={boxName}
-                        agent={desktop ? agentName : undefined}
-                        model={status?.model}
-                        effort={status?.effort}
-                        workdir={status?.workdir}
+                        agent={desktop && headerDetails ? agentName : undefined}
+                        model={headerDetails ? status?.model : undefined}
+                        effort={headerDetails ? status?.effort : undefined}
+                        workdir={headerDetails ? status?.workdir : undefined}
                         room={room}
+                        busy={phone && runState === "running"}
                         hidden={desktop ? hiddenItems : undefined}
-                        tail={desktopFit?.tail}
+                        tail={headerDetails ? desktopFit?.tail : room ? "model" : "box"}
                     />
                 ) : (
                     <>
-                        {status?.model && (
+                        {headerDetails && status?.model && (
                             <span className="mj_HeaderModel">{modelLine(status.model, status.effort)}</span>
                         )}
-                        <LimitsResetIndicator limits={limits} />
+                        {headerDetails && <LimitsResetIndicator limits={limits} />}
                         {/* The account the session runs under, after its workdir, as on the Mac. */}
                         {status?.email && <span className="mj_HeaderEmail">{status.email}</span>}
                         {runState && <span className={`mj_HeaderState mj_HeaderState_${runState}`}>{runState}</span>}
@@ -4701,13 +4721,13 @@ function ChatHeader({
                 )
             }
             subtitleCompact={
-                (shortModel || runState || browserTools) && (
+                ((headerDetails && shortModel) || runState || browserTools) && (
                     <span className="mj_HeaderMetaCompact">
                         {runState && (
                             <span className={`mj_HeaderStatusDot mj_HeaderStatusDot_${runState}`} aria-hidden="true" />
                         )}
                         {runState && <span className="mj_SrOnly">{runState}</span>}
-                        {shortModel && <span className="mj_HeaderModelShort">{shortModel}</span>}
+                        {headerDetails && shortModel && <span className="mj_HeaderModelShort">{shortModel}</span>}
                         {browserToolsIndicator()}
                     </span>
                 )
@@ -4743,6 +4763,7 @@ function ChatHeader({
                         />
                     ),
                     context &&
+                        !compactInMenu &&
                         (desktop
                             ? !coordinatorChat && (
                                   <CompactButton
@@ -4755,14 +4776,12 @@ function ChatHeader({
                               )
                             : step < 4 && compactButton),
 
-                    (desktop || (skin ? step < 3 : !controlsFolded)) && (
+                    !skin && !controlsFolded && (
                         <RoomsControl
                             key={`rooms-${conversation.id}`}
                             client={client}
                             state={state}
                             conversation={conversation}
-                            glyph={skin && <skin.RoomsGlyph />}
-                            fit={fitProps("rooms")}
                         />
                     ),
                     <>
@@ -4805,6 +4824,11 @@ function ChatHeader({
                         conversation={conversation}
                         state={state}
                         fitHidden={desktop ? desktopFit?.hidden : undefined}
+                        statusEntry={
+                            !!skin &&
+                            !hasMeters &&
+                            !((conversation.agent_kind === "claude" || !conversation.agent_kind) && kind !== "codex")
+                        }
                         extras={
                             skin
                                 ? narrowItems
@@ -7836,7 +7860,10 @@ function Timeline({
         !!chatsSkin &&
         !(allCoordinatorEvents && state.selectedConversationId === state.coordinatorConvoId);
     const transcript = useMemo(() => {
-        const shown = chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents;
+        const kept = unfoldedEvents.some(isUnseenNudge)
+            ? unfoldedEvents.filter((event) => !isUnseenNudge(event))
+            : unfoldedEvents;
+        const shown = chatsSkin?.quietTranscript(kept) ?? kept;
         // Quiet: an automatically approved spawn is its card alone. Display only; decides nothing.
         const cut =
             quietMode && chatsSkin
@@ -10453,6 +10480,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         [shellLook, installedWindow, canBack, canForward, back, forward, slot, shellSteps.phone],
     );
 
+    // Quiet has no "large conversation" bar: Compact is in the ⋯ menu.
+    const hideCompactNudge = useDisplayMode(client) === "quiet" && !!chatsSkin;
     const findInChat =
         state.chatSearch && state.chatSearch.conversationId === state.selectedConversationId ? (
             <FindInChatBar client={client} search={state.chatSearch} skin={chatsSkin} />
@@ -10509,7 +10538,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 {chatsSkin && findInChat}
                 {chatsSkin && subagentStrip}
                 {chatsSkin && pinnedSummary}
-                {!childMode && (
+                {!childMode && !hideCompactNudge && (
                     <CompactNudge
                         key={state.selectedConversationId}
                         context={state.sessionStatus?.context}

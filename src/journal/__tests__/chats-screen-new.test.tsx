@@ -719,7 +719,7 @@ describe("new chat screen", () => {
     });
 
     it("skins the chat once the look is on and its chunk is loaded", async () => {
-        await render();
+        await render({ userSettings: { notices: true, display_mode: "developer" } });
         await act(async () => {
             setLook("chats", "new");
             await loadChatsSkin();
@@ -816,6 +816,7 @@ describe("new chat screen", () => {
 
     it("lays the header out as the design: one folder string, meters in words, controls in order", async () => {
         await render({
+            userSettings: { notices: true, display_mode: "developer" },
             conversations: [{ ...CONVERSATION, title: "🐣 [3b] Release checklist" }],
             sessionStatus: {
                 model: "claude-opus-4",
@@ -1113,7 +1114,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(header().querySelector(".mj_UsageCluster")).toBeNull();
 
         const items = await openMenu();
-        expect(items.slice(0, 3)).toEqual(["Media", "Usage", "Compact context"]);
+        expect(items.slice(0, 3)).toEqual(["Compact context", "Media", "Usage"]);
         expect(document.body.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
         expect(document.body.querySelector(".mj_ConversationMenu")?.parentElement).toBe(document.body);
         expect(document.body.querySelector(".mj_ConversationMenu > .mj_OverflowSection_separator")).toBeNull();
@@ -1463,7 +1464,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 "Quiet",
                 "Everything",
                 // The desktop Coordinator row has no Compact; it is always in the menu.
-                ...(width === 390 ? ["Your requests", "Media", "Usage", "Compact context"] : ["Compact context"]),
+                ...(width === 390 ? ["Your requests", "Compact context", "Media", "Usage"] : ["Compact context"]),
                 "Notifications",
                 "Model and effort…",
                 "Enable browser tools…",
@@ -1536,11 +1537,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         await lookOn();
         await settle();
+        // The phone's Coordinator header keeps its avatar as the entry; a chat's is in the ⋯ menu.
+        const viaAvatar = width === 390 && coordinator;
         const opener = header().querySelector<HTMLButtonElement>(
-            width === 390 ? 'button[aria-label="Session status"]' : ".mj_HeaderOverflowTrigger",
+            viaAvatar ? 'button[aria-label="Session status"]' : ".mj_HeaderOverflowTrigger",
         )!;
         const openStatus = async (): Promise<void> => {
-            if (width === 390) await act(async () => opener.click());
+            if (viaAvatar) await act(async () => opener.click());
             else {
                 await openMenu();
                 await pickMenuItem("Model and effort…");
@@ -1594,14 +1597,84 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.activeElement).toBe(opener);
     });
 
-    it("does not add a status avatar to the current look or a desktop header", async () => {
+    it("has no avatar in a phone chat header; Session status stays in the ⋯ menu", async () => {
         setPane(390, 390);
         await render({ sessionStatus: STATUS });
-        expect(header().querySelector(".mn_ChatStatusAvatar")).toBeNull();
-        setPane(1440, 1440);
         await lookOn();
         await settle();
+        expect(header().querySelector(".mn_ChatAvatar")).toBeNull();
         expect(header().querySelector(".mn_ChatStatusAvatar")).toBeNull();
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        );
+        const items = [...document.body.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
+            (item) => item.textContent,
+        );
+        expect(items).toContain("Model and effort…");
+    });
+
+    it("keeps Session status in the ⋯ menu of a Codex chat that has no usage meter", async () => {
+        setPane(390, 390);
+        await render({ conversations: [{ ...CONVERSATION, agent_kind: "codex" }] });
+        await lookOn();
+        await settle();
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        );
+        const items = [...document.body.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
+            (item) => item.textContent,
+        );
+        expect(items).toContain("Session status");
+        expect(items).not.toContain("Model and effort…");
+        await act(async () =>
+            [...document.body.querySelectorAll<HTMLButtonElement>('.mj_ConversationMenu [role="menuitem"]')]
+                .find((item) => item.textContent === "Session status")!
+                .click(),
+        );
+        expect(document.body.querySelector('[role="dialog"][aria-label="Session status"]')).not.toBeNull();
+    });
+
+    it.each([
+        [390, "running", true],
+        [390, "waiting", false],
+        [1440, "running", false],
+    ] as const)(
+        "marks the box-name dot busy only on a phone while the agent runs (%s, %s)",
+        async (width, state, busy) => {
+            setPane(width, width);
+            await render({ conversations: [{ ...CONVERSATION, session_state: state }], sessionStatus: STATUS });
+            await lookOn();
+            await settle();
+            const dot = header().querySelector(".mn_ChatMeta_dot");
+            expect(dot).not.toBeNull();
+            expect(dot!.classList.contains("mn_ChatMeta_dot_busy")).toBe(busy);
+        },
+    );
+
+    it("blinks the busy dot on a phone and holds it steady under reduced motion", () => {
+        const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+        expect(css).toMatch(
+            /@media \(max-width: 599px\) \{\s*\[data-look="new"\] \.mn_ChatMeta_dot_busy \{\s*animation: mn-dot-blink/,
+        );
+        expect(css).toMatch(
+            /@media \(prefers-reduced-motion: reduce\) \{\s*\[data-look="new"\] \.mn_ChatMeta_dot_busy \{\s*animation: none;\s*background: transparent;\s*box-shadow: inset/,
+        );
+    });
+
+    it("says Working to a screen reader and shows the busy dot even with no box name", async () => {
+        setPane(390, 390);
+        await render({
+            agents: [],
+            conversations: [{ ...CONVERSATION, session_state: "running", agent_device_name: undefined }],
+            sessionStatus: STATUS,
+        });
+        await lookOn();
+        await settle();
+        const chip = header().querySelector(".mj_HeaderMeta .mn_ChatMeta_box");
+        expect(chip).not.toBeNull();
+        expect(chip!.querySelector(".mn_ChatMeta_dot_busy")).not.toBeNull();
+        expect(chip!.querySelector(".mj_SrOnly")?.textContent).toBe("Working");
+        expect(chip!.querySelector(".mn_ChatMeta_boxName")).toBeNull();
     });
 
     // A conversation in one agent room, and notification settings loaded, so the bell and the rooms exist.
@@ -1683,9 +1756,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await settle();
         expect(await openMenu()).toEqual([
             "Rooms · 1",
+            "Compact context",
             "Media",
             "Usage",
-            "Compact context",
             "Notifications · off",
             "Share",
             "Shared with",
@@ -1704,18 +1777,62 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('[role="menu"][aria-label="Notifications"]')).not.toBeNull();
     });
 
-    it("shows Rooms as an icon button with its count, and never a Rooms · n pill, in the new look", async () => {
+    it("puts Rooms first in the ⋯ menu, not in the header, in the new look", async () => {
         await withRoomAndSettings();
         await lookOn();
         await settle();
-        const rooms = header().querySelector(".mj_RoomsControl_trigger")!;
-        expect(rooms.textContent).toBe("1");
-        expect(rooms.textContent).not.toContain("Rooms");
-        expect(rooms.getAttribute("aria-haspopup")).toBeNull();
-        await act(async () => (rooms as HTMLButtonElement).click());
-        expect(container.querySelector(".mj_RoomsMenu")).toBeNull();
-        expect(container.querySelector('[data-tab="rooms"]')?.getAttribute("aria-pressed")).toBe("true");
-        expect(container.querySelector(".mn_ChatRow")?.textContent).toContain("Planning room");
+        expect(header().querySelector(".mj_RoomsControl_trigger")).toBeNull();
+        expect((await openMenu())[0]).toBe("Rooms · 1");
+        await pickMenuItem("Rooms · 1");
+        expect(document.body.querySelector('[aria-label="Agent chat rooms"]')).not.toBeNull();
+    });
+
+    it.each([
+        ["quiet", false],
+        ["standard", true],
+        ["developer", true],
+    ] as const)(
+        "keeps the large-conversation bar and the header Compact only outside Quiet (%s: %s)",
+        async (mode, bar) => {
+            setPane(1440, 1440);
+            await render({
+                sessionStatus: { ...STATUS, context: { tokens: 450_000, window: 1_000_000, pct: 45 } },
+                userSettings: { notices: true, display_mode: mode },
+            });
+            await lookOn();
+            await settle();
+            expect(container.querySelector(".mj_CompactNudge") !== null).toBe(bar);
+            expect(header().querySelector(".mj_CompactButton") !== null).toBe(bar);
+            const menu = await openMenu();
+            // Quiet: Compact is the second entry of ⋯, after Rooms when there are any (none here).
+            expect(menu.includes("Compact context")).toBe(!bar);
+            if (!bar) expect(menu[0]).toBe("Compact context");
+        },
+    );
+
+    it.each(["quiet", "standard", "developer"] as const)("leaves the unseen-updates nudge out in %s", async (mode) => {
+        const nudge: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            ts: T + 2000,
+            payload: {
+                body: "3 important things unseen for over 2 hours",
+                notice: { kind: "unseen", summary: "3 important things unseen for over 2 hours" },
+            },
+        };
+        const other: JournalEvent = {
+            ...EVENTS[1],
+            seq: 4,
+            ts: T + 3000,
+            payload: { body: "Waking the session", notice: { kind: "other", summary: "Waking the session" } },
+        };
+        await render({ events: [...EVENTS, nudge, other], userSettings: { notices: true, display_mode: mode } });
+        await lookOn();
+        await settle();
+        expect(body().textContent).not.toContain("important");
+        expect(body().textContent).not.toContain("important things unseen");
+        // Other notices are untouched: Developer still lists them.
+        if (mode === "developer") expect(body().textContent).toContain("Waking the session");
     });
 
     it("has no chevron after the title on a phone, and keeps the meta line in the header", async () => {
@@ -1725,7 +1842,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await settle();
         expect(header().querySelector(".mj_HeaderTitleDisclosure")).toBeNull();
         expect(header().querySelector(".mj_HeaderTitleCluster_compact")).toBeNull();
-        expect(header().querySelector(".mj_HeaderMeta .mn_ChatMeta_part")).not.toBeNull();
+        expect(header().querySelector(".mj_HeaderMeta .mn_ChatMeta_box")).not.toBeNull();
     });
 
     it("keeps the current look's title chevron on a narrow pane", async () => {
@@ -1756,12 +1873,14 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await resizeTo(800);
         expect(columns()).toEqual([]);
         // Without layout nothing else moves: the fit needs measured widths (design checks cover it).
-        expect(items()).toEqual(
-            expect.arrayContaining(["box", "agent", "model", "folder", "gauge", "tasks", "media", "compact", "rooms"]),
-        );
+        // Quiet keeps Compact out of the row (it is in ⋯).
+        expect(items()).toEqual(expect.arrayContaining(["box", "gauge", "tasks", "media"]));
+        expect(items()).not.toContain("compact");
         // No action has moved, so ⋯ lists none of them.
         const menu = await openMenu();
-        expect(menu).not.toContain("Rooms · 1");
+        // Rooms are always the first entry; the rest has not moved.
+        expect(menu.slice(0, 2)).toEqual(["Rooms · 1", "Compact context"]);
+        expect(items()).not.toContain("rooms");
         expect(menu).not.toContain("Media, files & links");
         expect(menu).not.toContain("Session status");
     });
@@ -1817,6 +1936,20 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(client.getSnapshot().boxStatuses[7]).toEqual(current);
     });
 
+    it.each([
+        ["quiet", false],
+        ["standard", false],
+        ["developer", true],
+    ] as const)("keeps only the box name on the header's second line in %s: details %s", async (mode, details) => {
+        setPane(1440, 1440);
+        await render({ sessionStatus: STATUS, userSettings: { notices: true, display_mode: mode } });
+        await lookOn();
+        const meta = header().querySelector(".mj_HeaderMeta")!;
+        expect(meta.querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
+        expect(meta.querySelector(".mn_ChatMeta_part") !== null).toBe(details);
+        expect(meta.textContent?.includes("Opus")).toBe(details);
+    });
+
     it("keeps the header box name when only the conversation remembers it", async () => {
         await render({ agents: [], conversations: [{ ...CONVERSATION, agent_device_name: "box-a" }] });
         await lookOn();
@@ -1825,7 +1958,10 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     });
 
     it("identifies the owning box on a room header as well as a regular chat", async () => {
-        await render({ conversations: [{ ...CONVERSATION, participant_convos: ["c1", "c2"] }] });
+        await render({
+            conversations: [{ ...CONVERSATION, participant_convos: ["c1", "c2"] }],
+            userSettings: { notices: true, display_mode: "developer" },
+        });
         await lookOn();
         await settle();
         const chip = header().querySelector(".mn_ChatMeta_box");
@@ -2052,7 +2188,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     });
 
     it("keeps Files, Compact and the usage in the header on a wide pane", async () => {
-        await render({ sessionStatus: STATUS });
+        await render({ sessionStatus: STATUS, userSettings: { notices: true, display_mode: "standard" } });
         await lookOn();
         await settle();
         expect(header().querySelector(".mj_MediaBrowserToggle")).not.toBeNull();

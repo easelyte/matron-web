@@ -54,7 +54,7 @@ describe("the header's ⋯ items for actions that left the row", () => {
         expect(items([])).toEqual([]);
     });
 
-    it("lists the desktop's moved actions in the row's priority order, Session status last", () => {
+    it("lists the desktop's moved actions with Rooms and Compact first, Session status last", () => {
         const onTasks = jest.fn();
         const open = jest.fn();
         expect(
@@ -63,10 +63,10 @@ describe("the header's ⋯ items for actions that left the row", () => {
                 mission: { label: "Mission #12 · Release", open },
             }),
         ).toEqual([
+            "Rooms · 2",
+            "Compact context",
             "Tasks and decisions",
             "Media, files & links",
-            "Compact context",
-            "Rooms · 2",
             "Mission #12 · Release",
             "Session status",
         ]);
@@ -88,7 +88,7 @@ describe("the header's ⋯ items for actions that left the row", () => {
         expect(items(["box", "agent", "model", "folder", "col1", "col2"])).toEqual([]);
     });
 
-    it("keeps the phone's own order: Rooms, Media, Usage, Compact", () => {
-        expect(items(["rooms", "compact", "media"], true)).toEqual(["Rooms · 2", "Media", "Usage", "Compact context"]);
+    it("keeps the phone's own order: Rooms, Compact, Media, Usage", () => {
+        expect(items(["rooms", "compact", "media"], true)).toEqual(["Rooms · 2", "Compact context", "Media", "Usage"]);
     });
 });

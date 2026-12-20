@@ -129,7 +129,11 @@ export const EDGE_PAGES = {
     },
     "session-status": {
         params: "screen=chats&status=1&usage=1&title=short",
-        go: async (page) => page.getByRole("button", { name: "Session status", exact: true }).click(),
+        // A phone chat's header has no status avatar: the sheet opens from the ⋯ menu.
+        go: async (page) => {
+            await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
+            await page.getByRole("menuitem", { name: "Model and effort…", exact: true }).click();
+        },
         wait: ".mn_UsagePanel_sheetHead",
     },
     "media-browser": {
