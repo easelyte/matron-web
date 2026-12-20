@@ -35,6 +35,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { usePinSuccessorHint } from "./pin-successor-hint";
+import { EFFORT_CHOICES } from "./status";
 import type { MatronJournalClient } from "./client";
 import { UsersSettings } from "./AccountEmail";
 import { DevicesSettings } from "./DevicesSettings";
@@ -108,18 +109,14 @@ const MODEL_CHOICES: ReadonlyArray<Choice> = [
     { value: "fable", label: "Fable" },
 ];
 
-const EFFORT_CHOICES: ReadonlyArray<Choice> = [
+const DEFAULT_EFFORT_CHOICES: ReadonlyArray<Choice> = [
     { value: BOX_DEFAULT, label: "Box default" },
-    { value: "low", label: "Low" },
-    { value: "medium", label: "Medium" },
-    { value: "high", label: "High" },
-    { value: "xhigh", label: "X-High" },
-    { value: "max", label: "Max" },
+    ...EFFORT_CHOICES.filter((choice) => choice.value !== "minimal"),
 ];
 
 const DEFAULT_FIELDS: ReadonlyArray<{ key: UserDefaultKey; label: string; choices: ReadonlyArray<Choice> }> = [
     { key: "default_model", label: "Default model", choices: MODEL_CHOICES },
-    { key: "default_effort", label: "Default effort", choices: EFFORT_CHOICES },
+    { key: "default_effort", label: "Default effort", choices: DEFAULT_EFFORT_CHOICES },
 ];
 // The new look leads with effort, as the design does.
 const DEFAULT_FIELDS_NEW = [DEFAULT_FIELDS[1], DEFAULT_FIELDS[0]];
@@ -141,13 +138,12 @@ const BOX_CLAUDE_MODEL_CHOICES: ReadonlyArray<Choice> = [
 ];
 const BOX_CLAUDE_EFFORT_CHOICES: ReadonlyArray<Choice> = [
     { value: BOX_DEFAULT, label: "Default" },
-    ...EFFORT_CHOICES.slice(1),
+    ...DEFAULT_EFFORT_CHOICES.slice(1),
 ];
 // Codex has "minimal" and no "max" (the journal takes minimal…max for a box).
 const BOX_CODEX_EFFORT_CHOICES: ReadonlyArray<Choice> = [
     { value: BOX_DEFAULT, label: "Default" },
-    { value: "minimal", label: "Minimal" },
-    ...EFFORT_CHOICES.slice(1).filter((choice) => choice.value !== "max"),
+    ...EFFORT_CHOICES.filter((choice) => choice.value !== "max"),
 ];
 
 // A stored value outside the list (a full claude-* name another app or an agent wrote) is kept

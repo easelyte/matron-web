@@ -1379,7 +1379,30 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_ChatHeader .mn_ChatMeta_box {
+        max-width: 100%;
         font-size: var(--matron-type-meta);
+    }
+
+    /* Put the gap inside the model segment so it can also give way to the box name. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderMeta:has(> .mn_ChatMeta_box + .mn_ChatMeta_model) {
+        column-gap: 0;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatMeta_box + .mn_ChatMeta_model {
+        text-indent: var(--matron-space-3);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatMeta_boxName {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatMeta_model {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     /* Usage stays in the ⋯ menu on a phone. */

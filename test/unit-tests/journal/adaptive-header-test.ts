@@ -669,7 +669,7 @@ describe("useAdaptiveHeader", () => {
     it.each([
         ["quiet", "high", null],
         ["standard", "high", null],
-        ["developer", "high", "opus-5-5 · high"],
+        ["developer", "high", "opus-5-5 · High"],
         ["developer", null, "opus-5-5"],
     ] as const)("shows the compact subtitle for %s with effort %s", async (mode, effort, shortModel) => {
         const client = signedInClient();

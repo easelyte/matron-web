@@ -1957,6 +1957,23 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
     });
 
+    it("gives the model and effort their own segment beside the box name on a Developer phone", async () => {
+        const boxName = "a-long-box-name-for-a-narrow-header";
+        setPane(320, 320);
+        await render({
+            agents: [{ device_id: 7, name: boxName }],
+            sessionStatus: { ...STATUS, effort: "auto", effort_levels: [{ value: "auto", label: "Adaptive" }] },
+            userSettings: { notices: true, display_mode: "developer" },
+        });
+        await lookOn();
+        await settle();
+        const meta = header().querySelector(".mj_HeaderMeta")!;
+        expect(meta.querySelector(".mn_ChatMeta_boxName")?.textContent).toBe(boxName);
+        const model = meta.querySelector(".mn_ChatMeta_box + .mn_ChatMeta_model");
+        expect(model?.textContent).toBe("Opus · Adaptive");
+        expect(model?.getAttribute("title")).toBe("Opus · Adaptive");
+    });
+
     it("identifies the owning box on a room header as well as a regular chat", async () => {
         await render({
             conversations: [{ ...CONVERSATION, participant_convos: ["c1", "c2"] }],
@@ -2092,7 +2109,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const weekly = { id: "codex:codex:primary", label: "Codex · Weekly", percent: 41 };
         await render({
             conversations: [{ ...CONVERSATION, agent_kind: "codex" }],
-            sessionStatus: { ...STATUS, limits: [weekly] },
+            sessionStatus: { ...STATUS, model: "gpt-5.1-codex", effort: "xhigh", limits: [weekly] },
             boxStatuses: { 7: { reported_at: T, limits: { as_of: T, lines: [weekly] } } },
         });
         await lookOn();
@@ -2106,6 +2123,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             "Weekly",
         ]);
         expect(panel.textContent).not.toContain("5-hour");
+        expect(panel.querySelector(".mn_UsagePanel_footer")?.textContent).toBe("5.1-codex · X-High effort");
     });
 
     describe("usage popover footer", () => {
@@ -2158,6 +2176,16 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 500,
             );
             expect(panel.querySelector(".mn_UsagePanel_footer")!.textContent).toBe("Claude Opus");
+        });
+
+        it.each([
+            ["xhigh", [{ value: "auto", label: "Adaptive" }], "X-High"],
+            ["xhigh", [{ value: "xhigh", label: "Extra High" }], "Extra High"],
+            ["auto", [{ value: "auto", label: "Adaptive" }], "Adaptive"],
+            ["ultracode", [{ value: "ultracode" }], "Ultracode"],
+        ] as const)("formats effort %s with options %j", async (effort, effort_levels, label) => {
+            const panel = await openPanel({ model: "claude-opus-5-5", effort, effort_levels });
+            expect(panel.querySelector(".mn_UsagePanel_footer")?.textContent).toBe(`Claude Opus · ${label} effort`);
         });
 
         it("omits the model line when the model is unknown", async () => {
@@ -2645,6 +2673,14 @@ describe("new chat screen: header styles", () => {
     it("draws the header initial on the surface with a hairline ring", () => {
         expect(css).toMatch(
             /\.mn_ChatAvatar \{[^}]*background: var\(--matron-surface-card\);[^}]*box-shadow: inset 0 0 0 var\(--matron-border-hair\) var\(--matron-line-default\);/,
+        );
+    });
+
+    it("lets the phone model and effort shrink with an ellipsis after the box name", () => {
+        expect(css).toMatch(/\.mj_HeaderMeta:has\(> \.mn_ChatMeta_box \+ \.mn_ChatMeta_model\) \{\s*column-gap: 0;/);
+        expect(css).toMatch(/\.mn_ChatMeta_box \+ \.mn_ChatMeta_model \{\s*text-indent: var\(--matron-space-3\);/);
+        expect(css).toMatch(
+            /\.mn_ChatMeta_model \{\s*flex: 0 1 auto;\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/,
         );
     });
 

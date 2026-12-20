@@ -346,6 +346,7 @@ import {
     formatSampleAge,
     isSampleStale,
     modelLine,
+    sessionEffortLabel,
     sessionFooter,
     normalizePercent,
     resetDisplay,
@@ -4495,7 +4496,8 @@ function ChatHeader({
     const namedTitle = conversation && skin?.namedChatTitle(state, conversation.id);
     const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
     const meters = skin ? skin.newHeaderMeters(builtMeters) : builtMeters;
-    const shortModel = status?.model ? modelLine(shortModelName(status.model), status.effort) : undefined;
+    const effortLabel = sessionEffortLabel(status);
+    const shortModel = status?.model ? modelLine(shortModelName(status.model), effortLabel) : undefined;
     const browserTools = status?.extras?.includes("browser");
     const browserToolsIndicator = (label?: string): React.ReactNode =>
         browserTools && (
@@ -4700,7 +4702,7 @@ function ChatHeader({
                         boxName={boxName}
                         agent={desktop && headerDetails ? agentName : undefined}
                         model={headerDetails ? status?.model : undefined}
-                        effort={headerDetails ? status?.effort : undefined}
+                        effort={headerDetails ? (desktop ? status?.effort : effortLabel) : undefined}
                         workdir={headerDetails ? status?.workdir : undefined}
                         room={room}
                         busy={phone && runState === "running"}

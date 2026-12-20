@@ -162,7 +162,7 @@ export function ChatHeaderMeta({
                 </span>
             )}
             {modelText && (
-                <span className="mn_ChatMeta_part" title={modelText} {...fit("model")}>
+                <span className="mn_ChatMeta_part mn_ChatMeta_model" title={modelText} {...fit("model")}>
                     {modelText}
                 </span>
             )}

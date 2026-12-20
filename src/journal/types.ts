@@ -680,8 +680,8 @@ export interface SessionStatus {
     };
     email?: string;
     // The session's effort level. Tri-state on the wire: a string while the bridge tracks one,
-    // an explicit null once it tracks none, and absent from frames that say nothing about it
-    // (see mergeSessionStatus). Held state is a string or absent.
+    // an explicit null once it tracks none, and absent when the frame omits effort. A model
+    // change clears an omitted effort (see mergeSessionStatus). Held state is a string or absent.
     effort?: string | null;
     // The session's arguments for /model and /effort, as the composer offers them. The bridge owns
     // these lists (they differ per agent): absent says nothing, an empty list offers nothing.
