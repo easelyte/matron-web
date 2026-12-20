@@ -211,9 +211,10 @@ function foldBackground(
     const folded = new Map<number, JournalEvent[]>();
     let run: JournalEvent[] | undefined;
     for (const event of transcript) {
-        // The Coordinator still reads a cut notice to classify the following reply on older bridges.
-        const fold = shouldFold(event);
         const awaitingUser = event.payload.awaiting === "user";
+        const savedMemory = cutBackground && event.type === "memory" && event.payload.action === "saved";
+        // The Coordinator still reads a cut notice to classify the following reply on older bridges.
+        const fold = savedMemory ? !awaitingUser : shouldFold(event);
         if (pending && sessionHousekeeping(event) && (awaitingUser || !quietNoticeFailure(event))) {
             if (awaitingUser || pending.get(event.convo_id) === event.seq) {
                 run = undefined;
@@ -224,20 +225,20 @@ function foldBackground(
         if (cutBackground && quietBackgroundCut(event)) continue;
         if (!fold) {
             run = undefined;
-            events.push(event);
+            events.push(savedMemory ? { ...event, payload: { ...event.payload, quietStandalone: true } } : event);
             continue;
         }
         if (!run) {
             run = [];
             events.push(event);
         }
-        run.push(event);
+        run.push(savedMemory ? { ...event, payload: { ...event.payload, quietDone: true } } : event);
         folded.set(event.seq, run);
     }
     return { events, folded };
 }
 
-/** Ordinary Quiet chats disclose finished cards, decisions and failures requiring no user action. */
+/** Ordinary Quiet chats disclose saved memories, finished cards, decisions and failures requiring no user action. */
 export function chatQuiet(transcript: readonly JournalEvent[], all: readonly JournalEvent[] = transcript) {
     return foldBackground(
         transcript,
@@ -476,6 +477,7 @@ export function groupSystemRows<
             !quiet ||
             !row.event ||
             row.event.payload.quietHousekeeping === true ||
+            row.event.payload.quietStandalone === true ||
             needsUser(row.event, !!failedEvent)
         ) {
             flush();

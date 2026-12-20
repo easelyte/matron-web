@@ -8008,6 +8008,7 @@ function Timeline({
         (event: JournalEvent) =>
             !!chatsSkin &&
             event.payload.quietHousekeeping !== true &&
+            event.payload.quietStandalone !== true &&
             !(event.type === "item" && event.payload.action === "commented") &&
             chatsSkin.quietSystemEvent(event) &&
             !chatsSkin.quietNoticeFailure(event),

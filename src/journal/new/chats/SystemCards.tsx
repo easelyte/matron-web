@@ -13,6 +13,7 @@ import { coordinatorEventNotice } from "../../coordinator-notices";
 import { systemNotice } from "../../system-notice";
 import { eventToStep } from "../../turn-assembly";
 import { ChevronRightIcon } from "../../icons";
+import { oneLine } from "../../tracker/format";
 import { quietSystemEvent } from "./quiet-system";
 import { eventTime, RunningNotice } from "./QuietLine";
 
@@ -191,14 +192,21 @@ export function QuietFold({
         if (existing) existing.count++;
         else counts.set(noun, { count: 1, plural });
         const p = event.payload;
+        const memory =
+            event.type === "memory" && p.quietDone === true
+                ? oneLine(asString(p.description)) || asString(p.name).replace(/\s+/g, " ").trim()
+                : undefined;
+        const memoryText = memory ? `Memory saved: ${memory}` : "Memory saved";
         const text =
-            systemNotice(event)?.summary ||
-            coordinatorEventNotice(event)?.text ||
-            asString(p.body) ||
-            asString(p.command) ||
-            asString(p.filename) ||
-            asString(p.display_path) ||
-            event.type.replaceAll("_", " ");
+            memory !== undefined
+                ? memoryText
+                : systemNotice(event)?.summary ||
+                  coordinatorEventNotice(event)?.text ||
+                  asString(p.body) ||
+                  asString(p.command) ||
+                  asString(p.filename) ||
+                  asString(p.display_path) ||
+                  event.type.replaceAll("_", " ");
         return (
             <li key={event.seq} className="mj_QuietFoldLine" data-event-id={event.seq}>
                 <time dateTime={new Date(event.ts).toISOString()}>{eventTime(event.ts)}</time>

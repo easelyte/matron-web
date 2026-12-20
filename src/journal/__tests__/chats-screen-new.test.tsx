@@ -1606,6 +1606,77 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "shows saved memories as plain lines inside the Quiet disclosure (%s)",
+        async (view) => {
+            await lookOn();
+            const memory = (seq: number, payload: JournalEvent["payload"]): JournalEvent => ({
+                ...EVENTS[1],
+                seq,
+                ts: T + seq * 1000,
+                sender: "journal",
+                type: "memory",
+                payload: { action: "saved", created: true, ...payload },
+            });
+            const saved = memory(3, { name: "checklist", description: "Check links.\nCheck dates." });
+            const named = memory(4, { name: "release notes", description: "  " });
+            const privateMemory = memory(5, {});
+            const waiting = memory(6, { name: "waiting", awaiting: "user" });
+            const deleted = memory(7, { name: "deleted", action: "deleted" });
+            const events = [...EVENTS, saved, named, privateMemory, waiting, deleted];
+            if (view === "people room") {
+                events.push({ ...EVENTS[0], seq: 8, ts: T + 8000, sender: "person:bob@peer.example" });
+            }
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+            });
+            const expectFullNotice = () => {
+                expect(body().querySelector('[data-event-id="3"] .mj_TrackerMemoryNotice')?.textContent).toContain(
+                    "Saved a memory · checklist — Check links. Check dates.",
+                );
+                expect(body().textContent).not.toContain("Memory saved: Check links.");
+            };
+            if (view === "agent room" || view === "people room") {
+                expectFullNotice();
+                expect(body().querySelector(".mj_QuietFold")).toBeNull();
+                return;
+            }
+            const disclosure = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
+            expect(disclosure.open).toBe(false);
+            const summary = disclosure.querySelector("summary")!;
+            expect(summary.textContent).toContain("3 background events");
+            await act(async () => summary.click());
+            expect(disclosure.open).toBe(true);
+            const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
+            expect(lines.map((line) => line.lastElementChild?.textContent)).toEqual([
+                "Memory saved: Check links. Check dates.",
+                "Memory saved: release notes",
+                "Memory saved",
+            ]);
+            expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
+                [saved, named, privateMemory].map((event) => new Date(event.ts).toISOString()),
+            );
+            expect(disclosure.querySelector("button")).toBeNull();
+            expect(body().querySelector('[data-event-id="6"] .mj_TrackerMemoryNotice')?.textContent).toContain(
+                "Saved a memory · waiting",
+            );
+            expect(body().textContent).not.toContain("Memory saved: deleted");
+
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expectFullNotice();
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expectFullNotice();
+            }
+        },
+    );
+
     it("groups approved asks and resolved requests in an ordinary Quiet chat and keeps Open", async () => {
         await lookOn();
         const at = (seq: number, type: string, payload: JournalEvent["payload"]): JournalEvent => ({
