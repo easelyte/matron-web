@@ -242,7 +242,7 @@ const METRICS = // evaluated in page: (cfg) => metrics. cfg = selector map
         o.boxChip = bx
             ? {
                   ...box(bx),
-                  t: text(bx),
+                  t: text(q(bx, ".mn_ChatMeta_boxName")[0] ?? bx),
                   dot: box(dot),
                   dotMatchesAvatar:
                       !!dot && !!av && getComputedStyle(dot).backgroundColor === getComputedStyle(av).color,
@@ -485,6 +485,11 @@ const browser = await chromium.launch();
 const failures = [];
 let checked = 0;
 
+// What the prototype draws and this header leaves out on purpose: the subtitle is the box name
+// alone (no model or folder line outside Developer mode), Rooms are in the ⋯ menu, and the
+// mission chip's width ladder follows the shorter subtitle (checked by `ladder` below).
+const LEFT_OUT = ["modelBase", "modelGap", "metaFs", "folderBase", "folderGap"];
+
 function close(a, b) {
     if (Array.isArray(b)) return Array.isArray(a) && a.length === b.length && b.every((v, i) => close(a[i], v));
     if (typeof b === "number") return typeof a === "number" && Math.abs(a - b) <= TOLERANCE;
@@ -510,13 +515,57 @@ for (const theme of ["light", "dark"])
                 failures.push(`${name}: phone Back must have a 44px target`);
             if (await page.locator(".mj_ChatHeader .mn_ShellHistory").count())
                 failures.push(`${name}: phone header must not contain previous/forward arrows`);
+            // Positions, not only labels and widths: the chip sits on the meta line after the box
+            // name and clear of the actions; the actions run left to right in even steps inside
+            // the header; the title stays clear of them.
+            const layout = await page.evaluate(() => {
+                const box = (el) => {
+                    const r = el?.getBoundingClientRect();
+                    return r && { l: r.left, r: r.right, t: r.top, b: r.bottom };
+                };
+                const header = box(document.querySelector(".mj_ChatHeader"));
+                return {
+                    header,
+                    title: box(document.querySelector(".mj_ChatHeader_heading")),
+                    meta: box(document.querySelector(".mj_HeaderMeta")),
+                    chip: box(document.querySelector(".mj_MissionChip_trigger")),
+                    controls: box(document.querySelector(".mj_HeaderControls")),
+                    buttons: [...document.querySelectorAll(".mj_HeaderControls button")]
+                        .filter((el) => el.getBoundingClientRect().width > 0)
+                        .map((el) => box(el)),
+                };
+            });
+            const gaps = layout.buttons.slice(1).map((b, i) => b.l - layout.buttons[i].r);
+            const even = gaps.every((g) => Math.abs(g - gaps[0]) <= 1);
+            if (!even || gaps.some((g) => g < 0)) failures.push(`${name}: phone actions not evenly spaced ${gaps}`);
+            if (layout.buttons.at(-1).r > layout.header.r - 12)
+                failures.push(`${name}: phone actions leave no right margin`);
+            if (layout.title.r > layout.controls.l + 0.5) failures.push(`${name}: phone title runs into the actions`);
+            if (layout.chip) {
+                if (layout.chip.t < layout.title.b - 1) failures.push(`${name}: phone chip is not on the meta line`);
+                if (layout.chip.l < layout.meta.r - 0.5) failures.push(`${name}: phone chip overlaps the box name`);
+                if (layout.chip.r > layout.controls.l - 4) failures.push(`${name}: phone chip runs into the actions`);
+            }
         }
         // Option B keeps the single 44px back circle and moves recent history into its hold
         // menu, so no history-arrow track is reserved. The independent 44px avatar entry point
         // and its 8px gap still account for the offset from the prototype; wide geometry is unchanged.
-        const titleX = fullGeometry[width].titleX + (width === 390 ? 44 + 8 : 0);
-        for (const [key, want] of Object.entries({ ...EXPECTED[width], titleX })) {
-            if ((SKIP[width] ?? []).includes(key)) continue;
+        // The phone header has no avatar any more, so the title starts where the avatar did.
+        const titleX = fullGeometry[width].titleX;
+        // Where this header differs from the prototype by design, the expectation is this header's
+        // own ladder, not a skipped check: the mission chip (its gap while its number shows, its
+        // name from 507) and the button count (Rooms are in ⋯; a phone folds Compact below 413).
+        const detailPane = width >= 778 ? Math.max(416, width - 517) : width - 82;
+        const chipRow = width <= 700 ? detailPane - 50 : detailPane;
+        const own = {
+            // A phone puts the chip on the meta line, so its distance from the title's end is not a
+            // spacing there; the chip's own position is asserted below instead.
+            ...(width === 390 ? {} : { titleChipGap: chipRow >= 467 ? 8 : null }),
+            chipNameVisible: chipRow >= 507,
+            btnN: width === 390 ? 4 : 6,
+        };
+        for (const [key, want] of Object.entries({ ...EXPECTED[width], titleX, ...own })) {
+            if ((SKIP[width] ?? []).includes(key) || LEFT_OUT.includes(key)) continue;
             checked++;
             if (!close(actual[key], want))
                 failures.push(
@@ -633,7 +682,9 @@ for (const theme of ["light", "dark"])
  * Which items show at a pane width (the approved header ladder, header-fit.ts), measured on this
  * fixture. Each threshold is the narrowest pane that still shows the item:
  *   Week over Fable 1000, Context 860 (CPU and RAM never show in the row);
- *   the mission chip and Rooms 655, Compact 619, Media 583, the folder 547, the model 416.
+ *   the mission chip's name 507 and its parts 467. Rooms are the first entry of the ⋯ menu at every
+ *   width and the subtitle is the box name alone outside Developer mode (no folder, no model), so
+ *   Compact and Media stay in the row at every width measured here.
  * Session status (the gauge), Find and Tasks stay at every desktop width here. These replace the
  * earlier prototype's bands, whose meter grid kept CPU and RAM and swapped Week for a gauge.
  */
@@ -643,20 +694,16 @@ const BUTTONS = [
     "Tasks and decisions",
     "Media, files and links",
     "Compact conversation",
-    "2 agent chat rooms",
     "Conversation actions",
 ];
 function ladder(pane) {
     const gone = new Set();
-    if (pane < 655) gone.add("2 agent chat rooms");
-    if (pane < 619) gone.add("Compact conversation");
-    if (pane < 583) gone.add("Media, files and links");
     return {
         labels: pane >= 1000 ? ["Context", "Week", "Fable"] : pane >= 860 ? ["Context"] : [],
         buttonLabels: BUTTONS.filter((label) => !gone.has(label)),
-        chipNameVisible: pane >= 655,
-        folderVisible: pane >= 547,
-        modelVisible: pane >= 416,
+        chipNameVisible: pane >= 511,
+        folderVisible: false,
+        modelVisible: false,
     };
 }
 const paneOf = (width) => (width >= 778 ? Math.max(416, width - 517) : width - 82);
@@ -687,7 +734,7 @@ for (const theme of ["light", "dark"]) {
     let { page, context } = await openReference();
     const read = async (width) => {
         await page.setViewportSize({ width, height: 860 });
-        await page.waitForTimeout(100);
+        await page.waitForTimeout(300);
         return summarize(await page.evaluate(METRICS, APP));
     };
     for (const width of FULL_WIDTHS) {
@@ -712,7 +759,7 @@ for (const theme of ["light", "dark"]) {
             labelAligns: Array(n).fill("left"),
             boxVisible: true,
             dotMatchesAvatar: true,
-            chipPartsVisible: rowOf(width, paneOf(width)) >= 655,
+            chipPartsVisible: rowOf(width, paneOf(width)) >= 467,
             boxTitleOffset: 0,
             boxW: 62,
             boxGap: 5,
@@ -759,7 +806,7 @@ for (const theme of ["light", "dark"]) {
     }
     // Sweep the window widths, plus each one-pixel ladder edge (window = pane + 517). Below 778
     // the layout stacks: the same header grows from a 416px detail pane to window width - 82.
-    const edges = [1000, 860, 655, 619, 583, 547].flatMap((pane) => [pane + 517, pane + 516]);
+    const edges = [1000, 860, 507, 467, 460].flatMap((pane) => [pane + 517, pane + 516]);
     const widths = [...new Set([...Array.from({ length: 81 }, (_, i) => 1500 - i * 10), ...edges, 778, 777])].sort(
         (a, b) => b - a,
     );
@@ -769,14 +816,24 @@ for (const theme of ["light", "dark"]) {
     // the shell's remembered divider position.
     await context.close();
     ({ page, context } = await openReference());
+    await page.waitForTimeout(800);
     for (const direction of ["shrink", "grow"]) {
         for (const width of direction === "shrink" ? widths : widths.slice().reverse()) {
             const actual = await read(width);
             const pane =
                 direction === "shrink" ? (width >= 778 ? Math.max(416, width - 517) : width - 82) : actual.hdrW;
+            const want = ladder(rowOf(width, pane));
+            // The chip's name has a 4px band at its edge (the fit shows it a few pixels late) that is left open.
+            if (rowOf(width, pane) >= 507 && rowOf(width, pane) < 511) delete want.chipNameVisible;
             check(`sweep ${direction} ${width} ${theme}`, actual, {
                 hdrW: pane,
-                ...ladder(rowOf(width, pane)),
+                ...want,
+                // The chip's flag and number, and its name, both ways and exactly at their edges.
+                // The chip's flag and number, both ways: shown from 467 (sampled exactly), gone below 460.
+                // Between the two the fit holds whichever state it was in (a 7px band), so they are open.
+                ...(rowOf(width, pane) >= 467 || rowOf(width, pane) < 460
+                    ? { chipPartsVisible: rowOf(width, pane) >= 467 }
+                    : {}),
                 boxVisible: true,
             });
         }

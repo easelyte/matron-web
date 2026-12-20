@@ -44,7 +44,7 @@ const settle = (page) =>
     });
 
 // The More menu's entry for each item that can leave the row, in the menu's order.
-const MENU_ORDER = ["tasks", "media", "compact", "rooms", "mission", "gauge"];
+const MENU_ORDER = ["rooms", "compact", "tasks", "media", "mission", "gauge"];
 const MENU_LABEL = {
     tasks: (text) => text === "Tasks and decisions",
     media: (text) => text === "Media, files & links",
@@ -56,12 +56,21 @@ const MENU_LABEL = {
 };
 const menuKey = (text) => Object.keys(MENU_LABEL).find((key) => MENU_LABEL[key](text)) ?? null;
 
-// The narrowest header width that still shows each item; one pixel less and it has left.
+// The narrowest header width that still shows each item; one pixel less and it has left. Rooms
+// are the ⋯ menu's first entry at every width, and the subtitle is the box name alone, so neither
+// has an edge; the folder, model and agent fields are drawn in Developer mode only.
 const EDGES = {
     chat: {
         col2: 1000,
         col1: 860,
-        rooms: 631,
+        compact: 468,
+        media: 432,
+        box: 396,
+        tasks: 396,
+    },
+    chatDev: {
+        col2: 1000,
+        col1: 860,
         compact: 595,
         media: 559,
         folder: 523,
@@ -73,16 +82,16 @@ const EDGES = {
     coordinator: {
         col2: 1000,
         col1: 860,
-        quiet: 667,
-        media: 625,
-        folder: 583,
-        model: 445,
-        agent: 382,
+        quiet: 466,
+        media: 424,
         box: 382,
         tasks: 382,
     },
 };
 const FIXTURES = {
+    // Developer mode keeps the agent, model and folder on the subtitle, so they still fold by width.
+    chatDev:
+        "screen=chats&look.chats=new&look.shell=new&status=1&usage=1&taskBadge=1&ladder=1&title=long&mode=developer",
     chat: "screen=chats&look.chats=new&look.shell=new&status=1&usage=1&taskBadge=1&ladder=1&title=long",
     coordinator:
         "screen=chats&chat=c-coord&look.chats=new&look.shell=new&status=1&usage=1&taskBadge=1&mode=quiet&ladder=1",
@@ -132,8 +141,11 @@ function invariants(name, state, coordinator) {
     check(name + " title clear of the actions", state.overlap <= 0.5, true);
     if (state.menu) {
         const listed = state.menu.map(menuKey).filter(Boolean);
-        // The Coordinator's Compact always lives in More.
-        const moved = MENU_ORDER.filter((key) => state.hidden.includes(key) || (coordinator && key === "compact"));
+        // The Coordinator's Compact always lives in More, and so do a chat's Rooms.
+        const moved = MENU_ORDER.filter(
+            (key) =>
+                state.hidden.includes(key) || (coordinator && key === "compact") || (!coordinator && key === "rooms"),
+        );
         check(name + " menu lists exactly the moved actions", listed, moved);
     }
 }
@@ -141,7 +153,7 @@ function invariants(name, state, coordinator) {
 try {
     // Desktop ladder: the pane narrows one pixel at a time inside a 2000px window, and back.
     for (const theme of ["light", "dark"])
-        for (const kind of ["chat", "coordinator"]) {
+        for (const kind of ["chat", "chatDev", "coordinator"]) {
             const coordinator = kind === "coordinator";
             const { page, context } = await openPage(browser, {
                 viewport: { width: 2000, height: 860 },
@@ -246,18 +258,62 @@ try {
         await context.close();
     }
 
+    // One phone breakpoint in JS and CSS: at 600px the chat header is still the wide one (its avatar
+    // drawn, a grid track for each child); at 599px it is the phone's (no avatar, three tracks).
+    for (const [width, wide] of [
+        [600, true],
+        [599, false],
+    ]) {
+        const { page, context } = await openPage(browser, {
+            viewport: { width, height: 860 },
+            now: NOW,
+            theme: "light",
+            url: base + "/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&title=short&header=reference",
+        });
+        await page.waitForSelector(".mj_ChatHeader");
+        await settle(page);
+        const header = await page.evaluate(() => {
+            const el = document.querySelector(".mj_ChatHeader");
+            const drawn = (child) =>
+                getComputedStyle(child).display !== "none" && child.getBoundingClientRect().width > 0;
+            const avatar = el.querySelector(":scope > .mn_ChatAvatar");
+            return {
+                avatar: Boolean(avatar && drawn(avatar)),
+                avatarHidden: Boolean(avatar && !drawn(avatar)),
+                tracks: getComputedStyle(el).gridTemplateColumns.split(" ").length,
+                children: [...el.children].filter(drawn).length,
+            };
+        });
+        // One fold, not two: the gauge is in the row or in ⋯ as "Usage", never both. At 600 the row has
+        // it and ⋯ does not; at 599 ⋯ has it and the row does not.
+        await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
+        const gauge = await page
+            .locator(".mj_ChatHeader")
+            .getByRole("button", { name: "Session status", exact: true })
+            .count();
+        const menuStatus = await page
+            .locator('.mj_ConversationMenu [role="menuitem"]')
+            .evaluateAll(
+                (items) => items.filter((el) => /^(Usage|Session status)$/.test(el.textContent.trim())).length,
+            );
+        check(`${width} Session status once (row ${gauge}, menu ${menuStatus})`, gauge + menuStatus, 1);
+        check(`${width} avatar drawn`, header.avatar, wide);
+        check(`${width} no hidden avatar element`, header.avatarHidden, false);
+        check(`${width} a grid track for each drawn child`, header.tracks, header.children);
+        await context.close();
+    }
+
     // Phone: the step fold, unchanged.
     const buttons = [
         "Search in chat",
         "Tasks and decisions",
         "Media, files and links",
         "Compact conversation",
-        "2 agent chat rooms",
         "Conversation actions",
     ];
-    const foldOrder = [buttons[4], buttons[3], buttons[2]];
+    const foldOrder = [buttons[3], buttons[2]];
     for (const theme of ["light", "dark"]) {
-        const edges = [568, 532, 496];
+        const edges = [413, 377];
         const widths = [599, ...edges.flatMap((edge) => [edge, edge - 1]), 450, 390];
         const { page, context } = await openPage(browser, {
             viewport: { width: widths[0], height: 860 },
@@ -301,10 +357,8 @@ try {
             const labels = ["Rooms · 2", "Compact context", "Media"];
             const items = await menu.locator('[role="menuitem"]:visible').allTextContents();
             const actions = items.map((text) => text.trim()).filter((text) => labels.includes(text));
-            // Phone keeps its existing Media/Usage/Compact menu order.
-            const expected = labels.filter((_, i) => folded.includes(foldOrder[i]));
-            if (expected.includes(labels[1]) && expected.includes(labels[2]))
-                [expected[1], expected[2]] = [expected[2], expected[1]];
+            // Rooms are always the first entry, then Compact and Media as they leave the row.
+            const expected = labels.filter((label, i) => i === 0 || folded.includes(foldOrder[i - 1]));
             check(name + " menu", actions, expected);
             check(name + " usage", items.filter((text) => text.trim() === "Usage").length, 1);
             if (shots && theme === "light") {
