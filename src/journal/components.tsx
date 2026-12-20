@@ -191,7 +191,7 @@ import {
     messageTimeHasDate,
     roomSenderLabel,
 } from "./room-sender";
-import { convoNotifyState, notificationsFor, unreadTotal as countUnread } from "./notifications";
+import { convoNotifyState, notificationsFor, unreadChats, unreadTotal as countUnread } from "./notifications";
 import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationRooms } from "./ChatHeaderRooms";
 import { openingTap, type OpeningTap, trackOpeningPointer, useDismissablePopover } from "./use-dismissable-popover";
 import { useMinuteClock } from "./use-minute-clock";
@@ -1679,7 +1679,12 @@ function ConversationListView({
         : state.opsView?.open
           ? "ops"
           : "conversations";
-    const unreadTotal = countUnread(state.conversations, state.archivedIds, state.unreadOverrideIds);
+    // Quiet counts chats with something unread, not every unread message in them.
+    const unreadTotal = (useDisplayMode(client) === "quiet" ? unreadChats : countUnread)(
+        state.conversations,
+        state.archivedIds,
+        state.unreadOverrideIds,
+    );
     // The For you badge: open items awaiting the user, the inbox's own "Needs you" filter.
     const needsYouTotal = (state.inboxItems ?? []).filter(needsUser).length;
     // The Projects badge: what needs the user across the missions (the Mac's Missions total).
