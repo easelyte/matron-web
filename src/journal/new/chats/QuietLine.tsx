@@ -13,6 +13,7 @@ import { noticeText } from "../../turn-card";
 import { asString, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
 import { unanswerableAgentRequestNotice } from "../../agent-chat";
 import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest } from "./quiet-system";
+import { foldedAsk, type AskAnswers } from "./quiet-cuts";
 import { dateTimeFormat } from "../../date-format";
 import { systemNotice, type SystemNotice } from "../../system-notice";
 
@@ -72,6 +73,19 @@ function quietRow(event: JournalEvent, text: string, detail?: string, open?: () 
                 </button>
             )}
         </Tag>
+    );
+}
+
+/** Quiet: an ask that needs nothing more from the person, folded to one line (see `foldedAsk`). */
+export function quietFold(event: JournalEvent, client: MatronJournalClient, answers: AskAnswers) {
+    const fold = foldedAsk(event, answers);
+    if (!fold) return undefined;
+    const { roomId } = fold;
+    return quietRow(
+        event,
+        fold.text,
+        fold.detail,
+        roomId ? () => void client.selectConversation(roomId, { suppressNotFound: true }) : undefined,
     );
 }
 

@@ -330,13 +330,13 @@ import {
     recentFolderArgument,
 } from "./slash-palette";
 import { conversationSummary } from "./summary";
-import { showsTheWork, useDisplayMode } from "./display-mode";
+import { QuietFolds, showsTheWork, useDisplayMode } from "./display-mode";
 import { assembleTurns, isOperatorEvent, liveTurnOf, type Turn, threadRows, type ThreadRow } from "./turn-assembly";
 import { noticeText, TurnCard, type TurnCardMode, TurnErrorRow } from "./turn-card";
 import { V6Icon } from "./v6-icons";
 import { applyPaneBand } from "./pane-width";
 import { liveLine, type Step, stepSentence, stepsOf } from "./turn-grouping";
-import { helperForStep, helpersByTurn, SubagentCard } from "./subagent-card";
+import { helperForStep, helpersByTurn, SubagentCard, subagentStatus } from "./subagent-card";
 import { HeadlineList } from "./headline-list";
 import { previewLine } from "./activity-text";
 import {
@@ -6361,8 +6361,26 @@ export function EventContent({
 }): React.ReactElement | null {
     const skin = useContext(ChatsLookContext);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
+    const quietFolds = useContext(QuietFolds);
+    // A folded spawn follows its child session, as the full card does: a failed child unfolds it.
+    const spawnChild = asString(spawnOutcomes.get(asString(event.payload.request_id))?.child_convo_id);
+    const childStatus = useSyncExternalStore(client.subscribe ?? (() => () => undefined), () => {
+        const child =
+            quietFolds && spawnChild ? client.getSnapshot().conversations.find((c) => c.id === spawnChild) : undefined;
+        return child ? subagentStatus(child) : undefined;
+    });
     const quiet = skin?.quietLine(event, client);
     if (quiet) return quiet;
+    const folded = quietFolds
+        ? skin?.quietFold(event, client, {
+              spawnOutcomes,
+              agentChatResolutions,
+              coordinatorDecisions,
+              childStatus,
+              canStop: !isReadOnly,
+          })
+        : undefined;
+    if (folded) return folded;
     if (skin?.groupableMedia(event, (id) => client.isMediaExpired(id)))
         return <skin.ChatMedia client={client} events={[event]} />;
     switch (event.type) {
@@ -8883,7 +8901,11 @@ function Timeline({
         </main>
     );
 
-    return <MediaViewerContext.Provider value={mediaViewerValue}>{timelineMain}</MediaViewerContext.Provider>;
+    return (
+        <MediaViewerContext.Provider value={mediaViewerValue}>
+            <QuietFolds.Provider value={quietMode}>{timelineMain}</QuietFolds.Provider>
+        </MediaViewerContext.Provider>
+    );
 }
 
 const SLASH_LISTBOX_ID = "mj_SlashPalette_listbox";

@@ -75,7 +75,7 @@ export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
 export { coordinatorQuiet, quietNoticeFailure, quietSystemEvent, quietTranscript } from "./quiet-system";
-export { eventRowDecoration, quietLine, quietNoticePresentation } from "./QuietLine";
+export { eventRowDecoration, quietFold, quietLine, quietNoticePresentation } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
 export {
     estimateHeaderFit,
