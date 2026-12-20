@@ -53,7 +53,7 @@ describe("stay where you are reading after sending", () => {
         const onClick = jest.fn();
         await act(async () =>
             root.render(
-                <JumpToBottom onClick={onClick} sentReplies={1}>
+                <JumpToBottom onClick={onClick} sentReplies={1} liveLine>
                     x
                 </JumpToBottom>,
             ),

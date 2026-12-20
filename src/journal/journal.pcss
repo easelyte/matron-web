@@ -1806,20 +1806,25 @@ textarea {
     background: var(--mj-color-bg-subtle-primary);
 }
 
-/* After a send from a scrolled-up place: the button becomes a pill, centred, with the live line
-   for screen readers kept off screen. */
+/* After a send from a scrolled-up place the button becomes a pill, centred over the composer. */
 .mj_JumpToBottom_pill {
     right: auto;
     left: 50%;
     width: auto;
+    max-width: calc(100% - 2 * var(--mj-space-4x));
     height: auto;
     padding: var(--mj-space-2x) var(--mj-space-4x);
+    overflow: hidden;
     border-radius: var(--mj-radius-pill);
     transform: translateX(-50%);
     font-size: var(--mj-font-size-xs);
+    font-weight: 500;
+    line-height: 16px;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
+/* Fork-only: the item thread's own polite live line, kept off screen. */
 .mj_JumpToBottom_live {
     position: absolute;
     width: 1px;

@@ -2694,6 +2694,7 @@ function ItemThread({
                 {variant === "new" && showJump && (
                     <JumpToBottom
                         sentReplies={staySent ? newReplyCount(agentReplyIds.current, staySent.baseline) : undefined}
+                        liveLine
                         onClick={() => {
                             const node = scrollRef.current;
                             if (!node) return;
