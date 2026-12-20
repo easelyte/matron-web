@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import {
+    chatQuiet,
     coordinatorQuiet,
     quietTranscript,
     authorRun,
@@ -30,6 +31,53 @@ test("transcript keeps events for folding in rendered order", () => {
         event(3, "text", { body: "📬 Sending 2 queued messages:" }),
     ];
     expect(quietTranscript(events)).toEqual(events);
+});
+
+test("Quiet drops background noise before building the disclosure and keeps failures and asks", () => {
+    const notice = (seq: number, kind: string, summary: string) =>
+        event(seq, "text", { body: summary, notice: { kind, summary } });
+    const noise = [
+        event(1, "tool_output", { command: "git status", exit_code: 1 }),
+        event(2, "mission", { action: "updated", num: 1 }),
+        event(3, "routine", { action: "fired", routine_id: "r", name: "Cleanup" }),
+        notice(4, "routine", "Routine session-health"),
+        event(5, "tool_output", { command: "git status", exit_code: 0 }),
+        event(6, "diff", { display_path: "README.md" }),
+        notice(7, "slow_tool", "Bash still running"),
+        notice(8, "queue", "Sent 1 queued message"),
+        event(9, "text", { body: "📬 Delivered 2 queued messages" }),
+        event(10, "text", { body: "Session stopped." }),
+        notice(11, "compact", "Compacted the conversation"),
+        notice(12, "alert", "Build monitor raised an alert"),
+        notice(13, "handoff", "Idle 51 min — asked this session to refresh…"),
+        event(14, "text", { body: "Idle 51 min — compacting this session’s context (42%) before it sleeps." }),
+    ];
+    const ask = event(15, "prompt", { question: "Send queued messages?", kind: "queued_release" });
+    const missed = event(16, "routine", { action: "fired", routine_id: "r", name: "Cleanup", outcome: "missed" });
+    const failure = notice(17, "queue", "Message not delivered · try again");
+    const exit = event(18, "text", { body: "[Session ended (exit 1)]" });
+    const user = { ...event(19, "text", { body: "Session stopped." }), sender: "user:alice" };
+    const saved = event(20, "routine", { action: "saved", routine_id: "r", name: "Cleanup" });
+    const started = event(21, "mission", { action: "created", num: 1 });
+    const queued = notice(22, "queue", "Queued — this chat is mid-turn");
+    const kept = [ask, missed, failure, exit, user, saved, started, queued];
+    const rows = [...noise, ...kept];
+    const visible = ({ events, folded }: ReturnType<typeof chatQuiet>) =>
+        new Set([...events, ...folded.values()].flat());
+
+    expect(visible(chatQuiet(rows))).toEqual(new Set(kept));
+    expect(visible(coordinatorQuiet(rows, "alice", true))).toEqual(new Set(kept));
+    expect(visible(coordinatorQuiet(rows, "alice"))).toEqual(new Set(rows));
+});
+
+test("a hidden routine notice still identifies a legacy Coordinator reply as background", () => {
+    const user = { ...event(1, "text", { body: "Check the release" }), sender: "user:alice" };
+    const routine = event(2, "text", { notice: { kind: "routine", summary: "Routine fired" } });
+    const reply = event(3, "text", { body: "Routine reply" });
+    const plan = coordinatorQuiet([user, routine, reply], "alice", true);
+
+    expect(plan.events).toEqual([user, reply]);
+    expect([...plan.folded]).toEqual([[reply.seq, [reply]]]);
 });
 
 test("Coordinator Quiet uses causes before the legacy input heuristic", () => {

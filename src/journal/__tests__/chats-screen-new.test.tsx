@@ -1187,7 +1187,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(client.getSnapshot().focusTarget).toBeUndefined();
     });
 
-    it("shows a routine-started briefing in full in Quiet, while the turn's steps and replies stay folded", async () => {
+    it("shows a routine-started briefing in full in Quiet, folds its background reply and omits tool runs", async () => {
         await lookOn();
         const routine = { turn_causes: [{ kind: "routine" }] };
         const briefingBody = [
@@ -1237,15 +1237,12 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             "Nothing needs you before noon.",
         ])
             expect(briefing!.textContent).toContain(line);
-        // The briefing breaks the run: the step and reply before it, and the step after, still fold.
         const folds = [...body().querySelectorAll<HTMLDetailsElement>(".mj_SystemGroup")];
-        expect(folds).toHaveLength(2);
+        expect(folds).toHaveLength(1);
+        expect(folds[0].querySelector("summary")?.textContent).toContain("1 background event: 1 reply");
         expect(folds[0].textContent).toContain("Routine reply");
-        expect(folds.every((fold) => !fold.open && !fold.textContent?.includes("Morning briefing"))).toBe(true);
-        expect(
-            folds[0].compareDocumentPosition(briefing!) & Node.DOCUMENT_POSITION_FOLLOWING &&
-                briefing!.compareDocumentPosition(folds[1]) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
+        expect(folds[0].open).toBe(false);
+        expect(body().querySelector('[data-event-id="3"], [data-event-id="6"]')).toBeNull();
     });
 
     it.each([
@@ -1721,12 +1718,19 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ts: T + 5000,
                 payload: { body: "⚠️ Could not deliver your message" },
             };
-            const events = [...EVENTS, failure, exit, delivery];
+            const routine: JournalEvent = {
+                ...failure,
+                seq: 6,
+                ts: T + 6000,
+                type: "routine",
+                payload: { action: "fired", routine_id: "r", name: "Cleanup" },
+            };
+            const events = [...EVENTS, failure, exit, delivery, routine];
             if (view === "people room") {
                 events.push({
                     ...exit,
-                    seq: 6,
-                    ts: T + 6000,
+                    seq: 7,
+                    ts: T + 7000,
                     sender: "person:bob@peer.example",
                     payload: { body: "Hello." },
                 });
@@ -1741,6 +1745,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             const expectFailureStyling = () => {
                 expect(fold()).toBeNull();
                 expect(body().querySelector('[data-event-id="3"] .mj_SystemNotice_icon')?.textContent).toBe("!");
+                expect(body().querySelector('[data-event-id="6"]')?.textContent).toContain("Cleanup");
             };
             if (view === "agent room" || view === "people room") {
                 expectFailureStyling();
@@ -1761,6 +1766,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 [failure, exit].map((event) => new Date(event.ts).toISOString()),
             );
             expect(disclosure.querySelector(".mj_QuietLine_failed")).toBeNull();
+            expect(body().querySelector('[data-event-id="6"]')).toBeNull();
             expect(body().querySelectorAll('[data-event-id="3"], [data-event-id="4"]')).toHaveLength(2);
             const actionable = body().querySelector('[data-event-id="5"]');
             expect(actionable?.textContent).toContain("try again");
@@ -1836,12 +1842,12 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 "Enable browser tools…",
                 "Mark as unread",
             ]);
-            expect(body().querySelector(".mj_QuietFoldLine")?.textContent).toContain("Daily routine");
+            expect(body().textContent).not.toContain("Daily routine");
             await pickMenuItem("Everything");
             expect(body().textContent).toContain("Daily routine");
             await openMenu();
             await pickMenuItem("Quiet");
-            expect(body().querySelector(".mj_QuietFoldLine")?.textContent).toContain("Daily routine");
+            expect(body().textContent).not.toContain("Daily routine");
 
             await openMenu();
             await pickMenuItem("Mark as unread");

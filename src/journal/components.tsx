@@ -7906,7 +7906,7 @@ function Timeline({
     const quietPlan = useMemo(
         () =>
             quietCoordinator
-                ? chatsSkin.coordinatorQuiet(transcript, username)
+                ? chatsSkin.coordinatorQuiet(transcript, username, quietMode)
                 : quietMode
                   ? chatsSkin.chatQuiet(transcript)
                   : undefined,

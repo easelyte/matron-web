@@ -32,18 +32,27 @@ import { type Step, type TurnItem } from "./turn-grouping";
 
 export type BridgeTextKind = "notice" | "error";
 
-/** The bridge's own session notices, recognised by their fixed wordings. */
-const NOTICE_PATTERNS: readonly RegExp[] = [
+const SESSION_CONTROL_PATTERNS: readonly RegExp[] = [
     /^🗜️?\s*(Context compacted|\/compact is already queued)/u,
     /^✅\s*Compacted\b/u,
     /^⏳\s*(Session was idle|A restart is pending)/u,
-    /^[⚡📬]\s*(Sending \d+ queued messages?|Sending \/compact|No queued messages)/u,
+    /^[⚡📬]\s*Sending \/compact/u,
     /^🔄\s*Restarting\b/u,
     /^(Claude|Codex) session restarted\./,
     /^Waiting for turn to finish before restarting\b/,
     /^Session stopped\.$/,
     /^\[Session ended \(exit 0\)\]$/,
     /^👋\s*Logged out\b/u,
+];
+
+/** The bridge's own session control notes, recognised by their fixed wordings. */
+export function isSessionControlNote(body: string): boolean {
+    const text = body.trim();
+    return SESSION_CONTROL_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+const OTHER_NOTICE_PATTERNS: readonly RegExp[] = [
+    /^[⚡📬]\s*(Sending \d+ queued messages?|No queued messages)/u,
     /^✅\s*(Allowed once|Always allowing)\b/u,
     /^🧭\s*This chat is (now|no longer) the Coordinator\b/u,
 ];
@@ -64,7 +73,7 @@ export function bridgeTextKind(body: string): BridgeTextKind | null {
     const text = body.trim();
     if (!text) return null;
     if (ERROR_PATTERNS.some((pattern) => pattern.test(text))) return "error";
-    if (NOTICE_PATTERNS.some((pattern) => pattern.test(text))) return "notice";
+    if (isSessionControlNote(text) || OTHER_NOTICE_PATTERNS.some((pattern) => pattern.test(text))) return "notice";
     return null;
 }
 

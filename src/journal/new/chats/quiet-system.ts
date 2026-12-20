@@ -13,6 +13,7 @@ import {
     bridgeTextKind,
     eventToStep,
     isOperatorEvent,
+    isSessionControlNote,
     type Turn,
     type ThreadRow,
     threadRows,
@@ -131,13 +132,52 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
     });
 }
 
-/** Each hidden seq maps to its run, whose first event anchors the disclosure. */
-function foldBackground(transcript: readonly JournalEvent[], shouldFold: (event: JournalEvent) => boolean) {
+const CUT_NOTICE_KINDS = new Set([
+    "routine",
+    "alert",
+    "handoff",
+    "compact",
+    "session",
+    "session_control",
+    "slow_tool",
+    "steps",
+]);
+const queueDelivered = /^(?:(?:Delivered|Sent) \d+ queued messages?|Queued messages? delivered)[.!]?$/i;
+const idleHandoff = /^Idle .+? — (?:asked this session to refresh|compacting this session)\b/;
+
+function quietBackgroundCut(event: JournalEvent): boolean {
+    const { type, payload } = event;
+    if (payload.awaiting === "user" || quietNoticeFailure(event)) return false;
+    if (type === "mission") return payload.action === "updated";
+    if (type === "routine") return payload.action === "fired";
+    if (isOperatorEvent(event)) return false;
+    if (eventToStep(event)) return true;
+    if (type !== "text") return false;
+    const notice = systemNotice(event);
+    const body = asString(payload.body);
+    const line = noticeText(body);
+    if (notice)
+        return (
+            CUT_NOTICE_KINDS.has(notice.kind) ||
+            (notice.kind === "queue" && (queueDelivered.test(notice.summary) || queueDelivered.test(line)))
+        );
+    return isSessionControlNote(body) || idleResume.test(line) || idleHandoff.test(line) || queueDelivered.test(line);
+}
+
+/** Each folded seq maps to its run, whose first event anchors the disclosure. */
+function foldBackground(
+    transcript: readonly JournalEvent[],
+    shouldFold: (event: JournalEvent) => boolean,
+    cutBackground: boolean,
+) {
     const events: JournalEvent[] = [];
     const folded = new Map<number, JournalEvent[]>();
     let run: JournalEvent[] | undefined;
     for (const event of transcript) {
-        if (!shouldFold(event)) {
+        // The Coordinator still reads a cut notice to classify the following reply on older bridges.
+        const fold = shouldFold(event);
+        if (cutBackground && quietBackgroundCut(event)) continue;
+        if (!fold) {
             run = undefined;
             events.push(event);
             continue;
@@ -164,14 +204,15 @@ export function chatQuiet(transcript: readonly JournalEvent[]) {
                 quietSystemEvent(event) &&
                 quietNoticeFailure(event) &&
                 !needsUser(event, true)),
+        true,
     );
 }
 
-export function coordinatorQuiet(transcript: readonly JournalEvent[], username?: string) {
+export function coordinatorQuiet(transcript: readonly JournalEvent[], username?: string, cutBackground = false) {
     const ownSender = `user:${username}`;
     // A window can start mid-turn, with no preceding input loaded yet.
     let lastInputWasUser = true;
-    return foldBackground(transcript, (event) => {
+    const shouldFold = (event: JournalEvent) => {
         const message = ["text", "image", "file"].includes(event.type);
         const own = event.sender === ownSender;
         const operator = isOperatorEvent(event);
@@ -198,7 +239,8 @@ export function coordinatorQuiet(transcript: readonly JournalEvent[], username?:
             (event.type === "permission_request" && !malformedAgentRequest(event)) ||
             needsUser(event)
         );
-    });
+    };
+    return foldBackground(transcript, shouldFold, cutBackground);
 }
 
 // A valid tag takes precedence over position. Older bridges and malformed lists have no tag.
