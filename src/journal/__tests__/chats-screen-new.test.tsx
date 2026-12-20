@@ -1262,6 +1262,75 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().querySelector(".mj_QuietFoldLine")).toBeNull();
     });
 
+    it("keeps a finished reminder's full card in an ordinary Quiet chat", async () => {
+        await lookOn();
+        const reminder: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            ts: T + 2000,
+            type: "prompt",
+            payload: {
+                prompt_id: "timer_5_1700",
+                question: '⏰ The agent set itself reminder #5 — in 10 min (at 3pm): "Check the release".',
+                options: [{ id: "timer-cancel-5", label: "🚫 Cancel timer", value: "timer:cancel:5" }],
+            },
+        };
+        const fired: JournalEvent = {
+            ...EVENTS[1],
+            seq: 4,
+            ts: T + 3000,
+            payload: {
+                body: '⏰ Reminder #5 (set by the agent): "Check the release"',
+                notice: { kind: "reminder", summary: 'Reminder #5 (set by the agent): "Check the release"' },
+            },
+        };
+        await render({ events: [...EVENTS, reminder, fired], userSettings: { notices: true, display_mode: "quiet" } });
+        // Only the Coordinator has a collapsed line for now; here the card stays whole.
+        expect(body().querySelector(".mj_PromptCard")?.textContent).toContain("Check the release");
+    });
+
+    it("keeps a pending reminder card in Quiet and moves a finished one into the collapsed line", async () => {
+        await lookOn();
+        const reminder: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            ts: T + 2000,
+            type: "prompt",
+            payload: {
+                prompt_id: "timer_5_1700",
+                question: '⏰ The agent set itself reminder #5 — in 10 min (at 3pm): "Check the release".',
+                options: [
+                    { id: "timer-send-5", label: "📤 Send now", value: "timer:send:5" },
+                    { id: "timer-cancel-5", label: "🚫 Cancel timer", value: "timer:cancel:5" },
+                ],
+            },
+        };
+        const fired: JournalEvent = {
+            ...EVENTS[1],
+            seq: 4,
+            ts: T + 3000,
+            payload: {
+                body: '⏰ Reminder #5 (set by the agent): "Check the release"',
+                notice: { kind: "reminder", summary: 'Reminder #5 (set by the agent): "Check the release"' },
+            },
+        };
+        const client = await render({
+            coordinatorConvoId: CONVERSATION.id,
+            events: [...EVENTS, reminder],
+            userSettings: { notices: true, display_mode: "quiet" as const },
+        });
+        // Pending: the whole card, with its buttons.
+        expect(body().querySelector(".mj_PromptCard")?.textContent).toContain("Cancel timer");
+        // Fired: no card; the reminder sits in the collapsed background line.
+        await act(async () => patchState(client, { events: [...EVENTS, reminder, fired] }));
+        expect(body().querySelector(".mj_PromptCard")).toBeNull();
+        expect(body().querySelector(".mj_QuietFold")?.textContent).toContain("Check the release");
+        // Everything shows the card again.
+        await openMenu();
+        await pickMenuItem("Everything");
+        expect(body().querySelector(".mj_PromptCard")).not.toBeNull();
+    });
+
     it("hides tool steps and system lines in Quiet mode, keeps the answer and the working pill", async () => {
         await lookOn();
         const at = (seq: number, type: string, payload: Record<string, unknown>): JournalEvent => ({

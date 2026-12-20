@@ -305,3 +305,31 @@ test("compact spawn menu retains open, stop and retry, and follows the child out
         resetSessionStops();
     }
 });
+
+test("the collapsed line keeps an Open link for an approved spawn's room", async () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const open = jest.fn();
+    const line = (seq: number, quietOpen?: string): JournalEvent => ({
+        seq,
+        type: "text",
+        convo_id: "c",
+        sender: "agent:a",
+        ts: seq * 1000,
+        payload: {
+            body: "Assistant · Dog · Started",
+            quietDone: true,
+            ...(quietOpen ? { quietOpen } : {}),
+            notice: { kind: "spawn", summary: "Assistant · Dog · Started" },
+        },
+    });
+    try {
+        await act(async () => root.render(<skin.QuietFold events={[line(1, "!room"), line(2)]} onOpen={open} />));
+        const buttons = [...container.querySelectorAll("button")];
+        expect(buttons.map((button) => button.textContent)).toEqual(["Open"]);
+        await act(async () => buttons[0].click());
+        expect(open).toHaveBeenCalledWith("!room");
+    } finally {
+        await act(async () => root.unmount());
+    }
+});

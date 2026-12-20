@@ -40,6 +40,7 @@ import {
 import { INITIAL_SGR_STATE, parseAnsi, stripLeadingSgrFragment } from "./ansi";
 import {
     agentChatAnswersScope,
+    settledChatAsk,
     agentChatCardKey,
     agentChatFromLabel,
     agentChatHeadline,
@@ -5374,9 +5375,8 @@ function AgentChatRequestCard({
     }, [flightKey, follow]);
 
     // A Coordinator decision outranks everything: a later close of its consent item cannot undo it.
-    const settled: AgentChatResolution | undefined = coordinatorDecision
-        ? { kind: "answered", approved: coordinatorDecision.approved, byCoordinator: true }
-        : (resolution ?? rememberedResolution(remembered));
+    const settled: AgentChatResolution | undefined =
+        settledChatAsk(coordinatorDecision, resolution) ?? rememberedResolution(remembered);
 
     const handleAnswer = (decision: AgentChatDecision): void => {
         if (settled || agentChatAnswersInFlight.has(flightKey)) return;
@@ -6363,7 +6363,8 @@ export function EventContent({
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
     const quietFolds = useContext(QuietFolds);
     // A folded spawn follows its child session, as the full card does: a failed child unfolds it.
-    const spawnChild = asString(spawnOutcomes.get(asString(event.payload.request_id))?.child_convo_id);
+    const spawnOutcome = spawnOutcomes.get(asString(event.payload.request_id));
+    const spawnChild = asString(spawnOutcome?.child_convo_id) || asString(spawnOutcome?.room_id);
     const childStatus = useSyncExternalStore(client.subscribe ?? (() => () => undefined), () => {
         const child =
             quietFolds && spawnChild ? client.getSnapshot().conversations.find((c) => c.id === spawnChild) : undefined;
@@ -7809,10 +7810,40 @@ function Timeline({
     const transcript = useMemo(() => {
         const shown = chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents;
         // Quiet: an automatically approved spawn is its card alone. Display only; decides nothing.
-        return quietMode && chatsSkin
-            ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events), itemCards)
-            : shown;
-    }, [unfoldedEvents, chatsSkin, quietMode, state.events, itemCards]);
+        const cut =
+            quietMode && chatsSkin
+                ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events), itemCards)
+                : shown;
+        // The Coordinator's collapsed line takes finished reminders and approved asks. Every other
+        // chat keeps their full cards for now.
+        return quietMode && quietCoordinator && chatsSkin
+            ? chatsSkin.finishedReminders(
+                  chatsSkin.collapseApproved(cut, {
+                      spawnOutcomes,
+                      agentChatResolutions,
+                      coordinatorDecisions,
+                      childStatusOf: (id) => {
+                          const child = state.conversations.find((c) => c.id === id);
+                          return child ? subagentStatus(child) : undefined;
+                      },
+                  }),
+                  state.events,
+                  answeredPromptReplies,
+              )
+            : cut;
+    }, [
+        unfoldedEvents,
+        chatsSkin,
+        quietMode,
+        quietCoordinator,
+        state.events,
+        state.conversations,
+        itemCards,
+        answeredPromptReplies,
+        spawnOutcomes,
+        agentChatResolutions,
+        coordinatorDecisions,
+    ]);
     const username = state.session?.username;
     const quietPlan = useMemo(
         () => (quietCoordinator ? chatsSkin.coordinatorQuiet(transcript, username) : undefined),
@@ -8678,7 +8709,17 @@ function Timeline({
                             return <DevHelperRow key={row.key} client={client} child={row.child} />;
                         }
                         if (row.kind === "quietFold") {
-                            return chatsSkin && <chatsSkin.QuietFold key={row.key} events={row.events} />;
+                            return (
+                                chatsSkin && (
+                                    <chatsSkin.QuietFold
+                                        key={row.key}
+                                        events={row.events}
+                                        onOpen={(room) =>
+                                            void client.selectConversation(room, { suppressNotFound: true })
+                                        }
+                                    />
+                                )
+                            );
                         }
                         if (row.kind === "systemGroup") {
                             if (!chatsSkin) return null;
@@ -8903,7 +8944,7 @@ function Timeline({
 
     return (
         <MediaViewerContext.Provider value={mediaViewerValue}>
-            <QuietFolds.Provider value={quietMode}>{timelineMain}</QuietFolds.Provider>
+            <QuietFolds.Provider value={quietMode && quietCoordinator}>{timelineMain}</QuietFolds.Provider>
         </MediaViewerContext.Provider>
     );
 }

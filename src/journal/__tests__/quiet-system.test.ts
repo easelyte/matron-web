@@ -472,3 +472,14 @@ test("the coordinator switch notice and a writer-conflict error are quiet system
     expect(quietSystemEvent(writer)).toBe(true);
     expect(quietNoticeFailure(writer)).toBe(true);
 });
+
+test("a card moved into the collapsed line does not change who the turn is taken to belong to", () => {
+    const question = { ...event(1, "text", { body: "Question" }), sender: "user:alice" };
+    const moved = event(2, "text", {
+        body: "Dog · Approved",
+        quietDone: true,
+        notice: { kind: "spawn", summary: "Dog · Approved" },
+    });
+    const answer = event(3, "text", { body: "Answer" });
+    expect(coordinatorQuiet([question, moved, answer], "alice").events.map((row) => row.seq)).toContain(3);
+});

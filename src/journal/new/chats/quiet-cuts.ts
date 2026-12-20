@@ -11,9 +11,10 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import type { ItemCardFold } from "../../tracker/cards";
-import { agentChatCardKey, parseAgentChatRequest, type AgentChatResolution } from "../../agent-chat";
+import { agentChatCardKey, parseAgentChatRequest, settledChatAsk, type AgentChatResolution } from "../../agent-chat";
 import type { CoordinatorDecision } from "../../coordinator-consent";
 import { asString, spawnOutcomeKind, type EventPayload, type JournalEvent } from "../../types";
+import { systemNotice } from "../../system-notice";
 import { malformedAgentRequest } from "./quiet-system";
 
 const OTHER_KINDS = ["question", "decision", "notice"];
@@ -50,38 +51,33 @@ export interface AskAnswers {
     coordinatorDecisions: ReadonlyMap<string, CoordinatorDecision>;
     /** The spawned child session's status, once known (its failure unfolds the ask). */
     childStatus?: string;
+    /** The same, by child session id, where one answer covers many cards (the transcript). */
+    childStatusOf?: (id: string) => string | undefined;
     /** The card would offer Stop chat (it is not read-only). */
     canStop?: boolean;
 }
 
 /**
- * Quiet only: the one line an ask folds to, or undefined while its card must stay. A spawn or
- * agent-chat ask folds once it is approved (by the Coordinator's standing approval or a tap);
- * one that waits, was declined, expired or failed keeps its card.
+ * Quiet only: what a spawn or agent-chat ask shows once it is approved (by the Coordinator's
+ * standing approval or a tap). `collapse` means it goes into the collapsed background line, with
+ * `text` as its entry; without it the ask stays one line of its own, because it still has a
+ * Stop chat for a running helper (or waits for its session to start). An ask that waits, was
+ * declined, expired or failed keeps its card (undefined).
  */
 export function foldedAsk(
     event: JournalEvent,
     answers: AskAnswers,
-):
-    | {
-          text: string;
-          roomId?: string;
-          stopConvoId?: string;
-          choices?: { label: string; value: string }[];
-      }
-    | undefined {
+): { text: string; collapse?: boolean; roomId?: string; stopConvoId?: string } | undefined {
     const p = event.payload;
     if (event.type !== "permission_request" || malformedAgentRequest(event)) return undefined;
     const key = agentChatCardKey(event);
     if (asString(p.kind) === "agent_chat") {
         const request = parseAgentChatRequest(p);
-        const resolution = answers.agentChatResolutions.get(key);
-        const approved = resolution
-            ? resolution.kind === "answered" && resolution.approved
-            : answers.coordinatorDecisions.get(key)?.approved;
-        if (!request || !approved) return undefined;
+        const settled = settledChatAsk(answers.coordinatorDecisions.get(key), answers.agentChatResolutions.get(key));
+        if (!request || settled?.kind !== "answered" || !settled.approved) return undefined;
         return {
             text: `${request.fromName || "Agent"} · ${request.topic || request.fromConvoTitle || "Chat request"} · Approved`,
+            collapse: true,
         };
     }
     if (asString(p.kind) !== "agent_spawn") return undefined;
@@ -90,14 +86,89 @@ export function foldedAsk(
     const started = kind === "started";
     if (!started && (outcome || !answers.coordinatorDecisions.get(key)?.approved)) return undefined;
     // The child that started and then failed reads as the full card does: Failed, not Started.
-    if (answers.childStatus === "failed") return undefined;
     const child = asString(outcome?.child_convo_id);
-    const finished = answers.childStatus === "done" || answers.childStatus === "stopped";
+    // The full card follows the child by `child_convo_id`, else by the room.
+    const statusId = child || asString(outcome?.room_id);
+    const childStatus = answers.childStatus ?? (statusId ? answers.childStatusOf?.(statusId) : undefined);
+    if (childStatus === "failed") return undefined;
+    const finished = childStatus === "done" || childStatus === "stopped";
     const stopConvoId =
         started && child && answers.canStop && !finished && answers.coordinatorDecisions.get(key)?.approved
             ? child
             : undefined;
     const title = asString(p.topic) || asString(p.task).split("\n")[0] || "New chat request";
     const text = `${asString(p.from_name) || asString(p.from_convo_title) || "Assistant"} · ${title} · ${started ? "Started" : "Approved"}`;
-    return { text, stopConvoId, roomId: started ? asString(outcome?.room_id) || undefined : undefined };
+    // Approved but its session not started yet, or still running with Stop: one line. Else done.
+    const collapse = !!outcome && !stopConvoId;
+    return {
+        text,
+        collapse,
+        stopConvoId,
+        roomId: started ? asString(outcome?.room_id) || undefined : undefined,
+    };
+}
+
+/** Quiet only: the approved asks that are done become plain notices, so they join the collapsed line. */
+export function collapseApproved(events: readonly JournalEvent[], answers: AskAnswers): JournalEvent[] {
+    if (!events.some((event) => event.type === "permission_request")) return events as JournalEvent[];
+    return events.map((event) => {
+        const fold = foldedAsk(event, { ...answers, canStop: true });
+        if (!fold?.collapse) return event;
+        const kind = asString(event.payload.kind) === "agent_chat" ? "invite" : "spawn";
+        return {
+            ...event,
+            type: "text",
+            payload: {
+                body: fold.text,
+                quietDone: true,
+                // The collapsed line keeps an Open link to the new room.
+                ...(fold.roomId ? { quietOpen: fold.roomId } : {}),
+                notice: { kind, icon: kind === "spawn" ? "↗" : "◇", summary: fold.text },
+            },
+        };
+    });
+}
+
+const timerNumber = (event: JournalEvent): string | undefined =>
+    event.type === "prompt" ? /^timer_(\d+)_/.exec(asString(event.payload.prompt_id))?.[1] : undefined;
+
+/**
+ * Quiet only: a reminder card (`timer_<id>_<created>`, the Send now / Cancel prompt) that is done
+ * becomes a plain notice, so it joins the collapsed background line instead of standing as a card.
+ * Done is: a button on it was answered (Send now or Cancel), or the bridge's tagged reminder notice says
+ * it fired. A daily reminder is not done by firing (it comes back); only by an answer. A pending
+ * reminder keeps its card. `all` is every loaded event; `answered` is the timeline's answered prompts.
+ */
+export function finishedReminders(
+    events: readonly JournalEvent[],
+    all: readonly JournalEvent[],
+    answered: ReadonlyMap<string, unknown>,
+): JournalEvent[] {
+    if (!events.some(timerNumber)) return events as JournalEvent[];
+    const doneBy = (event: JournalEvent, id: string, daily: boolean): boolean =>
+        answered.has(`${event.convo_id}:${event.seq}`) ||
+        // Only the bridge's own reminder notice (a tagged event) says it fired; message text never does.
+        // The bridge's `/timer cancel` confirmation and its "fired but could not resume" failure carry no
+        // tag yet; once it sends them as kind `reminder` with the reminder id they are matched here too.
+        // Until then such a card stays live, and a stale tap on it is harmless (see the ordinary-chat
+        // reminder test): the bridge answers "No timer #N" and fires nothing.
+        (!daily &&
+            all.some((later) => {
+                if (later.seq <= event.seq || systemNotice(later)?.kind !== "reminder") return false;
+                return new RegExp(
+                    `(?:Reminder #${id} \\(set by the agent\\)|Timer #${id}: sending|Timer #${id} fired)`,
+                ).test(asString(later.payload.body));
+            }));
+    return events.map((event) => {
+        const id = timerNumber(event);
+        const question = asString(event.payload.question);
+        if (!id || !doneBy(event, id, /\bdaily reminder\b/.test(question))) return event;
+        const quoted = /"(.*)"/s.exec(question)?.[1] ?? question.replace(/^⏰\s*/u, "");
+        const summary = `Reminder · ${quoted}`;
+        return {
+            ...event,
+            type: "text",
+            payload: { body: question, quietDone: true, notice: { kind: "reminder", icon: "⏰", summary } },
+        };
+    });
 }
