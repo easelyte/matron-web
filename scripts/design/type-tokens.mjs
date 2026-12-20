@@ -51,7 +51,11 @@ const lineExpression = (value) => {
 
 // The only responsive/contextual line aliases are shared with layout calculations.
 // Their definitions must themselves use central tokens, including every override.
-const aliases = new Set(["--mn-sheet-title-line", "--mn-pending-field-line-phone", "--mn-field-line-phone", "--mn-pending-head-meta-lh"]);
+const aliases = new Set(["--mn-sheet-title-line", "--mn-pending-field-line-phone", "--mn-field-line-phone", "--mn-pending-head-meta-lh", "--mn-message-line"]);
+// Message text runs at 1.6, above every shared ratio (the chat ratio is 1.42, relaxed 1.5). Its one
+// definition is a literal until the shared tokens carry a message ratio.
+const localLines = [["rich-text.pcss", '[data-look="new"]', "--mn-message-line", "1.6"]];
+let localFound = 0;
 const lineValue = (v) =>
     lineExpression(v) || token(v, aliases) || v === "var(--mn-pending-head-meta-lh, var(--matron-line-meta))";
 
@@ -149,7 +153,16 @@ function check(prop, value, ok, exception, d, file) {
 for (const { file, css } of files) {
     css.walkDecls((d) => {
         const value = normalize(d.value);
-        if (aliases.has(d.prop) && !lineExpression(value)) {
+        const local = localLines.some(
+            ([f, selector, prop, v]) =>
+                f === file && selector === normalize(d.parent.selector ?? "") && prop === d.prop && v === value,
+        );
+        const topLevel = local && d.parent.parent?.type === "root";
+        if (topLevel) localFound++;
+        else if (localLines.some(([, , prop]) => prop === d.prop)) {
+            errors.push(`${file}:${d.source.start.line}: ${d.prop} — defined once, at the top level of rich-text.pcss`);
+        }
+        if (aliases.has(d.prop) && !lineExpression(value) && !local) {
             errors.push(
                 `${file}:${d.source.start.line}: ${d.prop}: ${value} — line alias must derive from shared tokens`,
             );
@@ -187,6 +200,9 @@ for (const { file, css } of files) {
     });
 }
 console.table(counts);
+if (localFound !== localLines.length) {
+    errors.push(`${localLines.length} local line alias definition(s) expected at the top level, found ${localFound}`);
+}
 if (errors.length) {
     console.error(errors.join("\n"));
     process.exitCode = 1;
