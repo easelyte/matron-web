@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
 import type { ItemCardFold } from "../../tracker/cards";
 import { agentChatCardKey, parseAgentChatRequest, settledChatAsk, type AgentChatResolution } from "../../agent-chat";
 import type { CoordinatorDecision } from "../../coordinator-consent";
+import { isPeopleCardPayload } from "../../people-card";
 import { asString, spawnOutcomeKind, type EventPayload, type JournalEvent } from "../../types";
 import { systemNotice } from "../../system-notice";
 import { malformedAgentRequest } from "./quiet-system";
@@ -125,6 +126,34 @@ export function collapseApproved(events: readonly JournalEvent[], answers: AskAn
                 ...(fold.roomId ? { quietOpen: fold.roomId } : {}),
                 notice: { kind, icon: kind === "spawn" ? "↗" : "◇", summary: fold.text },
             },
+        };
+    });
+}
+
+/** Quiet only: move answered Allow/Deny cards into the background disclosure. */
+export function finishedPermissions(
+    events: readonly JournalEvent[],
+    answered: ReadonlyMap<string, { choice?: string }>,
+): JournalEvent[] {
+    if (!answered.size || !events.some((event) => event.type === "permission_request")) return events as JournalEvent[];
+    return events.map((event) => {
+        const p = event.payload;
+        if (
+            event.type !== "permission_request" ||
+            p.kind === "agent_chat" ||
+            p.kind === "agent_spawn" ||
+            isPeopleCardPayload(p)
+        )
+            return event;
+        const answer = answered.get(`${event.convo_id}:${event.seq}`);
+        if (!answer) return event;
+        // Match the full card's status, including durable replies without a choice.
+        const status = answer.choice?.trim().toLocaleLowerCase() === "deny" ? "Denied" : "Allowed";
+        const summary = `${status} · ${asString(p.description, "Permission request")}`;
+        return {
+            ...event,
+            type: "text",
+            payload: { body: summary, quietDone: true, notice: { kind: "consent", icon: "◇", summary } },
         };
     });
 }

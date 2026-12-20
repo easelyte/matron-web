@@ -1361,6 +1361,96 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "keeps pending permission cards and folds confirmed Allow and Deny where Quiet applies (%s)",
+        async (view) => {
+            await lookOn();
+            const permission = (seq: number, description: string): JournalEvent => ({
+                ...EVENTS[1],
+                seq,
+                ts: T + seq * 1000,
+                type: "permission_request",
+                payload: { description },
+            });
+            const allow = permission(3, "Read release notes");
+            const deny = permission(4, "Update the changelog");
+            const replies = [allow, deny].map((request, index): JournalEvent => ({
+                ...EVENTS[0],
+                seq: 6 + index,
+                ts: T + (6 + index) * 1000,
+                type: "prompt_reply",
+                payload: { target_seq: request.seq, choice: index === 0 ? "Allow" : "Deny" },
+            }));
+            const events = [...EVENTS, allow, deny];
+            if (view === "people room") {
+                events.push({
+                    ...EVENTS[1],
+                    seq: 5,
+                    ts: T + 5000,
+                    sender: "person:bob@peer.example",
+                    payload: { body: "Checking the release." },
+                });
+            }
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+            });
+            const cards = () => [...body().querySelectorAll(".mj_PromptCard_permission")];
+            const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
+            const expectFullCards = () => {
+                expect(cards().map((card) => card.querySelector(".mj_Answered")?.textContent)).toEqual([
+                    "Allowed",
+                    "Denied",
+                ]);
+                expect(fold()).toBeNull();
+            };
+            expect(cards()).toHaveLength(2);
+            for (const card of cards()) {
+                expect([...card.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+                    "Allow",
+                    "Deny",
+                ]);
+            }
+            const send = jest.spyOn(client, "sendPromptReply").mockReturnValue(true);
+            await act(async () => cards()[0].querySelector("button")!.click());
+            expect(send).toHaveBeenCalledWith(allow.seq, "Allow", undefined);
+            expect(cards()[0].textContent).toContain("Sending…");
+            expect(fold()).toBeNull();
+
+            await act(async () => patchState(client, { events: [...events, ...replies] }));
+            if (view === "agent room" || view === "people room") {
+                expectFullCards();
+                return;
+            }
+            expect(cards()).toHaveLength(0);
+            const disclosure = fold()!;
+            expect(disclosure.open).toBe(false);
+            const summary = disclosure.querySelector("summary")!;
+            expect(summary.textContent).toContain("2 background events: 2 requests");
+            await act(async () => summary.click());
+            expect(disclosure.open).toBe(true);
+            const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
+            expect(lines.map((line) => line.lastElementChild?.textContent)).toEqual([
+                "Allowed · Read release notes",
+                "Denied · Update the changelog",
+            ]);
+            expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
+                [allow, deny].map((request) => new Date(request.ts).toISOString()),
+            );
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expectFullCards();
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expectFullCards();
+            }
+        },
+    );
+
     it("groups approved asks and resolved requests in an ordinary Quiet chat and keeps Open", async () => {
         await lookOn();
         const at = (seq: number, type: string, payload: JournalEvent["payload"]): JournalEvent => ({

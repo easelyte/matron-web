@@ -7877,21 +7877,18 @@ function Timeline({
             quietMode && chatsSkin
                 ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events), itemCards)
                 : shown;
-        return quietMode && chatsSkin
-            ? chatsSkin.finishedReminders(
-                  chatsSkin.collapseApproved(cut, {
-                      spawnOutcomes,
-                      agentChatResolutions,
-                      coordinatorDecisions,
-                      childStatusOf: (id) => {
-                          const child = state.conversations.find((c) => c.id === id);
-                          return child ? subagentStatus(child) : undefined;
-                      },
-                  }),
-                  state.events,
-                  answeredPromptReplies,
-              )
-            : cut;
+        if (!quietMode || !chatsSkin) return cut;
+        const approved = chatsSkin.collapseApproved(cut, {
+            spawnOutcomes,
+            agentChatResolutions,
+            coordinatorDecisions,
+            childStatusOf: (id) => {
+                const child = state.conversations.find((c) => c.id === id);
+                return child ? subagentStatus(child) : undefined;
+            },
+        });
+        const permissions = chatsSkin.finishedPermissions(approved, answeredPromptReplies);
+        return chatsSkin.finishedReminders(permissions, state.events, answeredPromptReplies);
     }, [
         unfoldedEvents,
         chatsSkin,

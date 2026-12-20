@@ -5,7 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { collapseApproved, finishedReminders, foldedAsk, quietCuts } from "../new/chats/quiet-cuts";
+import {
+    collapseApproved,
+    finishedPermissions,
+    finishedReminders,
+    foldedAsk,
+    quietCuts,
+} from "../new/chats/quiet-cuts";
 import { quietNoticeFailure } from "../new/chats/quiet-system";
 import type { AgentChatResolution } from "../agent-chat";
 import type { JournalEvent } from "../types";
@@ -132,6 +138,22 @@ describe("foldedAsk", () => {
     test("a malformed request is left to its own notice", () => {
         expect(foldedAsk(ev("permission_request", { kind: "agent_spawn" }), none)).toBeUndefined();
     });
+});
+
+test("permission folding uses replies from the same conversation and leaves other request cards alone", () => {
+    const pending = ev("permission_request", { description: "Read release notes" });
+    const otherCards = ["agent_chat", "agent_spawn", "mission_handover"].map((kind) =>
+        ev("permission_request", { kind }),
+    );
+    const answered = new Map([
+        [`other:${pending.seq}`, { choice: "Allow" }],
+        ...otherCards.map((card): [string, { choice: string }] => [
+            `${card.convo_id}:${card.seq}`,
+            { choice: "Allow" },
+        ]),
+    ]);
+    const cards = [pending, ...otherCards];
+    expect(finishedPermissions(cards, answered)).toEqual(cards);
 });
 
 describe("finishedReminders", () => {
