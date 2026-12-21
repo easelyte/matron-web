@@ -170,6 +170,13 @@ export function parseCoordinatorTransferConsent(raw: unknown): boolean | undefin
     return typeof consent === "boolean" ? consent : undefined;
 }
 
+/** `own_box_transfers` from a GET or PUT /coordinator body; undefined from a journal without the switch. */
+export function parseCoordinatorOwnBoxTransfers(raw: unknown): boolean | undefined {
+    if (!raw || typeof raw !== "object") return undefined;
+    const consent = (raw as { own_box_transfers?: unknown }).own_box_transfers;
+    return typeof consent === "boolean" ? consent : undefined;
+}
+
 /** `consent` from a GET or PUT /coordinator body; undefined from a journal without the switch. */
 export function parseCoordinatorConsent(raw: unknown): boolean | undefined {
     if (!raw || typeof raw !== "object") return undefined;

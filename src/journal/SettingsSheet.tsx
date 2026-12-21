@@ -419,6 +419,7 @@ function CoordinatorSettings({
 }): React.ReactElement | null {
     const state = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConsent);
     const transferState = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorTransferConsent);
+    const ownBoxState = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorOwnBoxTransfers);
     const convoId = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConvoId);
     const conversations = useSyncExternalStore(client.subscribe, () => client.getSnapshot().conversations);
     const userSettings = useSyncExternalStore(client.subscribe, () => client.getSnapshot().userSettings);
@@ -451,8 +452,10 @@ function CoordinatorSettings({
 
     const enabled = state?.enabled;
     const transfers = transferState?.enabled;
+    const ownBox = ownBoxState?.enabled;
     const known = convoId !== undefined;
-    if (enabled === undefined && transfers === undefined && !known && picture === undefined) return null;
+    if (enabled === undefined && transfers === undefined && ownBox === undefined && !known && picture === undefined)
+        return null;
     const conversation = convoId ? conversations.find((candidate) => candidate.id === convoId) : undefined;
     const title = convoId ? (conversation ? displayTitle(conversation) : convoId) : undefined;
     const clear = async (): Promise<void> => {
@@ -569,6 +572,30 @@ function CoordinatorSettings({
                         />
                     </div>
                 )}
+                {ownBox !== undefined && (
+                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id="mj-settings-coordinator-own-box">
+                                Let the Coordinator approve file transfers between my own boxes
+                            </span>
+                            <span id="mj-settings-coordinator-own-box-help" className="mj_SettingsSheet_help">
+                                Files between your own boxes and sessions, including ones the Coordinator sends itself.
+                                Flagged files, user-only boxes and anything involving another person stay yours.
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            role="switch"
+                            className="mj_SettingsSheet_switch"
+                            data-setting="coordinator-own-box-transfers"
+                            disabled={locked}
+                            aria-checked={ownBox}
+                            aria-labelledby="mj-settings-coordinator-own-box"
+                            aria-describedby="mj-settings-coordinator-own-box-help"
+                            onClick={() => void client.setCoordinatorOwnBoxTransfers(!ownBox)}
+                        />
+                    </div>
+                )}
                 {enabled !== undefined && autoSpawns !== undefined && (
                     <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
                         <span id="mj-settings-auto-spawns">Auto-approve spawns and chat invites I ask for</span>
@@ -625,6 +652,11 @@ function CoordinatorSettings({
             {transferState?.error ? (
                 <p className="mj_SettingsSheet_error" role="alert">
                     Couldn't save: {transferState.error}
+                </p>
+            ) : null}
+            {ownBoxState?.error ? (
+                <p className="mj_SettingsSheet_error" role="alert">
+                    Couldn't save: {ownBoxState.error}
                 </p>
             ) : null}
             {autoSpawnsError ? (
