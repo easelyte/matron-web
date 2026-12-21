@@ -38,11 +38,20 @@ try {
             assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
             const chat = page.locator(".mj_ChatView_wrapper");
             const toggle = chat.locator(".mj_ChatTasksToggle");
+            const overflow = chat.getByRole("button", { name: "Conversation actions", exact: true });
+            const openTasks = async () => {
+                if (mode === "sheet") {
+                    await overflow.click();
+                    await page.getByRole("menuitem", { name: /^Tasks and decisions/ }).click();
+                } else {
+                    await toggle.click();
+                }
+            };
             const pane = page.locator(".mj_ChatTasks");
             const back = pane.getByRole("button", { name: "Back to chat", exact: true });
-            await toggle.waitFor();
+            await (mode === "sheet" ? overflow : toggle).waitFor();
             const before = await chat.boundingBox();
-            await toggle.click();
+            await openTasks();
             await pane.locator(".mj_TrackerItemRow").first().waitFor();
             await page.locator(".mj_ChatTasks[data-mode]").waitFor();
             const actual = await pane.getAttribute("data-mode");
@@ -152,10 +161,10 @@ try {
                 await back.click();
                 await pane.waitFor({ state: "detached" });
                 await toggle.waitFor();
-                await toggle.click();
+                await openTasks();
                 await back.click();
                 await pane.waitFor({ state: "detached" });
-                await toggle.click();
+                await openTasks();
                 await back.waitFor();
                 await back.press("Escape");
                 await pane.waitFor({ state: "detached" });
@@ -168,7 +177,7 @@ try {
                 assert.equal(await pane.getAttribute("data-mode"), "sheet");
                 await pane.getByRole("button", { name: "Close tasks and decisions" }).click();
                 await pane.waitFor({ state: "detached" });
-                await toggle.click();
+                await openTasks();
                 await pane.getByRole("button", { name: "Close tasks and decisions" }).press("Escape");
                 await pane.waitFor({ state: "detached" });
             } else {
@@ -177,7 +186,7 @@ try {
                 await pane.getByRole("button", { name: "Close tasks and decisions" }).click();
                 await pane.waitFor({ state: "detached" });
                 // Esc closes the sidebar too (one rule for the side panels).
-                await toggle.click();
+                await openTasks();
                 await pane.getByRole("button", { name: "Close tasks and decisions" }).press("Escape");
                 await pane.waitFor({ state: "detached" });
             }

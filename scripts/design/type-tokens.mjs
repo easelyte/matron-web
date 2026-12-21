@@ -98,7 +98,11 @@ const geometryLines = [
     ["chats/chat-list.pcss", '[data-look="new"] .mn_ChatRow_unreadCount', "16px"],
     [
         "chats/chat-screen.pcss",
-        '[data-look="new"] .mj_ChatHeader .mn_RoomsBadge, [data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge',
+        [
+            '[data-look="new"] .mj_ChatHeader .mn_RoomsBadge',
+            '[data-look="new"] .mj_ChatHeader :is(.mj_ChatTasksToggle, .mj_HeaderOverflowTrigger) .mj_TrackerNeedsYouBadge',
+            '[data-look="new"].mj_HeaderMenu .mn_HeaderTasksItem .mj_TrackerNeedsYouBadge',
+        ].join(", "),
         "var(--matron-height-badge)",
     ],
     ["chats/chat-screen.pcss", '[data-look="new"] .mj_FindInChat_input', "var(--matron-height-button)"],

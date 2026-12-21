@@ -243,9 +243,11 @@ describe("useWindowedList", () => {
         expect(topOf(reading)).toBe(before);
     });
 
-    it("does not restore an anchor backwards against downward input, but anchors when idle", () => {
+    it.each(["removed", "prepended"])("anchors rows %s above the viewport only after downward input ends", (change) => {
         withLayout();
         const keys = rows(40);
+        const changeRows = (keys: string[], key: string): string[] =>
+            change === "removed" ? keys.slice(1) : [key, ...keys];
         let scrollingDown = true;
         const isScrollingDown = (): boolean => scrollingDown;
         const render = (keys: string[]): void => {
@@ -256,11 +258,12 @@ describe("useWindowedList", () => {
             scroller().scrollTop = 1000;
             scroller().dispatchEvent(new Event("scroll", { bubbles: true }));
         });
-        render(keys.slice(1));
+        const changed = changeRows(keys, "older");
+        render(changed);
         expect(scroller().scrollTop).toBe(1000);
         scrollingDown = false;
-        render(keys.slice(2));
-        expect(scroller().scrollTop).toBe(900);
+        render(changeRows(changed, "oldest"));
+        expect(scroller().scrollTop).toBe(change === "removed" ? 900 : 1100);
     });
 
     it("drops the own-message reading anchor when a send or jump resumes following during layout", () => {
