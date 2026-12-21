@@ -235,6 +235,23 @@ function bridgeNotice(seq: number, kind: string, body: string, fields: Record<st
     return event(seq, "text", { body, notice: { kind, summary: body.split("\n")[0], ...fields } });
 }
 
+test("the Coordinator's reply to an unseen nudge folds even though the timeline dropped the nudge", () => {
+    const ask = { ...event(1, "text", { body: "Is this fixed?" }), sender: "user:alice" };
+    const answer = event(2, "text", { body: "Yes, it is fixed." });
+    const nudge = bridgeNotice(3, "unseen", "3 important things have gone unseen");
+    const reply = event(4, "text", { body: "None of these needs you." });
+    const { events, folded } = coordinatorQuiet([ask, answer, reply], "alice", true, [ask, answer, nudge, reply]);
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 4]);
+    expect(folded.get(4)).toEqual([reply]);
+    expect(folded.has(2)).toBe(false);
+});
+
+test("a started spawn notice is not a failure even when its task mentions one", () => {
+    const body = '🚀 Spawn abc: "Fix the two failed units" — session started on the target box';
+    expect(quietNoticeFailure(bridgeNotice(1, "spawn", body))).toBe(false);
+    expect(quietNoticeFailure(bridgeNotice(2, "spawn", "🚀 Spawn abc: declined", { failed: true }))).toBe(true);
+});
+
 const quietPlans = [
     ["chat", chatQuiet],
     ["Coordinator", (rows: readonly JournalEvent[], all = rows) => coordinatorQuiet(rows, "alice", true, all)],

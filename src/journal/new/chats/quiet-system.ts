@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { routineNotice } from "../../coordinator-notices";
 import { parseConsentDecision } from "../../coordinator-consent";
 import { agentChatAskId, parseAgentChatRequest } from "../../agent-chat";
-import { hasFailedNotice, sameTimelineSection, stampedSession, systemNotice } from "../../system-notice";
+import { hasFailedNotice, isUnseenNudge, sameTimelineSection, stampedSession, systemNotice } from "../../system-notice";
 import {
     bridgeTextKind,
     eventToStep,
@@ -77,6 +77,9 @@ export function quietNoticeFailure(event: JournalEvent, cutBackground = false): 
     if (bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type)) return true;
     if (event.type === "routine" && routineNotice(event.payload)?.glyph === "warning") return true;
     if (event.type === "spawn_outcome" && spawnOutcomeKind(event.payload) === "failed") return true;
+    // A spawn notice quotes the task, so its words say nothing about the outcome. Newer bridges set
+    // failed (caught above); older ones lead a failed, declined or expired outcome with its glyph.
+    if (kind === "spawn" && event.type === "text") return /^\s*(?:❌|🚫|⌛)/u.test(body);
     return (
         kind === "error" ||
         kind === "failure" ||
@@ -416,7 +419,13 @@ export function coordinatorQuiet(
     const ownSender = `user:${username}`;
     // A window can start mid-turn, with no preceding input loaded yet.
     let lastInputWasUser = true;
+    // The timeline drops the unseen nudge before Quiet runs, but it still started the next turn.
+    const nudges = all.filter(isUnseenNudge);
+    let lastSeq = -Infinity;
     const shouldFold = (event: JournalEvent) => {
+        if (nudges.some((n) => n.convo_id === event.convo_id && n.seq > lastSeq && n.seq < event.seq))
+            lastInputWasUser = false;
+        lastSeq = event.seq;
         const message = ["text", "image", "file"].includes(event.type);
         const own = event.sender === ownSender;
         const operator = isOperatorEvent(event);
