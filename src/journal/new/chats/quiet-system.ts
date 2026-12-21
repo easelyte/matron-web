@@ -165,7 +165,8 @@ function foldsBridgeNotice(event: JournalEvent): boolean {
     return (
         recoveredNotice(event) ||
         (notice?.failed !== true &&
-            (notice?.kind === "compact" || (notice?.kind === "restart" && notice.restart_event === "resumed")))
+            (notice?.kind === "compact" || (notice?.kind === "restart" && notice.restart_event === "resumed")) &&
+            !needsUser(event, true, true))
     );
 }
 
@@ -280,7 +281,8 @@ function pendingHousekeeping(events: readonly JournalEvent[]) {
             pending.set(id, { seq: event.seq, kind: notice === "sending" ? "queue" : "session" });
         } else if (notice === "compacting") {
             compacting.set(id, event.seq);
-        } else if (notice === "compacted") {
+        } else if (notice === "compacted" || agentNotice(event)?.kind === "compact") {
+            // Any later compact notice ends the running line, including a failed one.
             compacting.delete(id);
         } else if (current?.kind === "session" && (notice === "resumed" || notice === "resume_failed")) {
             pending.delete(id);

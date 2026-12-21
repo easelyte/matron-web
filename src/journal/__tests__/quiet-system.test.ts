@@ -287,6 +287,22 @@ describe.each(quietPlans)("%s Quiet bridge notices", (_view, plan) => {
         }
     });
 
+    test("a failed compact notice ends the running compaction line while the session stays idle", () => {
+        const idle = event(1, "session_status", { state: "idle" });
+        const start = bridgeNotice(2, "compact", "Shortening the conversation", { compact_event: "compacting" });
+        const failed = bridgeNotice(3, "compact", "Self-compact refused", { failed: true });
+        const result = plan([start, failed], [idle, start, failed]);
+        expect(result.events.some((e) => e.seq === start.seq && e.payload.quietHousekeeping === true)).toBe(false);
+    });
+
+    test("keeps a tagged notice with recovery instructions on its own row", () => {
+        const restart = bridgeNotice(1, "restart", "Picking up the conversation · try again", {
+            restart_event: "resumed",
+        });
+        // The Coordinator folds background notices by its own rule; only the chat view keeps it.
+        if (plan === chatQuiet) expect(plan([restart]).folded.get(restart.seq)).toBeUndefined();
+    });
+
     test("folds the bridge restart notice", () => {
         const restart = bridgeNotice(1, "restart", "Picking up the conversation", { restart_event: "resumed" });
         expect(plan([restart]).folded.get(restart.seq)).toEqual([restart]);
