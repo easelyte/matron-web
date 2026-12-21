@@ -24,8 +24,8 @@ describe("the header's ⋯ items for actions that left the row", () => {
         run();
     };
     const menu = {
-        dismiss: jest.fn(),
         openDialog: jest.fn((run: () => void) => run()),
+        openMedia: jest.fn(),
         openRooms: jest.fn(),
         openUsage: jest.fn(),
     };
@@ -44,7 +44,7 @@ describe("the header's ⋯ items for actions that left the row", () => {
     });
 
     const items = (hidden: string[], phone = false, extra = {}): string[] => {
-        const items = narrowHeaderItems(client, "c1", hidden, true, jest.fn(), phone, 2, extra)?.(pick, menu);
+        const items = narrowHeaderItems(client, "c1", hidden, true, phone, 2, extra)?.(pick, menu);
         act(() =>
             root.render(<>{items && Object.values(items).map((item, index) => <div key={index}>{item}</div>)}</>),
         );
@@ -107,6 +107,8 @@ describe("the header's ⋯ items for actions that left the row", () => {
         click("Tasks and decisions");
         expect(onTasks).toHaveBeenCalledTimes(1);
         expect(menu.openDialog).toHaveBeenCalledWith(onTasks);
+        click("Media");
+        expect(menu.openMedia).toHaveBeenCalledTimes(1);
         click("Usage");
         expect(menu.openUsage).toHaveBeenCalledTimes(1);
         expect(items(["compact", "tasks"], true, actions)).toEqual(["Tasks and decisions", "Compact context"]);

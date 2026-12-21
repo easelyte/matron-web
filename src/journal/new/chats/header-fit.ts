@@ -35,9 +35,9 @@ export function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): N
 
 const PHONE_HEADER_PRIORITY: readonly HeaderItemKey[] = ["find", "requests", "media", "gauge", "tasks", "compact"];
 
-/** The Coordinator's phone action slots, reserving Find and a separate cell for ⋯. */
+/** The Coordinator's phone action slots, reserving Find, Your requests and a separate cell for ⋯. */
 export function phoneHeaderStep(available: number, buttonWidth: number): number {
-    return Math.max(1, Math.min(PHONE_HEADER_PRIORITY.length, Math.floor(available / buttonWidth) - 1));
+    return Math.max(2, Math.min(PHONE_HEADER_PRIORITY.length, Math.floor(available / buttonWidth) - 1));
 }
 
 /** The available actions that did not fit, in priority order. */
@@ -330,6 +330,7 @@ export function observeHeaderFit(
                 measure(true);
             });
         }
+        const focused = header.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
         let next: HeaderFit | undefined;
         if (phone) {
             const css = getComputedStyle(header);
@@ -343,9 +344,15 @@ export function observeHeaderFit(
                     (node) => node.dataset.headerItem as HeaderItemKey,
                 ),
             ];
-            next = { step, hidden: phoneHiddenItems(step, present) };
+            const hidden = phoneHiddenItems(step, present);
+            const focusedItem = focused?.closest<HTMLElement>("[data-header-item]")?.dataset.headerItem;
+            if (focusedItem && hidden.includes(focusedItem as HeaderItemKey)) {
+                // Keep focus through a passing layout. On confirmation, move it before React hides the control.
+                if (!confirm) return;
+                header.querySelector<HTMLElement>(".mj_HeaderOverflowTrigger")?.focus({ preventScroll: true });
+            }
+            next = { step, hidden };
         } else {
-            const focused = header.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
             next = fitDesktopRow(header, confirm || !focused ? undefined : { focused, previous: last?.hidden ?? [] });
             // A focused control that moved into ⋯ (in a confirmed fit) hands focus to ⋯.
             if (focused?.closest("[hidden]")) {

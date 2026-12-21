@@ -16,8 +16,8 @@ Please see LICENSE files in the repository root for full details.
  * in the row; CPU and RAM never show there; the title never runs into the actions; the More menu
  * lists exactly the actions that have left, in the row's order, and updates while it is open.
  *
- * Regular phone chats reserve their action cells for Find and ⋯. The Coordinator folds actions
- * as its measured clearance changes.
+ * Regular phone chats reserve their action cells for Find and ⋯. The Coordinator also reserves
+ * a cell for Your requests and folds the remaining actions as its measured clearance changes.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -316,9 +316,9 @@ try {
             name: "Quiet Coordinator",
             tasksCount: "3",
             fixture: "chat=c-coord&quietreq=menu&mode=quiet&status=1&usage=1&taskBadge=1",
-            // At 390 only Find and Your requests fit. Quiet keeps Compact in the menu.
-            widths: [320, 390, 430, 448, 486, 599],
-            edges: [390, 430, 448, 486],
+            // Find and Your requests stay inline down to 320px. Quiet keeps Compact in the menu.
+            widths: [320, 359, 390, 430, 448, 486, 599],
+            edges: [320, 430, 448, 486],
             actions: ["Your requests", "Media", "Usage", "Tasks and decisions"],
             alwaysInMenu: ["Compact context"],
         },
@@ -412,6 +412,14 @@ try {
     });
     const usage = coordinator.page.getByRole("button", { name: "Usage", exact: true });
     const focused = (locator) => locator.evaluate((el) => el === document.activeElement);
+    const coordinatorOverflow = coordinator.page.getByRole("button", { name: "Conversation actions", exact: true });
+    await usage.focus();
+    await coordinator.page.setViewportSize({ width: 320, height: 860 });
+    await settle(coordinator.page);
+    check("Usage folds when the focused inline button no longer fits", await usage.isVisible(), false);
+    check("focus moves to ⋯ when the inline button folds", await focused(coordinatorOverflow), true);
+    await coordinator.page.setViewportSize({ width: 448, height: 860 });
+    await settle(coordinator.page);
     await usage.press("Enter");
     const status = coordinator.page.getByRole("dialog", { name: "Session status" });
     await status.waitFor();
@@ -419,11 +427,7 @@ try {
     await settle(coordinator.page);
     check("Usage folds while the sheet is open", await usage.isVisible(), false);
     await status.getByRole("button", { name: "Close", exact: true }).click();
-    check(
-        "Usage returns focus to ⋯ after folding",
-        await focused(coordinator.page.getByRole("button", { name: "Conversation actions", exact: true })),
-        true,
-    );
+    check("Usage returns focus to ⋯ after folding", await focused(coordinatorOverflow), true);
     await coordinator.context.close();
 
     const { page, context } = await openPage(browser, {
@@ -433,6 +437,20 @@ try {
         url: `${base}/?screen=chats&look.chats=new&look.shell=new&look.tasks=new&${layouts[0].fixture}`,
     });
     const overflow = page.getByRole("button", { name: "Conversation actions", exact: true });
+    await overflow.press("Enter");
+    await page.getByRole("menuitem", { name: "Media", exact: true }).press("Enter");
+    const media = page.getByRole("dialog", { name: "Media, files and links" });
+    await media.getByRole("tab", { name: "Media" }).waitFor();
+    check("folded Media takes focus on keyboard open", await focused(media.getByRole("tab", { name: "Media" })), true);
+    await page.keyboard.press("Escape");
+    await media.waitFor({ state: "detached" });
+    check("folded Media returns focus to ⋯", await focused(overflow), true);
+    await overflow.press("Enter");
+    await page.getByRole("menuitem", { name: "Usage", exact: true }).press("Enter");
+    const phoneStatus = page.getByRole("dialog", { name: "Session status" });
+    await phoneStatus.getByRole("button", { name: "Close", exact: true }).click();
+    await phoneStatus.waitFor({ state: "detached" });
+    check("folded Usage returns focus to ⋯", await focused(overflow), true);
     await overflow.press("Enter");
     await page.getByRole("menuitem", { name: /Tasks and decisions/ }).press("Enter");
     const tasks = page.locator(".mj_ChatTasks");

@@ -144,6 +144,7 @@ try {
         }
     }
     for (const [width, height, query] of [
+        [320, 700, "chat=c-coord&quietreq=menu&mode=quiet"],
         [390, 844, "chat=c-coord&quietreq=menu&mode=quiet"],
         [600, 844, "title=long&phoneHeader=long-mission"],
         [820, 844, "title=long&phoneHeader=long-mission"],
@@ -151,9 +152,11 @@ try {
     ]) {
         const { page, context } = await open(width, height, query);
         const state = await read(page.locator(".mj_ChatHeader"));
-        console.log(width, width === 390 ? "Coordinator" : "wide", JSON.stringify(state));
-        if (mode === "after" && width === 390) {
+        const coordinator = query.includes("chat=c-coord");
+        console.log(width, coordinator ? "Coordinator" : "wide", JSON.stringify(state));
+        if (mode === "after" && coordinator) {
             assert.deepEqual(state.controls, ["Search in chat", "Your requests", "Conversation actions"]);
+            if (width === 320) assert.equal(state.titleClipped, true);
         }
         await context.close();
     }

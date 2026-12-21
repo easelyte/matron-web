@@ -1497,6 +1497,14 @@ Please see LICENSE files in the repository root for full details.
         line-height: var(--matron-line-header-title);
     }
 
+    /* The Coordinator's title gives way to Find, Your requests and ⋯. */
+    [data-look="new"][data-coordinator] > .mj_ChatHeader .mj_HeaderTitleCluster .mj_ChatHeader_heading {
+        display: block;
+        -webkit-line-clamp: none;
+        line-clamp: none;
+        white-space: nowrap;
+    }
+
     /* The mission chip joins the meta line, as its number alone, and the folder gives way. */
     [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow {
         grid-template-columns: minmax(0, max-content) auto;

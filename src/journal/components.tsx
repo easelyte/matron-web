@@ -252,7 +252,7 @@ import { quoteDraftKey, quotedSend, removeLastQuote, replyFromMenu, syncQuoteAcc
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
-import { getLook, useLook } from "./look";
+import { useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
 import {
     SHELL_PHONE_MAX,
@@ -3613,17 +3613,11 @@ function HeaderOverflowMenu({
             cancelAnimationFrame(restoreFrameRef.current);
             restoreFrameRef.current = undefined;
         }
-        close();
         openerRef.current?.focus({ preventScroll: true });
+        close();
         run();
     };
-
-    // Opening a pin sheet skips act()'s focus restore: the sheet's field takes focus instead.
-    const openPinDialog = (target: PinDialogTarget): void => {
-        if (getLook("shell") === "new") openerRef.current?.focus();
-        close();
-        setPinDialog(target);
-    };
+    const openPinDialog = (target: PinDialogTarget): void => openDialog(() => setPinDialog(target));
 
     const notificationRow = chatsSkin && settings.view && (
         <chatsSkin.NotificationAction
@@ -3694,11 +3688,7 @@ function HeaderOverflowMenu({
                     title="Sharing is subject to journal eligibility"
                     onMouseEnter={preloadSharing}
                     onPointerDown={preloadSharing}
-                    onClick={() => {
-                        close();
-                        openerRef.current?.focus({ preventScroll: true });
-                        setShareMode(mode);
-                    }}
+                    onClick={() => openDialog(() => setShareMode(mode))}
                 >
                     {mode === "pick" ? <PersonCheckIcon /> : <chatsSkin.PeopleGlyph />}
                     {mode === "pick" ? "Share" : "Shared with"}
@@ -3813,13 +3803,12 @@ function HeaderOverflowMenu({
                         id,
                         coordinator && !phone ? [...rowHidden, "compact"] : rowHidden,
                         Boolean(targetStatus?.context),
-                        () => setFilesOpen(true),
                         phone,
                         coordinator || phone ? 0 : rooms.length,
                     )
                   : foldedItems)?.(act, {
-                  dismiss: close,
                   openDialog,
+                  openMedia: () => openDialog(() => setFilesOpen(true)),
                   openRooms: (event) => {
                       tapRef.current = openingTap(event);
                       close();
@@ -4096,7 +4085,14 @@ function HeaderOverflowMenu({
                         {...{ client, state, rooms, row, portal, roomsPanelRef, closeRooms, openerRef }}
                     />,
                 )}
-            {filesOpen && <MediaBrowserPortal client={client} convoId={id} onClose={() => setFilesOpen(false)} />}
+            {filesOpen && (
+                <MediaBrowserPortal
+                    client={client}
+                    convoId={id}
+                    opener={openerRef.current}
+                    onClose={() => setFilesOpen(false)}
+                />
+            )}
             {statusRequested &&
                 statusSheet &&
                 React.createElement(statusSheet, {
@@ -4655,11 +4651,9 @@ function ChatHeader({
               }
             : undefined;
     const desktopFit = desktop ? (fit && fit.step === 0 ? fit : estimate) : undefined;
-    const phoneFit = narrow && fit && fit.step > 0 ? fit : undefined;
+    const phoneFit = narrow && coordinatorChat && fit && fit.step > 0 ? fit : undefined;
     const hiddenItems = new Set<string>(desktopFit?.hidden ?? []);
-    const phoneHidden: readonly string[] = regularPhone
-        ? ["media", "gauge", "tasks", "compact"]
-        : (phoneFit?.hidden ?? ["gauge", "tasks", "compact"]);
+    const phoneHidden: readonly string[] = phoneFit?.hidden ?? ["media", "gauge", "tasks", "compact"];
     const fitProps = (key: string): HeaderFitProps | undefined =>
         skin
             ? { "data-header-item": key, hidden: narrow ? phoneHidden.includes(key) : hiddenItems.has(key) }
@@ -4668,8 +4662,6 @@ function ChatHeader({
         if (!skin || regularPhone || !headerRef.current) return;
         return skin.observeHeaderFit(headerRef.current, setFit);
     }, [skin, narrow, regularPhone]);
-    const [filesFor, setFilesFor] = useState<string>();
-    const closeFiles = useCallback(() => setFilesFor(undefined), []);
     const tasksOpen = chatSidePane(state)?.kind === "tasks";
     const tasksCount = useMemo(
         () => (state.inboxItems ?? []).filter((item) => item.origin_convo_id === convoId && needsUser(item)).length,
@@ -4688,7 +4680,6 @@ function ChatHeader({
             ...(compactInMenu ? ["compact"] : []),
         ],
         hasCompact,
-        setFilesFor,
         phone,
         roomCount,
         {
@@ -4892,17 +4883,7 @@ function ChatHeader({
                             conversation={conversation}
                         />
                     ),
-                    <>
-                        {!narrow && mediaButton}
-                        {filesFor === conversation.id && (
-                            <MediaBrowserPortal
-                                key={`media-menu:${conversation.id}`}
-                                client={client}
-                                convoId={conversation.id}
-                                onClose={closeFiles}
-                            />
-                        )}
-                    </>,
+                    !narrow && mediaButton,
                     !narrow && tasksButton,
                     !skin && (
                         <ConvoNotifyBell
@@ -5038,10 +5019,12 @@ function MediaBrowserButton({
 function MediaBrowserPortal({
     client,
     convoId,
+    opener,
     onClose,
 }: {
     client: MatronJournalClient;
     convoId: string;
+    opener?: HTMLElement | null;
     onClose: () => void;
 }): React.ReactElement {
     // A Files row: the chat's own file chip, so a file opens the same way it does in the chat.
@@ -5062,7 +5045,13 @@ function MediaBrowserPortal({
         [client],
     );
     return createPortal(
-        <MediaBrowserSheet client={client} convoId={convoId} renderFile={renderFile} onClose={onClose} />,
+        <MediaBrowserSheet
+            client={client}
+            convoId={convoId}
+            opener={opener}
+            renderFile={renderFile}
+            onClose={onClose}
+        />,
         document.body,
     );
 }

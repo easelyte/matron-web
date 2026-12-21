@@ -94,11 +94,14 @@ function EmptyTab({ icon, title }: { icon: React.ReactNode; title: string }): Re
 export function MediaBrowserSheet({
     client,
     convoId,
+    opener,
     renderFile,
     onClose,
 }: {
     client: MatronJournalClient;
     convoId: string;
+    /** The persistent trigger when the sheet opens from a menu that closes. */
+    opener?: HTMLElement | null;
     /** A file row, drawn as the chat draws a file chip (so it opens the same way). */
     renderFile: (item: MediaItem) => React.ReactNode;
     onClose: () => void;
@@ -130,12 +133,12 @@ export function MediaBrowserSheet({
 
     // Focus moves into the sheet and back to whatever opened it.
     useEffect(() => {
-        const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const returnTarget = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
         tabRefs.current.media?.focus();
         return () => {
-            if (opener?.isConnected) opener.focus();
+            if (returnTarget?.isConnected) returnTarget.focus({ preventScroll: true });
         };
-    }, []);
+    }, [opener]);
 
     // Escape closes the sheet, unless the media viewer on top of it is open (it closes first).
     const viewerOpen = useRef(false);

@@ -30,8 +30,8 @@ describe("Coordinator phone header action fit", () => {
         [215, 4, ["tasks", "compact"]],
         [179, 3, ["gauge", "tasks", "compact"]],
         [143, 2, ["media", "gauge", "tasks", "compact"]],
-        [107, 1, ["requests", "media", "gauge", "tasks", "compact"]],
-        [0, 1, ["requests", "media", "gauge", "tasks", "compact"]],
+        [107, 2, ["media", "gauge", "tasks", "compact"]],
+        [0, 2, ["media", "gauge", "tasks", "compact"]],
     ])("fits %i px of controls into %i action slots plus ⋯", (available, step, hidden) => {
         expect(phoneHeaderStep(available, 36)).toBe(step);
         expect(phoneHiddenItems(step, actions)).toEqual(hidden);
@@ -302,6 +302,53 @@ describe("header meter columns", () => {
 
 describe("observeHeaderFit", () => {
     afterEach(() => jest.restoreAllMocks());
+
+    it("hands focus to ⋯ when a confirmed phone fit folds the focused action", async () => {
+        const frames: FrameRequestCallback[] = [];
+        jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+        jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+        jest.replaceProperty(window, "innerWidth", 430);
+        const flush = (): void => {
+            for (const callback of frames.splice(0)) callback(0);
+        };
+        const header = document.createElement("div");
+        header.style.padding = "0 30px";
+        header.style.columnGap = "20px";
+        header.innerHTML =
+            '<button class="mj_BackButton"></button>' +
+            '<div class="mj_HeaderControls">' +
+            '<button data-header-item="requests"></button><button data-header-item="media"></button>' +
+            '<button class="mj_HeaderOverflowTrigger"></button></div>';
+        document.body.append(header);
+        let width = 430;
+        jest.spyOn(header, "clientWidth", "get").mockImplementation(() => width);
+        const back = header.querySelector<HTMLElement>(".mj_BackButton")!;
+        const overflow = header.querySelector<HTMLElement>(".mj_HeaderOverflowTrigger")!;
+        jest.spyOn(back, "getBoundingClientRect").mockReturnValue({ width: 44 } as DOMRect);
+        jest.spyOn(overflow, "getBoundingClientRect").mockReturnValue({ width: 36 } as DOMRect);
+        const media = header.querySelector<HTMLElement>('[data-header-item="media"]')!;
+        const setFit = jest.fn((update) => {
+            media.hidden = update(undefined).hidden.includes("media");
+        });
+        const stop = observeHeaderFit(header, setFit);
+        try {
+            flush();
+            expect(media.hidden).toBe(false);
+            media.focus();
+            width = 320;
+            header.append(document.createTextNode(""));
+            await Promise.resolve();
+            flush();
+            expect(media.hidden).toBe(false);
+            expect(document.activeElement).toBe(media);
+            flush();
+            expect(media.hidden).toBe(true);
+            expect(document.activeElement).toBe(overflow);
+        } finally {
+            stop();
+            header.remove();
+        }
+    });
 
     it("keeps a focused item through a passing layout, and hands focus to ⋯ once it settles", async () => {
         const frames: FrameRequestCallback[] = [];

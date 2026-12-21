@@ -775,7 +775,6 @@ export function narrowHeaderItems(
     conversationId: string | undefined,
     hidden: readonly string[],
     hasCompact: boolean,
-    openFiles: (id: string) => void,
     phone: boolean,
     roomCount: number,
     actions: {
@@ -787,8 +786,8 @@ export function narrowHeaderItems(
     | ((
           pick: (run: () => void) => void,
           menu: {
-              dismiss: () => void;
               openDialog: (run: () => void) => void;
+              openMedia: () => void;
               openRooms: (event: React.MouseEvent) => void;
               openUsage: (event: React.MouseEvent) => void;
           },
@@ -811,12 +810,7 @@ export function narrowHeaderItems(
             onTasks: foldTasks ? () => menu.openDialog(foldTasks) : undefined,
             tasksCount: actions.tasksCount,
             mission: foldMission ? { label: foldMission.label, open: () => pick(foldMission.open) } : undefined,
-            onFiles: foldFiles
-                ? () => {
-                      menu.dismiss();
-                      openFiles(conversationId);
-                  }
-                : undefined,
+            onFiles: foldFiles ? menu.openMedia : undefined,
             onCompact: foldCompact
                 ? () =>
                       pick(
