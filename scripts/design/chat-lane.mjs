@@ -236,7 +236,7 @@ try {
                     }));
                     const avatar = row(3002).querySelector(".mn_SenderInitial");
                     const pad = (n) => ["paddingTop", "paddingBottom"].map((k) => parseFloat(getComputedStyle(n)[k]));
-                    const proseBlocks = [...blocks[1].children].filter((n) => !n.matches(".mj_QuoteReplyCorner"));
+                    const proseBlocks = [...blocks[1].children].filter((n) => !n.matches(".mj_MessageCorner"));
                     const spacing = {
                         avatar: avatar && [box(avatar).left - pane.left, box(avatar).width, box(avatar).height],
                         paneLeft: pane.left,
