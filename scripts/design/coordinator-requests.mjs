@@ -37,11 +37,14 @@ const shots = [
     "no-coordinator",
 ];
 const menuButton = (page) => page.getByRole("button", { name: "Conversation actions" });
+const requestsButton = (page) => page.getByRole("button", { name: "Your requests", exact: true });
+const requestsItem = (page) => page.getByRole("menuitem", { name: "Your requests", exact: true });
 const open = async (page, phone) => {
-    if (phone) {
+    const inline = requestsButton(page);
+    if (phone && !(await inline.isVisible())) {
         await menuButton(page).click();
-        await page.getByRole("menuitem", { name: "Your requests" }).click();
-    } else await page.getByRole("button", { name: "Your requests" }).click();
+        await requestsItem(page).click();
+    } else await inline.click();
     const browser = page.locator("dialog").and(page.getByRole("dialog", { name: "Your requests" }));
     await expect(browser).toBeVisible();
     return browser;
@@ -119,7 +122,10 @@ async function shotState(page, state, phone) {
                 "aria-checked",
                 "false",
             );
-            if (phone) await expect(page.getByRole("menuitem", { name: "Your requests" })).toBeVisible();
+            if (phone) {
+                await expect(requestsButton(page)).toBeVisible();
+                await expect(requestsItem(page)).toHaveCount(0);
+            }
         } else {
             const summary = fold.locator(":scope > summary");
             await expect(summary).toContainText("4 background events: 3 replies, 1 room message");
@@ -203,17 +209,18 @@ try {
         }
         await check(browser, phone, "light", "unsupported", async (page) => {
             if (phone) await menuButton(page).click();
-            await expect(page.getByRole(phone ? "menuitem" : "button", { name: "Your requests" })).toHaveCount(0);
+            await expect(requestsButton(page)).toHaveCount(0);
+            if (phone) await expect(requestsItem(page)).toHaveCount(0);
             if (!phone) await expect(page.getByRole("button", { name: "Quiet view" })).toBeVisible();
         });
         await check(browser, phone, "light", "unsupported-on-open", async (page) => {
+            await requestsButton(page).click();
+            await expect(requestsButton(page)).toHaveCount(0);
             if (phone) {
-                await menuButton(page).click();
-                await page.getByRole("menuitem", { name: "Your requests" }).click();
                 await expect(menuButton(page)).toBeFocused();
                 await menuButton(page).click();
-            } else await page.getByRole("button", { name: "Your requests" }).click();
-            await expect(page.getByRole(phone ? "menuitem" : "button", { name: "Your requests" })).toHaveCount(0);
+                await expect(requestsItem(page)).toHaveCount(0);
+            }
         });
     }
     await check(browser, false, "light", "paging", async (page) => {
@@ -309,7 +316,7 @@ try {
                 await shotState(page, "list-large", true);
                 await page.getByRole("button", { name: "Collapse" }).click();
                 await page.getByRole("button", { name: "Close", exact: true }).click();
-                await expect(menuButton(page)).toBeFocused();
+                await expect(requestsButton(page)).toBeFocused();
             },
             "webkit",
         );

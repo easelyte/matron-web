@@ -135,17 +135,28 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Tabs (FY-2) ---------- */
 
 [data-look="new"] .mn_FyTabs {
-    display: flex;
-    gap: var(--matron-space-3);
+    position: relative;
     margin-top: calc(var(--matron-space-1) + var(--matron-border-hair));
     padding: 0 calc(var(--matron-space-6) + var(--matron-space-1));
-    overflow-x: auto;
-    /* The hairline under the strip is drawn inside it, so the strip is exactly a tab high (FY-2). */
+    /* Draw the hairline inside the strip (FY-2). */
     box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
-    scrollbar-width: none;
 }
 
-[data-look="new"] .mn_FyTab {
+[data-look="new"] :is(.mn_FyTabs, .mn_FyTabs_visible) {
+    display: flex;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_FyTabs_measure {
+    display: flex;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+[data-look="new"] :is(.mn_FyTab, .mn_FyTabMeasure, .mn_FyTabs_more) {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -162,6 +173,16 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--matron-weight-medium);
     cursor: pointer;
     line-height: var(--matron-line-body-ratio);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FyTabs_more {
+    padding-inline: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_FyTabs_more svg {
+    width: var(--matron-size-glyph-message);
+    height: var(--matron-size-glyph-message);
 }
 
 [data-look="new"] .mn_FyTab_selected {
@@ -598,7 +619,7 @@ Please see LICENSE files in the repository root for full details.
 
     /* FY-2 on a phone: three tabs (All open stays on wide screens unless it is the one open),
        15 type, 40 high. */
-    [data-look="new"] .mn_FyTab[data-tab="all-open"]:not(.mn_FyTab_selected) {
+    [data-look="new"] :is(.mn_FyTab, .mn_FyTabMeasure)[data-tab="all-open"]:not(.mn_FyTab_selected) {
         display: none;
     }
 
@@ -607,7 +628,7 @@ Please see LICENSE files in the repository root for full details.
         background: transparent;
     }
 
-    [data-look="new"] .mn_FyTab {
+    [data-look="new"] :is(.mn_FyTab, .mn_FyTabMeasure, .mn_FyTabs_more) {
         height: var(--matron-height-list-tab-phone);
         font-size: var(--matron-type-row-title);
     }
@@ -624,20 +645,19 @@ Please see LICENSE files in the repository root for full details.
 
 /* Touch targets on a phone: a row's answer button keeps its 24 pill but takes taps across a 44
    square around it, so the hit area reaches the touch minimum without growing the row. The tabs
-   keep their 40 (FY-2) and reach up into the header's bottom padding: the strip gains that room
-   inside itself (a scroller clips what reaches past it) and gives it back with a negative margin,
-   so nothing moves. */
+   keep their 40 (FY-2) and reach up into the header's bottom padding. The strip's top padding
+   makes room for the hit area, with a negative margin preserving the strip's position. */
 @container fy (max-width: 700px) {
     [data-look="new"] .mn_FyTabs {
         padding-top: calc(var(--matron-height-glass) - var(--matron-height-list-tab-phone));
         margin-top: calc(var(--matron-height-list-tab-phone) - var(--matron-height-glass));
     }
 
-    [data-look="new"] .mn_FyTab {
+    [data-look="new"] :is(.mn_FyTab, button.mn_FyTabs_more) {
         position: relative;
     }
 
-    [data-look="new"] .mn_FyTab::after {
+    [data-look="new"] :is(.mn_FyTab, button.mn_FyTabs_more)::after {
         content: "";
         position: absolute;
         right: 0;

@@ -59,12 +59,6 @@ async function closeSheet(page, panel) {
     await panel.waitFor({ state: "detached" });
 }
 
-async function overflow(page, checkPortal = false) {
-    await tap(page, page.getByRole("button", { name: "Conversation actions", exact: true }));
-    if (checkPortal) await assertHeaderMenu(page.locator(".mj_ConversationMenu"));
-    return tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
-}
-
 async function rapidMouseToggle(browser, size) {
     const { page, context, errors, blocked } = await openPage(browser, {
         viewport: size,
@@ -159,14 +153,29 @@ const cases = [
             const usage = page.locator(".mn_SessionStatusSheet");
             const status = usage;
             const trigger = page.getByRole("button", { name: "Conversation actions", exact: true });
-            // Cold menu entry: verify the actual shared chunk request and a portalled result.
+            const inline = page.getByRole("button", { name: "Usage", exact: true });
+            const folded = !(await inline.isVisible());
+            const opener = folded ? trigger : inline;
+            const menu = page.locator(".mj_ConversationMenu");
+            const openFromMenu = async () => {
+                if (folded) return tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
+                await tap(page, trigger);
+                return tap(page, inline);
+            };
+            const openUsage = async (checkPortal = false) => {
+                if (!folded && !checkPortal) return tap(page, inline);
+                await tap(page, trigger);
+                if (checkPortal) await assertHeaderMenu(menu);
+                return openFromMenu();
+            };
+            // Cold entry: verify the shared chunk request and the portalled result.
             await Promise.all([
                 page.waitForRequest((r) => /session-status-sheet\..*\.js$/.test(r.url())),
-                overflow(page, true),
+                openUsage(true),
             ]);
             await visibleSheet(usage, size);
             await closeSheet(page, usage);
-            assert.ok(await trigger.evaluate((el) => el === document.activeElement), "Usage restores ⋯ focus");
+            assert.ok(await opener.evaluate((el) => el === document.activeElement), "Usage restores focus");
             if (coordinator) {
                 const avatarPoint = await tap(page, page.getByRole("button", { name: "Session status", exact: true }));
                 await visibleSheet(status, size);
@@ -185,14 +194,14 @@ const cases = [
 
             // Run independently so the baseline reports every event that can dismiss Usage.
             for (const kind of ["document", ".mj_App_wrapper", ".mj_ChatView_body", "compat mouse"]) {
-                const point = await overflow(page);
+                const point = await openUsage();
                 await visibleSheet(usage, size);
                 if (kind === "compat mouse") await compatMouse(page, point, true);
                 else await scroll(page, kind);
                 if (!(await usage.isVisible())) regressions.push(kind + " dismissed Usage");
                 else {
                     await closeSheet(page, usage);
-                    assert.ok(await trigger.evaluate((el) => el === document.activeElement), "Usage restores ⋯ focus");
+                    assert.ok(await opener.evaluate((el) => el === document.activeElement), "Usage restores focus");
                 }
             }
             assert.deepEqual(regressions, []);
@@ -200,7 +209,8 @@ const cases = [
             await scroll(page, "document");
             await scroll(page, ".mj_ChatView_body");
             await page.evaluate(() => document.activeElement.blur());
-            await tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
+            assert.ok(await menu.isVisible());
+            await openFromMenu();
             await visibleSheet(usage, size);
             // Begin real fixture streaming, not synthetic scroll dispatch or DOM clicks.
             // The normal chat component follows the tail and generates native scroll events.
@@ -228,27 +238,27 @@ const cases = [
             await tap(page, page.getByRole("button", { name: "Conversation actions", exact: true }));
             const tick = await page.evaluate(() => Number(document.documentElement.dataset.streamTick));
             await page.waitForFunction((t) => Number(document.documentElement.dataset.streamTick) >= t + 3, tick);
-            await tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
+            assert.ok(await menu.isVisible());
+            await openFromMenu();
             await visibleSheet(usage, size);
             // An outside touch still dismisses the sheet.
             await page.touchscreen.tap(10, 160);
             await usage.waitFor({ state: "detached" });
-            assert.ok(await trigger.evaluate((el) => el === document.activeElement), "scrim restores ⋯ focus");
+            assert.ok(await opener.evaluate((el) => el === document.activeElement), "scrim restores focus");
 
-            await overflow(page);
-            await page.evaluate(() => {
-                const opener = document.querySelector(".mj_HeaderOverflowTrigger");
-                opener.style.translate = "0 6px";
+            await openUsage();
+            await opener.evaluate((element) => {
+                element.style.translate = "0 6px";
                 document.dispatchEvent(new Event("scroll"));
             });
             // Unlike an anchored desktop popover, the modal is independent of opener motion.
             await visibleSheet(usage, size);
-            await page.evaluate(() => {
-                document.querySelector(".mj_HeaderOverflowTrigger").style.translate = "";
+            await opener.evaluate((element) => {
+                element.style.translate = "";
             });
             await page.keyboard.press("Escape");
             await usage.waitFor({ state: "detached" });
-            assert.ok(await trigger.evaluate((el) => el === document.activeElement), "Escape restores ⋯ focus");
+            assert.ok(await opener.evaluate((el) => el === document.activeElement), "Escape restores focus");
         },
     })),
     {

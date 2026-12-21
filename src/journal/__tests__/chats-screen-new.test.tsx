@@ -1042,11 +1042,19 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         expect(container.querySelector(".mj_SubagentPill")).toBeNull();
         expect(await openMenu()).toContain("Helper sessions (1)");
-        expect(document.body.querySelector('[role="menuitemcheckbox"][aria-checked="false"]')?.textContent).toBe(
-            "Helper sessions (1)",
-        );
+        const helperItem = document.body.querySelector('[role="menuitemcheckbox"][aria-checked="false"]');
+        expect(helperItem?.textContent).toBe("Helper sessions (1)");
+        expect(helperItem?.querySelector("svg.mj_V6Icon_branch path")).not.toBeNull();
         await pickMenuItem("Helper sessions (1)");
-        expect(container.querySelector(".mj_SubagentPill")).not.toBeNull();
+        const pill = container.querySelector<HTMLButtonElement>(".mj_SubagentPill")!;
+        await act(async () => pill.click());
+        await settle();
+        const paneHeader = container.querySelector(".mj_SubChatPane_header")!;
+        expect(paneHeader.querySelector("h2")?.textContent).toBe("Review");
+        expect(paneHeader.querySelector("h2 svg.mj_V6Icon_branch path")).not.toBeNull();
+        await act(async () =>
+            paneHeader.querySelector<HTMLButtonElement>('button[aria-label="Close subagent"]')!.click(),
+        );
         // Standard and Developer keep the pills, and have no menu entry for them.
         await act(async () => patchState(client, { userSettings: { notices: true, display_mode: "standard" } }));
         expect(container.querySelector(".mj_SubagentPill")).not.toBeNull();
@@ -1062,6 +1070,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             userSettings: { notices: true, display_mode: "quiet" },
         });
         expect(container.querySelector(".mj_SubagentPill")).not.toBeNull();
+        expect(header().querySelector("svg.mj_V6Icon_branch path")).not.toBeNull();
     });
 
     it.each([
@@ -1109,21 +1118,30 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
-    it("moves Files, Compact and the usage into the ⋯ menu on a phone", async () => {
+    it("keeps Find and ⋯ in a regular phone header and folds the other actions in priority order", async () => {
         setPane(390, 390);
-        const client = await render({ sessionStatus: STATUS });
+        const client = await render({ sessionStatus: STATUS, inboxItems: [trackerItem()] });
         await lookOn();
         await settle();
 
-        expect(header().querySelector(".mj_MediaBrowserToggle")).toBeNull();
-        expect(header().querySelector(".mj_CompactButton")).toBeNull();
+        expect(
+            [...header().querySelectorAll(".mj_HeaderControls button:not([hidden])")].map((button) =>
+                button.getAttribute("aria-label"),
+            ),
+        ).toEqual(["Search in chat", "Conversation actions"]);
         expect(header().querySelector(".mj_UsageCluster")).toBeNull();
+        const overflow = header().querySelector(".mj_HeaderOverflowTrigger");
+        expect(overflow?.querySelector(".mj_TrackerNeedsYouBadge")?.textContent).toBe("1");
+        expect(overflow?.getAttribute("aria-description")).toBe("Tasks and decisions, 1 need you");
 
         const items = await openMenu();
-        expect(items.slice(0, 3)).toEqual(["Compact context", "Media", "Usage"]);
+        expect(items.slice(0, 3)).toEqual(["Media", "Usage", "Tasks and decisions1"]);
+        expect(items).toContain("Compact context");
         expect(document.body.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
         expect(document.body.querySelector(".mj_ConversationMenu")?.parentElement).toBe(document.body);
-        expect(document.body.querySelector(".mj_ConversationMenu > .mj_OverflowSection_separator")).toBeNull();
+        expect(document.body.querySelector(".mj_ConversationMenu > .mj_MenuSeparator + button")?.textContent).toBe(
+            "Share",
+        );
 
         // Compact sends the same command as the button.
         const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
@@ -1144,11 +1162,52 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
         expect(document.activeElement).toBe(header().querySelector(".mj_HeaderOverflowTrigger"));
 
-        // Files opens the media browser.
+        // The folded Tasks entry opens the same pane as the inline button.
+        const toggleTasks = jest.spyOn(client, "toggleChatTasks");
+        await openMenu();
+        await act(async () => item("Tasks and decisions1").click());
+        expect(toggleTasks).toHaveBeenCalledWith(true);
+
         await openMenu();
         await act(async () => item("Media").click());
         expect(document.body.querySelector(".mn_SessionStatusSheet")).toBeNull();
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
+    });
+
+    it.each(["session", "box"])("hides phone Usage when the only %s meter has reset", async (source) => {
+        setPane(430, 430);
+        const expired = {
+            id: "week_all",
+            label: "Week",
+            percent: 40,
+            resets_at: new Date(Date.now() - 60_000).toISOString(),
+        };
+        const status = (line: typeof expired): Partial<ClientState> =>
+            source === "session"
+                ? { sessionStatus: { limits: [line] } }
+                : {
+                      sessionStatus: {},
+                      boxStatuses: { 7: { reported_at: Date.now(), limits: { as_of: Date.now(), lines: [line] } } },
+                  };
+        const client = await render(status(expired));
+        await lookOn();
+        await settle();
+
+        expect(header().querySelector('[aria-label="Usage"]')).toBeNull();
+        expect(await openMenu()).not.toContain("Usage");
+        await openMenu();
+
+        const current = { ...expired, resets_at: new Date(Date.now() + 60_000).toISOString() };
+        await act(async () => patchState(client, status(current)));
+        await settle();
+        const inline = header().querySelector<HTMLButtonElement>('[aria-label="Usage"]:not([hidden])');
+        if (inline) await act(async () => inline.click());
+        else {
+            expect(await openMenu()).toContain("Usage");
+            await pickMenuItem("Usage");
+        }
+        const dialog = document.body.querySelector('[role="dialog"][aria-label="Session status"]')!;
+        expect(dialog.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
     });
 
     it("jumps from Quiet to Everything when the reader follows a link into a folded run", async () => {
@@ -1945,7 +2004,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
             expect(body().querySelector(".mj_QuietFold")).toBeNull();
             expect(body().querySelector('[data-event-id="3"]')?.textContent).toContain("Started");
-            expect(body().querySelector('[data-event-id="5"]')?.textContent).toContain("Approved");
+            const request = body().querySelector('[data-event-id="5"]')!;
+            expect(request.textContent).toContain("Approved");
+            expect(request.querySelectorAll(".mj_SystemCard_icon svg path")).toHaveLength(2);
         }
     });
 
@@ -2434,17 +2495,31 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await lookOn();
             await settle();
             expect(header().querySelector('[aria-label="Search in chat"]')).not.toBeNull();
+            if (width === 390) {
+                const controls = header().querySelectorAll(".mj_HeaderControls .mj_IconButton:not([hidden])");
+                expect(Array.from(controls, (button) => button.getAttribute("aria-label"))).toEqual([
+                    "Search in chat",
+                    "Your requests",
+                    "Conversation actions",
+                ]);
+            }
             expect(await openMenu()).toEqual([
                 "Routines",
+                ...(width === 390 ? ["Media", "Usage", "Tasks and decisions"] : []),
                 "Quiet",
                 "Everything",
-                // The desktop Coordinator row has no Compact; it is always in the menu.
-                ...(width === 390 ? ["Your requests", "Compact context", "Media", "Usage"] : ["Compact context"]),
                 "Notifications",
                 "Model and effort…",
+                "Compact context",
                 "Enable browser tools…",
                 "Mark as unread",
             ]);
+            const show = document.body.querySelector('.mj_ConversationMenu [role="group"][aria-label="Show"]')!;
+            expect(Array.from(show.querySelectorAll('[role="menuitemradio"]'), (item) => item.textContent)).toEqual([
+                "Quiet",
+                "Everything",
+            ]);
+            expect(show.previousElementSibling?.getAttribute("role")).toBe("separator");
             expect(body().textContent).not.toContain("Daily routine");
             await pickMenuItem("Everything");
             expect(body().textContent).toContain("Daily routine");
@@ -2730,18 +2805,31 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await lookOn();
         await settle();
         expect(await openMenu()).toEqual([
-            "Rooms · 1",
-            "Compact context",
             "Media",
             "Usage",
-            "Notifications · off",
+            "Tasks and decisions",
+            "Rooms · 1",
             "Share",
             "Shared with",
+            "Notifications · off",
             "Model and effort…",
+            "Compact context",
             "Pin",
             "Mark as unread",
             "Archive",
         ]);
+        const menu = document.body.querySelector(".mj_ConversationMenu")!;
+        expect(
+            Array.from(menu.children, (item) =>
+                item.previousElementSibling?.getAttribute("role") === "separator" ? item.textContent : null,
+            ).filter(Boolean),
+        ).toEqual(["Rooms · 1", "Share", "Notifications · off", "Pin", "Archive"]);
+        const icon = (label: string) =>
+            Array.from(menu.querySelectorAll("button"))
+                .find((item) => item.textContent === label)
+                ?.querySelector("svg");
+        expect(icon("Rooms · 1")?.querySelectorAll("path")).toHaveLength(2);
+        expect(icon("Shared with")?.querySelector("circle")).not.toBeNull();
         await act(async () =>
             [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
                 .find((x) => x.textContent === "Notifications · off")!
@@ -2752,12 +2840,12 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('[role="menu"][aria-label="Notifications"]')).not.toBeNull();
     });
 
-    it("puts Rooms first in the ⋯ menu, not in the header, in the new look", async () => {
+    it("opens related rooms from the overflow on a wide header", async () => {
         await withRoomAndSettings();
         await lookOn();
         await settle();
         expect(header().querySelector(".mj_RoomsControl_trigger")).toBeNull();
-        expect((await openMenu())[0]).toBe("Rooms · 1");
+        expect(await openMenu()).toContain("Rooms · 1");
         await pickMenuItem("Rooms · 1");
         expect(document.body.querySelector('[aria-label="Agent chat rooms"]')).not.toBeNull();
     });
@@ -2779,9 +2867,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(container.querySelector(".mj_CompactNudge") !== null).toBe(bar);
             expect(header().querySelector(".mj_CompactButton") !== null).toBe(bar);
             const menu = await openMenu();
-            // Quiet: Compact is the second entry of ⋯, after Rooms when there are any (none here).
             expect(menu.includes("Compact context")).toBe(!bar);
-            if (!bar) expect(menu[0]).toBe("Compact context");
+            if (!bar) expect(menu.indexOf("Compact context")).toBeGreaterThan(menu.indexOf("Model and effort…"));
         },
     );
 
@@ -2853,8 +2940,14 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(items()).not.toContain("compact");
         // No action has moved, so ⋯ lists none of them.
         const menu = await openMenu();
-        // Rooms are always the first entry; the rest has not moved.
-        expect(menu.slice(0, 2)).toEqual(["Rooms · 1", "Compact context"]);
+        expect(menu.slice(0, 6)).toEqual([
+            "Rooms · 1",
+            "Share",
+            "Shared with",
+            "Notifications",
+            "Model and effort…",
+            "Compact context",
+        ]);
         expect(items()).not.toContain("rooms");
         expect(menu).not.toContain("Media, files & links");
         expect(menu).not.toContain("Session status");
@@ -3148,7 +3241,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                     effort: null,
                 },
                 "quiet",
-                500,
+                600,
             );
             expect(panel.querySelector(".mn_UsagePanel_footer")!.textContent).toBe("Claude Opus");
         });
@@ -3681,13 +3774,11 @@ describe("new chat screen: header styles", () => {
         );
     });
 
-    it("uses the shared header count badge and hides the question glyph only in the new look", () => {
+    it("uses the shared header count badge and hides its question glyph in the new look", () => {
         expect(css).toMatch(
-            /\.mn_RoomsBadge,\s*\[data-look="new"\] \.mj_ChatHeader \.mj_ChatTasksToggle \.mj_TrackerNeedsYouBadge \{/,
+            /\.mn_RoomsBadge,\s*\[data-look="new"\] \.mj_ChatHeader :is\(\.mj_ChatTasksToggle, \.mj_HeaderOverflowTrigger\) \.mj_TrackerNeedsYouBadge,\s*\[data-look="new"\]\.mj_HeaderMenu \.mn_HeaderTasksItem \.mj_TrackerNeedsYouBadge \{/,
         );
-        expect(css).toMatch(
-            /\[data-look="new"\] \.mj_ChatHeader \.mj_ChatTasksToggle \.mj_TrackerNeedsYouBadge svg \{\s*display: none;/,
-        );
+        expect(css).toMatch(/\.mn_HeaderTasksItem \.mj_TrackerNeedsYouBadge svg \{\s*display: none;/);
     });
 });
 

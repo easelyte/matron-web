@@ -60,7 +60,19 @@ export async function drive(page, st, lookUsed = look) {
     if (st.tab && st.tab !== "needs-you") {
         // The new look's tabs carry their count after the label ("Done 24").
         const name = new RegExp(`^${TAB_LABEL[st.tab]}\\b(?:\\s*\\d+)?$`);
-        await page.getByRole("tab", { name }).first().click();
+        const tab = page.getByRole("tab", { name }).first();
+        if (lookUsed === "new") {
+            const more = page.getByRole("button", { name: /^More For you lists/ });
+            await tab.or(more).first().waitFor();
+            if (!(await tab.isVisible())) {
+                await more.click();
+                await page.getByRole("menu", { name: "More For you lists" }).getByRole("menuitem", { name }).click();
+            } else {
+                await tab.click();
+            }
+        } else {
+            await tab.click();
+        }
     }
     if (st.query) {
         // At phone width the new look hides the field behind a glass toggle in the header.

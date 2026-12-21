@@ -16,8 +16,8 @@ Please see LICENSE files in the repository root for full details.
  * in the row; CPU and RAM never show there; the title never runs into the actions; the More menu
  * lists exactly the actions that have left, in the row's order, and updates while it is open.
  *
- * Phone: the prototype draws 36px cells, but only at its fully folded stage; extend its measured
- * 16px clearance rule to the phone's shorter meta line.
+ * Regular phone chats reserve their action cells for Find and ⋯. The Coordinator also reserves
+ * a cell for Your requests and folds the remaining actions as its measured clearance changes.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -44,9 +44,9 @@ const settle = (page) =>
     });
 
 // The More menu's entry for each item that can leave the row, in the menu's order.
-const MENU_ORDER = ["rooms", "compact", "tasks", "media", "mission", "gauge"];
+const MENU_ORDER = ["requests", "media", "gauge", "tasks", "mission", "rooms", "compact"];
 const MENU_LABEL = {
-    tasks: (text) => text === "Tasks and decisions",
+    tasks: (text) => /^Tasks and decisions(?:\d+\+?)?$/.test(text),
     media: (text) => text === "Media, files & links",
     compact: (text) => text === "Compact context",
     rooms: (text) => text === "Rooms · 2",
@@ -57,7 +57,7 @@ const MENU_LABEL = {
 const menuKey = (text) => Object.keys(MENU_LABEL).find((key) => MENU_LABEL[key](text)) ?? null;
 
 // The narrowest header width that still shows each item; one pixel less and it has left. Rooms
-// are the ⋯ menu's first entry at every width, and the subtitle is the box name alone, so neither
+// stay in the ⋯ menu at every width, and the subtitle is the box name alone, so neither
 // has an edge; the folder, model and agent fields are drawn in Developer mode only.
 const EDGES = {
     chat: {
@@ -284,12 +284,11 @@ try {
                 children: [...el.children].filter(drawn).length,
             };
         });
-        // One fold, not two: the gauge is in the row or in ⋯ as "Usage", never both. At 600 the row has
-        // it and ⋯ does not; at 599 ⋯ has it and the row does not.
+        // The row has one status entry across the breakpoint: the desktop gauge or the phone menu's Usage.
         await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
         const gauge = await page
             .locator(".mj_ChatHeader")
-            .getByRole("button", { name: "Session status", exact: true })
+            .getByRole("button", { name: wide ? "Session status" : "Usage", exact: true })
             .count();
         const menuStatus = await page
             .locator('.mj_ConversationMenu [role="menuitem"]')
@@ -303,74 +302,169 @@ try {
         await context.close();
     }
 
-    // Phone: the step fold, unchanged.
-    const buttons = [
-        "Search in chat",
-        "Tasks and decisions",
-        "Media, files and links",
-        "Compact conversation",
-        "Conversation actions",
+    const layouts = [
+        {
+            name: "chat",
+            tasksCount: "1",
+            fixture: "status=1&usage=1&title=short&header=reference&taskBadge=1",
+            widths: [320, 390, 430, 599],
+            edges: [],
+            actions: [],
+            alwaysInMenu: ["Media", "Usage", "Tasks and decisions", "Rooms · 2", "Compact context"],
+        },
+        {
+            name: "Quiet Coordinator",
+            tasksCount: "3",
+            fixture: "chat=c-coord&quietreq=menu&mode=quiet&status=1&usage=1&taskBadge=1",
+            // Find and Your requests stay inline down to 320px. Quiet keeps Compact in the menu.
+            widths: [320, 359, 390, 430, 448, 486, 599],
+            edges: [320, 430, 448, 486],
+            actions: ["Your requests", "Media", "Usage", "Tasks and decisions"],
+            alwaysInMenu: ["Compact context"],
+        },
     ];
-    const foldOrder = [buttons[3], buttons[2]];
+    const buttonLabels = {
+        "Your requests": "Your requests",
+        Media: "Media, files and links",
+        Usage: "Usage",
+        "Tasks and decisions": "Tasks and decisions",
+        "Compact context": "Compact conversation",
+    };
     for (const theme of ["light", "dark"]) {
-        const edges = [413, 377];
-        const widths = [599, ...edges.flatMap((edge) => [edge, edge - 1]), 450, 390];
-        const { page, context } = await openPage(browser, {
-            viewport: { width: widths[0], height: 860 },
-            now: NOW,
-            theme,
-            url: base + "/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&title=short&header=reference",
-        });
-        const header = page.locator(".mj_ChatHeader");
-        const trigger = header.getByRole("button", { name: "Conversation actions" });
-        // Phone conversation menus are direct body children.
-        const menu = page.locator("body > .mj_ConversationMenu.mj_HeaderMenu_portal");
-        await trigger.click();
-        for (const width of [...widths, ...widths.slice().reverse()]) {
-            await page.setViewportSize({ width, height: 860 });
+        for (const { name, tasksCount, fixture, widths, edges, actions, alwaysInMenu } of layouts) {
+            const { page, context } = await openPage(browser, {
+                viewport: { width: widths[0], height: 860 },
+                now: NOW,
+                theme,
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&${fixture}&theme=${theme}`,
+            });
+            const header = page.locator(".mj_ChatHeader");
+            const trigger = header.getByRole("button", { name: "Conversation actions" });
+            const menu = page.locator("body > .mj_ConversationMenu.mj_HeaderMenu_portal");
+            const menuOrder =
+                name === "chat"
+                    ? alwaysInMenu
+                    : ["Your requests", "Media", "Usage", "Tasks and decisions", "Compact context"];
+            const controls = ".mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton):visible";
+            const visible = () =>
+                header
+                    .locator(controls)
+                    .evaluateAll((buttons) =>
+                        buttons.map((button) => button.getAttribute("aria-label")?.replace(/, \d+ need you$/, "")),
+                    );
             await settle(page);
-            const name = `${theme} phone ${width}`;
-            const folded = foldOrder.filter((_, i) => width < edges[i]);
-            const bar = buttons.filter((button) => !folded.includes(button));
-            await page
-                .waitForFunction(
-                    (expected) => {
-                        const actual = [
-                            ...document.querySelectorAll(
-                                ".mj_ChatHeader .mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton)",
-                            ),
-                        ]
-                            .filter((button) => button.getBoundingClientRect().width > 0)
-                            .map((button) => button.getAttribute("aria-label"));
-                        return JSON.stringify(actual) === JSON.stringify(expected);
-                    },
-                    bar,
-                    { timeout: 3000 },
-                )
-                .catch(() => {});
-            if (!(await menu.isVisible())) await trigger.click();
-            const visible = await header
-                .locator(".mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton):visible")
-                .evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label")));
-            check(name + " header width", Math.round((await header.boundingBox()).width), width);
-            check(name + " bar", visible, bar);
-            const labels = ["Rooms · 2", "Compact context", "Media"];
-            const items = await menu.locator('[role="menuitem"]:visible').allTextContents();
-            const actions = items.map((text) => text.trim()).filter((text) => labels.includes(text));
-            // Rooms are always the first entry, then Compact and Media as they leave the row.
-            const expected = labels.filter((label, i) => i === 0 || folded.includes(foldOrder[i - 1]));
-            check(name + " menu", actions, expected);
-            check(name + " usage", items.filter((text) => text.trim() === "Usage").length, 1);
-            if (shots && theme === "light") {
-                await menu.screenshot({ path: join(shots, `after-menu-${width}.png`) });
-                await trigger.click();
-                await page.mouse.move(0, 0);
-                await header.screenshot({ path: join(shots, `after-${width}.png`) });
-                await trigger.click();
+            await trigger.click();
+            for (const width of [...widths, ...widths.slice().reverse()]) {
+                await page.setViewportSize({ width, height: 860 });
+                await settle(page);
+                const label = `${theme} phone ${name} ${width}`;
+                const shown = actions.filter((_, i) => width >= edges[i]);
+                const bar = ["Search in chat", ...shown.map((action) => buttonLabels[action]), "Conversation actions"];
+                if (!(await menu.isVisible())) await trigger.click();
+                check(label + " header width", Math.round((await header.boundingBox()).width), width);
+                check(label + " bar", await visible(), bar);
+                const items = (await menu.locator('[role="menuitem"]:visible').allTextContents()).map((text) =>
+                    text.trim(),
+                );
+                const expected = menuOrder.filter(
+                    (action) => alwaysInMenu.includes(action) || (actions.includes(action) && !shown.includes(action)),
+                );
+                check(
+                    label + " menu",
+                    items
+                        .map((text) => (MENU_LABEL.tasks(text) ? "Tasks and decisions" : text))
+                        .filter((text) => menuOrder.includes(text)),
+                    expected,
+                );
+                const tasksFolded = !shown.includes("Tasks and decisions");
+                const badge = ".mj_TrackerNeedsYouBadge";
+                check(
+                    label + " Tasks indicator on ⋯",
+                    await trigger.locator(badge).allTextContents(),
+                    tasksFolded ? [tasksCount] : [],
+                );
+                check(
+                    label + " Tasks badge in the menu",
+                    await menu.locator(".mn_HeaderTasksItem " + badge).allTextContents(),
+                    tasksFolded ? [tasksCount] : [],
+                );
+                check(
+                    label + " inline Tasks badge",
+                    await header.locator(".mj_ChatTasksToggle:visible " + badge).allTextContents(),
+                    tasksFolded ? [] : [tasksCount],
+                );
+                if (shots && name === "chat" && theme === "light") {
+                    await menu.screenshot({ path: join(shots, `after-menu-${width}.png`) });
+                    await trigger.click();
+                    await page.mouse.move(0, 0);
+                    await header.screenshot({ path: join(shots, `after-${width}.png`) });
+                    await trigger.click();
+                }
             }
+            await context.close();
         }
-        await context.close();
     }
+    const coordinator = await openPage(browser, {
+        viewport: { width: 448, height: 860 },
+        now: NOW,
+        theme: "light",
+        url: `${base}/?screen=chats&look.chats=new&look.shell=new&${layouts[1].fixture}`,
+    });
+    const usage = coordinator.page.getByRole("button", { name: "Usage", exact: true });
+    const focused = (locator) => locator.evaluate((el) => el === document.activeElement);
+    const coordinatorOverflow = coordinator.page.getByRole("button", { name: "Conversation actions", exact: true });
+    await usage.focus();
+    await coordinator.page.setViewportSize({ width: 320, height: 860 });
+    await settle(coordinator.page);
+    check("Usage folds when the focused inline button no longer fits", await usage.isVisible(), false);
+    check("focus moves to ⋯ when the inline button folds", await focused(coordinatorOverflow), true);
+    await coordinator.page.setViewportSize({ width: 448, height: 860 });
+    await settle(coordinator.page);
+    await usage.press("Enter");
+    const status = coordinator.page.getByRole("dialog", { name: "Session status" });
+    await status.waitFor();
+    await coordinator.page.setViewportSize({ width: 320, height: 860 });
+    await settle(coordinator.page);
+    check("Usage folds while the sheet is open", await usage.isVisible(), false);
+    await status.getByRole("button", { name: "Close", exact: true }).click();
+    check("Usage returns focus to ⋯ after folding", await focused(coordinatorOverflow), true);
+    await coordinator.context.close();
+
+    const { page, context } = await openPage(browser, {
+        viewport: { width: 320, height: 860 },
+        now: NOW,
+        theme: "light",
+        url: `${base}/?screen=chats&look.chats=new&look.shell=new&look.tasks=new&${layouts[0].fixture}`,
+    });
+    const overflow = page.getByRole("button", { name: "Conversation actions", exact: true });
+    await overflow.press("Enter");
+    await page.getByRole("menuitem", { name: "Media", exact: true }).press("Enter");
+    const media = page.getByRole("dialog", { name: "Media, files and links" });
+    await media.getByRole("tab", { name: "Media" }).waitFor();
+    check("folded Media takes focus on keyboard open", await focused(media.getByRole("tab", { name: "Media" })), true);
+    await page.keyboard.press("Escape");
+    await media.waitFor({ state: "detached" });
+    check("folded Media returns focus to ⋯", await focused(overflow), true);
+    await overflow.press("Enter");
+    await page.getByRole("menuitem", { name: "Usage", exact: true }).press("Enter");
+    const phoneStatus = page.getByRole("dialog", { name: "Session status" });
+    await phoneStatus.getByRole("button", { name: "Close", exact: true }).click();
+    await phoneStatus.waitFor({ state: "detached" });
+    check("folded Usage returns focus to ⋯", await focused(overflow), true);
+    await overflow.press("Enter");
+    await page.getByRole("menuitem", { name: /Tasks and decisions/ }).press("Enter");
+    const tasks = page.locator(".mj_ChatTasks");
+    await tasks.locator(".mj_ChatTasks_close").waitFor();
+    await settle(page);
+    check(
+        "folded Tasks takes focus on keyboard open",
+        await tasks.evaluate((el) => el.contains(document.activeElement)),
+        true,
+    );
+    await page.keyboard.press("Escape");
+    await tasks.waitFor({ state: "detached" });
+    check("folded Tasks returns focus to ⋯", await focused(overflow), true);
+    await context.close();
 } finally {
     await browser.close();
     server.close();

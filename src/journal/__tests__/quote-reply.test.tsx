@@ -439,16 +439,33 @@ describe.each([
         expect(chips()).toEqual([]);
     });
 
-    it("shows Reply beside a hovered message", async () => {
+    it("quotes a message from its Reply button", async () => {
         await render(newLook);
-        await act(async () => row(2).querySelector(".mj_Markdown")!.dispatchEvent(pointer("pointerover", "touch")));
-        expect(container.querySelector(".mj_QuoteReplyHover")).toBeNull();
-        await act(async () => row(2).querySelector(".mj_Markdown")!.dispatchEvent(pointer("pointerover", "mouse")));
-        const button = container.querySelector<HTMLButtonElement>(".mj_QuoteReplyHover")!;
+        const bubble = row(2).querySelector(".mj_Markdown")!;
+        const floating = () =>
+            container.querySelector<HTMLButtonElement>(".mj_QuoteReplyHover:not(.mj_QuoteReplyCorner)");
+        await act(async () => bubble.dispatchEvent(pointer("pointerover", "touch")));
+        expect(floating()).toBeNull();
+        await act(async () => bubble.dispatchEvent(pointer("pointerover", "mouse")));
+        const button = newLook ? bubble.querySelector<HTMLButtonElement>(".mj_QuoteReplyCorner")! : floating()!;
+        if (newLook) expect(floating()).toBeNull();
         expect(button.getAttribute("aria-label")).toBe("Reply");
         await act(async () => button.click());
         expect(chips()).toHaveLength(1);
-        expect(container.querySelector(".mj_QuoteReplyHover")).toBeNull();
+        expect(floating()).toBeNull();
+    });
+
+    it("puts a focusable corner Reply inside each bubble in the new look", async () => {
+        await render(newLook);
+        const corners = container.querySelectorAll<HTMLButtonElement>(".mj_QuoteReplyCorner");
+        expect(corners).toHaveLength(newLook ? 2 : 0);
+        if (!newLook) return;
+        const button = row(1).querySelector<HTMLButtonElement>(".mj_EventTile_line .mj_QuoteReplyCorner")!;
+        await act(async () => button.focus());
+        expect(document.activeElement).toBe(button);
+        await act(async () => button.click());
+        expect(chips()[0][1]).toBe("Where are we?");
+        expect(document.activeElement).toBe(field());
     });
 
     it("quotes just a selected passage", async () => {
@@ -538,7 +555,9 @@ describe.each([
     it("quotes nothing from a Reply button left over from the chat before", async () => {
         const client = await render(newLook);
         await act(async () => row(2).querySelector(".mj_Markdown")!.dispatchEvent(pointer("pointerover", "mouse")));
-        const button = container.querySelector<HTMLButtonElement>(".mj_QuoteReplyHover")!;
+        const button =
+            row(2).querySelector<HTMLButtonElement>(".mj_QuoteReplyCorner") ??
+            container.querySelector<HTMLButtonElement>(".mj_QuoteReplyHover")!;
         await patch(client, {
             selectedConversationId: "c2",
             events: EVENTS.map((event) => ({ ...event, convo_id: "c2" })),

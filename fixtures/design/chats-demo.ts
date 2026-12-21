@@ -638,12 +638,13 @@ export function chatsDemoEvents(quiet = false, previewImage = false, systemDay =
 export interface HeaderLadderOptions {
     ladder?: boolean;
     codex?: boolean;
+    phoneHeader?: string | null;
 }
 
 export function chatsDemoHeaderData(
     full = false,
     reference = false,
-    { ladder = false, codex = false }: HeaderLadderOptions = {},
+    { ladder = false, codex = false, phoneHeader }: HeaderLadderOptions = {},
 ): {
     sessionStatus: SessionStatus;
     conversationMissions: ConversationMissions;
@@ -663,6 +664,15 @@ export function chatsDemoHeaderData(
             conversationMissions: { convoId: CHATS_DEMO_SELECTED, links: [] },
         };
     }
+    const hideMission = ladder || phoneHeader === "no-mission";
+    const missionTitle =
+        phoneHeader === "long-box"
+            ? "Pilot"
+            : phoneHeader === "long-mission"
+              ? "Prepare the example package and verify the release checklist with the pilot group"
+              : reference
+                ? "Prepare the release"
+                : "Ship 0.14 to the beta testers";
     return {
         sessionStatus: {
             model: "claude-opus",
@@ -702,14 +712,14 @@ export function chatsDemoHeaderData(
         conversationMissions: {
             convoId: CHATS_DEMO_SELECTED,
             // The ladder's session has no mission, as the design's ladder draws it.
-            links: ladder
+            links: hideMission
                 ? []
                 : [
                       {
                           id: "ms_2193",
                           num: 2193,
                           state: "open",
-                          title: reference ? "Prepare the release" : "Ship 0.14 to the beta testers",
+                          title: missionTitle,
                           body: "",
                           close_summary: null,
                           closed_by: null,

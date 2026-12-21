@@ -56,6 +56,7 @@ import {
     type RememberedAgentChatAnswer,
     unanswerableAgentRequestNotice,
 } from "./agent-chat";
+import { browserToolsMenuRow } from "./browser-tools-menu";
 import { PromptPeopleGlyph } from "./icons";
 const SharingCard = deferred(
     () => import("./new/sharing/SharingCard").then((m) => m.SharingCard),
@@ -100,7 +101,6 @@ import {
 } from "./system-notice";
 import { dateTimeFormat, formatClockTime } from "./date-format";
 import {
-    BrowserToolsMenuRow,
     AcceptInviteSheet,
     ChatTasksPane,
     CoordinatorChooserSheet,
@@ -247,7 +247,7 @@ import { quoteDraftKey, quotedSend, removeLastQuote, replyFromMenu, syncQuoteAcc
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
-import { getLook, useLook } from "./look";
+import { useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
 import {
     SHELL_PHONE_MAX,
@@ -1083,7 +1083,7 @@ const ConversationRow = React.memo(function ConversationRow({
                     <SubRowStatus conversation={conversation} />
                 ) : pin ? (
                     <span className="mj_ConversationListPinGlyph mj_PinGlyph" aria-hidden="true">
-                        {pinGlyph(pin)}
+                        {conversation.parent_convo_id && !pin.emoji.trim() ? <V6Icon name="helper" /> : pinGlyph(pin)}
                     </span>
                 ) : pinned ? (
                     <span className="mj_ConversationListPinGlyph">
@@ -3300,12 +3300,6 @@ export function HeaderShell({
 // The items a header menu's arrow keys walk: actions, and the level choices' radio items.
 const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 
-interface OverflowMenuControls {
-    dismiss: () => void;
-    openUsage: (event: React.MouseEvent) => void;
-    openRooms: (event: React.MouseEvent) => void;
-}
-
 // Header "⋯" overflow: the selected conversation's actions (same set as the sidebar
 // row menu), opened by click only (never hover — these mutate state).
 const coordinatorEventListeners = new Set<() => void>();
@@ -3342,16 +3336,22 @@ function HeaderOverflowMenu({
     conversation,
     state: suppliedState,
     extras,
+    foldedItems,
     glyph,
     row,
     fitHidden,
+    phoneControls,
+    phoneUsage,
+    foldedTasksCount = 0,
     statusEntry = false,
 }: {
     /** The chat has no other way into Session status (no model entry, no usage meter). */
     statusEntry?: boolean;
-    /** The new look's desktop row: the items its fit has moved into this menu. Your requests and
-     *  Quiet view are fit items here; a hidden Your requests is listed in the menu. */
+    /** Items the new look has folded into this menu. */
     fitHidden?: readonly string[];
+    phoneControls?: (usage: React.ReactNode) => React.ReactNode;
+    phoneUsage?: HeaderFitProps;
+    foldedTasksCount?: number;
     row?: {
         left: number;
         top: number;
@@ -3366,10 +3366,9 @@ function HeaderOverflowMenu({
     state: ClientState;
     /** The new Chats look's ⋯ drawing. */
     glyph?: React.ReactNode;
-    /** Sections shown above the actions (the folded Rooms and bell); `pick` closes the menu,
-     *  runs the choice and gives focus back to the ⋯ button. `menu.dismiss` closes it and leaves
-     *  focus to what the choice opens; `menu.openUsage` opens Session status. */
-    extras?: (pick: (run: () => void) => void, menu: OverflowMenuControls) => React.ReactNode;
+    /** Classic header sections for folded Rooms and notifications. */
+    extras?: (pick: (run: () => void) => void) => React.ReactNode;
+    foldedItems?: ReturnType<typeof import("./new/chats/ChatScreen").narrowHeaderItems>;
 }): React.ReactElement {
     // The list deliberately ignores transient status/events when memoizing rows. Read a
     // live snapshot while its menu is open so the selected/cached target never sees stale offers.
@@ -3487,7 +3486,7 @@ function HeaderOverflowMenu({
         !row || !chatsSkin
             ? []
             : phone
-              ? chatsSkin.phoneHiddenItems(6)
+              ? ["compact", "media", ...(meters.length > 0 ? ["gauge"] : [])]
               : chatsSkin.estimateHeaderFit(row.headerWidth, {
                     present: [
                         "find",
@@ -3582,10 +3581,6 @@ function HeaderOverflowMenu({
     ]);
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
-    // Warm the action before its menu opens; the initial bundle does not need its controller.
-    useEffect(() => {
-        void BrowserToolsMenuRow.preload().catch(() => undefined);
-    }, []);
     const restoreHeaderFocus = (opener: HTMLButtonElement | null): void => {
         // Wait until the menu or modal has unmounted, and skip dead openers.
         if (restoreFrameRef.current != null) cancelAnimationFrame(restoreFrameRef.current);
@@ -3594,7 +3589,9 @@ function HeaderOverflowMenu({
             if (opener?.isConnected) opener.focus();
         });
     };
-    const closeRequests = (focus = requestsOpener?.isConnected ? requestsOpener : openerRef.current): void => {
+    const closeRequests = (
+        focus = requestsOpener?.isConnected && !requestsOpener.hidden ? requestsOpener : openerRef.current,
+    ): void => {
         setRequestsOpener(null);
         if (focus) restoreHeaderFocus(focus);
     };
@@ -3606,12 +3603,16 @@ function HeaderOverflowMenu({
         else restoreHeaderFocus(opener);
     };
 
-    // Opening a pin sheet skips act()'s focus restore: the sheet's field takes focus instead.
-    const openPinDialog = (target: PinDialogTarget): void => {
-        if (getLook("shell") === "new") openerRef.current?.focus();
+    const openDialog = (run: () => void): void => {
+        if (restoreFrameRef.current != null) {
+            cancelAnimationFrame(restoreFrameRef.current);
+            restoreFrameRef.current = undefined;
+        }
+        openerRef.current?.focus({ preventScroll: true });
         close();
-        setPinDialog(target);
+        run();
     };
+    const openPinDialog = (target: PinDialogTarget): void => openDialog(() => setPinDialog(target));
 
     const notificationRow = chatsSkin && settings.view && (
         <chatsSkin.NotificationAction
@@ -3623,11 +3624,262 @@ function HeaderOverflowMenu({
             }}
         />
     );
+    const requestsButton = coordinator && chatsSkin && requestsAvailable && !row && (
+        <button
+            className="mj_IconButton"
+            type="button"
+            aria-label="Your requests"
+            aria-haspopup="dialog"
+            aria-expanded={requestsOpener !== null}
+            title="Your requests"
+            onClick={(event) => {
+                close();
+                setRequestsOpener(event.currentTarget);
+            }}
+            data-header-item={fitHidden && "requests"}
+            hidden={fitHidden?.includes("requests")}
+        >
+            <chatsSkin.RequestsGlyph />
+        </button>
+    );
+    const menuItems = (): React.ReactNode => {
+        const requests = coordinator && chatsSkin && fitHidden?.includes("requests") && !row && requestsAvailable && (
+            <button
+                className="mj_ConversationMenu_item"
+                type="button"
+                role="menuitem"
+                aria-haspopup="dialog"
+                onClick={() => {
+                    close();
+                    setRequestsOpener(openerRef.current);
+                }}
+            >
+                <chatsSkin.RequestsGlyph />
+                Your requests
+            </button>
+        );
+        const helpers = helperCount > 0 && (
+            <button
+                className="mj_ConversationMenu_item"
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={helperListShown}
+                onClick={() => act(() => toggleHelperList(helperParentId))}
+            >
+                <V6Icon name="branch" />
+                Helper sessions ({helperCount})
+            </button>
+        );
+        const sharing =
+            chatsSkin &&
+            shareCandidate &&
+            shareEligible &&
+            (["pick", "info"] as const).map((mode) => (
+                <button
+                    key={mode}
+                    className="mj_ConversationMenu_item"
+                    type="button"
+                    role="menuitem"
+                    title="Sharing is subject to journal eligibility"
+                    onMouseEnter={preloadSharing}
+                    onPointerDown={preloadSharing}
+                    onClick={() => openDialog(() => setShareMode(mode))}
+                >
+                    {mode === "pick" ? <PersonCheckIcon /> : <chatsSkin.PeopleGlyph />}
+                    {mode === "pick" ? "Share" : "Shared with"}
+                </button>
+            ));
+        const pin =
+            !coordinator &&
+            (state.journalPins ? (
+                journalPinned ? (
+                    <>
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => openPinDialog({ kind: "edit", convoId: id })}
+                        >
+                            <FileEditIcon aria-hidden />
+                            {chatsOn ? "Edit Pin…" : "Edit pin…"}
+                        </button>
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => openPinDialog({ kind: "move", convoId: id })}
+                        >
+                            {chatsOn ? <SwapIcon /> : <PinIcon aria-hidden />}
+                            {chatsOn ? "Move Pin…" : "Move pin…"}
+                        </button>
+                        <button
+                            className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => act(() => void client.removePin(id))}
+                        >
+                            {chatsOn ? <CloseIcon /> : <PinIcon aria-hidden />}
+                            Unpin
+                        </button>
+                    </>
+                ) : (
+                    <button
+                        className="mj_ConversationMenu_item"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => openPinDialog({ kind: "edit", convoId: id })}
+                    >
+                        <PinIcon aria-hidden />
+                        {chatsOn ? "Pin to Sidebar…" : "Pin to sidebar…"}
+                    </button>
+                )
+            ) : (
+                <button
+                    className={`mj_ConversationMenu_item${chatsOn && isPinned ? " mn_Menu_item_destructive" : ""}`}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => act(() => (isPinned ? client.unpinConversation(id) : client.pinConversation(id)))}
+                >
+                    {chatsOn && isPinned ? <CloseIcon /> : <PinIcon aria-hidden />}
+                    {isPinned ? "Unpin" : "Pin"}
+                </button>
+            ));
+        const favorite = chatsOn ? null : (
+            <button
+                className="mj_ConversationMenu_item"
+                type="button"
+                role="menuitem"
+                onClick={() =>
+                    act(() => (isFavorite ? client.unfavoriteConversation(id) : client.favoriteConversation(id)))
+                }
+            >
+                {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
+                {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+            </button>
+        );
+        const mark = !isArchived && (
+            <button
+                className="mj_ConversationMenu_item"
+                type="button"
+                role="menuitem"
+                onClick={() =>
+                    act(() => (isUnread ? client.markConversationRead(id) : client.markConversationUnread(id)))
+                }
+            >
+                {isUnread ? <MarkReadIcon aria-hidden /> : <MarkUnreadIcon aria-hidden />}
+                {isUnread ? "Mark as read" : "Mark as unread"}
+            </button>
+        );
+        const archive = !coordinator && (
+            <button
+                className="mj_ConversationMenu_item"
+                type="button"
+                role="menuitem"
+                onClick={() =>
+                    act(() => (isArchived ? client.unarchiveConversation(id) : client.archiveConversation(id)))
+                }
+            >
+                {isArchived ? <UnarchiveIcon aria-hidden /> : chatsOn ? <FolderIcon /> : <ArchiveIcon aria-hidden />}
+                {isArchived ? "Unarchive" : "Archive"}
+            </button>
+        );
+
+        const browser = browserToolsMenuRow({
+            client,
+            state: targetState,
+            conversation,
+            act,
+            onConfirm: chatsOn ? () => openDialog(() => setBrowserConfirm(true)) : undefined,
+        });
+        const folded = chatsSkin
+            ? (row
+                  ? chatsSkin.narrowHeaderItems(
+                        client,
+                        id,
+                        coordinator && !phone ? [...rowHidden, "compact"] : rowHidden,
+                        Boolean(targetStatus?.context),
+                        phone,
+                        coordinator || phone ? 0 : rooms.length,
+                    )
+                  : foldedItems)?.(act, {
+                  openDialog,
+                  openMedia: () => openDialog(() => setFilesOpen(true)),
+                  openRooms: (event) => {
+                      tapRef.current = openingTap(event);
+                      close();
+                      setRoomsOpen(true);
+                  },
+                  openUsage: showStatus,
+              })
+            : undefined;
+        const coordinatorWork = coordinator && chatsSkin && (
+            <chatsSkin.RoutinesAction onOpen={() => openDialog(() => setRoutinesOpen(true))} />
+        );
+        const view = coordinator && chatsSkin && (
+            <chatsSkin.CoordinatorViewActions
+                allEvents={allEvents}
+                onAllEvents={(value) => act(() => setAllEvents(value))}
+            />
+        );
+        const model = chatsSkin &&
+            (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
+            workerKind(conversation) !== "codex" && <chatsSkin.ModelEffortAction onOpen={showStatus} />;
+        const status = chatsSkin && statusEntry && (
+            <button
+                className="mj_ConversationMenu_item"
+                type="button"
+                role="menuitem"
+                aria-haspopup="dialog"
+                onPointerDown={trackOpeningPointer}
+                onPointerCancel={trackOpeningPointer}
+                onClick={showStatus}
+            >
+                <chatsSkin.GaugeGlyph />
+                Session status
+            </button>
+        );
+        const groups = [
+            [requests, coordinatorWork],
+            [folded?.files, folded?.usage || status, folded?.tasks, folded?.mission],
+            [folded?.rooms, helpers],
+            [sharing],
+            [view, notificationRow, model, folded?.compact, browser],
+            [pin, mark],
+            [archive],
+        ];
+        return chatsOn ? (
+            groups
+                .map((items, index) => ({ index, items: React.Children.toArray(items) }))
+                .filter(({ items }) => items.length > 0)
+                .map(({ index, items }, position) => (
+                    <React.Fragment key={index}>
+                        {position > 0 && <MenuSeparator />}
+                        {items}
+                    </React.Fragment>
+                ))
+        ) : (
+            <>
+                {extras?.(act)}
+                {browser}
+                {pin}
+                {favorite}
+                {mark}
+                {archive}
+            </>
+        );
+    };
     const renderMenu = (menu: React.ReactElement): React.ReactElement =>
         portal ? createPortal(menu, document.body) : menu;
     return (
         <div
-            className={"mj_HeaderOverflow" + (coordinator && !phone && !row ? " mn_CoordinatorHeaderOverflow" : "")}
+            className={
+                "mj_HeaderOverflow" +
+                (phoneControls
+                    ? " mn_PhoneHeaderActions"
+                    : coordinator && !phone && !row
+                      ? " mn_CoordinatorHeaderOverflow"
+                      : "")
+            }
             tabIndex={portal && row ? -1 : undefined}
             onKeyDown={(event) => {
                 if (!portal || event.key !== "Tab") return;
@@ -3681,23 +3933,7 @@ function HeaderOverflowMenu({
         >
             {coordinator && chatsSkin && !phone && !row && (
                 <span className="mn_CoordinatorHeaderActions">
-                    {requestsAvailable && (
-                        <button
-                            className="mj_IconButton"
-                            type="button"
-                            aria-label="Your requests"
-                            aria-haspopup="dialog"
-                            aria-expanded={requestsOpener !== null}
-                            title="Your requests"
-                            onClick={(event) => setRequestsOpener(event.currentTarget)}
-                            {...(fitHidden && {
-                                "data-header-item": "requests",
-                                hidden: fitHidden.includes("requests"),
-                            })}
-                        >
-                            <chatsSkin.RequestsGlyph />
-                        </button>
-                    )}
+                    {requestsButton}
                     <chatsSkin.QuietToggle
                         allEvents={allEvents}
                         onToggle={() => setAllEvents(!allEvents)}
@@ -3705,12 +3941,40 @@ function HeaderOverflowMenu({
                     />
                 </span>
             )}
+            {phoneControls && (
+                <>
+                    <span className="mn_CoordinatorHeaderActions">{requestsButton}</span>
+                    {phoneControls(
+                        chatsSkin && phoneUsage && (
+                            <button
+                                className="mj_IconButton"
+                                type="button"
+                                aria-label="Usage"
+                                aria-haspopup="dialog"
+                                title="Usage"
+                                onPointerDown={trackOpeningPointer}
+                                onPointerCancel={trackOpeningPointer}
+                                onClick={(event) => {
+                                    close();
+                                    openStatus(event, event.currentTarget);
+                                }}
+                                {...phoneUsage}
+                            >
+                                <chatsSkin.UsageGlyph />
+                            </button>
+                        ),
+                    )}
+                </>
+            )}
             {!row && (
                 <button
                     ref={openerRef}
                     type="button"
-                    className="mj_IconButton mj_HeaderOverflowTrigger"
+                    className="mj_IconButton mj_HeaderOverflowTrigger mj_IconButton_badged"
                     aria-label="Conversation actions"
+                    aria-description={
+                        foldedTasksCount > 0 ? `Tasks and decisions, ${foldedTasksCount} need you` : undefined
+                    }
                     aria-haspopup="menu"
                     aria-expanded={open}
                     onPointerDown={(event) => {
@@ -3722,6 +3986,7 @@ function HeaderOverflowMenu({
                     onClick={toggle.onClick}
                 >
                     {glyph ?? <KebabIcon aria-hidden />}
+                    <NeedsYouBadge count={foldedTasksCount} />
                 </button>
             )}
             {coordinator && chatsSkin && requestsOpener && (
@@ -3765,7 +4030,7 @@ function HeaderOverflowMenu({
             {open &&
                 renderMenu(
                     <div
-                        className={`mj_HeaderMenu mj_ConversationMenu${extras ? " mj_ConversationMenu_withSections" : ""}${portal ? " mj_HeaderMenu_portal" : ""}`}
+                        className={`mj_HeaderMenu mj_ConversationMenu${extras || foldedItems ? " mj_ConversationMenu_withSections" : ""}${portal ? " mj_HeaderMenu_portal" : ""}`}
                         data-look={chatsOn ? "new" : undefined}
                         role="menu"
                         ref={panelRef}
@@ -3797,239 +4062,7 @@ function HeaderOverflowMenu({
                             }
                         }}
                     >
-                        {coordinator && chatsSkin && (
-                            <chatsSkin.CoordinatorActions
-                                allEvents={allEvents}
-                                onRoutines={() => {
-                                    close();
-                                    openerRef.current?.focus({ preventScroll: true });
-                                    setRoutinesOpen(true);
-                                }}
-                                onAllEvents={(value) => act(() => setAllEvents(value))}
-                            />
-                        )}
-                        {coordinator &&
-                            chatsSkin &&
-                            (phone || fitHidden?.includes("requests")) &&
-                            !row &&
-                            requestsAvailable && (
-                                <button
-                                    className="mj_ConversationMenu_item"
-                                    type="button"
-                                    role="menuitem"
-                                    aria-haspopup="dialog"
-                                    onClick={() => {
-                                        close();
-                                        setRequestsOpener(openerRef.current);
-                                    }}
-                                >
-                                    <chatsSkin.RequestsGlyph />
-                                    Your requests
-                                </button>
-                            )}
-                        {row &&
-                            chatsSkin &&
-                            chatsSkin.narrowHeaderItems(
-                                client,
-                                id,
-                                coordinator && !phone ? [...rowHidden, "compact"] : rowHidden,
-                                Boolean(targetStatus?.context),
-                                phone && meters.length > 0,
-                                () => setFilesOpen(true),
-                                phone,
-                                coordinator || phone ? 0 : rooms.length,
-                            )?.(act, {
-                                dismiss: close,
-                                openRooms: (event) => {
-                                    tapRef.current = openingTap(event);
-                                    close();
-                                    setRoomsOpen(true);
-                                },
-                                openUsage: showStatus,
-                            })}
-                        {extras?.(act, {
-                            dismiss: close,
-                            openRooms: (event) => {
-                                tapRef.current = openingTap(event);
-                                close();
-                                setRoomsOpen(true);
-                            },
-                            openUsage: showStatus,
-                        })}
-                        {notificationRow}
-                        {helperCount > 0 && (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitemcheckbox"
-                                aria-checked={helperListShown}
-                                onClick={() => act(() => toggleHelperList(helperParentId))}
-                            >
-                                <Icon />
-                                Helper sessions ({helperCount})
-                            </button>
-                        )}
-                        {chatsOn &&
-                            shareCandidate &&
-                            shareEligible &&
-                            (["pick", "info"] as const).map((mode) => (
-                                <button
-                                    key={mode}
-                                    className="mj_ConversationMenu_item"
-                                    type="button"
-                                    role="menuitem"
-                                    title="Sharing is subject to journal eligibility"
-                                    onMouseEnter={preloadSharing}
-                                    onPointerDown={preloadSharing}
-                                    onClick={() => {
-                                        close();
-                                        openerRef.current?.focus({ preventScroll: true });
-                                        setShareMode(mode);
-                                    }}
-                                >
-                                    {mode === "pick" ? <PersonCheckIcon /> : <chatsSkin.RoomsGlyph />}
-                                    {mode === "pick" ? "Share" : "Shared with"}
-                                </button>
-                            ))}
-                        {chatsSkin &&
-                            (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
-                            workerKind(conversation) !== "codex" && <chatsSkin.ModelEffortAction onOpen={showStatus} />}
-                        {/* A chat with neither a model to change nor a usage meter to open still reaches its
-                            status here. */}
-                        {chatsSkin && statusEntry && (
-                            <chatsSkin.ModelEffortAction onOpen={showStatus} label="Session status" />
-                        )}
-                        <BrowserToolsMenuRow
-                            client={client}
-                            state={targetState}
-                            conversation={conversation}
-                            act={act}
-                            onConfirm={
-                                chatsOn
-                                    ? () => {
-                                          close();
-                                          openerRef.current?.focus({ preventScroll: true });
-                                          setBrowserConfirm(true);
-                                      }
-                                    : undefined
-                            }
-                        />
-                        {!coordinator &&
-                            (state.journalPins ? (
-                                journalPinned ? (
-                                    <>
-                                        <button
-                                            className="mj_ConversationMenu_item"
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() => openPinDialog({ kind: "edit", convoId: id })}
-                                        >
-                                            <FileEditIcon aria-hidden />
-                                            {chatsOn ? "Edit Pin…" : "Edit pin…"}
-                                        </button>
-                                        <button
-                                            className="mj_ConversationMenu_item"
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() => openPinDialog({ kind: "move", convoId: id })}
-                                        >
-                                            {chatsOn ? <SwapIcon /> : <PinIcon aria-hidden />}
-                                            {chatsOn ? "Move Pin…" : "Move pin…"}
-                                        </button>
-                                        <button
-                                            className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() => act(() => void client.removePin(id))}
-                                        >
-                                            {chatsOn ? <CloseIcon /> : <PinIcon aria-hidden />}
-                                            Unpin
-                                        </button>
-                                    </>
-                                ) : (
-                                    <button
-                                        className="mj_ConversationMenu_item"
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() => openPinDialog({ kind: "edit", convoId: id })}
-                                    >
-                                        <PinIcon aria-hidden />
-                                        {chatsOn ? "Pin to Sidebar…" : "Pin to sidebar…"}
-                                    </button>
-                                )
-                            ) : (
-                                <button
-                                    className={`mj_ConversationMenu_item${chatsOn && isPinned ? " mn_Menu_item_destructive" : ""}`}
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() =>
-                                        act(() =>
-                                            isPinned ? client.unpinConversation(id) : client.pinConversation(id),
-                                        )
-                                    }
-                                >
-                                    {chatsOn && isPinned ? <CloseIcon /> : <PinIcon aria-hidden />}
-                                    {isPinned ? "Unpin" : "Pin"}
-                                </button>
-                            ))}
-                        {chatsOn ? null : (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() =>
-                                    act(() =>
-                                        isFavorite
-                                            ? client.unfavoriteConversation(id)
-                                            : client.favoriteConversation(id),
-                                    )
-                                }
-                            >
-                                {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
-                                {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
-                            </button>
-                        )}
-                        {!isArchived && (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() =>
-                                    act(() =>
-                                        isUnread ? client.markConversationRead(id) : client.markConversationUnread(id),
-                                    )
-                                }
-                            >
-                                {isUnread ? <MarkReadIcon aria-hidden /> : <MarkUnreadIcon aria-hidden />}
-                                {isUnread ? "Mark as read" : "Mark as unread"}
-                            </button>
-                        )}
-                        {!coordinator && (
-                            <>
-                                {chatsOn && <MenuSeparator />}
-                                <button
-                                    className="mj_ConversationMenu_item"
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() =>
-                                        act(() =>
-                                            isArchived
-                                                ? client.unarchiveConversation(id)
-                                                : client.archiveConversation(id),
-                                        )
-                                    }
-                                >
-                                    {isArchived ? (
-                                        <UnarchiveIcon aria-hidden />
-                                    ) : chatsOn ? (
-                                        <FolderIcon />
-                                    ) : (
-                                        <ArchiveIcon aria-hidden />
-                                    )}
-                                    {isArchived ? "Unarchive" : "Archive"}
-                                </button>
-                            </>
-                        )}
+                        {menuItems()}
                     </div>,
                 )}
             {chatsSkin &&
@@ -4047,7 +4080,14 @@ function HeaderOverflowMenu({
                         {...{ client, state, rooms, row, portal, roomsPanelRef, closeRooms, openerRef }}
                     />,
                 )}
-            {filesOpen && <MediaBrowserPortal client={client} convoId={id} onClose={() => setFilesOpen(false)} />}
+            {filesOpen && (
+                <MediaBrowserPortal
+                    client={client}
+                    convoId={id}
+                    opener={openerRef.current}
+                    onClose={() => setFilesOpen(false)}
+                />
+            )}
             {statusRequested &&
                 statusSheet &&
                 React.createElement(statusSheet, {
@@ -4059,6 +4099,7 @@ function HeaderOverflowMenu({
                     boxName: chatsSkin?.headerBoxName(state, conversation),
                     meters: row ? meters : (chatsSkin?.newHeaderMeters(meters) ?? meters),
                     now: Date.now(),
+                    fallbackOpenerRef: openerRef,
                     onCompact: row ? undefined : chatsSkin?.headerUsageCompact(client, !!targetStatus?.context),
                     onClose: closeStatus,
                 })}
@@ -4252,9 +4293,11 @@ function useChipFit(
     name: string | null,
     newLook: boolean,
     compactName: boolean,
+    inMeta: boolean,
 ): { nameFits: boolean; minWidth: number | null } {
     const [fit, setFit] = useState<{ nameFits: boolean; minWidth: number | null }>({ nameFits: true, minWidth: null });
     useLayoutEffect(() => {
+        if (inMeta) return;
         const trigger = triggerRef.current;
         const row = trigger?.parentElement?.parentElement;
         const nameEl = trigger?.querySelector<HTMLElement>(".mj_MissionChip_name");
@@ -4324,7 +4367,7 @@ function useChipFit(
         const heading = row.firstElementChild?.querySelector(".mj_ChatHeader_heading");
         if (heading) observer.observe(heading);
         return () => observer.disconnect();
-    }, [triggerRef, name, newLook, compactName]);
+    }, [triggerRef, name, newLook, compactName, inMeta]);
     return fit;
 }
 
@@ -4338,6 +4381,7 @@ export function MissionChip({
     links,
     glyph,
     compactName = false,
+    inMeta = false,
     fit,
 }: {
     fit?: HeaderFitProps;
@@ -4346,6 +4390,8 @@ export function MissionChip({
     links: readonly ConversationMissionLink[];
     /** The header has shed its inline usage bars, as in the prototype. */
     compactName?: boolean;
+    /** The phone's regular chat lets the subtitle flex row size the chip. */
+    inMeta?: boolean;
     /** The new Chats look's drawing in place of the current look's flag. */
     glyph?: React.ReactNode;
 }): React.ReactElement | null {
@@ -4368,7 +4414,7 @@ export function MissionChip({
     }, [open, newLook]);
 
     const label = chipLabel(links, conversation.title);
-    const chipFit = useChipFit(openerRef, label?.name ?? null, Boolean(glyph), compactName);
+    const chipFit = useChipFit(openerRef, label?.name ?? null, newLook, compactName, inMeta);
     if (!label) return null;
     const sections = missionSections(links);
     const headline = chipHeadline(sections)!;
@@ -4388,8 +4434,8 @@ export function MissionChip({
 
     return (
         <div
-            className={`mj_MissionChip${chipFit.minWidth == null ? " mj_MissionChip_hidden" : ""}`}
-            style={chipFit.minWidth != null ? { minWidth: chipFit.minWidth } : undefined}
+            className={`mj_MissionChip${!inMeta && chipFit.minWidth == null ? " mj_MissionChip_hidden" : ""}`}
+            style={!inMeta && chipFit.minWidth != null ? { minWidth: chipFit.minWidth } : undefined}
             {...fit}
             onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close();
@@ -4408,7 +4454,9 @@ export function MissionChip({
                 {glyph ?? <ProjectsIcon className="mj_MissionChip_flag" aria-hidden="true" />}
                 <span className="mj_MissionChip_num">{label.number}</span>
                 {/* Always rendered, empty when unused: the chip's grid has a fixed column for each. */}
-                <span className={`mj_MissionChip_name${chipFit.nameFits ? "" : " mj_MissionChip_name_hidden"}`}>
+                <span
+                    className={`mj_MissionChip_name${inMeta || chipFit.nameFits ? "" : " mj_MissionChip_name_hidden"}`}
+                >
                     {label.name ?? ""}
                 </span>
                 <span className="mj_MissionChip_more">{label.others > 0 ? `+${label.others}` : ""}</span>
@@ -4531,21 +4579,15 @@ function ChatHeader({
     const boxName = skin?.headerBoxName(state, conversation);
     const displayMode = useDisplayMode(client);
     const headerDetails = HEADER_MODEL_IN_DEVELOPER && displayMode === "developer";
-    // Quiet keeps Compact out of the header row: it is the ⋯ menu's second entry.
+    // Quiet keeps Compact in the overflow menu.
     const compactInMenu = !!skin && displayMode === "quiet";
     const room = !!(skin && conversation && skin.isRoomConversation(conversation));
-    const compactButton = context && (
-        <CompactButton
-            client={client}
-            contextTokens={context.tokens}
-            iconOnly={controlsFolded || !!skin}
-            glyph={skin && <skin.CompactGlyph />}
-        />
+    const compactButton = !skin && context && (
+        <CompactButton client={client} contextTokens={context.tokens} iconOnly={controlsFolded} />
     );
     const usageNow = useMinuteClock();
     const usageCompact = skin?.headerUsageCompact(client, !!context);
-    // Phone usage lives in the ⋯ menu, independently of the action fold steps.
-    const narrow = !!(skin && collapse.narrow);
+    const narrow = !!skin && phone;
     // The new look's desktop row fits by priority (header-fit); the phone keeps its fold steps.
     const desktop = !!skin && !narrow;
     const roomCount = useConversationRooms(state, convoId ?? "").length;
@@ -4554,9 +4596,22 @@ function ChatHeader({
     const kind = conversation ? workerKind(conversation) : null;
     const codex = kind === "codex";
     const coordinatorChat = !!convoId && convoId === state.coordinatorConvoId;
+    const regularPhone = narrow && !coordinatorChat;
     const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
     const weekly = skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow) ?? [];
     const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length) || weekly.length > 0;
+    const phoneUsageMeters =
+        narrow &&
+        skin.usagePanelMeters({
+            boxStatus,
+            boxStatuses: state.boxStatuses,
+            boxId: conversation?.agent_device_id ?? -1,
+            agentKind: conversation?.agent_kind,
+            meters,
+            now: usageNow,
+        });
+    const hasPhoneUsage =
+        !!phoneUsageMeters && (phoneUsageMeters.limits.length > 0 || phoneUsageMeters.vitals.length > 0);
     const hasCompact = !!context;
     // The row's meters: Context over the 5-hour window | the weeks. The box report supplies the
     // lines the session does not carry (every Codex line); a window already reset is left out.
@@ -4591,35 +4646,40 @@ function ChatHeader({
               }
             : undefined;
     const desktopFit = desktop ? (fit && fit.step === 0 ? fit : estimate) : undefined;
+    const phoneFit = narrow && coordinatorChat && fit && fit.step > 0 ? fit : undefined;
     const hiddenItems = new Set<string>(desktopFit?.hidden ?? []);
+    const phoneHidden: readonly string[] = phoneFit?.hidden ?? ["media", "gauge", "tasks", "compact"];
     const fitProps = (key: string): HeaderFitProps | undefined =>
-        desktop ? { "data-header-item": key, hidden: hiddenItems.has(key) } : undefined;
+        skin
+            ? { "data-header-item": key, hidden: narrow ? phoneHidden.includes(key) : hiddenItems.has(key) }
+            : undefined;
     useLayoutEffect(() => {
-        if (!skin || !headerRef.current) return;
-        return skin.observeHeaderFit(headerRef.current, hasCompact && !compactInMenu, false, setFit);
-    }, [skin, hasCompact, compactInMenu, narrow]);
-    // The phone's fold step: measured, else the pane-width bands.
-    const step = skin && !desktop ? (fit && fit.step > 0 ? fit.step : (collapse.step ?? 0)) : 0;
-    const [filesFor, setFilesFor] = useState<string>();
-    const closeFiles = useCallback(() => setFilesFor(undefined), []);
+        if (!skin || regularPhone || !headerRef.current) return;
+        return skin.observeHeaderFit(headerRef.current, setFit);
+    }, [skin, narrow, regularPhone]);
     const tasksOpen = chatSidePane(state)?.kind === "tasks";
+    const tasksCount = useMemo(
+        () => (state.inboxItems ?? []).filter((item) => item.origin_convo_id === convoId && needsUser(item)).length,
+        [state.inboxItems, convoId],
+    );
     const headline = missionLinks.length ? chipHeadline(missionSections(missionLinks)) : null;
     const narrowItems = skin?.narrowHeaderItems(
         client,
         convoId,
-        // Rooms never sit in the header of the new look: they are the first entry of ⋯.
+        // Joined rooms are always accessible in the new look’s overflow menu.
         [
-            ...(desktop ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])] : skin.phoneHiddenItems(step)),
+            ...(desktop
+                ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])]
+                : phoneHidden.filter((key) => key !== "gauge" || hasPhoneUsage)),
             "rooms",
             ...(compactInMenu ? ["compact"] : []),
         ],
         hasCompact,
-        narrow && hasMeters,
-        setFilesFor,
         phone,
         roomCount,
         {
             onTasks: () => client.toggleChatTasks(!tasksOpen),
+            tasksCount,
             mission: headline
                 ? {
                       label: `Mission #${headline.num} · ${headline.title}`,
@@ -4636,6 +4696,7 @@ function ChatHeader({
                 conversation?.agent_device_id == null ? undefined : state.boxAvatars?.[conversation.agent_device_id]
             }
             room={room}
+            peopleRoom={room && state.events.some((event) => isPersonSender(event.sender))}
             coordinator={coordinatorChat}
             running={runState === "running"}
         />
@@ -4666,8 +4727,46 @@ function ChatHeader({
                 )}
             </>
         ) : undefined;
+    const mediaButton = conversation && (
+        <MediaBrowserButton
+            key={`media:${conversation.id}`}
+            client={client}
+            convoId={conversation.id}
+            glyph={skin && <skin.FilesGlyph />}
+            fit={fitProps("media")}
+        />
+    );
+    const tasksButton = conversation && (
+        <ChatTasksButton
+            client={client}
+            open={tasksOpen}
+            needsYou={tasksCount}
+            glyph={skin && <skin.TasksGlyph />}
+            fit={fitProps("tasks")}
+        />
+    );
+    const fittedCompact = skin && context && !compactInMenu && (narrow || !coordinatorChat) && (
+        <CompactButton
+            client={client}
+            contextTokens={context.tokens}
+            iconOnly
+            glyph={<skin.CompactGlyph />}
+            fit={fitProps("compact")}
+        />
+    );
     const shellNavigation = useContext(MoreNavigationContext);
     const backToProject = shellNavigation?.projectChatBack && shellNavigation.canBack;
+    const missionChip = conversation && missionLinks.length > 0 && (
+        <MissionChip
+            client={client}
+            conversation={conversation}
+            links={missionLinks}
+            glyph={skin && <skin.MissionGlyph />}
+            compactName={narrow && hasMeters}
+            inMeta={regularPhone}
+            fit={desktop ? fitProps("mission") : undefined}
+        />
+    );
     return (
         <HeaderShell
             mode="parent"
@@ -4684,8 +4783,8 @@ function ChatHeader({
                     (namedTitle ?? (splitTitle(conversationTitle(conversation)).title || title))
                 ) : undefined
             }
-            // A phone's chat header goes without the avatar: the status sheet is in the ⋯ menu, and
-            // the busy dot sits before the box name. The Coordinator keeps its avatar and its tap.
+            // A phone's chat header goes without the avatar: Usage opens the status sheet, and the busy dot
+            // sits before the box name. The Coordinator keeps its avatar and its tap.
             avatar={
                 skin && phone && conversation && !coordinatorChat ? undefined : skin && phone && conversation ? (
                     <skin.PhoneStatusAvatar
@@ -4709,6 +4808,7 @@ function ChatHeader({
                 skin ? (
                     <skin.ChatHeaderMeta
                         boxName={boxName}
+                        missionChip={regularPhone ? missionChip : undefined}
                         agent={desktop && headerDetails ? agentName : undefined}
                         model={headerDetails ? status?.model : undefined}
                         effort={headerDetails ? (desktop ? status?.effort : effortLabel) : undefined}
@@ -4744,20 +4844,16 @@ function ChatHeader({
                 )
             }
             hasSubtitle={Boolean(
-                status?.model || status?.workdir || status?.email || runState || browserTools || room || boxName,
+                status?.model ||
+                status?.workdir ||
+                status?.email ||
+                runState ||
+                browserTools ||
+                room ||
+                boxName ||
+                (regularPhone && missionChip),
             )}
-            titleAccessory={
-                conversation && missionLinks.length > 0 ? (
-                    <MissionChip
-                        client={client}
-                        conversation={conversation}
-                        links={missionLinks}
-                        glyph={skin && <skin.MissionGlyph />}
-                        compactName={!desktop && step >= 2 && hasMeters}
-                        fit={fitProps("mission")}
-                    />
-                ) : undefined
-            }
+            titleAccessory={regularPhone ? undefined : missionChip}
             rightControls={skin ? undefined : compactButton}
             persistentControls={
                 // Keyed by conversation id so a selection change while the menu is open
@@ -4766,27 +4862,14 @@ function ChatHeader({
                 headerControlsInOrder(
                     skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />,
 
-                    skin && hasMeters && (
+                    desktop && hasMeters && (
                         <skin.UsageGaugeButton
                             Disclosure={HeaderDisclosure}
                             panel={usagePanel}
-                            hidden={desktop ? hiddenItems.has("gauge") : undefined}
+                            hidden={hiddenItems.has("gauge")}
                         />
                     ),
-                    context &&
-                        !compactInMenu &&
-                        (desktop
-                            ? !coordinatorChat && (
-                                  <CompactButton
-                                      client={client}
-                                      contextTokens={context.tokens}
-                                      iconOnly
-                                      glyph={<skin.CompactGlyph />}
-                                      fit={fitProps("compact")}
-                                  />
-                              )
-                            : step < 4 && compactButton),
-
+                    desktop && fittedCompact,
                     !skin && !controlsFolded && (
                         <RoomsControl
                             key={`rooms-${conversation.id}`}
@@ -4795,32 +4878,8 @@ function ChatHeader({
                             conversation={conversation}
                         />
                     ),
-                    <>
-                        {(desktop || step < 5) && (
-                            <MediaBrowserButton
-                                key={`media:${conversation.id}`}
-                                client={client}
-                                convoId={conversation.id}
-                                glyph={skin && <skin.FilesGlyph />}
-                                fit={fitProps("media")}
-                            />
-                        )}
-                        {filesFor === conversation.id && (
-                            <MediaBrowserPortal
-                                key={`media-menu:${conversation.id}`}
-                                client={client}
-                                convoId={conversation.id}
-                                onClose={closeFiles}
-                            />
-                        )}
-                    </>,
-                    <ChatTasksButton
-                        client={client}
-                        state={state}
-                        convoId={conversation.id}
-                        glyph={skin && <skin.TasksGlyph />}
-                        fit={fitProps("tasks")}
-                    />,
+                    !narrow && mediaButton,
+                    !narrow && tasksButton,
                     !skin && (
                         <ConvoNotifyBell
                             key={`notify-${conversation.id}`}
@@ -4834,25 +4893,38 @@ function ChatHeader({
                         client={client}
                         conversation={conversation}
                         state={state}
-                        fitHidden={desktop ? desktopFit?.hidden : undefined}
+                        fitHidden={narrow ? phoneHidden : desktopFit?.hidden}
+                        phoneUsage={hasPhoneUsage ? fitProps("gauge") : undefined}
+                        foldedTasksCount={narrow && phoneHidden.includes("tasks") ? tasksCount : 0}
+                        phoneControls={
+                            narrow && coordinatorChat
+                                ? (usage) => (
+                                      <>
+                                          {mediaButton}
+                                          {usage}
+                                          {tasksButton}
+                                          {fittedCompact}
+                                      </>
+                                  )
+                                : undefined
+                        }
                         statusEntry={
                             !!skin &&
-                            !hasMeters &&
+                            !(narrow ? hasPhoneUsage : hasMeters) &&
                             !((conversation.agent_kind === "claude" || !conversation.agent_kind) && kind !== "codex")
                         }
+                        foldedItems={narrowItems}
                         extras={
-                            skin
-                                ? narrowItems
-                                : controlsFolded
-                                  ? (pick) => (
-                                        <OverflowRoomsAndNotify
-                                            client={client}
-                                            state={state}
-                                            conversation={conversation}
-                                            onPick={pick}
-                                        />
-                                    )
-                                  : undefined
+                            !skin && controlsFolded
+                                ? (pick) => (
+                                      <OverflowRoomsAndNotify
+                                          client={client}
+                                          state={state}
+                                          conversation={conversation}
+                                          onPick={pick}
+                                      />
+                                  )
+                                : undefined
                         }
                         glyph={skin && <skin.MoreGlyph />}
                     />,
@@ -4942,10 +5014,12 @@ function MediaBrowserButton({
 function MediaBrowserPortal({
     client,
     convoId,
+    opener,
     onClose,
 }: {
     client: MatronJournalClient;
     convoId: string;
+    opener?: HTMLElement | null;
     onClose: () => void;
 }): React.ReactElement {
     // A Files row: the chat's own file chip, so a file opens the same way it does in the chat.
@@ -4966,7 +5040,13 @@ function MediaBrowserPortal({
         [client],
     );
     return createPortal(
-        <MediaBrowserSheet client={client} convoId={convoId} renderFile={renderFile} onClose={onClose} />,
+        <MediaBrowserSheet
+            client={client}
+            convoId={convoId}
+            opener={opener}
+            renderFile={renderFile}
+            onClose={onClose}
+        />,
         document.body,
     );
 }
@@ -4975,23 +5055,18 @@ function MediaBrowserPortal({
 // wait on the user, from the app-wide open items that already feed the For you badge.
 function ChatTasksButton({
     client,
-    state,
-    convoId,
+    open,
+    needsYou,
     glyph,
     fit,
 }: {
     client: MatronJournalClient;
-    state: ClientState;
-    convoId: string;
+    /** Pressed only while the slot beside the chat shows Tasks. */
+    open: boolean;
+    needsYou: number;
     glyph?: React.ReactNode;
     fit?: HeaderFitProps;
 }): React.ReactElement {
-    const needsYou = useMemo(
-        () => (state.inboxItems ?? []).filter((item) => item.origin_convo_id === convoId && needsUser(item)).length,
-        [state.inboxItems, convoId],
-    );
-    // Pressed only while the slot beside the chat shows the Tasks pane (a subagent there wins).
-    const open = chatSidePane(state)?.kind === "tasks";
     return (
         <button
             type="button"
@@ -5060,7 +5135,7 @@ function SubChatHeader({
             titleNode={
                 namedTitle ?? (selected ? <TaggedTitle conversation={selected} agents={state.agents} /> : undefined)
             }
-            titleGlyph="↳"
+            titleGlyph={<V6Icon name={skin ? "branch" : "helper"} />}
             titleBadge={<span className="mj_HeaderSubagentBadge">subagent</span>}
             subtitle={
                 <>
@@ -5480,7 +5555,7 @@ function AgentChatRequestCard({
     if (skin)
         return (
             <skin.SystemCard
-                icon="↔"
+                icon={<skin.RoomsGlyph />}
                 title={`${request.fromName || "Assistant"} · ${request.ask === "join" ? "Join chat" : "Chat request"}${request.topic ? " · " + request.topic : ""}`}
                 where={request.toName}
                 status={
@@ -6413,6 +6488,7 @@ export function EventContent({
     coordinatorDecisions = EMPTY_COORDINATOR_DECISIONS,
     itemCards = EMPTY_ITEM_CARD_FOLD,
     isReadOnly = false,
+    cornerReply = false,
     queueEvents,
     voiceNoteWords,
 }: {
@@ -6425,6 +6501,8 @@ export function EventContent({
     coordinatorDecisions?: ReadonlyMap<string, CoordinatorDecision>;
     itemCards?: ItemCardFold;
     isReadOnly?: boolean;
+    /** Render the new look's Reply control on a timeline text bubble. */
+    cornerReply?: boolean;
     queueEvents?: readonly JournalEvent[];
     /** A voice note's words from the bridge's copy of them (foldVoiceNotes). */
     voiceNoteWords?: string;
@@ -6482,6 +6560,9 @@ export function EventContent({
             }
             const content = (
                 <div className="mj_Markdown">
+                    {cornerReply && skin && !isReadOnly && !failedNotice && body.trim() && (
+                        <skin.QuoteReplyCorner key={event.convo_id} event={event} />
+                    )}
                     {/* A Coordinator briefing (payload.briefing_id) is an ordinary text event in the
                         Coordinator conversation; a small badge says what it is. */}
                     {asString(event.payload.briefing_id) ? <span className="mj_BriefingBadge">Briefing</span> : null}
@@ -6825,6 +6906,7 @@ function EventRow({
                                 coordinatorDecisions={coordinatorDecisions}
                                 itemCards={itemCards}
                                 isReadOnly={isReadOnly}
+                                cornerReply={!noticeRow}
                                 queueEvents={queueEvents}
                                 voiceNoteWords={voiceNoteWords}
                             />
@@ -7124,6 +7206,7 @@ function AgentTurnRow({
                 coordinatorDecisions={coordinatorDecisions}
                 itemCards={itemCards}
                 isReadOnly={isReadOnly}
+                cornerReply
                 queueEvents={queueEvents}
             />
         </TurnBlock>

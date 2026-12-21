@@ -99,6 +99,35 @@ async function openSheet(look: boolean): Promise<HTMLElement> {
 }
 
 describe("media browser sheet look", () => {
+    it("returns focus to ⋯ after opening Media from the phone menu", async () => {
+        const viewport = jest.replaceProperty(window, "innerWidth", 320);
+        try {
+            const client = signedInClient();
+            jest.spyOn(client, "conversationEvents").mockResolvedValue([]);
+            await act(async () => {
+                setLook("chats", "new");
+                setLook("shell", "new");
+                await loadChatsSkin();
+                root.render(<MatronApp client={client} />);
+            });
+            const overflow = container.querySelector<HTMLButtonElement>(".mj_HeaderOverflowTrigger")!;
+            await act(async () => overflow.click());
+            const media = [
+                ...document.querySelectorAll<HTMLButtonElement>('.mj_ConversationMenu [role="menuitem"]'),
+            ].find((item) => item.textContent === "Media")!;
+            media.focus();
+            await act(async () => media.click());
+            expect(media.isConnected).toBe(false);
+            const sheet = document.querySelector<HTMLElement>(".mj_MediaBrowser")!;
+            expect(document.activeElement).toBe(sheet.querySelector('[role="tab"]'));
+            await act(async () => sheet.querySelector<HTMLButtonElement>(".mj_MediaBrowser_done")!.click());
+            expect(document.querySelector(".mj_MediaBrowser")).toBeNull();
+            expect(document.activeElement).toBe(overflow);
+        } finally {
+            viewport.restore();
+        }
+    });
+
     it("carries the new look on its portaled root when the Chats look is on", async () => {
         const scrim = await openSheet(true);
         expect(scrim).not.toBeNull();

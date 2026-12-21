@@ -123,7 +123,12 @@ try {
                     await send("One more.");
                     check(`${tag} pill back after a second send`, await pill.isVisible(), null);
                     await panel.hover();
-                    await page.mouse.wheel(0, 100000);
+                    // Use successive wheel gestures across the windowed rows. A single oversized
+                    // wheel can stop short in WebKit when the mounted range changes mid-scroll.
+                    for (let step = 0; step < 12 && (await metrics(panel)).gap > 1; step++) {
+                        await page.mouse.wheel(0, 600);
+                        await page.waitForTimeout(150);
+                    }
                     await settle(page);
                     const byHand = await metrics(panel);
                     check(`${tag} hand scroll reaches the foot`, byHand.gap <= 1, byHand);

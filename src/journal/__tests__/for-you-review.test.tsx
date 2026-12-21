@@ -249,7 +249,7 @@ describe("new-look style rules", () => {
 });
 
 describe("the new look's item detail header on a phone", () => {
-    it("keeps the kind word in its own span, read out but hidden at phone width", () => {
+    it("hides the kind word on a phone and exposes its label on the glyph", () => {
         setLook("for-you", "new");
         const client = new MatronJournalClient();
         const opened = fixtureTrackerItem(ITEMS, 106)!;
@@ -263,18 +263,19 @@ describe("the new look's item detail header on a phone", () => {
         act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
         const head = container.querySelector(".mn_FyDetail .mj_TrackerItemHead_kind")!;
         expect(head.textContent).toBe("#106 · Question");
-        expect(head.querySelector(".mj_TrackerItemHead_kindWord")?.textContent).toBe(" · Question");
+        const kindWord = head.querySelector(".mj_TrackerItemHead_kindWord");
+        expect(kindWord?.textContent).toBe(" · Question");
+        expect(kindWord?.getAttribute("aria-hidden")).toBe("true");
+        expect(head.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Question");
 
         let hidden = false;
         postcss.parse(readFileSync(`${NEW_DIR}/for-you/item-detail.pcss`, "utf8")).walkAtRules("container", (at) => {
             if (!/fy \(max-width: 700px\)/.test(at.params)) return;
             at.walkRules((rule) => {
                 if (!rule.selectors.some((sel) => sel.endsWith(".mn_FyDetail .mj_TrackerItemHead_kindWord"))) return;
-                const decls = Object.fromEntries(
-                    rule.nodes.flatMap((n) => (n.type === "decl" ? [[n.prop, n.value]] : [])),
+                hidden = rule.nodes.some(
+                    (node) => node.type === "decl" && node.prop === "display" && node.value === "none",
                 );
-                hidden =
-                    decls.position === "absolute" && decls["clip-path"] === "inset(50%)" && decls.display !== "none";
             });
         });
         expect(hidden).toBe(true);

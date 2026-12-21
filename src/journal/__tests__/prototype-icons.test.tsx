@@ -9,7 +9,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { CheckIcon, SearchIcon } from "../icons";
 import { KindGlyph, StatusGlyph } from "../new/primitives/primitives";
-import { JumpGlyph, PlayGlyph, SendGlyph, StopGlyph } from "../new/chats/ChatScreen";
+import { JumpGlyph, PlayGlyph, RoomsGlyph, SendGlyph, StopGlyph } from "../new/chats/ChatScreen";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,5 +65,21 @@ test("proposal ring glyphs, jump, playback and composer controls", async () => {
         ]),
     );
     expect(host.querySelector(".mn_StopGlyph rect")?.getAttribute("fill")).toBe("currentColor");
+    await act(async () => root.unmount());
+});
+
+test("the agent-room glyph uses the prototype stroke and a two-way arrow inside the bubble", async () => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await act(async () => root.render(<RoomsGlyph />));
+    const glyph = host.querySelector("svg")!;
+    expect(glyph.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(glyph.getAttribute("stroke-width")).toBe("1.5");
+    expect(glyph.getAttribute("stroke-linecap")).toBe("round");
+    expect(glyph.getAttribute("stroke-linejoin")).toBe("round");
+    expect(Array.from(glyph.querySelectorAll("path"), (path) => path.getAttribute("d"))).toEqual([
+        "M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4h-.5A2.5 2.5 0 0 1 5 12.5z",
+        "M8.5 9.5h7m-5-2-2 2 2 2m3-4 2 2-2 2",
+    ]);
     await act(async () => root.unmount());
 });

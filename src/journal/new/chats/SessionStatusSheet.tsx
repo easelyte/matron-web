@@ -28,6 +28,7 @@ export interface SessionStatusSheetProps {
     meters: NonNullable<SessionStatus["limits"]>;
     now: number;
     onCompact?: () => void;
+    fallbackOpenerRef?: React.RefObject<HTMLElement | null>;
     onClose: () => void;
 }
 
@@ -42,10 +43,11 @@ export function SessionStatusSheet({
     meters,
     now,
     onCompact,
+    fallbackOpenerRef,
     onClose,
 }: SessionStatusSheetProps): React.ReactElement {
     const scrim = useRef<HTMLDivElement>(null);
-    useFocusTrap(scrim);
+    useFocusTrap(scrim, fallbackOpenerRef);
     const [picking, setPicking] = useState(false);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);

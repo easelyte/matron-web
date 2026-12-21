@@ -15,16 +15,9 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { PrototypeIcon } from "../prototype-icon";
 
 import type { MatronJournalClient } from "../../client";
-import {
-    CloseIcon,
-    CompactIcon,
-    CompressIcon,
-    RingIcon,
-    ConversationsIcon,
-    Icon,
-    MediaBrowserIcon,
-    SearchIcon,
-} from "../../icons";
+import { CloseIcon, CompactIcon, CompressIcon, RingIcon, Icon, MediaBrowserIcon, SearchIcon } from "../../icons";
+import { requestQuoteReply } from "../../quote-reply";
+import { ReplyIcon } from "../../reply-icon";
 import {
     compactTokens,
     formatSampleAge,
@@ -36,6 +29,7 @@ import {
 } from "../../status";
 import { isWeekLine, weeklyForBox } from "../boxes/model";
 import type { BoxStatus, ClientState, JournalEvent, SessionStatus } from "../../types";
+import { NeedsYouBadge } from "../../tracker/glyphs";
 import { type OpeningTap, trackOpeningPointer } from "../../use-dismissable-popover";
 import { useSessionStatusSheet } from "./use-session-status-sheet";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
@@ -44,6 +38,21 @@ import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import { CoordinatorIcon } from "../shell/rail-icons";
 import { boxInitial, boxSlot, isRoomConversation } from "./model";
 import { modelEffortLine } from "./screen-model";
+
+/** Mount with the chat skin so a transcript needs only one deferred Reply layer. */
+export function QuoteReplyCorner({ event }: { event: JournalEvent }): React.ReactElement {
+    return (
+        <button
+            type="button"
+            className="mj_QuoteReplyHover mj_QuoteReplyCorner"
+            aria-label="Reply"
+            title="Reply"
+            onClick={({ currentTarget }) => requestQuoteReply(event, currentTarget)}
+        >
+            <ReplyIcon aria-hidden />
+        </button>
+    );
+}
 
 /**
  * The chat's 36px avatar: the box's initial in the box colour, or the chat glyph for a room, with
@@ -54,6 +63,7 @@ export function ChatAvatar({
     boxName,
     boxAvatar,
     room = false,
+    peopleRoom = false,
     coordinator = false,
     running = false,
 }: {
@@ -61,6 +71,7 @@ export function ChatAvatar({
     boxName?: string;
     boxAvatar?: string | null;
     room?: boolean;
+    peopleRoom?: boolean;
     coordinator?: boolean;
     running?: boolean;
 }): React.ReactElement {
@@ -74,7 +85,7 @@ export function ChatAvatar({
             {coordinator ? (
                 <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
             ) : room ? (
-                <ConversationsIcon />
+                <PrototypeIcon name={peopleRoom ? "users" : "agentRoom"} />
             ) : (
                 <Avatar client={client} mediaId={boxAvatar} fallback={boxInitial(boxName)} />
             )}
@@ -116,6 +127,7 @@ export function PhoneStatusAvatar({
  */
 export function ChatHeaderMeta({
     boxName,
+    missionChip,
     agent,
     model,
     effort,
@@ -126,6 +138,7 @@ export function ChatHeaderMeta({
     tail,
 }: {
     boxName?: string;
+    missionChip?: React.ReactNode;
     /** The agent is working: the dot before the box name blinks (a phone's busy mark). */
     busy?: boolean;
     /** "Claude" or "Codex"; the desktop row only. */
@@ -156,6 +169,7 @@ export function ChatHeaderMeta({
                     {boxName && <span className="mn_ChatMeta_boxName">{boxName}</span>}
                 </span>
             )}
+            {missionChip}
             {agent && hidden && !room && (
                 <span className="mn_ChatMeta_part mn_ChatMeta_agent" title={agent} {...fit("agent")}>
                     {agent}
@@ -211,6 +225,10 @@ export function GaugeGlyph(): React.ReactElement {
     return <PrototypeIcon name="gauge" />;
 }
 
+export function UsageGlyph(): React.ReactElement {
+    return <RingIcon />;
+}
+
 /** The header's Tasks, Files, Compact and ⋯ drawings, at the design's 1.5 stroke. */
 export function TasksGlyph(): React.ReactElement {
     return <PrototypeIcon name="tasks" />;
@@ -233,8 +251,11 @@ export function MoreGlyph(): React.ReactElement {
     return <PrototypeIcon name="more" />;
 }
 
-/** The Rooms button's glyph: two people. */
 export function RoomsGlyph(): React.ReactElement {
+    return <PrototypeIcon name="agentRoom" />;
+}
+
+export function PeopleGlyph(): React.ReactElement {
     return <PrototypeIcon name="users" />;
 }
 
@@ -319,18 +340,14 @@ export function SenderInitial({
     );
 }
 
-/**
- * The ⋯ menu's first items: the header actions that have moved out of the row, with the names and
- * actions of the buttons they stand in for. A missing handler hides its item. The desktop lists
- * them in the row's priority order (Tasks, Media, Compact, Rooms, the mission, then Session status
- * once its gauge has left); the phone keeps Rooms, Media, Usage and Compact.
- */
-export function NarrowHeaderItems({
+/** Render the folded actions so the overflow can place them in their menu groups. */
+function foldedHeaderRows({
     onFiles,
     onRooms,
     onCompact,
     onUsage,
     onTasks,
+    tasksCount,
     mission,
     phone,
     roomCount,
@@ -340,10 +357,11 @@ export function NarrowHeaderItems({
     onCompact?: () => void;
     onUsage?: (event: React.MouseEvent) => void;
     onTasks?: () => void;
+    tasksCount?: number;
     mission?: { label: string; open: () => void };
     phone: boolean;
     roomCount: number;
-}): React.ReactElement {
+}) {
     const files = onFiles && (
         <button
             className="mj_ConversationMenu_item"
@@ -372,7 +390,7 @@ export function NarrowHeaderItems({
             onPointerCancel={trackOpeningPointer}
             onClick={onUsage}
         >
-            {phone ? <RingIcon /> : <GaugeGlyph />}
+            {phone ? <UsageGlyph /> : <GaugeGlyph />}
             {phone ? "Usage" : "Session status"}
         </button>
     );
@@ -390,43 +408,20 @@ export function NarrowHeaderItems({
             Rooms · {roomCount}
         </button>
     );
-    return (
-        <>
-            {rooms}
-            {compact}
-            {phone ? (
-                <>
-                    {files}
-                    {usage}
-                </>
-            ) : (
-                <>
-                    {onTasks && (
-                        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onTasks}>
-                            <TasksGlyph />
-                            Tasks and decisions
-                        </button>
-                    )}
-                    {files}
-                    {mission && (
-                        <button
-                            className="mj_ConversationMenu_item"
-                            type="button"
-                            role="menuitem"
-                            onClick={mission.open}
-                        >
-                            <MissionGlyph />
-                            {mission.label}
-                        </button>
-                    )}
-                    {usage}
-                </>
-            )}
-            {!phone && (onRooms || onCompact || onFiles || onUsage || onTasks || mission) && (
-                <div className="mj_OverflowSection_separator" role="separator" />
-            )}
-        </>
+    const tasks = onTasks && (
+        <button className="mj_ConversationMenu_item mn_HeaderTasksItem" type="button" role="menuitem" onClick={onTasks}>
+            <TasksGlyph />
+            <span>Tasks and decisions</span>
+            <NeedsYouBadge count={tasksCount ?? 0} />
+        </button>
     );
+    const missionRow = mission && (
+        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={mission.open}>
+            <MissionGlyph />
+            {mission.label}
+        </button>
+    );
+    return { files, usage, tasks, mission: missionRow, rooms, compact };
 }
 
 // All mounted live chat captions and step cards share one clock. No wakeups while the
@@ -550,6 +545,56 @@ function UsageDetailRow({
     );
 }
 
+/** Meters shown in the usage details, including the box's account quotas and host vitals. */
+export function usagePanelMeters({
+    boxStatus,
+    boxStatuses,
+    boxId = -1,
+    agentKind,
+    meters,
+    now,
+}: {
+    boxStatus?: BoxStatus;
+    boxStatuses?: Record<number, BoxStatus>;
+    boxId?: number;
+    agentKind?: string | null;
+    meters: UsageMeter[];
+    now: number;
+}): { limits: { meter: UsageMeter; agent: string }[]; vitals: UsageMeter[] } {
+    // The box report carries both providers' quotas. Keep session context/vitals and
+    // fall back to session limits when the box has not reported that line.
+    const ownAgent = agentKind === "codex" ? "Codex" : "Claude";
+    const weekly = new Map(
+        weeklyForBox(boxId, { ...boxStatuses, [boxId]: boxStatus }, now).map(({ line }) => [line.id, line]),
+    );
+    const boxLines = (boxStatus?.limits?.lines ?? []).flatMap((line) => {
+        if (!isWeekLine(line)) return [line];
+        const selected = weekly.get(line.id);
+        weekly.delete(line.id);
+        return selected ? [selected] : [];
+    });
+    boxLines.push(...weekly.values());
+    const quotas = boxLines.map((meter) => ({
+        meter,
+        agent: meter.id.startsWith("codex:") ? "Codex" : "Claude",
+    }));
+    const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
+    const limits = meters
+        .filter(
+            (meter) =>
+                meter.label.trim() &&
+                !isHost(meter) &&
+                (!isWeekLine(meter) || !((meter.resets_at_ms ?? new Date(meter.resets_at ?? "").getTime()) <= now)),
+        )
+        .map((meter) => ({
+            meter,
+            agent: meter.id === "context" ? "" : meter.id?.startsWith("codex:") ? "Codex" : ownAgent,
+        }))
+        .filter(({ meter, agent }) => !quotas.some((line) => line.agent === agent && line.meter.id === meter.id))
+        .concat(quotas.filter(({ meter }) => meter.label.trim()));
+    return { limits, vitals: meters.filter(isHost) };
+}
+
 /**
  * The usage details: a popover under the gauge button on a wide pane, a bottom sheet on a phone.
  * Context first (with Compact), then each limit with its reset, then the box's CPU and RAM.
@@ -582,37 +627,7 @@ export function UsagePanel({
     account?: string;
     before?: React.ReactNode;
 }): React.ReactElement {
-    // The box report carries both providers' quotas. Keep session context/vitals and
-    // fall back to session limits when the box has not reported that line.
-    const ownAgent = agentKind === "codex" ? "Codex" : "Claude";
-    const weekly = new Map(
-        weeklyForBox(boxId, { ...boxStatuses, [boxId]: boxStatus }, now).map(({ line }) => [line.id, line]),
-    );
-    const boxLines = (boxStatus?.limits?.lines ?? []).flatMap((line) => {
-        if (!isWeekLine(line)) return [line];
-        const selected = weekly.get(line.id);
-        weekly.delete(line.id);
-        return selected ? [selected] : [];
-    });
-    boxLines.push(...weekly.values());
-    const quotas = boxLines.map((meter) => ({
-        meter,
-        agent: meter.id.startsWith("codex:") ? "Codex" : "Claude",
-    }));
-    const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
-    const limits = meters
-        .filter(
-            (meter) =>
-                meter.label.trim() &&
-                !isHost(meter) &&
-                (!isWeekLine(meter) || !((meter.resets_at_ms ?? new Date(meter.resets_at ?? "").getTime()) <= now)),
-        )
-        .map((meter) => ({
-            meter,
-            agent: meter.id === "context" ? "" : meter.id?.startsWith("codex:") ? "Codex" : ownAgent,
-        }))
-        .filter(({ meter, agent }) => !quotas.some((line) => line.agent === agent && line.meter.id === meter.id))
-        .concat(quotas.filter(({ meter }) => meter.label.trim()));
+    const { limits, vitals } = usagePanelMeters({ boxStatus, boxStatuses, boxId, agentKind, meters, now });
     // Context, then the session and the week, then the per-model weeks.
     const lead = ["context", "session", "week_all"];
     const rank = (meter: UsageMeter): number => {
@@ -620,7 +635,6 @@ export function UsagePanel({
         return at < 0 ? lead.length : at;
     };
     limits.sort((a, b) => rank(a.meter) - rank(b.meter));
-    const vitals = meters.filter(isHost);
     // Name the agent on each meter only when the box reports both; one agent needs no prefix.
     const both = ["Claude", "Codex"].every((agent) => limits.some((line) => line.agent === agent));
     return (
@@ -771,67 +785,58 @@ export function headerUsageCompact(client: MatronJournalClient, hasContext: bool
 }
 
 /**
- * Bind the actions that have left the row (and the phone-only Usage entry) to the ⋯ menu. `hidden`
- * is the fit's list (the phone's steps map onto Rooms, Compact and Media; see phoneHiddenItems).
+ * Bind the actions that have left the row to the ⋯ menu.
  */
 export function narrowHeaderItems(
     client: MatronJournalClient,
     conversationId: string | undefined,
     hidden: readonly string[],
     hasCompact: boolean,
-    hasUsage: boolean,
-    openFiles: (id: string) => void,
     phone: boolean,
     roomCount: number,
-    desktop: { onTasks?: () => void; mission?: { label: string; open: () => void } } = {},
+    actions: {
+        onTasks?: () => void;
+        tasksCount?: number;
+        mission?: { label: string; open: () => void };
+    } = {},
 ):
     | ((
           pick: (run: () => void) => void,
           menu: {
-              dismiss: () => void;
+              openDialog: (run: () => void) => void;
+              openMedia: () => void;
               openRooms: (event: React.MouseEvent) => void;
               openUsage: (event: React.MouseEvent) => void;
           },
-      ) => React.ReactNode)
+      ) => ReturnType<typeof foldedHeaderRows>)
     | undefined {
     const moved = new Set(hidden);
     const foldRooms = moved.has("rooms") && roomCount > 0;
     const foldCompact = moved.has("compact") && hasCompact;
     const foldFiles = moved.has("media");
-    const foldTasks = !phone && moved.has("tasks") && desktop.onTasks;
-    const foldMission = !phone && moved.has("mission") && desktop.mission;
-    const foldUsage = hasUsage || (!phone && moved.has("gauge"));
+    const foldTasks = moved.has("tasks") && actions.onTasks;
+    const foldMission = !phone && moved.has("mission") && actions.mission;
+    const foldUsage = moved.has("gauge");
     if (!conversationId || !(foldRooms || foldFiles || foldCompact || foldUsage || foldTasks || foldMission))
         return undefined;
-    return (pick, menu) => (
-        <NarrowHeaderItems
-            phone={phone}
-            roomCount={roomCount}
-            onRooms={foldRooms ? menu.openRooms : undefined}
-            onTasks={foldTasks ? () => pick(desktop.onTasks!) : undefined}
-            mission={
-                foldMission ? { label: desktop.mission!.label, open: () => pick(desktop.mission!.open) } : undefined
-            }
-            onFiles={
-                foldFiles
-                    ? () => {
-                          menu.dismiss();
-                          openFiles(conversationId);
-                      }
-                    : undefined
-            }
-            onCompact={
-                foldCompact
-                    ? () =>
-                          pick(
-                              () =>
-                                  void client.sendMessage("/snap-compact", conversationId).catch((error) => {
-                                      console.warn("Snap-compact command failed to send:", error);
-                                  }),
-                          )
-                    : undefined
-            }
-            onUsage={foldUsage ? menu.openUsage : undefined}
-        />
-    );
+    return (pick, menu) =>
+        foldedHeaderRows({
+            phone,
+            roomCount,
+            onRooms: foldRooms ? menu.openRooms : undefined,
+            onTasks: foldTasks ? () => menu.openDialog(foldTasks) : undefined,
+            tasksCount: actions.tasksCount,
+            mission: foldMission ? { label: foldMission.label, open: () => pick(foldMission.open) } : undefined,
+            onFiles: foldFiles ? menu.openMedia : undefined,
+            onCompact: foldCompact
+                ? () =>
+                      pick(
+                          () =>
+                              void client.sendMessage("/snap-compact", conversationId).catch((error) => {
+                                  console.warn("Snap-compact command failed to send:", error);
+                              }),
+                      )
+                : undefined,
+            onUsage: foldUsage ? menu.openUsage : undefined,
+        });
 }

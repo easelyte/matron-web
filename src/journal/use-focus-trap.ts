@@ -17,9 +17,13 @@ const FOCUSABLE =
  * opened over another keeps its own cycle.
  *
  * On mount, focus moves into the dialog unless something inside already has it (an `autoFocus`
- * field); on unmount, focus returns to the element that had it before the dialog opened.
+ * field); on unmount, focus returns to the element that had it before the dialog opened, or to
+ * the supplied fallback if the opener is hidden or gone.
  */
-export function useFocusTrap(rootRef: RefObject<HTMLElement | null>): void {
+export function useFocusTrap(
+    rootRef: RefObject<HTMLElement | null>,
+    fallbackOpenerRef?: RefObject<HTMLElement | null>,
+): void {
     // Read during the first render: `autoFocus` fields take focus at commit, before any effect runs.
     const [opener] = useState(() => document.activeElement as HTMLElement | null);
     useEffect(() => {
@@ -65,7 +69,11 @@ export function useFocusTrap(rootRef: RefObject<HTMLElement | null>): void {
         document.addEventListener("keydown", onKey);
         return () => {
             document.removeEventListener("keydown", onKey);
-            if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
+            const target =
+                opener?.isConnected && opener !== document.body && !opener.closest("[hidden]")
+                    ? opener
+                    : fallbackOpenerRef?.current;
+            if (target?.isConnected) target.focus({ preventScroll: true });
         };
-    }, [rootRef, opener]);
+    }, [rootRef, opener, fallbackOpenerRef]);
 }

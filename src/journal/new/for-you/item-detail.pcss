@@ -48,11 +48,22 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Header line: kind and number, status, age, menu ---------- */
 
+[data-look="new"].mn_ForYouHost .mn_FyDetail .mj_TrackerDetail {
+    container: fyitem / inline-size;
+}
+
 [data-look="new"] .mn_FyDetail .mj_TrackerDetail_head {
     gap: var(--matron-space-3);
     min-height: 0;
     padding: calc(var(--matron-space-6) + var(--matron-space-1)) var(--mn-fy-side) 0;
     border-bottom: 0;
+}
+
+[data-look="new"].mn_ForYouHost .mn_FyDetail .mj_TrackerDetail_head {
+    --mn-fy-head-inset: calc(var(--matron-space-6) + var(--matron-space-1));
+    /* Put the spacing on the header, above the thread's overflow edge. */
+    flex: none;
+    padding-block: var(--mn-fy-head-inset);
 }
 
 /* FD-1: the age after the pill, then the More button at the right edge. */
@@ -73,6 +84,7 @@ Please see LICENSE files in the repository root for full details.
     display: inline-flex;
     align-items: center;
     gap: var(--matron-space-2);
+    flex-shrink: 1;
     min-width: 0;
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
@@ -113,15 +125,27 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @container fy (max-width: 700px) {
-    /* On a phone the header reads "#N" with no kind word (FD-1). The glyph shows the kind; screen
-       readers still hear the word. */
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kindWord {
-        position: absolute;
-        width: var(--mn-pending-sr-only);
-        height: var(--mn-pending-sr-only);
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
+        display: none;
+    }
+}
+
+@container fyitem (max-width: 540px) {
+    /* The link title can shrink at any width. At this pane width, reclaim the kind word's
+       space for the title; its glyph carries the accessible label. */
+    [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kindWord {
+        display: none;
+    }
+}
+
+@container fyitem (max-width: 400px) {
+    [data-look="new"].mn_ForYouHost:not([data-stacked]) .mj_TrackerDetail_head {
+        flex-wrap: wrap;
+    }
+
+    [data-look="new"].mn_ForYouHost:not([data-stacked]) .mj_TrackerDetail_head .mn_FyOwnerChat {
+        /* Let the title use the remaining room before allowing controls to wrap. */
+        flex: 1 1 0;
     }
 }
 
@@ -1023,6 +1047,10 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-row-title);
     }
 
+    [data-look="new"].mn_ForYouHost .mn_FyDetail .mj_TrackerDetail_head {
+        --mn-fy-head-inset: var(--matron-space-5);
+    }
+
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kind {
         margin-left: auto;
         font-size: var(--matron-type-row-title);
@@ -1102,6 +1130,10 @@ Please see LICENSE files in the repository root for full details.
         margin-top: calc(var(--matron-space-6) - var(--matron-space-4));
         font-size: var(--matron-type-row-title);
         line-height: var(--matron-line-row-title);
+    }
+
+    [data-look="new"].mn_ForYouHost .mn_FyDetail .mj_TrackerItemTitle {
+        margin-top: 0;
     }
 
     [data-look="new"] .mn_FyDetail .mj_TrackerItemBody,

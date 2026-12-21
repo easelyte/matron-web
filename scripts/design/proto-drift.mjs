@@ -744,6 +744,8 @@ try {
                             }
                             checks++;
                             let want = expected[role];
+                            // Both helper headers add a 16px branch icon and an 8px gap after the 13px inset.
+                            if (screen === "subagent" && role === "title" && want) want = { ...want, x: 37 };
                             if (platform === "iphone" && want) {
                                 // The approved item heading uses the 16px bar token.
                                 if (

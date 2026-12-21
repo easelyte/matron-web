@@ -261,6 +261,17 @@ describe("chats list, new look", () => {
         expect(label().textContent).toBe("Pinned1");
     });
 
+    it("uses the branch for a pinned helper without a custom emoji and for the parent's helper count", async () => {
+        await render(
+            signedInClient([convo("parent"), convo("helper", { parent_convo_id: "parent", title: "Review notes" })], {
+                journalPins: [pin("helper", 0)],
+            }),
+        );
+        await turnOn();
+        expect(panel().querySelector('section[aria-label="Pinned"] .mn_ChatAvatar .mj_V6Icon_branch')).not.toBeNull();
+        expect(panel().querySelector(".mn_ChatRow_subs_button svg circle")).not.toBeNull();
+    });
+
     it("separates the session title from the mission name only in the new look", async () => {
         await render(
             signedInClient([
@@ -526,7 +537,7 @@ describe("chats list, new look", () => {
 
         await act(async () => tab("rooms").click());
         expect(names()).toEqual(["A:1a ↔ B:2b"]);
-        expect(container.querySelector(".mn_ChatAvatar_room")).not.toBeNull();
+        expect(container.querySelectorAll(".mn_ChatAvatar_room svg path")).toHaveLength(2);
 
         await act(async () => tab("archived").click());
         expect(names()).toEqual(["Chat old"]);

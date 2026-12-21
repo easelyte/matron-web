@@ -214,7 +214,7 @@ const METRICS = // evaluated in page: (cfg) => metrics. cfg = selector map
                 ringColor: ring.borderTopColor,
             };
         }
-        const badge = h.querySelector(".mj_ChatTasksToggle .mj_TrackerNeedsYouBadge");
+        const badge = q(h, ".mj_ChatTasksToggle .mj_TrackerNeedsYouBadge")[0];
         if (badge) {
             const b = box(badge);
             const glyph = box(badge.closest("button").querySelector("svg"));
@@ -527,7 +527,7 @@ for (const theme of ["light", "dark"])
                 return {
                     header,
                     title: box(document.querySelector(".mj_ChatHeader_heading")),
-                    meta: box(document.querySelector(".mj_HeaderMeta")),
+                    boxChip: box(document.querySelector(".mn_ChatMeta_box")),
                     chip: box(document.querySelector(".mj_MissionChip_trigger")),
                     controls: box(document.querySelector(".mj_HeaderControls")),
                     buttons: [...document.querySelectorAll(".mj_HeaderControls button")]
@@ -536,6 +536,13 @@ for (const theme of ["light", "dark"])
                 };
             });
             const gaps = layout.buttons.slice(1).map((b, i) => b.l - layout.buttons[i].r);
+            const actions = await page
+                .locator(".mj_ChatHeader .mj_HeaderControls button:visible")
+                .evaluateAll((buttons) =>
+                    buttons.map((button) => button.getAttribute("aria-label")?.replace(/, \d+ need you$/, "")),
+                );
+            const expectedActions = ["Search in chat", "Conversation actions"];
+            if (!close(actions, expectedActions)) failures.push(`${name}: phone actions ${actions}`);
             const even = gaps.every((g) => Math.abs(g - gaps[0]) <= 1);
             if (!even || gaps.some((g) => g < 0)) failures.push(`${name}: phone actions not evenly spaced ${gaps}`);
             if (layout.buttons.at(-1).r > layout.header.r - 12)
@@ -543,7 +550,8 @@ for (const theme of ["light", "dark"])
             if (layout.title.r > layout.controls.l + 0.5) failures.push(`${name}: phone title runs into the actions`);
             if (layout.chip) {
                 if (layout.chip.t < layout.title.b - 1) failures.push(`${name}: phone chip is not on the meta line`);
-                if (layout.chip.l < layout.meta.r - 0.5) failures.push(`${name}: phone chip overlaps the box name`);
+                if (!close(layout.chip.l - layout.boxChip.r, 6))
+                    failures.push(`${name}: phone chip gap is ${layout.chip.l - layout.boxChip.r}px`);
                 if (layout.chip.r > layout.controls.l - 4) failures.push(`${name}: phone chip runs into the actions`);
             }
         }
@@ -554,15 +562,15 @@ for (const theme of ["light", "dark"])
         const titleX = fullGeometry[width].titleX;
         // Where this header differs from the prototype by design, the expectation is this header's
         // own ladder, not a skipped check: the mission chip (its gap while its number shows, its
-        // name from 507) and the button count (Rooms are in ⋯; a phone folds Compact below 413).
+        // name from 507 on wide layouts) and the button count (Rooms stay in ⋯).
         const detailPane = width >= 778 ? Math.max(416, width - 517) : width - 82;
         const chipRow = width <= 700 ? detailPane - 50 : detailPane;
         const own = {
             // A phone puts the chip on the meta line, so its distance from the title's end is not a
             // spacing there; the chip's own position is asserted below instead.
             ...(width === 390 ? {} : { titleChipGap: chipRow >= 467 ? 8 : null }),
-            chipNameVisible: chipRow >= 507,
-            btnN: width === 390 ? 4 : 6,
+            chipNameVisible: width === 390 || chipRow >= 507,
+            btnN: width === 390 ? 2 : 6,
         };
         for (const [key, want] of Object.entries({ ...EXPECTED[width], titleX, ...own })) {
             if ((SKIP[width] ?? []).includes(key) || LEFT_OUT.includes(key)) continue;
@@ -575,8 +583,11 @@ for (const theme of ["light", "dark"])
         const dark = theme === "dark";
         const surface = dark ? "rgb(28, 36, 49)" : "rgb(255, 255, 255)";
         const line = dark ? "rgb(44, 54, 70)" : "rgb(216, 209, 197)";
-        const checks = [
-            [
+        const checks = [];
+        if (width === 390) {
+            if (measured.badge) failures.push(`${name}: the folded Tasks control still shows its badge`);
+        } else {
+            checks.push([
                 measured.badge,
                 {
                     w: 17,
@@ -591,9 +602,7 @@ for (const theme of ["light", "dark"])
                     shadow: `${surface} 0px 0px 0px 2px`,
                 },
                 "Tasks badge",
-            ],
-        ];
-        if (width !== 390) {
+            ]);
             checks.push([
                 measured.avatarPaint,
                 {
@@ -682,8 +691,7 @@ for (const theme of ["light", "dark"])
  * Which items show at a pane width (the approved header ladder, header-fit.ts), measured on this
  * fixture. Each threshold is the narrowest pane that still shows the item:
  *   Week over Fable 1000, Context 860 (CPU and RAM never show in the row);
- *   the mission chip's name 507 and its parts 467. Rooms are the first entry of the ⋯ menu at every
- *   width and the subtitle is the box name alone outside Developer mode (no folder, no model), so
+ *   the mission chip's name 507 and its parts 467. Rooms stay in the ⋯ menu at every width and the subtitle is the box name alone outside Developer mode (no folder, no model), so
  *   Compact and Media stay in the row at every width measured here.
  * Session status (the gauge), Find and Tasks stay at every desktop width here. These replace the
  * earlier prototype's bands, whose meter grid kept CPU and RAM and swapped Week for a gauge.

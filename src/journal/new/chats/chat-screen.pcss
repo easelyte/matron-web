@@ -735,12 +735,17 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatHeader .mn_RoomsBadge,
-[data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge {
+[data-look="new"] .mj_ChatHeader :is(.mj_ChatTasksToggle, .mj_HeaderOverflowTrigger) .mj_TrackerNeedsYouBadge {
     position: absolute;
     top: var(--matron-badge-chat-offset-y);
     left: var(--matron-badge-chat-offset-x);
-    display: grid;
     right: auto;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_RoomsBadge,
+[data-look="new"] .mj_ChatHeader :is(.mj_ChatTasksToggle, .mj_HeaderOverflowTrigger) .mj_TrackerNeedsYouBadge,
+[data-look="new"].mj_HeaderMenu .mn_HeaderTasksItem .mj_TrackerNeedsYouBadge {
+    display: grid;
     padding: 0;
     min-width: var(--matron-height-badge);
     height: var(--matron-height-badge);
@@ -755,13 +760,18 @@ Please see LICENSE files in the repository root for full details.
     pointer-events: none;
 }
 
-/* The Tasks counter is a number only, anchored to the glyph rather than the button. */
-[data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge svg {
+[data-look="new"].mj_HeaderMenu .mn_HeaderTasksItem {
+    grid-template-columns: var(--matron-type-body) 1fr auto;
+}
+
+/* The Tasks counter uses the same number-only badge in the header and its menu. */
+[data-look="new"] .mj_ChatHeader :is(.mj_ChatTasksToggle, .mj_HeaderOverflowTrigger) .mj_TrackerNeedsYouBadge svg,
+[data-look="new"].mj_HeaderMenu .mn_HeaderTasksItem .mj_TrackerNeedsYouBadge svg {
     display: none;
 }
 
 @media (max-width: 599px) {
-    [data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge {
+    [data-look="new"] .mj_ChatHeader :is(.mj_ChatTasksToggle, .mj_HeaderOverflowTrigger) .mj_TrackerNeedsYouBadge {
         top: calc(-1 * var(--matron-border-hair));
     }
 }
@@ -1487,6 +1497,14 @@ Please see LICENSE files in the repository root for full details.
         line-height: var(--matron-line-header-title);
     }
 
+    /* The Coordinator's title gives way to Find, Your requests and ⋯. */
+    [data-look="new"][data-coordinator] > .mj_ChatHeader .mj_HeaderTitleCluster .mj_ChatHeader_heading {
+        display: block;
+        -webkit-line-clamp: none;
+        line-clamp: none;
+        white-space: nowrap;
+    }
+
     /* The mission chip joins the meta line, as its number alone, and the folder gives way. */
     [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow {
         grid-template-columns: minmax(0, max-content) auto;
@@ -1508,7 +1526,7 @@ Please see LICENSE files in the repository root for full details.
         grid-column: 2;
     }
 
-    [data-look="new"] .mj_ChatHeader .mj_MissionChip_name,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_MissionChip_name,
     [data-look="new"] .mj_ChatHeader .mj_MissionChip_more,
     [data-look="new"] .mj_ChatHeader .mn_ChatMeta_path {
         display: none;
@@ -1541,9 +1559,8 @@ Please see LICENSE files in the repository root for full details.
         text-overflow: ellipsis;
     }
 
-    /* Usage stays in the ⋯ menu on a phone. */
-    [data-look="new"] .mj_ChatHeader .mn_UsageGauge {
-        display: none;
+    [data-look="new"] .mj_ChatHeader .mn_PhoneHeaderActions {
+        display: contents;
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
@@ -1556,7 +1573,26 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-label);
     }
 
-    /* The controls: search, tasks and more, in one 44px row. */
+    /* A spanning title can widen the box's grid track even when the box itself is short.
+       Keep the regular chat's chips in one flex row so only the gap separates them. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderMeta:has(> .mj_MissionChip) {
+        overflow: visible;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderMeta > .mj_MissionChip {
+        flex: 0 1 auto;
+        overflow: visible;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatMeta_box:has(+ .mj_MissionChip) {
+        max-width: max(44%, calc(100% - 12ch));
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_MissionChip + .mn_ChatMeta_model {
+        flex-shrink: 1000;
+    }
+
+    /* The actions that fit and ⋯ share one 44px row. */
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
         height: var(--matron-height-glass);
         box-sizing: border-box;
@@ -3021,12 +3057,6 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-fill);
 }
 
-[data-look="new"] .mn_CoordinatorMenuShow {
-    border-block: var(--matron-border-hair) solid var(--matron-line-default);
-    margin-block: var(--matron-space-2);
-    padding-block: var(--matron-space-2);
-}
-
 [data-look="new"] .mn_CoordinatorMenuShow > div {
     padding: var(--matron-space-2) var(--matron-space-5);
     font-size: var(--matron-type-meta);
@@ -3053,6 +3083,59 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_QuoteReplyHover:focus-visible {
     background: var(--matron-surface-sunken);
     color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_EventTile:has(.mj_QuoteReplyCorner) {
+    --mn-reply-overhang: calc(var(--matron-size-control-small) / 2 + var(--matron-border-hair));
+}
+
+/* Give the agent button room in the row's gutter while keeping the message lane the same width. */
+[data-look="new"] .mj_EventTile[data-layout="bubble"][data-self="false"]:has(.mj_QuoteReplyCorner) {
+    margin-inline-end: calc(-1 * var(--mn-reply-overhang));
+    padding-inline-end: var(--mn-reply-overhang);
+}
+
+[data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_QuoteReplyCorner),
+[data-look="new"] [data-self="true"] .mj_EventTile_line:has(.mj_QuoteReplyCorner) {
+    position: relative;
+}
+
+[data-look="new"] [data-self="false"] .mj_EventTile_content:has(.mj_QuoteReplyCorner) {
+    overflow: visible;
+}
+
+[data-look="new"] .mj_QuoteReplyCorner {
+    position: absolute;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    /* Keep the agent's outline below the sender row, even on a short message. */
+    inset-block-start: calc(-1 * var(--matron-space-4));
+    inset-inline-end: calc(-1 * var(--mn-reply-overhang));
+    opacity: 0;
+    pointer-events: none;
+}
+
+[data-look="new"] [data-self="true"] .mj_QuoteReplyCorner {
+    inset-block-start: calc(var(--matron-size-control-small) / -2);
+    inset-inline: calc(-1 * var(--mn-reply-overhang)) auto;
+}
+
+[data-look="new"] [data-event-id]:is(:focus-visible, :focus-within:has(:focus-visible)) .mj_QuoteReplyCorner {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (hover: hover) {
+    [data-look="new"] [data-event-id]:is(:hover, :focus-within) .mj_QuoteReplyCorner {
+        opacity: 1;
+        pointer-events: auto;
+    }
 }
 
 [data-look="new"] .mj_QuoteReplySwipe {

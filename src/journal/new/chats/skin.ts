@@ -58,11 +58,16 @@ export {
     MoreGlyph,
     narrowHeaderItems,
     RoomsGlyph,
+    PeopleGlyph,
+    QuoteReplyCorner,
+    GaugeGlyph,
     SendGlyph,
     SenderInitial,
     StopGlyph,
     UsagePanel,
+    usagePanelMeters,
     UsageGaugeButton,
+    UsageGlyph,
     TasksGlyph,
     usageWord,
 } from "./ChatScreen";
@@ -85,7 +90,6 @@ export {
     namedChatTitle,
     newHeaderMeters,
     observeHeaderFit,
-    phoneHiddenItems,
 } from "./header-fit";
 export { ItemRef } from "./item-ref";
 export { SummaryBody, summaryBlocks } from "./SummaryBody";
@@ -117,7 +121,8 @@ export { readerInput, followReaderScroll } from "./reader-input";
 
 export {
     NotificationAction,
-    CoordinatorActions,
+    CoordinatorViewActions,
+    RoutinesAction,
     QuietToggle,
     RequestsBrowser,
     RequestsGlyph,

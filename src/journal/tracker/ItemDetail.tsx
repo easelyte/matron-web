@@ -2040,6 +2040,7 @@ function ItemThread({
     // The new look's header and facts (FD-1, FD-2, FD-4) and the first message's choice marker (FD-7).
     const headKind =
         item.kind === "question" && (item.consent || item.labels.includes(CONSENT_LABEL)) ? "approval" : item.kind;
+    const headKindLabel = headKind === "approval" ? "Approval" : kindLabel(item.kind);
     const pillStatus: DetailStatus = urgent
         ? "needs-you"
         : item.state === "closed"
@@ -2268,15 +2269,19 @@ function ItemThread({
                     {back ? <span className="mj_TrackerBack_text">{back}</span> : null}
                 </DetailBack>
                 <span className="mj_TrackerItemHead_kind" data-kind={variant === "new" ? headKind : undefined}>
-                    <span className="mj_TrackerItemHead_glyph" aria-hidden="true">
+                    <span
+                        className="mj_TrackerItemHead_glyph"
+                        role={variant === "new" ? "img" : undefined}
+                        aria-label={variant === "new" ? headKindLabel : undefined}
+                        aria-hidden={variant !== "new" || undefined}
+                    >
                         <TrackerGlyph kind={item.kind} />
                     </span>
                     #{item.num}
-                    {/* Its own span so the new look can drop the kind word on a phone (FD-1). */}
                     {tasksDetail ? null : (
-                        <span className="mj_TrackerItemHead_kindWord">
+                        <span className="mj_TrackerItemHead_kindWord" aria-hidden={variant === "new" || undefined}>
                             {" · "}
-                            {headKind === "approval" ? "Approval" : kindLabel(item.kind)}
+                            {headKindLabel}
                         </span>
                     )}
                 </span>

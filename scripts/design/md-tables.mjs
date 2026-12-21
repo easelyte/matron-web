@@ -59,10 +59,7 @@ try {
                                 ? ".mn_Requests_body"
                                 : ".mj_ChatView_messagePanel";
                         if (coordinator) {
-                            if (phone) {
-                                await page.getByRole("button", { name: "Conversation actions" }).click();
-                                await page.getByRole("menuitem", { name: "Your requests" }).click();
-                            } else await page.getByRole("button", { name: "Your requests" }).click();
+                            await page.getByRole("button", { name: "Your requests", exact: true }).click();
                             await page
                                 .getByRole("dialog", { name: "Your requests" })
                                 .getByText("Can Alice review the report?")

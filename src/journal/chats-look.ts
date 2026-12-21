@@ -90,8 +90,8 @@ export function useChatsLook(): ChatsSkin | undefined {
  */
 export const CHATS_FIELD_MAX_PX = 10 * 16 + 2 * 14;
 
-// The new Chats look's phone layout: at or below this width its header moves Files, Compact and the
-// usage into the ⋯ menu. It is the shell's SHELL_PHONE_MAX, the width the header CSS
+// The new Chats look's phone layout: at or below this width the header uses the phone's action
+// priority. It is the shell's SHELL_PHONE_MAX, the width the header CSS
 // (`@media (max-width: 599px)` in chat-screen.pcss) and the phone avatar rule change at too, so the
 // fold, the avatar and the styles agree at every width (a test holds the two numbers together).
 export const CHAT_PANE_NARROW_PX = 599;
