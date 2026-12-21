@@ -77,6 +77,9 @@ export function quietNoticeFailure(event: JournalEvent, cutBackground = false): 
     if (bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type)) return true;
     if (event.type === "routine" && routineNotice(event.payload)?.glyph === "warning") return true;
     if (event.type === "spawn_outcome" && spawnOutcomeKind(event.payload) === "failed") return true;
+    // A spawn notice quotes the task, so its words say nothing about the outcome. Newer bridges set
+    // failed (caught above); older ones lead a failed, declined or expired outcome with its glyph.
+    if (kind === "spawn" && event.type === "text") return /^\s*(?:❌|🚫|⌛)/u.test(body);
     return (
         kind === "error" ||
         kind === "failure" ||

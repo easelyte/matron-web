@@ -235,6 +235,12 @@ function bridgeNotice(seq: number, kind: string, body: string, fields: Record<st
     return event(seq, "text", { body, notice: { kind, summary: body.split("\n")[0], ...fields } });
 }
 
+test("a started spawn notice is not a failure even when its task mentions one", () => {
+    const body = '🚀 Spawn abc: "Fix the two failed units" — session started on the target box';
+    expect(quietNoticeFailure(bridgeNotice(1, "spawn", body))).toBe(false);
+    expect(quietNoticeFailure(bridgeNotice(2, "spawn", "🚀 Spawn abc: declined", { failed: true }))).toBe(true);
+});
+
 const quietPlans = [
     ["chat", chatQuiet],
     ["Coordinator", (rows: readonly JournalEvent[], all = rows) => coordinatorQuiet(rows, "alice", true, all)],
