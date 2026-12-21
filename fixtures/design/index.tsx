@@ -28,6 +28,7 @@ Please see LICENSE files in the repository root for full details.
  *                                                          follow the app's own ?look.for-you= switch
  *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
  *   &view=list                                             For you with no item open, at any width
+ *   &detail-question-body=long|permalink                   long question in For you or through its item URL
  *   &view=chats                                            the Chats list: no tracker view, no chat open
  *   &pins=N                                                N journal pins on the fixture's conversations
  *   ?screen=chats&pins=0                                    Chats demo without rail pins
@@ -2913,6 +2914,55 @@ async function openSecretFixture(): Promise<void> {
     document.querySelector<HTMLButtonElement>(submit)!.click();
 }
 
+const LONG_QUESTION_BODY = `The offline mode checklist is ready for review. Should we schedule the pilot for next week or leave another week for feedback?
+
+**Pilot preparation**
+
+- Confirm that the sample workspace opens on desktop and phone.
+- Check that the release notes cover the changes from the last review.
+- Ask each reviewer to try the setup from a fresh workspace.
+- Record any steps that required help from the release team.
+- Leave an example configuration in the shared folder.
+
+The pilot can go ahead once reviewers can complete the basic setup independently. Each participant should have a short guide and a place to record what they see.
+
+**During the pilot**
+
+- Check the setup instructions against a fresh installation.
+- Open the sample workspace and run through the first task.
+- Write down any terms that are unfamiliar to new participants.
+- Collect a screenshot when the instructions and the screen differ.
+- Meet at the end of the week to review the feedback together.
+
+Please include the device and browser with each note. That will help us group related findings and reproduce them during the review.
+
+**Questions for reviewers**
+
+- Was it clear which workspace to open?
+- Could you follow the guide without asking for an example?
+- Which step took the longest to complete?
+- Was there a point where you expected a confirmation?
+- Did the layout make it easy to find the next step on a phone?
+- Which part of the guide should we rewrite before the next round?
+
+**Review meeting**
+
+- Read through the participant notes before the meeting.
+- Group feedback by setup, navigation, and writing.
+- Flag the steps where several participants ran into the same problem.
+- Assign each follow-up to a reviewer.
+- Add the revised guide to the shared folder for the next round.
+- Leave a short summary for anyone who could not attend.
+
+**After the pilot**
+
+- Summarize the feedback in the release notes draft.
+- Confirm which changes should ship in the first public release.
+- Send the revised checklist to the reviewers for a second pass.
+- Set aside time for any follow-up questions.
+
+Once we agree on the dates, I can put together a sample schedule for the reviewers.`;
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
     if (screen === "chats") return mountChats();
@@ -2928,12 +2978,17 @@ async function mountScreen(): Promise<void> {
         data.items = data.items.filter(({ status }) => status !== "needs-you" && status !== "read");
         st.selected_id = null;
     }
-    if (screen === "for-you" && params.has("detail-answered")) {
+    const questionBody = screen === "for-you" ? params.get("detail-question-body") : null;
+    const longQuestion = questionBody === "long" || questionBody === "permalink";
+    if (longQuestion) {
         const question = data.items.find((item) => item.id === st.selected_id && item.kind === "question");
         if (question) {
             question.status = "done";
+            question.title = "Should we pilot offline mode next week?";
             question.agent = "Release checklist";
             question.created_at = new Date(Date.parse(st.clock.now) - 9 * 60 * 60_000).toISOString();
+            question.body = LONG_QUESTION_BODY;
+            question.latest_message = LONG_QUESTION_BODY;
         }
     }
     if (params.has("row-cases")) {
@@ -2982,6 +3037,11 @@ async function mountScreen(): Promise<void> {
     // The empty state carries no open items at all.
     const inboxItems = st.item_ids.length === 0 && st.tab === "needs-you" ? [] : open;
 
+    const itemPermalink = questionBody === "permalink" && st.selected_id != null;
+    if (itemPermalink) {
+        // Serve the harness at its usual URL, then let the shell resolve the item address at boot.
+        history.replaceState(null, "", `/u/${encodeURIComponent(SESSION.username)}/${st.selected_id}`);
+    }
     const client = new MatronJournalClient();
     stubClient(client);
     stubSpawnRequests(client, data);
@@ -3072,7 +3132,7 @@ async function mountScreen(): Promise<void> {
         // The whole thread as the design fixture has it: the opening message with its files, then
         // every reply (the user's included), each at its own age. Items without a thread fall back
         // to the opening message and the latest message.
-        const opened = fixtureTrackerItem(data as unknown as FixtureItems, selectedItem.num);
+        const opened = longQuestion ? undefined : fixtureTrackerItem(data as unknown as FixtureItems, selectedItem.num);
         const source = data.items.find((d) => d.id === selectedItem.num);
         const threaded = (opened?.comments ?? []).map((comment) => ({
             ...comment,
@@ -3232,6 +3292,12 @@ async function mountScreen(): Promise<void> {
                     itemLoadError: undefined,
                 });
         };
+    }
+    if (itemPermalink) {
+        const detail = state.trackerItem;
+        client.readItem = async (num) => (detail?.item.num === num ? detail : null);
+        state.trackerItem = undefined;
+        tracker.trackerView = { open: true, view: "inbox" };
     }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
