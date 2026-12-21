@@ -3085,6 +3085,16 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
+[data-look="new"] .mj_EventTile:has(.mj_QuoteReplyCorner) {
+    --mn-reply-overhang: calc(var(--matron-size-control-small) / 2 + var(--matron-border-hair));
+}
+
+/* Give the agent button room in the row's gutter while keeping the message lane the same width. */
+[data-look="new"] .mj_EventTile[data-layout="bubble"][data-self="false"]:has(.mj_QuoteReplyCorner) {
+    margin-inline-end: calc(-1 * var(--mn-reply-overhang));
+    padding-inline-end: var(--mn-reply-overhang);
+}
+
 [data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_QuoteReplyCorner),
 [data-look="new"] [data-self="true"] .mj_EventTile_line:has(.mj_QuoteReplyCorner) {
     position: relative;
@@ -3095,19 +3105,25 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_QuoteReplyCorner {
-    --mn-reply-overhang: calc(var(--matron-size-control-small) / -2 - var(--matron-border-hair));
-
     position: absolute;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
     /* Keep the agent's outline below the sender row, even on a short message. */
     inset-block-start: calc(-1 * var(--matron-space-4));
-    inset-inline-end: var(--mn-reply-overhang);
+    inset-inline-end: calc(-1 * var(--mn-reply-overhang));
     opacity: 0;
     pointer-events: none;
 }
 
 [data-look="new"] [data-self="true"] .mj_QuoteReplyCorner {
     inset-block-start: calc(var(--matron-size-control-small) / -2);
-    inset-inline: var(--mn-reply-overhang) auto;
+    inset-inline: calc(-1 * var(--mn-reply-overhang)) auto;
 }
 
 [data-look="new"] [data-event-id]:is(:focus-visible, :focus-within:has(:focus-visible)) .mj_QuoteReplyCorner {

@@ -59,6 +59,7 @@ export {
     narrowHeaderItems,
     RoomsGlyph,
     PeopleGlyph,
+    QuoteReplyCorner,
     GaugeGlyph,
     SendGlyph,
     SenderInitial,

@@ -203,10 +203,18 @@ export default (_environment, arguments_) => {
                         priority: 20,
                     },
                     // The People sheets and invite card already share their implementation.
-                    // Keep the stylesheet in that same async group.
+                    // Share their styles and the handover card used by the chat and sharing UI.
                     peopleShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|new[\\/]people[\\/]people\.pcss)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|handover-card\.tsx|new[\\/]people[\\/]people\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
+                    // The queued reply composer and timeline cards share the same state and buttons.
+                    queuedReplyShared: {
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/](?:queued-release\.ts|QueuedReplyControls\.tsx)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,

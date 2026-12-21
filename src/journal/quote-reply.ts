@@ -78,6 +78,8 @@ export interface QuotedSend {
     drop: () => void;
 }
 
+type ReplyRequest = { event: JournalEvent; origin?: HTMLElement };
+
 /**
  * The lists themselves live with the Reply controls (quote-lists.ts), which fill this in when
  * they load. A quote only comes from those controls, so until then there is none to send or clear.
@@ -87,16 +89,20 @@ export const quoteLists: {
     send?: (draft: string | undefined, typed: string) => QuotedSend;
     removeLast?: (draft: string) => boolean;
     clear?: () => void;
-    /** The mounted Reply layer's handler for the message menu's Reply (QuoteReply.tsx). */
-    reply?: (event: JournalEvent) => void;
-    /** Menu Replies made before a layer mounted (its chunk still loading): it takes them on mount. */
-    pending: JournalEvent[];
+    reply?: (request: ReplyRequest) => void;
+    /** Replies made while the layer's chunk is still loading. */
+    pending: ReplyRequest[];
 } = { account: "", pending: [] };
 
-/** Reply in the message menu: to the Reply layer, or queued until it has loaded. */
+/** Deliver Reply to the layer, or queue it until the layer has loaded. */
+export function requestQuoteReply(event: JournalEvent, origin?: HTMLElement): void {
+    const request = { event, origin };
+    if (quoteLists.reply) quoteLists.reply(request);
+    else quoteLists.pending.push(request);
+}
+
 export function replyFromMenu(event: JournalEvent): void {
-    if (quoteLists.reply) quoteLists.reply(event);
-    else quoteLists.pending.push(event);
+    requestQuoteReply(event);
 }
 
 /**

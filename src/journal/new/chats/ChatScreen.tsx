@@ -16,6 +16,8 @@ import { PrototypeIcon } from "../prototype-icon";
 
 import type { MatronJournalClient } from "../../client";
 import { CloseIcon, CompactIcon, CompressIcon, RingIcon, Icon, MediaBrowserIcon, SearchIcon } from "../../icons";
+import { requestQuoteReply } from "../../quote-reply";
+import { ReplyIcon } from "../../reply-icon";
 import {
     compactTokens,
     formatSampleAge,
@@ -36,6 +38,21 @@ import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import { CoordinatorIcon } from "../shell/rail-icons";
 import { boxInitial, boxSlot, isRoomConversation } from "./model";
 import { modelEffortLine } from "./screen-model";
+
+/** Mount with the chat skin so a transcript needs only one deferred Reply layer. */
+export function QuoteReplyCorner({ event }: { event: JournalEvent }): React.ReactElement {
+    return (
+        <button
+            type="button"
+            className="mj_QuoteReplyHover mj_QuoteReplyCorner"
+            aria-label="Reply"
+            title="Reply"
+            onClick={({ currentTarget }) => requestQuoteReply(event, currentTarget)}
+        >
+            <ReplyIcon aria-hidden />
+        </button>
+    );
+}
 
 /**
  * The chat's 36px avatar: the box's initial in the box colour, or the chat glyph for a room, with

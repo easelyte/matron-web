@@ -68,33 +68,15 @@ interface HoverReply extends Placed {
 
 /** The mounted layers: the message menu's Reply goes to the one whose timeline shows the message. */
 const layers = new Set<{ panel: React.RefObject<HTMLElement | null>; quote: (event: JournalEvent) => void }>();
-const replyToLayer = (event: JournalEvent): void => {
+const replyToLayer: NonNullable<typeof quoteLists.reply> = ({ event, origin }) => {
     const all = [...layers];
+    if (origin) {
+        all.find((layer) => layer.panel.current?.contains(origin))?.quote(event);
+        return;
+    }
     const shown = all.find((layer) => layer.panel.current?.querySelector(`[data-event-id="${event.seq}"]`));
     (shown ?? all[0])?.quote(event);
 };
-
-/** A focusable control inside the row, anchored to its painted bubble by the new look. */
-export function QuoteReplyCorner({ event }: { event: JournalEvent }): React.ReactElement {
-    return (
-        <button
-            type="button"
-            className="mj_QuoteReplyHover mj_QuoteReplyCorner"
-            aria-label="Reply"
-            title="Reply"
-            onClick={({ currentTarget }) => {
-                for (const layer of layers) {
-                    if (layer.panel.current?.contains(currentTarget)) {
-                        layer.quote(event);
-                        break;
-                    }
-                }
-            }}
-        >
-            <ReplyIcon aria-hidden />
-        </button>
-    );
-}
 
 export function QuoteReplyLayer({
     panel,
@@ -130,8 +112,7 @@ export function QuoteReplyLayer({
         const layer = { panel, quote: (event: JournalEvent) => onQuoteRef.current(event) };
         layers.add(layer);
         quoteLists.reply = replyToLayer;
-        // A menu Reply made while this chunk was still loading.
-        for (const event of quoteLists.pending.splice(0)) replyToLayer(event);
+        for (const request of quoteLists.pending.splice(0)) replyToLayer(request);
         return () => {
             layers.delete(layer);
             if (!layers.size) quoteLists.reply = undefined;

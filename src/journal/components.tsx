@@ -213,11 +213,6 @@ const QuoteReplyLayer = deferred(
     () => loadQuoteReply().then((m) => m.QuoteReplyLayer),
     () => null,
 );
-const QuoteReplyCorner = deferred(
-    () => loadQuoteReply().then((m) => m.QuoteReplyCorner),
-    () => null,
-    false,
-);
 const QuoteTray = deferred(
     () => loadQuoteReply().then((m) => m.QuoteTray),
     () => null,
@@ -6566,7 +6561,7 @@ export function EventContent({
             const content = (
                 <div className="mj_Markdown">
                     {cornerReply && skin && !isReadOnly && !failedNotice && body.trim() && (
-                        <QuoteReplyCorner key={event.convo_id} event={event} />
+                        <skin.QuoteReplyCorner key={event.convo_id} event={event} />
                     )}
                     {/* A Coordinator briefing (payload.briefing_id) is an ordinary text event in the
                         Coordinator conversation; a small badge says what it is. */}
