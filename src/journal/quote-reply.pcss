@@ -39,6 +39,32 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--mj-shadow-float);
     color: var(--mj-color-text-secondary);
     cursor: pointer;
+    visibility: hidden;
+    transition-property: visibility;
+    transition-duration: 0s;
+    transition-delay: 175ms;
+}
+
+.mj_QuoteReplyHover:is([data-active="true"], :hover, :focus-visible) {
+    visibility: visible;
+    transition-delay: 0s;
+}
+
+/* The fixed button is outside the row. Extend its hit area back to the bubble edge. */
+.mj_QuoteReplyHover[data-bridge]::before {
+    position: absolute;
+    inset-block: 0;
+    content: "";
+}
+
+.mj_QuoteReplyHover[data-bridge="left"]::before {
+    left: var(--mj-reply-bridge-end);
+    right: 100%;
+}
+
+.mj_QuoteReplyHover[data-bridge="right"]::before {
+    left: 100%;
+    width: max(0px, calc(var(--mj-reply-bridge-end) - 100%));
 }
 
 .mj_QuoteReplyHover svg {

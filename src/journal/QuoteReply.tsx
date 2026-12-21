@@ -60,6 +60,13 @@ interface Placed {
     top: number;
 }
 
+interface HoverReply extends Placed {
+    active: boolean;
+    bridgeSide?: "left" | "right";
+    /** The bubble edge, relative to the button's left edge. */
+    bridgeEnd: number;
+}
+
 /** The mounted layers: the message menu's Reply goes to the one whose timeline shows the message. */
 const layers = new Set<{ panel: React.RefObject<HTMLElement | null>; quote: (event: JournalEvent) => void }>();
 const replyToLayer = (event: JournalEvent): void => {
@@ -89,7 +96,7 @@ export function QuoteReplyLayer({
     /** Adds a quote: the whole message (text undefined) or a selected passage. */
     const onQuote = (event: JournalEvent, text?: string): void =>
         quoteEvent(event, text, { session, skin, coordinator, feedback, panel });
-    const [hover, setHover] = useState<Placed>();
+    const [hover, setHover] = useState<HoverReply>();
     const [selection, setSelection] = useState<Placed & { text: string; below: boolean }>();
     const [swipe, setSwipe] = useState<{ left: number; top: number; armed: boolean }>();
     const hoverRef = useRef<HTMLButtonElement>(null);
@@ -133,50 +140,59 @@ export function QuoteReplyLayer({
     useEffect(() => {
         const node = panel.current;
         if (!node) return undefined;
+        const hide = (): void => {
+            setHover((current) => (current?.active ? { ...current, active: false } : current));
+        };
         const place = (row: HTMLElement, event: JournalEvent): void => {
             const bubble = bubbleOf(row).getBoundingClientRect();
             const lane = node.getBoundingClientRect();
-            const size = hoverRef.current?.offsetWidth || 24;
+            const button = hoverRef.current;
+            const size = button?.matches('[data-active="true"], :hover, :focus-visible') ? button.offsetWidth : 24;
             const gap = 6;
             const own = event.sender.startsWith("user:");
             let left = own ? bubble.left - size - gap : bubble.right + gap;
             let top = bubble.top;
+            let bridgeSide: HoverReply["bridgeSide"] = own ? "right" : "left";
+            // In the new look the user's bubble is painted around the Markdown and its padding.
+            const ownBubble = own && newLook ? row.querySelector(".mj_EventTile_line") : null;
+            const bubbleEdge = own ? (ownBubble?.getBoundingClientRect().left ?? bubble.left) : bubble.right;
             if (left < lane.left || left + size > lane.right) {
                 left = bubble.right - size - gap;
                 top = bubble.top + gap;
+                bridgeSide = undefined;
             }
+            const bridgeEnd = bubbleEdge - left;
             setHover((current) =>
-                current?.seq === event.seq &&
+                current?.active &&
+                current.seq === event.seq &&
                 current.convoId === event.convo_id &&
                 current.left === left &&
-                current.top === top
+                current.top === top &&
+                current.bridgeSide === bridgeSide &&
+                current.bridgeEnd === bridgeEnd
                     ? current
-                    : { seq: event.seq, convoId: event.convo_id, left, top },
+                    : { seq: event.seq, convoId: event.convo_id, left, top, active: true, bridgeSide, bridgeEnd },
             );
         };
         const onOver = (pointer: PointerEvent): void => {
             if (pointer.pointerType !== "mouse") return;
             const found = rowAt(pointer.target as Node);
             if (found) place(found.row, found.event);
-            else setHover(undefined);
-        };
-        const onLeave = (pointer: PointerEvent): void => {
-            if (pointer.relatedTarget instanceof Node && hoverRef.current?.contains(pointer.relatedTarget)) return;
-            setHover(undefined);
+            else hide();
         };
         const onScroll = (): void => {
             setHover(undefined);
             setSelection(undefined);
         };
         node.addEventListener("pointerover", onOver);
-        node.addEventListener("pointerleave", onLeave);
+        node.addEventListener("pointerleave", hide);
         node.addEventListener("scroll", onScroll, { passive: true });
         return () => {
             node.removeEventListener("pointerover", onOver);
-            node.removeEventListener("pointerleave", onLeave);
+            node.removeEventListener("pointerleave", hide);
             node.removeEventListener("scroll", onScroll);
         };
-    }, [panel, rowAt]);
+    }, [newLook, panel, rowAt]);
 
     // ---- a selected passage inside one message: Reply floats above it (below it on a touch
     // screen, where the system's own selection menu sits above).
@@ -306,18 +322,22 @@ export function QuoteReplyLayer({
 
     return (
         <>
-            {hover && (
+            {hover && eventIn(hover) && (
                 <button
                     ref={hoverRef}
                     type="button"
                     className="mj_QuoteReplyHover"
-                    style={{ left: hover.left, top: hover.top }}
+                    data-active={hover.active}
+                    data-bridge={hover.bridgeSide}
+                    style={
+                        {
+                            left: hover.left,
+                            top: hover.top,
+                            "--mj-reply-bridge-end": `${hover.bridgeEnd}px`,
+                        } as React.CSSProperties
+                    }
                     aria-label="Reply"
                     title="Reply"
-                    onPointerLeave={(pointer) => {
-                        const next = pointer.relatedTarget;
-                        if (!(next instanceof Node) || !panel.current?.contains(next)) setHover(undefined);
-                    }}
                     onClick={() => {
                         const event = eventIn(hover);
                         setHover(undefined);

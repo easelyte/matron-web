@@ -50,6 +50,52 @@ try {
         assert.notEqual(hoverFill, idleFill, `${kind} reference hover`);
         await page.screenshot({ path: path.join(out, `1440-light-${kind}-ref.png`) });
     }
+
+    await page.goto(`${base}/?screen=chats&look.chats=new&look.shell=new&status=1&theme=light`);
+    const bubble = page.locator('[data-event-id="9"] .mj_Markdown');
+    const reply = page.getByRole("button", { name: "Reply", exact: true });
+    await bubble.hover();
+    await reply.waitFor();
+    const message = await bubble.boundingBox();
+    const button = await reply.boundingBox();
+    const gapX = (message.x + message.width + button.x) / 2;
+    const buttonY = button.y + button.height / 2;
+    assert.ok(gapX < button.x, "Reply is separated from the bubble");
+    // The harness disables transitions. The gap must remain usable without any hide delay.
+    await page.mouse.move(gapX, buttonY, { steps: 20 });
+    assert.equal(
+        await reply.evaluate((element, [x, y]) => document.elementFromPoint(x, y) === element, [gapX, buttonY]),
+        true,
+        "the Reply hit area reaches across the gap",
+    );
+    await page.mouse.move(button.x + button.width / 2, buttonY, { steps: 10 });
+    assert.equal(await reply.evaluate((element) => element.matches(":hover")), true);
+    await page.mouse.click(button.x + button.width / 2, buttonY);
+    await page.locator(".mj_QuoteTray .mj_QuoteChip").filter({ hasText: "the ring stays still" }).waitFor();
+
+    // Restore the Reply transition alone and check that leaving it dismisses it after a delay.
+    await page.evaluate(() => {
+        for (const sheet of document.styleSheets) {
+            for (const rule of sheet.cssRules) {
+                if (
+                    rule.style?.getPropertyPriority("caret-color") === "important" &&
+                    rule.style.getPropertyPriority("transition") === "important"
+                ) {
+                    rule.selectorText = "*:not(.mj_QuoteReplyHover), *::before, *::after";
+                }
+            }
+        }
+    });
+    await bubble.hover();
+    await reply.waitFor();
+    const hoveredReply = page.locator(".mj_QuoteReplyHover");
+    await page.mouse.move(0, 0);
+    const hiding = await hoveredReply.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { delay: style.transitionDelay, visibility: style.visibility };
+    });
+    assert.deepEqual(hiding, { delay: "0.175s", visibility: "visible" });
+    await hoveredReply.waitFor({ state: "hidden" });
     await context.close();
 } finally {
     await browser.close();
