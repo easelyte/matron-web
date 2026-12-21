@@ -26,8 +26,8 @@
    "type.label": "10px",
    "type.body": "13px",
    "text.primary": "rgb(231, 228, 223)",
-   "text.secondary": "rgb(154, 148, 139)",
-   "text.tertiary": "rgb(154, 148, 139)",
+   "text.secondary": "rgb(163, 158, 149)",
+   "text.tertiary": "rgb(163, 158, 149)",
    "accent.fill": "rgb(11, 110, 125)",
    "accent.on": "rgb(255, 255, 255)",
    "badge.needs-you": "rgb(245, 158, 11)",
@@ -37,7 +37,7 @@
    "kind.question": "rgb(245, 158, 11)",
    "kind.task": "rgb(110, 205, 220)",
    "kind.decision": "rgb(167, 139, 250)",
-   "kind.notice": "rgb(154, 148, 139)"
+   "kind.notice": "rgb(163, 158, 149)"
   }
  }
 }

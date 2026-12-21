@@ -305,7 +305,7 @@ try {
                         );
                         // Current-look code styles captured before changing the new skin.
                         const dark = theme === "dark";
-                        const secondary = dark ? "rgb(154, 148, 139)" : "rgb(107, 101, 92)";
+                        const secondary = dark ? "rgb(163, 158, 149)" : "rgb(107, 101, 92)";
                         const { block, header, label, button, body, inline, aligned } = m.code;
                         check(
                             `${name} old code block unchanged`,
