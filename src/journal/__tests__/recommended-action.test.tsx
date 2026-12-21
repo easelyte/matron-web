@@ -11,10 +11,10 @@ Please see LICENSE files in the repository root for full details.
  * reason as one muted line under the buttons, and the For you row offers it as its filled button.
  */
 
-import { act } from "react";
+import { act, useSyncExternalStore, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import type { MatronJournalClient } from "../client";
+import { MatronJournalClient } from "../client";
 import { fromTrackerItem, rowButton } from "../new/for-you/model";
 import { recommendedAction, recommendedReason } from "../tracker/format";
 import { ItemDetail } from "../tracker/ItemDetail";
@@ -52,17 +52,21 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-async function mount(
+function mount(
     item: TrackerItem,
     comments: TrackerComment[] = [],
     client: MatronJournalClient = fakeClient(),
 ): Promise<HTMLDivElement> {
+    return mountElement(<ItemDetail item={item} comments={comments} client={client} onBack={jest.fn()} />);
+}
+
+async function mountElement(element: ReactElement): Promise<HTMLDivElement> {
     const container = document.createElement("div");
     document.body.append(container);
     await act(async () => {
         const root = createRoot(container);
         roots.push(root);
-        root.render(<ItemDetail item={item} comments={comments} client={client} onBack={jest.fn()} />);
+        root.render(element);
     });
     return container;
 }
@@ -144,6 +148,63 @@ describe("the item detail draws the recommended answer as the primary button", (
         expect(recommended(container)).toEqual([]);
         expect(reasons(container)).toEqual([]);
         expect(red().getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("keeps a confirmed choice on a thread replaced during the tap when the item's re-read fails", async () => {
+        const item = question({ actions: [] });
+        const ask = trackerComment({
+            id: "ic_q",
+            author: "agent",
+            body: "Which colour?",
+            actions: ["Red", "Blue"],
+            recommended_action: "Blue",
+            recommended_reason: "Matches the logo",
+        });
+        const refreshedAsk = { ...ask, recommended_reason: "Matches the new logo" };
+        let confirmPost!: (result: { item: TrackerItem }) => void;
+        const pendingPost = new Promise<{ item: TrackerItem }>((resolve) => (confirmPost = resolve));
+        const api = {
+            item: jest
+                .fn()
+                .mockResolvedValueOnce({ item, comments: [ask] })
+                .mockResolvedValueOnce({ item, comments: [refreshedAsk] })
+                .mockRejectedValueOnce(new Error("Offline")),
+            postItemComment: jest.fn().mockReturnValueOnce(pendingPost),
+        };
+        const client = new MatronJournalClient();
+        Object.assign(client, { api });
+        client.openTrackerItem(item.num);
+        await client.loadItem(item.num);
+
+        function Detail(): ReactElement {
+            const { trackerItem } = useSyncExternalStore(client.subscribe, client.getSnapshot);
+            return (
+                <ItemDetail
+                    item={trackerItem!.item}
+                    comments={trackerItem!.comments}
+                    client={client}
+                    onBack={jest.fn()}
+                />
+            );
+        }
+
+        const container = await mountElement(<Detail />);
+        const red = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Red")!;
+        await act(async () => red().click());
+        expect(api.postItemComment).toHaveBeenCalledWith(
+            item.num,
+            { action: "Red", reply_to: ask.id },
+            expect.any(String),
+        );
+
+        await act(async () => client.loadItem(item.num));
+        expect(reasons(container)).toEqual(["Matches the new logo"]);
+
+        await act(async () => confirmPost({ item }));
+        expect(client.getSnapshot().itemLoadError).toEqual({ id: String(item.num), message: "Offline" });
+        expect(red().getAttribute("aria-pressed")).toBe("true");
+        expect(recommended(container)).toEqual([]);
+        expect(reasons(container)).toEqual([]);
     });
 });
 

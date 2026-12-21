@@ -101,6 +101,30 @@ export function isAffirmativeAnswer(label: string): boolean {
 }
 
 /**
+ * The label the agent recommends among `actions` (the item's own, or one comment's), or null: none
+ * was given, the journal predates the field, the label is no longer offered, or the set is ticked
+ * rather than tapped. Narrowed with typeof because the field crosses a JSON boundary.
+ */
+export function recommendedAction(
+    row: Pick<TrackerItem, "recommended_action" | "multi_select">,
+    actions: readonly string[],
+): string | null {
+    const label = row.recommended_action;
+    if (typeof label !== "string" || row.multi_select === true) return null;
+    return actions.includes(label) ? label : null;
+}
+
+/** The one-line reason that goes with `recommendedAction`, or null. */
+export function recommendedReason(
+    row: Pick<TrackerItem, "recommended_action" | "recommended_reason" | "multi_select">,
+    actions: readonly string[],
+): string | null {
+    const reason = row.recommended_reason;
+    if (recommendedAction(row, actions) === null || typeof reason !== "string") return null;
+    return reason.trim() || null;
+}
+
+/**
  * What a button that needs the user's approval key says in this app. Only the iPhone and Mac apps
  * hold a key, so such a tap is made there.
  */
@@ -196,30 +220,6 @@ export function retiredActionSets(
         }
     }
     return retired;
-}
-
-/**
- * The label the agent recommends among `actions` (the item's own, or one comment's), or null: none
- * was given, the journal predates the field, the label is no longer offered, or the set is ticked
- * rather than tapped. Narrowed with typeof because the field crosses a JSON boundary.
- */
-export function recommendedAction(
-    row: Pick<TrackerItem, "recommended_action" | "multi_select">,
-    actions: readonly string[],
-): string | null {
-    const label = row.recommended_action;
-    if (typeof label !== "string" || row.multi_select === true) return null;
-    return actions.includes(label) ? label : null;
-}
-
-/** The one-line reason that goes with `recommendedAction`, or null. */
-export function recommendedReason(
-    row: Pick<TrackerItem, "recommended_action" | "recommended_reason" | "multi_select">,
-    actions: readonly string[],
-): string | null {
-    const reason = row.recommended_reason;
-    if (recommendedAction(row, actions) === null || typeof reason !== "string") return null;
-    return reason.trim() || null;
 }
 
 /** The newest set of answers on an item: where it was posed and whether it has been answered. */

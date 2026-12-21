@@ -50,6 +50,10 @@ Please see LICENSE files in the repository root for full details.
     --mj-color-text-placeholder: #9a938a;
     --mj-color-text-primary: #1b1815;
     --mj-color-text-secondary: #6b655c;
+    /* Secondary ink and accent ink where they sit on the selected-row or accent tint instead of the
+       plain panel: darker, so small text keeps 4.5:1 there too. */
+    --mj-color-text-secondary-on-selected: #605b53;
+    --mj-color-text-accent-on-tint: #095d6a;
     --mj-color-text-tertiary: #9a938a;
     --mj-color-usage-high: #ff3b30;
     --mj-color-usage-low: #34c759;
@@ -221,7 +225,10 @@ Please see LICENSE files in the repository root for full details.
     --mj-color-text-on-accent: #fff;
     --mj-color-text-placeholder: #857e74;
     --mj-color-text-primary: #e7e4df;
-    --mj-color-text-secondary: #9a948b;
+    /* Lifted from #9a948b: 4.5:1 on the subtle-secondary surface and on the self bubble, not only the panel. */
+    --mj-color-text-secondary: #a39e95;
+    --mj-color-text-secondary-on-selected: #aea9a2;
+    --mj-color-text-accent-on-tint: #6ecddc;
     /* Tertiary ink lifted for the lighter #262421 panel: 3.6:1 there, 3.2:1 on subtle-secondary. */
     --mj-color-text-tertiary: #857e74;
     --mj-color-usage-high: #ff453a;
@@ -408,6 +415,10 @@ button {
     height: 22px;
 }
 
+.mj_NavRail_entry[aria-current="page"] .mj_NavRail_label {
+    color: var(--mj-color-text-accent-on-tint);
+}
+
 .mj_NavRail_label {
     overflow: hidden;
     max-width: 70px;
@@ -546,6 +557,11 @@ button {
 
 .mj_ConversationListItem_selected {
     background: var(--mj-state-selected);
+}
+
+.mj_ConversationListItem_selected .mj_ConversationListSnippet,
+.mj_ConversationListItem_selected .mj_ConversationListTime {
+    color: var(--mj-color-text-secondary-on-selected);
 }
 
 /* subagent child row: indented under its parent with a muted name. The rail, elbow and
@@ -695,7 +711,7 @@ button {
     align-items: center;
     border-radius: var(--mj-radius-pill);
     background: var(--mj-color-bg-accent-tint);
-    color: var(--mj-color-text-action-accent);
+    color: var(--mj-color-text-accent-on-tint);
     padding: 0 6px;
     font-size: 10px;
     font-weight: 600;
