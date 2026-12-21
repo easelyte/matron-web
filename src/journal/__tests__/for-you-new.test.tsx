@@ -490,6 +490,9 @@ describe("For you look switch in the tracker pane", () => {
             "Cover offline mode in this mission, or split it out?",
         );
         expect(detail.querySelectorAll(".mj_TrackerComment")).toHaveLength(2);
+        const kind = detail.querySelector(".mj_TrackerItemHead_kind")!;
+        expect(kind.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Question");
+        expect(kind.querySelector(".mj_TrackerItemHead_kindWord")?.getAttribute("aria-hidden")).toBe("true");
         expect(container.querySelector(".mn_ForYou")!.getAttribute("data-has-detail")).toBe("true");
         expect(container.querySelector(".mn_FyRow_selected")!.getAttribute("data-num")).toBe("106");
         // The new look's detail markup: the field table, an avatar per agent message, the reply

@@ -139,9 +139,11 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-3);
     margin-top: calc(var(--matron-space-1) + var(--matron-border-hair));
     padding: 0 calc(var(--matron-space-6) + var(--matron-space-1));
-    overflow-x: auto;
-    /* The hairline under the strip is drawn inside it, so the strip is exactly a tab high (FY-2). */
+    /* Draw the hairline inside the strip (FY-2). */
     box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
+}
+
+[data-look="new"].mn_ForYouHost[data-stacked] .mn_FyTabs {
     scrollbar-width: none;
 }
 
@@ -162,6 +164,7 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--matron-weight-medium);
     cursor: pointer;
     line-height: var(--matron-line-body-ratio);
+    white-space: nowrap;
 }
 
 [data-look="new"] .mn_FyTab_selected {
