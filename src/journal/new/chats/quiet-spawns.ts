@@ -104,16 +104,20 @@ function closedDecided(events: readonly JournalEvent[], itemId: string): boolean
  * the decisions the transcript already folded away. Keeps every failure, every item that still
  * waits on the person, and every spawn notice whose card is not on screen.
  */
-export function quietSpawnNoise(transcript: readonly JournalEvent[], all: readonly JournalEvent[]): JournalEvent[] {
+export function quietSpawnNoise(
+    transcript: readonly JournalEvent[],
+    all: readonly JournalEvent[],
+    legacySteer = true,
+): JournalEvent[] {
     const items = autoDecidedItems(all);
     const cards = new Set<string>();
     for (const event of transcript) {
         const id = spawnAskId(event);
         if (id) cards.add(`${event.convo_id}\u0000${id}`);
     }
-    if (!items.size && !cards.size && !transcript.some(steerNote)) return transcript as JournalEvent[];
+    if (!items.size && !cards.size && !(legacySteer && transcript.some(steerNote))) return transcript as JournalEvent[];
     return transcript.filter((event) => {
-        if (steerNote(event)) return false;
+        if (legacySteer && steerNote(event)) return false;
         if (event.type === "item") return !items.has(asString(event.payload.item_id));
         const notice = systemNotice(event);
         if (notice?.kind !== "spawn" || quietNoticeFailure(event)) return true;

@@ -230,7 +230,7 @@ function demoQuestion(
     } as unknown as TrackerItem;
 }
 
-export function coordinatorQuietEvents(convoId: string, username: string): JournalEvent[] {
+export function coordinatorQuietEvents(convoId: string, username: string, spacing = false): JournalEvent[] {
     const reply = (body: string, ...kinds: string[]): JournalEvent["payload"] => ({
         body,
         from: "assistant",
@@ -253,6 +253,25 @@ export function coordinatorQuietEvents(convoId: string, username: string): Journ
         ["text", notice("error", "Message not delivered · try again")],
         ["prompt", { question: "Share the release notes?", options: ["Share", "Wait"] }],
     ];
+    if (spacing) {
+        rows.splice(
+            5,
+            0,
+            ["text", notice("session", "⏳ Session was idle, auto-resuming.")],
+            [
+                "item",
+                {
+                    num: 7,
+                    title: "Upstream bridge",
+                    action: "commented",
+                    by: "agent",
+                    comment: { body: "Ready for review." },
+                },
+                "journal",
+            ],
+            ["memory", { action: "saved", name: "Release checklist" }],
+        );
+    }
     return rows.map(([type, payload, sender = "agent:alice"], index) => ({
         convo_id: convoId,
         seq: index + 1,
@@ -506,6 +525,8 @@ export function chatsDemoEvents(quiet = false, previewImage = false, systemDay =
     }
     if (quiet) {
         const marker = (type: string, payload: Record<string, unknown>) => ev(type, payload, "agent:alice", 2);
+        const failedNotice = (kind: "routine" | "spawn", summary: string) =>
+            marker("text", { body: summary, notice: { kind, summary, failed: true } });
         return [
             marker("mission", { action: "created", num: 12, title: "Example project" }),
             marker("mission", { action: "updated", num: 12, title: "Draft" }),
@@ -552,6 +573,8 @@ export function chatsDemoEvents(quiet = false, previewImage = false, systemDay =
                 body: "🚀 Spawn example-spawn: session started",
                 notice: { kind: "spawn", summary: "Session started" },
             }),
+            failedNotice("routine", "Routine missed · Weekly check"),
+            failedNotice("spawn", "Spawn failed — connection timed out"),
         ];
     }
     return [

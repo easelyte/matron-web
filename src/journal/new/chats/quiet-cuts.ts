@@ -10,37 +10,128 @@ Please see LICENSE files in the repository root for full details.
  * that waits on the person or reports a failure is never left out.
  */
 
-import type { ItemCardFold } from "../../tracker/cards";
-import { agentChatCardKey, parseAgentChatRequest, settledChatAsk, type AgentChatResolution } from "../../agent-chat";
+import { isRenderableItemMarker, type ItemCardFold } from "../../tracker/cards";
+import {
+    agentChatCardKey,
+    agentChatFromLabel,
+    agentChatToLabel,
+    parseAgentChatRequest,
+    settledChatAsk,
+    type AgentChatResolution,
+} from "../../agent-chat";
 import type { CoordinatorDecision } from "../../coordinator-consent";
-import { asString, spawnOutcomeKind, type EventPayload, type JournalEvent } from "../../types";
-import { systemNotice } from "../../system-notice";
+import { isPeopleCardPayload } from "../../people-card";
+import { foldReleasedActions, readQueueCard } from "../../queued-release";
+import { asNumber, asString, isObject, spawnOutcomeKind, type EventPayload, type JournalEvent } from "../../types";
+import { liveReplyActions, type ItemDetail } from "../../tracker/card-detail";
+import { newestActionSet, offeredItemActions } from "../../tracker/format";
+import { isPersonSender } from "../../room-sender";
 import { malformedAgentRequest } from "./quiet-system";
 
 const OTHER_KINDS = ["question", "decision", "notice"];
 
-/**
- * A task card that waits on nobody and says nothing: the agent's own bookkeeping. The card draws
- * its item's latest state (`itemCards`), so that is what is read. A closing comment is a reply
- * and stays.
- */
-function quietTask(event: JournalEvent, itemCards?: ItemCardFold): boolean {
-    const p = itemCards?.restated.get(event.seq) ?? event.payload;
-    const action = asString(p.action);
-    if (event.type !== "item" || (action !== "created" && action !== "closed")) return false;
-    if (OTHER_KINDS.includes(asString(p.kind))) return false;
-    if (action === "closed") return !p.comment;
-    return asString(p.awaiting) !== "user";
+export function personWrote(event: JournalEvent, p: EventPayload): boolean {
+    return (
+        p.by === "user" ||
+        event.sender.startsWith("user:") ||
+        isPersonSender(event.sender) ||
+        [p.person, p.contributor].some((person) => isObject(person) && person.via === "user")
+    );
 }
 
-/** Whether Quiet leaves this event out of the transcript. */
-function quietCut(event: JournalEvent, itemCards?: ItemCardFold): boolean {
-    return event.type === "milestone" || quietTask(event, itemCards);
+function itemAwaitsPerson(p: EventPayload, detail: ItemDetail | undefined): boolean {
+    if (!detail || p.awaiting === "user" || detail.item.awaiting === "user") return true;
+    if (createdTask(p) && detail.item.state === "open") {
+        const { item, comments } = detail;
+        const thread = comments.filter(
+            (entry) => entry.author !== "user" || (!entry.contributor && !entry.attribution),
+        );
+        const current = newestActionSet(item, offeredItemActions(item), thread);
+        if (current?.commentId === null && !current.answered) return true;
+        return Boolean(
+            liveReplyActions(
+                detail,
+                comments.find((entry) => entry.id === current?.commentId),
+            ),
+        );
+    }
+    const id = isObject(p.comment) ? asString(p.comment.id) : "";
+    const comment = detail.comments.find((entry) => entry.id === id);
+    return Boolean(liveReplyActions(detail, comment));
 }
 
-/** Quiet only: the transcript without the rows Quiet cuts. */
-export function quietCuts(events: readonly JournalEvent[], itemCards?: ItemCardFold): JournalEvent[] {
-    const cut = (event: JournalEvent): boolean => quietCut(event, itemCards);
+function backgroundItem(event: JournalEvent, p: EventPayload): boolean {
+    return (
+        !personWrote(event, p) &&
+        (p.action === "closed" ||
+            (p.action === "commented" &&
+                (p.by === "agent" || (p.by === undefined && event.sender.startsWith("agent:")))))
+    );
+}
+
+function createdTask(p: EventPayload): boolean {
+    return p.action === "created" && !OTHER_KINDS.includes(asString(p.kind));
+}
+
+export function quietItemNumbers(events: readonly JournalEvent[], itemCards: ItemCardFold): number[] {
+    const numbers = new Set<number>();
+    for (const event of events) {
+        if (!isRenderableItemMarker(event)) continue;
+        const p = itemCards.restated.get(event.seq) ?? event.payload;
+        const num = asNumber(p.num);
+        if (num > 0 && (backgroundItem(event, p) || createdTask(p))) numbers.add(num);
+    }
+    return [...numbers];
+}
+
+/** Quiet only: mark tracker replies for the background disclosure, keeping the original cards. */
+export function collapseItemReplies(
+    events: readonly JournalEvent[],
+    all: readonly JournalEvent[],
+    itemCards: ItemCardFold,
+    details: ReadonlyMap<number, ItemDetail>,
+): JournalEvent[] {
+    if (!events.some(isRenderableItemMarker)) return events as JournalEvent[];
+    const itemKey = (event: JournalEvent) =>
+        JSON.stringify([event.convo_id, asString(event.payload.item_id) || event.payload.num]);
+    const latest = new Map<string, EventPayload>();
+    for (const event of all) {
+        if (isRenderableItemMarker(event)) latest.set(itemKey(event), event.payload);
+    }
+    return events.map((event) => {
+        if (!isRenderableItemMarker(event)) return event;
+        const p = itemCards.restated.get(event.seq) ?? event.payload;
+        const detail = details.get(asNumber(p.num));
+        if (!backgroundItem(event, p) || latest.get(itemKey(event))?.awaiting === "user" || itemAwaitsPerson(p, detail))
+            return event;
+        return { ...event, payload: { ...p, quietDone: true } };
+    });
+}
+
+/** Quiet only: the transcript without the rows Quiet cuts. Rooms use their existing marker rules. */
+export function quietCuts(
+    events: readonly JournalEvent[],
+    itemCards?: ItemCardFold,
+    all: readonly JournalEvent[] = events,
+    details?: ReadonlyMap<number, ItemDetail>,
+    room = false,
+): JournalEvent[] {
+    const resolveQueue = foldReleasedActions(all);
+    const cut = (event: JournalEvent): boolean => {
+        if (event.type === "milestone") return true;
+        if (event.type === "item") {
+            const p = itemCards?.restated.get(event.seq) ?? event.payload;
+            if (!details)
+                return (
+                    !OTHER_KINDS.includes(asString(p.kind)) &&
+                    (p.action === "closed" ? !p.comment : createdTask(p) && p.awaiting !== "user")
+                );
+            if (createdTask(p) && !personWrote(event, p) && !itemAwaitsPerson(p, details.get(asNumber(p.num))))
+                return true;
+        }
+        const card = !room && readQueueCard(event);
+        return !!card && resolveQueue(card) === "send";
+    };
     return events.some(cut) ? events.filter((event) => !cut(event)) : (events as JournalEvent[]);
 }
 
@@ -67,22 +158,37 @@ export interface AskAnswers {
 export function foldedAsk(
     event: JournalEvent,
     answers: AskAnswers,
-): { text: string; collapse?: boolean; roomId?: string; stopConvoId?: string } | undefined {
+    includeTerminal = false,
+): { text: string; collapse?: boolean; backgroundText?: string; roomId?: string; stopConvoId?: string } | undefined {
     const p = event.payload;
-    if (event.type !== "permission_request" || malformedAgentRequest(event)) return undefined;
+    if (event.type !== "permission_request" || malformedAgentRequest(event) || p.awaiting === "user") return undefined;
     const key = agentChatCardKey(event);
     if (asString(p.kind) === "agent_chat") {
         const request = parseAgentChatRequest(p);
         const settled = settledChatAsk(answers.coordinatorDecisions.get(key), answers.agentChatResolutions.get(key));
-        if (!request || settled?.kind !== "answered" || !settled.approved) return undefined;
+        if (!request || !settled) return undefined;
+        if (settled.kind === "expired" || !settled.approved) {
+            if (!includeTerminal) return undefined;
+            const status = settled.kind === "expired" ? "Expired" : "Declined";
+            const topic = request.topic || request.fromConvoTitle;
+            return { text: `${status} chat request${topic ? `: ${topic}` : ""}`, collapse: true };
+        }
+        const from = request.fromName || "Agent";
+        const topic = request.topic || request.fromConvoTitle;
         return {
-            text: `${request.fromName || "Agent"} · ${request.topic || request.fromConvoTitle || "Chat request"} · Approved`,
+            text: `${from} · ${topic || "Chat request"} · Approved`,
+            backgroundText: `Approved a chat request from ${from}${topic ? `: ${topic}` : ""}`,
             collapse: true,
         };
     }
     if (asString(p.kind) !== "agent_spawn") return undefined;
     const outcome = answers.spawnOutcomes.get(asString(p.request_id));
     const kind = outcome ? spawnOutcomeKind(outcome) : undefined;
+    const title = asString(p.topic) || asString(p.task).split("\n", 1)[0] || "New chat request";
+    if (includeTerminal && (kind === "declined" || kind === "expired")) {
+        const status = kind === "declined" ? "Declined" : "Expired";
+        return { text: `${status} helper request: ${title}`, collapse: true };
+    }
     const started = kind === "started";
     if (!started && (outcome || !answers.coordinatorDecisions.get(key)?.approved)) return undefined;
     // The child that started and then failed reads as the full card does: Failed, not Started.
@@ -96,35 +202,84 @@ export function foldedAsk(
         started && child && answers.canStop && !finished && answers.coordinatorDecisions.get(key)?.approved
             ? child
             : undefined;
-    const title = asString(p.topic) || asString(p.task).split("\n")[0] || "New chat request";
     const text = `${asString(p.from_name) || asString(p.from_convo_title) || "Assistant"} · ${title} · ${started ? "Started" : "Approved"}`;
     // Approved but its session not started yet, or still running with Stop: one line. Else done.
     const collapse = !!outcome && !stopConvoId;
     return {
         text,
         collapse,
+        backgroundText: `Started a helper session: ${title}`,
         stopConvoId,
         roomId: started ? asString(outcome?.room_id) || undefined : undefined,
     };
 }
 
-/** Quiet only: the approved asks that are done become plain notices, so they join the collapsed line. */
-export function collapseApproved(events: readonly JournalEvent[], answers: AskAnswers): JournalEvent[] {
+/** Quiet only: finished asks become plain notices, so they join the collapsed line. */
+export function collapseApproved(
+    events: readonly JournalEvent[],
+    answers: AskAnswers,
+    includeTerminal = true,
+): JournalEvent[] {
     if (!events.some((event) => event.type === "permission_request")) return events as JournalEvent[];
     return events.map((event) => {
-        const fold = foldedAsk(event, { ...answers, canStop: true });
+        const fold = foldedAsk(event, { ...answers, canStop: true }, includeTerminal);
         if (!fold?.collapse) return event;
         const kind = asString(event.payload.kind) === "agent_chat" ? "invite" : "spawn";
+        const summary = fold.backgroundText || fold.text;
+        const task = asString(event.payload.task).trim();
+        const request = includeTerminal && kind === "invite" ? parseAgentChatRequest(event.payload) : undefined;
+        const body = request
+            ? [
+                  summary,
+                  `From: ${agentChatFromLabel(request)}`,
+                  `To: ${agentChatToLabel(request)}`,
+                  request.topic && `About: ${request.topic}`,
+                  request.justification && `Why: ${request.justification}`,
+              ]
+                  .filter(Boolean)
+                  .join("\n")
+            : task && !summary.endsWith(`: ${task}`)
+              ? `${summary}\n\n${task}`
+              : summary;
         return {
             ...event,
             type: "text",
             payload: {
-                body: fold.text,
+                body,
                 quietDone: true,
                 // The collapsed line keeps an Open link to the new room.
                 ...(fold.roomId ? { quietOpen: fold.roomId } : {}),
-                notice: { kind, icon: kind === "spawn" ? "↗" : "◇", summary: fold.text },
+                notice: { kind, icon: kind === "spawn" ? "↗" : "◇", summary },
             },
+        };
+    });
+}
+
+/** Quiet only: move answered Allow/Deny cards into the background disclosure. */
+export function finishedPermissions(
+    events: readonly JournalEvent[],
+    answered: ReadonlyMap<string, { choice?: string }>,
+): JournalEvent[] {
+    if (!answered.size || !events.some((event) => event.type === "permission_request")) return events as JournalEvent[];
+    return events.map((event) => {
+        const p = event.payload;
+        if (
+            event.type !== "permission_request" ||
+            p.kind === "agent_chat" ||
+            p.kind === "agent_spawn" ||
+            isPeopleCardPayload(p)
+        )
+            return event;
+        const answer = answered.get(`${event.convo_id}:${event.seq}`);
+        if (!answer) return event;
+        // Match the full card's status, including durable replies without a choice.
+        const status = answer.choice?.trim().toLocaleLowerCase() === "deny" ? "Denied" : "Allowed";
+        const description = asString(p.description).trim();
+        const summary = `${status} a permission request${description ? `: ${description}` : ""}`;
+        return {
+            ...event,
+            type: "text",
+            payload: { body: summary, quietDone: true, notice: { kind: "consent", icon: "◇", summary } },
         };
     });
 }
@@ -135,9 +290,8 @@ const timerNumber = (event: JournalEvent): string | undefined =>
 /**
  * Quiet only: a reminder card (`timer_<id>_<created>`, the Send now / Cancel prompt) that is done
  * becomes a plain notice, so it joins the collapsed background line instead of standing as a card.
- * Done is: a button on it was answered (Send now or Cancel), or the bridge's tagged reminder notice says
- * it fired. A daily reminder is not done by firing (it comes back); only by an answer. A pending
- * reminder keeps its card. `all` is every loaded event; `answered` is the timeline's answered prompts.
+ * A button reply or tagged cancellation finishes the card. A terminal failure stays on the card.
+ * `all` is every loaded event; `answered` is the timeline's answered prompts.
  */
 export function finishedReminders(
     events: readonly JournalEvent[],
@@ -145,26 +299,33 @@ export function finishedReminders(
     answered: ReadonlyMap<string, unknown>,
 ): JournalEvent[] {
     if (!events.some(timerNumber)) return events as JournalEvent[];
-    const doneBy = (event: JournalEvent, id: string, daily: boolean): boolean =>
-        answered.has(`${event.convo_id}:${event.seq}`) ||
-        // Only the bridge's own reminder notice (a tagged event) says it fired; message text never does.
-        // The bridge's `/timer cancel` confirmation and its "fired but could not resume" failure carry no
-        // tag yet; once it sends them as kind `reminder` with the reminder id they are matched here too.
-        // Until then such a card stays live, and a stale tap on it is harmless (see the ordinary-chat
-        // reminder test): the bridge answers "No timer #N" and fires nothing.
-        (!daily &&
-            all.some((later) => {
-                if (later.seq <= event.seq || systemNotice(later)?.kind !== "reminder") return false;
-                return new RegExp(
-                    `(?:Reminder #${id} \\(set by the agent\\)|Timer #${id}: sending|Timer #${id} fired)`,
-                ).test(asString(later.payload.body));
-            }));
     return events.map((event) => {
         const id = timerNumber(event);
+        if (!id) return event;
+        const terminal = all.find((later) => {
+            if (later.seq <= event.seq || later.convo_id !== event.convo_id || later.type !== "text") return false;
+            const notice = later.payload.notice;
+            return (
+                isObject(notice) &&
+                notice.kind === "reminder" &&
+                (notice.reminder_event === "cancelled" ||
+                    (notice.reminder_event === "failed" &&
+                        (notice.reminder_repeats === undefined || notice.reminder_repeats === false))) &&
+                Array.isArray(notice.reminder_ids) &&
+                notice.reminder_ids.some(
+                    (value: unknown) => value === id || (typeof value === "number" && String(value) === id),
+                )
+            );
+        });
+        if (!terminal && !answered.has(`${event.convo_id}:${event.seq}`)) return event;
+        const notice = terminal?.payload.notice;
+        if (terminal && isObject(notice) && notice.reminder_event === "failed") {
+            const failure = asString(terminal.payload.body) || asString(notice.summary) || "Reminder failed";
+            return { ...event, payload: { ...event.payload, quietReminderFailure: failure } };
+        }
         const question = asString(event.payload.question);
-        if (!id || !doneBy(event, id, /\bdaily reminder\b/.test(question))) return event;
         const quoted = /"(.*)"/s.exec(question)?.[1] ?? question.replace(/^⏰\s*/u, "");
-        const summary = `Reminder · ${quoted}`;
+        const summary = quoted ? `Reminder: ${quoted}` : "Reminder";
         return {
             ...event,
             type: "text",

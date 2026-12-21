@@ -73,6 +73,8 @@ export function timelinePartsEvents(now: number, convoId: string): JournalEvent[
         event("coordinator", { role: "assigned" }),
         event("routine", { routine_id: "example-routine", name: "Daily summary", action: "fired" }),
         event("consent_decision", { kind: "spawn", decision: "approve", reason: "Review task is read-only." }),
+        queue("example-sent", "Please verify the links."),
+        release("example-sent", "send"),
     ];
 }
 

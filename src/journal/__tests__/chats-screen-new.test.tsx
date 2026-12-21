@@ -20,6 +20,8 @@ import { agentName, hasSentReceipt, modelEffortLine, stepsSummary } from "../new
 import type { Step } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
+import { trackerComment, trackerItem } from "./tracker-fixtures";
+
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -109,8 +111,12 @@ afterEach(async () => {
     reloadLooks({ fresh: true });
 });
 
-async function render(overrides: Partial<ClientState> = {}): Promise<MatronJournalClient> {
+async function render(
+    overrides: Partial<ClientState> = {},
+    prepare?: (client: MatronJournalClient) => void,
+): Promise<MatronJournalClient> {
     const client = signedInClient(overrides);
+    prepare?.(client);
     await act(async () => root.render(<MatronApp client={client} />));
     return client;
 }
@@ -1187,7 +1193,97 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(client.getSnapshot().focusTarget).toBeUndefined();
     });
 
-    it("shows a routine-started briefing in full in Quiet, while the turn's steps and replies stay folded", async () => {
+    it("previews background replies, notices and attachments at word boundaries and opens their full text", async () => {
+        await lookOn();
+        const firstWords =
+            "Release notes are ready for review. The changelog and installation guide have also been updated.";
+        const tail = "Supercalifragilisticexpialidocious";
+        const reply = `${firstWords}\n${tail}`;
+        const longName = "x".repeat(160) + ".pdf";
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            { ...EVENTS[1], seq: 3, payload: { body: reply, turn_causes: [{ kind: "routine" }] } },
+            {
+                ...EVENTS[1],
+                seq: 4,
+                type: "file",
+                payload: { filename: longName, turn_causes: [{ kind: "routine" }] },
+            },
+            {
+                ...EVENTS[1],
+                seq: 5,
+                payload: {
+                    notice: { kind: "error", summary: "Bash failed", failed: true },
+                    body: "Bash failed\nThe command returned an error.",
+                },
+            },
+        ];
+        setPane(390, 390);
+        await render({ coordinatorConvoId: CONVERSATION.id, events });
+        const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
+        await act(async () => fold.querySelector("summary")!.click());
+        expect(fold.open).toBe(true);
+        const entries = [...fold.querySelectorAll<HTMLButtonElement>("button.mj_QuietFoldEntry")];
+        const previews = () => entries.map((entry) => entry.querySelector(".mj_QuietFoldPreview")?.textContent);
+        const expanded = () => entries.map((entry) => entry.getAttribute("aria-expanded"));
+        const full = (index: number) =>
+            entries[index].parentElement!.querySelector<HTMLDivElement>(".mj_QuietFoldEntry_body")!;
+        expect(previews()).toEqual([
+            "Release notes are ready for review. The…",
+            "Shared a file…",
+            "Command failed · retried",
+        ]);
+        setPane(1200, 1200);
+        await act(async () => window.dispatchEvent(new Event("resize")));
+        expect(previews()[0]).toBe(`${firstWords}…`);
+        expect(expanded()).toEqual(["false", "false", "false"]);
+        expect(entries.map((_, index) => full(index).textContent)).toEqual(["", "", ""]);
+        await act(async () => entries[0].querySelector("time")!.click());
+        expect(expanded()).toEqual(["true", "false", "false"]);
+        expect(full(0).hidden).toBe(false);
+        expect(full(0).textContent).toBe(reply);
+        await act(async () => {
+            entries[0].click();
+            entries[1].click();
+            entries[2].click();
+        });
+        expect(expanded()).toEqual(["false", "true", "true"]);
+        expect(full(0).hidden).toBe(true);
+        expect(full(0).textContent).toBe("");
+        expect(full(1).textContent).toBe(longName);
+        expect(full(2).textContent).toBe(events[4].payload.body);
+    });
+
+    it("keeps a user image between two Coordinator background folds in Quiet", async () => {
+        await lookOn();
+        const before: JournalEvent = {
+            ...EVENTS[1],
+            payload: { body: "Routine reply", turn_causes: [{ kind: "routine" }] },
+        };
+        const image: JournalEvent = {
+            ...EVENTS[0],
+            seq: 3,
+            ts: T + 2000,
+            sender: "user:op",
+            type: "image",
+            payload: { blob_ref: "image-3", filename: "upload.png" },
+        };
+        const after: JournalEvent = {
+            ...before,
+            seq: 4,
+            ts: T + 3000,
+            payload: { body: "Alert reply", turn_causes: [{ kind: "alert" }] },
+        };
+        await render({ coordinatorConvoId: CONVERSATION.id, events: [before, image, after] });
+
+        const rows = [...body().querySelectorAll('.mj_QuietFold, [data-event-id="3"]')];
+        expect(
+            rows.map((row) => row.querySelector("summary > span")?.textContent ?? row.getAttribute("data-event-id")),
+        ).toEqual(["1 background event: 1 reply", "3", "1 background event: 1 reply"]);
+        expect(rows[1].querySelector(".mn_MediaCard")).not.toBeNull();
+    });
+
+    it("shows a routine-started briefing in full in Quiet, folds its background reply and omits tool runs", async () => {
         await lookOn();
         const routine = { turn_causes: [{ kind: "routine" }] };
         const briefingBody = [
@@ -1237,15 +1333,12 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             "Nothing needs you before noon.",
         ])
             expect(briefing!.textContent).toContain(line);
-        // The briefing breaks the run: the step and reply before it, and the step after, still fold.
         const folds = [...body().querySelectorAll<HTMLDetailsElement>(".mj_SystemGroup")];
-        expect(folds).toHaveLength(2);
+        expect(folds).toHaveLength(1);
+        expect(folds[0].querySelector("summary")?.textContent).toContain("1 background event: 1 reply");
         expect(folds[0].textContent).toContain("Routine reply");
-        expect(folds.every((fold) => !fold.open && !fold.textContent?.includes("Morning briefing"))).toBe(true);
-        expect(
-            folds[0].compareDocumentPosition(briefing!) & Node.DOCUMENT_POSITION_FOLLOWING &&
-                briefing!.compareDocumentPosition(folds[1]) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
+        expect(folds[0].open).toBe(false);
+        expect(body().querySelector('[data-event-id="3"], [data-event-id="6"]')).toBeNull();
     });
 
     it.each([
@@ -1296,94 +1389,709 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().querySelector(".mj_QuietFoldLine")).toBeNull();
     });
 
-    it("keeps a finished reminder's full card in an ordinary Quiet chat", async () => {
+    it.each(["chat", "Coordinator", "agent room", "people room", "standard", "developer"] as const)(
+        "keeps queue controls while pending and hides delivery only in Quiet (%s)",
+        async (view) => {
+            await lookOn();
+            const card: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 2000,
+                type: "prompt",
+                payload: {
+                    kind: "queued_release",
+                    prompt_id: "pr_1",
+                    items: [{ id: "pr_1::0", text: "Please check the changelog." }],
+                    actions: [
+                        { id: "send", label: "Send now", intent: "primary" },
+                        { id: "cancel", label: "Cancel", intent: "neutral" },
+                    ],
+                },
+            };
+            const tap: JournalEvent = {
+                ...EVENTS[0],
+                seq: 4,
+                ts: T + 3000,
+                type: "prompt_reply",
+                payload: { target_seq: card.seq, choice: "send" },
+            };
+            const release: JournalEvent = {
+                ...card,
+                seq: 5,
+                ts: T + 4000,
+                type: "prompt_reply",
+                payload: { kind: "queued_release", action: "send", released: ["pr_1::0"] },
+            };
+            const person: JournalEvent = {
+                ...EVENTS[1],
+                seq: 6,
+                ts: T + 5000,
+                sender: "person:bob@peer.example",
+                payload: { body: "Hello." },
+            };
+            const events = (...replies: JournalEvent[]) => [
+                ...EVENTS,
+                card,
+                ...replies,
+                ...(view === "people room" ? [person] : []),
+            ];
+            const client = await render({
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+                userSettings:
+                    view === "standard" || view === "developer" ? { notices: true, display_mode: view } : undefined,
+                events: events(),
+            });
+            const row = () => body().querySelector(`[data-event-id="${card.seq}"]`);
+            const controls = () =>
+                [...(row()?.querySelectorAll(".mj_QueuedReleaseCard button") ?? [])].map(
+                    (button) => button.textContent,
+                );
+            expect(controls()).toEqual(["Send now", "Cancel"]);
+            expect(row()?.textContent).toContain("Please check the changelog.");
+
+            const replies = view === "Coordinator" ? [] : [tap];
+            if (replies.length) {
+                await act(async () => patchState(client, { events: events(...replies) }));
+                expect(controls()).toEqual(["Send now", "Cancel"]);
+            }
+
+            await act(async () => patchState(client, { events: events(...replies, release) }));
+            if (view === "chat" || view === "Coordinator") {
+                expect(row()).toBeNull();
+                expect(body().textContent).not.toContain("Please check the changelog.");
+            } else {
+                expect(row()?.querySelector(".mj_Answered")?.textContent).toBe("Sent");
+            }
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expect(row()?.querySelector(".mj_Answered")?.textContent).toBe("Sent");
+            }
+        },
+    );
+
+    it.each(["chat", "Coordinator", "agent room", "people room", "standard", "developer"] as const)(
+        "keeps a sending reminder live and folds a terminal reminder where Quiet applies (%s)",
+        async (view) => {
+            await lookOn();
+            const reminder: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 2000,
+                type: "prompt",
+                payload: {
+                    prompt_id: "timer_5_1700",
+                    question: '⏰ The agent set itself reminder #5 — in 10 min (at 3pm): "Check the release".',
+                    options: [
+                        { id: "timer-send-5", label: "📤 Send now", value: "timer:send:5" },
+                        { id: "timer-cancel-5", label: "🚫 Cancel timer", value: "timer:cancel:5" },
+                    ],
+                },
+            };
+            const sending: JournalEvent = {
+                ...EVENTS[1],
+                seq: 4,
+                ts: T + 3000,
+                payload: {
+                    body: '⏰ Timer #5: sending "Check the release"',
+                    notice: {
+                        kind: "reminder",
+                        summary: 'Timer #5: sending "Check the release"',
+                        reminder_ids: [5],
+                        reminder_event: "sending",
+                        reminder_repeats: false,
+                    },
+                },
+            };
+            const terminal: JournalEvent = {
+                ...EVENTS[1],
+                seq: 5,
+                ts: T + 4000,
+                payload: {
+                    body: "Reminder status updated",
+                    notice: {
+                        kind: "reminder",
+                        summary: "Reminder status updated",
+                        reminder_ids: [5],
+                        reminder_event: "cancelled",
+                    },
+                },
+            };
+            const otherPerson: JournalEvent = {
+                ...EVENTS[1],
+                seq: 6,
+                ts: T + 5000,
+                sender: "person:bob@peer.example",
+                payload: { body: "Thanks for the reminder." },
+            };
+            const extra = view === "people room" ? [otherPerson] : [];
+            const client = await render({
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+                userSettings:
+                    view === "standard" || view === "developer" ? { notices: true, display_mode: view } : undefined,
+                events: [...EVENTS, reminder, ...extra],
+            });
+            const controls = () =>
+                [...body().querySelectorAll(".mj_PromptCard button")].map((button) => button.textContent);
+            expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
+            await act(async () => patchState(client, { events: [...EVENTS, reminder, sending, ...extra] }));
+            expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
+            await act(async () => patchState(client, { events: [...EVENTS, reminder, sending, terminal, ...extra] }));
+            if (view !== "chat" && view !== "Coordinator") {
+                expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
+                expect(body().querySelector(".mj_QuietFold")).toBeNull();
+                if (view === "standard" || view === "developer")
+                    expect(body().querySelector('[data-event-id="5"]')?.textContent).toContain(
+                        "Reminder status updated",
+                    );
+                else expect(body().querySelector('[data-event-id="5"]')).toBeNull();
+            } else {
+                expect(body().querySelector(".mj_PromptCard")).toBeNull();
+                const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
+                expect(fold?.open).toBe(false);
+                const entry = fold?.querySelector<HTMLButtonElement>('[data-event-id="3"] .mj_QuietFoldEntry');
+                expect(entry?.querySelector(".mj_QuietFoldPreview")?.textContent).toBe("Reminder: Check the release");
+                await act(async () => {
+                    fold!.querySelector("summary")!.click();
+                    entry!.click();
+                });
+                expect(entry?.getAttribute("aria-expanded")).toBe("true");
+                expect(entry?.parentElement?.querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(
+                    reminder.payload.question,
+                );
+                expect(fold?.querySelector('[data-event-id="3"] time')?.getAttribute("datetime")).toBe(
+                    new Date(reminder.ts).toISOString(),
+                );
+            }
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
+                expect(body().querySelector(".mj_QuietFold")).toBeNull();
+            }
+        },
+    );
+
+    it("shows a terminal failure on the reminder card in Quiet", async () => {
         await lookOn();
         const reminder: JournalEvent = {
             ...EVENTS[1],
             seq: 3,
-            ts: T + 2000,
             type: "prompt",
             payload: {
                 prompt_id: "timer_5_1700",
-                question: '⏰ The agent set itself reminder #5 — in 10 min (at 3pm): "Check the release".',
-                options: [{ id: "timer-cancel-5", label: "🚫 Cancel timer", value: "timer:cancel:5" }],
+                question: 'The agent set itself reminder #5: "Check the release".',
+                options: [{ id: "timer-send-5", label: "Send now", value: "timer:send:5" }],
             },
         };
-        const fired: JournalEvent = {
+        const message = "Timer #5 could not resume this conversation";
+        const failed: JournalEvent = {
             ...EVENTS[1],
             seq: 4,
-            ts: T + 3000,
             payload: {
-                body: '⏰ Reminder #5 (set by the agent): "Check the release"',
-                notice: { kind: "reminder", summary: 'Reminder #5 (set by the agent): "Check the release"' },
+                body: message,
+                notice: {
+                    kind: "reminder",
+                    summary: message,
+                    reminder_ids: [5],
+                    reminder_event: "failed",
+                    reminder_repeats: false,
+                    failed: true,
+                },
             },
         };
-        const client = await render({
-            events: [...EVENTS, reminder, fired],
-            userSettings: { notices: true, display_mode: "quiet" },
-        });
-        const send = jest.spyOn(client, "sendPromptReply").mockReturnValue(true);
-        // Only the Coordinator has a collapsed line for now; here the card stays whole.
-        expect(body().querySelector(".mj_PromptCard")?.textContent).toContain("Check the release");
-        // A card whose reminder was cancelled by chat command stays live until the bridge tags that
-        // notice. A tap on it sends one reply and the answered card offers no second tap: the bridge
-        // answers a stale one with "No timer #N" and fires nothing.
-        const cancel = () =>
-            [...body().querySelectorAll<HTMLButtonElement>(".mj_PromptCard button")].find((button) =>
-                button.textContent?.includes("Cancel timer"),
-            )!;
-        await act(async () => cancel().click());
-        expect(send).toHaveBeenCalledTimes(1);
-        // The answered card offers no button to tap again.
-        expect(
-            [...body().querySelectorAll(".mj_PromptCard button")].some((button) =>
-                button.textContent?.includes("Cancel timer"),
-            ),
-        ).toBe(false);
-        expect(send.mock.calls[0].slice(0, 2)).toEqual([3, "timer:cancel:5"]);
+        await render({ events: [...EVENTS, reminder, failed] });
+        const card = body().querySelector('[data-event-id="3"] .mj_PromptCard');
+        expect(card?.querySelector('[role="alert"]')?.textContent).toContain(message);
+        expect(card?.querySelector("button")).toBeNull();
     });
 
-    it("keeps a pending reminder card in Quiet and moves a finished one into the collapsed line", async () => {
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "keeps pending permission cards and folds confirmed Allow and Deny where Quiet applies (%s)",
+        async (view) => {
+            await lookOn();
+            const permission = (seq: number, description: string): JournalEvent => ({
+                ...EVENTS[1],
+                seq,
+                ts: T + seq * 1000,
+                type: "permission_request",
+                payload: { description },
+            });
+            const allow = permission(3, "Read release notes");
+            const deny = permission(4, "Update the changelog");
+            const replies = [allow, deny].map((request, index): JournalEvent => ({
+                ...EVENTS[0],
+                seq: 6 + index,
+                ts: T + (6 + index) * 1000,
+                type: "prompt_reply",
+                payload: { target_seq: request.seq, choice: index === 0 ? "Allow" : "Deny" },
+            }));
+            const events = [...EVENTS, allow, deny];
+            if (view === "people room") {
+                events.push({
+                    ...EVENTS[1],
+                    seq: 5,
+                    ts: T + 5000,
+                    sender: "person:bob@peer.example",
+                    payload: { body: "Checking the release." },
+                });
+            }
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+            });
+            const cards = () => [...body().querySelectorAll(".mj_PromptCard_permission")];
+            const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
+            const expectFullCards = () => {
+                expect(cards().map((card) => card.querySelector(".mj_Answered")?.textContent)).toEqual([
+                    "Allowed",
+                    "Denied",
+                ]);
+                expect(fold()).toBeNull();
+            };
+            expect(cards()).toHaveLength(2);
+            for (const card of cards()) {
+                expect([...card.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+                    "Allow",
+                    "Deny",
+                ]);
+            }
+            const send = jest.spyOn(client, "sendPromptReply").mockReturnValue(true);
+            await act(async () => cards()[0].querySelector("button")!.click());
+            expect(send).toHaveBeenCalledWith(allow.seq, "Allow", undefined);
+            expect(cards()[0].textContent).toContain("Sending…");
+            expect(fold()).toBeNull();
+
+            await act(async () => patchState(client, { events: [...events, ...replies] }));
+            if (view === "agent room" || view === "people room") {
+                expectFullCards();
+                return;
+            }
+            expect(cards()).toHaveLength(0);
+            const disclosure = fold()!;
+            expect(disclosure.open).toBe(false);
+            const summary = disclosure.querySelector("summary")!;
+            expect(summary.textContent).toContain("2 background events: 2 requests");
+            await act(async () => summary.click());
+            expect(disclosure.open).toBe(true);
+            const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
+            expect(lines.map((line) => line.querySelector(".mj_QuietFoldPreview")?.textContent)).toEqual([
+                "Allowed a permission request: Read release notes",
+                "Denied a permission request: Update the changelog",
+            ]);
+            expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
+                [allow, deny].map((request) => new Date(request.ts).toISOString()),
+            );
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expectFullCards();
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expectFullCards();
+            }
+        },
+    );
+
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "groups tracker reply cards where Quiet applies (%s)",
+        async (view) => {
+            await lookOn();
+            const item = (seq: number, payload: JournalEvent["payload"]): JournalEvent => ({
+                ...EVENTS[1],
+                seq,
+                ts: T + seq * 1000,
+                sender: "journal",
+                type: "item",
+                payload: {
+                    num: seq,
+                    title: "Release checklist",
+                    action: "commented",
+                    by: "agent",
+                    ...payload,
+                },
+            });
+            const agent = item(3, { comment: { body: "Draft ready" } });
+            const closed = item(4, { action: "closed", comment: { body: "Published" } });
+            const ownReply = trackerComment({
+                body: "Thanks",
+                attachments: [{ blob_ref: "file-5", name: "notes.txt", mime: "text/plain", size: 12 }],
+            });
+            const user = item(5, { by: "user", comment: { id: ownReply.id, body: ownReply.body } });
+            const waiting = item(6, { awaiting: "user", comment: { body: "Which title should I use?" } });
+            const events = [...EVENTS, agent, closed, user, waiting];
+            if (view === "people room") {
+                events.push({ ...EVENTS[0], seq: 7, ts: T + 7000, sender: "person:bob@peer.example" });
+            }
+            const client = await render(
+                {
+                    events,
+                    coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                    conversations:
+                        view === "agent room"
+                            ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }]
+                            : [CONVERSATION],
+                },
+                (client) =>
+                    jest.spyOn(client, "readItem").mockImplementation(async (num) => ({
+                        item: trackerItem({
+                            num,
+                            awaiting: num === 6 ? "user" : null,
+                            state: num === 4 ? "closed" : "open",
+                        }),
+                        comments: num === user.seq ? [ownReply] : [],
+                    })),
+            );
+            const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
+            const expectFullCards = () => {
+                expect(fold()).toBeNull();
+                expect(body().querySelectorAll(".mj_ReplyCard")).toHaveLength(4);
+            };
+            if (view === "agent room" || view === "people room") {
+                expect(fold()).toBeNull();
+                expect(body().querySelectorAll(".mj_ReplyCard")).toHaveLength(1);
+                expect(body().querySelector(".mj_ReplyCard")?.textContent).toContain("Published");
+                return;
+            }
+            const disclosure = fold()!;
+            expect(disclosure.open).toBe(false);
+            const summary = disclosure.querySelector("summary")!;
+            expect(summary.textContent).toContain("2 background events: 2 item replies");
+            const userCard = body().querySelector(`.mj_ReplyCard a[href="matron://item/${user.seq}"]`);
+            expect(userCard?.closest(".mj_ReplyCard_answered")?.textContent).toContain("Replied");
+            const userReply = userCard?.closest(".mj_ReplyCard");
+            expect(userReply?.textContent).toContain("Thanks");
+            expect(userReply?.textContent).toContain("notes.txt");
+            expect(userCard?.closest(".mj_QuietFold")).toBeNull();
+            const waitingCard = body().querySelector(`.mj_ReplyCard a[href="matron://item/${waiting.seq}"]`);
+            expect(waitingCard?.closest(".mj_ReplyCard")?.querySelector(".mj_ReplyCard_body")?.textContent).toBe(
+                "Which title should I use?",
+            );
+            await act(async () => {
+                summary.click();
+                disclosure.dispatchEvent(new Event("toggle"));
+            });
+            expect(disclosure.open).toBe(true);
+            const entries = [...disclosure.querySelectorAll<HTMLButtonElement>(".mj_QuietFoldEntry")];
+            expect(entries.map((entry) => entry.querySelector(".mj_QuietFoldPreview")?.textContent)).toEqual([
+                "#3 Release checklist",
+                "#4 Release checklist",
+            ]);
+            expect(entries.every((entry) => entry.getAttribute("aria-expanded") === "false")).toBe(true);
+            await act(async () => entries.forEach((entry) => entry.click()));
+            expect([...disclosure.querySelectorAll(".mj_ReplyCard_body")].map((card) => card.textContent)).toEqual([
+                "Draft ready",
+                "Published",
+            ]);
+            expect(
+                [...disclosure.querySelectorAll<HTMLTimeElement>(".mj_QuietFoldHead > time")].map(
+                    (time) => time.dateTime,
+                ),
+            ).toEqual([agent, closed].map((event) => new Date(event.ts).toISOString()));
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expectFullCards();
+                await openMenu();
+                await pickMenuItem("Quiet");
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expectFullCards();
+            }
+        },
+    );
+
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "shows saved memories as plain lines inside the Quiet disclosure (%s)",
+        async (view) => {
+            await lookOn();
+            const memory = (seq: number, payload: JournalEvent["payload"]): JournalEvent => ({
+                ...EVENTS[1],
+                seq,
+                ts: T + seq * 1000,
+                sender: "journal",
+                type: "memory",
+                payload: { action: "saved", created: true, ...payload },
+            });
+            const saved = memory(3, { name: "checklist", description: "Check links.\nCheck dates." });
+            const named = memory(4, { name: "release notes", description: "  " });
+            const privateMemory = memory(5, {});
+            const waiting = memory(6, { name: "waiting", awaiting: "user" });
+            const deleted = memory(7, { name: "deleted", action: "deleted" });
+            const events = [...EVENTS, saved, named, privateMemory, waiting, deleted];
+            if (view === "people room") {
+                events.push({ ...EVENTS[0], seq: 8, ts: T + 8000, sender: "person:bob@peer.example" });
+            }
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+            });
+            const expectFullNotice = () => {
+                expect(body().querySelector('[data-event-id="3"] .mj_TrackerMemoryNotice')?.textContent).toContain(
+                    "Saved a memory · checklist — Check links. Check dates.",
+                );
+                expect(body().textContent).not.toContain("Memory saved: Check links.");
+            };
+            if (view === "agent room" || view === "people room") {
+                expect(body().querySelector('[data-event-id="3"]')).toBeNull();
+                expect(body().querySelector(".mj_QuietFold")).toBeNull();
+                return;
+            }
+            const disclosure = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
+            expect(disclosure.open).toBe(false);
+            const summary = disclosure.querySelector("summary")!;
+            expect(summary.textContent).toContain("3 background events");
+            await act(async () => summary.click());
+            expect(disclosure.open).toBe(true);
+            const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
+            expect(lines.map((line) => line.querySelector(".mj_QuietFoldPreview")?.textContent)).toEqual([
+                "Memory saved: Check links. Check dates.",
+                "Memory saved: release notes",
+                "Memory saved",
+            ]);
+            expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
+                [saved, named, privateMemory].map((event) => new Date(event.ts).toISOString()),
+            );
+            expect(disclosure.querySelector("button:not(.mj_QuietFoldEntry)")).toBeNull();
+            expect(body().querySelector('[data-event-id="6"] .mj_TrackerMemoryNotice')?.textContent).toContain(
+                "Saved a memory · waiting",
+            );
+            expect(body().textContent).not.toContain("Memory saved: deleted");
+
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expectFullNotice();
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expectFullNotice();
+            }
+        },
+    );
+
+    it("groups approved asks and resolved requests in an ordinary Quiet chat and keeps Open", async () => {
         await lookOn();
-        const reminder: JournalEvent = {
+        const at = (seq: number, type: string, payload: JournalEvent["payload"]): JournalEvent => ({
+            ...EVENTS[1],
+            seq,
+            ts: T + seq * 1000,
+            type,
+            payload,
+        });
+        const spawn = (requestId: string, topic: string) => ({
+            kind: "agent_spawn",
+            request_id: requestId,
+            task: topic,
+            topic,
+        });
+        const events = [
+            ...EVENTS,
+            at(3, "permission_request", spawn("spawn-1", "Release notes")),
+            at(4, "spawn_outcome", { request_id: "spawn-1", outcome: "started", room_id: "new-chat" }),
+            at(5, "permission_request", {
+                kind: "agent_chat",
+                request: "invite",
+                room_id: "planning-room",
+                from_device_id: 8,
+                target_device_id: 7,
+                from_name: "Bob",
+                topic: "Planning",
+                justification: "Compare the two release schedules.",
+            }),
+            at(6, "consent_decision", {
+                kind: "chat",
+                decision: "approve",
+                room_id: "planning-room",
+                target_device_id: 7,
+            }),
+            at(7, "consent_decision", { kind: "spawn", decision: "decline", request_id: "earlier-spawn" }),
+            at(8, "permission_request", spawn("spawn-2", "Review the release")),
+        ];
+        const client = await render({ events });
+        const select = jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+        const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
+        expect(fold.querySelector("summary")?.textContent).toContain(
+            "3 background events: 1 session start, 2 requests",
+        );
+        expect(fold.open).toBe(false);
+        expect(fold.textContent).toContain("Approved a chat request from Bob: Planning");
+        expect(fold.textContent).toContain("Coordinator declined the spawn request");
+        expect(body().querySelector('[data-event-id="8"]')?.textContent).toContain("Review the release");
+        expect(body().querySelector('[data-event-id="8"]')?.textContent).toContain("Approve");
+        await act(async () => client.focusMessage(CONVERSATION.id, 5));
+        expect(fold.open).toBe(true);
+        const invite = fold.querySelector<HTMLButtonElement>('[data-event-id="5"] .mj_QuietFoldEntry')!;
+        expect(invite.getAttribute("aria-expanded")).toBe("true");
+        expect(invite.parentElement?.querySelector(".mj_QuietFoldEntry_text")?.textContent).toContain(
+            "Why: Compare the two release schedules.",
+        );
+        const open = fold.querySelector<HTMLButtonElement>('[data-event-id="3"] .mj_TextButton')!;
+        expect(open.textContent).toBe("Open");
+        await act(async () => open.click());
+        expect(select).toHaveBeenCalledWith("new-chat", { suppressNotFound: true });
+
+        for (const mode of ["standard", "developer"] as const) {
+            await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+            expect(body().querySelector(".mj_QuietFold")).toBeNull();
+            expect(body().querySelector('[data-event-id="3"]')?.textContent).toContain("Started");
+            expect(body().querySelector('[data-event-id="5"]')?.textContent).toContain("Approved");
+        }
+    });
+
+    it("opens the matching entry when search jumps into an ordinary Quiet disclosure", async () => {
+        await lookOn();
+        const memory: JournalEvent = {
             ...EVENTS[1],
             seq: 3,
-            ts: T + 2000,
-            type: "prompt",
+            type: "memory",
             payload: {
-                prompt_id: "timer_5_1700",
-                question: '⏰ The agent set itself reminder #5 — in 10 min (at 3pm): "Check the release".',
-                options: [
-                    { id: "timer-send-5", label: "📤 Send now", value: "timer:send:5" },
-                    { id: "timer-cancel-5", label: "🚫 Cancel timer", value: "timer:cancel:5" },
-                ],
+                action: "saved",
+                description: "Check the release notes. ".repeat(8) + "Hidden search phrase",
             },
         };
-        const fired: JournalEvent = {
-            ...EVENTS[1],
-            seq: 4,
-            ts: T + 3000,
-            payload: {
-                body: '⏰ Reminder #5 (set by the agent): "Check the release"',
-                notice: { kind: "reminder", summary: 'Reminder #5 (set by the agent): "Check the release"' },
-            },
-        };
-        const client = await render({
-            coordinatorConvoId: CONVERSATION.id,
-            events: [...EVENTS, reminder],
-            userSettings: { notices: true, display_mode: "quiet" as const },
-        });
-        // Pending: the whole card, with its buttons.
-        expect(body().querySelector(".mj_PromptCard")?.textContent).toContain("Cancel timer");
-        // Fired: no card; the reminder sits in the collapsed background line.
-        await act(async () => patchState(client, { events: [...EVENTS, reminder, fired] }));
-        expect(body().querySelector(".mj_PromptCard")).toBeNull();
-        expect(body().querySelector(".mj_QuietFold")?.textContent).toContain("Check the release");
-        // Everything shows the card again.
-        await openMenu();
-        await pickMenuItem("Everything");
-        expect(body().querySelector(".mj_PromptCard")).not.toBeNull();
+        const client = await render({ events: [...EVENTS, memory] });
+        const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
+        const entry = fold.querySelector<HTMLButtonElement>(".mj_QuietFoldEntry")!;
+        expect(entry.querySelector(".mj_QuietFoldPreview")?.textContent).not.toContain("Hidden search phrase");
+        expect(entry.getAttribute("aria-expanded")).toBe("false");
+        await act(async () => client.focusMessage(CONVERSATION.id, memory.seq, "search"));
+        expect(fold.open).toBe(true);
+        expect(entry.getAttribute("aria-expanded")).toBe("true");
+        expect(entry.parentElement?.querySelector(".mj_QuietFoldEntry_text")?.textContent).toContain(
+            "Hidden search phrase",
+        );
     });
+
+    it("keeps reply buttons after a contributor replies and folds after the local answer", async () => {
+        await lookOn();
+        const question = trackerComment({ author: "agent", body: "Ready to publish?", actions: ["Publish"] });
+        const contributor = trackerComment({ id: "peer", contributor: { name: "Bob", via: "user" } });
+        const local = trackerComment({ id: "local", body: "Yes, publish it." });
+        const item = trackerItem({ awaiting: null });
+        const marker: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            type: "item",
+            payload: {
+                action: "commented",
+                by: "agent",
+                num: item.num,
+                comment: { id: question.id, body: question.body },
+            },
+        };
+        const events = [...EVENTS, marker];
+        let comments = [question, contributor];
+        const client = await render({ events, userSettings: { notices: true, display_mode: "standard" } }, (client) =>
+            jest.spyOn(client, "readItem").mockImplementation(async () => ({ item, comments })),
+        );
+        const card = () => body().querySelector(".mj_ReplyCard");
+        expect(card()?.textContent).toContain("Publish");
+        await act(async () => patchState(client, { userSettings: { notices: true, display_mode: "quiet" } }));
+        expect(card()?.textContent).toContain("Publish");
+        expect(body().querySelector(".mj_QuietFold")).toBeNull();
+
+        comments = [...comments, local];
+        await act(async () => client.refreshQueuedItem(item.num));
+        expect(card()).toBeNull();
+        const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
+        expect(fold.querySelector(".mj_QuietFoldPreview")?.textContent).toBe(`#${item.num} ${item.title}`);
+        await act(async () => {
+            const toggled = new Promise<void>((resolve) => {
+                fold.addEventListener("toggle", () => resolve(), { once: true });
+            });
+            fold.querySelector("summary")!.click();
+            await toggled;
+        });
+        expect(fold.open).toBe(true);
+        const entry = fold.querySelector<HTMLButtonElement>(".mj_QuietFoldEntry")!;
+        await act(async () => entry.click());
+        const details = fold.querySelector<HTMLDivElement>(".mj_QuietFoldEntry_body");
+        expect(entry.getAttribute("aria-expanded")).toBe("true");
+        expect(details?.hidden).toBe(false);
+        expect(details?.querySelector(".mj_ReplyCard_body")?.textContent).toBe(question.body);
+    });
+
+    it.each([false, true])(
+        "keeps agent replies that look like bridge notices or tool steps (Coordinator %s)",
+        async (coordinator) => {
+            await lookOn();
+            const replies = ["Sent 1 queued message", "Session stopped.", "Sending 2 queued messages", "`WebSearch`"];
+            await render({
+                events: [
+                    ...EVENTS,
+                    ...replies.map((body, i) => ({
+                        ...EVENTS[1],
+                        seq: i + 3,
+                        ts: T + (i + 3) * 1000,
+                        payload: { body },
+                    })),
+                ],
+                coordinatorConvoId: coordinator ? CONVERSATION.id : undefined,
+            });
+            for (const reply of replies) expect(body().textContent).toContain(reply.replaceAll("`", ""));
+            expect(body().querySelector(".mj_QuietFold")).toBeNull();
+        },
+    );
+
+    it("retains the existing Quiet milestone suppression in a room", async () => {
+        await lookOn();
+        await render({
+            conversations: [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }],
+            events: [...EVENTS, { ...EVENTS[1], seq: 3, type: "milestone", payload: { title: "Review complete" } }],
+        });
+        expect(body().textContent).toContain("Nearly done.");
+        expect(body().textContent).not.toContain("Review complete");
+    });
+
+    it.each(["waiting", "actions"] as const)(
+        "keeps a tracker reply visible with live %s outside loaded markers",
+        async (mode) => {
+            await lookOn();
+            const comment = trackerComment({
+                author: "agent",
+                body: "Pick a title",
+                actions: mode === "actions" ? ["Use this title"] : [],
+            });
+            const item = trackerItem({ awaiting: mode === "waiting" ? "user" : null });
+            const marker: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                type: "item",
+                payload: {
+                    action: "commented",
+                    by: "agent",
+                    num: item.num,
+                    comment: { id: comment.id, body: comment.body },
+                },
+            };
+            type Detail = { item: typeof item; comments: (typeof comment)[] };
+            let resolve!: (detail: Detail) => void;
+            const pending = new Promise<Detail>((done) => {
+                resolve = done;
+            });
+            await render({ events: [...EVENTS, marker] }, (client) =>
+                jest.spyOn(client, "readItem").mockReturnValue(pending),
+            );
+            const card = () => body().querySelector(".mj_ReplyCard");
+            expect(card()?.textContent).toContain(comment.body);
+            expect(body().querySelector(".mj_QuietFold")).toBeNull();
+            await act(async () => resolve({ item, comments: [comment] }));
+            expect(card()).not.toBeNull();
+            expect(card()?.textContent).toContain(mode === "waiting" ? "Needs you" : "Use this title");
+            expect(card()?.closest(".mj_QuietFold")).toBeNull();
+        },
+    );
 
     it("hides tool steps and system lines in Quiet mode, keeps the answer and the working pill", async () => {
         await lookOn();
@@ -1398,7 +2106,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const events = [
             at(1, "text", { body: "Run it" }),
             at(2, "tool_output", { command: "pnpm test", exit_code: 0, snippet: "ok" }),
-            at(3, "text", { body: "Session was idle, auto-resuming." }),
+            at(3, "text", {
+                notice: { kind: "resume", resume_event: "resuming", summary: "Session was idle, auto-resuming." },
+            }),
             at(4, "text", { body: "All green.", from: "assistant" }),
         ];
         const conversations = [{ ...CONVERSATION, last_seq: 4, read_up_to_seq: 4, session_state: "running" }];
@@ -1412,7 +2122,272 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().textContent).toContain("All green.");
     });
 
-    it("keeps a failure line in Quiet mode and a turn with only steps shows nothing", async () => {
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "shows session housekeeping in the appropriate modes (%s)",
+        async (view) => {
+            await lookOn();
+            const idle: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 3000,
+                payload: {
+                    body: "Session was idle, auto-resuming.",
+                    notice: { kind: "resume", resume_event: "resuming", summary: "Session was idle, auto-resuming." },
+                },
+            };
+            const sending: JournalEvent = {
+                ...idle,
+                seq: 4,
+                ts: T + 4000,
+                payload: {
+                    body: "📬 Sending 2 queued messages:",
+                    notice: { kind: "queue", queue_event: "sending", summary: "Sending 2 queued messages" },
+                },
+            };
+            const running: JournalEvent = {
+                ...sending,
+                seq: 5,
+                ts: T + 5000,
+                type: "session_status",
+                payload: { state: "running" },
+            };
+            const events = [
+                ...EVENTS.map((event) =>
+                    view === "people room" && event === EVENTS[1]
+                        ? { ...event, sender: "person:bob@peer.example" }
+                        : event,
+                ),
+                idle,
+            ];
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+            });
+            const line = (event: JournalEvent) => body().querySelector(`[data-event-id="${event.seq}"]`);
+            const room = view === "agent room" || view === "people room";
+            if (room) expect(line(idle)).toBeNull();
+            else expect(line(idle)?.textContent).toContain("Resuming the inactive session");
+            await act(async () => patchState(client, { events: [...events, sending] }));
+            expect(line(idle)).toBeNull();
+            if (room) expect(line(sending)).toBeNull();
+            else {
+                expect(line(sending)?.textContent).toContain("Sending 2 queued messages");
+                expect(line(sending)?.closest(".mj_QuietFold")).toBeNull();
+            }
+            await act(async () => patchState(client, { events: [...events, sending, running] }));
+            expect(line(idle)).toBeNull();
+            expect(line(sending)).toBeNull();
+
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expect(line(idle)).not.toBeNull();
+                expect(line(sending)).not.toBeNull();
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expect(line(idle)).not.toBeNull();
+                expect(line(sending)).not.toBeNull();
+            }
+        },
+    );
+
+    it.each([false, true])("keeps legacy failures on red rows in Quiet (Coordinator: %s)", async (coordinator) => {
+        await lookOn();
+        const exit = "[Session ended (exit 3221225794)]";
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            { ...EVENTS[1], seq: 3, payload: { body: exit } },
+            {
+                ...EVENTS[1],
+                seq: 4,
+                payload: { body: exit, notice: { kind: "error", icon: "!", summary: exit } },
+            },
+        ];
+        await render({ events, coordinatorConvoId: coordinator ? CONVERSATION.id : undefined });
+        expect(body().querySelectorAll('[data-event-id="3"] .mj_QuietLine_failed')).toHaveLength(1);
+        expect(body().querySelector('[data-event-id="3"]')?.textContent).toContain("Session ended unexpectedly");
+        expect(body().querySelectorAll('[data-event-id="4"] .mj_QuietLine_failed')).toHaveLength(1);
+        expect(body().querySelector(".mj_QuietFold")).toBeNull();
+    });
+
+    it.each([false, true])("preserves legacy housekeeping in Quiet (Coordinator: %s)", async (coordinator) => {
+        await lookOn();
+        const wake = "Session was idle, auto-resuming.";
+        const wakeWithIcon = `⏳ ${wake}`;
+        const sending = "📬 Sending 2 queued messages:";
+        const events: JournalEvent[] = [
+            ...EVENTS,
+            { ...EVENTS[1], seq: 3, payload: { body: wakeWithIcon } },
+            {
+                ...EVENTS[1],
+                seq: 4,
+                payload: { body: wakeWithIcon, notice: { kind: "session", icon: "⏳", summary: wakeWithIcon } },
+            },
+            {
+                ...EVENTS[1],
+                seq: 5,
+                payload: { body: sending, notice: { kind: "queue", icon: "📬", summary: sending } },
+            },
+        ];
+        await render({ events, coordinatorConvoId: coordinator ? CONVERSATION.id : undefined });
+        if (coordinator) {
+            const fold = body().querySelector(".mj_QuietFold");
+            expect(fold?.querySelector("summary")?.textContent).toEqual(expect.stringContaining("3 background events"));
+            expect([...fold!.querySelectorAll(".mj_QuietFoldPreview")].map((preview) => preview.textContent)).toEqual([
+                wake,
+                wake,
+                sending,
+            ]);
+        } else {
+            expect(body().querySelector('[data-event-id="3"], [data-event-id="4"], [data-event-id="5"]')).toBeNull();
+        }
+        expect(body().textContent).not.toContain("Replied:");
+    });
+
+    it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
+        "groups failures that need no action only in Quiet (%s)",
+        async (view) => {
+            await lookOn();
+            const failure: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                ts: T + 3000,
+                payload: { body: "Bash failed", notice: { kind: "error", summary: "Bash failed", failed: true } },
+            };
+            const exit: JournalEvent = {
+                ...failure,
+                seq: 4,
+                ts: T + 4000,
+                payload: {
+                    body: "[Session ended (exit 1)]",
+                    notice: { kind: "error", summary: "[Session ended (exit 1)]", failed: true },
+                },
+            };
+            const delivery: JournalEvent = {
+                ...failure,
+                seq: 5,
+                ts: T + 5000,
+                payload: {
+                    body: "Message not delivered · try again",
+                    notice: { kind: "error", summary: "Message not delivered · try again" },
+                },
+            };
+            const routine: JournalEvent = {
+                ...failure,
+                seq: 6,
+                ts: T + 6000,
+                type: "routine",
+                payload: { action: "fired", routine_id: "r", name: "Cleanup" },
+            };
+            const events = [...EVENTS, failure, exit, delivery, routine];
+            if (view === "people room") {
+                events.push({
+                    ...exit,
+                    seq: 7,
+                    ts: T + 7000,
+                    sender: "person:bob@peer.example",
+                    payload: { body: "Hello." },
+                });
+            }
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+                conversations:
+                    view === "agent room" ? [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] : [CONVERSATION],
+            });
+            const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
+            const expectWarnings = () => {
+                expect(fold()).toBeNull();
+                for (const event of [failure, exit]) {
+                    const row = body().querySelector(`[data-event-id="${event.seq}"]`);
+                    const warning = row?.querySelector('.mj_QuietLine_failed[role="alert"]');
+                    expect(warning?.querySelector(".mj_QuietLine_warningIcon")?.textContent).toBe("!");
+                    expect(row?.querySelector(".mj_SystemNotice")).toBeNull();
+                }
+            };
+            const expectExpandableFailure = () => {
+                expect(fold()).toBeNull();
+                expect(body().querySelector('[data-event-id="3"] details.mj_SystemNotice')).not.toBeNull();
+                expect(body().querySelector('[data-event-id="6"]')?.textContent).toContain("Cleanup");
+            };
+            if (view === "agent room" || view === "people room") {
+                expectWarnings();
+                expect(body().querySelector('[data-event-id="6"]')).toBeNull();
+                return;
+            }
+            const disclosure = fold()!;
+            expect(disclosure.open).toBe(false);
+            const summary = disclosure.querySelector("summary")!;
+            expect(summary.textContent).toContain("2 background events");
+            await act(async () => summary.click());
+            expect(disclosure.open).toBe(true);
+            const lines = [...disclosure.querySelectorAll(".mj_QuietFoldLine")];
+            expect(lines.map((line) => line.querySelector(".mj_QuietFoldPreview")?.textContent)).toEqual([
+                "Command failed · retried",
+                "Session ended unexpectedly",
+            ]);
+            expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
+                [failure, exit].map((event) => new Date(event.ts).toISOString()),
+            );
+            expect(disclosure.querySelector(".mj_QuietLine_failed")).toBeNull();
+            expect(body().querySelector('[data-event-id="6"]')).toBeNull();
+            expect(body().querySelectorAll('[data-event-id="3"], [data-event-id="4"]')).toHaveLength(2);
+            const actionable = body().querySelector('[data-event-id="5"]');
+            expect(actionable?.textContent).toContain("try again");
+            expect(actionable?.closest(".mj_QuietFold")).toBeNull();
+
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expectExpandableFailure();
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expectExpandableFailure();
+            }
+        },
+    );
+
+    it.each(["quiet", "standard", "developer", "Everything"] as const)(
+        "keeps recovery links in the %s failure notice",
+        async (mode) => {
+            await lookOn();
+            const url = "https://example.org/recover";
+            const failure: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                payload: {
+                    body: "Delivery failed\n\n[Recovery guide](" + url + ")",
+                    notice: { kind: "error", summary: "Delivery failed", failed: true },
+                },
+            };
+            await render({
+                events: [...EVENTS, failure],
+                coordinatorConvoId: mode === "Everything" ? CONVERSATION.id : undefined,
+                userSettings: mode === "Everything" ? undefined : { notices: true, display_mode: mode },
+            });
+            if (mode === "Everything") {
+                await openMenu();
+                await pickMenuItem("Everything");
+            }
+            if (mode === "quiet") {
+                const row = body().querySelector('[data-event-id="3"]');
+                expect(row?.querySelector('[role="alert"] a')?.getAttribute("href")).toBe(url);
+                expect(row?.closest(".mj_QuietFold")).toBeNull();
+                return;
+            }
+            const details = body().querySelector<HTMLDetailsElement>('[data-event-id="3"] details.mj_SystemNotice');
+            expect(details?.open).toBe(false);
+            await act(async () => details!.querySelector("summary")!.click());
+            expect(details?.open).toBe(true);
+            expect(details?.querySelector(".mj_SystemNotice_body a")?.getAttribute("href")).toBe(url);
+        },
+    );
+
+    it("hides a turn with only steps in Quiet", async () => {
         await lookOn();
         const events: JournalEvent[] = [
             { seq: 1, convo_id: "c1", ts: T + 1000, sender: "user:op", type: "text", payload: { body: "Go" } },
@@ -1470,12 +2445,12 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 "Enable browser tools…",
                 "Mark as unread",
             ]);
-            expect(body().querySelector(".mj_QuietFoldLine")?.textContent).toContain("Daily routine");
+            expect(body().textContent).not.toContain("Daily routine");
             await pickMenuItem("Everything");
             expect(body().textContent).toContain("Daily routine");
             await openMenu();
             await pickMenuItem("Quiet");
-            expect(body().querySelector(".mj_QuietFoldLine")?.textContent).toContain("Daily routine");
+            expect(body().textContent).not.toContain("Daily routine");
 
             await openMenu();
             await pickMenuItem("Mark as unread");

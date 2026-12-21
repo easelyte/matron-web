@@ -6,9 +6,9 @@ Please see LICENSE files in the repository root for full details.
 */
 
 // Quiet shows an automatically approved spawn as one line alone: no session card, no decided-item
-// card, no "session start" background row, no "Sent into the running turn" note. A spawn that
-// still waits on the person keeps its full card and its item. Standard and Developer keep every
-// row and every card.
+// card or "session start" background row. The untagged running-turn note stays as text.
+// A spawn that still waits on the person keeps its full card and item. Standard and Developer
+// keep every row and every card.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium } from "@playwright/test";
@@ -23,7 +23,7 @@ fs.mkdirSync(shots, { recursive: true });
 // the waiting spawn 19 (card) and 20 (item).
 const ALL = [1, 2, 3, 4, 5, 8, 10, 11, 12, 15, 17, 18];
 const expected = {
-    quiet: { 1: [1, 2, 3, 5, 12], waiting: [1, 2, 3, 5, 12, 19, 20] },
+    quiet: { 1: [1, 2, 3, 5, 12, 4], waiting: [1, 2, 3, 5, 12, 19, 4, 20] },
     standard: { 1: ALL, waiting: [...ALL, 19, 20] },
     developer: { 1: ALL, waiting: [...ALL, 19, 20] },
 };
@@ -58,7 +58,7 @@ try {
                         `${name}: session cards`,
                     );
                     if (mode === "quiet") {
-                        assert.doesNotMatch(text, /Sent into the running turn/, `${name}: running-turn note`);
+                        assert.match(text, /Sent into the running turn/, `${name}: untagged running-turn note kept`);
                         assert.doesNotMatch(text, /Approved automatically|Agent replied/, `${name}: decided items`);
                         assert.equal(await list.locator(".mj_QuietFold, .mj_SystemGroup").count(), 0, `${name}: folds`);
                         assert.doesNotMatch(text, /background event|session start/i, `${name}: session start rows`);
