@@ -44,8 +44,10 @@ describe("the header's ⋯ items for actions that left the row", () => {
     });
 
     const items = (hidden: string[], phone = false, extra = {}): string[] => {
-        const render = narrowHeaderItems(client, "c1", hidden, true, jest.fn(), phone, 2, extra);
-        act(() => root.render(<>{render?.(pick, menu)}</>));
+        const items = narrowHeaderItems(client, "c1", hidden, true, jest.fn(), phone, 2, extra)?.(pick, menu);
+        act(() =>
+            root.render(<>{items && Object.values(items).map((item, index) => <div key={index}>{item}</div>)}</>),
+        );
         return [...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent ?? "");
     };
     const click = (name: string): void =>
@@ -59,7 +61,7 @@ describe("the header's ⋯ items for actions that left the row", () => {
         expect(items([])).toEqual([]);
     });
 
-    it("lists the desktop's moved actions with Rooms and Compact first, Session status last", () => {
+    it("returns the desktop's folded rows and their actions", () => {
         const onTasks = jest.fn();
         const open = jest.fn();
         expect(
@@ -68,12 +70,12 @@ describe("the header's ⋯ items for actions that left the row", () => {
                 mission: { label: "Mission #12 · Release", open },
             }),
         ).toEqual([
+            "Media, files & links",
+            "Session status",
+            "Tasks and decisions",
+            "Mission #12 · Release",
             "Rooms · 2",
             "Compact context",
-            "Tasks and decisions",
-            "Media, files & links",
-            "Mission #12 · Release",
-            "Session status",
         ]);
         // Each item runs the same handler as the button it stands in for.
         click("Tasks and decisions");
@@ -86,16 +88,15 @@ describe("the header's ⋯ items for actions that left the row", () => {
         expect(menu.openUsage).toHaveBeenCalledTimes(1);
         click("Rooms · 2");
         expect(menu.openRooms).toHaveBeenCalledTimes(1);
-        expect(container.querySelector(".mj_OverflowSection_separator")).not.toBeNull();
     });
 
     it("keeps the box and subtitle fields out of the menu (Session status lists them)", () => {
         expect(items(["box", "agent", "model", "folder", "col1", "col2"])).toEqual([]);
     });
 
-    it("lists Media, Usage and Tasks first for regular phone headers and opens Tasks from the menu", () => {
+    it("labels the folded phone rows and opens Tasks through the menu dialog handler", () => {
         const onTasks = jest.fn();
-        const actions = { onTasks, regularPhone: true };
+        const actions = { onTasks };
         expect(items(["rooms", "compact", "media", "gauge", "tasks"], true, actions)).toEqual([
             "Media",
             "Usage",
@@ -109,14 +110,5 @@ describe("the header's ⋯ items for actions that left the row", () => {
         click("Usage");
         expect(menu.openUsage).toHaveBeenCalledTimes(1);
         expect(items(["compact", "tasks"], true, actions)).toEqual(["Tasks and decisions", "Compact context"]);
-    });
-
-    it("keeps Compact ahead of the other folded phone actions for the Coordinator", () => {
-        expect(items(["compact", "media", "gauge", "tasks"], true, { onTasks: jest.fn() })).toEqual([
-            "Compact context",
-            "Media",
-            "Usage",
-            "Tasks and decisions",
-        ]);
     });
 });

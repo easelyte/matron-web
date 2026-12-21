@@ -291,9 +291,8 @@ try {
                         delete expected.row.height;
                         delete expected.row.gap;
                     }
-                    // Coordinator has no Archive group; only folded desktop controls have a separator.
-                    if (name === "coordinator" && platform === "web" && actual.separator)
-                        expected.separator = reference[key].rowctx.separator;
+                    // Coordinator groups use the same separator as the chat menu on every platform.
+                    if (name === "coordinator") expected.separator = reference[key].rowctx.separator;
                     const { rows, missing } = compareMeasures(actual, expected, measurements);
                     const off = rows.filter((r) => r.off);
                     // In addition to the representative row and icons, check the whole run.

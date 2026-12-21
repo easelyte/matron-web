@@ -15,16 +15,7 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { PrototypeIcon } from "../prototype-icon";
 
 import type { MatronJournalClient } from "../../client";
-import {
-    CloseIcon,
-    CompactIcon,
-    CompressIcon,
-    RingIcon,
-    ConversationsIcon,
-    Icon,
-    MediaBrowserIcon,
-    SearchIcon,
-} from "../../icons";
+import { CloseIcon, CompactIcon, CompressIcon, RingIcon, Icon, MediaBrowserIcon, SearchIcon } from "../../icons";
 import {
     compactTokens,
     formatSampleAge,
@@ -55,6 +46,7 @@ export function ChatAvatar({
     boxName,
     boxAvatar,
     room = false,
+    peopleRoom = false,
     coordinator = false,
     running = false,
 }: {
@@ -62,6 +54,7 @@ export function ChatAvatar({
     boxName?: string;
     boxAvatar?: string | null;
     room?: boolean;
+    peopleRoom?: boolean;
     coordinator?: boolean;
     running?: boolean;
 }): React.ReactElement {
@@ -75,7 +68,7 @@ export function ChatAvatar({
             {coordinator ? (
                 <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
             ) : room ? (
-                <ConversationsIcon />
+                <PrototypeIcon name={peopleRoom ? "users" : "agentRoom"} />
             ) : (
                 <Avatar client={client} mediaId={boxAvatar} fallback={boxInitial(boxName)} />
             )}
@@ -211,7 +204,7 @@ export function usageWord(meter: { id?: string | null; label: string }): string 
 }
 
 /** The Usage details button's gauge. */
-function GaugeGlyph(): React.ReactElement {
+export function GaugeGlyph(): React.ReactElement {
     return <PrototypeIcon name="gauge" />;
 }
 
@@ -241,8 +234,11 @@ export function MoreGlyph(): React.ReactElement {
     return <PrototypeIcon name="more" />;
 }
 
-/** The Rooms button's glyph: two people. */
 export function RoomsGlyph(): React.ReactElement {
+    return <PrototypeIcon name="agentRoom" />;
+}
+
+export function PeopleGlyph(): React.ReactElement {
     return <PrototypeIcon name="users" />;
 }
 
@@ -327,13 +323,8 @@ export function SenderInitial({
     );
 }
 
-/**
- * The ⋯ menu's first items: the header actions that have moved out of the row, with the names and
- * actions of the buttons they stand in for. A missing handler hides its item. The desktop keeps
- * Rooms and Compact first, then Tasks, Media, the mission and Session status. Regular chats on
- * phones put Media, Usage and Tasks first.
- */
-export function NarrowHeaderItems({
+/** Render the folded actions so the overflow can place them in their menu groups. */
+function foldedHeaderRows({
     onFiles,
     onRooms,
     onCompact,
@@ -342,7 +333,6 @@ export function NarrowHeaderItems({
     tasksCount,
     mission,
     phone,
-    regularPhone,
     roomCount,
 }: {
     onFiles?: () => void;
@@ -353,9 +343,8 @@ export function NarrowHeaderItems({
     tasksCount?: number;
     mission?: { label: string; open: () => void };
     phone: boolean;
-    regularPhone?: boolean;
     roomCount: number;
-}): React.ReactElement {
+}) {
     const files = onFiles && (
         <button
             className="mj_ConversationMenu_item"
@@ -409,43 +398,13 @@ export function NarrowHeaderItems({
             <NeedsYouBadge count={tasksCount ?? 0} />
         </button>
     );
-    const phoneActions = phone && (
-        <>
-            {files}
-            {usage}
-            {tasks}
-        </>
+    const missionRow = mission && (
+        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={mission.open}>
+            <MissionGlyph />
+            {mission.label}
+        </button>
     );
-    return (
-        <>
-            {regularPhone && phoneActions}
-            {rooms}
-            {compact}
-            {phone ? (
-                !regularPhone && phoneActions
-            ) : (
-                <>
-                    {tasks}
-                    {files}
-                    {mission && (
-                        <button
-                            className="mj_ConversationMenu_item"
-                            type="button"
-                            role="menuitem"
-                            onClick={mission.open}
-                        >
-                            <MissionGlyph />
-                            {mission.label}
-                        </button>
-                    )}
-                    {usage}
-                </>
-            )}
-            {!phone && (onRooms || onCompact || onFiles || onUsage || onTasks || mission) && (
-                <div className="mj_OverflowSection_separator" role="separator" />
-            )}
-        </>
-    );
+    return { files, usage, tasks, mission: missionRow, rooms, compact };
 }
 
 // All mounted live chat captions and step cards share one clock. No wakeups while the
@@ -823,7 +782,6 @@ export function narrowHeaderItems(
         onTasks?: () => void;
         tasksCount?: number;
         mission?: { label: string; open: () => void };
-        regularPhone?: boolean;
     } = {},
 ):
     | ((
@@ -834,7 +792,7 @@ export function narrowHeaderItems(
               openRooms: (event: React.MouseEvent) => void;
               openUsage: (event: React.MouseEvent) => void;
           },
-      ) => React.ReactNode)
+      ) => ReturnType<typeof foldedHeaderRows>)
     | undefined {
     const moved = new Set(hidden);
     const foldRooms = moved.has("rooms") && roomCount > 0;
@@ -845,37 +803,29 @@ export function narrowHeaderItems(
     const foldUsage = moved.has("gauge");
     if (!conversationId || !(foldRooms || foldFiles || foldCompact || foldUsage || foldTasks || foldMission))
         return undefined;
-    return (pick, menu) => (
-        <NarrowHeaderItems
-            phone={phone}
-            regularPhone={actions.regularPhone}
-            roomCount={roomCount}
-            onRooms={foldRooms ? menu.openRooms : undefined}
-            onTasks={foldTasks ? () => menu.openDialog(foldTasks) : undefined}
-            tasksCount={actions.tasksCount}
-            mission={
-                foldMission ? { label: actions.mission!.label, open: () => pick(actions.mission!.open) } : undefined
-            }
-            onFiles={
-                foldFiles
-                    ? () => {
-                          menu.dismiss();
-                          openFiles(conversationId);
-                      }
-                    : undefined
-            }
-            onCompact={
-                foldCompact
-                    ? () =>
-                          pick(
-                              () =>
-                                  void client.sendMessage("/snap-compact", conversationId).catch((error) => {
-                                      console.warn("Snap-compact command failed to send:", error);
-                                  }),
-                          )
-                    : undefined
-            }
-            onUsage={foldUsage ? menu.openUsage : undefined}
-        />
-    );
+    return (pick, menu) =>
+        foldedHeaderRows({
+            phone,
+            roomCount,
+            onRooms: foldRooms ? menu.openRooms : undefined,
+            onTasks: foldTasks ? () => menu.openDialog(foldTasks) : undefined,
+            tasksCount: actions.tasksCount,
+            mission: foldMission ? { label: foldMission.label, open: () => pick(foldMission.open) } : undefined,
+            onFiles: foldFiles
+                ? () => {
+                      menu.dismiss();
+                      openFiles(conversationId);
+                  }
+                : undefined,
+            onCompact: foldCompact
+                ? () =>
+                      pick(
+                          () =>
+                              void client.sendMessage("/snap-compact", conversationId).catch((error) => {
+                                  console.warn("Snap-compact command failed to send:", error);
+                              }),
+                      )
+                : undefined,
+            onUsage: foldUsage ? menu.openUsage : undefined,
+        });
 }

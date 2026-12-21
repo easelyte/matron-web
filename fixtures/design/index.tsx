@@ -1872,6 +1872,21 @@ function mountChats(): void {
                 session_outcome: index === 1 ? null : index === 2 ? "failed" : "completed",
             });
         }
+        const pinnedHelper = state.conversations.find((conversation) => conversation.id === "fixture-header-helper-0");
+        if (pinnedHelper && params.has("pinHeaderHelper")) {
+            state.journalPins = [
+                {
+                    convo_id: pinnedHelper.id,
+                    label: pinnedHelper.title,
+                    emoji: "",
+                    position: 0,
+                    device_id: null,
+                    created_at: CHATS_DEMO_NOW,
+                    updated_at: CHATS_DEMO_NOW,
+                },
+                ...(state.journalPins ?? []).map((pin) => ({ ...pin, position: pin.position + 1 })),
+            ];
+        }
         stub.cachedSessionStatus = (id: string) =>
             id.startsWith("fixture-header-helper-") ? { model: "Sonnet" } : undefined;
     }

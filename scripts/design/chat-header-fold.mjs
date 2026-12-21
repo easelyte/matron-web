@@ -44,7 +44,7 @@ const settle = (page) =>
     });
 
 // The More menu's entry for each item that can leave the row, in the menu's order.
-const MENU_ORDER = ["rooms", "compact", "tasks", "media", "mission", "gauge"];
+const MENU_ORDER = ["requests", "media", "gauge", "tasks", "mission", "rooms", "compact"];
 const MENU_LABEL = {
     tasks: (text) => /^Tasks and decisions(?:\d+\+?)?$/.test(text),
     media: (text) => text === "Media, files & links",
@@ -57,7 +57,7 @@ const MENU_LABEL = {
 const menuKey = (text) => Object.keys(MENU_LABEL).find((key) => MENU_LABEL[key](text)) ?? null;
 
 // The narrowest header width that still shows each item; one pixel less and it has left. Rooms
-// are the ⋯ menu's first entry at every width, and the subtitle is the box name alone, so neither
+// stay in the ⋯ menu at every width, and the subtitle is the box name alone, so neither
 // has an edge; the folder, model and agent fields are drawn in Developer mode only.
 const EDGES = {
     chat: {
@@ -344,7 +344,7 @@ try {
             const menuOrder =
                 name === "chat"
                     ? alwaysInMenu
-                    : ["Your requests", "Compact context", "Media", "Usage", "Tasks and decisions"];
+                    : ["Your requests", "Media", "Usage", "Tasks and decisions", "Compact context"];
             const controls = ".mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton):visible";
             const visible = () =>
                 header

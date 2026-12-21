@@ -58,6 +58,8 @@ export {
     MoreGlyph,
     narrowHeaderItems,
     RoomsGlyph,
+    PeopleGlyph,
+    GaugeGlyph,
     SendGlyph,
     SenderInitial,
     StopGlyph,
@@ -118,7 +120,8 @@ export { readerInput, followReaderScroll } from "./reader-input";
 
 export {
     NotificationAction,
-    CoordinatorActions,
+    CoordinatorViewActions,
+    RoutinesAction,
     QuietToggle,
     RequestsBrowser,
     RequestsGlyph,

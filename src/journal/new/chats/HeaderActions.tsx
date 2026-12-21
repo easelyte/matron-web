@@ -38,38 +38,39 @@ export function NotificationAction({
     );
 }
 
-export function CoordinatorActions({
+export function RoutinesAction({ onOpen }: { onOpen: () => void }) {
+    return (
+        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onOpen}>
+            <AlarmIcon />
+            Routines
+        </button>
+    );
+}
+
+export function CoordinatorViewActions({
     allEvents,
-    onRoutines,
     onAllEvents,
 }: {
     allEvents: boolean;
-    onRoutines: () => void;
     onAllEvents: (value: boolean) => void;
 }) {
     return (
-        <>
-            <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onRoutines}>
-                <AlarmIcon />
-                Routines
-            </button>
-            <div className="mn_CoordinatorMenuShow" role="group" aria-label="Show">
-                <div aria-hidden="true">Show</div>
-                {[false, true].map((showAll) => (
-                    <button
-                        key={String(showAll)}
-                        className="mj_ConversationMenu_item"
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={showAll === allEvents}
-                        onClick={() => onAllEvents(showAll)}
-                    >
-                        {showAll === allEvents ? <CheckIcon /> : <Icon />}
-                        {showAll ? "Everything" : "Quiet"}
-                    </button>
-                ))}
-            </div>
-        </>
+        <div className="mn_CoordinatorMenuShow" role="group" aria-label="Show">
+            <div aria-hidden="true">Show</div>
+            {[false, true].map((showAll) => (
+                <button
+                    key={String(showAll)}
+                    className="mj_ConversationMenu_item"
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={showAll === allEvents}
+                    onClick={() => onAllEvents(showAll)}
+                >
+                    {showAll === allEvents ? <CheckIcon /> : <Icon />}
+                    {showAll ? "Everything" : "Quiet"}
+                </button>
+            ))}
+        </div>
     );
 }
 
@@ -128,13 +129,7 @@ export function QuietToggle({
     );
 }
 
-export function ModelEffortAction({
-    onOpen,
-    label = "Model and effort…",
-}: {
-    onOpen: (event: React.MouseEvent) => void;
-    label?: string;
-}) {
+export function ModelEffortAction({ onOpen }: { onOpen: (event: React.MouseEvent) => void }) {
     return (
         <button
             className="mj_ConversationMenu_item"
@@ -148,7 +143,7 @@ export function ModelEffortAction({
                 <path d="M12 3.5l1.9 5.4 5.4 1.9-5.4 1.9L12 18.1l-1.9-5.4-5.4-1.9 5.4-1.9z" />
                 <path d="M18.5 15.5v4M16.5 17.5h4" />
             </Icon>
-            {label}
+            Model and effort…
         </button>
     );
 }

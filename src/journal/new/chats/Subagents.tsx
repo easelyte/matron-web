@@ -167,7 +167,7 @@ export function HelperPaneHeader({
             <header className="mj_SubChatPane_header">
                 <div className="mj_SubChatPane_heading">
                     <h2 className="mj_SubChatPane_title">
-                        <V6Icon name="helper" />
+                        <V6Icon name="branch" />
                         <span className="mj_SubChatPane_titleText">{title}</span>
                     </h2>
                     <span className="mj_SubChatPane_state">

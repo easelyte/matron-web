@@ -1044,14 +1044,14 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(await openMenu()).toContain("Helper sessions (1)");
         const helperItem = document.body.querySelector('[role="menuitemcheckbox"][aria-checked="false"]');
         expect(helperItem?.textContent).toBe("Helper sessions (1)");
-        expect(helperItem?.querySelector("svg.mj_V6Icon_helper path")).not.toBeNull();
+        expect(helperItem?.querySelector("svg.mj_V6Icon_branch path")).not.toBeNull();
         await pickMenuItem("Helper sessions (1)");
         const pill = container.querySelector<HTMLButtonElement>(".mj_SubagentPill")!;
         await act(async () => pill.click());
         await settle();
         const paneHeader = container.querySelector(".mj_SubChatPane_header")!;
         expect(paneHeader.querySelector("h2")?.textContent).toBe("Review");
-        expect(paneHeader.querySelector("h2 svg.mj_V6Icon_helper path")).not.toBeNull();
+        expect(paneHeader.querySelector("h2 svg.mj_V6Icon_branch path")).not.toBeNull();
         await act(async () =>
             paneHeader.querySelector<HTMLButtonElement>('button[aria-label="Close subagent"]')!.click(),
         );
@@ -1070,6 +1070,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             userSettings: { notices: true, display_mode: "quiet" },
         });
         expect(container.querySelector(".mj_SubagentPill")).not.toBeNull();
+        expect(header().querySelector("svg.mj_V6Icon_branch path")).not.toBeNull();
     });
 
     it.each([
@@ -1134,10 +1135,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(overflow?.getAttribute("aria-description")).toBe("Tasks and decisions, 1 need you");
 
         const items = await openMenu();
-        expect(items.slice(0, 4)).toEqual(["Media", "Usage", "Tasks and decisions1", "Compact context"]);
+        expect(items.slice(0, 3)).toEqual(["Media", "Usage", "Tasks and decisions1"]);
+        expect(items).toContain("Compact context");
         expect(document.body.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
         expect(document.body.querySelector(".mj_ConversationMenu")?.parentElement).toBe(document.body);
-        expect(document.body.querySelector(".mj_ConversationMenu > .mj_OverflowSection_separator")).toBeNull();
+        expect(document.body.querySelector(".mj_ConversationMenu > .mj_MenuSeparator + button")?.textContent).toBe(
+            "Share",
+        );
 
         // Compact sends the same command as the button.
         const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
@@ -2000,7 +2004,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
             expect(body().querySelector(".mj_QuietFold")).toBeNull();
             expect(body().querySelector('[data-event-id="3"]')?.textContent).toContain("Started");
-            expect(body().querySelector('[data-event-id="5"]')?.textContent).toContain("Approved");
+            const request = body().querySelector('[data-event-id="5"]')!;
+            expect(request.textContent).toContain("Approved");
+            expect(request.querySelectorAll(".mj_SystemCard_icon svg path")).toHaveLength(2);
         }
     });
 
@@ -2499,15 +2505,21 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             }
             expect(await openMenu()).toEqual([
                 "Routines",
+                ...(width === 390 ? ["Media", "Usage", "Tasks and decisions"] : []),
                 "Quiet",
                 "Everything",
-                // The desktop Coordinator row has no Compact; it is always in the menu.
-                ...(width === 390 ? ["Compact context", "Media", "Usage", "Tasks and decisions"] : ["Compact context"]),
                 "Notifications",
                 "Model and effort…",
+                "Compact context",
                 "Enable browser tools…",
                 "Mark as unread",
             ]);
+            const show = document.body.querySelector('.mj_ConversationMenu [role="group"][aria-label="Show"]')!;
+            expect(Array.from(show.querySelectorAll('[role="menuitemradio"]'), (item) => item.textContent)).toEqual([
+                "Quiet",
+                "Everything",
+            ]);
+            expect(show.previousElementSibling?.getAttribute("role")).toBe("separator");
             expect(body().textContent).not.toContain("Daily routine");
             await pickMenuItem("Everything");
             expect(body().textContent).toContain("Daily routine");
@@ -2797,15 +2809,27 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             "Usage",
             "Tasks and decisions",
             "Rooms · 1",
-            "Compact context",
-            "Notifications · off",
             "Share",
             "Shared with",
+            "Notifications · off",
             "Model and effort…",
+            "Compact context",
             "Pin",
             "Mark as unread",
             "Archive",
         ]);
+        const menu = document.body.querySelector(".mj_ConversationMenu")!;
+        expect(
+            Array.from(menu.children, (item) =>
+                item.previousElementSibling?.getAttribute("role") === "separator" ? item.textContent : null,
+            ).filter(Boolean),
+        ).toEqual(["Rooms · 1", "Share", "Notifications · off", "Pin", "Archive"]);
+        const icon = (label: string) =>
+            Array.from(menu.querySelectorAll("button"))
+                .find((item) => item.textContent === label)
+                ?.querySelector("svg");
+        expect(icon("Rooms · 1")?.querySelectorAll("path")).toHaveLength(2);
+        expect(icon("Shared with")?.querySelector("circle")).not.toBeNull();
         await act(async () =>
             [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
                 .find((x) => x.textContent === "Notifications · off")!
@@ -2816,12 +2840,12 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('[role="menu"][aria-label="Notifications"]')).not.toBeNull();
     });
 
-    it("puts Rooms first in the ⋯ menu, not in the header, in the new look", async () => {
+    it("opens related rooms from the overflow on a wide header", async () => {
         await withRoomAndSettings();
         await lookOn();
         await settle();
         expect(header().querySelector(".mj_RoomsControl_trigger")).toBeNull();
-        expect((await openMenu())[0]).toBe("Rooms · 1");
+        expect(await openMenu()).toContain("Rooms · 1");
         await pickMenuItem("Rooms · 1");
         expect(document.body.querySelector('[aria-label="Agent chat rooms"]')).not.toBeNull();
     });
@@ -2843,9 +2867,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(container.querySelector(".mj_CompactNudge") !== null).toBe(bar);
             expect(header().querySelector(".mj_CompactButton") !== null).toBe(bar);
             const menu = await openMenu();
-            // Quiet: Compact is the second entry of ⋯, after Rooms when there are any (none here).
             expect(menu.includes("Compact context")).toBe(!bar);
-            if (!bar) expect(menu[0]).toBe("Compact context");
+            if (!bar) expect(menu.indexOf("Compact context")).toBeGreaterThan(menu.indexOf("Model and effort…"));
         },
     );
 
@@ -2917,8 +2940,14 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(items()).not.toContain("compact");
         // No action has moved, so ⋯ lists none of them.
         const menu = await openMenu();
-        // Rooms are always the first entry; the rest has not moved.
-        expect(menu.slice(0, 2)).toEqual(["Rooms · 1", "Compact context"]);
+        expect(menu.slice(0, 6)).toEqual([
+            "Rooms · 1",
+            "Share",
+            "Shared with",
+            "Notifications",
+            "Model and effort…",
+            "Compact context",
+        ]);
         expect(items()).not.toContain("rooms");
         expect(menu).not.toContain("Media, files & links");
         expect(menu).not.toContain("Session status");

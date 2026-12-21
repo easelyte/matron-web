@@ -12,7 +12,7 @@ import { Icon } from "./icons";
 import type { ClientState, Conversation } from "./types";
 
 /** The browser action is the same in both menus; the new look asks before sending. */
-export function BrowserToolsMenuRow({
+export function browserToolsMenuRow({
     client,
     state,
     conversation,

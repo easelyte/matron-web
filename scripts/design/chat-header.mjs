@@ -691,8 +691,7 @@ for (const theme of ["light", "dark"])
  * Which items show at a pane width (the approved header ladder, header-fit.ts), measured on this
  * fixture. Each threshold is the narrowest pane that still shows the item:
  *   Week over Fable 1000, Context 860 (CPU and RAM never show in the row);
- *   the mission chip's name 507 and its parts 467. Rooms are the first entry of the ⋯ menu at every
- *   width and the subtitle is the box name alone outside Developer mode (no folder, no model), so
+ *   the mission chip's name 507 and its parts 467. Rooms stay in the ⋯ menu at every width and the subtitle is the box name alone outside Developer mode (no folder, no model), so
  *   Compact and Media stay in the row at every width measured here.
  * Session status (the gauge), Find and Tasks stay at every desktop width here. These replace the
  * earlier prototype's bands, whose meter grid kept CPU and RAM and swapped Week for a gauge.
