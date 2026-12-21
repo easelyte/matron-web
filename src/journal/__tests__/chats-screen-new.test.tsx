@@ -1515,7 +1515,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                         kind: "reminder",
                         summary: "Reminder status updated",
                         reminder_ids: [5],
-                        reminder_event: view === "Coordinator" ? "failed" : "cancelled",
+                        reminder_event: "cancelled",
                     },
                 },
             };
@@ -1575,6 +1575,40 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             }
         },
     );
+
+    it("shows a terminal failure on the reminder card in Quiet", async () => {
+        await lookOn();
+        const reminder: JournalEvent = {
+            ...EVENTS[1],
+            seq: 3,
+            type: "prompt",
+            payload: {
+                prompt_id: "timer_5_1700",
+                question: 'The agent set itself reminder #5: "Check the release".',
+                options: [{ id: "timer-send-5", label: "Send now", value: "timer:send:5" }],
+            },
+        };
+        const message = "Timer #5 could not resume this conversation";
+        const failed: JournalEvent = {
+            ...EVENTS[1],
+            seq: 4,
+            payload: {
+                body: message,
+                notice: {
+                    kind: "reminder",
+                    summary: message,
+                    reminder_ids: [5],
+                    reminder_event: "failed",
+                    reminder_repeats: false,
+                    failed: true,
+                },
+            },
+        };
+        await render({ events: [...EVENTS, reminder, failed] });
+        const card = body().querySelector('[data-event-id="3"] .mj_PromptCard');
+        expect(card?.querySelector('[role="alert"]')?.textContent).toContain(message);
+        expect(card?.querySelector("button")).toBeNull();
+    });
 
     it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
         "keeps pending permission cards and folds confirmed Allow and Deny where Quiet applies (%s)",
@@ -2274,8 +2308,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                     expect(row?.querySelector(".mj_SystemNotice")).toBeNull();
                 }
             };
-            const expectFailureStyling = () => {
-                expectWarnings();
+            const expectExpandableFailure = () => {
+                expect(fold()).toBeNull();
+                expect(body().querySelector('[data-event-id="3"] details.mj_SystemNotice')).not.toBeNull();
                 expect(body().querySelector('[data-event-id="6"]')?.textContent).toContain("Cleanup");
             };
             if (view === "agent room" || view === "people room") {
@@ -2307,12 +2342,48 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             if (view === "Coordinator") {
                 await openMenu();
                 await pickMenuItem("Everything");
-                expectFailureStyling();
+                expectExpandableFailure();
             }
             for (const mode of ["standard", "developer"] as const) {
                 await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
-                expectFailureStyling();
+                expectExpandableFailure();
             }
+        },
+    );
+
+    it.each(["quiet", "standard", "developer", "Everything"] as const)(
+        "keeps recovery links in the %s failure notice",
+        async (mode) => {
+            await lookOn();
+            const url = "https://example.org/recover";
+            const failure: JournalEvent = {
+                ...EVENTS[1],
+                seq: 3,
+                payload: {
+                    body: "Delivery failed\n\n[Recovery guide](" + url + ")",
+                    notice: { kind: "error", summary: "Delivery failed", failed: true },
+                },
+            };
+            await render({
+                events: [...EVENTS, failure],
+                coordinatorConvoId: mode === "Everything" ? CONVERSATION.id : undefined,
+                userSettings: mode === "Everything" ? undefined : { notices: true, display_mode: mode },
+            });
+            if (mode === "Everything") {
+                await openMenu();
+                await pickMenuItem("Everything");
+            }
+            if (mode === "quiet") {
+                const row = body().querySelector('[data-event-id="3"]');
+                expect(row?.querySelector('[role="alert"] a')?.getAttribute("href")).toBe(url);
+                expect(row?.closest(".mj_QuietFold")).toBeNull();
+                return;
+            }
+            const details = body().querySelector<HTMLDetailsElement>('[data-event-id="3"] details.mj_SystemNotice');
+            expect(details?.open).toBe(false);
+            await act(async () => details!.querySelector("summary")!.click());
+            expect(details?.open).toBe(true);
+            expect(details?.querySelector(".mj_SystemNotice_body a")?.getAttribute("href")).toBe(url);
         },
     );
 

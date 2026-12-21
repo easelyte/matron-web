@@ -5126,6 +5126,8 @@ function PromptCard({
     isReadOnly?: boolean;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
+    const reminderFailure = asString(event.payload.quietReminderFailure);
+    isReadOnly ||= !!reminderFailure;
     const [freeText, setFreeText] = useState("");
     // Indexes of the options ticked on a pick_many question; nothing is sent until Send.
     const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
@@ -5237,6 +5239,7 @@ function PromptCard({
                     {question}
                 </span>
             </div>
+            {reminderFailure && <div role="alert">{reminderFailure}</div>}
             {!isReadOnly && !resolved && pickMany && (
                 <>
                     <div
@@ -5610,6 +5613,8 @@ function SpawnOutcomeRow({ client, event }: { client: MatronJournalClient; event
     );
 }
 
+const QuietTimeline = React.createContext(false);
+
 /** A tagged bridge notice: icon, summary and time on one line; the full text when opened. */
 function SystemNoticeRow({
     client,
@@ -5623,7 +5628,9 @@ function SystemNoticeRow({
     body: string;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
-    const presentation = skin?.quietNoticePresentation(event, notice);
+    const quietMode = useContext(QuietTimeline);
+    const presentation =
+        quietMode || !hasFailedNotice(event) ? skin?.quietNoticePresentation(event, notice) : undefined;
     const summary = presentation?.summary ?? notice.summary;
     return (
         <details className={presentation?.className ?? "mj_SystemNotice"} data-notice-kind={notice.kind}>
@@ -6435,7 +6442,8 @@ export function EventContent({
     });
     const structuredOnly = useContext(StructuredChatEvents);
     const failedNotice = hasFailedNotice(event);
-    const quiet = skin?.quietLine(event, client, structuredOnly);
+    const quietMode = useContext(QuietTimeline);
+    const quiet = skin?.quietLine(event, client, structuredOnly, quietMode);
     if (quiet) return quiet;
     const folded = quietFolds
         ? skin?.quietFold(event, client, {
@@ -6457,9 +6465,9 @@ export function EventContent({
             if (asString(event.payload.fallback_for)) return null;
             const body = asString(event.payload.body);
             // A bridge notice about a turn it injected (payload.notice): one short row, the full
-            // text one click away. Failures use the warning row.
+            // text one click away. In Quiet, standalone failures use a warning row.
             const notice = systemNotice(event);
-            if (notice && !failedNotice)
+            if (notice && (!quietMode || !failedNotice))
                 return <SystemNoticeRow client={client} event={event} notice={notice} body={body} />;
             // A bridge "🔀 Subtask: …" line opens the subagent it started, once that is known.
             const subtask = failedNotice || event.sender.startsWith("user:") ? undefined : subtaskDescription(body);
@@ -6745,7 +6753,8 @@ function EventRow({
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
     const skin = useContext(ChatsLookContext);
     const structuredOnly = useContext(StructuredChatEvents);
-    const decoration = skin?.eventRowDecoration(event, client, structuredOnly);
+    const quietMode = useContext(QuietTimeline);
+    const decoration = skin?.eventRowDecoration(event, client, structuredOnly, quietMode);
     const noticeRow = decoration?.noticeRow ?? isSystemNoticeEvent(event);
     const own = !noticeRow && event.sender.startsWith("user:");
     const liRef = useRef<HTMLLIElement>(null);
@@ -9068,9 +9077,11 @@ function Timeline({
     return (
         <MediaViewerContext.Provider value={mediaViewerValue}>
             <CardDetailsContext.Provider value={cardDetails}>
-                <StructuredChatEvents.Provider value={batchQuiet}>
-                    <QuietFolds.Provider value={quietMode && quietCoordinator}>{timelineMain}</QuietFolds.Provider>
-                </StructuredChatEvents.Provider>
+                <QuietTimeline.Provider value={quietMode}>
+                    <StructuredChatEvents.Provider value={batchQuiet}>
+                        <QuietFolds.Provider value={quietMode && quietCoordinator}>{timelineMain}</QuietFolds.Provider>
+                    </StructuredChatEvents.Provider>
+                </QuietTimeline.Provider>
             </CardDetailsContext.Provider>
         </MediaViewerContext.Provider>
     );

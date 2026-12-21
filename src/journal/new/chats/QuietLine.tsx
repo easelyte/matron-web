@@ -13,7 +13,7 @@ import { type MatronJournalClient } from "../../client";
 import { noticeText } from "../../turn-card";
 import { asString, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
 import { unanswerableAgentRequestNotice } from "../../agent-chat";
-import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest } from "./quiet-system";
+import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest, needsUser } from "./quiet-system";
 import { foldedAsk, type AskAnswers } from "./quiet-cuts";
 import { dateTimeFormat } from "../../date-format";
 import { hasFailedNotice, systemNotice, type SystemNotice } from "../../system-notice";
@@ -38,12 +38,17 @@ function repeat(event: JournalEvent, text: string): string {
 import { hasSentReceipt } from "./screen-model";
 
 /** New-look row chrome lives with the lazy skin, not the initial timeline bundle. */
-export function eventRowDecoration(event: JournalEvent, client: MatronJournalClient, structuredOnly = false) {
+export function eventRowDecoration(
+    event: JournalEvent,
+    client: MatronJournalClient,
+    structuredOnly = false,
+    quietMode = false,
+) {
     const compactCard =
         event.type === "permission_request" &&
         ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind)) &&
         !malformedAgentRequest(event);
-    const notice = !hasFailedNotice(event) && systemNotice(event);
+    const notice = (!quietMode || !hasFailedNotice(event)) && systemNotice(event);
     const noticeRow = !!notice || quietSystemEvent(event, structuredOnly) || compactCard;
     const noticeTime =
         noticeRow && !compactCard && !notice ? <time className="mj_SystemRow_time">{eventTime(event.ts)}</time> : null;
@@ -152,6 +157,7 @@ export function quietLine(
     event: JournalEvent,
     client: MatronJournalClient,
     structuredOnly = false,
+    quietMode = false,
 ): React.ReactElement | undefined {
     switch (event.type) {
         case "permission_request": {
@@ -185,11 +191,13 @@ export function quietLine(
             );
         }
         default:
-            if (hasFailedNotice(event))
+            if (hasFailedNotice(event)) {
+                if (!quietMode || needsUser(event, true)) return undefined;
                 return quietRow(
                     event,
                     noticeText(asString(event.payload.body)) || systemNotice(event)?.summary || "Warning",
                 );
+            }
             if (structuredOnly && event.type === "text" && !quietSystemEvent(event, true)) return undefined;
             return !systemNotice(event) &&
                 ((event.type === "text" && quietSystemEvent(event)) || quietNoticeFailure(event))

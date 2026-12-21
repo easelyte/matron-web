@@ -242,7 +242,7 @@ describe("finishedReminders", () => {
 
     test("a moved card is not read as a failure when its text mentions one", () => {
         const text = '⏰ The agent set itself reminder #5 — in 1h (at 3pm): "Check why CI failed".';
-        const [line] = run([card({ question: text }), note({ reminder_ids: [5], reminder_event: "failed" })]);
+        const [line] = run([card({ question: text }), note({ reminder_ids: [5], reminder_event: "cancelled" })]);
         expect(line.payload.quietDone).toBe(true);
         expect(quietNoticeFailure(line)).toBe(false);
     });
@@ -259,18 +259,38 @@ describe("finishedReminders", () => {
         }
     });
 
+    test.each([{ reminder_event: "cancelled", reminder_ids: [6, 5], reminder_repeats: true }])(
+        "a terminal reminder notice becomes a plain notice line (%j)",
+        (fields) => {
+            const reminder = card();
+            const [line] = run([reminder, note(fields)]);
+            expect(line.type).toBe("text");
+            expect(line.seq).toBe(reminder.seq);
+            expect(line.payload.quietDone).toBe(true);
+            expect(line.payload.notice).toMatchObject({ kind: "reminder", summary: "Reminder: Check the release" });
+        },
+    );
+
     test.each([
-        { reminder_event: "cancelled", reminder_ids: [6, 5], reminder_repeats: true },
-        { reminder_event: "failed", reminder_ids: [5] },
-        { reminder_event: "failed", reminder_ids: ["5"], reminder_repeats: false },
-    ])("a terminal reminder notice becomes a plain notice line (%j)", (fields) => {
-        const reminder = card();
-        const [line] = run([reminder, note(fields)]);
-        expect(line.type).toBe("text");
-        expect(line.seq).toBe(reminder.seq);
-        expect(line.payload.quietDone).toBe(true);
-        expect(line.payload.notice).toMatchObject({ kind: "reminder", summary: "Reminder: Check the release" });
-    });
+        [undefined, false],
+        [false, false],
+        [false, true],
+    ] as const)(
+        "a terminal failure stays on the reminder card (repeats: %s, answered: %s)",
+        (reminder_repeats, wasAnswered) => {
+            const reminder = card();
+            const failed = note(
+                { reminder_event: "failed", reminder_ids: ["5"], reminder_repeats, failed: true },
+                "Timer #5 could not resume this conversation",
+            );
+            const answered = new Map(wasAnswered ? [[`c:${reminder.seq}`, { choice: "timer:send:5" }]] : []);
+            expect(run([reminder, failed], answered)[0]).toMatchObject({
+                type: "prompt",
+                seq: reminder.seq,
+                payload: { quietReminderFailure: failed.payload.body },
+            });
+        },
+    );
 
     test.each([
         { reminder_event: "sending", reminder_ids: [5], reminder_repeats: false },

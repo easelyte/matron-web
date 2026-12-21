@@ -118,7 +118,7 @@ test("a tagged queue is visible until sending, delivery or failure supersedes it
         event(seq, "text", {
             notice: {
                 kind: "queue",
-                summary: failed ? "Message not delivered · try again" : "Outbox",
+                summary: failed ? "Outbox delivery failed" : "Outbox",
                 queue_event,
                 queue_count: 2,
                 failed,
@@ -139,6 +139,47 @@ test("a tagged queue is visible until sending, delivery or failure supersedes it
         expect(plan.folded.get(4)).toEqual([failed]);
     }
 });
+
+test.each([undefined, 2])("a delivery leaves a newer queued notice pending (count: %s)", (count) => {
+    const queue = (seq: number, queue_event: string, queue_count = count) =>
+        event(seq, "text", { notice: { kind: "queue", summary: "Outbox", queue_event, queue_count } });
+    const rows = [queue(1, "sending"), queue(2, "queued", 1), queue(3, "delivered")];
+    expect(chatQuiet(rows).events.map((row) => row.seq)).toEqual([2]);
+});
+
+test("a partial delivery leaves the sending batch pending", () => {
+    const queue = (seq: number, queue_event: string, queue_count: number) =>
+        event(seq, "text", { notice: { kind: "queue", summary: "Outbox", queue_event, queue_count } });
+    const sending = queue(1, "sending", 2);
+    const first = queue(2, "delivered", 1);
+    expect(chatQuiet([sending, first]).events.map((row) => row.seq)).toEqual([1]);
+    expect(chatQuiet([sending, first, queue(3, "delivered", 1)]).events).toEqual([]);
+});
+
+test("an untagged missed routine stays outside the Quiet disclosure", () => {
+    const missed = event(1, "routine", { action: "fired", routine_id: "r", name: "Cleanup", outcome: "missed" });
+    for (const plan of [chatQuiet([missed]), coordinatorQuiet([missed], "alice", true)]) {
+        expect(plan.events).toEqual([missed]);
+        expect(plan.folded.has(missed.seq)).toBe(false);
+    }
+    expect(groupSystemRows([{ kind: "event", key: "missed", event: missed }], [missed], false, true)).toMatchObject([
+        { kind: "event", event: missed },
+    ]);
+});
+
+test.each(["Message not delivered · try again", "Delivery failed\n[Reconnect](https://example.org/recover)"])(
+    "a tagged actionable failure stays outside the Quiet disclosure (%s)",
+    (body) => {
+        const failure = event(1, "text", {
+            body,
+            notice: { kind: "queue", summary: body.split("\n")[0], failed: true },
+        });
+        for (const plan of [chatQuiet([failure]), coordinatorQuiet([failure], "alice", true)]) {
+            expect(plan.events).toEqual([failure]);
+            expect(plan.folded.has(failure.seq)).toBe(false);
+        }
+    },
+);
 
 test("legacy queue and wake-up notices keep their Coordinator fold", () => {
     const rows = [
@@ -169,7 +210,7 @@ test("a terminal resume failure clears the wake-up line without a state change",
         notice: {
             kind: "resume",
             resume_event: "failed",
-            summary: "This chat stayed asleep · try again",
+            summary: "This chat stayed asleep",
             failed: true,
         },
     });

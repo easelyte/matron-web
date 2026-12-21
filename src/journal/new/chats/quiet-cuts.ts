@@ -290,7 +290,7 @@ const timerNumber = (event: JournalEvent): string | undefined =>
 /**
  * Quiet only: a reminder card (`timer_<id>_<created>`, the Send now / Cancel prompt) that is done
  * becomes a plain notice, so it joins the collapsed background line instead of standing as a card.
- * A button reply, a tagged cancellation, or a tagged non-repeating failure finishes the card.
+ * A button reply or tagged cancellation finishes the card. A terminal failure stays on the card.
  * `all` is every loaded event; `answered` is the timeline's answered prompts.
  */
 export function finishedReminders(
@@ -299,14 +299,14 @@ export function finishedReminders(
     answered: ReadonlyMap<string, unknown>,
 ): JournalEvent[] {
     if (!events.some(timerNumber)) return events as JournalEvent[];
-    const doneBy = (event: JournalEvent, id: string): boolean =>
-        answered.has(`${event.convo_id}:${event.seq}`) ||
-        all.some((later) => {
+    return events.map((event) => {
+        const id = timerNumber(event);
+        if (!id) return event;
+        const terminal = all.find((later) => {
             if (later.seq <= event.seq || later.convo_id !== event.convo_id || later.type !== "text") return false;
-            const raw = later.payload.notice;
-            if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
-            const notice = raw as Record<string, unknown>;
+            const notice = later.payload.notice;
             return (
+                isObject(notice) &&
                 notice.kind === "reminder" &&
                 (notice.reminder_event === "cancelled" ||
                     (notice.reminder_event === "failed" &&
@@ -317,9 +317,12 @@ export function finishedReminders(
                 )
             );
         });
-    return events.map((event) => {
-        const id = timerNumber(event);
-        if (!id || !doneBy(event, id)) return event;
+        if (!terminal && !answered.has(`${event.convo_id}:${event.seq}`)) return event;
+        const notice = terminal?.payload.notice;
+        if (terminal && isObject(notice) && notice.reminder_event === "failed") {
+            const failure = asString(terminal.payload.body) || asString(notice.summary) || "Reminder failed";
+            return { ...event, payload: { ...event.payload, quietReminderFailure: failure } };
+        }
         const question = asString(event.payload.question);
         const quoted = /"(.*)"/s.exec(question)?.[1] ?? question.replace(/^⏰\s*/u, "");
         const summary = quoted ? `Reminder: ${quoted}` : "Reminder";
