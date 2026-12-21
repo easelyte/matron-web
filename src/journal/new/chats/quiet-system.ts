@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { routineNotice } from "../../coordinator-notices";
 import { parseConsentDecision } from "../../coordinator-consent";
 import { agentChatAskId, parseAgentChatRequest } from "../../agent-chat";
-import { hasFailedNotice, sameTimelineSection, stampedSession, systemNotice } from "../../system-notice";
+import { hasFailedNotice, isUnseenNudge, sameTimelineSection, stampedSession, systemNotice } from "../../system-notice";
 import {
     bridgeTextKind,
     eventToStep,
@@ -419,7 +419,13 @@ export function coordinatorQuiet(
     const ownSender = `user:${username}`;
     // A window can start mid-turn, with no preceding input loaded yet.
     let lastInputWasUser = true;
+    // The timeline drops the unseen nudge before Quiet runs, but it still started the next turn.
+    const nudges = all.filter(isUnseenNudge);
+    let lastSeq = -Infinity;
     const shouldFold = (event: JournalEvent) => {
+        if (nudges.some((n) => n.convo_id === event.convo_id && n.seq > lastSeq && n.seq < event.seq))
+            lastInputWasUser = false;
+        lastSeq = event.seq;
         const message = ["text", "image", "file"].includes(event.type);
         const own = event.sender === ownSender;
         const operator = isOperatorEvent(event);
