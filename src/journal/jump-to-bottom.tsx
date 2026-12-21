@@ -15,6 +15,37 @@ export function scrollToEnd(node: HTMLElement): void {
     node.scrollTo({ top: node.scrollHeight, behavior: reduce ? "instant" : "smooth" });
 }
 
+/** The new chat keeps the arrow and its button mounted while the send confirmation comes and goes. */
+export function ChatJumpToLatest({
+    children,
+    sent,
+    onClick,
+}: {
+    children: React.ReactNode;
+    sent: boolean;
+    onClick: () => void;
+}): React.ReactElement {
+    return (
+        <button
+            type="button"
+            className="mj_JumpToBottom mn_ChatJump"
+            data-sent={sent || undefined}
+            aria-label={sent ? "Sent. Jump to latest" : "Jump to latest"}
+            title="Jump to latest"
+            onClick={onClick}
+        >
+            <span className="mn_ChatJump_label" aria-hidden="true">
+                <span>
+                    Sent<span className="mn_ChatJump_check"> ✓</span> · Jump to latest
+                </span>
+            </span>
+            <span className="mn_ChatJump_arrow" aria-hidden="true">
+                {children}
+            </span>
+        </button>
+    );
+}
+
 /**
  * The timeline's jump-to-bottom button. After a send from a scrolled-up place (`sentReplies`
  * set) it is a pill that says so, counting the replies since.

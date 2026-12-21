@@ -127,7 +127,7 @@ import {
     preloadSignedInSkins,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
-import { JumpToBottom } from "./jump-to-bottom";
+import { ChatJumpToLatest, JumpToBottom } from "./jump-to-bottom";
 import { failedSends, newlyFailed, repliesSince, sentAnnouncement, type SendPoint } from "./stay-reading";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
@@ -8408,15 +8408,10 @@ function Timeline({
     // or at the remembered place.
     // A send from further up keeps the reader's place instead (see stay-reading.ts).
     const seenSendTick = useRef(state.sendTick);
-    // Set by a send from a scrolled-up place; cleared on reaching the bottom, changing chat, or the
-    // send failing.
+    // Set by a send from a scrolled-up place. The new look also clears it after four seconds.
     const [staySent, setStaySent] = useState<SendPoint | null>(null);
     const latestState = useRef(state);
     latestState.current = state;
-    useEffect(() => {
-        if (isFollowingTail) setStaySent(null);
-    }, [isFollowingTail]);
-    useEffect(() => setStaySent(null), [state.selectedConversationId]);
     // A send that fails takes the pill away: a pending message, or a file of a tray send, newly failed.
     const failed = useMemo(
         () => failedSends(state.pendingMessages, state.composerAttachments[state.selectedConversationId ?? ""]),
@@ -8452,6 +8447,11 @@ function Timeline({
         if (isFollowingTail) setStaySent(null);
     }, [isFollowingTail]);
     useEffect(() => setStaySent(null), [state.selectedConversationId]);
+    useEffect(() => {
+        if (!chatsSkin || !staySent) return;
+        const timer = window.setTimeout(() => setStaySent((current) => (current === staySent ? null : current)), 4000);
+        return () => window.clearTimeout(timer);
+    }, [chatsSkin, staySent]);
     const followSend = useCallback(() => {
         if (seenSendTick.current === state.sendTick) return;
         seenSendTick.current = state.sendTick;
@@ -8764,6 +8764,31 @@ function Timeline({
         inRoom: roomWithPerson,
         rowHandlers: menu.rowHandlers,
     };
+
+    const stopTurn = !isReadOnly && state.selectedConversationId && (
+        <StopTurnButton
+            key={state.selectedConversationId}
+            client={client}
+            conversationId={state.selectedConversationId}
+            running={sessionRunning}
+        />
+    );
+    const jumpToLastOwn = !isFollowingTail && (
+        <button
+            type="button"
+            className="mj_JumpToLastOwn"
+            aria-label="Jump to my last message"
+            title={`Jump to my last message (${jumpToLastOwnShortcutLabel()})`}
+            onClick={() => void client.jumpToLastOwnMessage()}
+        >
+            <ArrowUpToLineIcon aria-hidden />
+        </button>
+    );
+    const jumpToLatest = (): void => {
+        pendingPlace.current = undefined;
+        setFollow(true);
+        scrollToBottom();
+    };
     const timelineMain = (
         <main className="mj_ChatView_timeline" data-testid="timeline">
             <div className="mj_ScreenReaderOnly" aria-live="polite" aria-atomic="true">
@@ -8981,59 +9006,47 @@ function Timeline({
                         )}
                 </ol>
             </div>
-            {chatsSkin && sessionRunning && (
-                // The new look's activity pill sits in the overlay layer with Stop and the jump
-                // arrows: fixed 8 px above the bar, so it stays put while the thread scrolls.
-                <div className="mj_TypingIndicator mj_Activity" data-spec="chat.activity">
-                    <ActivityDots />
-                    <chatsSkin.ActivityText
-                        text={
-                            lastTurnLive.mode === "running" && lastTurnLive.running
-                                ? liveLine(lastTurnLive.running)
-                                : state.activity?.state === "thinking"
-                                  ? "Thinking…"
-                                  : "Working…"
-                        }
-                        since={lastTurnLive.mode === "running" ? lastTurnLive.runningSince : undefined}
-                    />
+            {chatsSkin ? (
+                <div className="mn_ChatControls">
+                    {sessionRunning && (
+                        <div className="mj_TypingIndicator mj_Activity" data-spec="chat.activity">
+                            <ActivityDots />
+                            <chatsSkin.ActivityText
+                                text={
+                                    lastTurnLive.mode === "running" && lastTurnLive.running
+                                        ? liveLine(lastTurnLive.running)
+                                        : state.activity?.state === "thinking"
+                                          ? "Thinking…"
+                                          : "Working…"
+                                }
+                                since={lastTurnLive.mode === "running" ? lastTurnLive.runningSince : undefined}
+                            />
+                        </div>
+                    )}
+                    {jumpToLastOwn}
+                    {!isFollowingTail && (
+                        <ChatJumpToLatest sent={Boolean(staySent)} onClick={jumpToLatest}>
+                            <chatsSkin.JumpGlyph />
+                        </ChatJumpToLatest>
+                    )}
+                    {stopTurn}
                 </div>
+            ) : (
+                <>
+                    {stopTurn}
+                    {jumpToLastOwn}
+                    {!isFollowingTail && (
+                        <JumpToBottom
+                            sentReplies={staySent ? repliesSince(visibleEvents, staySent) : undefined}
+                            onClick={jumpToLatest}
+                        />
+                    )}
+                </>
             )}
-            {!isReadOnly && state.selectedConversationId && (
-                <StopTurnButton
-                    key={state.selectedConversationId}
-                    client={client}
-                    conversationId={state.selectedConversationId}
-                    running={sessionRunning}
-                />
-            )}
-            {!isFollowingTail && (
-                <button
-                    type="button"
-                    className="mj_JumpToLastOwn"
-                    aria-label="Jump to my last message"
-                    title={`Jump to my last message (${jumpToLastOwnShortcutLabel()})`}
-                    onClick={() => void client.jumpToLastOwnMessage()}
-                >
-                    <ArrowUpToLineIcon aria-hidden />
-                </button>
-            )}
-            {/* Said once, when a send from further up keeps the place; the timeline reads out the
-                replies itself. */}
+            {/* The timeline announces replies as they arrive. */}
             <span className="mj_ScreenReaderOnly mj_JumpToBottom_sent" aria-live="polite">
                 {sentAnnouncement(staySent)}
             </span>
-            {!isFollowingTail && (
-                <JumpToBottom
-                    sentReplies={staySent ? repliesSince(visibleEvents, staySent) : undefined}
-                    onClick={() => {
-                        pendingPlace.current = undefined;
-                        setFollow(true);
-                        scrollToBottom();
-                    }}
-                >
-                    {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
-                </JumpToBottom>
-            )}
             {!isReadOnly && state.selectedConversationId && (
                 <QuoteReplyLayer
                     panel={scrollRef}

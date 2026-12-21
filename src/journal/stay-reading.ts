@@ -10,7 +10,7 @@ import { copiedVoiceNoteWords } from "./voice-note-fold";
 
 /**
  * Sending while scrolled up keeps the reader's place: the timeline does not jump to the bottom,
- * and the jump button becomes a pill that says the message went and counts the replies since.
+ * and the jump button becomes a pill that says the message went.
  * A send from the bottom follows the tail, as it always has.
  */
 

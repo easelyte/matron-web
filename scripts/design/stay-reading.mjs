@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 // Sending from a scrolled-up place keeps the place: the timeline does not move, a pill says the
-// message went and counts the replies, and the pill takes the reader to the foot. Sending from the
+// message went, and the pill takes the reader to the foot. Sending from the
 // foot follows, with no pill. Both engines, desktop and phone width, the new look.
 import { chromium, webkit } from "@playwright/test";
 import fs from "node:fs";
@@ -53,8 +53,8 @@ try {
                 try {
                     const panel = page.locator(".mj_ChatView_messagePanel");
                     const field = page.locator("textarea.mj_ComposerInput_input");
-                    const pill = page.locator(".mj_JumpToBottom_pill");
-                    const circle = page.locator(".mj_JumpToBottom:not(.mj_JumpToBottom_pill)");
+                    const pill = page.locator(".mn_ChatJump[data-sent]");
+                    const circle = page.locator(".mn_ChatJump:not([data-sent])");
                     await panel.waitFor();
                     await settle(page);
                     const send = async (text) => {
@@ -72,11 +72,13 @@ try {
                     check(`${tag} scrolled up: view stays`, Math.abs(after.top - before.top) <= 1, { before, after });
                     check(`${tag} pill shows after send`, await pill.isVisible(), null);
                     check(`${tag} no round button beside the pill`, (await circle.count()) === 0, null);
+                    const label = await pill.locator(".mn_ChatJump_label").innerText();
                     check(
                         `${tag} pill reads Sent`,
-                        (await pill.textContent()) === "Sent ✓ · Jump to latest ↓",
-                        await pill.textContent(),
+                        label === (width === 390 ? "Sent · Jump to latest" : "Sent ✓ · Jump to latest"),
+                        label,
                     );
+                    check(`${tag} no centred pill`, (await page.locator(".mj_JumpToBottom_pill").count()) === 0, null);
                     check(
                         `${tag} live announcement`,
                         (await page.locator(".mj_JumpToBottom_sent").textContent())?.trim() === "Sent.",
@@ -87,7 +89,7 @@ try {
                     check(`${tag} pill above the message bar`, box.y + box.height <= composer.y + 1, { box, composer });
                     check(`${tag} pill inside the screen`, box.x >= 0 && box.x + box.width <= width, box);
 
-                    // A reply lands below: counted, still no movement.
+                    // A reply lands below without moving the reader.
                     await page.evaluate(() => document.dispatchEvent(new Event("fixture-reply")));
                     await settle(page);
                     const afterReply = await metrics(panel);
@@ -96,21 +98,10 @@ try {
                         Math.abs(afterReply.top - before.top) <= 1,
                         afterReply,
                     );
-                    check(
-                        `${tag} reply counted`,
-                        (await pill.textContent()) === "Sent ✓ · 1 new reply · Jump to latest ↓",
-                        await pill.textContent(),
-                    );
+                    check(`${tag} reply leaves the confirmation visible`, await pill.isVisible(), null);
                     if (width === 1440 && engine === chromium) {
                         await page.screenshot({ path: path.join(out, "web-after.png") });
                     }
-                    await page.evaluate(() => document.dispatchEvent(new Event("fixture-reply")));
-                    await settle(page);
-                    check(
-                        `${tag} replies counted`,
-                        (await pill.textContent()) === "Sent ✓ · 2 new replies · Jump to latest ↓",
-                        await pill.textContent(),
-                    );
 
                     // The pill takes the reader to the foot and goes.
                     await pill.click();
@@ -136,10 +127,7 @@ try {
                     await settle(page);
                     const byHand = await metrics(panel);
                     check(`${tag} hand scroll reaches the foot`, byHand.gap <= 1, byHand);
-                    check(`${tag} pill gone after scrolling down`, (await pill.count()) === 0, [
-                        byHand,
-                        await pill.textContent().catch(() => null),
-                    ]);
+                    check(`${tag} pill gone after scrolling down`, (await pill.count()) === 0, byHand);
                     check(`${tag} no page errors`, !errors.length, errors);
                 } finally {
                     await context.close();

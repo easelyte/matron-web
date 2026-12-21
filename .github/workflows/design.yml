@@ -77,7 +77,7 @@ jobs:
             # timeline never moves, except to keep the last message above a bar that grew a line.
             - run: pnpm design:typing
             - run: pnpm design:stream-scroll
-            # Sending from a scrolled-up place keeps the place, with a pill that counts replies.
+            # Sending from a scrolled-up place keeps the place and expands the jump button.
             - run: pnpm design:stay-reading
             - run: pnpm design:scroll-resize
             # One tap on the update prompt runs the new build without closing the app.
