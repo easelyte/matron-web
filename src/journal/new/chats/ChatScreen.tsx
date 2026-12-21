@@ -36,6 +36,7 @@ import {
 } from "../../status";
 import { isWeekLine, weeklyForBox } from "../boxes/model";
 import type { BoxStatus, ClientState, JournalEvent, SessionStatus } from "../../types";
+import { NeedsYouBadge } from "../../tracker/glyphs";
 import { type OpeningTap, trackOpeningPointer } from "../../use-dismissable-popover";
 import { useSessionStatusSheet } from "./use-session-status-sheet";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
@@ -335,6 +336,7 @@ export function NarrowHeaderItems({
     onCompact,
     onUsage,
     onTasks,
+    tasksCount,
     mission,
     phone,
     roomCount,
@@ -344,6 +346,7 @@ export function NarrowHeaderItems({
     onCompact?: () => void;
     onUsage?: (event: React.MouseEvent) => void;
     onTasks?: () => void;
+    tasksCount?: number;
     mission?: { label: string; open: () => void };
     phone: boolean;
     roomCount: number;
@@ -395,9 +398,10 @@ export function NarrowHeaderItems({
         </button>
     );
     const tasks = onTasks && (
-        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onTasks}>
+        <button className="mj_ConversationMenu_item mn_HeaderTasksItem" type="button" role="menuitem" onClick={onTasks}>
             <TasksGlyph />
-            Tasks and decisions
+            <span>Tasks and decisions</span>
+            <NeedsYouBadge count={tasksCount ?? 0} />
         </button>
     );
     return (
@@ -556,6 +560,56 @@ function UsageDetailRow({
     );
 }
 
+/** Meters shown in the usage details, including the box's account quotas and host vitals. */
+export function usagePanelMeters({
+    boxStatus,
+    boxStatuses,
+    boxId = -1,
+    agentKind,
+    meters,
+    now,
+}: {
+    boxStatus?: BoxStatus;
+    boxStatuses?: Record<number, BoxStatus>;
+    boxId?: number;
+    agentKind?: string | null;
+    meters: UsageMeter[];
+    now: number;
+}): { limits: { meter: UsageMeter; agent: string }[]; vitals: UsageMeter[] } {
+    // The box report carries both providers' quotas. Keep session context/vitals and
+    // fall back to session limits when the box has not reported that line.
+    const ownAgent = agentKind === "codex" ? "Codex" : "Claude";
+    const weekly = new Map(
+        weeklyForBox(boxId, { ...boxStatuses, [boxId]: boxStatus }, now).map(({ line }) => [line.id, line]),
+    );
+    const boxLines = (boxStatus?.limits?.lines ?? []).flatMap((line) => {
+        if (!isWeekLine(line)) return [line];
+        const selected = weekly.get(line.id);
+        weekly.delete(line.id);
+        return selected ? [selected] : [];
+    });
+    boxLines.push(...weekly.values());
+    const quotas = boxLines.map((meter) => ({
+        meter,
+        agent: meter.id.startsWith("codex:") ? "Codex" : "Claude",
+    }));
+    const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
+    const limits = meters
+        .filter(
+            (meter) =>
+                meter.label.trim() &&
+                !isHost(meter) &&
+                (!isWeekLine(meter) || !((meter.resets_at_ms ?? new Date(meter.resets_at ?? "").getTime()) <= now)),
+        )
+        .map((meter) => ({
+            meter,
+            agent: meter.id === "context" ? "" : meter.id?.startsWith("codex:") ? "Codex" : ownAgent,
+        }))
+        .filter(({ meter, agent }) => !quotas.some((line) => line.agent === agent && line.meter.id === meter.id))
+        .concat(quotas.filter(({ meter }) => meter.label.trim()));
+    return { limits, vitals: meters.filter(isHost) };
+}
+
 /**
  * The usage details: a popover under the gauge button on a wide pane, a bottom sheet on a phone.
  * Context first (with Compact), then each limit with its reset, then the box's CPU and RAM.
@@ -588,37 +642,7 @@ export function UsagePanel({
     account?: string;
     before?: React.ReactNode;
 }): React.ReactElement {
-    // The box report carries both providers' quotas. Keep session context/vitals and
-    // fall back to session limits when the box has not reported that line.
-    const ownAgent = agentKind === "codex" ? "Codex" : "Claude";
-    const weekly = new Map(
-        weeklyForBox(boxId, { ...boxStatuses, [boxId]: boxStatus }, now).map(({ line }) => [line.id, line]),
-    );
-    const boxLines = (boxStatus?.limits?.lines ?? []).flatMap((line) => {
-        if (!isWeekLine(line)) return [line];
-        const selected = weekly.get(line.id);
-        weekly.delete(line.id);
-        return selected ? [selected] : [];
-    });
-    boxLines.push(...weekly.values());
-    const quotas = boxLines.map((meter) => ({
-        meter,
-        agent: meter.id.startsWith("codex:") ? "Codex" : "Claude",
-    }));
-    const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
-    const limits = meters
-        .filter(
-            (meter) =>
-                meter.label.trim() &&
-                !isHost(meter) &&
-                (!isWeekLine(meter) || !((meter.resets_at_ms ?? new Date(meter.resets_at ?? "").getTime()) <= now)),
-        )
-        .map((meter) => ({
-            meter,
-            agent: meter.id === "context" ? "" : meter.id?.startsWith("codex:") ? "Codex" : ownAgent,
-        }))
-        .filter(({ meter, agent }) => !quotas.some((line) => line.agent === agent && line.meter.id === meter.id))
-        .concat(quotas.filter(({ meter }) => meter.label.trim()));
+    const { limits, vitals } = usagePanelMeters({ boxStatus, boxStatuses, boxId, agentKind, meters, now });
     // Context, then the session and the week, then the per-model weeks.
     const lead = ["context", "session", "week_all"];
     const rank = (meter: UsageMeter): number => {
@@ -626,7 +650,6 @@ export function UsagePanel({
         return at < 0 ? lead.length : at;
     };
     limits.sort((a, b) => rank(a.meter) - rank(b.meter));
-    const vitals = meters.filter(isHost);
     // Name the agent on each meter only when the box reports both; one agent needs no prefix.
     const both = ["Claude", "Codex"].every((agent) => limits.some((line) => line.agent === agent));
     return (
@@ -787,12 +810,13 @@ export function narrowHeaderItems(
     openFiles: (id: string) => void,
     phone: boolean,
     roomCount: number,
-    actions: { onTasks?: () => void; mission?: { label: string; open: () => void } } = {},
+    actions: { onTasks?: () => void; tasksCount?: number; mission?: { label: string; open: () => void } } = {},
 ):
     | ((
           pick: (run: () => void) => void,
           menu: {
               dismiss: () => void;
+              openDialog: (run: () => void) => void;
               openRooms: (event: React.MouseEvent) => void;
               openUsage: (event: React.MouseEvent) => void;
           },
@@ -812,7 +836,8 @@ export function narrowHeaderItems(
             phone={phone}
             roomCount={roomCount}
             onRooms={foldRooms ? menu.openRooms : undefined}
-            onTasks={foldTasks ? () => pick(actions.onTasks!) : undefined}
+            onTasks={foldTasks ? () => menu.openDialog(foldTasks) : undefined}
+            tasksCount={actions.tasksCount}
             mission={
                 foldMission ? { label: actions.mission!.label, open: () => pick(actions.mission!.open) } : undefined
             }

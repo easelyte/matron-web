@@ -1160,6 +1160,42 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
     });
 
+    it.each(["session", "box"])("hides phone Usage when the only %s meter has reset", async (source) => {
+        setPane(430, 430);
+        const expired = {
+            id: "week_all",
+            label: "Week",
+            percent: 40,
+            resets_at: new Date(Date.now() - 60_000).toISOString(),
+        };
+        const status = (line: typeof expired): Partial<ClientState> =>
+            source === "session"
+                ? { sessionStatus: { limits: [line] } }
+                : {
+                      sessionStatus: {},
+                      boxStatuses: { 7: { reported_at: Date.now(), limits: { as_of: Date.now(), lines: [line] } } },
+                  };
+        const client = await render(status(expired));
+        await lookOn();
+        await settle();
+
+        expect(header().querySelector('[aria-label="Usage"]')).toBeNull();
+        expect(await openMenu()).not.toContain("Usage");
+        await openMenu();
+
+        const current = { ...expired, resets_at: new Date(Date.now() + 60_000).toISOString() };
+        await act(async () => patchState(client, status(current)));
+        await settle();
+        const inline = header().querySelector<HTMLButtonElement>('[aria-label="Usage"]:not([hidden])');
+        if (inline) await act(async () => inline.click());
+        else {
+            expect(await openMenu()).toContain("Usage");
+            await pickMenuItem("Usage");
+        }
+        const dialog = document.body.querySelector('[role="dialog"][aria-label="Session status"]')!;
+        expect(dialog.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
+    });
+
     it("jumps from Quiet to Everything when the reader follows a link into a folded run", async () => {
         await lookOn();
         const events: JournalEvent[] = [
@@ -2707,13 +2743,11 @@ describe("new chat screen: header styles", () => {
         );
     });
 
-    it("uses the shared header count badge and hides the question glyph only in the new look", () => {
+    it("uses the shared header count badge and hides its question glyph in the new look", () => {
         expect(css).toMatch(
-            /\.mn_RoomsBadge,\s*\[data-look="new"\] \.mj_ChatHeader \.mj_ChatTasksToggle \.mj_TrackerNeedsYouBadge \{/,
+            /\.mn_RoomsBadge,\s*\[data-look="new"\] \.mj_ChatHeader :is\(\.mj_ChatTasksToggle, \.mj_HeaderOverflowTrigger\) \.mj_TrackerNeedsYouBadge,\s*\[data-look="new"\]\.mj_HeaderMenu \.mn_HeaderTasksItem \.mj_TrackerNeedsYouBadge \{/,
         );
-        expect(css).toMatch(
-            /\[data-look="new"\] \.mj_ChatHeader \.mj_ChatTasksToggle \.mj_TrackerNeedsYouBadge svg \{\s*display: none;/,
-        );
+        expect(css).toMatch(/\.mn_HeaderTasksItem \.mj_TrackerNeedsYouBadge svg \{\s*display: none;/);
     });
 });
 

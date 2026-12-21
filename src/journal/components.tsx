@@ -3293,6 +3293,7 @@ const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="me
 
 interface OverflowMenuControls {
     dismiss: () => void;
+    openDialog: (run: () => void) => void;
     openUsage: (event: React.MouseEvent) => void;
     openRooms: (event: React.MouseEvent) => void;
 }
@@ -3338,6 +3339,7 @@ function HeaderOverflowMenu({
     fitHidden,
     phoneControls,
     phoneUsage,
+    foldedTasksCount = 0,
     statusEntry = false,
 }: {
     /** The chat has no other way into Session status (no model entry, no usage meter). */
@@ -3346,6 +3348,7 @@ function HeaderOverflowMenu({
     fitHidden?: readonly string[];
     phoneControls?: (usage: React.ReactNode) => React.ReactNode;
     phoneUsage?: HeaderFitProps;
+    foldedTasksCount?: number;
     row?: {
         left: number;
         top: number;
@@ -3362,7 +3365,7 @@ function HeaderOverflowMenu({
     glyph?: React.ReactNode;
     /** Sections shown above the actions (the folded Rooms and bell); `pick` closes the menu,
      *  runs the choice and gives focus back to the ⋯ button. `menu.dismiss` closes it and leaves
-     *  focus to what the choice opens; `menu.openUsage` opens Session status. */
+     *  focus to what the choice opens. `menu.openDialog` prepares ⋯ as the focus return target. */
     extras?: (pick: (run: () => void) => void, menu: OverflowMenuControls) => React.ReactNode;
 }): React.ReactElement {
     // The list deliberately ignores transient status/events when memoizing rows. Read a
@@ -3602,6 +3605,16 @@ function HeaderOverflowMenu({
         else restoreHeaderFocus(opener);
     };
 
+    const openDialog = (run: () => void): void => {
+        if (restoreFrameRef.current != null) {
+            cancelAnimationFrame(restoreFrameRef.current);
+            restoreFrameRef.current = undefined;
+        }
+        close();
+        openerRef.current?.focus({ preventScroll: true });
+        run();
+    };
+
     // Opening a pin sheet skips act()'s focus restore: the sheet's field takes focus instead.
     const openPinDialog = (target: PinDialogTarget): void => {
         if (getLook("shell") === "new") openerRef.current?.focus();
@@ -3739,8 +3752,11 @@ function HeaderOverflowMenu({
                 <button
                     ref={openerRef}
                     type="button"
-                    className="mj_IconButton mj_HeaderOverflowTrigger"
+                    className="mj_IconButton mj_HeaderOverflowTrigger mj_IconButton_badged"
                     aria-label="Conversation actions"
+                    aria-description={
+                        foldedTasksCount > 0 ? `Tasks and decisions, ${foldedTasksCount} need you` : undefined
+                    }
                     aria-haspopup="menu"
                     aria-expanded={open}
                     onPointerDown={(event) => {
@@ -3752,6 +3768,7 @@ function HeaderOverflowMenu({
                     onClick={toggle.onClick}
                 >
                     {glyph ?? <KebabIcon aria-hidden />}
+                    <NeedsYouBadge count={foldedTasksCount} />
                 </button>
             )}
             {coordinator && chatsSkin && requestsOpener && (
@@ -3865,6 +3882,7 @@ function HeaderOverflowMenu({
                                 coordinator || phone ? 0 : rooms.length,
                             )?.(act, {
                                 dismiss: close,
+                                openDialog,
                                 openRooms: (event) => {
                                     tapRef.current = openingTap(event);
                                     close();
@@ -3874,6 +3892,7 @@ function HeaderOverflowMenu({
                             })}
                         {extras?.(act, {
                             dismiss: close,
+                            openDialog,
                             openRooms: (event) => {
                                 tapRef.current = openingTap(event);
                                 close();
@@ -4084,6 +4103,7 @@ function HeaderOverflowMenu({
                     boxName: chatsSkin?.headerBoxName(state, conversation),
                     meters: row ? meters : (chatsSkin?.newHeaderMeters(meters) ?? meters),
                     now: Date.now(),
+                    fallbackOpenerRef: openerRef,
                     onCompact: row ? undefined : chatsSkin?.headerUsageCompact(client, !!targetStatus?.context),
                     onClose: closeStatus,
                 })}
@@ -4576,6 +4596,18 @@ function ChatHeader({
     const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
     const weekly = skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow) ?? [];
     const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length) || weekly.length > 0;
+    const phoneUsageMeters =
+        narrow &&
+        skin.usagePanelMeters({
+            boxStatus,
+            boxStatuses: state.boxStatuses,
+            boxId: conversation?.agent_device_id ?? -1,
+            agentKind: conversation?.agent_kind,
+            meters,
+            now: usageNow,
+        });
+    const hasPhoneUsage =
+        !!phoneUsageMeters && (phoneUsageMeters.limits.length > 0 || phoneUsageMeters.vitals.length > 0);
     const hasCompact = !!context;
     // The row's meters: Context over the 5-hour window | the weeks. The box report supplies the
     // lines the session does not carry (every Codex line); a window already reset is left out.
@@ -4624,6 +4656,10 @@ function ChatHeader({
     const [filesFor, setFilesFor] = useState<string>();
     const closeFiles = useCallback(() => setFilesFor(undefined), []);
     const tasksOpen = chatSidePane(state)?.kind === "tasks";
+    const tasksCount = useMemo(
+        () => (state.inboxItems ?? []).filter((item) => item.origin_convo_id === convoId && needsUser(item)).length,
+        [state.inboxItems, convoId],
+    );
     const headline = missionLinks.length ? chipHeadline(missionSections(missionLinks)) : null;
     const narrowItems = skin?.narrowHeaderItems(
         client,
@@ -4632,7 +4668,7 @@ function ChatHeader({
         [
             ...(desktop
                 ? [...hiddenItems, ...(coordinatorChat ? ["compact"] : [])]
-                : phoneHidden.filter((key) => key !== "gauge" || hasMeters)),
+                : phoneHidden.filter((key) => key !== "gauge" || hasPhoneUsage)),
             "rooms",
             ...(compactInMenu ? ["compact"] : []),
         ],
@@ -4642,6 +4678,7 @@ function ChatHeader({
         roomCount,
         {
             onTasks: () => client.toggleChatTasks(!tasksOpen),
+            tasksCount,
             mission: headline
                 ? {
                       label: `Mission #${headline.num} · ${headline.title}`,
@@ -4700,8 +4737,8 @@ function ChatHeader({
     const tasksButton = conversation && (
         <ChatTasksButton
             client={client}
-            state={state}
-            convoId={conversation.id}
+            open={tasksOpen}
+            needsYou={tasksCount}
             glyph={skin && <skin.TasksGlyph />}
             fit={fitProps("tasks")}
         />
@@ -4857,7 +4894,8 @@ function ChatHeader({
                         conversation={conversation}
                         state={state}
                         fitHidden={narrow ? phoneHidden : desktopFit?.hidden}
-                        phoneUsage={narrow && hasMeters ? fitProps("gauge") : undefined}
+                        phoneUsage={hasPhoneUsage ? fitProps("gauge") : undefined}
+                        foldedTasksCount={narrow && phoneHidden.includes("tasks") ? tasksCount : 0}
                         phoneControls={
                             narrow
                                 ? (usage) => (
@@ -4872,7 +4910,7 @@ function ChatHeader({
                         }
                         statusEntry={
                             !!skin &&
-                            !hasMeters &&
+                            !(narrow ? hasPhoneUsage : hasMeters) &&
                             !((conversation.agent_kind === "claude" || !conversation.agent_kind) && kind !== "codex")
                         }
                         extras={
@@ -5010,23 +5048,18 @@ function MediaBrowserPortal({
 // wait on the user, from the app-wide open items that already feed the For you badge.
 function ChatTasksButton({
     client,
-    state,
-    convoId,
+    open,
+    needsYou,
     glyph,
     fit,
 }: {
     client: MatronJournalClient;
-    state: ClientState;
-    convoId: string;
+    /** Pressed only while the slot beside the chat shows Tasks. */
+    open: boolean;
+    needsYou: number;
     glyph?: React.ReactNode;
     fit?: HeaderFitProps;
 }): React.ReactElement {
-    const needsYou = useMemo(
-        () => (state.inboxItems ?? []).filter((item) => item.origin_convo_id === convoId && needsUser(item)).length,
-        [state.inboxItems, convoId],
-    );
-    // Pressed only while the slot beside the chat shows the Tasks pane (a subagent there wins).
-    const open = chatSidePane(state)?.kind === "tasks";
     return (
         <button
             type="button"

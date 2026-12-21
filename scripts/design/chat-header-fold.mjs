@@ -46,7 +46,7 @@ const settle = (page) =>
 // The More menu's entry for each item that can leave the row, in the menu's order.
 const MENU_ORDER = ["rooms", "compact", "tasks", "media", "mission", "gauge"];
 const MENU_LABEL = {
-    tasks: (text) => text === "Tasks and decisions",
+    tasks: (text) => /^Tasks and decisions(?:\d+\+?)?$/.test(text),
     media: (text) => text === "Media, files & links",
     compact: (text) => text === "Compact context",
     rooms: (text) => text === "Rooms · 2",
@@ -305,14 +305,16 @@ try {
     const layouts = [
         {
             name: "chat",
-            fixture: "status=1&usage=1&title=short&header=reference",
+            tasksCount: "1",
+            fixture: "status=1&usage=1&title=short&header=reference&taskBadge=1",
             edges: [341, 377, 413, 449],
             actions: ["Media", "Usage", "Tasks and decisions", "Compact context"],
             alwaysInMenu: ["Rooms · 2"],
         },
         {
             name: "Quiet Coordinator",
-            fixture: "chat=c-coord&quietreq=menu&mode=quiet&status=1&usage=1",
+            tasksCount: "3",
+            fixture: "chat=c-coord&quietreq=menu&mode=quiet&status=1&usage=1&taskBadge=1",
             // At 390 only Find and Your requests fit. Quiet keeps Compact in the menu.
             widths: [320, 390, 430, 448, 486, 599],
             edges: [390, 430, 448, 486],
@@ -328,7 +330,7 @@ try {
         "Compact context": "Compact conversation",
     };
     for (const theme of ["light", "dark"]) {
-        for (const { name, fixture, widths: samples, edges, actions, alwaysInMenu } of layouts) {
+        for (const { name, tasksCount, fixture, widths: samples, edges, actions, alwaysInMenu } of layouts) {
             const widths = samples ?? [599, ...edges.flatMap((edge) => [edge, edge - 1]), 390];
             const { page, context } = await openPage(browser, {
                 viewport: { width: widths[0], height: 860 },
@@ -373,8 +375,27 @@ try {
                 );
                 check(
                     label + " menu",
-                    items.filter((text) => menuOrder.includes(text)),
+                    items
+                        .map((text) => (MENU_LABEL.tasks(text) ? "Tasks and decisions" : text))
+                        .filter((text) => menuOrder.includes(text)),
                     expected,
+                );
+                const tasksFolded = !shown.includes("Tasks and decisions");
+                const badge = ".mj_TrackerNeedsYouBadge";
+                check(
+                    label + " Tasks indicator on ⋯",
+                    await trigger.locator(badge).allTextContents(),
+                    tasksFolded ? [tasksCount] : [],
+                );
+                check(
+                    label + " Tasks badge in the menu",
+                    await menu.locator(".mn_HeaderTasksItem " + badge).allTextContents(),
+                    tasksFolded ? [tasksCount] : [],
+                );
+                check(
+                    label + " inline Tasks badge",
+                    await header.locator(".mj_ChatTasksToggle:visible " + badge).allTextContents(),
+                    tasksFolded ? [] : [tasksCount],
                 );
                 if (shots && name === "chat" && theme === "light") {
                     await menu.screenshot({ path: join(shots, `after-menu-${width}.png`) });
@@ -387,6 +408,38 @@ try {
             await context.close();
         }
     }
+    const { page, context } = await openPage(browser, {
+        viewport: { width: 430, height: 860 },
+        now: NOW,
+        theme: "light",
+        url: `${base}/?screen=chats&look.chats=new&look.shell=new&look.tasks=new&status=1&usage=1&title=short&header=reference`,
+    });
+    const usage = page.getByRole("button", { name: "Usage", exact: true });
+    const overflow = page.getByRole("button", { name: "Conversation actions", exact: true });
+    const focused = (locator) => locator.evaluate((el) => el === document.activeElement);
+    await usage.press("Enter");
+    const status = page.getByRole("dialog", { name: "Session status" });
+    await status.waitFor();
+    await page.setViewportSize({ width: 320, height: 860 });
+    await settle(page);
+    check("Usage folds while the sheet is open", await usage.isVisible(), false);
+    await status.getByRole("button", { name: "Close", exact: true }).click();
+    check("Usage returns focus to ⋯ after folding", await focused(overflow), true);
+
+    await overflow.press("Enter");
+    await page.getByRole("menuitem", { name: /Tasks and decisions/ }).press("Enter");
+    const tasks = page.locator(".mj_ChatTasks");
+    await tasks.locator(".mj_ChatTasks_close").waitFor();
+    await settle(page);
+    check(
+        "folded Tasks takes focus on keyboard open",
+        await tasks.evaluate((el) => el.contains(document.activeElement)),
+        true,
+    );
+    await page.keyboard.press("Escape");
+    await tasks.waitFor({ state: "detached" });
+    check("folded Tasks returns focus to ⋯", await focused(overflow), true);
+    await context.close();
 } finally {
     await browser.close();
     server.close();

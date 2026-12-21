@@ -735,12 +735,17 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatHeader .mn_RoomsBadge,
-[data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge {
+[data-look="new"] .mj_ChatHeader :is(.mj_ChatTasksToggle, .mj_HeaderOverflowTrigger) .mj_TrackerNeedsYouBadge {
     position: absolute;
     top: var(--matron-badge-chat-offset-y);
     left: var(--matron-badge-chat-offset-x);
-    display: grid;
     right: auto;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_RoomsBadge,
+[data-look="new"] .mj_ChatHeader :is(.mj_ChatTasksToggle, .mj_HeaderOverflowTrigger) .mj_TrackerNeedsYouBadge,
+[data-look="new"].mj_HeaderMenu .mn_HeaderTasksItem .mj_TrackerNeedsYouBadge {
+    display: grid;
     padding: 0;
     min-width: var(--matron-height-badge);
     height: var(--matron-height-badge);
@@ -755,13 +760,18 @@ Please see LICENSE files in the repository root for full details.
     pointer-events: none;
 }
 
-/* The Tasks counter is a number only, anchored to the glyph rather than the button. */
-[data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge svg {
+[data-look="new"].mj_HeaderMenu .mn_HeaderTasksItem {
+    grid-template-columns: var(--matron-type-body) 1fr auto;
+}
+
+/* The Tasks counter uses the same number-only badge in the header and its menu. */
+[data-look="new"] .mj_ChatHeader :is(.mj_ChatTasksToggle, .mj_HeaderOverflowTrigger) .mj_TrackerNeedsYouBadge svg,
+[data-look="new"].mj_HeaderMenu .mn_HeaderTasksItem .mj_TrackerNeedsYouBadge svg {
     display: none;
 }
 
 @media (max-width: 599px) {
-    [data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge {
+    [data-look="new"] .mj_ChatHeader :is(.mj_ChatTasksToggle, .mj_HeaderOverflowTrigger) .mj_TrackerNeedsYouBadge {
         top: calc(-1 * var(--matron-border-hair));
     }
 }

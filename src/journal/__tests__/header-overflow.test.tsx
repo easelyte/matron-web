@@ -23,7 +23,12 @@ describe("the header's ⋯ items for actions that left the row", () => {
         picked.push("pick");
         run();
     };
-    const menu = { dismiss: jest.fn(), openRooms: jest.fn(), openUsage: jest.fn() };
+    const menu = {
+        dismiss: jest.fn(),
+        openDialog: jest.fn((run: () => void) => run()),
+        openRooms: jest.fn(),
+        openUsage: jest.fn(),
+    };
 
     beforeEach(() => {
         container = document.createElement("div");
@@ -99,6 +104,7 @@ describe("the header's ⋯ items for actions that left the row", () => {
         ]);
         click("Tasks and decisions");
         expect(onTasks).toHaveBeenCalledTimes(1);
+        expect(menu.openDialog).toHaveBeenCalledWith(onTasks);
         click("Usage");
         expect(menu.openUsage).toHaveBeenCalledTimes(1);
         expect(items(["compact", "tasks"], true, { onTasks })).toEqual(["Compact context", "Tasks and decisions"]);

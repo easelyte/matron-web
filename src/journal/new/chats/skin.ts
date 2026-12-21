@@ -62,6 +62,7 @@ export {
     SenderInitial,
     StopGlyph,
     UsagePanel,
+    usagePanelMeters,
     UsageGaugeButton,
     UsageGlyph,
     TasksGlyph,
