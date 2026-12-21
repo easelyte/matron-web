@@ -86,13 +86,14 @@ try {
                         });
                     }
                     const m = await prose.evaluate((root) => {
+                        const cornerSelector = ".mj_MessageCorner";
                         const style = (el, keys) => {
                             const s = getComputedStyle(el);
                             return Object.fromEntries(keys.map((k) => [k, s[k]]));
                         };
                         const heading = [...root.querySelectorAll("h1,h2,h3,h4")].map((el) => ({
                             tag: el.tagName,
-                            first: el.matches(":nth-child(1 of :not(.mj_QuoteReplyCorner))"),
+                            first: el.matches(`:nth-child(1 of :not(${cornerSelector}))`),
                             ...style(el, ["fontSize", "fontWeight", "lineHeight", "marginTop", "color"]),
                         }));
                         const tables = [...root.querySelectorAll("table")].map((table) => {
@@ -235,11 +236,11 @@ try {
                         probe.style.backgroundColor = "var(--matron-surface-sunken)";
                         const expected = style(probe, ["color", "backgroundColor"]);
                         probe.remove();
-                        // Measure prose overflow independently of the button's intentional overhang.
-                        const corner = root.querySelector(":scope > .mj_QuoteReplyCorner");
-                        corner?.style.setProperty("display", "none");
+                        // Measure prose overflow independently of the corner buttons' intentional overhang.
+                        const corners = root.querySelectorAll(`:scope > ${cornerSelector}`);
+                        for (const corner of corners) corner.style.setProperty("display", "none");
                         const bubble = [root.clientWidth, root.scrollWidth];
-                        corner?.style.removeProperty("display");
+                        for (const corner of corners) corner.style.removeProperty("display");
                         return {
                             expected,
                             code,

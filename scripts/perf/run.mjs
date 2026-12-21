@@ -185,6 +185,7 @@ function bundleSizes() {
         "/src/journal/PeopleSettings.tsx",
         "/src/journal/contacts.ts",
         "/src/journal/handover-card.tsx",
+        "/src/journal/people-card.tsx",
         "/src/journal/queued-release.ts",
         "/src/journal/QueuedReplyControls.tsx",
         "/src/journal/use-focus-trap.ts",

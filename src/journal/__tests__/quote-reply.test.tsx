@@ -468,6 +468,44 @@ describe.each([
         expect(document.activeElement).toBe(field());
     });
 
+    it("copies agent bubbles in the new look and marks the latest reply for touch", async () => {
+        const client = await render(newLook);
+        await patch(client, {
+            events: [
+                ...EVENTS,
+                { ...EVENTS[1], seq: 3, ts: T - 500, payload: { body: "Read the **sample**." } },
+                {
+                    ...EVENTS[1],
+                    seq: 4,
+                    ts: T,
+                    payload: { body: "Session stopped.", notice: { kind: "status", summary: "Session stopped" } },
+                },
+            ],
+        });
+        const copySelector = 'button[aria-label="Copy message"]';
+        const buttons = [...container.querySelectorAll<HTMLButtonElement>(copySelector)];
+        expect(buttons).toHaveLength(newLook ? 2 : 0);
+        if (!newLook) return;
+        expect(row(1).querySelector(copySelector)).toBeNull();
+        expect(buttons[0].hasAttribute("data-latest")).toBe(false);
+        const copy = row(3).querySelector<HTMLButtonElement>(copySelector)!;
+        expect(copy.getAttribute("data-latest")).toBe("true");
+        expect(copy.previousElementSibling?.getAttribute("aria-label")).toBe("Reply");
+        const writeText = jest.fn().mockResolvedValue(undefined);
+        const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        try {
+            await act(async () => copy.focus());
+            expect(document.activeElement).toBe(copy);
+            await act(async () => copy.click());
+            expect(writeText).toHaveBeenCalledWith("Read the sample.");
+            expect(document.body.textContent).toContain("Copied");
+        } finally {
+            if (original) Object.defineProperty(navigator, "clipboard", original);
+            else Reflect.deleteProperty(navigator, "clipboard");
+        }
+    });
+
     it("quotes just a selected passage", async () => {
         jest.useFakeTimers();
         const rect = Range.prototype.getBoundingClientRect;

@@ -71,6 +71,17 @@ try {
     });
     const touchRow = touch.page.locator('[data-event-id="9"]');
     const touchReply = touchRow.getByRole("button", { name: "Reply", exact: true });
+    const touchCopy = touchRow.getByRole("button", { name: "Copy message", exact: true });
+    const olderCopy = touch.page
+        .getByRole("button", { name: "Copy message", exact: true })
+        .and(touch.page.locator(":not([data-latest])"))
+        .first();
+    assert.equal(
+        await touchCopy.evaluate((el) => getComputedStyle(el).opacity),
+        "1",
+        "Copy is visible on the latest reply",
+    );
+    assert.equal(await olderCopy.evaluate((el) => getComputedStyle(el).opacity), "0", "older replies keep Copy hidden");
     await touchReply.waitFor();
     await touchRow.locator(".mj_Markdown").tap();
     const touchOpacity = () => touchReply.evaluate((el) => getComputedStyle(el).opacity);
@@ -89,12 +100,27 @@ async function checkCorner(page, { seq, own = false, shot, quote }) {
     const bubble = row.locator(own ? ".mj_EventTile_line" : ".mj_Markdown");
     const reply = row.getByRole("button", { name: "Reply", exact: true });
     const opacity = () => reply.evaluate((el) => getComputedStyle(el).opacity);
+    const copy = row.getByRole("button", { name: "Copy message", exact: true });
+    const copyOpacity = () => copy.evaluate((el) => getComputedStyle(el).opacity);
     await reply.waitFor();
     await page.mouse.move(0, 0);
     assert.equal(await opacity(), "0", "Reply starts visually hidden");
+    if (own) {
+        assert.equal(await copy.count(), 0, "operator messages have no Copy corner");
+    } else if (page.viewportSize().width >= 600) {
+        assert.equal(await copyOpacity(), "0", "Copy starts visually hidden on desktop");
+    }
 
     await bubble.hover();
     assert.equal(await opacity(), "1", "hover reveals Reply");
+    if (!own) {
+        assert.equal(await copyOpacity(), "1", "hover reveals Copy");
+        const copyBox = await copy.boundingBox();
+        const replyBox = await reply.boundingBox();
+        assert.ok(replyBox.y + replyBox.height <= copyBox.y, "the corner actions do not overlap");
+        assert.ok(copyBox.x >= 0 && copyBox.x + copyBox.width <= page.viewportSize().width, "Copy fits the viewport");
+        await clearOfText(copy);
+    }
     assert.equal(await reply.getAttribute("data-bridge"), null);
     const message = await bubble.boundingBox();
     const button = await reply.boundingBox();
@@ -104,26 +130,7 @@ async function checkCorner(page, { seq, own = false, shot, quote }) {
     assert.ok(button.y < message.y && button.y + button.height > message.y, "Reply overlaps the top edge");
     assert.ok(button.x >= 0 && button.x + button.width <= page.viewportSize().width, "Reply fits the viewport");
 
-    await reply.evaluate((element) => {
-        const button = element.getBoundingClientRect();
-        const intersects = (rect) =>
-            rect.left < button.right &&
-            rect.right > button.left &&
-            rect.top < button.bottom &&
-            rect.bottom > button.top;
-        const row = element.closest("[data-event-id]");
-        const tile = row.closest(".mj_EventTile");
-        for (const meta of tile.querySelectorAll(".mj_SenderName, .mj_SendingLabel")) {
-            if (intersects(meta.getBoundingClientRect())) throw new Error("Reply covers the message metadata");
-        }
-        const text = document.createTreeWalker(row.querySelector(".mj_Markdown"), NodeFilter.SHOW_TEXT);
-        const range = document.createRange();
-        for (let node = text.nextNode(); node; node = text.nextNode()) {
-            if (!node.textContent.trim()) continue;
-            range.selectNodeContents(node);
-            if ([...range.getClientRects()].some(intersects)) throw new Error("Reply covers the message text");
-        }
-    });
+    await clearOfText(reply);
     if (shot) {
         await page.screenshot({
             path: path.join(out, shot),
@@ -157,7 +164,42 @@ async function checkCorner(page, { seq, own = false, shot, quote }) {
     assert.equal(await opacity(), "1", "focus within the message reveals Reply");
     await page.keyboard.press("Tab");
     assert.equal(await reply.evaluate((el) => el === document.activeElement), true, "Reply is in the row's tab order");
+    if (!own) {
+        await page.keyboard.press("Tab");
+        assert.equal(
+            await copy.evaluate((el) => el === document.activeElement),
+            true,
+            "Copy is in the row's tab order",
+        );
+        assert.equal(await copyOpacity(), "1", "keyboard focus reveals Copy");
+        await page.keyboard.press("Shift+Tab");
+    }
     await page.keyboard.press("Enter");
     await chip.waitFor();
     assert.equal(await page.locator(".mj_ComposerInput_input").evaluate((el) => el === document.activeElement), true);
+}
+
+async function clearOfText(button) {
+    await button.evaluate((element) => {
+        const button = element.getBoundingClientRect();
+        const intersects = (rect) =>
+            rect.left < button.right &&
+            rect.right > button.left &&
+            rect.top < button.bottom &&
+            rect.bottom > button.top;
+        const row = element.closest("[data-event-id]");
+        const tile = row.closest(".mj_EventTile");
+        for (const meta of tile.querySelectorAll(".mj_SenderName, .mj_SendingLabel")) {
+            if (intersects(meta.getBoundingClientRect()))
+                throw new Error("A corner action covers the message metadata");
+        }
+        const text = document.createTreeWalker(row.querySelector(".mj_Markdown"), NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        for (let node = text.nextNode(); node; node = text.nextNode()) {
+            if (!node.textContent.trim()) continue;
+            range.selectNodeContents(node);
+            if ([...range.getClientRects()].some(intersects))
+                throw new Error("A corner action covers the message text");
+        }
+    });
 }

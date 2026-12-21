@@ -7,11 +7,11 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { copyText } from "./clipboard";
+import { copyMessage } from "./copy-message";
 import type { RowContextMenu } from "./context-menu";
 import { copyFeedback, useFeedback } from "./feedback";
 import { ClipboardIcon, CodeBracketsIcon, MarkdownIcon } from "./icons";
 import { ReplyIcon } from "./reply-icon";
-import { markdownToPlainText } from "./markdown";
 import { asString, type JournalEvent } from "./types";
 import "./new/chats/event-row-menu.pcss";
 
@@ -58,16 +58,12 @@ export function EventRowMenu({
                             <span>Reply</span>
                         </button>
                     )}
-                    {/* Copy = readable plain text (markdown stripped); the raw markdown
-                    SOURCE is offered separately below (§10.7 icon per row). */}
                     <button
                         className="mj_ConversationMenu_item"
                         type="button"
                         role="menuitem"
                         onClick={() => {
-                            void copyText(markdownToPlainText(asString(target.payload.body))).then((ok) =>
-                                feedback?.(copyFeedback(ok)),
-                            );
+                            void copyMessage(asString(target.payload.body)).then((ok) => feedback?.(copyFeedback(ok)));
                             menu.close();
                         }}
                     >

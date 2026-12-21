@@ -352,7 +352,7 @@ describe("new chat screen", () => {
         }
     });
 
-    it("opens the message menu, copies the two text forms and inspects the event", async () => {
+    it("opens the message menu, copies rich text or raw Markdown and inspects the event", async () => {
         const event = { ...EVENTS[0], payload: { body: "**Hello** café" } };
         const copy = jest.spyOn(clipboard, "copyText").mockResolvedValue(true);
         try {
@@ -381,7 +381,7 @@ describe("new chat screen", () => {
             };
             let items = await open();
             await act(async () => items[1].click());
-            expect(copy).toHaveBeenLastCalledWith("Hello café");
+            expect(copy).toHaveBeenLastCalledWith("Hello café", "<p><strong>Hello</strong> café</p>");
             items = await open();
             await act(async () => items[2].click());
             expect(copy).toHaveBeenLastCalledWith("**Hello** café");
