@@ -9,15 +9,14 @@ Please see LICENSE files in the repository root for full details.
  * Reply with a quote, in the timeline and above the composer (the lists and the sent text are in
  * quote-reply.ts).
  *
- * - Hover a message (a mouse) and a small Reply button shows beside its bubble.
+ * - Hover a message (a mouse) or focus a new-look row and a small Reply button appears.
  * - Select text inside one message and a floating Reply button quotes just that passage.
  * - On a touch screen, swipe a message to the right to reply (the message menu, on a long-press,
  *   offers Reply too: EventRowMenu).
  * - The composer shows the quotes as chips in the attachment tray's look: who and when, the start
  *   of the text, and a remove button.
  *
- * The timeline parts work from the rendered rows (`[data-event-id]`), so every row layout (one
- * row per event, one block per turn, either look) gets them without new props on the memoised rows.
+ * The floating controls and swipes resolve their events from the rendered rows (`[data-event-id]`).
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -74,6 +73,28 @@ const replyToLayer = (event: JournalEvent): void => {
     const shown = all.find((layer) => layer.panel.current?.querySelector(`[data-event-id="${event.seq}"]`));
     (shown ?? all[0])?.quote(event);
 };
+
+/** A focusable control inside the row, anchored to its painted bubble by the new look. */
+export function QuoteReplyCorner({ event }: { event: JournalEvent }): React.ReactElement {
+    return (
+        <button
+            type="button"
+            className="mj_QuoteReplyHover mj_QuoteReplyCorner"
+            aria-label="Reply"
+            title="Reply"
+            onClick={({ currentTarget }) => {
+                for (const layer of layers) {
+                    if (layer.panel.current?.contains(currentTarget)) {
+                        layer.quote(event);
+                        break;
+                    }
+                }
+            }}
+        >
+            <ReplyIcon aria-hidden />
+        </button>
+    );
+}
 
 export function QuoteReplyLayer({
     panel,
@@ -134,9 +155,8 @@ export function QuoteReplyLayer({
         [panel],
     );
 
-    // ---- hover (a mouse): the button sits just outside the bubble, level with its top: right of
-    // an agent's bubble, left of your own. A bubble as wide as the lane leaves no room outside, so
-    // there it sits inside the bubble's top-right corner.
+    // ---- hover (a mouse) for rows without a corner button. On wide rows the floating button
+    // fits inside the top-right corner.
     useEffect(() => {
         const node = panel.current;
         if (!node) return undefined;
@@ -177,7 +197,8 @@ export function QuoteReplyLayer({
         const onOver = (pointer: PointerEvent): void => {
             if (pointer.pointerType !== "mouse") return;
             const found = rowAt(pointer.target as Node);
-            if (found) place(found.row, found.event);
+            if (found?.row.querySelector(".mj_QuoteReplyCorner")) setHover(undefined);
+            else if (found) place(found.row, found.event);
             else hide();
         };
         const onScroll = (): void => {

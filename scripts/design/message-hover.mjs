@@ -17,6 +17,7 @@ fs.mkdirSync(out, { recursive: true });
 try {
     const { page, context } = await openPage(browser, {
         viewport: { width: 1440, height: 1000 },
+        now: "2026-06-10T10:42:00Z",
         theme: "light",
         url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&richText=1&theme=light`,
     });
@@ -51,53 +52,112 @@ try {
         await page.screenshot({ path: path.join(out, `1440-light-${kind}-ref.png`) });
     }
 
-    await page.goto(`${base}/?screen=chats&look.chats=new&look.shell=new&status=1&theme=light`);
-    const bubble = page.locator('[data-event-id="9"] .mj_Markdown');
-    const reply = page.getByRole("button", { name: "Reply", exact: true });
-    await bubble.hover();
-    await reply.waitFor();
-    const message = await bubble.boundingBox();
-    const button = await reply.boundingBox();
-    const gapX = (message.x + message.width + button.x) / 2;
-    const buttonY = button.y + button.height / 2;
-    assert.ok(gapX < button.x, "Reply is separated from the bubble");
-    // The harness disables transitions. The gap must remain usable without any hide delay.
-    await page.mouse.move(gapX, buttonY, { steps: 20 });
-    assert.equal(
-        await reply.evaluate((element, [x, y]) => document.elementFromPoint(x, y) === element, [gapX, buttonY]),
-        true,
-        "the Reply hit area reaches across the gap",
-    );
-    await page.mouse.move(button.x + button.width / 2, buttonY, { steps: 10 });
-    assert.equal(await reply.evaluate((element) => element.matches(":hover")), true);
-    await page.mouse.click(button.x + button.width / 2, buttonY);
-    await page.locator(".mj_QuoteTray .mj_QuoteChip").filter({ hasText: "the ring stays still" }).waitFor();
-
-    // Restore the Reply transition alone and check that leaving it dismisses it after a delay.
-    await page.evaluate(() => {
-        for (const sheet of document.styleSheets) {
-            for (const rule of sheet.cssRules) {
-                if (
-                    rule.style?.getPropertyPriority("caret-color") === "important" &&
-                    rule.style.getPropertyPriority("transition") === "important"
-                ) {
-                    rule.selectorText = "*:not(.mj_QuoteReplyHover), *::before, *::after";
-                }
-            }
-        }
-    });
-    await bubble.hover();
-    await reply.waitFor();
-    const hoveredReply = page.locator(".mj_QuoteReplyHover");
-    await page.mouse.move(0, 0);
-    const hiding = await hoveredReply.evaluate((element) => {
-        const style = getComputedStyle(element);
-        return { delay: style.transitionDelay, visibility: style.visibility };
-    });
-    assert.deepEqual(hiding, { delay: "0.175s", visibility: "visible" });
-    await hoveredReply.waitFor({ state: "hidden" });
+    const chat = `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&theme=light`;
+    await page.goto(chat);
+    await checkCorner(page, { seq: 9, shot: "reply-corner-built.png", quote: "the ring stays still" });
+    await checkCorner(page, { seq: 1, own: true, shot: "reply-corner-own.png", quote: "move the chat list" });
     await context.close();
+
+    const narrow = await openPage(browser, { viewport: { width: 390, height: 844 }, theme: "light", url: chat });
+    await checkCorner(narrow.page, { seq: 9, quote: "the ring stays still" });
+    await checkCorner(narrow.page, { seq: 8, own: true, quote: "Does the running ring" });
+    await narrow.context.close();
+
+    const touch = await openPage(browser, {
+        viewport: { width: 390, height: 844 },
+        device: { hasTouch: true, isMobile: true },
+        theme: "light",
+        url: chat,
+    });
+    const touchRow = touch.page.locator('[data-event-id="9"]');
+    const touchReply = touchRow.getByRole("button", { name: "Reply", exact: true });
+    await touchReply.waitFor();
+    await touchRow.locator(".mj_Markdown").tap();
+    const touchOpacity = () => touchReply.evaluate((el) => getComputedStyle(el).opacity);
+    assert.equal(await touchOpacity(), "0", "tapping a message does not reveal the hover button");
+    await touch.page.keyboard.press("Tab");
+    assert.equal(await touchReply.evaluate((el) => el === document.activeElement), true);
+    assert.equal(await touchOpacity(), "1", "keyboard focus reveals Reply on a touch device");
+    await touch.context.close();
 } finally {
     await browser.close();
     server.close();
+}
+
+async function checkCorner(page, { seq, own = false, shot, quote }) {
+    const row = page.locator(`[data-event-id="${seq}"]`);
+    const bubble = row.locator(own ? ".mj_EventTile_line" : ".mj_Markdown");
+    const reply = row.getByRole("button", { name: "Reply", exact: true });
+    const opacity = () => reply.evaluate((el) => getComputedStyle(el).opacity);
+    await reply.waitFor();
+    await page.mouse.move(0, 0);
+    assert.equal(await opacity(), "0", "Reply starts visually hidden");
+
+    await bubble.hover();
+    assert.equal(await opacity(), "1", "hover reveals Reply");
+    assert.equal(await reply.getAttribute("data-bridge"), null);
+    const message = await bubble.boundingBox();
+    const button = await reply.boundingBox();
+    const edge = own ? message.x : message.x + message.width;
+    const center = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
+    assert.ok(Math.abs(center.x - edge) <= 1, "Reply is centered on the outside edge");
+    assert.ok(button.y < message.y && button.y + button.height > message.y, "Reply overlaps the top edge");
+    assert.ok(button.x >= 0 && button.x + button.width <= page.viewportSize().width, "Reply fits the viewport");
+
+    await reply.evaluate((element) => {
+        const button = element.getBoundingClientRect();
+        const intersects = (rect) =>
+            rect.left < button.right &&
+            rect.right > button.left &&
+            rect.top < button.bottom &&
+            rect.bottom > button.top;
+        const row = element.closest("[data-event-id]");
+        const tile = row.closest(".mj_EventTile");
+        for (const meta of tile.querySelectorAll(".mj_SenderName, .mj_SendingLabel")) {
+            if (intersects(meta.getBoundingClientRect())) throw new Error("Reply covers the message metadata");
+        }
+        const text = document.createTreeWalker(row.querySelector(".mj_Markdown"), NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        for (let node = text.nextNode(); node; node = text.nextNode()) {
+            if (!node.textContent.trim()) continue;
+            range.selectNodeContents(node);
+            if ([...range.getClientRects()].some(intersects)) throw new Error("Reply covers the message text");
+        }
+    });
+    if (shot) {
+        await page.screenshot({
+            path: path.join(out, shot),
+            clip: {
+                x: Math.round(message.x) - (own ? 24 : 11),
+                y: Math.round(message.y) - (own ? 14 : 33),
+                width: own ? 350 : 410,
+                height: own ? 60 : 79,
+            },
+        });
+    }
+
+    // Move horizontally from inside the bubble onto the control with the harness's transitions disabled.
+    const inset = own ? 1 : -1;
+    const y = message.y + 3;
+    await page.mouse.move(edge + inset * 16, y);
+    await page.mouse.move(edge + inset * 2, y, { steps: 14 });
+    assert.equal(await reply.evaluate((el) => el.matches(":hover")), true, "Reply is reachable from inside the bubble");
+    await page.mouse.move(edge - inset * 3, center.y, { steps: 8 });
+    assert.equal(await reply.evaluate((el) => el.matches(":hover")), true, "the overhang is clickable");
+    await page.mouse.move(center.x, center.y, { steps: 8 });
+    assert.equal(await reply.evaluate((el) => el.matches(":hover")), true);
+    await page.mouse.click(center.x, center.y);
+    const chip = page.locator(".mj_QuoteTray .mj_QuoteChip").filter({ hasText: quote });
+    await chip.waitFor();
+
+    await page.mouse.move(0, 0);
+    assert.equal(await opacity(), "0", "leaving the row and button hides Reply");
+    await chip.getByRole("button", { name: /Remove quote/ }).click();
+    await row.focus();
+    assert.equal(await opacity(), "1", "focus within the message reveals Reply");
+    await page.keyboard.press("Tab");
+    assert.equal(await reply.evaluate((el) => el === document.activeElement), true, "Reply is in the row's tab order");
+    await page.keyboard.press("Enter");
+    await chip.waitFor();
+    assert.equal(await page.locator(".mj_ComposerInput_input").evaluate((el) => el === document.activeElement), true);
 }

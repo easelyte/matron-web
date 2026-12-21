@@ -22,10 +22,8 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
-/* Reply with a quote (QuoteReply.tsx). Reply on hover: a small round button beside the bubble,
-   placed in viewport coordinates while the pointer is over the message. */
+/* Reply with a quote (QuoteReply.tsx). Both placements use the same round button. */
 .mj_QuoteReplyHover {
-    position: fixed;
     z-index: 4;
     display: inline-flex;
     width: 24px;
@@ -39,13 +37,18 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--mj-shadow-float);
     color: var(--mj-color-text-secondary);
     cursor: pointer;
+}
+
+/* The floating placement for rows without an attached button. */
+.mj_QuoteReplyHover:not(.mj_QuoteReplyCorner) {
+    position: fixed;
     visibility: hidden;
     transition-property: visibility;
     transition-duration: 0s;
     transition-delay: 175ms;
 }
 
-.mj_QuoteReplyHover:is([data-active="true"], :hover, :focus-visible) {
+.mj_QuoteReplyHover:not(.mj_QuoteReplyCorner):is([data-active="true"], :hover, :focus-visible) {
     visibility: visible;
     transition-delay: 0s;
 }

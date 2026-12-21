@@ -3077,6 +3077,43 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
+[data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_QuoteReplyCorner),
+[data-look="new"] [data-self="true"] .mj_EventTile_line:has(.mj_QuoteReplyCorner) {
+    position: relative;
+}
+
+[data-look="new"] [data-self="false"] .mj_EventTile_content:has(.mj_QuoteReplyCorner) {
+    overflow: visible;
+}
+
+[data-look="new"] .mj_QuoteReplyCorner {
+    --mn-reply-overhang: calc(var(--matron-size-control-small) / -2 - var(--matron-border-hair));
+
+    position: absolute;
+    /* Keep the agent's outline below the sender row, even on a short message. */
+    inset-block-start: calc(-1 * var(--matron-space-4));
+    inset-inline-end: var(--mn-reply-overhang);
+    opacity: 0;
+    pointer-events: none;
+}
+
+[data-look="new"] [data-self="true"] .mj_QuoteReplyCorner {
+    inset-block-start: calc(var(--matron-size-control-small) / -2);
+    inset-inline: var(--mn-reply-overhang) auto;
+}
+
+[data-look="new"] [data-event-id]:is(:focus-visible, :focus-within:has(:focus-visible)) .mj_QuoteReplyCorner {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (hover: hover) {
+    [data-look="new"] [data-event-id]:is(:hover, :focus-within) .mj_QuoteReplyCorner {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
 [data-look="new"] .mj_QuoteReplySwipe {
     width: var(--matron-height-button);
     height: var(--matron-height-button);

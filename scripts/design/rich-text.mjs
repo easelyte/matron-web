@@ -92,7 +92,7 @@ try {
                         };
                         const heading = [...root.querySelectorAll("h1,h2,h3,h4")].map((el) => ({
                             tag: el.tagName,
-                            first: el === el.parentElement.firstElementChild,
+                            first: el.matches(":nth-child(1 of :not(.mj_QuoteReplyCorner))"),
                             ...style(el, ["fontSize", "fontWeight", "lineHeight", "marginTop", "color"]),
                         }));
                         const tables = [...root.querySelectorAll("table")].map((table) => {
@@ -235,13 +235,18 @@ try {
                         probe.style.backgroundColor = "var(--matron-surface-sunken)";
                         const expected = style(probe, ["color", "backgroundColor"]);
                         probe.remove();
+                        // Measure prose overflow independently of the button's intentional overhang.
+                        const corner = root.querySelector(":scope > .mj_QuoteReplyCorner");
+                        corner?.style.setProperty("display", "none");
+                        const bubble = [root.clientWidth, root.scrollWidth];
+                        corner?.style.removeProperty("display");
                         return {
                             expected,
                             code,
                             newLook: !!root.closest('[data-look="new"]'),
                             heading,
                             tables,
-                            bubble: [root.clientWidth, root.scrollWidth],
+                            bubble,
                             timeline: [timeline.clientWidth, timeline.scrollWidth],
                             task: [...root.querySelectorAll(".task-list-item")].map((el) => ({
                                 marker: getComputedStyle(el).listStyleType,

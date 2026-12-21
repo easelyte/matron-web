@@ -213,6 +213,11 @@ const QuoteReplyLayer = deferred(
     () => loadQuoteReply().then((m) => m.QuoteReplyLayer),
     () => null,
 );
+const QuoteReplyCorner = deferred(
+    () => loadQuoteReply().then((m) => m.QuoteReplyCorner),
+    () => null,
+    false,
+);
 const QuoteTray = deferred(
     () => loadQuoteReply().then((m) => m.QuoteTray),
     () => null,
@@ -6499,6 +6504,7 @@ export function EventContent({
     coordinatorDecisions = EMPTY_COORDINATOR_DECISIONS,
     itemCards = EMPTY_ITEM_CARD_FOLD,
     isReadOnly = false,
+    cornerReply = false,
     queueEvents,
     voiceNoteWords,
 }: {
@@ -6511,6 +6517,8 @@ export function EventContent({
     coordinatorDecisions?: ReadonlyMap<string, CoordinatorDecision>;
     itemCards?: ItemCardFold;
     isReadOnly?: boolean;
+    /** Render the new look's Reply control on a timeline text bubble. */
+    cornerReply?: boolean;
     queueEvents?: readonly JournalEvent[];
     /** A voice note's words from the bridge's copy of them (foldVoiceNotes). */
     voiceNoteWords?: string;
@@ -6568,6 +6576,9 @@ export function EventContent({
             }
             const content = (
                 <div className="mj_Markdown">
+                    {cornerReply && skin && !isReadOnly && !failedNotice && body.trim() && (
+                        <QuoteReplyCorner key={event.convo_id} event={event} />
+                    )}
                     {/* A Coordinator briefing (payload.briefing_id) is an ordinary text event in the
                         Coordinator conversation; a small badge says what it is. */}
                     {asString(event.payload.briefing_id) ? <span className="mj_BriefingBadge">Briefing</span> : null}
@@ -6911,6 +6922,7 @@ function EventRow({
                                 coordinatorDecisions={coordinatorDecisions}
                                 itemCards={itemCards}
                                 isReadOnly={isReadOnly}
+                                cornerReply={!noticeRow}
                                 queueEvents={queueEvents}
                                 voiceNoteWords={voiceNoteWords}
                             />
@@ -7210,6 +7222,7 @@ function AgentTurnRow({
                 coordinatorDecisions={coordinatorDecisions}
                 itemCards={itemCards}
                 isReadOnly={isReadOnly}
+                cornerReply
                 queueEvents={queueEvents}
             />
         </TurnBlock>

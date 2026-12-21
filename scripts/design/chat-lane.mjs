@@ -236,6 +236,7 @@ try {
                     }));
                     const avatar = row(3002).querySelector(".mn_SenderInitial");
                     const pad = (n) => ["paddingTop", "paddingBottom"].map((k) => parseFloat(getComputedStyle(n)[k]));
+                    const proseBlocks = [...blocks[1].children].filter((n) => !n.matches(".mj_QuoteReplyCorner"));
                     const spacing = {
                         avatar: avatar && [box(avatar).left - pane.left, box(avatar).width, box(avatar).height],
                         paneLeft: pane.left,
@@ -252,7 +253,7 @@ try {
                             pad(cards[2].querySelector(".mj_PromptHeader")),
                             pad(cards[2]),
                         ],
-                        paragraphs: [...blocks[1].children].slice(1).map((n) => gap(n.previousElementSibling, n)),
+                        paragraphs: proseBlocks.slice(1).map((n, i) => gap(proseBlocks[i], n)),
                         items: [...blocks[1].querySelectorAll("li + li")].map((n) => gap(n.previousElementSibling, n)),
                         list,
                         prose: [
