@@ -35,6 +35,7 @@ import {
     parseApprovalKeyLock,
     parseCoordinatorConsent,
     parseCoordinatorTransferConsent,
+    parseCoordinatorOwnBoxTransfers,
     resetSessionStops,
     spawnConsentRowsIn,
 } from "./coordinator-consent";
@@ -905,12 +906,17 @@ export class MatronJournalClient {
     private coordinatorTransferEpoch = 0;
     private coordinatorTransferConfirmed?: boolean;
     private coordinatorTransferWrite: Promise<void> = Promise.resolve();
+    private coordinatorOwnBoxEpoch = 0;
+    private coordinatorOwnBoxConfirmed?: boolean;
+    private coordinatorOwnBoxWrite: Promise<void> = Promise.resolve();
     // Per switch: writes in flight (a GET answer must not replace a pending pick), and a read
     // generation bumped when a write settles (a GET sent before that may carry the old value).
     private coordinatorConsentPending = 0;
     private coordinatorConsentReadGen = 0;
     private coordinatorTransferPending = 0;
     private coordinatorTransferReadGen = 0;
+    private coordinatorOwnBoxPending = 0;
+    private coordinatorOwnBoxReadGen = 0;
     // The Coordinator conversation: bumped by every write, hello and marker, so only the newest
     // answer lands; and the pending marker-driven refetch (a burst of `coordinator` events costs
     // one GET).
@@ -1262,11 +1268,14 @@ export class MatronJournalClient {
         this.loggingOut = false;
         this.coordinatorConsentConfirmed = undefined;
         this.coordinatorTransferConfirmed = undefined;
+        this.coordinatorOwnBoxConfirmed = undefined;
         // A write still pending from this session must not hold up the next session's writes.
         this.coordinatorConsentWrite = Promise.resolve();
         this.coordinatorTransferWrite = Promise.resolve();
+        this.coordinatorOwnBoxWrite = Promise.resolve();
         this.coordinatorConsentPending = 0;
         this.coordinatorTransferPending = 0;
+        this.coordinatorOwnBoxPending = 0;
         resetSessionStops();
         this.defaultsServer = undefined;
         this.defaultsPending.clear();
@@ -3951,11 +3960,14 @@ export class MatronJournalClient {
         const consentReadGen = this.coordinatorConsentReadGen;
         const transferEpoch = this.coordinatorTransferEpoch;
         const transferReadGen = this.coordinatorTransferReadGen;
+        const ownBoxEpoch = this.coordinatorOwnBoxEpoch;
+        const ownBoxReadGen = this.coordinatorOwnBoxReadGen;
         const coordinatorEpoch = this.coordinatorEpoch;
         try {
             const raw = await api.coordinator();
             const enabled = parseCoordinatorConsent(raw);
             const transfers = parseCoordinatorTransferConsent(raw);
+            const ownBox = parseCoordinatorOwnBoxTransfers(raw);
             // The same answer names the Coordinator conversation (Settings shows it above the switch).
             const id = coordinatorIdIn(raw);
             if (this.api === api && id !== undefined && this.coordinatorEpoch === coordinatorEpoch) {
@@ -3972,6 +3984,16 @@ export class MatronJournalClient {
                 this.coordinatorTransferConfirmed = transfers;
                 this.patch({
                     coordinatorTransferConsent: { ...this.state.coordinatorTransferConsent, enabled: transfers },
+                });
+            }
+            if (
+                this.coordinatorOwnBoxEpoch === ownBoxEpoch &&
+                this.coordinatorOwnBoxReadGen === ownBoxReadGen &&
+                this.coordinatorOwnBoxPending === 0
+            ) {
+                this.coordinatorOwnBoxConfirmed = ownBox;
+                this.patch({
+                    coordinatorOwnBoxTransfers: { ...this.state.coordinatorOwnBoxTransfers, enabled: ownBox },
                 });
             }
             if (
@@ -4146,6 +4168,48 @@ export class MatronJournalClient {
             }
         });
         this.coordinatorTransferWrite = write;
+        return write;
+    }
+
+    /**
+     * PUT /coordinator {own_box_transfers}: the same rules as setCoordinatorTransferConsent, on its
+     * own epoch and queue. Always a request of its own.
+     */
+    public setCoordinatorOwnBoxTransfers(enabled: boolean): Promise<void> {
+        const api = this.api;
+        const current = this.state.coordinatorOwnBoxTransfers?.enabled;
+        if (!api || current === undefined || current === enabled) return Promise.resolve();
+        const epoch = ++this.coordinatorOwnBoxEpoch;
+        this.patch({ coordinatorOwnBoxTransfers: { enabled, error: undefined } });
+        this.coordinatorOwnBoxPending += 1;
+        const write = this.coordinatorOwnBoxWrite.then(async () => {
+            try {
+                if (this.api !== api) return;
+                const stored =
+                    parseCoordinatorOwnBoxTransfers(await api.putCoordinatorOwnBoxTransfers(enabled)) ?? enabled;
+                if (this.api !== api) return;
+                this.coordinatorOwnBoxConfirmed = stored;
+                if (this.coordinatorOwnBoxEpoch === epoch) {
+                    this.patch({ coordinatorOwnBoxTransfers: { enabled: stored } });
+                }
+            } catch (error) {
+                if (this.api !== api) return;
+                const locked = this.lockOnApprovalRefusal(error);
+                if (this.coordinatorOwnBoxEpoch !== epoch) return;
+                this.patch({
+                    coordinatorOwnBoxTransfers: {
+                        enabled: this.coordinatorOwnBoxConfirmed,
+                        error: locked ? undefined : errorMessage(error),
+                    },
+                });
+            } finally {
+                if (this.api === api) {
+                    this.coordinatorOwnBoxPending = Math.max(0, this.coordinatorOwnBoxPending - 1);
+                    this.coordinatorOwnBoxReadGen += 1;
+                }
+            }
+        });
+        this.coordinatorOwnBoxWrite = write;
         return write;
     }
 

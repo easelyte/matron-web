@@ -1371,6 +1371,11 @@ function mountChats(): void {
             return item ? { item, comments: [] } : null;
         };
     }
+    const quietFoldSpacing = params.get("coordinatorQuiet") === "spacing";
+    if (quietFoldSpacing) {
+        const item = { ...chatsDemoTasks()[0], id: "it_upstream_bridge", num: 7, title: "Upstream bridge" };
+        stub.readItem = async (num: number) => (num === item.num ? { item, comments: [] } : null);
+    }
     const state: ClientState = {
         ...client.getSnapshot(),
         userSettings: { notices: false, display_mode: fixtureMode },
@@ -1517,7 +1522,9 @@ function mountChats(): void {
         ...(params.has("coordinatorIdentity")
             ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
             : {}),
-        ...(params.has("coordinatorQuiet") ? { events: coordinatorQuietEvents(selected, SESSION.username) } : {}),
+        ...(params.has("coordinatorQuiet")
+            ? { events: coordinatorQuietEvents(selected, SESSION.username, quietFoldSpacing) }
+            : {}),
         ...(params.has("coordinatorSpawns")
             ? {
                   events: coordinatorSpawnEvents(

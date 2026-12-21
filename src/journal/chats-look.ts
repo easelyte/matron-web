@@ -97,6 +97,8 @@ export const CHATS_FIELD_MAX_PX = 10 * 16 + 2 * 14;
 export const CHAT_PANE_NARROW_PX = 599;
 
 /** The loaded skin when the Chats look is on, provided once by the app for rows deep in the tree. */
+export const StructuredChatEvents = createContext(false);
+
 export const ChatsLookContext = createContext<ChatsSkin | undefined>(undefined);
 
 /** Whether the new Chats look is on (and its skin loaded) for this subtree. */

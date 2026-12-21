@@ -5,15 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { StructuredChatEvents } from "../../chats-look";
 import type { MatronJournalClient } from "../../client";
 import {
     asNumber,
     asString,
     isObject,
     type JournalEvent,
-    type TrackerComment,
     type TrackerCommentWrite,
     type TrackerItemKind,
     type TrackerResolution,
@@ -26,82 +26,18 @@ import { closedStatusLabel, needsApprovalKey, newestActionSet } from "../../trac
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
 import { MediaTile } from "./ChatMedia";
 import { TrackerGlyph } from "../../tracker/glyphs";
+import { personWrote } from "./quiet-cuts";
 import "./reply-cards.pcss";
 
-type ItemDetail = Awaited<ReturnType<MatronJournalClient["readItem"]>>;
-type CachedRead = { revision: string; promise: Promise<ItemDetail>; fetchedAt?: number };
+import {
+    answeredLabel,
+    CardDetailsContext,
+    liveReplyActions,
+    readCardItem,
+    type ItemDetail,
+} from "../../tracker/card-detail";
 
-// Weak keys isolate clients; the revision includes the session generation. Pending reads
-// stay shared even under cache pressure; only completed reads count toward the LRU.
-const itemReads = new WeakMap<MatronJournalClient, Map<number, CachedRead>>();
-const CACHE_TTL_MS = 30_000;
-const CACHE_LIMIT = 100;
-
-function readCardItem(client: MatronJournalClient, num: number, revision: string): Promise<ItemDetail> {
-    let reads = itemReads.get(client);
-    if (!reads) {
-        reads = new Map();
-        itemReads.set(client, reads);
-    }
-    const cached = reads.get(num);
-    if (
-        cached?.revision === revision &&
-        (cached.fetchedAt === undefined || Date.now() - cached.fetchedAt < CACHE_TTL_MS)
-    ) {
-        reads.delete(num);
-        reads.set(num, cached);
-        return cached.promise;
-    }
-    const entry: CachedRead = { revision, promise: client.readItem(num) };
-    reads.set(num, entry);
-    const cache = reads;
-    void entry.promise.then(
-        (value) => {
-            if (cache.get(num) !== entry) return;
-            if (!value || client.trackerItemRevision(num) !== revision) {
-                cache.delete(num);
-                return;
-            }
-            entry.fetchedAt = Date.now();
-            const completed = [...cache].filter(([, read]) => read.fetchedAt !== undefined);
-            for (const [key] of completed.slice(0, Math.max(0, completed.length - CACHE_LIMIT))) cache.delete(key);
-        },
-        () => {
-            if (cache.get(num) === entry) cache.delete(num);
-        },
-    );
-    return entry.promise;
-}
-
-export function answeredLabel(comment: TrackerComment, thread: readonly TrackerComment[]): string | undefined {
-    if (comment.chosen_actions?.length) return comment.chosen_actions.join(", ");
-    if (comment.chosen_action) return comment.chosen_action;
-    if (comment.retired) return "Replied";
-    if (comment.author === "user" && !comment.contributor && !comment.attribution) return comment.action || "Replied";
-    const index = thread.findIndex((entry) => entry.id === comment.id);
-    if (index < 0) return undefined;
-    const later = thread.slice(index + 1);
-    const tap = [...later]
-        .reverse()
-        .find(
-            (entry) =>
-                entry.reply_to === comment.id && entry.author === "user" && !entry.contributor && !entry.attribution,
-        );
-    if (tap) return tap.selected?.join(", ") || tap.action || "Replied";
-    if (
-        later.some(
-            (entry) =>
-                entry.author === "user" &&
-                !entry.contributor &&
-                !entry.attribution &&
-                entry.kind === "comment" &&
-                !entry.reply_to &&
-                !entry.action,
-        )
-    )
-        return "Replied";
-    return undefined;
-}
+export { answeredLabel } from "../../tracker/card-detail";
 
 export function ReplyCard({ client, event }: { client: MatronJournalClient; event: JournalEvent }): React.ReactElement {
     const { payload } = event;
@@ -112,8 +48,14 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         ["task", "question", "decision", "notice"].includes(asString(payload.kind)) ? payload.kind : "task"
     ) as TrackerItemKind;
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
-    const [detail, setDetail] = useState<ItemDetail>(null);
-    const [expanded, setExpanded] = useState(false);
+    const [localDetail, setLocalDetail] = useState<ItemDetail>(null);
+    const details = useContext(CardDetailsContext);
+    const managed = details?.items.has(num) === true;
+    const detail = managed ? (details?.items.get(num) ?? null) : localDetail;
+    const [showMore, setShowMore] = useState(false);
+    const batchQuiet = useContext(StructuredChatEvents);
+    const inQuietDisclosure = payload.quietDone === true;
+    const expanded = inQuietDisclosure || showMore;
     const [overflow, setOverflow] = useState(false);
     const [reply, setReply] = useState(false);
     const [draft, setDraft] = useState("");
@@ -131,19 +73,20 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         };
     }, []);
     useEffect(() => {
+        if (managed) return;
         let active = true;
         void readCardItem(client, num, revision).then(
             (value) => {
-                if (active && client.trackerItemRevision(num) === revision) setDetail(value);
+                if (active && client.trackerItemRevision(num) === revision) setLocalDetail(value);
             },
             () => {
-                if (active && client.trackerItemRevision(num) === revision) setDetail(null);
+                if (active && client.trackerItemRevision(num) === revision) setLocalDetail(null);
             },
         );
         return () => {
             active = false;
         };
-    }, [client, num, revision]);
+    }, [client, num, revision, managed]);
     const closed = detail ? detail.item.state === "closed" : payload.action === "closed" || Boolean(payload.resolution);
     const awaiting = detail ? detail.item.awaiting : payload.awaiting;
     const status = closed
@@ -161,6 +104,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     const mediaCorpus = useMemo(() => (detail ? buildTrackerMediaCorpus(detail.item, detail.comments) : []), [detail]);
     const { value: mediaViewerValue, viewer } = useMediaViewerState(client, mediaCorpus);
     const comment = detail?.comments.find((entry) => entry.id === id);
+    const showOwnReply = batchQuiet && (comment?.author === "user" || personWrote(event, payload));
     const body = comment?.body ?? asString(marker.body);
     const visual = mediaCorpus.filter(
         (item) =>
@@ -194,12 +138,8 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                       )
                     ? "Replied"
                     : undefined));
-    const live =
-        detail &&
-        comment &&
-        detail.item.state === "open" &&
-        newestActionSet(detail.item, [], detail.comments)?.commentId === id;
-    const actions = live && !comment.retired && !comment.multi_select ? (comment.actions ?? []) : [];
+    const live = liveReplyActions(detail, comment);
+    const actions = live && !live.multiSelect ? live.actions : [];
     useEffect(() => {
         const node = content.current;
         if (!node || expanded) return;
@@ -228,7 +168,10 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                 if (mounted.current) setError("Item unavailable");
                 return;
             }
-            if (mounted.current) setDetail(fresh);
+            if (mounted.current) {
+                if (managed) details?.update(num, revision, fresh);
+                else setLocalDetail(fresh);
+            }
             if (fresh.item.state === "closed") return;
             const target = fresh.comments.find((entry) => entry.id === id);
             if (target && answeredLabel(target, fresh.comments)) return;
@@ -309,7 +252,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                     {status}
                 </span>
             </div>
-            {!answered && (
+            {(!answered || inQuietDisclosure || showOwnReply) && (
                 <MediaViewerContext.Provider value={mediaViewerValue}>
                     {showPicture && (
                         <div className="mn_ReplyImage">
@@ -338,19 +281,19 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                         </div>
                     )}
                     {!hasBody && payload.action === "reopened" && <span>Reopened</span>}
-                    {(overflow || expanded) && (
+                    {!inQuietDisclosure && (overflow || expanded) && (
                         <button
                             type="button"
                             className="mj_ReplyCard_text"
                             aria-expanded={expanded}
-                            onClick={() => setExpanded(!expanded)}
+                            onClick={() => setShowMore(!showMore)}
                         >
                             {expanded ? "less" : "more"}
                         </button>
                     )}
-                    {!closed && detail && (
+                    {!answered && !closed && detail && (
                         <div className="mj_ReplyCard_actions">
-                            {live && comment.multi_select && (
+                            {live?.multiSelect && (
                                 <button type="button" onClick={() => client.openTrackerItem(num)}>
                                     Choose answers
                                 </button>
@@ -376,7 +319,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                             </button>
                         </div>
                     )}
-                    {!closed && reply && (
+                    {!answered && !closed && reply && (
                         <form
                             className="mj_ReplyCard_actions mj_ReplyCard_form"
                             onSubmit={(e) => {
@@ -403,7 +346,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                         </form>
                     )}
                     {error && <span role="alert">{error}</span>}
-                    {!closed && approval && (
+                    {!answered && !closed && approval && (
                         <ApprovalKeySheet title="Approval requested" body={body} onBack={() => setApproval(false)} />
                     )}
                 </MediaViewerContext.Provider>

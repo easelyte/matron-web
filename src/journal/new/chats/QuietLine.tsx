@@ -13,10 +13,10 @@ import { type MatronJournalClient } from "../../client";
 import { noticeText } from "../../turn-card";
 import { asString, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
 import { unanswerableAgentRequestNotice } from "../../agent-chat";
-import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest } from "./quiet-system";
+import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest, needsUser } from "./quiet-system";
 import { foldedAsk, type AskAnswers } from "./quiet-cuts";
 import { dateTimeFormat } from "../../date-format";
-import { systemNotice, type SystemNotice } from "../../system-notice";
+import { hasFailedNotice, systemNotice, type SystemNotice } from "../../system-notice";
 
 import { plainNotice, runningLabel } from "./event-labels";
 
@@ -38,13 +38,18 @@ function repeat(event: JournalEvent, text: string): string {
 import { hasSentReceipt } from "./screen-model";
 
 /** New-look row chrome lives with the lazy skin, not the initial timeline bundle. */
-export function eventRowDecoration(event: JournalEvent, client: MatronJournalClient) {
+export function eventRowDecoration(
+    event: JournalEvent,
+    client: MatronJournalClient,
+    structuredOnly = false,
+    quietMode = false,
+) {
     const compactCard =
         event.type === "permission_request" &&
         ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind)) &&
         !malformedAgentRequest(event);
-    const notice = systemNotice(event);
-    const noticeRow = !!notice || quietSystemEvent(event) || compactCard;
+    const notice = (!quietMode || !hasFailedNotice(event)) && systemNotice(event);
+    const noticeRow = !!notice || quietSystemEvent(event, structuredOnly) || compactCard;
     const noticeTime =
         noticeRow && !compactCard && !notice ? <time className="mj_SystemRow_time">{eventTime(event.ts)}</time> : null;
     const receipt =
@@ -72,6 +77,11 @@ function quietRow(
             title={text}
             role={failed ? "alert" : undefined}
         >
+            {hasFailedNotice(event) && (
+                <b className="mj_QuietLine_warningIcon" aria-hidden="true">
+                    !
+                </b>
+            )}
             <Head>{detail ? <span className="mj_SystemNotice_summary">{label}</span> : label}</Head>
             {detail && <div className="mj_SystemNotice_body">{detail}</div>}
             {open && (
@@ -143,7 +153,12 @@ function quietNoticeText(event: JournalEvent, text: string): React.ReactElement 
     return <span className="mj_QuietNotice_text">{repeat(event, plainNotice(text))}</span>;
 }
 
-export function quietLine(event: JournalEvent, client: MatronJournalClient): React.ReactElement | undefined {
+export function quietLine(
+    event: JournalEvent,
+    client: MatronJournalClient,
+    structuredOnly = false,
+    quietMode = false,
+): React.ReactElement | undefined {
     switch (event.type) {
         case "permission_request": {
             if (!malformedAgentRequest(event)) return undefined;
@@ -176,6 +191,14 @@ export function quietLine(event: JournalEvent, client: MatronJournalClient): Rea
             );
         }
         default:
+            if (hasFailedNotice(event)) {
+                if (!quietMode || needsUser(event, true)) return undefined;
+                return quietRow(
+                    event,
+                    noticeText(asString(event.payload.body)) || systemNotice(event)?.summary || "Warning",
+                );
+            }
+            if (structuredOnly && event.type === "text" && !quietSystemEvent(event, true)) return undefined;
             return !systemNotice(event) &&
                 ((event.type === "text" && quietSystemEvent(event)) || quietNoticeFailure(event))
                 ? quietRow(event, noticeText(asString(event.payload.body)) || event.type)

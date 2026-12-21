@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import {
+    chatQuiet,
     coordinatorQuiet,
     quietTranscript,
     authorRun,
@@ -30,6 +31,211 @@ test("transcript keeps events for folding in rendered order", () => {
         event(3, "text", { body: "📬 Sending 2 queued messages:" }),
     ];
     expect(quietTranscript(events)).toEqual(events);
+});
+
+test("Quiet keeps only the latest housekeeping line until output or a state change in its session", () => {
+    const status = (seq: number, state: string) => event(seq, "session_status", { state });
+    const idle = event(2, "text", {
+        notice: { kind: "resume", resume_event: "resuming", summary: "Preparing the conversation" },
+    });
+    const sending = event(3, "text", {
+        notice: { kind: "queue", queue_event: "sending", summary: "Working through the outbox" },
+    });
+    const repeatedState = status(4, "idle");
+    const otherSession = { ...status(5, "running"), convo_id: "other" };
+    const quoted = { ...event(6, "text", { body: "Sending 3 queued messages" }), sender: "user:alice" };
+    const transcript = [idle, sending, quoted];
+    const all = [status(1, "idle"), idle, sending, repeatedState, otherSession, quoted];
+    const open = (raw: JournalEvent[]) => chatQuiet(transcript, raw).events.map((row) => row.seq);
+    expect(chatQuiet([idle]).events.map((row) => row.seq)).toEqual([2]);
+    expect(open(all)).toEqual([3, 6]);
+    for (const output of [
+        status(7, "running"),
+        event(7, "text", { body: "I’m back." }),
+        event(7, "tool_output", { command: "ls" }),
+        event(7, "prompt", { question: "Continue?" }),
+    ]) {
+        expect(open([...all, output])).toEqual([6]);
+    }
+    const awaiting = { ...sending, payload: { ...sending.payload, awaiting: "user" } };
+    const active = coordinatorQuiet([idle, sending], "alice", true);
+    expect(active.events.map((row) => row.seq)).toEqual([3]);
+    expect(active.folded.size).toBe(0);
+    const waiting = coordinatorQuiet([idle, awaiting], "alice", true, [idle, awaiting, status(7, "running")]);
+    expect(waiting.events.map((row) => row.seq)).toEqual([3]);
+    expect(waiting.folded.size).toBe(0);
+});
+
+test("Quiet drops background noise before building the disclosure and keeps failures and asks", () => {
+    const notice = (seq: number, kind: string, summary: string, fields = {}) =>
+        event(seq, "text", { body: summary, notice: { kind, summary, ...fields } });
+    const noise = [
+        event(1, "tool_output", { command: "git status", exit_code: 1 }),
+        event(2, "mission", { action: "updated", num: 1 }),
+        event(3, "routine", { action: "fired", routine_id: "r", name: "Cleanup" }),
+        notice(4, "routine", "Routine session-health"),
+        event(5, "tool_output", { command: "git status", exit_code: 0 }),
+        event(6, "diff", { display_path: "README.md" }),
+        notice(7, "slow_tool", "Bash still running"),
+        notice(8, "queue", "Outbox complete", { queue_event: "delivered" }),
+        notice(9, "queue", "Delivered 2 queued messages to this chat", { queue_event: "delivered" }),
+        notice(11, "compact", "Compacted the conversation"),
+        notice(12, "alert", "Build monitor raised an alert"),
+        notice(13, "handoff", "Idle 51 min — asked this session to refresh…"),
+        notice(14, "handoff", "Idle 51 min — compacting this session’s context (42%) before it sleeps."),
+    ];
+    const ask = event(15, "prompt", { question: "Send queued messages?", kind: "queued_release" });
+    const missed = event(16, "routine", { action: "fired", routine_id: "r", name: "Cleanup", outcome: "missed" });
+    const failure = notice(17, "queue", "Message not delivered · try again");
+    const exit = notice(18, "error", "[Session ended (exit 1)]", { failed: true });
+    const user = { ...event(19, "text", { body: "Session stopped." }), sender: "user:alice" };
+    const saved = event(20, "routine", { action: "saved", routine_id: "r", name: "Cleanup" });
+    const started = event(21, "mission", { action: "created", num: 1 });
+    const queued = notice(22, "queue", "Queued — this chat is mid-turn");
+    const ambiguousSession = notice(10, "session_control", "Session stopped.");
+    const kept = [ask, missed, failure, exit, user, saved, started, queued, ambiguousSession];
+    const rows = [...noise, ...kept];
+    const visible = ({ events, folded }: ReturnType<typeof chatQuiet>) =>
+        new Set([...events, ...folded.values()].flat().map((event) => event.seq));
+
+    expect(visible(chatQuiet(rows))).toEqual(new Set(kept.map((event) => event.seq)));
+    expect(visible(coordinatorQuiet(rows, "alice", true))).toEqual(new Set(kept.map((event) => event.seq)));
+    expect(visible(coordinatorQuiet(rows, "alice"))).toEqual(new Set(rows.map((event) => event.seq)));
+});
+
+test("tagged queue delivery retires only its session's sending line regardless of notice copy", () => {
+    const queue = (seq: number, summary: string, queue_event: string) =>
+        event(seq, "text", { body: summary, notice: { kind: "queue", summary, queue_event } });
+    const sending = queue(1, "Working through the outbox", "sending");
+    const delivery = queue(3, "Delivered 2 queued messages to this chat", "delivered");
+    const other = { ...delivery, seq: 2, convo_id: "other" };
+    expect(chatQuiet([sending, other]).events.map((row) => row.seq)).toEqual([1]);
+    expect(chatQuiet([sending, delivery]).events).toEqual([]);
+});
+
+test("a tagged queue is visible until sending, delivery or failure supersedes it", () => {
+    const queue = (seq: number, queue_event: string | undefined, failed = false) =>
+        event(seq, "text", {
+            notice: {
+                kind: "queue",
+                summary: failed ? "Outbox delivery failed" : "Outbox",
+                queue_event,
+                queue_count: 2,
+                failed,
+            },
+        });
+    const queued = queue(1, "queued");
+    const sending = queue(2, "sending");
+    const delivered = queue(3, "delivered");
+    const failed = queue(4, undefined, true);
+    expect(chatQuiet([queued]).events.map((row) => row.seq)).toEqual([1]);
+    expect(chatQuiet([queued, sending]).events.map((row) => row.seq)).toEqual([2]);
+    expect(chatQuiet([queued, delivered]).events).toEqual([]);
+    for (const plan of [
+        chatQuiet([queued, sending, failed]),
+        coordinatorQuiet([queued, sending, failed], "alice", true),
+    ]) {
+        expect(plan.events.map((row) => row.seq)).toEqual([4]);
+        expect(plan.folded.get(4)).toEqual([failed]);
+    }
+});
+
+test.each([undefined, 2])("a delivery leaves a newer queued notice pending (count: %s)", (count) => {
+    const queue = (seq: number, queue_event: string, queue_count = count) =>
+        event(seq, "text", { notice: { kind: "queue", summary: "Outbox", queue_event, queue_count } });
+    const rows = [queue(1, "sending"), queue(2, "queued", 1), queue(3, "delivered")];
+    expect(chatQuiet(rows).events.map((row) => row.seq)).toEqual([2]);
+});
+
+test("a partial delivery leaves the sending batch pending", () => {
+    const queue = (seq: number, queue_event: string, queue_count: number) =>
+        event(seq, "text", { notice: { kind: "queue", summary: "Outbox", queue_event, queue_count } });
+    const sending = queue(1, "sending", 2);
+    const first = queue(2, "delivered", 1);
+    expect(chatQuiet([sending, first]).events.map((row) => row.seq)).toEqual([1]);
+    expect(chatQuiet([sending, first, queue(3, "delivered", 1)]).events).toEqual([]);
+});
+
+test("an untagged missed routine stays outside the Quiet disclosure", () => {
+    const missed = event(1, "routine", { action: "fired", routine_id: "r", name: "Cleanup", outcome: "missed" });
+    for (const plan of [chatQuiet([missed]), coordinatorQuiet([missed], "alice", true)]) {
+        expect(plan.events).toEqual([missed]);
+        expect(plan.folded.has(missed.seq)).toBe(false);
+    }
+    expect(groupSystemRows([{ kind: "event", key: "missed", event: missed }], [missed], false, true)).toMatchObject([
+        { kind: "event", event: missed },
+    ]);
+});
+
+test.each(["Message not delivered · try again", "Delivery failed\n[Reconnect](https://example.org/recover)"])(
+    "a tagged actionable failure stays outside the Quiet disclosure (%s)",
+    (body) => {
+        const failure = event(1, "text", {
+            body,
+            notice: { kind: "queue", summary: body.split("\n")[0], failed: true },
+        });
+        for (const plan of [chatQuiet([failure]), coordinatorQuiet([failure], "alice", true)]) {
+            expect(plan.events).toEqual([failure]);
+            expect(plan.folded.has(failure.seq)).toBe(false);
+        }
+    },
+);
+
+test("a reminder notice tagged only with reminder_event failed counts as a failure", () => {
+    const failed = event(1, "text", {
+        body: "Reminder 7",
+        notice: { kind: "reminder", summary: "Reminder 7", reminder_ids: [7], reminder_event: "failed" },
+    });
+    expect(quietNoticeFailure(failed)).toBe(true);
+    expect(chatQuiet([failed]).events).toEqual([failed]);
+});
+
+test("legacy queue and wake-up notices keep their Coordinator fold", () => {
+    const rows = [
+        event(1, "text", { notice: { kind: "queue", icon: "📬", summary: "Queued messages delivered" } }),
+        event(2, "text", { notice: { kind: "session", icon: "⏳", summary: "Waking this chat up" } }),
+        event(3, "text", { notice: { kind: "resume", icon: "⏳", summary: "Resuming" } }),
+    ];
+    expect(chatQuiet(rows).events).toEqual(rows);
+    expect(chatQuiet(rows).folded.size).toBe(0);
+    const plan = coordinatorQuiet(rows, "alice", true);
+    expect(plan.folded.get(1)).toEqual(rows);
+});
+
+test("tagged queued notices stay visible and resumed notices retire the wake-up line", () => {
+    const queued = event(1, "text", { notice: { kind: "queue", queue_event: "queued", summary: "In outbox" } });
+    const wake = event(2, "text", { notice: { kind: "resume", resume_event: "resuming", summary: "Waking up" } });
+    const resumed = event(3, "text", { notice: { kind: "resume", resume_event: "resumed", summary: "Back" } });
+    const plan = coordinatorQuiet([queued, wake, resumed], "alice", true);
+    expect(plan.events.map((row) => row.seq)).toEqual([1]);
+    expect(plan.folded.size).toBe(0);
+});
+
+test("a terminal resume failure clears the wake-up line without a state change", () => {
+    const wake = event(1, "text", {
+        notice: { kind: "resume", resume_event: "resuming", summary: "Waking this chat up" },
+    });
+    const failure = event(2, "text", {
+        notice: {
+            kind: "resume",
+            resume_event: "failed",
+            summary: "This chat stayed asleep",
+            failed: true,
+        },
+    });
+    const plan = chatQuiet([wake, failure]);
+    expect(plan.events.map((row) => row.seq)).toEqual([2]);
+    expect(plan.folded.get(failure.seq)).toEqual([failure]);
+});
+
+test("a hidden routine notice still identifies a legacy Coordinator reply as background", () => {
+    const user = { ...event(1, "text", { body: "Check the release" }), sender: "user:alice" };
+    const routine = event(2, "text", { notice: { kind: "routine", summary: "Routine fired" } });
+    const reply = event(3, "text", { body: "Routine reply" });
+    const plan = coordinatorQuiet([user, routine, reply], "alice", true);
+
+    expect(plan.events).toEqual([user, reply]);
+    expect([...plan.folded]).toEqual([[reply.seq, [reply]]]);
 });
 
 test("Coordinator Quiet uses causes before the legacy input heuristic", () => {

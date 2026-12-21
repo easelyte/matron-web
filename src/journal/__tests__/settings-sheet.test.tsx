@@ -570,6 +570,7 @@ describe("Settings sheet: Coordinator consent approval", () => {
         coordinator: jest.Mock;
         putCoordinatorConsent: jest.Mock;
         putCoordinatorTransferConsent: jest.Mock;
+        putCoordinatorOwnBoxTransfers: jest.Mock;
         approvalKeys: jest.Mock;
     };
 
@@ -752,6 +753,95 @@ describe("Settings sheet: Coordinator consent approval", () => {
         expect(transferToggle()!.closest("section")!.querySelector('[role="alert"]')?.textContent).toBe(
             "Couldn't save: The journal refused the change.",
         );
+    });
+
+    const ownBoxToggle = (): HTMLButtonElement | null =>
+        document.querySelector<HTMLButtonElement>(
+            '.mj_SettingsSheet button[data-setting="coordinator-own-box-transfers"]',
+        );
+
+    it("shows the own-box transfer switch, off by default, right under the transfer switch", async () => {
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({
+                    convo_id: "c9",
+                    consent: true,
+                    transfer_consent: false,
+                    own_box_transfers: false,
+                }),
+            }),
+        );
+
+        expect(ownBoxToggle()?.getAttribute("role")).toBe("switch");
+        expect(ownBoxToggle()?.getAttribute("aria-checked")).toBe("false");
+        const row = ownBoxToggle()!.closest(".mj_SettingsSheet_row")!;
+        expect(row.previousElementSibling).toBe(transferToggle()!.closest(".mj_SettingsSheet_row"));
+        expect(row.textContent).toContain("Let the Coordinator approve file transfers between my own boxes");
+        expect(row.textContent).toContain("including ones the Coordinator sends itself");
+    });
+
+    it("saves an own-box flip with PUT {own_box_transfers} only", async () => {
+        const putCoordinatorConsent = jest.fn();
+        const putCoordinatorTransferConsent = jest.fn();
+        const putCoordinatorOwnBoxTransfers = jest.fn().mockResolvedValue({
+            convo_id: "c9",
+            consent: true,
+            transfer_consent: false,
+            own_box_transfers: true,
+        });
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({
+                    convo_id: "c9",
+                    consent: true,
+                    transfer_consent: false,
+                    own_box_transfers: false,
+                }),
+                putCoordinatorConsent,
+                putCoordinatorTransferConsent,
+                putCoordinatorOwnBoxTransfers,
+            }),
+        );
+
+        await act(async () => ownBoxToggle()!.click());
+        expect(putCoordinatorOwnBoxTransfers).toHaveBeenCalledWith(true);
+        expect(putCoordinatorConsent).not.toHaveBeenCalled();
+        expect(putCoordinatorTransferConsent).not.toHaveBeenCalled();
+        expect(ownBoxToggle()?.getAttribute("aria-checked")).toBe("true");
+        expect(transferToggle()?.getAttribute("aria-checked")).toBe("false");
+    });
+
+    it("puts the own-box switch back with an error when its write fails", async () => {
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({
+                    convo_id: null,
+                    consent: true,
+                    transfer_consent: false,
+                    own_box_transfers: false,
+                }),
+                putCoordinatorOwnBoxTransfers: jest
+                    .fn()
+                    .mockRejectedValue(new JournalApiError("The journal refused the change.", 400)),
+            }),
+        );
+
+        await act(async () => ownBoxToggle()!.click());
+        expect(ownBoxToggle()?.getAttribute("aria-checked")).toBe("false");
+        expect(ownBoxToggle()!.closest("section")!.querySelector('[role="alert"]')?.textContent).toBe(
+            "Couldn't save: The journal refused the change.",
+        );
+    });
+
+    it("hides the own-box switch on a journal without own_box_transfers", async () => {
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: "c9", consent: true, transfer_consent: false }),
+            }),
+        );
+
+        expect(transferToggle()).not.toBeNull();
+        expect(ownBoxToggle()).toBeNull();
     });
 
     it("hides only the transfer switch on a journal without transfer_consent", async () => {

@@ -1268,7 +1268,7 @@ export class JournalApi {
     }
 
     /**
-     * GET /coordinator — `{convo_id, consent, transfer_consent}`: the user's Coordinator conversation (null for none)
+     * GET /coordinator — `{convo_id, consent, transfer_consent, own_box_transfers}`: the user's Coordinator conversation (null for none)
      * and whether the Coordinator may answer chat and spawn asks. Unvalidated.
      */
     public async coordinator(): Promise<unknown> {
@@ -1326,6 +1326,14 @@ export class JournalApi {
      */
     public async putCoordinatorTransferConsent(transferConsent: boolean): Promise<unknown> {
         return this.json<unknown>("/coordinator", { method: "PUT", body: { transfer_consent: transferConsent } });
+    }
+
+    /**
+     * PUT /coordinator {own_box_transfers} — the switch for the Coordinator approving file transfers
+     * among the user's own boxes, its own sends included. A request of its own, like the others.
+     */
+    public async putCoordinatorOwnBoxTransfers(ownBoxTransfers: boolean): Promise<unknown> {
+        return this.json<unknown>("/coordinator", { method: "PUT", body: { own_box_transfers: ownBoxTransfers } });
     }
 
     /**

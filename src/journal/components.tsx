@@ -91,6 +91,7 @@ import { CompactNudge } from "./compact-nudge";
 import { CoordinatorEventNotice, isUnrenderableNoticeEvent } from "./coordinator-notices";
 import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import {
+    hasFailedNotice,
     isSystemNoticeEvent,
     sameTimelineSection as sameSection,
     isUnseenNudge,
@@ -276,6 +277,7 @@ import {
     renderItemMarker,
 } from "./tracker/cards";
 import { needsUser } from "./tracker/format";
+import { CardDetailsContext, useCardDetails } from "./tracker/card-detail";
 import { NeedsYouBadge } from "./tracker/glyphs";
 import { ActivityDots } from "./tracker/working";
 import {
@@ -405,7 +407,14 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, type ChatsSkin } from "./chats-look";
+import {
+    CHAT_PANE_NARROW_PX,
+    CHATS_FIELD_MAX_PX,
+    ChatsLookContext,
+    StructuredChatEvents,
+    useChatsLook,
+    type ChatsSkin,
+} from "./chats-look";
 import {
     boxInitial,
     boxSlot,
@@ -5194,6 +5203,8 @@ function PromptCard({
     isReadOnly?: boolean;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
+    const reminderFailure = asString(event.payload.quietReminderFailure);
+    isReadOnly ||= !!reminderFailure;
     const [freeText, setFreeText] = useState("");
     // Indexes of the options ticked on a pick_many question; nothing is sent until Send.
     const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
@@ -5305,6 +5316,7 @@ function PromptCard({
                     {question}
                 </span>
             </div>
+            {reminderFailure && <div role="alert">{reminderFailure}</div>}
             {!isReadOnly && !resolved && pickMany && (
                 <>
                     <div
@@ -5678,6 +5690,8 @@ function SpawnOutcomeRow({ client, event }: { client: MatronJournalClient; event
     );
 }
 
+const QuietTimeline = React.createContext(false);
+
 /** A tagged bridge notice: icon, summary and time on one line; the full text when opened. */
 function SystemNoticeRow({
     client,
@@ -5691,7 +5705,9 @@ function SystemNoticeRow({
     body: string;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
-    const presentation = skin?.quietNoticePresentation(event, notice);
+    const quietMode = useContext(QuietTimeline);
+    const presentation =
+        quietMode || !hasFailedNotice(event) ? skin?.quietNoticePresentation(event, notice) : undefined;
     const summary = presentation?.summary ?? notice.summary;
     return (
         <details className={presentation?.className ?? "mj_SystemNotice"} data-notice-kind={notice.kind}>
@@ -6501,7 +6517,10 @@ export function EventContent({
             quietFolds && spawnChild ? client.getSnapshot().conversations.find((c) => c.id === spawnChild) : undefined;
         return child ? subagentStatus(child) : undefined;
     });
-    const quiet = skin?.quietLine(event, client);
+    const structuredOnly = useContext(StructuredChatEvents);
+    const failedNotice = hasFailedNotice(event);
+    const quietMode = useContext(QuietTimeline);
+    const quiet = skin?.quietLine(event, client, structuredOnly, quietMode);
     if (quiet) return quiet;
     const folded = quietFolds
         ? skin?.quietFold(event, client, {
@@ -6523,11 +6542,12 @@ export function EventContent({
             if (asString(event.payload.fallback_for)) return null;
             const body = asString(event.payload.body);
             // A bridge notice about a turn it injected (payload.notice): one short row, the full
-            // text one click away.
+            // text one click away. In Quiet, standalone failures use a warning row.
             const notice = systemNotice(event);
-            if (notice) return <SystemNoticeRow client={client} event={event} notice={notice} body={body} />;
+            if (notice && (!quietMode || !failedNotice))
+                return <SystemNoticeRow client={client} event={event} notice={notice} body={body} />;
             // A bridge "🔀 Subtask: …" line opens the subagent it started, once that is known.
-            const subtask = event.sender.startsWith("user:") ? undefined : subtaskDescription(body);
+            const subtask = failedNotice || event.sender.startsWith("user:") ? undefined : subtaskDescription(body);
             if (subtask) {
                 return (
                     <SubtaskLine client={client} convoId={event.convo_id} description={subtask}>
@@ -6537,18 +6557,28 @@ export function EventContent({
                     </SubtaskLine>
                 );
             }
-            return (
+            const content = (
                 <div className="mj_Markdown">
                     {/* A Coordinator briefing (payload.briefing_id) is an ordinary text event in the
                         Coordinator conversation; a small badge says what it is. */}
                     {asString(event.payload.briefing_id) ? <span className="mj_BriefingBadge">Briefing</span> : null}
                     <MarkdownBody
-                        text={body}
+                        text={body || (failedNotice ? (notice?.summary ?? "") : "")}
                         label={String(event.seq)}
                         chatMessage
                         onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
                     />
                 </div>
+            );
+            return failedNotice ? (
+                <div className="mj_QuietLine mj_QuietLine_failed" role="alert">
+                    <b className="mj_QuietLine_warningIcon" aria-hidden="true">
+                        !
+                    </b>
+                    {content}
+                </div>
+            ) : (
+                content
             );
         }
         case "item": {
@@ -6799,7 +6829,9 @@ function EventRow({
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
     const skin = useContext(ChatsLookContext);
-    const decoration = skin?.eventRowDecoration(event, client);
+    const structuredOnly = useContext(StructuredChatEvents);
+    const quietMode = useContext(QuietTimeline);
+    const decoration = skin?.eventRowDecoration(event, client, structuredOnly, quietMode);
     const noticeRow = decoration?.noticeRow ?? isSystemNoticeEvent(event);
     const own = !noticeRow && event.sender.startsWith("user:");
     const liRef = useRef<HTMLLIElement>(null);
@@ -7927,6 +7959,10 @@ function Timeline({
         coordinatorDecisions,
     } = useMemo(() => foldTranscript(state.events, voiceLookups), [state.events, voiceLookups, voiceLookupsVersion]);
     const [allCoordinatorEvents, setAllCoordinatorEvents] = useCoordinatorEvents(client);
+    // Side labels distinguish another person's messages from those of our own agents.
+    const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
+    const selected = client.selectedConversation();
+    const room = roomWithPerson || !!(selected && (selected.participants || isRoomConversation(selected)));
     const quietCoordinator =
         !!chatsSkin &&
         !!state.coordinatorConvoId &&
@@ -7938,6 +7974,12 @@ function Timeline({
         displayMode === "quiet" &&
         !!chatsSkin &&
         !(allCoordinatorEvents && state.selectedConversationId === state.coordinatorConvoId);
+    const batchQuiet = quietMode && !room;
+    const quietNumbers = useMemo(
+        () => (batchQuiet && chatsSkin ? chatsSkin.quietItemNumbers(unfoldedEvents, itemCards) : []),
+        [batchQuiet, chatsSkin, unfoldedEvents, itemCards],
+    );
+    const cardDetails = useCardDetails(client, quietNumbers);
     const transcript = useMemo(() => {
         const kept = unfoldedEvents.some(isUnseenNudge)
             ? unfoldedEvents.filter((event) => !isUnseenNudge(event))
@@ -7946,30 +7988,41 @@ function Timeline({
         // Quiet: an automatically approved spawn is its card alone. Display only; decides nothing.
         const cut =
             quietMode && chatsSkin
-                ? chatsSkin.quietCuts(chatsSkin.quietSpawnNoise(shown, state.events), itemCards)
+                ? chatsSkin.quietCuts(
+                      chatsSkin.quietSpawnNoise(shown, state.events, !batchQuiet),
+                      itemCards,
+                      state.events,
+                      batchQuiet ? cardDetails.items : undefined,
+                      room,
+                  )
                 : shown;
-        // The Coordinator's collapsed line takes finished reminders and approved asks. Every other
-        // chat keeps their full cards for now.
-        return quietMode && quietCoordinator && chatsSkin
-            ? chatsSkin.finishedReminders(
-                  chatsSkin.collapseApproved(cut, {
-                      spawnOutcomes,
-                      agentChatResolutions,
-                      coordinatorDecisions,
-                      childStatusOf: (id) => {
-                          const child = state.conversations.find((c) => c.id === id);
-                          return child ? subagentStatus(child) : undefined;
-                      },
-                  }),
-                  state.events,
-                  answeredPromptReplies,
-              )
-            : cut;
+        if (!quietMode || !chatsSkin || (!batchQuiet && !quietCoordinator)) return cut;
+        const approved = chatsSkin.collapseApproved(
+            cut,
+            {
+                spawnOutcomes,
+                agentChatResolutions,
+                coordinatorDecisions,
+                childStatusOf: (id) => {
+                    const child = state.conversations.find((c) => c.id === id);
+                    return child ? subagentStatus(child) : undefined;
+                },
+            },
+            batchQuiet,
+        );
+        const permissions = batchQuiet ? chatsSkin.finishedPermissions(approved, answeredPromptReplies) : approved;
+        const reminders = chatsSkin.finishedReminders(permissions, state.events, answeredPromptReplies);
+        return batchQuiet
+            ? chatsSkin.collapseItemReplies(reminders, state.events, itemCards, cardDetails.items)
+            : reminders;
     }, [
         unfoldedEvents,
         chatsSkin,
         quietMode,
         quietCoordinator,
+        batchQuiet,
+        room,
+        cardDetails,
         state.events,
         state.conversations,
         itemCards,
@@ -7980,13 +8033,15 @@ function Timeline({
     ]);
     const username = state.session?.username;
     const quietPlan = useMemo(
-        () => (quietCoordinator ? chatsSkin.coordinatorQuiet(transcript, username) : undefined),
-        [quietCoordinator, chatsSkin, transcript, username],
+        () =>
+            quietCoordinator
+                ? chatsSkin.coordinatorQuiet(transcript, username, batchQuiet, state.events)
+                : batchQuiet
+                  ? chatsSkin.chatQuiet(transcript, state.events)
+                  : undefined,
+        [quietCoordinator, batchQuiet, chatsSkin, transcript, username, state.events],
     );
     const visibleEvents = quietPlan?.events ?? transcript;
-    // Side labels (ours / theirs) only make sense once another person has written into the room;
-    // two of the user's own agents keep their box names. Computed once per event list, not per row.
-    const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
     const timeline = useMemo(
         () =>
             [
@@ -8043,11 +8098,12 @@ function Timeline({
                 ? []
                 : assembleTurns(
                       visibleEvents,
-                      chatsSkin?.quietSystemEvent,
+                      chatsSkin && ((event) => chatsSkin.quietSystemEvent(event, batchQuiet)),
                       chatsSkin?.mediaMessage,
                       quietPlan && ((event) => quietPlan.folded.has(event.seq)),
+                      batchQuiet,
                   ),
-        [showTheWork, visibleEvents, chatsSkin, quietPlan],
+        [showTheWork, visibleEvents, chatsSkin, quietPlan, batchQuiet],
     );
     turnsRef.current = turns;
     // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
@@ -8077,11 +8133,18 @@ function Timeline({
         }
         return map;
     }, [showTheWork, visibleEvents, helperChildren, state.hasOlderHistory]);
-    // Quiet: system lines go, except a failure, which has nothing else to say it.
+    // Quiet keeps failures and tracker replies that were left out of the background disclosure.
     const quietHidden = useCallback(
         (event: JournalEvent) =>
-            !!chatsSkin && chatsSkin.quietSystemEvent(event) && !chatsSkin.quietNoticeFailure(event),
-        [chatsSkin],
+            !!chatsSkin &&
+            (!batchQuiet ||
+                (event.payload.awaiting !== "user" &&
+                    event.payload.quietHousekeeping !== true &&
+                    event.payload.quietStandalone !== true &&
+                    !(event.type === "item" && event.payload.action === "commented"))) &&
+            chatsSkin.quietSystemEvent(event, batchQuiet) &&
+            !chatsSkin.quietNoticeFailure(event),
+        [chatsSkin, batchQuiet],
     );
     const lastTurn = liveTurnOf(turns);
     // Inside a helper's thread the newest turns open with their work in view; older ones keep
@@ -8261,8 +8324,10 @@ function Timeline({
                   return events ? { key: `${row.key}:fold`, kind: "quietFold", events } : row;
               })
             : unfoldedRows;
-        return chatsSkin?.groupTimelineRows(rows, visibleEvents, state.events, client, sessionRunning) ?? rows;
-    }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning]);
+        return (
+            chatsSkin?.groupTimelineRows(rows, visibleEvents, state.events, client, sessionRunning, batchQuiet) ?? rows
+        );
+    }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning, batchQuiet]);
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const cancelPendingScrollFrame = useCallback((): void => {
         if (pendingScrollFrame.current === undefined) return;
@@ -8641,22 +8706,28 @@ function Timeline({
     useLayoutEffect(() => {
         const node = scrollRef.current;
         if (!node || !focusTarget || focusTarget.conversationId !== state.selectedConversationId) return;
-        if (quietPlan?.folded.has(focusTarget.seq)) {
+        const foldedRun = quietPlan?.folded.get(focusTarget.seq);
+        if (quietCoordinator && foldedRun) {
             setAllCoordinatorEvents(true);
             return;
         }
         client.clearFocusTarget(focusTarget.token);
         // A hit on a bridge copy folded into a voice note lands on that note.
-        const seq = landingSeq(
-            visibleEvents.map((event) => event.seq),
-            voiceNotes.copyNote.get(focusTarget.seq) ?? focusTarget.seq,
-        );
+        const seq = foldedRun
+            ? focusTarget.seq
+            : landingSeq(
+                  visibleEvents.map((event) => event.seq),
+                  voiceNotes.copyNote.get(focusTarget.seq) ?? focusTarget.seq,
+              );
         let index = seq === undefined ? -1 : rowKeys.indexOf(`${state.selectedConversationId}:e-${seq}`);
         if (index < 0)
             index = displayRows.findIndex((row) =>
-                (row.kind === "systemGroup" ? row.events : row.kind === "event" ? row.mediaEvents : undefined)?.some(
-                    (event) => event.seq === seq,
-                ),
+                (row.kind === "systemGroup" || row.kind === "quietFold"
+                    ? row.events
+                    : row.kind === "event"
+                      ? row.mediaEvents
+                      : undefined
+                )?.some((event) => event.seq === seq),
             );
         // Show the work OFF: a step or a narration line lives inside its turn's tile.
         const turnOfSeq =
@@ -8705,6 +8776,7 @@ function Timeline({
             if (target) {
                 const group = target.closest<HTMLDetailsElement>(".mj_SystemGroup");
                 if (group) group.open = true;
+                target.querySelector<HTMLButtonElement>('.mj_QuietFoldEntry[aria-expanded="false"]')?.click();
                 if (!flashed) {
                     if (findMatches?.get(focusTarget.seq) !== "current") flash(target);
                     flashed = true;
@@ -8728,6 +8800,7 @@ function Timeline({
     }, [
         client,
         focusTarget,
+        quietCoordinator,
         quietPlan,
         displayRows,
         state.selectedConversationId,
@@ -8848,6 +8921,8 @@ function Timeline({
                                     <chatsSkin.QuietFold
                                         key={row.key}
                                         events={row.events}
+                                        compact={batchQuiet}
+                                        renderItem={(event) => renderItemMarker(event, client)}
                                         onOpen={(room) =>
                                             void client.selectConversation(room, { suppressNotFound: true })
                                         }
@@ -9078,7 +9153,13 @@ function Timeline({
 
     return (
         <MediaViewerContext.Provider value={mediaViewerValue}>
-            <QuietFolds.Provider value={quietMode && quietCoordinator}>{timelineMain}</QuietFolds.Provider>
+            <CardDetailsContext.Provider value={cardDetails}>
+                <QuietTimeline.Provider value={quietMode}>
+                    <StructuredChatEvents.Provider value={batchQuiet}>
+                        <QuietFolds.Provider value={quietMode && quietCoordinator}>{timelineMain}</QuietFolds.Provider>
+                    </StructuredChatEvents.Provider>
+                </QuietTimeline.Provider>
+            </CardDetailsContext.Provider>
         </MediaViewerContext.Provider>
     );
 }

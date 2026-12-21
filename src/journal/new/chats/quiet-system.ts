@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { routineNotice } from "../../coordinator-notices";
 import { parseConsentDecision } from "../../coordinator-consent";
 import { agentChatAskId, parseAgentChatRequest } from "../../agent-chat";
-import { sameTimelineSection, stampedSession, systemNotice } from "../../system-notice";
+import { hasFailedNotice, sameTimelineSection, stampedSession, systemNotice } from "../../system-notice";
 import {
     bridgeTextKind,
     eventToStep,
@@ -18,7 +18,7 @@ import {
     threadRows,
     liveTurnOf,
 } from "../../turn-assembly";
-import { asString, spawnOutcomeKind, type JournalEvent } from "../../types";
+import { asString, isObject, spawnOutcomeKind, type JournalEvent } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { groupMediaRows, mediaMessage } from "./media-groups";
 import { isRoomNoticeKind, plainDuration, plainNotice, slowTool } from "./event-labels";
@@ -47,21 +47,26 @@ export function malformedAgentRequest(event: JournalEvent): boolean {
         : p.kind === "agent_spawn" && !(asString(p.request_id) && asString(p.task));
 }
 
-export function quietSystemEvent(event: JournalEvent): boolean {
+export function quietSystemEvent(event: JournalEvent, structuredOnly = false): boolean {
     return (
         !NON_SYSTEM_TYPES.has(event.type) ||
         malformedAgentRequest(event) ||
         (event.type === "item" && ["commented", "reopened"].includes(asString(event.payload.action))) ||
         (event.type === "text" &&
             !isOperatorEvent(event) &&
-            (systemNotice(event) !== null ||
-                bridgeTextKind(asString(event.payload.body)) !== null ||
-                idleResume.test(asString(event.payload.body).trim())))
+            (event.payload.quietHousekeeping === true ||
+                taggedTextFailure(event) ||
+                systemNotice(event) !== null ||
+                (structuredOnly
+                    ? legacyHousekeepingNotice(event) || quietNoticeFailure(event)
+                    : bridgeTextKind(asString(event.payload.body)) !== null ||
+                      idleResume.test(asString(event.payload.body).trim()))))
     );
 }
 
 /** A standalone tagged failure has no outcome card to supply its error tone. */
 export function quietNoticeFailure(event: JournalEvent): boolean {
+    if (taggedTextFailure(event)) return true;
     const notice = systemNotice(event);
     const kind = notice?.kind;
     // A card moved into the collapsed line (collapseApproved, finishedReminders) carries the card's
@@ -131,53 +136,258 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
     });
 }
 
-/** Each hidden seq maps to its run, whose first event anchors the disclosure. */
-export function coordinatorQuiet(transcript: readonly JournalEvent[], username?: string) {
+const CUT_NOTICE_KINDS = new Set(["routine", "alert", "handoff", "compact", "slow_tool", "steps"]);
+type HousekeepingNotice =
+    "queued" | "sending" | "delivered" | "queue_failed" | "resuming" | "resumed" | "resume_failed";
+
+function housekeepingNotice(event: JournalEvent): HousekeepingNotice | undefined {
+    if (event.type !== "text" || isOperatorEvent(event)) return;
+    const notice = event.payload.notice;
+    if (!isObject(notice)) return;
+    if (notice.kind === "queue") {
+        if (notice.failed === true) return "queue_failed";
+        const subtype = notice.queue_event;
+        if (subtype === "queued" || subtype === "sending" || subtype === "delivered") return subtype;
+    }
+    if (notice.kind === "resume") {
+        const subtype = notice.resume_event;
+        if (notice.failed === true || subtype === "failed") return "resume_failed";
+        if (subtype === "resuming" || subtype === "resumed") return subtype;
+    }
+}
+
+/** Older bridge notices use the same Quiet rows and Coordinator disclosure as before. */
+export function legacyHousekeepingNotice(event: JournalEvent): boolean {
+    if (event.type !== "text" || isOperatorEvent(event) || taggedTextFailure(event) || housekeepingNotice(event))
+        return false;
+    const kind = systemNotice(event)?.kind;
+    if (kind === "queue" || kind === "resume" || kind === "session" || kind === "session_control") return true;
+    const body = asString(event.payload.body).trim();
+    return (
+        /^[⚡📬]\s*(Sending \d+ queued messages?|No queued messages)/u.test(body) ||
+        idleResume.test(body) ||
+        /^⏳\s*Session was idle/u.test(body)
+    );
+}
+
+function taggedTextFailure(event: JournalEvent): boolean {
+    if (hasFailedNotice(event) || housekeepingNotice(event) === "resume_failed") return true;
+    const notice = event.payload.notice;
+    return isObject(notice) && notice.kind === "reminder" && notice.reminder_event === "failed";
+}
+
+function legacyTextFailure(event: JournalEvent): boolean {
+    return event.type === "text" && !isOperatorEvent(event) && !taggedTextFailure(event) && quietNoticeFailure(event);
+}
+
+interface QueueBatch {
+    seq: number;
+    count?: number;
+}
+
+function queueCount(event: JournalEvent): number | undefined {
+    const notice = event.payload.notice;
+    const count = isObject(notice) ? notice.queue_count : undefined;
+    return typeof count === "number" && Number.isSafeInteger(count) && count > 0 ? count : undefined;
+}
+
+function consumeBatch(batch: QueueBatch, count?: number): boolean {
+    if (count === undefined || batch.count === undefined || count >= batch.count) return true;
+    batch.count -= count;
+    return false;
+}
+
+/** The journal is in sequence order and includes status frames and tool output hidden by Quiet. */
+function pendingHousekeeping(events: readonly JournalEvent[]) {
+    const pending = new Map<string, { seq: number; kind: "queue" | "session" }>();
+    const queued = new Map<string, QueueBatch>();
+    const sending = new Map<string, QueueBatch[]>();
+    const states = new Map<string, string>();
+    for (const event of events) {
+        const id = event.convo_id;
+        const notice = housekeepingNotice(event);
+        const current = pending.get(id);
+        const waiting = queued.get(id);
+        const batches = sending.get(id);
+        if (notice === "queued") {
+            const count = queueCount(event);
+            queued.set(id, {
+                seq: event.seq,
+                count: !waiting
+                    ? count
+                    : count !== undefined && waiting.count !== undefined
+                      ? waiting.count + count
+                      : undefined,
+            });
+        } else if (notice === "sending") {
+            const count = queueCount(event);
+            if (waiting && consumeBatch(waiting, count)) queued.delete(id);
+            const batch = { seq: event.seq, count };
+            if (batches) batches.push(batch);
+            else sending.set(id, [batch]);
+        } else if (notice === "delivered" || notice === "queue_failed") {
+            // A completion belongs to the earlier sending batch, even if its running line is gone.
+            const count = notice === "delivered" ? queueCount(event) : undefined;
+            if (batches?.length) {
+                const batch = batches[0];
+                if (consumeBatch(batch, count)) {
+                    batches.shift();
+                    if (!batches.length) sending.delete(id);
+                    if (current?.seq === batch.seq) pending.delete(id);
+                }
+            } else if (waiting && consumeBatch(waiting, count)) queued.delete(id);
+        }
+        if (event.type === "session_status" && typeof event.payload.state === "string") {
+            if (states.get(id) !== event.payload.state) pending.delete(id);
+            states.set(id, event.payload.state);
+        } else if (notice === "sending" || notice === "resuming") {
+            pending.set(id, { seq: event.seq, kind: notice === "sending" ? "queue" : "session" });
+        } else if (
+            current &&
+            !isOperatorEvent(event) &&
+            ((current.kind === "session" && (notice === "resumed" || notice === "resume_failed")) ||
+                (event.type === "text" && !notice && !quietSystemEvent(event, true)) ||
+                ["tool_output", "diff", "file", "image", "prompt", "permission_request"].includes(event.type))
+        ) {
+            pending.delete(id);
+        }
+    }
+    return { pending, queued };
+}
+
+function quietBackgroundCut(event: JournalEvent): boolean {
+    const { type, payload } = event;
+    if (payload.awaiting === "user" || taggedTextFailure(event)) return false;
+    const housekeeping = housekeepingNotice(event);
+    if (housekeeping) return housekeeping === "delivered" || housekeeping === "resumed";
+    if (legacyHousekeepingNotice(event)) return false;
+    if (quietNoticeFailure(event)) return false;
+    if (type === "mission") return payload.action === "updated";
+    if (type === "routine") return payload.action === "fired";
+    if (isOperatorEvent(event)) return false;
+    if (eventToStep(event, undefined, true)) return true;
+    const notice = systemNotice(event);
+    return !!notice && CUT_NOTICE_KINDS.has(notice.kind);
+}
+
+/** Each folded seq maps to its run, whose first event anchors the disclosure. */
+function foldBackground(
+    transcript: readonly JournalEvent[],
+    shouldFold: (event: JournalEvent) => boolean,
+    cutBackground: boolean,
+    all: readonly JournalEvent[],
+) {
+    const housekeepingState = cutBackground ? pendingHousekeeping(all) : undefined;
     const events: JournalEvent[] = [];
     const folded = new Map<number, JournalEvent[]>();
+    let run: JournalEvent[] | undefined;
+    for (const event of transcript) {
+        const awaitingUser = event.payload.awaiting === "user";
+        const savedMemory = cutBackground && event.type === "memory" && event.payload.action === "saved";
+        // The Coordinator still reads a cut notice to classify the following reply on older bridges.
+        const foldByDefault = shouldFold(event);
+        const failure = cutBackground && quietNoticeFailure(event);
+        const fold =
+            (!cutBackground || !awaitingUser) &&
+            (failure
+                ? isObject(event.payload.notice) &&
+                  !isOperatorEvent(event) &&
+                  !needsUser(event, true) &&
+                  (foldByDefault || taggedTextFailure(event))
+                : savedMemory || foldByDefault);
+        const housekeeping = housekeepingState && housekeepingNotice(event);
+        if (cutBackground && (housekeeping === "queued" || legacyTextFailure(event))) {
+            if (
+                housekeeping === "queued" &&
+                !awaitingUser &&
+                housekeepingState?.queued.get(event.convo_id)?.seq !== event.seq
+            )
+                continue;
+            run = undefined;
+            events.push({ ...event, payload: { ...event.payload, quietStandalone: true } });
+            continue;
+        }
+        if (housekeeping === "sending" || housekeeping === "resuming") {
+            if (awaitingUser || housekeepingState?.pending.get(event.convo_id)?.seq === event.seq) {
+                run = undefined;
+                events.push({ ...event, payload: { ...event.payload, quietHousekeeping: true } });
+            }
+            continue;
+        }
+        if (cutBackground && quietBackgroundCut(event)) continue;
+        if (!fold) {
+            run = undefined;
+            events.push(savedMemory ? { ...event, payload: { ...event.payload, quietStandalone: true } } : event);
+            continue;
+        }
+        if (!run) {
+            run = [];
+            events.push(event);
+        }
+        run.push(savedMemory ? { ...event, payload: { ...event.payload, quietDone: true } } : event);
+        folded.set(event.seq, run);
+    }
+    return { events, folded };
+}
+
+/** Ordinary Quiet chats disclose saved memories, finished cards, decisions and failures requiring no user action. */
+export function chatQuiet(transcript: readonly JournalEvent[], all: readonly JournalEvent[] = transcript) {
+    return foldBackground(
+        transcript,
+        (event) =>
+            event.payload.quietDone === true ||
+            event.type === "consent_decision" ||
+            (event.type !== "item" &&
+                !isOperatorEvent(event) &&
+                quietSystemEvent(event, true) &&
+                quietNoticeFailure(event) &&
+                !needsUser(event, true)),
+        true,
+        all,
+    );
+}
+
+export function coordinatorQuiet(
+    transcript: readonly JournalEvent[],
+    username?: string,
+    cutBackground = false,
+    all: readonly JournalEvent[] = transcript,
+) {
     const ownSender = `user:${username}`;
     // A window can start mid-turn, with no preceding input loaded yet.
     let lastInputWasUser = true;
-    let run: JournalEvent[] | undefined;
-    for (const event of transcript) {
+    const shouldFold = (event: JournalEvent) => {
         const message = ["text", "image", "file"].includes(event.type);
         const own = event.sender === ownSender;
         const operator = isOperatorEvent(event);
         const notice = systemNotice(event);
-        const quiet = quietSystemEvent(event);
-        const reply = message && !operator && !quiet && !eventToStep(event);
+        const quiet = quietSystemEvent(event, cutBackground);
+        const reply = message && !operator && !quiet && !eventToStep(event, undefined, cutBackground);
         if (operator && message) lastInputWasUser = own;
         else if (
             event.type === "text" &&
             quiet &&
             event.payload.quietDone !== true &&
             notice?.kind !== "queue" &&
-            (notice || !/^[⚡📬]\s*(Sending|No queued)/u.test(asString(event.payload.body)))
+            (notice ||
+                ((!cutBackground || legacyHousekeepingNotice(event) || legacyTextFailure(event)) &&
+                    !/^[⚡📬]\s*(Sending|No queued)/u.test(asString(event.payload.body))))
         )
             lastInputWasUser = false;
 
-        if (
+        return !(
             own ||
+            (cutBackground && operator) ||
             (reply && (userTurn(event.payload.turn_causes) ?? lastInputWasUser)) ||
             // A briefing (briefing_publish) is written for the user: never folded, whatever started the turn.
             (reply && !!asString(event.payload.briefing_id)) ||
             event.type === "prompt" ||
-            event.type === "item" ||
+            (event.type === "item" && event.payload.quietDone !== true) ||
             (event.type === "permission_request" && !malformedAgentRequest(event)) ||
             needsUser(event)
-        ) {
-            run = undefined;
-            events.push(event);
-        } else {
-            if (!run) {
-                run = [];
-                events.push(event);
-            }
-            run.push(event);
-            folded.set(event.seq, run);
-        }
-    }
-    return { events, folded };
+        );
+    };
+    return foldBackground(transcript, shouldFold, cutBackground, all);
 }
 
 // A valid tag takes precedence over position. Older bridges and malformed lists have no tag.
@@ -193,13 +403,16 @@ function userTurn(value: unknown): boolean | undefined {
     return tagged;
 }
 
-/** Only delivery and resume failures carry an instruction to the user. Automatic
- * retries, muted chats, unexpected exits and failed scheduled tasks need no reply. */
+/** Failures with recovery instructions or links need to stay on their own row. */
 export function needsUser(event: JournalEvent, failed = quietNoticeFailure(event)): boolean {
     if (!failed) return false;
     const actionable = /try again|start a new session|(?:message|answer) not delivered/i;
+    const body = asString(event.payload.body);
     return (
-        actionable.test(plainNotice(noticeText(asString(event.payload.body)))) ||
+        event.payload.awaiting === "user" ||
+        /https?:\/\/|\]\(/.test(body) ||
+        actionable.test(body) ||
+        actionable.test(plainNotice(noticeText(body))) ||
         actionable.test(plainNotice(systemNotice(event)?.summary || ""))
     );
 }
@@ -217,7 +430,7 @@ function turnHeaderEvent(turn: Turn): JournalEvent | undefined {
 
 /** Only actual messages advance the author run. Cards may introduce a run before
  * its first message (e.g. a steps card), but cannot interrupt an established run. */
-export function authorRun() {
+export function authorRun(structuredOnly = false) {
     let message: JournalEvent | undefined;
     let intro: JournalEvent | undefined;
     return (event?: JournalEvent, fallback = false): boolean => {
@@ -227,14 +440,14 @@ export function authorRun() {
         }
         const own = isOperatorEvent(event);
         const notice =
-            quietSystemEvent(event) ||
+            quietSystemEvent(event, structuredOnly) ||
             (own && systemNotice(event) !== null) ||
             (event.type === "permission_request" &&
                 ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind)));
         const isMessage =
             (event.type === "text" || (own && ["image", "file"].includes(event.type))) &&
             !notice &&
-            !eventToStep(event);
+            !eventToStep(event, undefined, structuredOnly);
         if (isMessage) {
             const previous = intro ?? message;
             const continuation =
@@ -274,7 +487,12 @@ export function groupSystemRows<
         turn?: Turn;
         header?: JournalEvent | null;
     },
->(rows: readonly T[], events: readonly JournalEvent[], sessionRunning = false): (T | SystemGroupRow)[] {
+>(
+    rows: readonly T[],
+    events: readonly JournalEvent[],
+    sessionRunning = false,
+    structuredOnly = false,
+): (T | SystemGroupRow)[] {
     const result: (T | SystemGroupRow)[] = [];
     let liveSeq: number | undefined;
     if (sessionRunning) {
@@ -303,9 +521,13 @@ export function groupSystemRows<
         first = live = undefined;
         ts = failed = 0;
     };
-    const continues = authorRun();
+    const continues = authorRun(structuredOnly);
     const sameSection = (a?: JournalEvent, b?: JournalEvent): boolean =>
-        !!a && !!b && sameTimelineSection(a, b) && !quietSystemEvent(a) && !quietSystemEvent(b);
+        !!a &&
+        !!b &&
+        sameTimelineSection(a, b) &&
+        !quietSystemEvent(a, structuredOnly) &&
+        !quietSystemEvent(b, structuredOnly);
     for (let index = 0; index < rows.length; index++) {
         let row = rows[index];
         if (row.kind === "turn" && row.turn) {
@@ -356,9 +578,21 @@ export function groupSystemRows<
                 row = { ...row, header: continuation ? null : turnHeaderEvent(row.turn) };
             }
         }
-        const quiet = row.kind === "event" && row.event && row.event.type !== "item" && quietSystemEvent(row.event);
+        const quiet =
+            row.kind === "event" &&
+            row.event &&
+            row.event.type !== "item" &&
+            quietSystemEvent(row.event, structuredOnly);
         const failedEvent = quiet && quietNoticeFailure(row.event!);
-        if (!quiet || !row.event || needsUser(row.event, !!failedEvent)) {
+        if (
+            !quiet ||
+            !row.event ||
+            hasFailedNotice(row.event) ||
+            (structuredOnly && failedEvent && !isObject(row.event.payload.notice)) ||
+            row.event.payload.quietHousekeeping === true ||
+            row.event.payload.quietStandalone === true ||
+            needsUser(row.event, !!failedEvent)
+        ) {
             flush();
             result.push(row);
             continue;
@@ -454,8 +688,11 @@ export function groupTimelineRows<T extends Parameters<typeof groupSystemRows>[0
     original: readonly JournalEvent[],
     client: MatronJournalClient,
     sessionRunning = false,
+    structuredOnly = false,
 ) {
-    return groupMediaRows(groupSystemRows(rows, visible, sessionRunning), original, (id) => client.isMediaExpired(id));
+    return groupMediaRows(groupSystemRows(rows, visible, sessionRunning, structuredOnly), original, (id) =>
+        client.isMediaExpired(id),
+    );
 }
 
 /** Without a work card, render the original order rather than promoting all notices below
@@ -471,8 +708,8 @@ export function systemThreadRows(turns: readonly Turn[], liveLastTurn: boolean):
             (!turn.notices.length && !turn.events.some(mediaMessage))
         )
             return threadRows([turn], { liveLastTurn: turn === live }).filter(
-                // Item notices already have an ordered segment inside the agent turn.
-                (row) => row.kind !== "notice" || row.event.type !== "item",
+                // Item notices have an ordered segment inside the turn, except disclosure anchors.
+                (row) => row.kind !== "notice" || row.event.type !== "item" || row.event.payload.quietDone === true,
             );
         return [
             ...(turn.operator ? [{ kind: "operator" as const, event: turn.operator }] : []),

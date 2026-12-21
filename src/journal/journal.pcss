@@ -3466,7 +3466,7 @@ li.mj_AttachmentChip_error {
 .mj_PromptBody,
 .mj_PromptResolved {
     display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-columns: var(--mj-prompt-glyph-column, 24px) minmax(0, 1fr);
     align-items: start;
     row-gap: 6px;
 }
@@ -6667,6 +6667,16 @@ button.mj_TrackerAttachmentChip_download:disabled {
     font: var(--mj-font-body-sm-regular);
 }
 
+[data-look="new"] .mj_QuietLine:has(> .mj_QuietLine_warningIcon) {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_QuietLine_warningIcon {
+    color: var(--matron-status-failed, var(--mj-color-text-critical-primary));
+}
+
 @keyframes mj-v6-fade-in {
     from {
         opacity: 0;
@@ -6941,6 +6951,14 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     overflow: hidden;
+}
+
+.mj_QueuedReleaseCard {
+    --mj-prompt-glyph-column: 24px;
+}
+
+.mj_QueuedReleaseCard > .mj_PromptOptions {
+    padding-inline-start: var(--mj-prompt-glyph-column);
 }
 
 .mj_QueuedReleaseCard textarea {
