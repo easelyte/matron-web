@@ -2928,6 +2928,14 @@ async function mountScreen(): Promise<void> {
         data.items = data.items.filter(({ status }) => status !== "needs-you" && status !== "read");
         st.selected_id = null;
     }
+    if (screen === "for-you" && params.has("detail-answered")) {
+        const question = data.items.find((item) => item.id === st.selected_id && item.kind === "question");
+        if (question) {
+            question.status = "done";
+            question.agent = "Release checklist";
+            question.created_at = new Date(Date.parse(st.clock.now) - 9 * 60 * 60_000).toISOString();
+        }
+    }
     if (params.has("row-cases")) {
         const body = "# **Verdict:** re-check `box_a` and [notes](https://example.com). " + "More context. ".repeat(40);
         const longLabel = "Go: re-check, then cut over after confirming all checks and reviewing the results ".repeat(

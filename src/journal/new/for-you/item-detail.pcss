@@ -55,6 +55,12 @@ Please see LICENSE files in the repository root for full details.
     border-bottom: 0;
 }
 
+[data-look="new"].mn_ForYouHost .mn_FyDetail .mj_TrackerDetail_head {
+    --mn-fy-head-inset: calc(var(--matron-space-6) + var(--matron-space-1));
+    flex: none;
+    padding-block: var(--mn-fy-head-inset);
+}
+
 /* FD-1: the age after the pill, then the More button at the right edge. */
 [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_age {
     color: var(--matron-text-tertiary);
@@ -212,6 +218,16 @@ Please see LICENSE files in the repository root for full details.
     max-width: none;
     margin: 0;
     padding: 0 var(--mn-fy-side) calc(var(--matron-height-tab) * 2);
+}
+
+/* The body card is the scroll viewport, so its contents clip at the card edge while scrolling. */
+[data-look="new"].mn_ForYouHost .mn_FyDetail .mj_TrackerDetail_scroll {
+    width: auto;
+    margin-inline: var(--matron-space-4);
+    padding-block-start: var(--matron-space-4);
+    padding-inline: calc(var(--mn-fy-side) - var(--matron-space-4) - var(--matron-border-hair));
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
 }
 
 /* FD-3: 20 on Mac and web (19 on a phone, below), 8 above and 10 below. */
@@ -1021,6 +1037,14 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_FyDetail .mj_TrackerDetail_head {
         padding: var(--matron-space-2) var(--mn-fy-side) var(--matron-space-3);
         font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"].mn_ForYouHost .mn_FyDetail .mj_TrackerDetail_head {
+        --mn-fy-head-inset: var(--matron-space-3);
+    }
+
+    [data-look="new"].mn_ForYouHost .mn_FyDetail .mj_TrackerDetail_scroll {
+        padding-block-start: 0;
     }
 
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kind {
