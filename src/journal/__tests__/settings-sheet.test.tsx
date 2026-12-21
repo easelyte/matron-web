@@ -570,6 +570,7 @@ describe("Settings sheet: Coordinator consent approval", () => {
         coordinator: jest.Mock;
         putCoordinatorConsent: jest.Mock;
         putCoordinatorTransferConsent: jest.Mock;
+        putCoordinatorOwnBoxTransfers: jest.Mock;
         approvalKeys: jest.Mock;
     };
 
@@ -762,14 +763,12 @@ describe("Settings sheet: Coordinator consent approval", () => {
     it("shows the own-box transfer switch, off by default, right under the transfer switch", async () => {
         await openSettings(
             withApi({
-                coordinator: jest
-                    .fn()
-                    .mockResolvedValue({
-                        convo_id: "c9",
-                        consent: true,
-                        transfer_consent: false,
-                        own_box_transfers: false,
-                    }),
+                coordinator: jest.fn().mockResolvedValue({
+                    convo_id: "c9",
+                    consent: true,
+                    transfer_consent: false,
+                    own_box_transfers: false,
+                }),
             }),
         );
 
@@ -792,14 +791,12 @@ describe("Settings sheet: Coordinator consent approval", () => {
         });
         await openSettings(
             withApi({
-                coordinator: jest
-                    .fn()
-                    .mockResolvedValue({
-                        convo_id: "c9",
-                        consent: true,
-                        transfer_consent: false,
-                        own_box_transfers: false,
-                    }),
+                coordinator: jest.fn().mockResolvedValue({
+                    convo_id: "c9",
+                    consent: true,
+                    transfer_consent: false,
+                    own_box_transfers: false,
+                }),
                 putCoordinatorConsent,
                 putCoordinatorTransferConsent,
                 putCoordinatorOwnBoxTransfers,
@@ -817,14 +814,12 @@ describe("Settings sheet: Coordinator consent approval", () => {
     it("puts the own-box switch back with an error when its write fails", async () => {
         await openSettings(
             withApi({
-                coordinator: jest
-                    .fn()
-                    .mockResolvedValue({
-                        convo_id: null,
-                        consent: true,
-                        transfer_consent: false,
-                        own_box_transfers: false,
-                    }),
+                coordinator: jest.fn().mockResolvedValue({
+                    convo_id: null,
+                    consent: true,
+                    transfer_consent: false,
+                    own_box_transfers: false,
+                }),
                 putCoordinatorOwnBoxTransfers: jest
                     .fn()
                     .mockRejectedValue(new JournalApiError("The journal refused the change.", 400)),
