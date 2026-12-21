@@ -21,7 +21,7 @@ const sizes = [
     { width: 390, height: 844 },
     { width: 1280, height: 800 },
 ];
-if (!before) sizes.push({ width: 320, height: 844 });
+if (!before) sizes.push({ width: 375, height: 844 }, { width: 320, height: 844 });
 
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
@@ -41,6 +41,7 @@ try {
             const composer = page.locator(".mj_Composer");
             const send = composer.locator(".mj_ComposerSend");
             const jump = page.locator(".mj_JumpToBottom");
+            const own = page.locator(".mj_JumpToLastOwn");
             const activity = page.locator('[data-spec="chat.activity"]');
             const stop = page.locator(".mj_StopTurn");
             const arrow = jump.locator("svg");
@@ -81,7 +82,6 @@ try {
                     await type(pill.locator(".mn_ChatJump_label")),
                     await type(activity.locator(".mn_ActivityText")),
                 );
-                const own = page.locator(".mj_JumpToLastOwn");
                 const boxes = await Promise.all(
                     [activity, jump, own, stop, send].map((control) => control.boundingBox()),
                 );
@@ -100,23 +100,58 @@ try {
                 }
             }
 
-            if (width !== 320) {
-                const timeline = await page.locator(".mj_ChatView_timeline").boundingBox();
-                const bar = await composer.boundingBox();
-                const y = Math.floor(bar.y) - 60;
-                const file = path.join(out, `${before ? "before" : "after"}-${width}.png`);
-                await page.screenshot({
-                    path: file,
-                    clip: {
-                        x: Math.ceil(timeline.x),
-                        y,
-                        width: Math.floor(timeline.width),
-                        height: Math.min(height, Math.ceil(bar.y + bar.height)) - y,
-                    },
-                    animations: "disabled",
-                    caret: "hide",
+            const [timeline, bar, ownBox] = await Promise.all([
+                page.locator(".mj_ChatView_timeline").boundingBox(),
+                composer.boundingBox(),
+                own.boundingBox(),
+            ]);
+            const y = Math.floor(Math.min(bar.y - 60, ownBox ? ownBox.y - 8 : Infinity));
+            const file = path.join(out, `${before ? "before" : "after"}-${width}.png`);
+            await page.screenshot({
+                path: file,
+                clip: {
+                    x: Math.ceil(timeline.x),
+                    y,
+                    width: Math.floor(timeline.width),
+                    height: Math.min(height, Math.ceil(bar.y + bar.height)) - y,
+                },
+                animations: "disabled",
+                caret: "hide",
+            });
+            console.log(file);
+
+            if (!before && width < 400) {
+                // Lift the fixture's motion override after capturing the still.
+                await page.evaluate(() => {
+                    for (const style of document.querySelectorAll("head style")) {
+                        if (style.textContent.includes("animation:none!important")) style.disabled = true;
+                    }
                 });
-                console.log(file);
+                for (const reducedMotion of ["no-preference", "reduce"]) {
+                    await page.emulateMedia({ reducedMotion });
+                    const positions = await jump.evaluate(async (button) => {
+                        const own = button.parentElement.querySelector(".mj_JumpToLastOwn");
+                        const label = button.querySelector(".mn_ChatJump_label > span");
+                        button.setAttribute("data-sent", "true");
+                        const raised = own.getBoundingClientRect().y;
+                        const row = button.getBoundingClientRect().y;
+                        await Promise.all(label.getAnimations().map((animation) => animation.finished));
+                        button.removeAttribute("data-sent");
+                        const collapsing = own.getBoundingClientRect().y;
+                        const fade = label.getAnimations();
+                        await Promise.all(fade.map((animation) => animation.finished));
+                        const collapsed = own.getBoundingClientRect().y;
+                        return { raised, row, collapsing, collapsed, fading: fade.length > 0 };
+                    });
+                    assert.equal(positions.fading, reducedMotion === "no-preference");
+                    assert.ok(positions.raised < positions.row, `Last-message button has its own row at ${width}px`);
+                    assert.equal(
+                        positions.collapsing,
+                        reducedMotion === "reduce" ? positions.row : positions.raised,
+                        `Last-message button during collapse at ${width}px with ${reducedMotion}`,
+                    );
+                    assert.equal(positions.collapsed, positions.row, `Last-message button returns at ${width}px`);
+                }
             }
             assert.deepEqual(errors, []);
         } finally {

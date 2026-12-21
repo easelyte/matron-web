@@ -1316,7 +1316,7 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-@container mj-chat (width <= 420px) {
+@container mj-chat (width <= 480px) {
     [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) {
         left: var(--matron-space-7);
     }
@@ -1329,18 +1329,28 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) .mn_ActivityElapsed {
         display: none;
     }
+
+    /* Keep room for Thinking and the confirmation beside Stop. */
+    [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) > .mj_JumpToLastOwn {
+        position: absolute;
+        right: 0;
+        bottom: calc(var(--matron-height-send) + var(--matron-space-4));
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        /* Return to the row only once the confirmation label has faded. */
+        [data-look="new"] .mn_ChatControls:has(.mn_ChatJump:not([data-sent])) > .mj_JumpToLastOwn {
+            transition:
+                position 0s var(--matron-duration-quick-seconds) allow-discrete,
+                right 0s var(--matron-duration-quick-seconds) allow-discrete,
+                bottom 0s var(--matron-duration-quick-seconds) allow-discrete;
+        }
+    }
 }
 
 @container mj-chat (width <= 360px) {
     [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) {
         left: var(--matron-space-4);
-    }
-
-    /* Give the confirmation the full row beside Stop on the narrowest panes. */
-    [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) .mj_JumpToLastOwn {
-        position: absolute;
-        right: 0;
-        bottom: calc(var(--matron-height-send) + var(--matron-space-4));
     }
 
     [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) > .mj_Activity {
@@ -1350,6 +1360,10 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_ChatJump_label {
         padding-inline-start: var(--matron-space-2);
+    }
+
+    [data-look="new"] .mn_ChatJump_check {
+        display: none;
     }
 }
 
