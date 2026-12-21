@@ -67,7 +67,8 @@ function quietRow(
     open?: () => void,
     extra?: React.ReactNode,
 ): React.ReactElement {
-    const failed = quietNoticeFailure(event);
+    // Quiet rows only: a notice the bridge marks recovered reads as routine, not as a failure.
+    const failed = quietNoticeFailure(event, true);
     const label = repeat(event, plainNotice(text));
     const Tag = detail ? "details" : "div";
     const Head = detail ? "summary" : "span";
@@ -77,7 +78,7 @@ function quietRow(
             title={text}
             role={failed ? "alert" : undefined}
         >
-            {hasFailedNotice(event) && (
+            {failed && hasFailedNotice(event) && (
                 <b className="mj_QuietLine_warningIcon" aria-hidden="true">
                     !
                 </b>
@@ -129,7 +130,7 @@ export function quietFold(event: JournalEvent, client: MatronJournalClient, answ
 
 /** Decorations for the shared expandable bridge notice. */
 export function quietNoticePresentation(event: JournalEvent, notice: SystemNotice) {
-    const failed = quietNoticeFailure(event);
+    const failed = quietNoticeFailure(event, true);
     return {
         className:
             "mj_SystemNotice" +
