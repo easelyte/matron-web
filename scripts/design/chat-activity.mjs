@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
  *   - its bottom edge is level (±0.5 px) with the jump-to-latest arrow that the scroll brings up;
  *   - the live action clock uses the prototype’s seconds, text roles and spacing, and sleeps
  *     when the page is hidden or the chat is idle;
- *   - the pill is the prototype's v1 "dot wave": 28 px tall, a 12 px weight-500 primary label, and
+ *   - the pill is the prototype's v1 "dot wave": 36 px tall, a 12 px weight-500 primary label, and
  *     three 5 px working-colour dots that animate transform and opacity only.
  *
  *   node scripts/design/chat-activity.mjs [--strict]     (after `pnpm build:design`)
@@ -213,7 +213,7 @@ for (const theme of ["light", "dark"]) {
                 .join(", "),
         };
     });
-    // v1 "dot wave" (product owner's pick): 28 px pill, 12 px label in weight 500 and the primary
+    // v1 "dot wave" (product owner's pick): 36 px pill, 12 px label in weight 500 and the primary
     // ink, so the old 11 px secondary label expectations moved with it. The time stays tertiary.
     for (const [key, expected] of Object.entries({
         font: "12px",
@@ -225,7 +225,7 @@ for (const theme of ["light", "dark"]) {
         verbRole: true,
         elapsedRole: true,
         offset: 0.75,
-        height: 28,
+        height: 36,
         // The harness runs with reduced motion: still dots stepping down in opacity.
         dots: "5x5 true none 1, 5x5 true none 0.65, 5x5 true none 0.35",
     }))

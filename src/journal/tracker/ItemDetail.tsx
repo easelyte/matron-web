@@ -1268,6 +1268,8 @@ function ItemThread({
         () => hidingAutoApprovedReplies(hidingReplacedComments(comments), displayMode, spawnRows),
         [comments, displayMode, spawnRows],
     );
+    const threadRef = useRef(thread);
+    threadRef.current = thread;
     // The replies in the thread, and whether the reader is away from its foot (see the jump button).
     const agentReplyIds = useRef<string[]>([]);
     agentReplyIds.current = useMemo(
@@ -1774,7 +1776,7 @@ function ItemThread({
             if (ok) {
                 tapKeysRef.current.delete(comment.id);
                 // Held against the thread's own row (the button hands back a copy carrying the tap).
-                const on = thread.find((entry) => entry.id === comment.id) ?? comment;
+                const on = threadRef.current.find((entry) => entry.id === comment.id) ?? comment;
                 setConfirmedTaps((current) => new Map(current).set(comment.id, { label, on }));
             }
         } finally {

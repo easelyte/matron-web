@@ -437,6 +437,20 @@ describe("tracker styles", () => {
         expect(rule(".mj_TrackerComment_time")).toMatch(/color: var\(--mj-color-text-secondary\)/);
     });
 
+    it("tints the recommended answer without filling it, at the plain button's size", () => {
+        const recommended = rule(".mj_TrackerAction_recommended");
+        expect(recommended).toMatch(
+            /background: color-mix\(in srgb, var\(--mj-color-text-action-accent\) 14%, transparent\)/,
+        );
+        expect(recommended).toMatch(/color: var\(--mj-color-text-action-accent\)/);
+        expect(recommended).toMatch(/font-weight: 600/);
+        expect(recommended).not.toMatch(/--mj-color-bg-accent|--mj-color-text-on-accent/);
+        // The heavier outline is drawn inside, so the border (and the box) stays the plain 1px.
+        expect(recommended).toMatch(/box-shadow: inset 0 0 0 1px/);
+        expect(recommended).not.toMatch(/border(-width)?:/);
+        expect(rule(".mj_TrackerAction_chosen")).toMatch(/background: var\(--mj-color-bg-accent\)/);
+    });
+
     it("falls back to a resizable two-line reply box where field-sizing is unsupported", () => {
         expect(tracker).toMatch(
             /@supports not \(field-sizing: content\)\s*\{\s*\.mj_TrackerComposer_input \{[^}]*resize: vertical/,

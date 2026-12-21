@@ -5,6 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import {
     chatQuiet,
     coordinatorQuiet,
@@ -17,6 +20,7 @@ import {
     systemThreadRows,
 } from "../new/chats/quiet-system";
 import { plainNotice, runningLabel, slowTool } from "../new/chats/event-labels";
+import { QuietFold } from "../new/chats/SystemCards";
 import { assembleTurns } from "../turn-assembly";
 import type { JournalEvent } from "../types";
 
@@ -79,7 +83,6 @@ test("Quiet drops background noise before building the disclosure and keeps fail
         notice(7, "slow_tool", "Bash still running"),
         notice(8, "queue", "Outbox complete", { queue_event: "delivered" }),
         notice(9, "queue", "Delivered 2 queued messages to this chat", { queue_event: "delivered" }),
-        notice(11, "compact", "Compacted the conversation"),
         notice(12, "alert", "Build monitor raised an alert"),
         notice(13, "handoff", "Idle 51 min — asked this session to refresh…"),
         notice(14, "handoff", "Idle 51 min — compacting this session’s context (42%) before it sleeps."),
@@ -226,6 +229,189 @@ test("a terminal resume failure clears the wake-up line without a state change",
     const plan = chatQuiet([wake, failure]);
     expect(plan.events.map((row) => row.seq)).toEqual([2]);
     expect(plan.folded.get(failure.seq)).toEqual([failure]);
+});
+
+function bridgeNotice(seq: number, kind: string, body: string, fields: Record<string, unknown> = {}) {
+    return event(seq, "text", { body, notice: { kind, summary: body.split("\n")[0], ...fields } });
+}
+
+test("the Coordinator's reply to an unseen nudge folds even though the timeline dropped the nudge", () => {
+    const ask = { ...event(1, "text", { body: "Is this fixed?" }), sender: "user:alice" };
+    const answer = event(2, "text", { body: "Yes, it is fixed." });
+    const nudge = bridgeNotice(3, "unseen", "3 important things have gone unseen");
+    const reply = event(4, "text", { body: "None of these needs you." });
+    const { events, folded } = coordinatorQuiet([ask, answer, reply], "alice", true, [ask, answer, nudge, reply]);
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 4]);
+    expect(folded.get(4)).toEqual([reply]);
+    expect(folded.has(2)).toBe(false);
+});
+
+test("a started spawn notice is not a failure even when its task mentions one", () => {
+    const body = '🚀 Spawn abc: "Fix the two failed units" — session started on the target box';
+    expect(quietNoticeFailure(bridgeNotice(1, "spawn", body))).toBe(false);
+    expect(quietNoticeFailure(bridgeNotice(2, "spawn", "🚀 Spawn abc: declined", { failed: true }))).toBe(true);
+});
+
+const quietPlans = [
+    ["chat", chatQuiet],
+    ["Coordinator", (rows: readonly JournalEvent[], all = rows) => coordinatorQuiet(rows, "alice", true, all)],
+] as const;
+
+describe.each(quietPlans)("%s Quiet bridge notices", (_view, plan) => {
+    test.each(["room", "invite"])("hides %s wakes unless they await the user or fail", (resume_cause) => {
+        for (const resume_event of ["resuming", "resumed"]) {
+            const wake = bridgeNotice(1, "resume", "Waking up", { resume_cause, resume_event });
+            expect(plan([wake])).toEqual({ events: [], folded: new Map() });
+            const awaiting = { ...wake, payload: { ...wake.payload, awaiting: "user" } };
+            expect(plan([awaiting])).toMatchObject({
+                events: [{ payload: { awaiting: "user", quietHousekeeping: true } }],
+                folded: new Map(),
+            });
+        }
+        for (const fields of [{ resume_event: "resuming", failed: true }, { resume_event: "failed" }]) {
+            const failure = bridgeNotice(2, "resume", "Start a new session", { resume_cause, ...fields });
+            expect(plan([failure])).toEqual({ events: [failure], folded: new Map() });
+            expect(quietNoticeFailure(failure)).toBe(true);
+        }
+    });
+
+    test.each(["message", undefined])("shows a %s wake only while pending", (resume_cause) => {
+        const wake = bridgeNotice(1, "resume", "Waking up", { resume_cause, resume_event: "resuming" });
+        const resumed = bridgeNotice(2, "resume", "Back", { resume_cause, resume_event: "resumed" });
+        expect(plan([wake])).toMatchObject({ events: [{ seq: 1, payload: { quietHousekeeping: true } }] });
+        expect(plan([wake, resumed])).toEqual({ events: [], folded: new Map() });
+    });
+
+    test("shows compaction while pending and folds both compaction notices when complete", () => {
+        const start = bridgeNotice(2, "compact", "Shortening the conversation", { compact_event: "compacting" });
+        const complete = bridgeNotice(4, "compact", "Compacted the conversation", { compact_event: "compacted" });
+        const idle = event(1, "session_status", { state: "idle" });
+        const sameState = event(3, "session_status", { state: "idle" });
+        const other = { ...complete, convo_id: "other" };
+        expect(plan([start], [idle, start, sameState, other])).toMatchObject({
+            events: [{ seq: start.seq, payload: { quietHousekeeping: true } }],
+            folded: new Map(),
+        });
+        const finished = plan([start, complete]);
+        expect(finished.events).toEqual([start]);
+        expect(finished.folded.get(start.seq)).toEqual([start, complete]);
+        for (const output of [
+            event(4, "session_status", { state: "running" }),
+            event(4, "text", { body: "Ready to continue." }),
+            event(4, "tool_output", { command: "ls" }),
+        ]) {
+            expect(plan([start], [idle, start, output]).folded.get(start.seq)).toEqual([start]);
+        }
+    });
+
+    test("a failed compact notice ends the running compaction line while the session stays idle", () => {
+        const idle = event(1, "session_status", { state: "idle" });
+        const start = bridgeNotice(2, "compact", "Shortening the conversation", { compact_event: "compacting" });
+        const failed = bridgeNotice(3, "compact", "Self-compact refused", { failed: true });
+        const result = plan([start, failed], [idle, start, failed]);
+        expect(result.events.some((e) => e.seq === start.seq && e.payload.quietHousekeeping === true)).toBe(false);
+    });
+
+    test("keeps a tagged notice with recovery instructions on its own row", () => {
+        const restart = bridgeNotice(1, "restart", "Picking up the conversation · try again", {
+            restart_event: "resumed",
+        });
+        // The Coordinator folds background notices by its own rule; only the chat view keeps it.
+        if (plan === chatQuiet) expect(plan([restart]).folded.get(restart.seq)).toBeUndefined();
+    });
+
+    test("folds the bridge restart notice", () => {
+        const restart = bridgeNotice(1, "restart", "Picking up the conversation", { restart_event: "resumed" });
+        expect(plan([restart]).folded.get(restart.seq)).toEqual([restart]);
+    });
+
+    test("folds recovered errors even when the original error asks for action", () => {
+        const recovered = bridgeNotice(1, "error", "Could not continue · try again\nFull error details", {
+            failed: true,
+            recovered: true,
+        });
+        recovered.payload.awaiting = "user";
+        const failure = bridgeNotice(2, "error", "Could not continue · try again", { failed: true });
+        expect(plan([recovered, failure])).toEqual({
+            events: [recovered, failure],
+            folded: new Map([[recovered.seq, [recovered]]]),
+        });
+        expect(quietNoticeFailure(recovered, true)).toBe(false);
+        expect(needsUser(recovered, true, true)).toBe(false);
+        expect(quietNoticeFailure(failure)).toBe(true);
+        expect(needsUser(failure)).toBe(true);
+    });
+});
+
+test("a recovered error has no group failure count and expands to its original body", () => {
+    const body = "Backend failed\nThe original multiline error";
+    const recovered = bridgeNotice(1, "error", body, { failed: true, recovered: true });
+    const restart = bridgeNotice(2, "restart", "Picking up the conversation", { restart_event: "resumed" });
+    const rows = [recovered, restart].map((event) => ({ key: String(event.seq), kind: "event", event }));
+    expect(groupSystemRows(rows, [recovered, restart], false, true)).toMatchObject([
+        { kind: "systemGroup", failed: 0 },
+    ]);
+
+    const events = chatQuiet([recovered, restart]).folded.get(recovered.seq)!;
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    try {
+        flushSync(() => root.render(createElement(QuietFold, { events })));
+        const fold = container.querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
+        expect(fold.querySelector("summary")?.textContent).toContain("2 background events");
+        expect(fold.querySelector("summary")?.textContent).not.toMatch(/fail|error/i);
+        expect(fold.querySelector(".mj_QuietLine_failed")).toBeNull();
+        fold.open = true;
+        flushSync(() => fold.querySelector<HTMLButtonElement>(".mj_QuietFoldEntry")!.click());
+        expect(fold.querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(body);
+    } finally {
+        flushSync(() => root.unmount());
+    }
+});
+
+test("standard rows and Coordinator Everything retain the existing treatment of the notices", () => {
+    const notices = [
+        bridgeNotice(1, "resume", "Waking up", { resume_event: "resuming", resume_cause: "room" }),
+        bridgeNotice(2, "resume", "Back", { resume_event: "resumed", resume_cause: "invite" }),
+        bridgeNotice(3, "compact", "Shortening the conversation", { compact_event: "compacting" }),
+        bridgeNotice(4, "compact", "Compacted the conversation", { compact_event: "compacted" }),
+        bridgeNotice(5, "restart", "Picking up the conversation", { restart_event: "resumed" }),
+        bridgeNotice(6, "error", "Could not continue · try again", { failed: true, recovered: true }),
+    ];
+    const legacy = notices.map((event) => {
+        const { kind, summary, failed, resume_event } = event.payload.notice as Record<string, unknown>;
+        return { ...event, payload: { ...event.payload, notice: { kind, summary, failed, resume_event } } };
+    });
+    const standardRows = (events: JournalEvent[]) => {
+        const transcript = quietTranscript(events);
+        const rows = transcript.map((event) => ({ key: String(event.seq), kind: "event", event }));
+        return groupSystemRows(rows, transcript).map((row) =>
+            "events" in row ? [row.kind, row.failed, row.events.map((event) => event.seq)] : [row.kind, row.event.seq],
+        );
+    };
+    expect(standardRows(notices)).toEqual(standardRows(legacy));
+    const everything = coordinatorQuiet(notices, "alice", false);
+    expect(everything.events).toEqual([notices[0], notices[5]]);
+    expect(everything.folded.get(1)).toEqual(notices.slice(0, 5));
+    expect(everything.folded.has(6)).toBe(false);
+});
+
+test("preserves older resume, restart and error notices and folds compact notices without a subtype", () => {
+    const resume = bridgeNotice(1, "resume", "Waking up");
+    const compact = bridgeNotice(2, "compact", "Compacted the conversation");
+    const restart = bridgeNotice(3, "restart", "Restart scheduled");
+    const error = bridgeNotice(4, "error", "Backend failed");
+    const rows = [resume, compact, restart, error];
+    const chat = chatQuiet(rows);
+    expect(chat.events).toEqual([
+        resume,
+        compact,
+        restart,
+        { ...error, payload: { ...error.payload, quietStandalone: true } },
+    ]);
+    expect([...chat.folded]).toEqual([[compact.seq, [compact]]]);
+    expect(quietNoticeFailure(error)).toBe(true);
+    expect(coordinatorQuiet(rows, "alice", true).folded.get(resume.seq)).toEqual([resume, compact, restart]);
 });
 
 test("a hidden routine notice still identifies a legacy Coordinator reply as background", () => {

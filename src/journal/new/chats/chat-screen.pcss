@@ -1174,12 +1174,27 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Floating controls above the bar ---------- */
 
-/* Stop: a glass circle the size of Send, 8px above the bar, centred over Send. */
-[data-look="new"] .mj_StopTurn {
-    top: auto;
-    right: var(--mn-send-right);
+[data-look="new"] .mn_ChatControls {
+    position: absolute;
+    inset-inline: var(--mn-pill-left) var(--mn-send-right);
     bottom: var(--matron-space-4);
     z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--matron-space-4);
+    pointer-events: none;
+}
+
+[data-look="new"] .mn_ChatControls > button {
+    position: relative;
+    inset: auto;
+    flex: none;
+    pointer-events: auto;
+}
+
+/* Stop: a glass circle the size of Send, 8px above the bar, centred over Send. */
+[data-look="new"] .mj_StopTurn {
     width: var(--matron-height-send);
     height: var(--matron-height-send);
     border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
@@ -1223,22 +1238,143 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 50%;
 }
 
-/* Jump to latest: bottom right, 8px left of Stop when Stop shows. */
-[data-look="new"] .mj_JumpToBottom,
-[data-look="new"] .mj_JumpToLastOwn {
-    top: auto;
-    right: var(--mn-send-right);
-    bottom: var(--matron-space-4);
+[data-look="new"] .mn_ChatControls .mn_ChatJump {
+    width: auto;
+    padding: 0;
+    border-radius: var(--matron-radius-full);
+    background: transparent;
+    box-shadow: none;
+    --mn-jump-surface: var(--matron-surface-card);
+    --mn-jump-shadow: 0 0 0 var(--matron-border-hair) var(--matron-line-default), var(--matron-shadow-float);
 }
 
-[data-look="new"] .mj_StopTurn ~ .mj_JumpToBottom,
-[data-look="new"] .mj_JumpToLastOwn {
-    right: calc(var(--mn-send-right) + var(--matron-height-send) + var(--matron-space-4));
+[data-look="new"] .mn_ChatControls .mn_ChatJump:hover {
+    --mn-jump-surface: var(--matron-surface-sunken);
 }
 
-[data-look="new"] .mj_StopTurn ~ .mj_JumpToLastOwn {
-    top: auto;
-    right: calc(var(--mn-send-right) + 2 * (var(--matron-height-send) + var(--matron-space-4)));
+/* The circle stays under the glyph. The wider surface and label animate independently,
+   so the glyph keeps its position, size and stroke. */
+[data-look="new"] .mn_ChatJump::before,
+[data-look="new"] .mn_ChatJump_label::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    border-radius: var(--matron-radius-full);
+    background: var(--mn-jump-surface);
+    box-shadow: var(--mn-jump-shadow);
+}
+
+[data-look="new"] .mn_ChatJump::before {
+    right: 0;
+    width: var(--matron-height-send);
+}
+
+[data-look="new"] .mn_ChatJump_arrow {
+    position: relative;
+    display: grid;
+    width: var(--matron-height-send);
+    place-items: center;
+}
+
+[data-look="new"] .mn_ChatJump_label {
+    position: absolute;
+    right: var(--matron-height-send);
+    display: flex;
+    height: 100%;
+    align-items: center;
+    padding-inline-start: var(--matron-space-6);
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_ChatJump[data-sent] .mn_ChatJump_label {
+    position: relative;
+    right: auto;
+}
+
+[data-look="new"] .mn_ChatJump_label::before {
+    inset-inline: 0 calc(-1 * var(--matron-height-send));
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform var(--matron-duration-quick-seconds) ease-out;
+}
+
+[data-look="new"] .mn_ChatJump_label > span {
+    position: relative;
+    opacity: 0;
+    transition: opacity var(--matron-duration-quick-seconds) ease-out;
+}
+
+[data-look="new"] .mn_ChatJump[data-sent] .mn_ChatJump_label::before {
+    transform: scaleX(1);
+}
+
+[data-look="new"] .mn_ChatJump[data-sent] .mn_ChatJump_label > span {
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"] .mn_ChatJump_label::before,
+    [data-look="new"] .mn_ChatJump_label > span {
+        transition: none;
+    }
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_ChatJump_check {
+        display: none;
+    }
+}
+
+@container mj-chat (width <= 480px) {
+    [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) {
+        left: var(--matron-space-7);
+    }
+
+    [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) > .mj_Activity {
+        gap: var(--matron-space-2);
+        padding-inline: var(--matron-space-3);
+    }
+
+    [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) .mn_ActivityElapsed {
+        display: none;
+    }
+
+    /* Keep room for Thinking and the confirmation beside Stop. */
+    [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) > .mj_JumpToLastOwn {
+        position: absolute;
+        right: 0;
+        bottom: calc(var(--matron-height-send) + var(--matron-space-4));
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        /* Return to the row only once the confirmation label has faded. */
+        [data-look="new"] .mn_ChatControls:has(.mn_ChatJump:not([data-sent])) > .mj_JumpToLastOwn {
+            transition:
+                position 0s var(--matron-duration-quick-seconds) allow-discrete,
+                right 0s var(--matron-duration-quick-seconds) allow-discrete,
+                bottom 0s var(--matron-duration-quick-seconds) allow-discrete;
+        }
+    }
+}
+
+@container mj-chat (width <= 360px) {
+    [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) {
+        left: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mn_ChatControls:has(.mn_ChatJump[data-sent]) > .mj_Activity {
+        gap: var(--matron-space-1);
+        padding-inline: var(--matron-space-1);
+    }
+
+    [data-look="new"] .mn_ChatJump_label {
+        padding-inline-start: var(--matron-space-2);
+    }
+
+    [data-look="new"] .mn_ChatJump_check {
+        display: none;
+    }
 }
 
 [data-look="new"] .mj_StopTurn:hover {
@@ -1915,7 +2051,8 @@ Please see LICENSE files in the repository root for full details.
     display: grid;
     --quiet-fold-icon-width: var(--matron-space-7);
     grid-template-columns: max-content var(--quiet-fold-icon-width) minmax(0, 1fr);
-    gap: var(--matron-space-5) var(--matron-space-3);
+    /* Rows read as a compact list: each head's pill height already spaces them. */
+    gap: var(--matron-space-1) var(--matron-space-3);
     margin: 0 var(--matron-space-4) var(--matron-space-4) var(--matron-space-7);
     padding: var(--matron-space-2) var(--matron-space-4);
     user-select: text;

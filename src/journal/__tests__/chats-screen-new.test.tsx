@@ -3503,7 +3503,7 @@ describe("new chat screen: the message bar", () => {
         },
     );
 
-    it("keeps the reader's place after a send from further up, with a pill that counts replies", async () => {
+    it.each(["bottom", "timeout"])("keeps the reader's place and collapses the jump on %s", async (collapse) => {
         const client = await render();
         await lookOn();
         const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
@@ -3522,39 +3522,61 @@ describe("new chat screen: the message bar", () => {
             top -= 300;
             panel.dispatchEvent(new Event("scroll", { bubbles: true }));
         });
-        expect(container.querySelector(".mj_JumpToBottom_pill")).toBeNull();
+        const jump = container.querySelector<HTMLButtonElement>(".mn_ChatControls .mj_JumpToBottom")!;
+        const arrow = jump.querySelector("svg");
+        expect(arrow).not.toBeNull();
+        expect(jump.getAttribute("aria-label")).toBe("Jump to latest");
         write.mockClear();
-        await act(async () =>
-            patchState(client, {
-                sendTick: 1,
-                sendAfterSeq: Math.max(...EVENTS.map((event) => event.seq)),
-                events: [...EVENTS, { ...EVENTS[0], seq: 30, ts: T + 2000, payload: { body: "Another question" } }],
-            }),
-        );
-        expect(top).toBe(400);
-        expect(write).not.toHaveBeenCalled();
-        const pill = () => container.querySelector(".mj_JumpToBottom_pill");
-        expect(pill()?.textContent).toBe("Sent ✓ · Jump to latest ↓");
-        expect(container.querySelectorAll(".mj_JumpToBottom")).toHaveLength(1);
-        await act(async () =>
-            patchState(client, {
-                events: [
-                    ...EVENTS,
-                    { ...EVENTS[0], seq: 30, ts: T + 2000, payload: { body: "Another question" } },
-                    { ...EVENTS[0], seq: 31, sender: "agent:test", ts: T + 3000, payload: { body: "An answer" } },
-                ],
-            }),
-        );
-        expect(top).toBe(400);
-        expect(pill()?.textContent).toBe("Sent ✓ · 1 new reply · Jump to latest ↓");
-        // Reaching the bottom by hand clears it.
-        await act(async () => {
-            panel.dispatchEvent(new WheelEvent("wheel", { deltaY: 600, bubbles: true }));
-            top = height - 300;
-            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
-        });
-        expect(pill()).toBeNull();
-        expect(container.querySelector(".mj_JumpToBottom")).toBeNull();
+        jest.useFakeTimers();
+        try {
+            await act(async () =>
+                patchState(client, {
+                    sendTick: 1,
+                    sendAfterSeq: Math.max(...EVENTS.map((event) => event.seq)),
+                    events: [...EVENTS, { ...EVENTS[0], seq: 30, ts: T + 2000, payload: { body: "Another question" } }],
+                }),
+            );
+            expect(top).toBe(400);
+            expect(write).not.toHaveBeenCalled();
+            expect(jump.getAttribute("aria-label")).toBe("Sent. Jump to latest");
+            expect(jump.textContent).toBe("Sent ✓ · Jump to latest");
+            expect(jump.querySelector("svg")).toBe(arrow);
+            expect(container.querySelectorAll(".mj_JumpToBottom")).toHaveLength(1);
+            expect(container.querySelector(".mj_JumpToBottom_pill")).toBeNull();
+
+            await act(async () =>
+                patchState(client, {
+                    events: [
+                        ...EVENTS,
+                        { ...EVENTS[0], seq: 30, ts: T + 2000, payload: { body: "Another question" } },
+                        { ...EVENTS[0], seq: 31, sender: "agent:test", ts: T + 3000, payload: { body: "An answer" } },
+                    ],
+                }),
+            );
+            expect(top).toBe(400);
+            expect(jump.hasAttribute("data-sent")).toBe(true);
+            if (collapse === "timeout") {
+                act(() => jest.advanceTimersByTime(2000));
+                await act(async () => patchState(client, { sendTick: 2, sendAfterSeq: 31 }));
+                act(() => jest.advanceTimersByTime(3999));
+                expect(jump.hasAttribute("data-sent")).toBe(true);
+                act(() => jest.advanceTimersByTime(1));
+                expect(top).toBe(400);
+                expect(container.querySelector(".mj_JumpToBottom")).toBe(jump);
+                expect(jump.getAttribute("aria-label")).toBe("Jump to latest");
+                expect(jump.querySelector("svg")).toBe(arrow);
+            } else {
+                await act(async () => {
+                    panel.dispatchEvent(new WheelEvent("wheel", { deltaY: 600, bubbles: true }));
+                    top = height - 300;
+                    panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+                });
+                expect(container.querySelector(".mj_JumpToBottom")).toBeNull();
+            }
+            expect(container.querySelector(".mn_ChatJump[data-sent]")).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it("does not restore a history request's old scroll position after jumping and scrolling again", async () => {
