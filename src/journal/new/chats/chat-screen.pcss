@@ -1906,7 +1906,8 @@ Please see LICENSE files in the repository root for full details.
     display: grid;
     --quiet-fold-icon-width: var(--matron-space-7);
     grid-template-columns: max-content var(--quiet-fold-icon-width) minmax(0, 1fr);
-    gap: var(--matron-space-5) var(--matron-space-3);
+    /* Rows read as a compact list: each head's pill height already spaces them. */
+    gap: var(--matron-space-1) var(--matron-space-3);
     margin: 0 var(--matron-space-4) var(--matron-space-4) var(--matron-space-7);
     padding: var(--matron-space-2) var(--matron-space-4);
     user-select: text;
