@@ -6569,7 +6569,7 @@ export function EventContent({
                     </SubtaskLine>
                 );
             }
-            const copy = agentSender(event);
+            const copy = agentSender(event) && !skin?.quietSystemEvent(event, structuredOnly);
             const content = (
                 <div className="mj_Markdown">
                     {cornerReply && skin && (!isReadOnly || copy) && !failedNotice && body.trim() && (

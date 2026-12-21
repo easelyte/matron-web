@@ -33,14 +33,14 @@ test("copyText returns false when both paths fail, without throwing, and cleans 
     expect(document.querySelectorAll("textarea").length).toBe(0);
 });
 
-test("copyMessage starts one rich clipboard write synchronously in the gesture", async () => {
+test.each([true, false])("copyMessage starts the rich write synchronously (allowed: %s)", async (allowed) => {
     const original = Object.getOwnPropertyDescriptor(globalThis, "ClipboardItem");
     const clipboardItem = jest.fn(function (this: object, formats: Record<string, Blob>) {
         Object.assign(this, formats);
     });
     Object.defineProperty(globalThis, "ClipboardItem", { configurable: true, value: clipboardItem });
-    const write = jest.fn().mockResolvedValue(undefined);
-    const writeText = jest.fn();
+    const write = allowed ? jest.fn().mockResolvedValue(undefined) : jest.fn().mockRejectedValue(new Error("denied"));
+    const writeText = jest.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { write, writeText } });
     try {
         const copied = copyMessage("**sample**");
@@ -56,14 +56,15 @@ test("copyMessage starts one rich clipboard write synchronously in the gesture",
         await expect(read(item["text/html"])).resolves.toBe("<p><strong>sample</strong></p>");
         await expect(read(item["text/plain"])).resolves.toBe("sample");
         await expect(copied).resolves.toBe(true);
-        expect(writeText).not.toHaveBeenCalled();
+        if (allowed) expect(writeText).not.toHaveBeenCalled();
+        else expect(writeText).toHaveBeenCalledWith("sample");
     } finally {
         if (original) Object.defineProperty(globalThis, "ClipboardItem", original);
         else Reflect.deleteProperty(globalThis, "ClipboardItem");
     }
 });
 
-test("copyMessage sets both types in the execCommand copy event and removes its listener", async () => {
+test.each([true, false])("the legacy copy event sets both types and cleans up (success: %s)", async (success) => {
     Object.assign(navigator, { clipboard: undefined });
     const setData = jest.fn();
     const dispatchCopy = () => {
@@ -72,13 +73,17 @@ test("copyMessage sets both types in the execCommand copy event and removes its 
         document.querySelector("textarea")?.dispatchEvent(event) ?? document.dispatchEvent(event);
         return event.defaultPrevented;
     };
-    (document as any).execCommand = jest.fn(dispatchCopy);
+    (document as any).execCommand = jest.fn(() => {
+        const copied = dispatchCopy();
+        if (!success) throw new Error("denied");
+        return copied;
+    });
     const copied = copyMessage("**sample**");
     expect(setData.mock.calls).toEqual([
         ["text/html", "<p><strong>sample</strong></p>"],
         ["text/plain", "sample"],
     ]);
-    await expect(copied).resolves.toBe(true);
+    await expect(copied).resolves.toBe(success);
     expect(dispatchCopy()).toBe(false);
     expect(setData).toHaveBeenCalledTimes(2);
 });

@@ -33,6 +33,20 @@ test("copies internal chips and images as their source label or alt text", () =>
     });
 });
 
+test("preserves query and fragment links against the source page", () => {
+    expect(formats("[section](#section) and [details](?mode=full)").html).toBe(
+        '<p><a href="https://example.test/chat/demo#section">section</a> and ' +
+            '<a href="https://example.test/chat/demo?mode=full">details</a></p>',
+    );
+});
+
+test("preserves strikethrough and thematic breaks in rich text", () => {
+    expect(formats("~~Before~~\n\n---\n\nAfter")).toEqual({
+        html: "<p><del>Before</del></p>\n<hr>\n<p>After</p>",
+        text: "Before\n\nAfter",
+    });
+});
+
 test("preserves nested list structure, numbering and task state", () => {
     const { html, text } = formats("3. Plan\n   - [x] Sketch\n   - [ ] Review\n     1. Check\n4. Send");
     expect(html).toBe(

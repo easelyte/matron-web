@@ -211,11 +211,10 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
-                    // The People sheets and invite card already share their implementation.
-                    // Share their styles and the handover card used by the chat and sharing UI.
+                    // Chat and Sharing both render People cards, including the handover card.
                     peopleShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|handover-card\.tsx|new[\\/]people[\\/]people\.pcss)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|handover-card\.tsx|people-card\.tsx|new[\\/]people[\\/]people\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
