@@ -299,11 +299,6 @@ export function useWindowedList({
             }
             const current = anchor.current;
             if (!current) return;
-            // A scrollTop write in either direction can interrupt native downward momentum.
-            if (isScrollingDown?.()) {
-                anchor.current = null;
-                return;
-            }
             if (scrollTop !== undefined && Math.abs(scrollTop - current.scrollTop) >= 1) {
                 anchor.current = null;
                 return;
@@ -322,6 +317,12 @@ export function useWindowedList({
                 rowTop = before.offsetTop + before.offsetHeight + offsets[index] - offsets[start];
             }
             const target = rowTop - current.offset;
+            // While the reader is moving toward newer messages, a shrinking spacer or
+            // row must not pull the scroller back. Discard this correction, not the input.
+            if (target < scroller.scrollTop && isScrollingDown?.()) {
+                anchor.current = null;
+                return;
+            }
             if (Math.abs(scroller.scrollTop - target) >= 1) scroller.scrollTop = target;
             current.scrollTop = scroller.scrollTop;
         },
