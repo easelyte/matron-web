@@ -415,10 +415,6 @@ button {
     height: 22px;
 }
 
-.mj_NavRail_entry[aria-current="page"] .mj_NavRail_label {
-    color: var(--mj-color-text-accent-on-tint);
-}
-
 .mj_NavRail_label {
     overflow: hidden;
     max-width: 70px;
@@ -426,6 +422,10 @@ button {
     letter-spacing: -0.2px;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.mj_NavRail_entry[aria-current="page"] .mj_NavRail_label {
+    color: var(--mj-color-text-accent-on-tint);
 }
 
 .mj_NavRail_badge {
