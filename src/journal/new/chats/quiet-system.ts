@@ -171,7 +171,9 @@ export function legacyHousekeepingNotice(event: JournalEvent): boolean {
 }
 
 function taggedTextFailure(event: JournalEvent): boolean {
-    return hasFailedNotice(event) || housekeepingNotice(event) === "resume_failed";
+    if (hasFailedNotice(event) || housekeepingNotice(event) === "resume_failed") return true;
+    const notice = event.payload.notice;
+    return isObject(notice) && notice.kind === "reminder" && notice.reminder_event === "failed";
 }
 
 function legacyTextFailure(event: JournalEvent): boolean {

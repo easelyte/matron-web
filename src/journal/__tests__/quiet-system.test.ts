@@ -181,6 +181,15 @@ test.each(["Message not delivered · try again", "Delivery failed\n[Reconnect](h
     },
 );
 
+test("a reminder notice tagged only with reminder_event failed counts as a failure", () => {
+    const failed = event(1, "text", {
+        body: "Reminder 7",
+        notice: { kind: "reminder", summary: "Reminder 7", reminder_ids: [7], reminder_event: "failed" },
+    });
+    expect(quietNoticeFailure(failed)).toBe(true);
+    expect(chatQuiet([failed]).events).toEqual([failed]);
+});
+
 test("legacy queue and wake-up notices keep their Coordinator fold", () => {
     const rows = [
         event(1, "text", { notice: { kind: "queue", icon: "📬", summary: "Queued messages delivered" } }),
