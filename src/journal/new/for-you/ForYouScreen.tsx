@@ -36,13 +36,13 @@ import {
     inTab,
     inTabOrder,
     matchesQuery,
-    TABS,
     tabCounts,
     toRow,
     type ForYouItem,
     type ForYouRow,
     type ForYouTab,
 } from "./model";
+import { ForYouTabs } from "./ForYouTabs";
 import { RichTextContext } from "../../markdown";
 import "../legacy-palette.pcss";
 import "../rich-text.pcss";
@@ -452,22 +452,7 @@ export function ForYouScreen({
                             }}
                         />
                     </div>
-                    <div className="mn_FyTabs" role="tablist" aria-label="For you lists">
-                        {TABS.map(({ id, label }) => (
-                            <button
-                                key={id}
-                                type="button"
-                                role="tab"
-                                aria-selected={tab === id}
-                                data-tab={id}
-                                className={`mn_FyTab${tab === id ? " mn_FyTab_selected" : ""}`}
-                                onClick={() => selectTab(id)}
-                            >
-                                {label}
-                                {counts[id] !== null && <span className="mn_FyTab_count">{counts[id]}</span>}
-                            </button>
-                        ))}
-                    </div>
+                    <ForYouTabs selected={tab} counts={counts} onSelect={selectTab} />
                     {tab === "needs-you" && !query.trim() && !deferredQuery.trim() && !(stacked && detail)
                         ? needsYouBanner
                         : null}

@@ -1165,23 +1165,19 @@ textarea {
     padding: 10px 14px 7px 14px;
 }
 
-/* Horizontal overflow for the subagent pills and the For you tabs. */
-.mj_SubagentStrip_run,
-.mn_FyTabs {
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--mj-scrollbar) transparent;
-}
-
-/* The scrolling sibling run: pills flow horizontally and the label leads.
-   The bottom padding clears the horizontal scrollbar. */
+/* The scrolling sibling run: pills flow horizontally and scroll; the label leads.
+   reserve padding-bottom so the horizontal scrollbar (when the pills
+   overflow) clears the pill row instead of sitting cramped against it. */
 .mj_SubagentStrip_run {
     display: flex;
+    min-width: 0;
     flex: 1 1 auto;
     align-items: center;
     gap: var(--mj-space-2x);
+    overflow-x: auto;
     padding-bottom: var(--mj-space-2x);
+    scrollbar-width: thin;
+    scrollbar-color: var(--mj-scrollbar) transparent;
 }
 
 /* Back chip: same pill geometry, DIFFERENT ink — accent on selected bg + left chevron.

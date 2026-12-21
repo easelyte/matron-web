@@ -36,7 +36,6 @@ try {
                 const facts = await tab.evaluate(() => {
                     const roots = "html, body, #matron, .mj_App_wrapper, .mj_App";
                     const horizontal = [
-                        ".mn_FyTabs",
                         ".mn_BoxFilter",
                         ".mn_Search_chips",
                         ".mn_MemTabs",

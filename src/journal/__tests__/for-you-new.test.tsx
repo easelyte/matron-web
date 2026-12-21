@@ -67,6 +67,113 @@ function renderState(name: string, props: Partial<ForYouScreenProps> = {}): ForY
 const rows = () => [...container.querySelectorAll<HTMLElement>(".mn_FyRow")];
 const text = (selector: string) => container.querySelector(selector)?.textContent;
 
+describe("For you tab overflow", () => {
+    const originalObserver = globalThis.ResizeObserver;
+    const widths: Record<string, number> = { "needs-you": 78, "all-open": 74, done: 55, spare: 112 };
+    let deliver: (width: number) => void;
+
+    const visibleTabs = () =>
+        [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map((tab) => tab.dataset.tab);
+    const more = () => container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    const menuItems = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')];
+
+    beforeEach(() => {
+        globalThis.ResizeObserver = class {
+            public constructor(private readonly callback: ResizeObserverCallback) {}
+
+            public observe(target: Element): void {
+                if (!target.matches(".mn_FyTabs")) return;
+                deliver = (width) => {
+                    const entry = { target, contentRect: { width } } as ResizeObserverEntry;
+                    act(() => this.callback([entry], this as unknown as ResizeObserver));
+                };
+            }
+
+            public disconnect(): void {}
+        } as unknown as typeof ResizeObserver;
+
+        jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            const width = this.matches(".mn_FyTabs_measure > *") ? (widths[this.dataset.tab ?? ""] ?? 65) : 0;
+            return { width, right: width, bottom: 0 } as DOMRect;
+        });
+    });
+
+    afterEach(() => {
+        globalThis.ResizeObserver = originalObserver;
+        jest.restoreAllMocks();
+    });
+
+    function renderTabs(props: Partial<ForYouScreenProps> = {}): void {
+        renderState("empty", {
+            counts: { "needs-you": 2, "all-open": 3, done: 15, spare: 4 },
+            ...props,
+        });
+        container.querySelector<HTMLElement>(".mn_FyTabs")!.style.columnGap = "8px";
+    }
+
+    it("reserves space for More and puts whole remaining tabs in a keyboard-accessible menu", () => {
+        renderTabs();
+        expect(visibleTabs()).toEqual(["needs-you"]);
+        deliver(343);
+        expect(visibleTabs()).toEqual(["needs-you", "all-open", "done", "spare"]);
+        expect(more()).toBeNull();
+
+        deliver(275);
+        expect(visibleTabs()).toEqual(["needs-you", "all-open"]);
+        expect(more().getAttribute("aria-label")).toBe("More For you lists (2 hidden)");
+        expect(more().textContent).toBe("More 2");
+
+        act(() => more().click());
+        const [done, spare] = menuItems();
+        expect([done.textContent, spare.textContent]).toEqual(["Done 15", "Spare allowance 4"]);
+        expect(document.activeElement).toBe(done);
+        act(() => done.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+        expect(document.activeElement).toBe(spare);
+        act(() => spare.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+        expect(menuItems()).toHaveLength(0);
+        expect(more().getAttribute("aria-expanded")).toBe("false");
+        expect(document.activeElement).toBe(more());
+
+        deliver(343);
+        expect(visibleTabs()).toEqual(["needs-you", "all-open", "done", "spare"]);
+        expect(more()).toBeNull();
+    });
+
+    it("swaps in the selected tab, keeps it on further narrowing, and focuses a selection from More", () => {
+        const onTabChange = jest.fn();
+        renderTabs({ initialTab: "spare", onTabChange });
+        deliver(275);
+        expect(visibleTabs()).toEqual(["needs-you", "spare"]);
+        expect(container.querySelector('[aria-selected="true"]')?.getAttribute("data-tab")).toBe("spare");
+
+        deliver(230);
+        expect(visibleTabs()).toEqual(["spare"]);
+        deliver(275);
+
+        act(() => more().click());
+        expect(menuItems().map((item) => item.textContent)).toEqual(["All open 3", "Done 15"]);
+        act(() => menuItems()[1].click());
+        expect(onTabChange).toHaveBeenLastCalledWith("done");
+        expect(visibleTabs()).toEqual(["needs-you", "done"]);
+        expect(document.activeElement).toBe(
+            container.querySelector('[role="tab"][aria-selected="true"][data-tab="done"]'),
+        );
+    });
+
+    it("skips reading layout while the tab strip is hidden", () => {
+        renderTabs();
+        const measure = jest.mocked(HTMLElement.prototype.getBoundingClientRect);
+        measure.mockClear();
+        deliver(0);
+        expect(measure).not.toHaveBeenCalled();
+        deliver(275);
+        expect(visibleTabs()).toEqual(["needs-you", "all-open"]);
+        measure.mockClear();
+        deliver(0);
+        expect(measure).not.toHaveBeenCalled();
+    });
+});
+
 describe("approval key setup invitation", () => {
     const session: Session = {
         serverUrl: "https://example.com/journal",
