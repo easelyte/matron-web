@@ -343,7 +343,7 @@ async function checkQuietFoldSpacing() {
                     firstPitch ??= pitch;
                     previousTop = top;
                     const evenPitch =
-                        pitch === undefined || (pitch >= 32 && pitch <= 36 && Math.abs(pitch - firstPitch) <= 2);
+                        pitch === undefined || (pitch >= 24 && pitch <= 28 && Math.abs(pitch - firstPitch) <= 2);
                     const area = getComputedStyle(head, "::after");
                     const hitHeight = height - parseFloat(area.top) - parseFloat(area.bottom);
                     const tapTarget =
