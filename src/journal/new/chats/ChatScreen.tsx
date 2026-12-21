@@ -117,6 +117,7 @@ export function PhoneStatusAvatar({
  */
 export function ChatHeaderMeta({
     boxName,
+    missionChip,
     agent,
     model,
     effort,
@@ -127,6 +128,7 @@ export function ChatHeaderMeta({
     tail,
 }: {
     boxName?: string;
+    missionChip?: React.ReactNode;
     /** The agent is working: the dot before the box name blinks (a phone's busy mark). */
     busy?: boolean;
     /** "Claude" or "Codex"; the desktop row only. */
@@ -157,6 +159,7 @@ export function ChatHeaderMeta({
                     {boxName && <span className="mn_ChatMeta_boxName">{boxName}</span>}
                 </span>
             )}
+            {missionChip}
             {agent && hidden && !room && (
                 <span className="mn_ChatMeta_part mn_ChatMeta_agent" title={agent} {...fit("agent")}>
                     {agent}
@@ -326,9 +329,9 @@ export function SenderInitial({
 
 /**
  * The ⋯ menu's first items: the header actions that have moved out of the row, with the names and
- * actions of the buttons they stand in for. A missing handler hides its item. The desktop lists
- * them in the row's priority order (Tasks, Media, Compact, Rooms, the mission, then Session status
- * once its gauge has left); the phone keeps Rooms and Compact ahead of the other folded actions.
+ * actions of the buttons they stand in for. A missing handler hides its item. The desktop keeps
+ * Rooms and Compact first, then Tasks, Media, the mission and Session status. Regular chats on
+ * phones put Media, Usage and Tasks first.
  */
 export function NarrowHeaderItems({
     onFiles,
@@ -339,6 +342,7 @@ export function NarrowHeaderItems({
     tasksCount,
     mission,
     phone,
+    regularPhone,
     roomCount,
 }: {
     onFiles?: () => void;
@@ -349,6 +353,7 @@ export function NarrowHeaderItems({
     tasksCount?: number;
     mission?: { label: string; open: () => void };
     phone: boolean;
+    regularPhone?: boolean;
     roomCount: number;
 }): React.ReactElement {
     const files = onFiles && (
@@ -404,16 +409,20 @@ export function NarrowHeaderItems({
             <NeedsYouBadge count={tasksCount ?? 0} />
         </button>
     );
+    const phoneActions = phone && (
+        <>
+            {files}
+            {usage}
+            {tasks}
+        </>
+    );
     return (
         <>
+            {regularPhone && phoneActions}
             {rooms}
             {compact}
             {phone ? (
-                <>
-                    {files}
-                    {usage}
-                    {tasks}
-                </>
+                !regularPhone && phoneActions
             ) : (
                 <>
                     {tasks}
@@ -810,7 +819,12 @@ export function narrowHeaderItems(
     openFiles: (id: string) => void,
     phone: boolean,
     roomCount: number,
-    actions: { onTasks?: () => void; tasksCount?: number; mission?: { label: string; open: () => void } } = {},
+    actions: {
+        onTasks?: () => void;
+        tasksCount?: number;
+        mission?: { label: string; open: () => void };
+        regularPhone?: boolean;
+    } = {},
 ):
     | ((
           pick: (run: () => void) => void,
@@ -834,6 +848,7 @@ export function narrowHeaderItems(
     return (pick, menu) => (
         <NarrowHeaderItems
             phone={phone}
+            regularPhone={actions.regularPhone}
             roomCount={roomCount}
             onRooms={foldRooms ? menu.openRooms : undefined}
             onTasks={foldTasks ? () => menu.openDialog(foldTasks) : undefined}

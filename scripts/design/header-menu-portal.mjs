@@ -139,12 +139,23 @@ async function check(page, scenario) {
         initial.some((name) => name.startsWith("Notifications")),
         initial.join(", "),
     );
-    if (scenario !== "browser") assert.ok(initial.includes("Media") && initial.includes("Usage"), initial.join(", "));
+    if (scenario === "chat") assert.deepEqual(initial.slice(0, 3), ["Media", "Usage", "Tasks and decisions"]);
+    if (row) assert.ok(initial.includes("Media") && initial.includes("Usage"), initial.join(", "));
+    if (scenario === "coordinator") {
+        const header = page.locator(".mj_ChatHeader");
+        for (const [item, label] of [
+            ["Media", "Media, files and links"],
+            ["Usage", "Usage"],
+        ]) {
+            const inline = await header.getByRole("button", { name: label, exact: true }).count();
+            assert.equal(inline + Number(initial.includes(item)), 1, `Expected one ${item} entry`);
+        }
+    }
     // Verify initial focus and arrow navigation without moving the header.
     await page.keyboard.press("ArrowDown");
     assert.ok(
         await menu
-            .getByRole("menuitem")
+            .locator('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')
             .nth(1)
             .evaluate((el) => el === document.activeElement),
     );
@@ -187,6 +198,12 @@ async function check(page, scenario) {
             case "Model and effort…":
                 await sheet(page, ".mn_SessionStatusSheet", "Close");
                 break;
+            case "Tasks and decisions": {
+                const tasks = page.locator(".mj_ChatTasks");
+                await tap(page, tasks.getByRole("button", { name: /^(Back to chat|Close tasks and decisions)$/ }));
+                await tasks.waitFor({ state: "detached" });
+                break;
+            }
             case "Compact context":
                 await record(page, "/snap-compact:c-web");
                 break;

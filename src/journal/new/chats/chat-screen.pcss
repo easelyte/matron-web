@@ -1518,7 +1518,7 @@ Please see LICENSE files in the repository root for full details.
         grid-column: 2;
     }
 
-    [data-look="new"] .mj_ChatHeader .mj_MissionChip_name,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_MissionChip_name,
     [data-look="new"] .mj_ChatHeader .mj_MissionChip_more,
     [data-look="new"] .mj_ChatHeader .mn_ChatMeta_path {
         display: none;
@@ -1563,6 +1563,25 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mj_ChatHeader .mj_MissionChip_trigger {
         font-size: var(--matron-type-label);
+    }
+
+    /* A spanning title can widen the box's grid track even when the box itself is short.
+       Keep the regular chat's chips in one flex row so only the gap separates them. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderMeta:has(> .mj_MissionChip) {
+        overflow: visible;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderMeta > .mj_MissionChip {
+        flex: 0 1 auto;
+        overflow: visible;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatMeta_box:has(+ .mj_MissionChip) {
+        max-width: max(44%, calc(100% - 12ch));
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_MissionChip + .mn_ChatMeta_model {
+        flex-shrink: 1000;
     }
 
     /* The actions that fit and ⋯ share one 44px row. */

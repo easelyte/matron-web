@@ -16,8 +16,8 @@ Please see LICENSE files in the repository root for full details.
  * in the row; CPU and RAM never show there; the title never runs into the actions; the More menu
  * lists exactly the actions that have left, in the row's order, and updates while it is open.
  *
- * Phone: the prototype draws 36px cells, but only at its fully folded stage; extend its measured
- * 16px clearance rule to the phone's shorter meta line.
+ * Regular phone chats reserve their action cells for Find and ⋯. The Coordinator folds actions
+ * as its measured clearance changes.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -284,7 +284,7 @@ try {
                 children: [...el.children].filter(drawn).length,
             };
         });
-        // The row has one status entry across the breakpoint: the desktop gauge or the phone Usage button.
+        // The row has one status entry across the breakpoint: the desktop gauge or the phone menu's Usage.
         await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
         const gauge = await page
             .locator(".mj_ChatHeader")
@@ -307,9 +307,10 @@ try {
             name: "chat",
             tasksCount: "1",
             fixture: "status=1&usage=1&title=short&header=reference&taskBadge=1",
-            edges: [341, 377, 413, 449],
-            actions: ["Media", "Usage", "Tasks and decisions", "Compact context"],
-            alwaysInMenu: ["Rooms · 2"],
+            widths: [320, 390, 430, 599],
+            edges: [],
+            actions: [],
+            alwaysInMenu: ["Media", "Usage", "Tasks and decisions", "Rooms · 2", "Compact context"],
         },
         {
             name: "Quiet Coordinator",
@@ -330,8 +331,7 @@ try {
         "Compact context": "Compact conversation",
     };
     for (const theme of ["light", "dark"]) {
-        for (const { name, tasksCount, fixture, widths: samples, edges, actions, alwaysInMenu } of layouts) {
-            const widths = samples ?? [599, ...edges.flatMap((edge) => [edge, edge - 1]), 390];
+        for (const { name, tasksCount, fixture, widths, edges, actions, alwaysInMenu } of layouts) {
             const { page, context } = await openPage(browser, {
                 viewport: { width: widths[0], height: 860 },
                 now: NOW,
@@ -341,14 +341,10 @@ try {
             const header = page.locator(".mj_ChatHeader");
             const trigger = header.getByRole("button", { name: "Conversation actions" });
             const menu = page.locator("body > .mj_ConversationMenu.mj_HeaderMenu_portal");
-            const menuOrder = [
-                "Your requests",
-                "Rooms · 2",
-                "Compact context",
-                "Media",
-                "Usage",
-                "Tasks and decisions",
-            ];
+            const menuOrder =
+                name === "chat"
+                    ? alwaysInMenu
+                    : ["Your requests", "Compact context", "Media", "Usage", "Tasks and decisions"];
             const controls = ".mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton):visible";
             const visible = () =>
                 header
@@ -408,24 +404,35 @@ try {
             await context.close();
         }
     }
-    const { page, context } = await openPage(browser, {
-        viewport: { width: 430, height: 860 },
+    const coordinator = await openPage(browser, {
+        viewport: { width: 448, height: 860 },
         now: NOW,
         theme: "light",
-        url: `${base}/?screen=chats&look.chats=new&look.shell=new&look.tasks=new&status=1&usage=1&title=short&header=reference`,
+        url: `${base}/?screen=chats&look.chats=new&look.shell=new&${layouts[1].fixture}`,
     });
-    const usage = page.getByRole("button", { name: "Usage", exact: true });
-    const overflow = page.getByRole("button", { name: "Conversation actions", exact: true });
+    const usage = coordinator.page.getByRole("button", { name: "Usage", exact: true });
     const focused = (locator) => locator.evaluate((el) => el === document.activeElement);
     await usage.press("Enter");
-    const status = page.getByRole("dialog", { name: "Session status" });
+    const status = coordinator.page.getByRole("dialog", { name: "Session status" });
     await status.waitFor();
-    await page.setViewportSize({ width: 320, height: 860 });
-    await settle(page);
+    await coordinator.page.setViewportSize({ width: 320, height: 860 });
+    await settle(coordinator.page);
     check("Usage folds while the sheet is open", await usage.isVisible(), false);
     await status.getByRole("button", { name: "Close", exact: true }).click();
-    check("Usage returns focus to ⋯ after folding", await focused(overflow), true);
+    check(
+        "Usage returns focus to ⋯ after folding",
+        await focused(coordinator.page.getByRole("button", { name: "Conversation actions", exact: true })),
+        true,
+    );
+    await coordinator.context.close();
 
+    const { page, context } = await openPage(browser, {
+        viewport: { width: 320, height: 860 },
+        now: NOW,
+        theme: "light",
+        url: `${base}/?screen=chats&look.chats=new&look.shell=new&look.tasks=new&${layouts[0].fixture}`,
+    });
+    const overflow = page.getByRole("button", { name: "Conversation actions", exact: true });
     await overflow.press("Enter");
     await page.getByRole("menuitem", { name: /Tasks and decisions/ }).press("Enter");
     const tasks = page.locator(".mj_ChatTasks");

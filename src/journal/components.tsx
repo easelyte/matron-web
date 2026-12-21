@@ -4306,9 +4306,11 @@ function useChipFit(
     name: string | null,
     newLook: boolean,
     compactName: boolean,
+    inMeta: boolean,
 ): { nameFits: boolean; minWidth: number | null } {
     const [fit, setFit] = useState<{ nameFits: boolean; minWidth: number | null }>({ nameFits: true, minWidth: null });
     useLayoutEffect(() => {
+        if (inMeta) return;
         const trigger = triggerRef.current;
         const row = trigger?.parentElement?.parentElement;
         const nameEl = trigger?.querySelector<HTMLElement>(".mj_MissionChip_name");
@@ -4378,7 +4380,7 @@ function useChipFit(
         const heading = row.firstElementChild?.querySelector(".mj_ChatHeader_heading");
         if (heading) observer.observe(heading);
         return () => observer.disconnect();
-    }, [triggerRef, name, newLook, compactName]);
+    }, [triggerRef, name, newLook, compactName, inMeta]);
     return fit;
 }
 
@@ -4392,6 +4394,7 @@ export function MissionChip({
     links,
     glyph,
     compactName = false,
+    inMeta = false,
     fit,
 }: {
     fit?: HeaderFitProps;
@@ -4400,6 +4403,8 @@ export function MissionChip({
     links: readonly ConversationMissionLink[];
     /** The header has shed its inline usage bars, as in the prototype. */
     compactName?: boolean;
+    /** The phone's regular chat lets the subtitle flex row size the chip. */
+    inMeta?: boolean;
     /** The new Chats look's drawing in place of the current look's flag. */
     glyph?: React.ReactNode;
 }): React.ReactElement | null {
@@ -4422,7 +4427,7 @@ export function MissionChip({
     }, [open, newLook]);
 
     const label = chipLabel(links, conversation.title);
-    const chipFit = useChipFit(openerRef, label?.name ?? null, Boolean(glyph), compactName);
+    const chipFit = useChipFit(openerRef, label?.name ?? null, newLook, compactName, inMeta);
     if (!label) return null;
     const sections = missionSections(links);
     const headline = chipHeadline(sections)!;
@@ -4442,8 +4447,8 @@ export function MissionChip({
 
     return (
         <div
-            className={`mj_MissionChip${chipFit.minWidth == null ? " mj_MissionChip_hidden" : ""}`}
-            style={chipFit.minWidth != null ? { minWidth: chipFit.minWidth } : undefined}
+            className={`mj_MissionChip${!inMeta && chipFit.minWidth == null ? " mj_MissionChip_hidden" : ""}`}
+            style={!inMeta && chipFit.minWidth != null ? { minWidth: chipFit.minWidth } : undefined}
             {...fit}
             onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close();
@@ -4462,7 +4467,9 @@ export function MissionChip({
                 {glyph ?? <ProjectsIcon className="mj_MissionChip_flag" aria-hidden="true" />}
                 <span className="mj_MissionChip_num">{label.number}</span>
                 {/* Always rendered, empty when unused: the chip's grid has a fixed column for each. */}
-                <span className={`mj_MissionChip_name${chipFit.nameFits ? "" : " mj_MissionChip_name_hidden"}`}>
+                <span
+                    className={`mj_MissionChip_name${inMeta || chipFit.nameFits ? "" : " mj_MissionChip_name_hidden"}`}
+                >
                     {label.name ?? ""}
                 </span>
                 <span className="mj_MissionChip_more">{label.others > 0 ? `+${label.others}` : ""}</span>
@@ -4602,6 +4609,7 @@ function ChatHeader({
     const kind = conversation ? workerKind(conversation) : null;
     const codex = kind === "codex";
     const coordinatorChat = !!convoId && convoId === state.coordinatorConvoId;
+    const regularPhone = narrow && !coordinatorChat;
     const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
     const weekly = skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow) ?? [];
     const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length) || weekly.length > 0;
@@ -4653,15 +4661,17 @@ function ChatHeader({
     const desktopFit = desktop ? (fit && fit.step === 0 ? fit : estimate) : undefined;
     const phoneFit = narrow && fit && fit.step > 0 ? fit : undefined;
     const hiddenItems = new Set<string>(desktopFit?.hidden ?? []);
-    const phoneHidden: readonly string[] = phoneFit?.hidden ?? ["gauge", "tasks", "compact"];
+    const phoneHidden: readonly string[] = regularPhone
+        ? ["media", "gauge", "tasks", "compact"]
+        : (phoneFit?.hidden ?? ["gauge", "tasks", "compact"]);
     const fitProps = (key: string): HeaderFitProps | undefined =>
         skin
             ? { "data-header-item": key, hidden: narrow ? phoneHidden.includes(key) : hiddenItems.has(key) }
             : undefined;
     useLayoutEffect(() => {
-        if (!skin || !headerRef.current) return;
+        if (!skin || regularPhone || !headerRef.current) return;
         return skin.observeHeaderFit(headerRef.current, setFit);
-    }, [skin, narrow]);
+    }, [skin, narrow, regularPhone]);
     const [filesFor, setFilesFor] = useState<string>();
     const closeFiles = useCallback(() => setFilesFor(undefined), []);
     const tasksOpen = chatSidePane(state)?.kind === "tasks";
@@ -4688,6 +4698,7 @@ function ChatHeader({
         {
             onTasks: () => client.toggleChatTasks(!tasksOpen),
             tasksCount,
+            regularPhone,
             mission: headline
                 ? {
                       label: `Mission #${headline.num} · ${headline.title}`,
@@ -4763,6 +4774,17 @@ function ChatHeader({
     );
     const shellNavigation = useContext(MoreNavigationContext);
     const backToProject = shellNavigation?.projectChatBack && shellNavigation.canBack;
+    const missionChip = conversation && missionLinks.length > 0 && (
+        <MissionChip
+            client={client}
+            conversation={conversation}
+            links={missionLinks}
+            glyph={skin && <skin.MissionGlyph />}
+            compactName={narrow && hasMeters}
+            inMeta={regularPhone}
+            fit={desktop ? fitProps("mission") : undefined}
+        />
+    );
     return (
         <HeaderShell
             mode="parent"
@@ -4804,6 +4826,7 @@ function ChatHeader({
                 skin ? (
                     <skin.ChatHeaderMeta
                         boxName={boxName}
+                        missionChip={regularPhone ? missionChip : undefined}
                         agent={desktop && headerDetails ? agentName : undefined}
                         model={headerDetails ? status?.model : undefined}
                         effort={headerDetails ? (desktop ? status?.effort : effortLabel) : undefined}
@@ -4839,20 +4862,16 @@ function ChatHeader({
                 )
             }
             hasSubtitle={Boolean(
-                status?.model || status?.workdir || status?.email || runState || browserTools || room || boxName,
+                status?.model ||
+                status?.workdir ||
+                status?.email ||
+                runState ||
+                browserTools ||
+                room ||
+                boxName ||
+                (regularPhone && missionChip),
             )}
-            titleAccessory={
-                conversation && missionLinks.length > 0 ? (
-                    <MissionChip
-                        client={client}
-                        conversation={conversation}
-                        links={missionLinks}
-                        glyph={skin && <skin.MissionGlyph />}
-                        compactName={narrow && hasMeters}
-                        fit={desktop ? fitProps("mission") : undefined}
-                    />
-                ) : undefined
-            }
+            titleAccessory={regularPhone ? undefined : missionChip}
             rightControls={skin ? undefined : compactButton}
             persistentControls={
                 // Keyed by conversation id so a selection change while the menu is open
@@ -4906,7 +4925,7 @@ function ChatHeader({
                         phoneUsage={hasPhoneUsage ? fitProps("gauge") : undefined}
                         foldedTasksCount={narrow && phoneHidden.includes("tasks") ? tasksCount : 0}
                         phoneControls={
-                            narrow
+                            narrow && coordinatorChat
                                 ? (usage) => (
                                       <>
                                           {mediaButton}

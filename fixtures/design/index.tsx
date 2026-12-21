@@ -1449,9 +1449,11 @@ function mountChats(): void {
             (queuedTask && agent.device_id === queueAgent?.device_id) ||
             (agent.device_id === 11 && params.get("parts") === "steps")
                 ? { ...agent, name: "box-a" }
-                : params.get("header") === "reference" && agent.device_id === 11
-                  ? { ...agent, name: "box-blue" }
-                  : agent,
+                : agent.device_id === 11 && params.get("phoneHeader") === "long-box"
+                  ? { ...agent, name: "release-verification-studio-box-for-the-example-package" }
+                  : params.get("header") === "reference" && agent.device_id === 11
+                    ? { ...agent, name: "box-blue" }
+                    : agent,
         ),
         ...(queuedTask ? { missions: [queuedTask.mission] } : {}),
         ...(params.get("box-picture") === "1" ? { boxAvatars: { 11: BOX_PICTURE } } : {}),
@@ -1550,6 +1552,7 @@ function mountChats(): void {
             ? chatsDemoHeaderData(params.get("usage") === "1", params.get("header") === "reference", {
                   ladder: params.has("ladder"),
                   codex: params.has("codex") && selected === CHATS_DEMO_SELECTED,
+                  phoneHeader: params.get("phoneHeader"),
               })
             : {}),
         ...(params.get("usage") === "1"

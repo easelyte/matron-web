@@ -93,20 +93,30 @@ describe("the header's ⋯ items for actions that left the row", () => {
         expect(items(["box", "agent", "model", "folder", "col1", "col2"])).toEqual([]);
     });
 
-    it("lists folded phone controls and opens Tasks from the menu", () => {
+    it("lists Media, Usage and Tasks first for regular phone headers and opens Tasks from the menu", () => {
         const onTasks = jest.fn();
-        expect(items(["rooms", "compact", "media", "gauge", "tasks"], true, { onTasks })).toEqual([
-            "Rooms · 2",
-            "Compact context",
+        const actions = { onTasks, regularPhone: true };
+        expect(items(["rooms", "compact", "media", "gauge", "tasks"], true, actions)).toEqual([
             "Media",
             "Usage",
             "Tasks and decisions",
+            "Rooms · 2",
+            "Compact context",
         ]);
         click("Tasks and decisions");
         expect(onTasks).toHaveBeenCalledTimes(1);
         expect(menu.openDialog).toHaveBeenCalledWith(onTasks);
         click("Usage");
         expect(menu.openUsage).toHaveBeenCalledTimes(1);
-        expect(items(["compact", "tasks"], true, { onTasks })).toEqual(["Compact context", "Tasks and decisions"]);
+        expect(items(["compact", "tasks"], true, actions)).toEqual(["Tasks and decisions", "Compact context"]);
+    });
+
+    it("keeps Compact ahead of the other folded phone actions for the Coordinator", () => {
+        expect(items(["compact", "media", "gauge", "tasks"], true, { onTasks: jest.fn() })).toEqual([
+            "Compact context",
+            "Media",
+            "Usage",
+            "Tasks and decisions",
+        ]);
     });
 });

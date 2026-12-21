@@ -1117,21 +1117,24 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
-    it("folds Usage, Tasks and Compact into the ⋯ menu on a phone", async () => {
+    it("keeps Find and ⋯ in a regular phone header and folds the other actions in priority order", async () => {
         setPane(390, 390);
-        const client = await render({ sessionStatus: STATUS });
+        const client = await render({ sessionStatus: STATUS, inboxItems: [trackerItem()] });
         await lookOn();
         await settle();
 
-        expect(header().querySelector(".mj_MediaBrowserToggle:not([hidden])")).not.toBeNull();
-        expect(header().querySelector(".mj_CompactButton:not([hidden])")).toBeNull();
-        expect(header().querySelector(".mj_ChatTasksToggle:not([hidden])")).toBeNull();
-        expect(header().querySelector('[aria-label="Usage"]:not([hidden])')).toBeNull();
+        expect(
+            [...header().querySelectorAll(".mj_HeaderControls button:not([hidden])")].map((button) =>
+                button.getAttribute("aria-label"),
+            ),
+        ).toEqual(["Search in chat", "Conversation actions"]);
         expect(header().querySelector(".mj_UsageCluster")).toBeNull();
+        const overflow = header().querySelector(".mj_HeaderOverflowTrigger");
+        expect(overflow?.querySelector(".mj_TrackerNeedsYouBadge")?.textContent).toBe("1");
+        expect(overflow?.getAttribute("aria-description")).toBe("Tasks and decisions, 1 need you");
 
         const items = await openMenu();
-        expect(items.slice(0, 3)).toEqual(["Compact context", "Usage", "Tasks and decisions"]);
-        expect(items).not.toContain("Media");
+        expect(items.slice(0, 4)).toEqual(["Media", "Usage", "Tasks and decisions1", "Compact context"]);
         expect(document.body.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
         expect(document.body.querySelector(".mj_ConversationMenu")?.parentElement).toBe(document.body);
         expect(document.body.querySelector(".mj_ConversationMenu > .mj_OverflowSection_separator")).toBeNull();
@@ -1158,10 +1161,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         // The folded Tasks entry opens the same pane as the inline button.
         const toggleTasks = jest.spyOn(client, "toggleChatTasks");
         await openMenu();
-        await act(async () => item("Tasks and decisions").click());
+        await act(async () => item("Tasks and decisions1").click());
         expect(toggleTasks).toHaveBeenCalledWith(true);
 
-        await act(async () => header().querySelector<HTMLButtonElement>(".mj_MediaBrowserToggle")!.click());
+        await openMenu();
+        await act(async () => item("Media").click());
         expect(document.body.querySelector(".mn_SessionStatusSheet")).toBeNull();
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
     });
@@ -2789,10 +2793,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await lookOn();
         await settle();
         expect(await openMenu()).toEqual([
-            "Rooms · 1",
-            "Compact context",
+            "Media",
             "Usage",
             "Tasks and decisions",
+            "Rooms · 1",
+            "Compact context",
             "Notifications · off",
             "Share",
             "Shared with",

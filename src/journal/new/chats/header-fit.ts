@@ -35,7 +35,7 @@ export function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): N
 
 const PHONE_HEADER_PRIORITY: readonly HeaderItemKey[] = ["find", "requests", "media", "gauge", "tasks", "compact"];
 
-/** The number of action slots on the phone, reserving Find and a separate cell for ⋯. */
+/** The Coordinator's phone action slots, reserving Find and a separate cell for ⋯. */
 export function phoneHeaderStep(available: number, buttonWidth: number): number {
     return Math.max(1, Math.min(PHONE_HEADER_PRIORITY.length, Math.floor(available / buttonWidth) - 1));
 }
@@ -254,7 +254,7 @@ function fitDesktopRow(
     return { step: 0, hidden, tail };
 }
 
-/** The phone's fold step, from its natural meta line (see phoneHeaderStep). */
+/** The Coordinator's phone fold step, from its natural meta line (see phoneHeaderStep). */
 function phoneStep(header: HTMLElement, content: number): number | undefined {
     const px = (prop: string): number => parseFloat(getComputedStyle(header).getPropertyValue(prop)) || 0;
     // The phone draws 36px cells in a 44px capsule. Reserve the natural meta line
@@ -302,9 +302,10 @@ function phoneStep(header: HTMLElement, content: number): number | undefined {
 /**
  * Keeps the header's fit current: on the header's own size (the pane, not the window: the list
  * divider and side panes change it), on any change of its content and on font load. A phone
- * window keeps the phone's fold steps; elsewhere the desktop row is fitted from measured widths
- * (fitDesktopRow). Before layout, the phone starts with two action slots and the desktop uses
- * the caller's estimate.
+ * window uses the Coordinator's fold steps here; regular phone chats have a fixed action row
+ * and do not call this observer. Elsewhere the desktop row is fitted from measured widths
+ * (fitDesktopRow). Before layout, the Coordinator starts with two phone action slots and the
+ * desktop uses the caller's estimate.
  */
 export function observeHeaderFit(
     header: HTMLElement,

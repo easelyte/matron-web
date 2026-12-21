@@ -527,7 +527,7 @@ for (const theme of ["light", "dark"])
                 return {
                     header,
                     title: box(document.querySelector(".mj_ChatHeader_heading")),
-                    meta: box(document.querySelector(".mj_HeaderMeta")),
+                    boxChip: box(document.querySelector(".mn_ChatMeta_box")),
                     chip: box(document.querySelector(".mj_MissionChip_trigger")),
                     controls: box(document.querySelector(".mj_HeaderControls")),
                     buttons: [...document.querySelectorAll(".mj_HeaderControls button")]
@@ -541,7 +541,7 @@ for (const theme of ["light", "dark"])
                 .evaluateAll((buttons) =>
                     buttons.map((button) => button.getAttribute("aria-label")?.replace(/, \d+ need you$/, "")),
                 );
-            const expectedActions = ["Search in chat", "Media, files and links", "Usage", "Conversation actions"];
+            const expectedActions = ["Search in chat", "Conversation actions"];
             if (!close(actions, expectedActions)) failures.push(`${name}: phone actions ${actions}`);
             const even = gaps.every((g) => Math.abs(g - gaps[0]) <= 1);
             if (!even || gaps.some((g) => g < 0)) failures.push(`${name}: phone actions not evenly spaced ${gaps}`);
@@ -550,7 +550,8 @@ for (const theme of ["light", "dark"])
             if (layout.title.r > layout.controls.l + 0.5) failures.push(`${name}: phone title runs into the actions`);
             if (layout.chip) {
                 if (layout.chip.t < layout.title.b - 1) failures.push(`${name}: phone chip is not on the meta line`);
-                if (layout.chip.l < layout.meta.r - 0.5) failures.push(`${name}: phone chip overlaps the box name`);
+                if (!close(layout.chip.l - layout.boxChip.r, 6))
+                    failures.push(`${name}: phone chip gap is ${layout.chip.l - layout.boxChip.r}px`);
                 if (layout.chip.r > layout.controls.l - 4) failures.push(`${name}: phone chip runs into the actions`);
             }
         }
@@ -561,15 +562,15 @@ for (const theme of ["light", "dark"])
         const titleX = fullGeometry[width].titleX;
         // Where this header differs from the prototype by design, the expectation is this header's
         // own ladder, not a skipped check: the mission chip (its gap while its number shows, its
-        // name from 507) and the button count (Rooms stay in ⋯, and the 390px row fits three actions plus ⋯).
+        // name from 507 on wide layouts) and the button count (Rooms stay in ⋯).
         const detailPane = width >= 778 ? Math.max(416, width - 517) : width - 82;
         const chipRow = width <= 700 ? detailPane - 50 : detailPane;
         const own = {
             // A phone puts the chip on the meta line, so its distance from the title's end is not a
             // spacing there; the chip's own position is asserted below instead.
             ...(width === 390 ? {} : { titleChipGap: chipRow >= 467 ? 8 : null }),
-            chipNameVisible: chipRow >= 507,
-            btnN: width === 390 ? 4 : 6,
+            chipNameVisible: width === 390 || chipRow >= 507,
+            btnN: width === 390 ? 2 : 6,
         };
         for (const [key, want] of Object.entries({ ...EXPECTED[width], titleX, ...own })) {
             if ((SKIP[width] ?? []).includes(key) || LEFT_OUT.includes(key)) continue;

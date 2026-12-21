@@ -21,7 +21,7 @@ import {
     subtitleTail,
 } from "../../../src/journal/new/chats/header-fit";
 
-describe("phone header action fit", () => {
+describe("Coordinator phone header action fit", () => {
     const actions: HeaderItemKey[] = ["tasks", "requests", "gauge", "compact", "find", "media"];
 
     it.each([
