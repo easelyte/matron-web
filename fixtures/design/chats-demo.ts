@@ -525,6 +525,8 @@ export function chatsDemoEvents(quiet = false, previewImage = false, systemDay =
     }
     if (quiet) {
         const marker = (type: string, payload: Record<string, unknown>) => ev(type, payload, "agent:alice", 2);
+        const failedNotice = (kind: "routine" | "spawn", summary: string) =>
+            marker("text", { body: summary, notice: { kind, summary, failed: true } });
         return [
             marker("mission", { action: "created", num: 12, title: "Example project" }),
             marker("mission", { action: "updated", num: 12, title: "Draft" }),
@@ -571,6 +573,8 @@ export function chatsDemoEvents(quiet = false, previewImage = false, systemDay =
                 body: "🚀 Spawn example-spawn: session started",
                 notice: { kind: "spawn", summary: "Session started" },
             }),
+            failedNotice("routine", "Routine missed · Weekly check"),
+            failedNotice("spawn", "Spawn failed — connection timed out"),
         ];
     }
     return [

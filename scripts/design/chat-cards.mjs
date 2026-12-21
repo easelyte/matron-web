@@ -153,6 +153,7 @@ const sections = {
     deliveryError: 39,
     resumeError: 40,
 };
+const taggedFailures = { routine: 42, spawn: 43 };
 const errors = new Set([
     "missed",
     "noCoordinator",
@@ -239,9 +240,8 @@ async function checkQuietMode() {
         const list = notices.page.locator(".mj_ChatView_messageList");
         const foldLines = list.locator(".mj_QuietFoldLine");
         const folded = await foldLines.evaluateAll((lines) => lines.map((line) => Number(line.dataset.eventId)));
-        // Scheduled-task and spawn failures belong in the fold. Older bridge failures keep red rows.
-        const failuresInFold = [sections.missed, sections.noCoordinator, sections.failedRoutine, sections.failedSpawn];
-        const inlineFailures = [sections.exitError, sections.deliveryError, sections.resumeError];
+        const failuresInFold = Object.values(taggedFailures);
+        const inlineFailures = [...errors].map((key) => sections[key]);
         const hidden = [
             sections.rename,
             sections.handoff,
