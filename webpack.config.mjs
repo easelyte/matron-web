@@ -151,6 +151,15 @@ export default (_environment, arguments_) => {
             mangleExports: development ? false : "size",
             splitChunks: {
                 cacheGroups: {
+                    // The row menu and new chat skin both copy messages. Load one serializer
+                    // with either UI so a clipboard write can start immediately on click.
+                    messageClipboard: {
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/](?:copy-message|message-clipboard-formats)\.ts$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 10,
+                    },
                     // These modules are shared by deferred sheets, search and task views.
                     // They are too small for webpack's default split threshold.
                     // Keep the group narrow and off the entry's critical path. The consuming

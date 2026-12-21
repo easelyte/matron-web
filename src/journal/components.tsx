@@ -6479,6 +6479,16 @@ function voiceNoteJournalWords(lookups: VoiceNoteLookups): (note: JournalEvent) 
     };
 }
 
+const LatestAgentReply = React.createContext<number | undefined>(undefined);
+
+function agentSender(event: JournalEvent): boolean {
+    return (
+        event.sender === "agent" ||
+        event.sender.startsWith("agent:") ||
+        (isPersonSender(event.sender) && event.payload.via === "agent")
+    );
+}
+
 export function EventContent({
     client,
     event,
@@ -6501,13 +6511,14 @@ export function EventContent({
     coordinatorDecisions?: ReadonlyMap<string, CoordinatorDecision>;
     itemCards?: ItemCardFold;
     isReadOnly?: boolean;
-    /** Render the new look's Reply control on a timeline text bubble. */
+    /** Render the new look's corner actions on a timeline text bubble. */
     cornerReply?: boolean;
     queueEvents?: readonly JournalEvent[];
     /** A voice note's words from the bridge's copy of them (foldVoiceNotes). */
     voiceNoteWords?: string;
 }): React.ReactElement | null {
     const skin = useContext(ChatsLookContext);
+    const latestAgentReply = useContext(LatestAgentReply);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
     const quietFolds = useContext(QuietFolds);
     // A folded spawn follows its child session, as the full card does: a failed child unfolds it.
@@ -6558,10 +6569,18 @@ export function EventContent({
                     </SubtaskLine>
                 );
             }
+            const copy = agentSender(event);
             const content = (
                 <div className="mj_Markdown">
-                    {cornerReply && skin && !isReadOnly && !failedNotice && body.trim() && (
-                        <skin.QuoteReplyCorner key={event.convo_id} event={event} />
+                    {cornerReply && skin && (!isReadOnly || copy) && !failedNotice && body.trim() && (
+                        <skin.MessageCornerActions
+                            key={event.convo_id}
+                            event={event}
+                            reply={!isReadOnly}
+                            copy={copy}
+                            latest={event.seq === latestAgentReply}
+                            body={body}
+                        />
                     )}
                     {/* A Coordinator briefing (payload.briefing_id) is an ordinary text event in the
                         Coordinator conversation; a small badge says what it is. */}
@@ -8334,6 +8353,31 @@ function Timeline({
             chatsSkin?.groupTimelineRows(rows, visibleEvents, state.events, client, sessionRunning, batchQuiet) ?? rows
         );
     }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning, batchQuiet]);
+    const latestAgentReply = useMemo(() => {
+        if (!chatsSkin) return undefined;
+        const eligible = (event: JournalEvent): boolean => {
+            if (event.type !== "text" || !agentSender(event)) return false;
+            const body = asString(event.payload.body);
+            return (
+                !!body.trim() &&
+                !subtaskDescription(body) &&
+                !hasFailedNotice(event) &&
+                !chatsSkin.quietSystemEvent(event, batchQuiet)
+            );
+        };
+        // Work from the whole displayed transcript, including rows outside the window.
+        for (let index = displayRows.length - 1; index >= 0; index--) {
+            const row = displayRows[index];
+            if (row.kind === "event" && eligible(row.event)) return row.event.seq;
+            if (row.kind === "turn") {
+                for (let answer = row.turn.answer.length - 1; answer >= 0; answer--) {
+                    const event = row.turn.answer[answer];
+                    if (eligible(event)) return event.seq;
+                }
+            }
+        }
+        return undefined;
+    }, [displayRows, chatsSkin, batchQuiet]);
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const cancelPendingScrollFrame = useCallback((): void => {
         if (pendingScrollFrame.current === undefined) return;
@@ -9175,7 +9219,11 @@ function Timeline({
             <CardDetailsContext.Provider value={cardDetails}>
                 <QuietTimeline.Provider value={quietMode}>
                     <StructuredChatEvents.Provider value={batchQuiet}>
-                        <QuietFolds.Provider value={quietMode && quietCoordinator}>{timelineMain}</QuietFolds.Provider>
+                        <QuietFolds.Provider value={quietMode && quietCoordinator}>
+                            <LatestAgentReply.Provider value={latestAgentReply}>
+                                {timelineMain}
+                            </LatestAgentReply.Provider>
+                        </QuietFolds.Provider>
                     </StructuredChatEvents.Provider>
                 </QuietTimeline.Provider>
             </CardDetailsContext.Provider>

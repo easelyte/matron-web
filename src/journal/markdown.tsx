@@ -20,13 +20,10 @@ import React, {
     type ReactNode,
 } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
-import { gfmFromMarkdown } from "mdast-util-gfm";
-import { gfm } from "micromark-extension-gfm";
-import remarkParse from "remark-parse";
-import { type Processor, unified } from "unified";
 
 import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
+import { exceedsMarkdownRenderLimit, markdownParser, renderGfm } from "./markdown-parser";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "./files-link";
 import type { Highlighter } from "./highlighter";
 import { parseOwnTrackerUrl } from "./link-path";
@@ -35,12 +32,12 @@ import { ChatsLookContext, type ChatsSkin } from "./chats-look";
 import { TrackerLink } from "./tracker-link-title";
 import type { MatronLinkKind, TrackerLinkHandler } from "./types";
 
+export { exceedsMarkdownRenderLimit, MARKDOWN_MAX, MARKDOWN_MAX_LINES } from "./markdown-parser";
+
 // Provided by the new-look surfaces, not by the global Chats preference (which
 // can be on even while an old-look item or memory is open).
 export const RichTextContext = createContext(false);
 
-export const MARKDOWN_MAX = 200_000;
-export const MARKDOWN_MAX_LINES = 2_000;
 export const HIGHLIGHT_MAX = 30_000;
 
 // highlight.js and the curated grammars live in ./highlighter, loaded on first use so they stay
@@ -78,42 +75,12 @@ function highlighterReady(): boolean {
 }
 
 /**
- * Shared resource guard: above this size/line budget the parser is skipped and the raw text
- * is shown/copied instead. Both MarkdownBody (render) and markdownToPlainText (Copy) gate on
- * this so a ~220KB / 20k-node message never parses on the main thread (~5.6s / 305MB → wedge).
- */
-export function exceedsMarkdownRenderLimit(text: string): boolean {
-    if (text.length > MARKDOWN_MAX) return true;
-    // Count logical line endings — CR, LF, and CRLF each as ONE (CRLF matches once, not twice).
-    // Counting only LF let a CR-only / CRLF payload slip past the line budget and still parse
-    // to tens of thousands of nodes → a multi-second main-thread wedge in render AND Copy.
-    const lineEndings = text.match(/\r\n|\r|\n/g)?.length ?? 0;
-    return lineEndings >= MARKDOWN_MAX_LINES;
-}
-
-// Parse markdown SOURCE to an mdast tree with the SAME GFM extensions MarkdownBody renders
-// from, so the plain-text extraction agrees with what the operator sees. A regex stripper is
-// wrong here: it deletes paired intraword underscores (AWS_ACCESS_KEY_ID, foo_bar_baz) that
-// CommonMark never treats as emphasis, silently corrupting identifiers/paths/config on paste.
-const plainTextProcessor = unified().use(remarkParse).use(remarkGfmParse);
-
-// remark-gfm, without its Markdown serializer. The app only parses Markdown, and remark-gfm
-// also registers the GFM to-Markdown handlers, which bring the whole mdast-util-to-markdown
-// serializer (and markdown-table) into the entry chunk for nothing. The grammar and the mdast
-// handlers are the same ones remark-gfm adds.
-function remarkGfmParse(this: Processor): void {
-    const data = this.data();
-    (data.micromarkExtensions ??= []).push(gfm());
-    (data.fromMarkdownExtensions ??= []).push(gfmFromMarkdown());
-}
-
-/**
  * The top-level blocks of markdown source (paragraph, list, code, definition, ...) with their
  * source offsets, from the same parser MarkdownBody renders with: a caller can split a text
  * between blocks without cutting a fence or a list in two.
  */
 export function markdownBlocks(source: string): { type: string; start: number; end: number }[] {
-    const tree = plainTextProcessor.parse(source) as {
+    const tree = markdownParser.parse(source) as {
         children: { type: string; position?: { start: { offset?: number }; end: { offset?: number } } }[];
     };
     return tree.children.flatMap((node) => {
@@ -121,17 +88,6 @@ export function markdownBlocks(source: string): { type: string; start: number; e
         const end = node.position?.end.offset;
         return start === undefined || end === undefined ? [] : [{ type: node.type, start, end }];
     });
-}
-
-// ReactMarkdown creates a processor for each message. The GFM grammar and mdast
-// handlers are independent of the document (the copy processor already reuses
-// them across parses). Share those extensions, while each render keeps its own
-// processor, extension arrays and syntax tree.
-function renderGfm(this: Processor): void {
-    const { micromarkExtensions, fromMarkdownExtensions } = plainTextProcessor.freeze().data();
-    const data = this.data();
-    (data.micromarkExtensions ??= []).push(...(micromarkExtensions ?? []));
-    (data.fromMarkdownExtensions ??= []).push(...(fromMarkdownExtensions ?? []));
 }
 
 interface MdastNode {
@@ -205,8 +161,7 @@ function mdastToText(node: MdastNode): string {
 }
 
 /**
- * Reduce markdown SOURCE to readable plain text for the "Copy" menu action ("Copy as
- * Markdown" keeps the raw body). Walks the parsed mdast and concatenates its text, so
+ * Reduce Markdown to readable excerpts for previews and quote replies. Walks the parsed mdast and concatenates its text, so
  * technical identifiers with intraword underscores, escaped punctuation, inline code, and
  * fenced-code content survive exactly as rendered.
  */
@@ -214,7 +169,7 @@ export function markdownToPlainText(source: string, withoutQuotes = false): stri
     // Above the render budget, MarkdownBody shows the raw text unparsed — Copy agrees with it
     // and skips the parse entirely, so a huge message never wedges the main thread.
     if (exceedsMarkdownRenderLimit(source)) return source;
-    const tree = plainTextProcessor.parse(source) as unknown as MdastNode;
+    const tree = markdownParser.parse(source) as unknown as MdastNode;
     // `withoutQuotes`: the message's own text, not the quotes it opens with (Reply with a quote).
     if (withoutQuotes) tree.children = tree.children?.filter((child) => child.type !== "blockquote");
     return mdastToText(tree)

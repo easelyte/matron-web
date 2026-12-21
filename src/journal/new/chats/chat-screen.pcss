@@ -3063,8 +3063,8 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
 }
 
-/* Reply with a quote: the hover button and the swipe glyph in the jump button's look. */
-[data-look="new"] .mj_QuoteReplyHover {
+/* Message corner actions use the jump button's look. */
+[data-look="new"] :is(.mj_QuoteReplyHover, .mj_MessageCorner) {
     width: var(--matron-size-control-small);
     height: var(--matron-size-control-small);
     background: var(--matron-surface-card);
@@ -3074,37 +3074,36 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
 }
 
-[data-look="new"] .mj_QuoteReplyHover svg {
+[data-look="new"] :is(.mj_QuoteReplyHover, .mj_MessageCorner) svg {
     width: var(--matron-size-glyph-small);
     height: var(--matron-size-glyph-small);
 }
 
-[data-look="new"] .mj_QuoteReplyHover:hover,
-[data-look="new"] .mj_QuoteReplyHover:focus-visible {
+[data-look="new"] :is(.mj_QuoteReplyHover, .mj_MessageCorner):is(:hover, :focus-visible) {
     background: var(--matron-surface-sunken);
     color: var(--matron-text-primary);
 }
 
-[data-look="new"] .mj_EventTile:has(.mj_QuoteReplyCorner) {
-    --mn-reply-overhang: calc(var(--matron-size-control-small) / 2 + var(--matron-border-hair));
+[data-look="new"] .mj_EventTile:has(.mj_MessageCorner) {
+    --mn-message-action-overhang: calc(var(--matron-size-control-small) / 2 + var(--matron-border-hair));
 }
 
-/* Give the agent button room in the row's gutter while keeping the message lane the same width. */
-[data-look="new"] .mj_EventTile[data-layout="bubble"][data-self="false"]:has(.mj_QuoteReplyCorner) {
-    margin-inline-end: calc(-1 * var(--mn-reply-overhang));
-    padding-inline-end: var(--mn-reply-overhang);
+/* Give the agent buttons room in the row's gutter while keeping the message lane the same width. */
+[data-look="new"] .mj_EventTile[data-layout="bubble"][data-self="false"]:has(.mj_MessageCorner) {
+    margin-inline-end: calc(-1 * var(--mn-message-action-overhang));
+    padding-inline-end: var(--mn-message-action-overhang);
 }
 
-[data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_QuoteReplyCorner),
+[data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_MessageCorner),
 [data-look="new"] [data-self="true"] .mj_EventTile_line:has(.mj_QuoteReplyCorner) {
     position: relative;
 }
 
-[data-look="new"] [data-self="false"] .mj_EventTile_content:has(.mj_QuoteReplyCorner) {
+[data-look="new"] [data-self="false"] .mj_EventTile_content:has(.mj_MessageCorner) {
     overflow: visible;
 }
 
-[data-look="new"] .mj_QuoteReplyCorner {
+[data-look="new"] .mj_MessageCorner {
     position: absolute;
     z-index: 4;
     display: inline-flex;
@@ -3116,23 +3115,34 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
     /* Keep the agent's outline below the sender row, even on a short message. */
     inset-block-start: calc(-1 * var(--matron-space-4));
-    inset-inline-end: calc(-1 * var(--mn-reply-overhang));
+    inset-inline-end: calc(-1 * var(--mn-message-action-overhang));
     opacity: 0;
     pointer-events: none;
 }
 
 [data-look="new"] [data-self="true"] .mj_QuoteReplyCorner {
     inset-block-start: calc(var(--matron-size-control-small) / -2);
-    inset-inline: calc(-1 * var(--mn-reply-overhang)) auto;
+    inset-inline: calc(-1 * var(--mn-message-action-overhang)) auto;
 }
 
-[data-look="new"] [data-event-id]:is(:focus-visible, :focus-within:has(:focus-visible)) .mj_QuoteReplyCorner {
+[data-look="new"] [data-event-id]:is(:focus-visible, :focus-within:has(:focus-visible)) .mj_MessageCorner {
     opacity: 1;
     pointer-events: auto;
 }
 
 @media (hover: hover) {
-    [data-look="new"] [data-event-id]:is(:hover, :focus-within) .mj_QuoteReplyCorner {
+    [data-look="new"] [data-event-id]:is(:hover, :focus-within) .mj_MessageCorner {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+[data-look="new"] .mj_CopyMessageCorner {
+    inset-block-start: calc(var(--matron-size-control-small) + var(--matron-space-2) - var(--matron-space-4));
+}
+
+@media (hover: none), (max-width: 599px) {
+    [data-look="new"] .mj_CopyMessageCorner[data-latest] {
         opacity: 1;
         pointer-events: auto;
     }

@@ -15,7 +15,18 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { PrototypeIcon } from "../prototype-icon";
 
 import type { MatronJournalClient } from "../../client";
-import { CloseIcon, CompactIcon, CompressIcon, RingIcon, Icon, MediaBrowserIcon, SearchIcon } from "../../icons";
+import {
+    ClipboardIcon,
+    CloseIcon,
+    CompactIcon,
+    CompressIcon,
+    RingIcon,
+    Icon,
+    MediaBrowserIcon,
+    SearchIcon,
+} from "../../icons";
+import { copyMessage } from "../../copy-message";
+import { copyFeedback, useFeedback } from "../../feedback";
 import { requestQuoteReply } from "../../quote-reply";
 import { ReplyIcon } from "../../reply-icon";
 import {
@@ -40,17 +51,46 @@ import { boxInitial, boxSlot, isRoomConversation } from "./model";
 import { modelEffortLine } from "./screen-model";
 
 /** Mount with the chat skin so a transcript needs only one deferred Reply layer. */
-export function QuoteReplyCorner({ event }: { event: JournalEvent }): React.ReactElement {
+export function MessageCornerActions({
+    event,
+    reply,
+    copy,
+    latest,
+    body,
+}: {
+    event: JournalEvent;
+    reply: boolean;
+    copy: boolean;
+    latest: boolean;
+    body: string;
+}): React.ReactElement {
+    const feedback = useFeedback();
     return (
-        <button
-            type="button"
-            className="mj_QuoteReplyHover mj_QuoteReplyCorner"
-            aria-label="Reply"
-            title="Reply"
-            onClick={({ currentTarget }) => requestQuoteReply(event, currentTarget)}
-        >
-            <ReplyIcon aria-hidden />
-        </button>
+        <>
+            {reply && (
+                <button
+                    type="button"
+                    className="mj_QuoteReplyHover mj_QuoteReplyCorner mj_MessageCorner"
+                    aria-label="Reply"
+                    title="Reply"
+                    onClick={({ currentTarget }) => requestQuoteReply(event, currentTarget)}
+                >
+                    <ReplyIcon aria-hidden />
+                </button>
+            )}
+            {copy && (
+                <button
+                    type="button"
+                    className="mj_CopyMessageCorner mj_MessageCorner"
+                    data-latest={latest || undefined}
+                    aria-label="Copy message"
+                    title="Copy message"
+                    onClick={() => void copyMessage(body).then((ok) => feedback?.(copyFeedback(ok)))}
+                >
+                    <ClipboardIcon aria-hidden />
+                </button>
+            )}
+        </>
     );
 }
 

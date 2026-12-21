@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-export async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string, html?: string): Promise<boolean> {
     try {
         if (navigator.clipboard?.writeText) {
             await navigator.clipboard.writeText(text);
@@ -15,16 +15,24 @@ export async function copyText(text: string): Promise<boolean> {
         /* Fall through to execCommand. */
     }
     const textarea = document.createElement("textarea");
+    const copyFormats = (event: ClipboardEvent): void => {
+        if (!event.clipboardData || html === undefined) return;
+        event.clipboardData.setData("text/html", html);
+        event.clipboardData.setData("text/plain", text);
+        event.preventDefault();
+    };
     try {
         textarea.value = text;
         textarea.style.position = "fixed";
         textarea.style.opacity = "0";
         document.body.appendChild(textarea);
         textarea.select();
+        if (html !== undefined) document.addEventListener("copy", copyFormats);
         return document.execCommand("copy");
     } catch {
         return false;
     } finally {
+        document.removeEventListener("copy", copyFormats);
         textarea.remove();
     }
 }
