@@ -7,8 +7,17 @@ Please see LICENSE files in the repository root for full details.
 
 import { useEffect, useState, type RefObject } from "react";
 
-const FOCUSABLE =
-    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button, input, select, textarea, a[href], summary, [contenteditable="true"], [tabindex]';
+
+function focusableControls(root: HTMLElement): HTMLElement[] {
+    return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (el) =>
+            el.tabIndex >= 0 &&
+            !el.matches(":disabled") &&
+            !el.closest("[hidden], [inert]") &&
+            el.checkVisibility?.({ visibilityProperty: true }) !== false,
+    );
+}
 
 /**
  * Keeps Tab / Shift+Tab inside a modal while it is mounted, so focus cannot walk out to the app
@@ -26,10 +35,11 @@ export function useFocusTrap(
 ): void {
     // Read during the first render: `autoFocus` fields take focus at commit, before any effect runs.
     const [opener] = useState(() => document.activeElement as HTMLElement | null);
+    useModalTabTrap(rootRef);
     useEffect(() => {
         const root = rootRef.current;
         if (root && !root.contains(document.activeElement)) {
-            const first = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].find((el) => el.tabIndex >= 0);
+            const first = focusableControls(root)[0];
             if (first) {
                 first.focus({ preventScroll: true });
             } else {
@@ -38,14 +48,37 @@ export function useFocusTrap(
             }
         }
 
+        return () => {
+            const target =
+                opener?.isConnected && opener !== document.body && !opener.closest("[hidden]")
+                    ? opener
+                    : fallbackOpenerRef?.current;
+            if (target?.isConnected) target.focus({ preventScroll: true });
+        };
+    }, [rootRef, opener, fallbackOpenerRef]);
+}
+
+/** Cycle Tab in a modal whose component manages initial focus and restoration. */
+export function useModalTabTrap(rootRef: RefObject<HTMLElement | null>, enabled = true): void {
+    useEffect(() => {
+        if (!enabled) return;
         const onKey = (event: KeyboardEvent): void => {
             const root = rootRef.current;
-            if (event.key !== "Tab" || event.defaultPrevented || !root) return;
+            if (
+                event.key !== "Tab" ||
+                event.defaultPrevented ||
+                !root ||
+                root.closest("[inert]") ||
+                root.checkVisibility?.() === false
+            )
+                return;
             const modals = document.querySelectorAll('[aria-modal="true"]');
-            const top = modals[modals.length - 1];
+            const top = [...modals]
+                .reverse()
+                .find((modal) => !modal.closest("[inert]") && modal.checkVisibility?.() !== false);
             // aria-modal may sit on the root or on a child of it.
             if (top && top !== root && !root.contains(top)) return;
-            const focusable = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.tabIndex >= 0);
+            const focusable = focusableControls(root);
             if (focusable.length === 0) {
                 event.preventDefault();
                 if (!root.hasAttribute("tabindex")) root.setAttribute("tabindex", "-1");
@@ -67,13 +100,6 @@ export function useFocusTrap(
             }
         };
         document.addEventListener("keydown", onKey);
-        return () => {
-            document.removeEventListener("keydown", onKey);
-            const target =
-                opener?.isConnected && opener !== document.body && !opener.closest("[hidden]")
-                    ? opener
-                    : fallbackOpenerRef?.current;
-            if (target?.isConnected) target.focus({ preventScroll: true });
-        };
-    }, [rootRef, opener, fallbackOpenerRef]);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [rootRef, enabled]);
 }

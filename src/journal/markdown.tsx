@@ -50,7 +50,7 @@ let highlighterLoad: Promise<void> | null = null;
 const highlighterListeners = new Set<() => void>();
 
 export function loadHighlighter(): Promise<void> {
-    highlighterLoad ??= import(/* webpackChunkName: "highlighter" */ "./highlighter").then(
+    highlighterLoad ??= import("./highlighter").then(
         (module) => {
             highlighter = module.lowlight;
             for (const listener of highlighterListeners) listener();

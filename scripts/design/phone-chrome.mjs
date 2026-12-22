@@ -265,7 +265,7 @@ async function facts(tab) {
                     bottom: rect(helperSheet).bottom,
                     height: rect(helperSheet).height,
                     closeRight: rect(helperClose)?.right,
-                    contentBottomPadding: parseFloat(getComputedStyle(helperBody).paddingBottom),
+                    safeBottom: rect(helperSheet).bottom - rect(helperBody).bottom,
                 },
                 history: history.map((el) => ({
                     top: rect(el).top,
@@ -361,8 +361,8 @@ async function main() {
                         if (NAV_HEADERS[name]) {
                             if (f.navTop === undefined) bad("missing navigation header");
                             else if (name === "subchat") {
-                                // The prototype uses a bottom sheet, not a covering page with Back.
-                                const expectedHeight = Math.min(size.height * 0.59, 540);
+                                const sheetTop = top + 16;
+                                const expectedHeight = size.height - sheetTop;
                                 if (
                                     !f.helperSheet ||
                                     !near(f.helperSheet.bottom, size.height) ||
@@ -370,15 +370,18 @@ async function main() {
                                 )
                                     bad("subagent sheet is not anchored at the bottom");
                                 // The grab handle adds an 8px top inset and a 5px handle above the title block.
-                                if (!near(f.navTop, size.height - expectedHeight + 13) || !near(f.navHeight, 82))
+                                if (!near(f.navTop, sheetTop + 13) || !near(f.navHeight, 82))
                                     bad("subagent title block does not match the bottom-sheet geometry");
                                 if (
                                     !Number.isFinite(f.helperSheet?.closeRight) ||
                                     f.helperSheet.closeRight < size.width - 48
                                 )
                                     bad("subagent close is not trailing");
-                                if (f.helperSheet?.contentBottomPadding < insets.bottom)
+                                if (f.helperSheet?.safeBottom < insets.bottom)
                                     bad("subagent transcript does not clear the home indicator");
+                            } else if (name === "tasks" || name === "task") {
+                                if (!near(f.navTop, top + 16 + 13))
+                                    bad("tasks navigation header does not clear the sheet peek and grabber");
                             } else {
                                 if (f.navTop < top - 1 || f.navTop > top + 24)
                                     bad(

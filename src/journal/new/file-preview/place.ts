@@ -10,7 +10,7 @@ import type { MatronJournalClient } from "../../client";
 /* Where the file preview panel goes, and the words in its header. Loaded with the panel only. */
 
 import { fileKindFromMime } from "../../types";
-import { windowAtMost } from "../shell/shell-layout";
+import { belowSidePanelWidth } from "../side-panel/side-panel";
 import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN, splitMinimum } from "../shell/split";
 
 export const PREVIEW_MIN = 320;
@@ -21,7 +21,6 @@ export const PDF_BYTES_MAX = 20 * 1024 * 1024;
 /** Under this window width the task sidebar always lies over the detail. */
 export const OVERLAY_BELOW = 900;
 const PREVIEW_OVERLAY_BELOW = 1100;
-const PREVIEW_DIRECT_MAX = 999;
 export type PreviewPlacement = { mode: "squeeze" | "over"; width: number };
 
 /**
@@ -197,10 +196,10 @@ export function isPhone(): boolean {
 }
 
 /**
- * True where a tap goes straight to the full viewer: under 1000 wide, and on a phone.
+ * True where a tap goes straight to the full viewer: below the side-panel breakpoint.
  */
 export function opensDirectly(): boolean {
-    return windowAtMost(PREVIEW_DIRECT_MAX, false) || isPhone();
+    return belowSidePanelWidth();
 }
 
 /**
@@ -208,7 +207,10 @@ export function opensDirectly(): boolean {
  * right edge, less whatever else sits beside the pane in the row (a side pane, another panel).
  */
 export function previewRoom(row: HTMLElement, host: HTMLElement, panel: Element | null): number {
-    let room = row.getBoundingClientRect().right - host.getBoundingClientRect().left;
+    const frame = row.getBoundingClientRect();
+    const detail = host.getBoundingClientRect();
+    const rtl = getComputedStyle(row).direction === "rtl";
+    let room = rtl ? detail.right - frame.left : frame.right - detail.left;
     for (let next = host.nextElementSibling; next; next = next.nextElementSibling) {
         if (next === panel) continue;
         const position = getComputedStyle(next).position;

@@ -59,14 +59,16 @@ async function mount(element: React.ReactElement): Promise<HTMLDivElement> {
     return container;
 }
 
-/** A desktop window `width` wide (a mouse, not a phone), as matchMedia's max-width queries see it. */
+/** A desktop window `width` wide (a mouse, not a phone), as matchMedia's width queries see it. */
 function windowWide(width: number): void {
     Object.defineProperty(window, "matchMedia", {
         configurable: true,
         value: (query: string) => ({
             matches:
                 !query.includes("pointer: coarse") &&
-                Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? Number.NaN) >= width,
+                (query === "(width < 1000px)"
+                    ? width < 1000
+                    : Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? Number.NaN) >= width),
             media: query,
             addEventListener: () => undefined,
             removeEventListener: () => undefined,
@@ -436,8 +438,8 @@ describe("a file chip with the new file preview", () => {
         expect(aside?.querySelector(".mn_FilePreview_name")?.textContent).toBe("notes.txt");
     });
 
-    it("opens the viewer directly through 999px, and previews from 1000px", async () => {
-        windowWide(999);
+    it("opens the viewer directly below 1000px, and previews from 1000px", async () => {
+        windowWide(999.5);
         const own = jest.fn();
         const first = await scene(own);
         await act(async () => first.chip.click());

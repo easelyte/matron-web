@@ -210,7 +210,7 @@ import { groupByDay } from "./sidebar-groups";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
 // The passkey offer is a banner some sign-ins never see: its code stays out of the first load.
 const PasskeyPrompt = deferred(
-    () => import(/* webpackChunkName: "passkey-prompt" */ "./PasskeyPrompt").then((m) => m.PasskeyPrompt),
+    () => import("./PasskeyPrompt").then((m) => m.PasskeyPrompt),
     () => null,
     false,
 );
@@ -225,7 +225,7 @@ const EventRowMenu = deferred(
     false,
 );
 // Reply with a quote: the timeline's Reply buttons and the composer's quote chips.
-const loadQuoteReply = () => import(/* webpackChunkName: "quote-reply" */ "./QuoteReply");
+const loadQuoteReply = () => import("./QuoteReply");
 const QuoteReplyLayer = deferred(
     () => loadQuoteReply().then((m) => m.QuoteReplyLayer),
     () => null,
@@ -313,7 +313,7 @@ import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-tit
 import { paneCoversChat, useChatArea } from "./subchat-area";
 import type { SubChatRow } from "./subchat-pane";
 const SubChatPane = deferred(
-    () => import(/* webpackChunkName: "subchat-pane" */ "./subchat-pane").then((m) => m.SubChatPane),
+    () => import("./subchat-pane").then((m) => m.SubChatPane),
     ({ client }, failed) => (
         <aside className="mj_SubChatPane" role="status">
             <button onClick={() => client.closeSubChat()}>Close subagent</button>
@@ -5187,10 +5187,7 @@ function ReadOnlyHint(): React.ReactElement {
 }
 
 const DeferredQueuedReleaseCard = deferred(
-    () =>
-        import(/* webpackChunkName: "queued-release-card" */ "./QueuedReleaseCard").then(
-            (module) => module.QueuedReleaseCard,
-        ),
+    () => import("./QueuedReleaseCard").then((module) => module.QueuedReleaseCard),
     (_props, failed) => (
         <div className="mj_PromptCard" role="status">
             {failed ? "Queued message controls could not load." : "Queued message"}
@@ -8570,13 +8567,16 @@ function Timeline({
         if (!node || typeof ResizeObserver === "undefined") return;
         let height = node.clientHeight;
         const observer = new ResizeObserver(() => {
-            if (node.clientHeight === height) return;
-            height = node.clientHeight;
+            const { clientHeight, scrollHeight, scrollTop } = node;
+            if (clientHeight === height) return;
+            // WebKit can resize the timeline before delivering its scroll event at the tail.
+            const wasAtTail = chatsSkin && isNearBottom(scrollTop, scrollHeight, height, 1);
+            height = clientHeight;
             if (
-                followingTail.current &&
-                (!chatsSkin || !isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1))
+                (followingTail.current || wasAtTail) &&
+                (!chatsSkin || !isNearBottom(scrollTop, scrollHeight, height, 1))
             )
-                node.scrollTop = node.scrollHeight;
+                node.scrollTop = scrollHeight;
         });
         observer.observe(node);
         return () => observer.disconnect();
@@ -10541,8 +10541,7 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient, 
 
 // Settings, files and task detail can use their new looks independently of Chats.
 const DeferredFeedbackToast = deferred(
-    () =>
-        import(/* webpackChunkName: "feedback" */ "./new/primitives/primitives").then((module) => module.FeedbackToast),
+    () => import("./new/primitives/primitives").then((module) => module.FeedbackToast),
     () => null,
     false,
 );
@@ -10817,25 +10816,18 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useLayoutEffect(() => {
         const frame = appWrapper.current;
         const viewport = window.visualViewport;
-        if (!phoneHomeScreen || !frame || !viewport) return;
-        // iOS shrinks the visual viewport for the keyboard, not necessarily the layout viewport.
-        const update = (): void => {
-            const keyboard =
-                window.innerWidth <= SHELL_PHONE_MAX &&
-                viewport.scale === 1 &&
-                window.innerHeight - viewport.height > 100;
-            frame.toggleAttribute("data-keyboard-open", keyboard);
-            if (keyboard) frame.style.setProperty("--mn-keyboard-height", `${viewport.height}px`);
-            else frame.style.removeProperty("--mn-keyboard-height");
-        };
-        viewport.addEventListener("resize", update);
-        window.addEventListener("resize", update);
-        update();
+        if (!frame || !viewport) return;
+        let active = true;
+        let stop: (() => void) | undefined;
+        void import(/* webpackChunkName: "keyboard" */ "./keyboard-viewport").then(
+            ({ watchKeyboard }) => {
+                if (active) stop = watchKeyboard(frame, viewport, phoneHomeScreen, SHELL_PHONE_MAX);
+            },
+            () => undefined,
+        );
         return () => {
-            viewport.removeEventListener("resize", update);
-            window.removeEventListener("resize", update);
-            frame.removeAttribute("data-keyboard-open");
-            frame.style.removeProperty("--mn-keyboard-height");
+            active = false;
+            stop?.();
         };
     }, [phoneHomeScreen]);
     // Without its tab bar (the chunk failed to load) a phone keeps the rail: see shell.pcss.
