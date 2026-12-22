@@ -2531,6 +2531,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             await act(async () => details!.querySelector("summary")!.click());
             expect(details?.open).toBe(true);
             expect(details?.querySelector(".mj_SystemNotice_body a")?.getAttribute("href")).toBe(url);
+            expect(details?.closest("[data-event-id]")?.querySelector(".mj_MessageCorner")).toBeNull();
         },
     );
 
