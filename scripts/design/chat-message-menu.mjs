@@ -18,7 +18,131 @@ const browser = await chromium.launch();
 const failures = [];
 const out = path.join(OUT, "chat-message-menu");
 fs.mkdirSync(out, { recursive: true });
+const transcript = ".mj_ChatView_messageList";
+const sender = ".mj_SenderName";
+const bubble = ".mj_Markdown";
+const corners = ".mj_MessageCorner";
+const reply = ".mj_QuoteReplyCorner";
+const latestCopy = ".mj_CopyMessageCorner[data-latest]";
+
+async function actionGeometry(page, url, phone) {
+    const message = phone
+        ? page
+              .locator(transcript)
+              .locator("[data-event-id]")
+              .filter({
+                  has: page.locator(latestCopy),
+              })
+        : page
+              .locator(transcript)
+              .locator(".mj_TurnBlock")
+              .filter({ has: page.locator(bubble) });
+    const body = message.locator(bubble);
+    const header = message.locator(sender);
+    const actions = header.locator(corners);
+    await header.scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.fonts.ready);
+    const initialHeader = await header.boundingBox();
+    const initialBody = await body.boundingBox();
+
+    if (phone) {
+        const copy = header.locator(latestCopy);
+        assert.equal(await copy.evaluate((el) => getComputedStyle(el).opacity), "1", "latest Copy visible at rest");
+        assert.equal(await header.locator(reply).isVisible(), false, "Reply hidden on touch");
+        const box = await copy.boundingBox();
+        assert(box.y >= initialHeader.y && box.y + box.height <= initialHeader.y + initialHeader.height);
+        assert(Math.abs(box.x + box.width - (initialBody.x + initialBody.width)) <= 1, "Copy at bubble right");
+        assert(box.y + box.height <= initialBody.y, "Copy above bubble");
+        return;
+    }
+
+    const lane = await page.locator(transcript).evaluate((el) => {
+        const { left, right } = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return { left: left + parseFloat(style.paddingLeft), right: right - parseFloat(style.paddingRight) };
+    });
+    assert(Math.abs(initialBody.x - lane.left) <= 1, "specimen starts at the message column's left edge");
+    assert(Math.abs(initialBody.x + initialBody.width - lane.right) <= 1, "specimen fills the message column");
+    assert.equal(await actions.count(), 2);
+    const opacity = () => actions.evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
+    assert.deepEqual(await opacity(), ["0", "0"]);
+    await body.hover({ position: { x: 25, y: 20 } });
+    assert.deepEqual(await opacity(), ["1", "1"]);
+    assert.deepEqual(await header.boundingBox(), initialHeader, "hover leaves the sender row in place");
+    assert.deepEqual(await body.boundingBox(), initialBody, "hover leaves the bubble in place");
+    const [replyBox, copyBox] = await Promise.all([actions.first().boundingBox(), actions.last().boundingBox()]);
+    for (const box of [replyBox, copyBox]) {
+        assert(box.x >= lane.left && box.x + box.width <= lane.right, "action stays inside the message column");
+        assert(box.y >= initialHeader.y && box.y + box.height <= initialHeader.y + initialHeader.height);
+    }
+    assert.equal(replyBox.y, copyBox.y);
+    assert(copyBox.x > replyBox.x + replyBox.width, "actions have a gap");
+    assert(Math.abs(copyBox.x + copyBox.width - lane.right) <= 1, "actions align with the bubble's right edge");
+    await page.mouse.move(0, 0);
+    await header.locator("a").focus();
+    await page.keyboard.press("Tab");
+    assert(await actions.first().evaluate((el) => el.matches(":focus-visible")), "Reply takes visible keyboard focus");
+    assert.deepEqual(await opacity(), ["1", "1"]);
+
+    await page.goto(url);
+    const own = page
+        .locator('.mj_EventTile[data-self="true"]')
+        .filter({ has: page.locator(reply) })
+        .last();
+    await own.locator(bubble).hover();
+    assert(
+        await own.locator(reply).evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            const y = rect.top + rect.height / 2;
+            return [rect.left + 1, rect.right - 1].every((x) => el.contains(document.elementFromPoint(x, y)));
+        }),
+        "both edges of own Reply are clickable",
+    );
+
+    const continuation = page
+        .locator(".mj_TurnBlock")
+        .filter({ has: page.locator(`${bubble} ${corners}`) })
+        .first();
+    const continuationBubble = continuation.locator(bubble);
+    await continuationBubble.scrollIntoViewIfNeeded();
+    const before = await continuationBubble.boundingBox();
+    await continuationBubble.hover();
+    assert.deepEqual(await continuationBubble.boundingBox(), before, "continuation does not shift on hover");
+    const inside = await continuation.locator(corners).evaluateAll((buttons) =>
+        buttons.map((button) => {
+            const box = button.getBoundingClientRect();
+            const bubble = button.closest(".mj_Markdown").getBoundingClientRect();
+            return (
+                getComputedStyle(button).opacity === "1" &&
+                box.left >= bubble.left &&
+                box.right <= bubble.right &&
+                box.top >= bubble.top &&
+                box.bottom <= bubble.bottom
+            );
+        }),
+    );
+    assert.deepEqual(inside, [true, true], "continuation actions stay inside the bubble");
+}
+
 try {
+    const url = `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&theme=light`;
+    for (const width of [1280, 900, 390]) {
+        const phone = width === 390;
+        const { page, context } = await openPage(browser, {
+            viewport: { width, height: 860 },
+            device: phone ? { isMobile: true, hasTouch: true } : undefined,
+            now: Date.parse("2026-06-10T10:42:00Z"),
+            theme: "light",
+            url: phone ? url : `${url}&richText=1`,
+        });
+        try {
+            await actionGeometry(page, url, phone);
+        } catch (error) {
+            failures.push(`${width} actions: ${error.message}`);
+        } finally {
+            await context.close();
+        }
+    }
     for (const width of [1280, 390]) {
         for (const theme of ["light", "dark"]) {
             const phone = width === 390;
@@ -215,5 +339,5 @@ if (failures.length) {
     console.error(failures.join("\n"));
     process.exitCode = 1;
 } else {
-    console.log("Message menu and Event source match the desktop and phone design in both themes.");
+    console.log("Message actions, message menu and Event source pass desktop and phone checks.");
 }

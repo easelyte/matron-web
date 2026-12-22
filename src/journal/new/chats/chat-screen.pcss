@@ -834,7 +834,8 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
-[data-look="new"] .mj_SenderName > a {
+[data-look="new"] .mj_SenderName > a,
+[data-look="new"] .markdown-body .mj_SenderName > a {
     margin-left: calc(var(--matron-space-2) - var(--matron-space-small-inset));
     color: var(--matron-text-tertiary);
 }
@@ -3084,46 +3085,63 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
-[data-look="new"] .mj_EventTile:has(.mj_MessageCorner) {
-    --mn-message-action-overhang: calc(var(--matron-size-control-small) / 2 + var(--matron-border-hair));
+/* The sender and its bubble share an intrinsic width, capped by the message lane. */
+[data-look="new"].mj_ChatView_body
+    :is(.mj_TurnBlock, .mj_EventTile_content > .markdown-body):has(> .mj_SenderName > .mj_MessageActions) {
+    width: fit-content;
+    max-width: var(--mn-agent-bubble-max);
 }
 
-/* Give the agent buttons room in the row's gutter while keeping the message lane the same width. */
-[data-look="new"] .mj_EventTile[data-layout="bubble"][data-self="false"]:has(.mj_MessageCorner) {
-    margin-inline-end: calc(-1 * var(--mn-message-action-overhang));
-    padding-inline-end: var(--mn-message-action-overhang);
+[data-look="new"].mj_ChatView_body
+    :is(.mj_TurnBlock, .mj_EventTile_content > .markdown-body):has(> .mj_SenderName > .mj_MessageActions):has(
+        > .mj_Markdown .mn_MarkdownTable
+    ) {
+    max-width: 100%;
 }
 
-[data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_MessageCorner),
-[data-look="new"] [data-self="true"] .mj_EventTile_line:has(.mj_QuoteReplyCorner) {
-    position: relative;
+[data-look="new"] .mj_SenderName:has(> .mj_MessageActions) {
+    padding-inline: var(--matron-space-5) var(--matron-border-hair);
 }
 
-[data-look="new"] [data-self="false"] .mj_EventTile_content:has(.mj_MessageCorner) {
-    overflow: visible;
+[data-look="new"] .mj_SenderName .mj_MessageCorner:focus-visible {
+    outline-offset: calc(-1 * var(--matron-border-hair));
+}
+
+[data-look="new"] .mj_MessageActions {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    gap: var(--matron-space-2);
+    pointer-events: none;
+}
+
+[data-look="new"] .mj_SenderName > .mj_MessageActions {
+    margin-inline-start: auto;
+}
+
+/* A continuation reserves space inside the bubble so the actions clear the Markdown. */
+[data-look="new"] [data-self="false"] .mj_Markdown > .mj_MessageActions {
+    margin-block-end: var(--matron-space-2);
 }
 
 [data-look="new"] .mj_MessageCorner {
-    position: absolute;
-    z-index: 4;
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     padding: 0;
     border: 0;
     border-radius: 50%;
     cursor: pointer;
-    /* Keep the agent's outline below the sender row, even on a short message. */
-    --mn-message-corner-block-start: calc(-1 * var(--matron-space-4));
-    inset-block-start: var(--mn-message-corner-block-start);
-    inset-inline-end: calc(-1 * var(--mn-message-action-overhang));
     opacity: 0;
     pointer-events: none;
 }
 
-[data-look="new"] [data-self="true"] .mj_QuoteReplyCorner {
+[data-look="new"] [data-self="true"] .mj_MessageActions {
+    position: absolute;
+    z-index: 4;
     inset-block-start: calc(var(--matron-size-control-small) / -2);
-    inset-inline: calc(-1 * var(--mn-message-action-overhang)) auto;
+    inset-inline-start: calc(var(--matron-size-control-small) / -2 - var(--matron-border-hair));
 }
 
 [data-look="new"] [data-event-id]:is(:focus-visible, :focus-within:has(:focus-visible)) .mj_MessageCorner {
@@ -3138,19 +3156,13 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-[data-look="new"] .mj_CopyMessageCorner {
-    inset-block-start: calc(
-        var(--mn-message-corner-block-start) + var(--matron-size-control-small) + var(--matron-space-2)
-    );
-}
-
 @media (hover: none) {
-    [data-look="new"] .mj_QuoteReplyCorner:has(+ .mj_CopyMessageCorner[data-latest]) {
+    [data-look="new"] .mj_QuoteReplyCorner,
+    [data-look="new"] .mj_MessageActions:not(:has(> .mj_CopyMessageCorner[data-latest])) {
         display: none;
     }
 
     [data-look="new"] .mj_CopyMessageCorner[data-latest] {
-        inset-block-start: var(--mn-message-corner-block-start);
         opacity: 1;
         pointer-events: auto;
     }

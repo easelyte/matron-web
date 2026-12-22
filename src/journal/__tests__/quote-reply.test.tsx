@@ -447,7 +447,9 @@ describe.each([
         await act(async () => bubble.dispatchEvent(pointer("pointerover", "touch")));
         expect(floating()).toBeNull();
         await act(async () => bubble.dispatchEvent(pointer("pointerover", "mouse")));
-        const button = newLook ? bubble.querySelector<HTMLButtonElement>(".mj_QuoteReplyCorner")! : floating()!;
+        const button = newLook
+            ? row(2).querySelector<HTMLButtonElement>(".mj_SenderName .mj_QuoteReplyCorner")!
+            : floating()!;
         if (newLook) expect(floating()).toBeNull();
         expect(button.getAttribute("aria-label")).toBe("Reply");
         await act(async () => button.click());
@@ -455,7 +457,7 @@ describe.each([
         expect(floating()).toBeNull();
     });
 
-    it("puts a focusable corner Reply inside each bubble in the new look", async () => {
+    it("keeps a focusable corner Reply on own messages in the new look", async () => {
         await render(newLook);
         const corners = container.querySelectorAll<HTMLButtonElement>(".mj_QuoteReplyCorner");
         expect(corners).toHaveLength(newLook ? 2 : 0);
@@ -473,7 +475,12 @@ describe.each([
         await patch(client, {
             events: [
                 ...EVENTS,
-                { ...EVENTS[1], seq: 3, ts: T - 500, payload: { body: "Read the **sample**." } },
+                {
+                    ...EVENTS[1],
+                    seq: 3,
+                    ts: T - 500,
+                    payload: { ...EVENTS[1].payload, body: "Read the **sample**." },
+                },
                 {
                     ...EVENTS[1],
                     seq: 4,
@@ -487,8 +494,10 @@ describe.each([
         expect(buttons).toHaveLength(newLook ? 2 : 0);
         if (!newLook) return;
         expect(row(1).querySelector(copySelector)).toBeNull();
+        expect(buttons[0]).toBe(row(2).querySelector(`.mj_SenderName ${copySelector}`));
         expect(buttons[0].hasAttribute("data-latest")).toBe(false);
-        const copy = row(3).querySelector<HTMLButtonElement>(copySelector)!;
+        expect(row(3).querySelector(".mj_SenderName")).toBeNull();
+        const copy = row(3).querySelector<HTMLButtonElement>(`.mj_Markdown ${copySelector}`)!;
         expect(copy.getAttribute("data-latest")).toBe("true");
         expect(copy.previousElementSibling?.getAttribute("aria-label")).toBe("Reply");
         const writeText = jest.fn().mockResolvedValue(undefined);

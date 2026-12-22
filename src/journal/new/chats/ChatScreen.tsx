@@ -26,6 +26,7 @@ import {
     SearchIcon,
 } from "../../icons";
 import { copyMessage } from "../../copy-message";
+import { LatestAgentReply } from "../../chats-look";
 import { copyFeedback, useFeedback } from "../../feedback";
 import { requestQuoteReply } from "../../quote-reply";
 import { ReplyIcon } from "../../reply-icon";
@@ -55,18 +56,17 @@ export function MessageCornerActions({
     event,
     reply,
     copy,
-    latest,
     body,
 }: {
     event: JournalEvent;
     reply: boolean;
     copy: boolean;
-    latest: boolean;
     body: string;
 }): React.ReactElement {
     const feedback = useFeedback();
+    const latest = React.useContext(LatestAgentReply) === event.seq;
     return (
-        <>
+        <span className="mj_MessageActions">
             {reply && (
                 <button
                     type="button"
@@ -90,7 +90,7 @@ export function MessageCornerActions({
                     <ClipboardIcon aria-hidden />
                 </button>
             )}
-        </>
+        </span>
     );
 }
 
