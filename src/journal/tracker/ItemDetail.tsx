@@ -45,6 +45,7 @@ import { newReplyCount, replyBaseline, sendDecision, type ReplyBaseline } from "
 import { CHATS_FIELD_MAX_PX } from "../chats-look";
 import { NewVoiceRecordingBar } from "../new/chats/NewVoiceRecordingBar";
 import { ComposerAttach, useFileDrop } from "../composer-attachments";
+import { makeDraftStore } from "../composer-drafts";
 import { isSendKey, useAutoGrow, useComposerEnterKeyHint } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
@@ -73,7 +74,7 @@ import { namedPastedFiles } from "../pasted-files";
 import { passkeyAnswers, passkeyMaySign, type PasskeyView } from "../passkeys";
 import {
     asString,
-    isNearBottom,
+    type Session,
     type SpawnConsentRows,
     spawnOutcomeKind,
     spawnOutcomeSnippet,
@@ -1142,6 +1143,94 @@ interface HeldVoiceNote {
     key: string;
 }
 
+function makeItemDraftStore(session: Session | undefined) {
+    const store = makeDraftStore(session);
+    const clearListeners = new Map<string, Set<(sentText?: string) => void>>();
+    return {
+        ...store,
+        clear(key: string, sentText?: string): void {
+            store.clear(key, sentText);
+            clearListeners.get(key)?.forEach((listener) => listener(sentText));
+        },
+        subscribeToClear(key: string, listener: (sentText?: string) => void): () => void {
+            if (!session) return () => undefined;
+            const listeners = clearListeners.get(key) ?? new Set();
+            clearListeners.set(key, listeners);
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+                if (listeners.size === 0) clearListeners.delete(key);
+            };
+        },
+    };
+}
+
+const itemDraftStores = new WeakMap<Session, ReturnType<typeof makeItemDraftStore>>();
+const noItemDraftStore = makeItemDraftStore(undefined);
+
+function itemDraftStore(session: Session | undefined): ReturnType<typeof makeItemDraftStore> {
+    if (!session) return noItemDraftStore;
+    let store = itemDraftStores.get(session);
+    if (!store) {
+        store = makeItemDraftStore(session);
+        itemDraftStores.set(session, store);
+    }
+    return store;
+}
+
+function makeReplySends() {
+    const listeners = new Set<() => void>();
+    const voices = new Map<object, object>();
+    let typed = false;
+    const notify = (): void => listeners.forEach((listener) => listener());
+    return {
+        // Text-only drafts outlive the mounted composer. Attachment and edit keys stay with their tray.
+        textKeys: new Map<string, string>(),
+        pending: (composer: object): boolean => typed || [...voices.values()].some((owner) => owner !== composer),
+        subscribe(listener: () => void): () => void {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        startTyped(): () => void {
+            typed = true;
+            notify();
+            return () => {
+                typed = false;
+                notify();
+            };
+        },
+        startVoice(composer: object): () => void {
+            // Each recording gets its own entry, even when uploads overlap in one composer.
+            const recording = {};
+            voices.set(recording, composer);
+            notify();
+            return () => {
+                voices.delete(recording);
+                notify();
+            };
+        },
+    };
+}
+
+const replySendsByClient = new WeakMap<
+    MatronJournalClient,
+    { generation: number; items: Map<string, ReturnType<typeof makeReplySends>> }
+>();
+
+function itemReplySends(client: MatronJournalClient, itemId: string): ReturnType<typeof makeReplySends> {
+    let scope = replySendsByClient.get(client);
+    if (!scope || scope.generation !== client.sessionGeneration) {
+        scope = { generation: client.sessionGeneration, items: new Map() };
+        replySendsByClient.set(client, scope);
+    }
+    let sends = scope.items.get(itemId);
+    if (!sends) {
+        sends = makeReplySends();
+        scope.items.set(itemId, sends);
+    }
+    return sends;
+}
+
 export function ItemDetail(props: React.ComponentProps<typeof ItemThread>): React.ReactElement {
     return (
         <ItemThread
@@ -1159,6 +1248,7 @@ function ItemThread({
     back,
     onClose,
     inPreview = false,
+    openAtLatest = false,
     passkey,
     passkeyRefusedItems,
     passkeyBusy = false,
@@ -1173,6 +1263,8 @@ function ItemThread({
     onClose?: () => void;
     /** The preview header owns the title and retains the origin even in its own conversation. */
     inPreview?: boolean;
+    /** For you opens with the latest activity in view. */
+    openAtLatest?: boolean;
     /** This browser's passkey for approvals, from the client's state; undefined while unknown. */
     passkey?: PasskeyView;
     /** Items the journal refused a passkey tap on: their boxes check approvals themselves. */
@@ -1180,9 +1272,16 @@ function ItemThread({
     /** A passkey step is running (the browser's prompt is up). */
     passkeyBusy?: boolean;
 }): React.ReactElement {
-    const [reply, setReply] = useState("");
+    const snapshot = client.getSnapshot();
+    const drafts = itemDraftStore(snapshot.session);
+    const draftKey = `item:${item.id}`;
+    const [reply, setReply] = useState(() => drafts.read(draftKey).text);
     const [staged, setStaged] = useState<StagedFile[]>([]);
-    const [busy, setBusy] = useState(false);
+    const [localBusy, setBusy] = useState(false);
+    const composer = useRef({}).current;
+    const sends = itemReplySends(client, item.id);
+    const pending = useSyncExternalStore(sends.subscribe, () => sends.pending(composer));
+    const busy = localBusy || pending;
     const [replyFailure, setReplyFailure] = useState<ReplyFailure | null>(null);
     const [menuOpen, setMenuOpen] = useState(false);
     const [moveTo, setMoveTo] = useState<{ itemId: string; missions?: Mission[]; error?: string }>();
@@ -1203,6 +1302,17 @@ function ItemThread({
     // The voice-note path reads the draft and tray from a callback that outlives renders.
     const replyRef = useRef(reply);
     replyRef.current = reply;
+    // A reply may finish sending after its item has been reopened in a new composer.
+    useLayoutEffect(
+        () =>
+            drafts.subscribeToClear(draftKey, (sentText) => {
+                if (!queueEditRef.current && (sentText === undefined || replyRef.current === sentText)) {
+                    replyRef.current = "";
+                    setReply("");
+                }
+            }),
+        [drafts, draftKey],
+    );
     const stagedRef = useRef(staged);
     stagedRef.current = staged;
     const busyRef = useRef(busy);
@@ -1234,11 +1344,11 @@ function ItemThread({
     // voice note that took the draft registers its key here under the draft it puts back, so
     // pressing Send on that unchanged draft replays the same comment under the same key.
     const draftKeysRef = useRef<Map<string, string>>(new Map());
-    const keyFor = (draft: string): string => {
-        let key = draftKeysRef.current.get(draft);
+    const keyFor = (draft: string, keys = draftKeysRef.current): string => {
+        let key = keys.get(draft);
         if (!key) {
             key = crypto.randomUUID();
-            draftKeysRef.current.set(draft, key);
+            keys.set(draft, key);
         }
         return key;
     };
@@ -1287,7 +1397,12 @@ function ItemThread({
     // Any edit of the draft (text, a file added or removed) makes it a different reply from the one
     // a failure notice describes, so the notice goes; the next failed send raises a fresh one.
     const editReply = (text: string): void => {
+        replyRef.current = text;
         setReply(text);
+        if (!queueEditRef.current) {
+            drafts.setDraft(draftKey, text);
+            drafts.persist(draftKey);
+        }
         setReplyFailure(null);
     };
     const addFiles = (files: File[]): void => {
@@ -1343,7 +1458,6 @@ function ItemThread({
         return outcome;
     };
 
-    const snapshot = client.getSnapshot();
     const selectedConvoId = snapshot.selectedConversationId;
     const variant = useDetailVariant();
     const secretRequest = variant === "new" && isSecretRequest(item);
@@ -1544,7 +1658,7 @@ function ItemThread({
         queueEditRef.current = undefined;
         setQueueEdit(undefined);
         setCancelEditFailed(false);
-        setReply(previous.reply);
+        setReply(snapshot.session ? drafts.read(draftKey).text : previous.reply);
         setStaged(previous.staged);
         setReplyFailure(previous.failure);
     };
@@ -1731,7 +1845,13 @@ function ItemThread({
     const send = async (refocusAfter = false): Promise<void> => {
         const body = reply.trim();
         const files = staged;
-        if ((!body && files.length === 0) || busyRef.current || voice.voiceState === "requesting") return;
+        if (
+            (!body && files.length === 0) ||
+            busyRef.current ||
+            sends.pending(composer) ||
+            voice.voiceState === "requesting"
+        )
+            return;
         if (queueEdit) {
             await sendEditedReply(body);
             return;
@@ -1739,7 +1859,7 @@ function ItemThread({
         // Only a send that actually starts may ask for the focus back; a keypress that sends nothing
         // must not leave the flag set for some later, unrelated busy cycle.
         if (refocusAfter) refocusReplyRef.current = item.id;
-        setBusy(true);
+        const finishSend = sends.startTyped();
         setReplyFailure(null);
         const retire = beginRetirement(liveSet);
         let delivered = false;
@@ -1748,7 +1868,8 @@ function ItemThread({
             for (const comment of planReply(body, files, attemptedRef.current)) {
                 const batch = comment.files;
                 const draft = draftOf(comment.body, batch);
-                const outcome = await postComment(comment.body, batch, keyFor(draft));
+                const keys = batch.length === 0 ? sends.textKeys : draftKeysRef.current;
+                const outcome = await postComment(comment.body, batch, keyFor(draft, keys));
                 if (!outcome.ok) {
                     rememberAttempted(comment.body, batch);
                     setReplyFailure({
@@ -1759,15 +1880,19 @@ function ItemThread({
                     return;
                 }
                 delivered = true;
-                if (comment.carriesText) setReply("");
+                if (comment.carriesText) {
+                    drafts.clear(draftKey, reply);
+                    replyRef.current = "";
+                    setReply("");
+                }
                 forgetSent(batch);
                 setStaged((current) => current.filter((entry) => !batch.includes(entry)));
-                draftKeysRef.current.delete(draft);
+                keys.delete(draft);
                 sentFiles += batch.length;
             }
         } finally {
             retire(delivered);
-            setBusy(false);
+            finishSend();
         }
     };
 
@@ -1778,8 +1903,10 @@ function ItemThread({
             uploadsRef.current.delete(entry.id);
         }
         draftKeysRef.current.clear();
+        sends.textKeys.clear();
         attemptedRef.current = [];
         setStaged([]);
+        drafts.clear(draftKey);
         setReply("");
         setReplyFailure(null);
     };
@@ -1799,8 +1926,12 @@ function ItemThread({
     const sendVoiceNote = async (blob: Blob): Promise<void> => {
         const recording = stageFile(voiceNoteFile(blob));
         const takeDraft =
-            !queueEditRef.current && !busyRef.current && stagedRef.current.length < JOURNAL_ATTACHMENTS_MAX;
-        const body = takeDraft ? replyRef.current.trim() : "";
+            !queueEditRef.current &&
+            !busyRef.current &&
+            !sends.pending(composer) &&
+            stagedRef.current.length < JOURNAL_ATTACHMENTS_MAX;
+        const draftText = takeDraft ? replyRef.current : "";
+        const body = draftText.trim();
         const files = takeDraft ? stagedRef.current : [];
         if (takeDraft) {
             // The refs too: a send that fails before the next render must see the box as cleared.
@@ -1814,26 +1945,40 @@ function ItemThread({
         const parts = [recording, ...files];
         const draft = draftOf(body, parts);
         const key = keyFor(draft);
+        const finishSend = takeDraft ? sends.startVoice(composer) : undefined;
         let outcome: TrackerCommentOutcome;
         try {
             outcome = await postComment(body, parts, key);
         } catch {
             outcome = { ok: false };
         }
-        if (outcome.ok) {
-            forgetSent(parts);
-            draftKeysRef.current.delete(draft);
-            return;
+        try {
+            if (outcome.ok) {
+                if (body) drafts.clear(draftKey, draftText);
+                forgetSent(parts);
+                draftKeysRef.current.delete(draft);
+                return;
+            }
+            if (takeDraft) {
+                rememberAttempted(body, parts);
+                setStaged((current) => [...parts, ...current]);
+                if (body && !replyRef.current.trim()) {
+                    const saved = drafts.read(draftKey).text;
+                    if (!saved.trim() || saved === draftText) {
+                        drafts.setDraft(draftKey, draftText);
+                        drafts.persist(draftKey);
+                    }
+                    replyRef.current = draftText;
+                    setReply(draftText);
+                }
+            } else {
+                draftKeysRef.current.delete(draft);
+                setHeldVoice((current) => [...current, { entry: recording, key }]);
+            }
+            voice.reportSendFailure(voiceFailureMessage(outcome));
+        } finally {
+            finishSend?.();
         }
-        if (takeDraft) {
-            rememberAttempted(body, parts);
-            setStaged((current) => [...parts, ...current]);
-            if (body && !replyRef.current.trim()) setReply(body);
-        } else {
-            draftKeysRef.current.delete(draft);
-            setHeldVoice((current) => [...current, { entry: recording, key }]);
-        }
-        voice.reportSendFailure(voiceFailureMessage(outcome));
     };
     const retryHeldVoice = async (held: HeldVoiceNote): Promise<void> => {
         if (busy) return;
@@ -2127,14 +2272,25 @@ function ItemThread({
 
     // The indicator is the last thing in the thread. When it appears for a reader who is already
     // near the foot of the thread (they have just tapped or replied), bring it into view; a reader
-    // further up is left where they are. Only an indicator that APPEARS moves anything: an item
-    // opened while its session is already busy starts at the top, like any other.
+    // further up is left where they are.
     const working = useWorkingLabel(item.working);
     const scrollRef = useRef<HTMLDivElement>(null);
+    // ItemDetail keys each thread by item id, so only its opening render can request this scroll.
+    const scrollOnOpen = useRef(openAtLatest && thread.length > 0);
+    const pinnedEnd = useRef<number | null>(null);
     const [showJump, setShowJump] = useState(false);
-    const updateJump = (): void => {
+    const updateJump = (alignEnd: boolean): void => {
         const node = scrollRef.current;
-        const away = Boolean(node && !isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1));
+        if (!node) return;
+        const end = node.scrollHeight - node.clientHeight;
+        const previousEnd = pinnedEnd.current;
+        // Fonts, images, and replies can extend the thread. Follow only while the reader is still
+        // at the previous end, even if a resize or scroll event arrives before the observer runs.
+        if (alignEnd || (previousEnd !== null && end > previousEnd && node.scrollTop >= previousEnd - 1)) {
+            node.scrollTop = Math.max(0, end);
+        }
+        const away = end - node.scrollTop > 1;
+        pinnedEnd.current = openAtLatest && thread.length > 0 && !away ? Math.max(0, end) : null;
         awayRef.current = away;
         setShowJump(away);
         if (!away) setStaySent(null);
@@ -2142,22 +2298,66 @@ function ItemThread({
     // The scroll box stays the same size when comments or images arrive. Watch its contents too.
     useLayoutEffect(() => {
         if (variant !== "new") return;
-        updateJump();
         const node = scrollRef.current;
-        if (!node || typeof ResizeObserver === "undefined") return;
+        if (!node) return;
+        let cancelOpeningScroll: (() => void) | undefined;
         let frame: number | undefined;
-        const observer = new ResizeObserver(() => {
-            // Reading scrollHeight can lay out an attachment preview that is still settling.
-            // Measure after resize delivery so WebKit can deliver that change in the next frame.
+        let alignEnd = false;
+        const scheduleUpdate = (): void => {
             frame ??= requestAnimationFrame(() => {
                 frame = undefined;
-                updateJump();
+                const align = alignEnd;
+                if (align) cancelOpeningScroll?.();
+                updateJump(align);
             });
-        });
-        observer.observe(node);
-        for (const child of node.children) observer.observe(child);
+        };
+        if (scrollOnOpen.current) {
+            scrollOnOpen.current = false;
+            updateJump(true);
+            // The phone layout and fonts can settle after the first measurement. Give them one
+            // more measurement, unless the reader has already interacted with the thread.
+            const inputs = ["wheel", "pointerdown", "keydown"];
+            const pane = node.closest(".mj_TrackerDetail");
+            const openingTop = node.scrollTop;
+            let cancelled = false;
+            const onScroll = (): void => {
+                // The initial alignment also emits a scroll event.
+                if (node.scrollTop !== openingTop) cancel();
+            };
+            const cancel = (): void => {
+                cancelled = true;
+                alignEnd = false;
+                for (const type of inputs) node.removeEventListener(type, cancel);
+                pane?.removeEventListener("focusin", cancel);
+                node.removeEventListener("scroll", onScroll);
+            };
+            cancelOpeningScroll = cancel;
+            for (const type of inputs) node.addEventListener(type, cancel, { passive: true });
+            pane?.addEventListener("focusin", cancel);
+            node.addEventListener("scroll", onScroll, { passive: true });
+            void Promise.resolve(document.fonts?.ready).then(() => {
+                if (cancelled) return;
+                alignEnd = true;
+                scheduleUpdate();
+            });
+        } else {
+            updateJump(false);
+        }
+        const observer =
+            typeof ResizeObserver === "undefined"
+                ? undefined
+                : new ResizeObserver(() => {
+                      // Reading scrollHeight can lay out an attachment preview that is still settling.
+                      // Measure after resize delivery so WebKit can deliver that change in the next frame.
+                      scheduleUpdate();
+                  });
+        if (observer) {
+            observer.observe(node);
+            for (const child of node.children) observer.observe(child);
+        }
         return () => {
-            observer.disconnect();
+            cancelOpeningScroll?.();
+            observer?.disconnect();
             if (frame !== undefined) cancelAnimationFrame(frame);
         };
     }, [variant, item, thread, working]);
@@ -2351,6 +2551,7 @@ function ItemThread({
                             sharedComposer ? "mj_TrackerComposer_send mj_ComposerSend" : "mj_TrackerComposer_send"
                         }
                         aria-label="Send reply"
+                        aria-busy={pending || undefined}
                         disabled={(!reply.trim() && staged.length === 0) || busy || voice.voiceState === "requesting"}
                         onClick={() => void send()}
                     >
@@ -2559,7 +2760,7 @@ function ItemThread({
             <div
                 className="mj_TrackerDetail_scroll"
                 ref={scrollRef}
-                onScroll={variant === "new" ? updateJump : undefined}
+                onScroll={variant === "new" ? () => updateJump(false) : undefined}
             >
                 {variant === "new" && (missionNum || fieldOrigin || filedBy || factLabels.length > 0) ? (
                     <dl className="mj_TrackerFields">

@@ -16,37 +16,7 @@ import React, { useEffect, useRef, useState } from "react";
 import type { ChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, SearchIcon } from "./icons";
-import { isMacPlatform, modalDialogOpen } from "./jump-to-message";
 import type { ChatSearchState } from "./types";
-
-/** True for the shortcut that opens the bar: ⌘F on a Mac, Ctrl+F elsewhere. */
-export function isFindInChatShortcut(
-    event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
-    mac: boolean,
-): boolean {
-    if (event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return false;
-    return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-}
-
-/**
- * Binds Ctrl/⌘F to the bar while `enabled` (a conversation is on screen) and no modal dialog is up.
- * With it off the key is left alone, so the browser's find works on every other page.
- */
-export function useFindInChatShortcut(client: MatronJournalClient, enabled: boolean): void {
-    useEffect(() => {
-        if (!enabled) return undefined;
-        const onKeyDown = (event: KeyboardEvent): void => {
-            if (event.defaultPrevented || event.isComposing || !isFindInChatShortcut(event, isMacPlatform())) return;
-            // Under a modal dialog the conversation is not what the reader is looking at: the
-            // browser's find keeps the key rather than the bar opening (and taking focus) behind it.
-            if (modalDialogOpen()) return;
-            event.preventDefault();
-            client.openChatSearch();
-        };
-        document.addEventListener("keydown", onKeyDown);
-        return () => document.removeEventListener("keydown", onKeyDown);
-    }, [client, enabled]);
-}
 
 /** The bar's "3 of 12" / "No matches" verdict; empty while nothing has been searched yet. */
 export function findPositionLabel(search: ChatSearchState): string {

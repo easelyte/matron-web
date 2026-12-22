@@ -130,7 +130,6 @@ import type { SignInView } from "./new/signin/types";
 import { ChatJumpToLatest, JumpToBottom } from "./jump-to-bottom";
 import { failedSends, newlyFailed, repliesSince, sentAnnouncement, type SendPoint } from "./stay-reading";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
-import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
 import { foldVoiceNotes, isVoiceNote, voiceNotePayloadTranscript, type VoiceNoteFold } from "./voice-note-fold";
 import type { VoiceNoteLookups } from "./voice-note-lookups";
 import { NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
@@ -139,7 +138,14 @@ import { renderSnippet } from "./snippet";
 export { renderSnippet };
 import { type PinDialogTarget } from "./PinDialogs";
 import { SlashPaletteRow } from "./SlashPaletteRow";
-import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
+import {
+    dispatchShortcutCommand,
+    shortcutLabel,
+    showSection,
+    useAppShortcuts,
+    useFindInChatShortcut,
+    useShortcutCommand,
+} from "./shortcuts";
 import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
 import { usePinSuccessorHint } from "./pin-successor-hint";
 import { pinGlyph, successorHintText } from "./pins";
@@ -204,7 +210,12 @@ import { groupByDay } from "./sidebar-groups";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
 // The passkey offer is a banner some sign-ins never see: its code stays out of the first load.
 const PasskeyPrompt = deferred(
-    () => import(/* webpackChunkName: "passkey-prompt" */ "./PasskeySettings").then((m) => m.PasskeyPrompt),
+    () => import(/* webpackChunkName: "passkey-prompt" */ "./PasskeyPrompt").then((m) => m.PasskeyPrompt),
+    () => null,
+    false,
+);
+const FindInChatBar = deferred(
+    () => import("./find-in-chat").then((m) => m.FindInChatBar),
     () => null,
     false,
 );

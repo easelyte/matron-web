@@ -297,6 +297,7 @@ export function TrackerPane({
                             comments={state.trackerItem.comments}
                             client={client}
                             onBack={backFromItem}
+                            openAtLatest={forYouHostsDetail}
                             passkey={state.passkey}
                             passkeyRefusedItems={state.passkeyRefusedItems}
                             passkeyBusy={state.passkeyBusy === true}

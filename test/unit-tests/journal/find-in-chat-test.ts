@@ -10,7 +10,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { conversationMatchSeqs, MatronJournalClient } from "../../../src/journal/client";
 import { MatronApp } from "../../../src/journal/components";
-import { findPositionLabel, isFindInChatShortcut } from "../../../src/journal/find-in-chat";
+import { findPositionLabel } from "../../../src/journal/find-in-chat";
+import { isFindInChatShortcut } from "../../../src/journal/shortcuts";
 import type { ChatSearchState, ClientState, Conversation, JournalEvent, Session } from "../../../src/journal/types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");

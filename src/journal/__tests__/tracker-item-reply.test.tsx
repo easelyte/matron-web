@@ -13,9 +13,11 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { TextEncoder } from "node:util";
 
 import type { MatronJournalClient, TrackerCommentOutcome } from "../client";
-import type { TrackerAttachment } from "../types";
+import { makeDraftStore } from "../composer-drafts";
+import type { Session, TrackerAttachment } from "../types";
 import { DetailVariantContext, type DetailVariant } from "../tracker/detail-variant";
 import { ItemDetail } from "../tracker/ItemDetail";
 import { fakeSeen, type FakeSeen, trackerItem } from "./tracker-fixtures";
@@ -103,6 +105,22 @@ class MockRecorder {
 
 const track = { stop: jest.fn() };
 const stream = { getTracks: () => [track] } as unknown as MediaStream;
+const realMediaDevices = navigator.mediaDevices;
+
+beforeEach(() => {
+    Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: { getUserMedia: jest.fn().mockResolvedValue(stream) },
+    });
+    (window as unknown as { MediaRecorder: unknown }).MediaRecorder = MockRecorder;
+});
+
+afterEach(() => {
+    jest.restoreAllMocks();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: realMediaDevices });
+    delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+    document.body.innerHTML = "";
+});
 
 async function mount(element: React.ReactElement): Promise<{ container: HTMLDivElement; root: Root }> {
     const container = document.createElement("div");
@@ -163,6 +181,158 @@ const chips = (container: HTMLElement): string[] =>
         (chip) => chip.querySelector(".mj_TrackerComposer_chipName")?.textContent ?? "",
     );
 
+describe("ItemDetail reply drafts", () => {
+    const session: Session = {
+        serverUrl: "https://journal.example",
+        token: "token",
+        deviceId: 1,
+        userId: 2,
+        username: "user",
+    };
+    let view: Awaited<ReturnType<typeof mount>>;
+    let client: FakeClient;
+    const first = trackerItem({ id: "it_1", num: 12 });
+    const second = trackerItem({ id: "it_2", num: 13 });
+
+    function detail(item = first, variant: DetailVariant = "new"): React.ReactElement {
+        return (
+            <DetailVariantContext.Provider value={variant}>
+                <ItemDetail
+                    item={item}
+                    comments={[]}
+                    client={client as unknown as MatronJournalClient}
+                    onBack={jest.fn()}
+                />
+            </DetailVariantContext.Provider>
+        );
+    }
+
+    beforeEach(() => {
+        (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+        Object.defineProperty(globalThis, "TextEncoder", { value: TextEncoder, configurable: true });
+        localStorage.clear();
+        client = fakeClient();
+        client.getSnapshot.mockReturnValue({ ...client.getSnapshot(), session: { ...session } });
+    });
+
+    afterEach(async () => {
+        await act(async () => view.root.unmount());
+        view.container.remove();
+        localStorage.clear();
+    });
+
+    async function remount(variant: DetailVariant): Promise<void> {
+        await act(async () => view.root.unmount());
+        view.container.remove();
+        // A fresh session object creates a fresh store, so the draft must come from localStorage.
+        client.getSnapshot.mockReturnValue({ ...client.getSnapshot(), session: { ...session } });
+        view = await mount(detail(first, variant));
+    }
+
+    it.each(["new", "current"] as const)(
+        "restores each item's draft on switch and remount in the %s look",
+        async (variant) => {
+            view = await mount(detail(first, variant));
+            await type(view.container, "First reply");
+            await pick(view.container, [new File(["notes"], "notes.txt", { type: "text/plain" })]);
+            expect(chips(view.container)).toEqual(["notes.txt"]);
+            await act(async () => view.root.render(detail(second, variant)));
+            expect(input(view.container).value).toBe("");
+            await type(view.container, "Second reply");
+
+            await act(async () => view.root.render(detail(first, variant)));
+            expect(input(view.container).value).toBe("First reply");
+            expect(chips(view.container)).toEqual([]);
+            await remount(variant);
+            expect(input(view.container).value).toBe("First reply");
+            await act(async () => view.root.render(detail(second, variant)));
+            expect(input(view.container).value).toBe("Second reply");
+        },
+    );
+
+    it("keeps a failed reply and clears the draft after a successful send", async () => {
+        view = await mount(detail());
+        await type(view.container, "Reply to send");
+        client.postTrackerComment.mockResolvedValueOnce({ ok: false });
+        await click(sendButton(view.container));
+        await remount("new");
+        expect(input(view.container).value).toBe("Reply to send");
+
+        await click(sendButton(view.container));
+        expect(input(view.container).value).toBe("");
+        await remount("new");
+        expect(input(view.container).value).toBe("");
+    });
+
+    it("clears the stored draft when the field is emptied", async () => {
+        view = await mount(detail());
+        await type(view.container, "Delete this draft");
+        await type(view.container, "");
+        await remount("new");
+        expect(input(view.container).value).toBe("");
+    });
+
+    it.each(["", "New reply"])(
+        "settles a pending send after switching items and keeps newer text (%s)",
+        async (newText) => {
+            const pending = deferred<TrackerCommentOutcome>();
+            client.postTrackerComment.mockReturnValueOnce(pending.promise);
+            view = await mount(detail());
+            await type(view.container, "Reply in flight");
+            await click(sendButton(view.container));
+            await act(async () => view.root.render(detail(second)));
+            await act(async () => view.root.render(detail()));
+            expect(input(view.container).value).toBe("Reply in flight");
+            expect(sendButton(view.container).disabled).toBe(true);
+            await click(sendButton(view.container));
+            expect(client.postTrackerComment).toHaveBeenCalledTimes(1);
+            if (newText) {
+                const otherTab = makeDraftStore(session);
+                otherTab.setDraft("item:it_1", newText);
+                otherTab.persist("item:it_1");
+            }
+
+            await act(async () => pending.resolve({ ok: true }));
+            expect(input(view.container).value).toBe("");
+            await remount("new");
+            expect(input(view.container).value).toBe(newText);
+        },
+    );
+
+    it("reuses the pending reply's key when retrying after switching items", async () => {
+        const pending = deferred<TrackerCommentOutcome>();
+        client.postTrackerComment.mockReturnValueOnce(pending.promise);
+        view = await mount(detail());
+        await type(view.container, "Reply in flight");
+        await click(sendButton(view.container));
+        await act(async () => view.root.render(detail(second)));
+        await act(async () => view.root.render(detail()));
+
+        await act(async () => pending.resolve({ ok: false }));
+        expect(sendButton(view.container).disabled).toBe(false);
+        await click(sendButton(view.container));
+        expect(client.postTrackerComment).toHaveBeenCalledTimes(2);
+        expect(client.postTrackerComment.mock.calls[1]).toEqual(client.postTrackerComment.mock.calls[0]);
+    });
+
+    it("persists the text restored after a voice send fails", async () => {
+        const pending = deferred<TrackerCommentOutcome>();
+        client.postTrackerComment.mockReturnValueOnce(pending.promise);
+        view = await mount(detail(first, "current"));
+        await type(view.container, "Voice reply text");
+        await recordVoiceNote(view.container);
+        expect(input(view.container).value).toBe("");
+        await type(view.container, "Temporary text");
+        await type(view.container, "");
+        expect(makeDraftStore(session).read("item:it_1").text).toBe("");
+
+        await act(async () => pending.resolve({ ok: false }));
+        expect(input(view.container).value).toBe("Voice reply text");
+        await remount("current");
+        expect(input(view.container).value).toBe("Voice reply text");
+    });
+});
+
 /** Records a voice note and stops it with "send"; resolves once the recorder has finalized. */
 async function recordVoiceNote(container: HTMLElement): Promise<void> {
     await click(container.querySelector<HTMLButtonElement>(".mj_TrackerComposer_mic"));
@@ -174,25 +344,8 @@ async function recordVoiceNote(container: HTMLElement): Promise<void> {
 }
 
 describe("ItemDetail reply box", () => {
-    const realMediaDevices = navigator.mediaDevices;
-
     beforeAll(() => {
         (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    });
-
-    beforeEach(() => {
-        Object.defineProperty(navigator, "mediaDevices", {
-            configurable: true,
-            value: { getUserMedia: jest.fn().mockResolvedValue(stream) },
-        });
-        (window as unknown as { MediaRecorder: unknown }).MediaRecorder = MockRecorder;
-    });
-
-    afterEach(() => {
-        jest.restoreAllMocks();
-        Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: realMediaDevices });
-        delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
-        document.body.innerHTML = "";
     });
 
     it("has an attach button, and a mic beside send whether or not there is text", async () => {
