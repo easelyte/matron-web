@@ -2197,3 +2197,17 @@ button.mj_TrackerCard {
         border-left: 0;
     }
 }
+/* The step this browser can take towards answering with its passkey, inline in that note. */
+.mj_TrackerActions_keyNoteButton {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--mj-color-text-action-accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.mj_TrackerActions_keyNoteButton:disabled {
+    color: var(--mj-color-text-secondary);
+    cursor: default;
+}

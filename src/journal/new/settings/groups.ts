@@ -60,7 +60,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
         key: "account",
         label: "Account",
         keywords:
-            "account email change password two-factor authentication authenticator recovery codes security user server device connection",
+            "account email change password two-factor authentication authenticator passkey recovery codes security user server device connection",
     },
     {
         key: "appearance",

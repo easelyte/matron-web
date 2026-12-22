@@ -242,6 +242,21 @@ describe("MediaViewer overlay", () => {
         expect(rendered.container.querySelector(".mj_MediaViewer_count")?.textContent).toBe("2 / 3");
     });
 
+    it("steps through a list that holds the same media twice", async () => {
+        const repeated = [item({ mediaId: "a" }), item({ mediaId: "a" }), item({ mediaId: "b", filename: "b.png" })];
+        rendered = await render(
+            <MediaViewer client={stubClient()} items={repeated} initialMediaId="a" opener={null} onClose={() => {}} />,
+        );
+        const count = (): string | null | undefined =>
+            rendered!.container.querySelector(".mj_MediaViewer_count")?.textContent;
+        const next = rendered.container.querySelector<HTMLButtonElement>(".mj_MediaViewer_nav_next");
+        await act(async () => next?.click());
+        expect(count()).toBe("2 / 3");
+        await act(async () => next?.click());
+        expect(count()).toBe("3 / 3");
+        expect(rendered.container.querySelector(".mj_MediaViewer_name")?.textContent).toBe("b.png");
+    });
+
     it("selects the body per type: raster → <img>, svg → inert <img>, html → download-only", async () => {
         // Raster.
         rendered = await render(

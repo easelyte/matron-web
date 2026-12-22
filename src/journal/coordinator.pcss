@@ -69,3 +69,23 @@ Please see LICENSE files in the repository root for full details.
 .mj_RoutinesSheet {
     width: min(560px, 94vw);
 }
+
+/* Settings → Passkey: the name of a new passkey, or the question before one is removed, with its
+   buttons at the end of the row. */
+.mj_PasskeySettings_form {
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-2x);
+}
+
+.mj_PasskeySettings_form .mj_SettingsSheet_input,
+.mj_PasskeySettings_form .mj_SettingsSheet_help {
+    flex: 1;
+    min-width: 0;
+}
+
+.mj_PasskeyPrompt code,
+.mj_SettingsSheet_help code,
+.mj_TrackerActions_keyNote code {
+    font-family: var(--mj-font-family-mono, monospace);
+}

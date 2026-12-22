@@ -1506,3 +1506,30 @@ describe("JournalApi subject sharing", () => {
         expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ level: "read" });
     });
 });
+
+describe("JournalApi.login", () => {
+    it("tells the journal the sign-in is a browser session", async () => {
+        const prior = globalThis.fetch;
+        globalThis.fetch = fetchMock;
+        fetchMock.mockReset();
+        try {
+            fetchMock.mockResolvedValueOnce(jsonResponse({ token: "t", device_id: 7, user_id: 1 }));
+            const api = new JournalApi("https://journal.example");
+            await expect(api.login("alice", "hunter22", "alice's browser")).resolves.toEqual({
+                token: "t",
+                device_id: 7,
+                user_id: 1,
+            });
+            const [url, init] = fetchMock.mock.calls[0];
+            expect(String(url)).toBe("https://journal.example/login");
+            expect(JSON.parse(init.body)).toEqual({
+                username: "alice",
+                password: "hunter22",
+                device_name: "alice's browser",
+                platform: "web",
+            });
+        } finally {
+            globalThis.fetch = prior;
+        }
+    });
+});

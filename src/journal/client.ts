@@ -43,6 +43,26 @@ import { isBoxDevice } from "./boxes";
 import { getLook } from "./look";
 import { JournalDatabase } from "./database";
 import { mergeSessionStatus } from "./status";
+import {
+    accountStatement,
+    createPasskey,
+    keyIdOf,
+    passkeyAnswers,
+    passkeyFailureMessage,
+    passkeyStateChanged,
+    readPasskeyView,
+    readStoredPasskey,
+    signWithPasskey,
+    tapStatement,
+    toBase64Url,
+    writeStoredPasskey,
+    fingerprintOf,
+    type PasskeyApproval,
+    type PasskeyPhase,
+    type PasskeyView,
+    type StoredPasskey,
+    type TapTarget,
+} from "./passkeys";
 import type { Routine, RoutineDraft } from "./routines";
 import { newestOwnMessageSeq } from "./jump-to-message";
 import { VoiceNoteLookups } from "./voice-note-lookups";
@@ -950,6 +970,7 @@ export class MatronJournalClient {
     // The shared read doubles as its ownership check after a session change or approval refusal.
     private approvalKeysRead?: Promise<void>;
     private approvalKeysScheduled?: Promise<void>;
+    private approvalKeysSeq = 0;
     private loggingOut = false;
     private defaultsViewers = 0;
     // Per-box defaults (Settings → Boxes). What the group shows for a box is its journal value
@@ -1266,6 +1287,9 @@ export class MatronJournalClient {
         this.database = undefined;
         this.api = undefined;
         this.loggingOut = false;
+        window.clearTimeout(this.passkeyTimer);
+        this.passkeyTimer = undefined;
+        this.passkeyUser = undefined;
         this.coordinatorConsentConfirmed = undefined;
         this.coordinatorTransferConfirmed = undefined;
         this.coordinatorOwnBoxConfirmed = undefined;
@@ -4022,7 +4046,9 @@ export class MatronJournalClient {
         const read = (pending ?? Promise.resolve())
             .then(async () => {
                 if (this.approvalKeysScheduled === read) this.approvalKeysScheduled = undefined;
-                const stale = (): boolean => this.api !== api || this.approvalKeysRead !== read;
+                const seq = ++this.approvalKeysSeq;
+                const stale = (): boolean =>
+                    this.api !== api || this.approvalKeysRead !== read || this.approvalKeysSeq !== seq;
                 for (let attempt = 0; attempt < 2 && !stale(); attempt += 1) {
                     try {
                         const raw = await api.approvalKeys();
@@ -4046,6 +4072,7 @@ export class MatronJournalClient {
                                         Number.isFinite(key.revoked_at),
                                 );
                             this.patch({ approvalKeyLock: lock, approvalSetupEligible: eligible });
+                            this.applyPasskeyView(raw);
                             return;
                         }
                     } catch (error) {
@@ -4058,7 +4085,11 @@ export class MatronJournalClient {
                     // A failed attempt invalidates the invite even if its retry is still pending.
                     this.patch({ approvalSetupEligible: undefined });
                 }
-                if (!stale()) this.patch({ approvalKeysError: "Couldn't check approval keys." });
+                if (!stale()) {
+                    this.patch({ approvalKeysError: "Couldn't check approval keys." });
+                    // A read that failed while a phone or Mac approval is awaited is tried again.
+                    this.watchPasskey();
+                }
             })
             .finally(() => {
                 if (this.approvalKeysRead === read) this.approvalKeysRead = undefined;
@@ -4066,6 +4097,291 @@ export class MatronJournalClient {
         this.approvalKeysRead = this.approvalKeysScheduled = read;
         if (this.state.approvalKeysError) this.patch({ approvalKeysError: undefined });
         return read;
+    }
+
+    // ── Passkeys: this browser's own approval key ────────────────────────────────────────────
+    // A passkey signs taps on questions that need the approval key, where the journal checks the
+    // tap itself. It exists only once an approval key on a phone or Mac has approved it, and after
+    // every new sign-in that key approves its use again. See passkeys.ts.
+
+    private passkeyTimer?: number;
+    // The account's name as the journal has it (statements must name it exactly), per session.
+    private passkeyUser?: { api: JournalApi; name: Promise<string> };
+
+    /** How often the key list is read again while a phone or Mac approval is awaited. */
+    private static readonly PASSKEY_POLL_MS = 2500;
+
+    /** Reads this browser's passkey out of a GET /approval-keys answer. */
+    private applyPasskeyView(raw: unknown): void {
+        const session = this.state.session;
+        if (!session) return;
+        const stored = readStoredPasskey(session);
+        const view = readPasskeyView(raw, stored, session.deviceId);
+        if (!view) return;
+        if (view.gone) {
+            writeStoredPasskey(session, undefined);
+            this.patch({
+                passkey: view,
+                passkeyError:
+                    view.gone === "expired"
+                        ? "The request to add this browser's passkey ran out before it was approved. Add it again."
+                        : "This browser's passkey was removed from your account.",
+            });
+        } else {
+            // Enrolled now: the request it waited on is done with.
+            if (stored?.requestId && view.phase !== "awaiting_enrol") {
+                writeStoredPasskey(session, { keyId: stored.keyId, name: stored.name });
+            }
+            this.patch({ passkey: view });
+        }
+        this.watchPasskey();
+    }
+
+    /** While a phone or Mac has yet to approve, reads the key list again shortly. */
+    private watchPasskey(): void {
+        window.clearTimeout(this.passkeyTimer);
+        this.passkeyTimer = undefined;
+        const phase = this.state.passkey?.phase;
+        if (!this.api || (phase !== "awaiting_enrol" && phase !== "awaiting_attach")) return;
+        this.passkeyTimer = window.setTimeout(() => {
+            this.passkeyTimer = undefined;
+            void this.loadApprovalKeys();
+        }, MatronJournalClient.PASSKEY_POLL_MS);
+    }
+
+    private passkeyUserName(api: JournalApi): Promise<string> {
+        if (this.passkeyUser?.api !== api) {
+            const name = api.me().then((me) => me.user.name);
+            this.passkeyUser = { api, name };
+            // A failed read is not kept: the next step asks again.
+            name.catch(() => {
+                if (this.passkeyUser?.name === name) this.passkeyUser = undefined;
+            });
+        }
+        return this.passkeyUser.name;
+    }
+
+    /**
+     * One signed `account` statement from this browser's passkey: a fresh nonce, the statement,
+     * then the browser's passkey prompt. Throws when there is no usable passkey.
+     */
+    private async signPasskeyAccount(
+        api: JournalApi,
+        stored: StoredPasskey,
+        subject: Record<string, string>,
+    ): Promise<PasskeyApproval> {
+        const journal = this.state.passkey?.journal;
+        if (!journal) throw new Error("This server isn't set up for passkeys.");
+        const user = await this.passkeyUserName(api);
+        const { nonce } = await api.approvalNonce();
+        const statement = accountStatement(
+            { journal, user, keyId: stored.keyId, nonce, signedAt: Date.now() },
+            subject,
+        );
+        return signWithPasskey(this.passkeyCredential(stored), statement);
+    }
+
+    /**
+     * Which credential signs for this browser's passkey: the one the journal has on record for that
+     * key, never one remembered here, so the assertion always comes from the key the statement names.
+     */
+    private passkeyCredential(stored: StoredPasskey): string {
+        const key = this.state.passkey?.key;
+        if (!key?.credentialId || key.keyId !== stored.keyId) {
+            throw new Error("This server didn't say which passkey to use. Reload and try again.");
+        }
+        return key.credentialId;
+    }
+
+    /** Runs one passkey step from Settings or a prompt: busy while it runs, its failure in words. */
+    private async passkeyStep(step: (api: JournalApi, session: Session) => Promise<void>): Promise<boolean> {
+        const api = this.api;
+        const session = this.state.session;
+        if (!api || !session || this.state.passkeyBusy) return false;
+        this.patch({ passkeyBusy: true, passkeyError: undefined });
+        try {
+            await step(api, session);
+            if (this.api === api) this.patch({ passkeyBusy: false });
+            return true;
+        } catch (error) {
+            if (this.api !== api) return false;
+            const code = error instanceof JournalApiError ? error.code : undefined;
+            this.patch({ passkeyBusy: false, passkeyError: passkeyFailureMessage(error) ?? errorMessage(error) });
+            if (passkeyStateChanged(code, error instanceof JournalApiError ? error.body?.reason : undefined)) {
+                void this.loadApprovalKeys();
+            }
+            return false;
+        }
+    }
+
+    /**
+     * Makes a passkey in this browser and asks the journal to enrol it. The journal only does so
+     * once an approval key on a phone or Mac approves the request, so this ends in "waiting": the
+     * key list is read again until the passkey appears. The relying-party id and origin sent are
+     * this page's own; the journal refuses an origin it was not configured with.
+     */
+    public enrolPasskey(name: string): Promise<boolean> {
+        return this.passkeyStep(async (api, session) => {
+            const label = name.trim().slice(0, 40);
+            if (!label) throw new Error("Give the passkey a name.");
+            const view = this.state.passkey;
+            if (!view?.offered) throw new Error("This server isn't set up for passkeys.");
+            const made = await createPasskey(session.username, view.siteCredentials);
+            const keyId = await keyIdOf(made.publicKey);
+            const request = await api.requestPasskey({
+                public_key: toBase64Url(made.publicKey),
+                name: label,
+                credential_id: toBase64Url(made.credentialId),
+                rp_id: window.location.hostname,
+                origin: window.location.origin,
+                synced: made.backupEligible,
+            });
+            if (this.api !== api) return;
+            writeStoredPasskey(session, { keyId, name: label, requestId: request.id });
+            // The journal took the request: that is the state now, whether or not the read below
+            // gets through. A read sent before the request existed would say the passkey is gone.
+            this.setPasskeyPhase("awaiting_enrol", { keyId, name: label, fingerprint: fingerprintOf(keyId) });
+            await this.loadApprovalKeys();
+        });
+    }
+
+    /**
+     * Uses a passkey the account already has for this site, held by an authenticator this browser
+     * can reach: a synced passkey, or this browser's own after its storage was cleared. Nothing is
+     * signed here; it is then set up on this sign-in like any other.
+     */
+    public usePasskey(keyId: string): void {
+        const session = this.state.session;
+        const found = this.state.passkey?.existing?.find((candidate) => candidate.keyId === keyId);
+        if (!session || !found || this.state.passkeyBusy || readStoredPasskey(session)) return;
+        writeStoredPasskey(session, { keyId, name: found.name });
+        this.patch({ passkeyError: undefined });
+        // Chosen: it shows as this browser's at once, to be set up on this sign-in. The read below
+        // corrects that if the passkey is already here, or gone.
+        this.setPasskeyPhase("needs_attach", found);
+        void this.loadApprovalKeys();
+    }
+
+    /** What a step just changed, shown at once; the key list read after it confirms or corrects it. */
+    private setPasskeyPhase(phase: PasskeyPhase, key?: NonNullable<PasskeyView["key"]>): void {
+        const view = this.state.passkey;
+        if (!view) return;
+        this.approvalKeysSeq += 1; // newer than any read still in flight
+        this.patch({ passkey: { ...view, phase, key, existing: undefined, gone: undefined } });
+        this.watchPasskey();
+    }
+
+    /**
+     * After a new sign-in: proves to the journal that the passkey is in this browser, which it must
+     * do before it signs anything else. A sign-in the passkey has not been used on needs a phone
+     * or Mac to approve the move as well; the key list is then read again until it has.
+     */
+    public attachPasskey(): Promise<boolean> {
+        return this.passkeyStep(async (api, session) => {
+            const stored = readStoredPasskey(session);
+            const key = this.state.passkey?.key;
+            if (!stored || !key || this.state.passkey?.phase !== "needs_attach") return;
+            const approval = await this.signPasskeyAccount(api, stored, { op: "attach_key", key_id: stored.keyId });
+            const answer = await api.attachApprovalKey(approval);
+            if (this.api !== api) return;
+            // The journal either moved the passkey here or asked a phone or Mac to approve the move.
+            this.setPasskeyPhase(answer?.attach_request ? "awaiting_attach" : "ready", key);
+            await this.loadApprovalKeys();
+        });
+    }
+
+    /** Removes this browser's passkey from the account, signed by the passkey itself. */
+    public removePasskey(): Promise<boolean> {
+        return this.passkeyStep(async (api, session) => {
+            const stored = readStoredPasskey(session);
+            if (!stored || this.state.passkey?.phase !== "ready") return;
+            const approval = await this.signPasskeyAccount(api, stored, { op: "revoke_key", key_id: stored.keyId });
+            await api.revokeApprovalKey(stored.keyId, approval);
+            if (this.api !== api) return;
+            writeStoredPasskey(session, undefined);
+            // Removed: no button may still offer it, whether or not the read below gets through.
+            this.setPasskeyPhase("none");
+            await this.loadApprovalKeys();
+        });
+    }
+
+    /**
+     * Drops what this browser remembers of a passkey it cannot use: one still waiting for its first
+     * approval, or one not set up on this sign-in. Nothing is sent: a passkey that was enrolled
+     * stays on the account until it is removed on a phone or Mac.
+     */
+    public forgetPasskey(): void {
+        const session = this.state.session;
+        if (!session || this.state.passkeyBusy) return;
+        writeStoredPasskey(session, undefined);
+        this.approvalKeysSeq += 1;
+        this.patch({
+            passkeyError: undefined,
+            ...(this.state.passkey ? { passkey: { ...this.state.passkey, phase: "none", key: undefined } } : {}),
+        });
+        this.watchPasskey();
+        void this.loadApprovalKeys();
+    }
+
+    /**
+     * A tap on one of an item's buttons, or on a follow-up question's. Where the tap needs the
+     * approval key and this browser's passkey may answer it, the passkey signs it first: over the
+     * question as it is shown here, so a question that changed since is refused, never signed
+     * unread. Every other tap is sent as it always was.
+     */
+    public async tapItem(target: TapTarget, idempotencyKey: string): Promise<boolean> {
+        const { item, comment, label } = target;
+        const write: TrackerCommentWrite = comment
+            ? { action: label, reply_to: comment.id }
+            : { action: label, body: label };
+        const api = this.api;
+        const session = this.state.session;
+        const stored = session ? readStoredPasskey(session) : undefined;
+        if (!api || !stored || !passkeyAnswers(this.state, target)) {
+            return this.commentItem(item.num, write, idempotencyKey);
+        }
+        if (this.state.passkeyBusy) return false;
+        let approval: PasskeyApproval;
+        this.patch({ passkeyBusy: true });
+        try {
+            const journal = this.state.passkey?.journal;
+            if (!journal) throw new Error("This server isn't set up for passkeys.");
+            const user = await this.passkeyUserName(api);
+            const { nonce } = await api.approvalNonce();
+            const statement = await tapStatement(
+                { journal, user, keyId: stored.keyId, nonce, signedAt: Date.now() },
+                target,
+            );
+            approval = await signWithPasskey(this.passkeyCredential(stored), statement);
+        } catch (error) {
+            if (this.api === api) {
+                this.patch({ passkeyBusy: false, trackerError: passkeyFailureMessage(error) ?? errorMessage(error) });
+            }
+            return false;
+        }
+        if (this.api !== api) return false;
+        this.patch({ passkeyBusy: false });
+        const outcome = await this.postTrackerComment(item.num, { ...write, approval }, idempotencyKey, (error) =>
+            this.passkeyTapFailure(error, item),
+        );
+        if (!outcome.ok && outcome.reason !== undefined) this.patch({ trackerError: outcome.reason });
+        return outcome.ok;
+    }
+
+    /** Why the journal refused a passkey's tap, and what that changes here. */
+    private passkeyTapFailure(error: unknown, item: Pick<TrackerItem, "id" | "num">): string {
+        const code = error instanceof JournalApiError ? error.code : undefined;
+        const reason = error instanceof JournalApiError ? error.body?.reason : undefined;
+        if (code === "key_kind_not_allowed") {
+            // A policy refusal: this item is one a passkey cannot answer. Its buttons say so from now on.
+            this.patch({ passkeyRefusedItems: new Set([...(this.state.passkeyRefusedItems ?? []), item.id]) });
+        }
+        if (passkeyStateChanged(code, reason)) void this.loadApprovalKeys();
+        // The words changed under the tap: show the question as it is now.
+        if (code === "approval_invalid" && reason === "mismatch" && this.isSelectedTrackerItem(item.num)) {
+            void this.loadItem(item.num);
+        }
+        return passkeyFailureMessage(error) ?? commentFailureMessage(error);
     }
 
     /**
@@ -5805,6 +6121,7 @@ export class MatronJournalClient {
         id: number | string,
         body: TrackerCommentWrite,
         idempotencyKey?: string,
+        describe: (error: unknown) => string = commentFailureMessage,
     ): Promise<TrackerCommentOutcome> {
         const api = this.api;
         if (!api) return { ok: false };
@@ -5817,7 +6134,7 @@ export class MatronJournalClient {
             // the link to this tap alone: show it once.
             if (typeof link === "string" && link && this.api === api) this.patch({ mintedInviteLink: link });
         } catch (error) {
-            return this.api === api ? { ok: false, reason: commentFailureMessage(error) } : { ok: false };
+            return this.api === api ? { ok: false, reason: describe(error) } : { ok: false };
         }
         if (this.api !== api) return { ok: true };
         // Reflect the written item at once (a Seen tap closes a notice in the same write), so the
@@ -6654,6 +6971,9 @@ export class MatronJournalClient {
         // The new shell owns initial addresses and their canonical history entries.
         if (getLook("shell") !== "new") void this.openPathLink();
         void this.backfillRoomMembership();
+        // A browser that holds a passkey for this account learns at once whether this sign-in may
+        // use it; every other browser reads the keys only where they are shown.
+        if (readStoredPasskey(session)) void this.loadApprovalKeys();
     }
 
     /**

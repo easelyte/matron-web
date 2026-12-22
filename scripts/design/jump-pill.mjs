@@ -68,6 +68,18 @@ try {
                     await thinking.evaluate((el) => el.scrollWidth <= el.clientWidth),
                     `Thinking fits at ${width}px`,
                 );
+                assert.ok(
+                    await thinking.evaluate((el) => {
+                        // Glyph ink can extend below the line box without increasing scrollHeight.
+                        const text = document.createRange();
+                        text.selectNodeContents(el);
+                        return (
+                            el.scrollHeight <= el.clientHeight &&
+                            text.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom
+                        );
+                    }),
+                    `Thinking descenders fit inside the clip box at ${width}px`,
+                );
                 assert.deepEqual(await arrowSize(), roundArrow);
                 assert.equal(
                     await pill.locator(".mn_ChatJump_label").innerText(),
