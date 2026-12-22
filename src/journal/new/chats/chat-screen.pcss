@@ -3156,6 +3156,24 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+@media (hover: none) and (pointer: coarse) {
+    [data-look="new"] :where(.mj_EventTile[data-event-id], .mj_EventTile .mj_TurnBlock[data-event-id]) .mj_Markdown {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    [data-look="new"] .mj_EventTile .mj_Markdown[data-selecting] {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+
+    [data-look="new"] .mj_EventTile .mj_Markdown[data-selecting] button {
+        -webkit-user-select: none;
+        user-select: none;
+    }
+}
+
 [data-look="new"] .mj_QuoteReplySwipe {
     width: var(--matron-height-button);
     height: var(--matron-height-button);

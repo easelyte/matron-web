@@ -10,7 +10,7 @@ import { copyText } from "./clipboard";
 import { copyMessage } from "./copy-message";
 import type { RowContextMenu } from "./context-menu";
 import { copyFeedback, useFeedback } from "./feedback";
-import { ClipboardIcon, CodeBracketsIcon, MarkdownIcon } from "./icons";
+import { ClipboardIcon, CodeBracketsIcon, MarkdownIcon, SelectTextIcon } from "./icons";
 import { ReplyIcon } from "./reply-icon";
 import { asString, type JournalEvent } from "./types";
 import "./new/chats/event-row-menu.pcss";
@@ -33,6 +33,10 @@ export function EventRowMenu({
     const feedback = useFeedback();
     if (!menu.state) return null;
     const { target, left, top } = menu.state;
+    const selectable =
+        newLook && target.type === "text" && window.matchMedia?.("(pointer: coarse)").matches
+            ? menu.openerRef.current?.querySelector<HTMLElement>(".mj_Markdown")
+            : null;
     return (
         <div
             className={`mj_HeaderMenu mj_EventRowMenu${newLook ? "" : " mn_Menu_opaque"}`}
@@ -83,6 +87,20 @@ export function EventRowMenu({
                         <MarkdownIcon aria-hidden />
                         <span>Copy as Markdown</span>
                     </button>
+                    {selectable && (
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                menu.close();
+                                menu.selectText(selectable);
+                            }}
+                        >
+                            <SelectTextIcon aria-hidden />
+                            <span>Select text</span>
+                        </button>
+                    )}
                     <div className="mj_MenuSeparator" role="separator" />
                 </>
             )}

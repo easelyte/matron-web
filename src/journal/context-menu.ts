@@ -29,6 +29,7 @@ export interface RowContextMenu<T> {
     openerRef: React.MutableRefObject<HTMLElement | null>;
     open(target: T, left: number, top: number, opener: HTMLElement | null): void;
     close(restoreFocus?: boolean): void;
+    selectText(element: HTMLElement): void;
     rowHandlers(
         target: T,
         getRow: () => HTMLElement | null,
@@ -61,6 +62,33 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
     const controllerRef = useRef<LongPressController | undefined>(undefined);
     const pressScrollCleanupRef = useRef<() => void>(() => undefined);
     const didFireRef = useRef(false);
+    const selectionCleanupRef = useRef<() => void>(() => undefined);
+
+    const selectText = useCallback((element: HTMLElement) => {
+        const doc = element.ownerDocument;
+        const selection = doc.getSelection();
+        if (!selection) return;
+        selectionCleanupRef.current();
+        const range = doc.createRange();
+        range.selectNodeContents(element);
+        element.setAttribute("data-selecting", "");
+        const withinMessage = () => element.contains(selection.anchorNode) && element.contains(selection.focusNode);
+        const cleanup = () => {
+            element.removeAttribute("data-selecting");
+            doc.removeEventListener("selectionchange", onSelectionChange);
+            selectionCleanupRef.current = () => undefined;
+        };
+        const onSelectionChange = () => {
+            if (selection.isCollapsed || !withinMessage()) cleanup();
+        };
+        selectionCleanupRef.current = () => {
+            cleanup();
+            if (withinMessage()) selection.removeAllRanges();
+        };
+        doc.addEventListener("selectionchange", onSelectionChange);
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }, []);
 
     const open = useCallback((target: T, left: number, top: number, opener: HTMLElement | null) => {
         openerRef.current = opener;
@@ -87,6 +115,7 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
                     return;
                 }
                 didFireRef.current = true;
+                selectionCleanupRef.current();
                 const rect = row.getBoundingClientRect();
                 open(p.target, rect.right, rect.top, row);
             },
@@ -144,6 +173,7 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
         () => () => {
             controllerRef.current?.onPointerCancel();
             pressScrollCleanupRef.current();
+            selectionCleanupRef.current();
         },
         [],
     );
@@ -234,5 +264,5 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
         [close],
     );
 
-    return { state, menuRef, openerRef, open, close, rowHandlers, menuKeyDown };
+    return { state, menuRef, openerRef, open, close, selectText, rowHandlers, menuKeyDown };
 }
