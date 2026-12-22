@@ -1863,9 +1863,7 @@ const EMPTY_ID_SET: ReadonlySet<string> = new Set<string>();
  * disagree and no approximation of "is the parent a real top-level row" survives.
  */
 export interface SidebarIndex {
-    /** Every conversation id, archived or not — distinguishes archived-parent from orphan. */
-    allIds: Set<string>;
-    /** id → conversation. */
+    /** Every conversation by ID, including archived parents. */
     byId: Map<string, Conversation>;
     /** id → fully-resolved Active/Favorites placement (memoized, cycle-safe). */
     placement: Map<string, ChildSidebarPlacement>;
@@ -1907,12 +1905,8 @@ export function buildSidebarIndex(
     collapsedParentIds: ReadonlySet<string> = EMPTY_ID_SET,
     compactSubagents = false,
 ): SidebarIndex {
-    const allIds = new Set<string>();
     const byId = new Map<string, Conversation>();
-    for (const conversation of conversations) {
-        allIds.add(conversation.id);
-        byId.set(conversation.id, conversation);
-    }
+    for (const conversation of conversations) byId.set(conversation.id, conversation);
 
     const placement = new Map<string, ChildSidebarPlacement>();
     const parentsWithChildRows = new Set<string>();
@@ -1926,13 +1920,10 @@ export function buildSidebarIndex(
         // and resolution terminates. Not cached here; the outermost call caches the real value.
         if (resolving.has(conversation.id)) return "top-level";
 
-        if (!isSubChat(conversation)) {
-            placement.set(conversation.id, "top-level");
-            return "top-level";
-        }
         const parentId = conversation.parent_convo_id;
-        if (parentId == null || parentId === "" || parentId === conversation.id || !allIds.has(parentId)) {
-            placement.set(conversation.id, "top-level"); // orphan / missing parent → recovery
+        const parent = parentId ? byId.get(parentId) : undefined;
+        if (!parent || parent.id === conversation.id) {
+            placement.set(conversation.id, "top-level"); // no parent, or recover an orphan/self-reference
             return "top-level";
         }
         if (!compactSubagents && conversation.session_state !== "running") {
@@ -1942,8 +1933,7 @@ export function buildSidebarIndex(
         // Running child: nest ONLY under a real top-level row — the parent's ACTUAL resolved
         // placement, not an approximation. Archived parents are never hosts.
         resolving.add(conversation.id);
-        const parent = byId.get(parentId);
-        const parentIsTopLevelRow = parent != null && !archivedIds.has(parent.id) && resolve(parent) === "top-level";
+        const parentIsTopLevelRow = !archivedIds.has(parent.id) && resolve(parent) === "top-level";
         resolving.delete(conversation.id);
 
         // An ARCHIVED child is rendered in the Archived tab, never as a nested Active row, so it
@@ -1951,7 +1941,7 @@ export function buildSidebarIndex(
         // subagents" control that hides nothing (the render splice + the collapsed count already
         // skip archived children with `!archivedIds.has(child.id)`). Fall through to top-level;
         // archivedIds filters it out of Active regardless of placement.
-        if (parentIsTopLevelRow && parent != null && !archivedIds.has(conversation.id)) {
+        if (parentIsTopLevelRow && !archivedIds.has(conversation.id)) {
             // This is a real subagent child row for `parent` — record the host relationship
             // regardless of collapse (drives the menu gate + the collapsed-count affordance).
             parentsWithChildRows.add(parent.id);
@@ -1968,7 +1958,7 @@ export function buildSidebarIndex(
     };
 
     for (const conversation of conversations) resolve(conversation);
-    return { allIds, byId, placement, parentsWithChildRows };
+    return { byId, placement, parentsWithChildRows };
 }
 
 /**

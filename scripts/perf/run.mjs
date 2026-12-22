@@ -147,6 +147,7 @@ function bundleSizes() {
     }
     // The new look's drawings and primitives are shared by its lazy screens: one copy, never in startup.
     for (const module of [
+        "/src/journal/new/chats/titles.ts",
         "/src/journal/new/prototype-drawings.tsx",
         "/src/journal/new/prototype-icon.tsx",
         "/src/journal/new/primitives/primitives.tsx",

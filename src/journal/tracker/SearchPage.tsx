@@ -82,14 +82,19 @@ export function snippetBeyondTitle(snippet: string, heads: Array<string | null |
 }
 
 /** Conversations whose title or latest message holds every word of the query. */
-export function matchingConversations(conversations: Conversation[], query: string): Conversation[] {
+export function matchingConversations(
+    conversations: Conversation[],
+    query: string,
+    displayedTitle?: (conversation: Conversation) => string,
+): Conversation[] {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return [];
     return conversations
         .filter((c) => {
             // Title and latest-message snippet, as the Conversations search matches them.
             const text = `${c.title || ""} ${c.snippet || ""}`.toLowerCase();
-            return words.every((word) => text.includes(word));
+            const title = displayedTitle?.(c).toLowerCase();
+            return words.every((word) => text.includes(word) || title?.includes(word));
         })
         .slice(0, MAX_TITLE_HITS);
 }

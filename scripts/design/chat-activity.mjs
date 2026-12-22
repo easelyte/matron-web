@@ -264,7 +264,7 @@ for (const theme of ["light", "dark"]) {
     await settle();
     equal("resume text", await pill.textContent(), "Working · 3 min");
     equal("resumed interval", await timers(), 1);
-    await page.getByText("🐣 Invoice export", { exact: true }).click();
+    await page.getByText("Invoice export", { exact: true }).click();
     await pill.waitFor({ state: "detached" });
     await settle();
     equal("idle interval", await timers(), 0);
@@ -279,4 +279,7 @@ server.close();
 if (failures.length) {
     console.error(`chat activity: ${failures.length} failure(s) across ${checked} checks\n${failures.join("\n")}`);
     if (strict) process.exit(1);
-} else console.log(`chat activity: ${checked} checks: fixed pill geometry, elapsed text, visibility-aware clock and dot wave`);
+} else
+    console.log(
+        `chat activity: ${checked} checks: fixed pill geometry, elapsed text, visibility-aware clock and dot wave`,
+    );

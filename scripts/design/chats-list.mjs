@@ -53,7 +53,6 @@ export const PARTS = {
     boxChip: { app: ".mn_BoxFilter_chip", proto: ".bxsc > button" },
     section: { app: ".mj_ConversationListGroup_label", proto: ".scroll .sec" },
     row: { app: ".mn_ChatRow", proto: ".crow" },
-    avatar: { app: ".mn_ChatRow .mn_ChatAvatar", proto: ".crow .ava" },
     rowTitle: { app: ".mn_ChatRow_title", proto: ".crow .t" },
     rowMeta: { app: ".mn_ChatRow_meta > *", proto: ".crow .cmeta > *" },
     rowPreview: { app: ".mn_ChatRow_text:not(.mn_ChatRow_unread) .mn_ChatRow_preview", proto: ".crow .snip:not(.unr)" },
@@ -126,13 +125,7 @@ export const MEASURES = {
         ["height", 2],
         ["borderRadius", 1],
     ],
-    avatar: [
-        ["left", 1],
-        ["width", 1],
-        ["insetRing", 0],
-    ],
     rowTitle: [
-        ["left", 1],
         ["fontSize", 0.5],
         ["fontWeight", 0],
     ],
@@ -234,26 +227,15 @@ async function measure(browser, url, platform, side) {
         // The demo's API rate limits chat belongs to a device missing from the snapshot roster.
         const fallback = page.locator(".mn_ChatRow").filter({ hasText: "API rate limits" });
         const chip = fallback.locator(".mn_ChatRow_box");
-        const avatar = fallback.locator(".mn_ChatAvatar");
-        if (
-            (await chip.textContent()) !== "birch" ||
-            (await avatar.textContent()) !== "B" ||
-            (await chip.getAttribute("data-box")) !== (await avatar.getAttribute("data-box"))
-        ) {
-            throw new Error("Chat on a box missing from the roster must show its device name and matching avatar");
+        if ((await chip.textContent()) !== "birch") {
+            throw new Error("Chat on a box missing from the roster must show its device name");
         }
-    }
-    if (side === "app") {
         const durable = page.locator(".mn_ChatRow").filter({ hasText: "Staging deploy" });
-        const chip = durable.locator(".mn_ChatRow_box");
-        const avatar = durable.locator(".mn_ChatAvatar");
         if (
-            (await chip.textContent()) !== "box-g" ||
-            (await avatar.textContent()) !== "B" ||
-            (await chip.getAttribute("data-box")) !== (await avatar.getAttribute("data-box")) ||
+            (await durable.locator(".mn_ChatRow_box").textContent()) !== "box-g" ||
             (await page.locator(".mn_BoxFilter_chip").filter({ hasText: "box-g" }).count()) !== 1
         ) {
-            throw new Error("Chat on a deleted box must show its stored name, matching avatar and filter chip");
+            throw new Error("Chat on a deleted box must show its stored name and filter chip");
         }
     }
     const values = await page.evaluate(readParts, {

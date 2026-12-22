@@ -87,6 +87,11 @@ import {
     chatsDemoHeaderData,
     chatsDemoItems,
     chatsDemoTasks,
+    chatsRowStudy,
+    chatsRowStudyItems,
+    ROW_STUDY_AGENTS,
+    ROW_STUDY_NEW,
+    ROW_STUDY_SELECTED,
 } from "./chats-demo";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
 import {
@@ -1197,7 +1202,8 @@ function mountChats(): void {
                     .map((event) => ({ convo_id: event.convo_id, seq: event.seq })),
             }),
         };
-    const coordinatorPicture = params.get("coordinator-picture") === "1";
+    const rowStudy = params.has("rowStudy");
+    const coordinatorPicture = rowStudy || params.get("coordinator-picture") === "1";
     const pictureId = "fixture-coordinator-picture";
     if (coordinatorPicture) {
         const picture = new URL("./coordinator-picture.webp", import.meta.url);
@@ -1214,7 +1220,7 @@ function mountChats(): void {
     }
     // The Media, files and links sheet reads the open chat's events.
     stub.conversationEvents = async () => client.getSnapshot().events;
-    const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
+    const selected = params.get("chat") ?? (rowStudy ? ROW_STUDY_SELECTED : CHATS_DEMO_SELECTED);
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.
     const requestedCard = params.get("sharing-card");
@@ -1646,6 +1652,26 @@ function mountChats(): void {
               }
             : {}),
     };
+    if (rowStudy) {
+        state.conversations = chatsRowStudy();
+        state.agents = ROW_STUDY_AGENTS;
+        state.agentDevices = ROW_STUDY_AGENTS;
+        state.journalPins = [];
+        state.inboxItems = chatsRowStudyItems();
+        state.newConversationIds = new Set([ROW_STUDY_NEW]);
+        if (selected === ROW_STUDY_NEW) {
+            const { conversationMissions } = chatsDemoHeaderData(false, false);
+            state.conversationMissions = {
+                convoId: selected,
+                links: conversationMissions.links.map((link) => ({
+                    ...link,
+                    num: 23,
+                    title: "Ops",
+                    origin_convo_id: selected,
+                })),
+            };
+        }
+    }
     if (params.has("eventRows")) {
         let seq = 0;
         const event = (type: string, payload: JournalEvent["payload"]): JournalEvent => ({

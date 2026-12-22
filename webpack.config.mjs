@@ -44,7 +44,7 @@ class VersionAssetPlugin {
 
 // Lazy chunks fetched on first use rather than at idle, by webpackChunkName. They go in the shell
 // so an installed app can still open them offline.
-const SHELL_ON_FIRST_USE = ["media-viewer"];
+const SHELL_ON_FIRST_USE = ["media-viewer", "keyboard"];
 
 // Writes the offline shell list into sw.js: the page ("./"), the main entry's bundles, the
 // chunks named in SHELL_ON_FIRST_USE and the woff2 fonts, all with content hashes (shell-list.mjs).
@@ -176,7 +176,7 @@ export default (_environment, arguments_) => {
                     // Share the small data and form helpers without pulling tracker screens or
                     // dialog styles into sign-in, project and settings chunks.
                     sharedModels: {
-                        name: "shared-models",
+                        name: "models",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/](?:password-rules\.ts|use-passkey\.ts|ops[\\/]model\.ts|new[\\/](?:projects[\\/]model\.ts|sharing[\\/]share-model\.ts|signin[\\/]step-context\.tsx))$/,
                         minChunks: 2,
@@ -215,7 +215,7 @@ export default (_environment, arguments_) => {
                     // Keep the small item skin component with them; its consumers are a
                     // subset of their consumers, so this doesn't widen the stylesheet's reach.
                     newLookStylesShared: {
-                        name: "content-skin",
+                        name: "content",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]ItemSkin\.tsx|new[\\/](?:rich-text|composer|composer-drop)\.pcss)$/,
                         minChunks: 2,
@@ -251,7 +251,7 @@ export default (_environment, arguments_) => {
                     // Keep the scoped preview styles with it instead of adding another
                     // independent runtime chunk mapping.
                     previewStylesShared: {
-                        name: "preview-shared",
+                        name: "preview",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/]new[\\/]file-preview[\\/](?:place\.ts|(?:preview-chrome|file-card)\.pcss)$/,
                         minChunks: 2,
@@ -267,13 +267,13 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
-                    // Share the new look's drawings, primitive styles, variant context and
+                    // Share the new look's drawings, chat titles, primitive styles, variant context and
                     // colour variables across lazy screens. Keep the imports at the look
                     // boundaries; putting the small modules here avoids extra chunk metadata.
                     newLookShared: {
                         name: "new-look-shared",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/]boxes\.pcss|legacy-palette\.pcss))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/](?:boxes\.pcss|titles\.ts)|legacy-palette\.pcss))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,

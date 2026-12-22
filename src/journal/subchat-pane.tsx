@@ -79,7 +79,7 @@ export function SubChatPane({
     const child = conversations.find((conversation) => conversation.id === childId);
     const siblings = useMemo(() => childrenOf(conversations, parentId), [conversations, parentId]);
     // An id that is not (yet) among the children still opens: its header says "Subagent".
-    const title = child ? displayTitle(child) : "Subagent";
+    const title = child ? (chatsSkin?.headerChatTitle(client.getSnapshot(), child) ?? displayTitle(child)) : "Subagent";
     const running = child ? child.session_state === "running" : true;
 
     // Tagged with the subagent they belong to, so switching never shows the previous one's rows.

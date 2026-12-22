@@ -23,8 +23,7 @@ const modes = [
     ["phone", 390, 390],
 ];
 
-// Measured on fork main with the same fixtures, browser and frozen clock.
-// The wrapped titles are intentionally taller; the reference is the same in both themes.
+// Check the state line and badge baselines with a frozen clock in both themes.
 const fixtures = [
     ["Pinned review", "Waiting for you", true],
     ["Parent chat", "Running", true],
@@ -107,7 +106,6 @@ try {
                             probe.remove();
                             return value;
                         };
-                        const boxLabel = box.querySelector("span") || box;
                         return {
                             height: el.getBoundingClientRect().height,
                             rowTop: el.getBoundingClientRect().top,
@@ -132,15 +130,9 @@ try {
                             },
                             rowLabel: el.getAttribute("aria-label"),
                             boxDot: getComputedStyle(box, "::before").content,
-                            boxWidth: boxLabel.clientWidth,
-                            boxNatural: boxLabel.scrollWidth,
-                            agentWidth: agent.clientWidth,
-                            agentNatural: agent.scrollWidth,
-                            agentStyle: [
-                                getComputedStyle(agent).minWidth,
-                                getComputedStyle(agent).overflow,
-                                getComputedStyle(agent).textOverflow,
-                            ],
+                            boxFits: box.scrollWidth <= box.clientWidth,
+                            boxEllipsis: getComputedStyle(box).textOverflow,
+                            hasAgent: Boolean(agent),
                             badges: bounds(badges),
                             badgeChildren: badges ? [...badges.children].map((n) => n.className) : [],
                             time: bounds(get("time")),
@@ -154,25 +146,10 @@ try {
                     });
                     const assert = (ok, label) => check(ok, name + ": " + label);
                     const noPreview = name === "No preview" || name === "No text";
-                    const longTitle = name === "Documentation implementation compatibility configuration";
-                    const wrapped = mode === "narrow" && name === "Long metadata with helpers";
-                    const mainHeight = noPreview
-                        ? 57.39
-                        : longTitle
-                          ? mode === "narrow"
-                              ? 123.95
-                              : mode === "phone"
-                                ? 95.39
-                                : 90.17
-                          : wrapped
-                            ? 90.17
-                            : mode === "phone"
-                              ? 75.89
-                              : 73.28;
+                    const mainHeight = noPreview ? 57.39 : mode === "phone" ? 75.89 : 73.28;
                     assert(near(actual.height, mainHeight, 0.5), `main height ${mainHeight} (got ${actual.height})`);
                     assert(actual.preview !== noPreview, "preview presence");
-                    if (wrapped || longTitle)
-                        assert(near(actual.titleLines, longTitle && mode === "narrow" ? 4 : 2, 0.05), "wrapped title");
+                    assert(near(actual.titleLines, 1, 0.05), "single-line title");
                     assert(
                         actual.dot.first &&
                             actual.dot.role === "img" &&
@@ -248,19 +225,10 @@ try {
                     } else if (!hasSubs) {
                         assert(actual.pad === 0, "no reservation without count");
                     }
-                    if (name.startsWith("Long metadata") || name === "Review workspace") {
-                        assert(actual.agentStyle.join() === "0px,hidden,ellipsis", "agent can ellipsize");
-                        assert(
-                            actual.boxWidth >= actual.boxNatural || actual.agentWidth <= 1,
-                            "box only yields after agent",
-                        );
-                        if (mode === "default" && name === "Review workspace") {
-                            assert(actual.boxWidth >= actual.boxNatural, "long box fully visible at default");
-                            assert(actual.agentWidth < actual.agentNatural, "agent yields before long box");
-                        }
-                        console.log(
-                            `${mode} ${theme} ${name}: box ${actual.boxWidth}/${actual.boxNatural}px, agent ${actual.agentWidth}/${actual.agentNatural}px`,
-                        );
+                    assert(!actual.hasAgent, "no model label in regular rows");
+                    assert(actual.boxEllipsis === "ellipsis", "box can ellipsize");
+                    if (mode === "default" && name === "Review workspace") {
+                        assert(actual.boxFits, "long box fully visible at default");
                     }
                 }
                 check(!errors.length, "no page errors");
