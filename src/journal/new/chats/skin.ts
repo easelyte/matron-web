@@ -81,6 +81,7 @@ export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
 export { chatQuiet, coordinatorQuiet, quietNoticeFailure, quietSystemEvent, quietTranscript } from "./quiet-system";
 export { eventRowDecoration, quietFold, quietLine, quietNoticePresentation } from "./QuietLine";
+export { permissionCardDetails } from "./event-labels";
 export { FeedbackHost } from "./FeedbackHost";
 export {
     estimateHeaderFit,

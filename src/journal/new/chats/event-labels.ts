@@ -7,6 +7,86 @@ Please see LICENSE files in the repository root for full details.
 
 import { systemNotice } from "../../system-notice";
 import { asString, isObject, type JournalEvent } from "../../types";
+import { isPersonSender } from "../../room-sender";
+
+const permissionChoice = /^perm:[0-9a-f-]{36}:(allow|always|deny)$/;
+const permissionReply =
+    /^\s*(?:✅ Always allowing (.+) for this session\.|(?:✅ Allowed once: |Allowed for this session: |Allowed once: )(.*)|(?:⛔ Denied: |Denied: )(.*))/u;
+
+export function permissionPrompt(event: JournalEvent) {
+    const { options, permission, question } = event.payload;
+    if (
+        event.type !== "prompt" ||
+        !Array.isArray(options) ||
+        !options.length ||
+        !options.every((option) => isObject(option) && permissionChoice.test(asString(option.value)))
+    )
+        return;
+    const raw = asString(question);
+    const details = /(?:wants to run (\S+)[^\r\n]*|^Details:[ \t]*\r?\n([^\r\n]+))(?:\r?\n|$)/m.exec(raw);
+    const tool =
+        (isObject(permission) ? asString(permission.tool).trim() : "") || (details?.[1] || details?.[2] || "").trim();
+    return {
+        tool,
+        input: isObject(permission) ? permission.input : undefined,
+        rawInput: details ? raw.slice(details.index + details[0].length) : "",
+    };
+}
+
+function permissionToolName(tool: string, includeAction: boolean): string {
+    if (tool === "Bash") return "a command";
+    const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
+    if (!mcp) return tool;
+    const server = mcp[1].replace(/^claude_ai_/, "").replaceAll("_", " ");
+    return includeAction ? `${server} (${mcp[2].replaceAll("_", " ")})` : server;
+}
+
+export function permissionCardDetails(event: JournalEvent) {
+    const prompt = permissionPrompt(event);
+    if (!prompt) return;
+    const { tool, input, rawInput } = prompt;
+    let command = tool === "Bash" && isObject(input) ? asString(input.command) : "";
+    if (tool === "Bash" && !command && rawInput) {
+        try {
+            const parsed: unknown = JSON.parse(rawInput);
+            if (isObject(parsed)) command = asString(parsed.command);
+        } catch {
+            // Older questions can contain unstructured input. The raw text is still available.
+        }
+    }
+    return { title: `Allow ${permissionToolName(tool, true) || "this request"}?`, command };
+}
+
+export function permissionReplyNotice(event: JournalEvent) {
+    const { notice } = event.payload;
+    return event.type === "text" && isObject(notice) && notice.kind === "permission" ? notice : undefined;
+}
+
+export function permissionReplyLabel(event: JournalEvent, followsPrompt: boolean): string | undefined {
+    if (event.type !== "text") return;
+    const notice = permissionReplyNotice(event);
+    const untaggedAgent =
+        followsPrompt &&
+        !event.payload.notice &&
+        (event.sender === "agent" ||
+            event.sender.startsWith("agent:") ||
+            (isPersonSender(event.sender) && event.payload.via === "agent"));
+    if (!notice && !untaggedAgent) return;
+    const match = permissionReply.exec(asString(event.payload.body));
+    if (!notice && !match) return;
+    const verdict = asString(notice?.verdict) || (match && (match[3] === undefined ? "allow" : "deny")) || "";
+    return permissionAnswerLabel(
+        asString(notice?.tool) || (match?.[1] ?? match?.[2] ?? match?.[3] ?? "").trim(),
+        verdict,
+    );
+}
+
+export function permissionAnswerLabel(tool: string, choice?: string): string {
+    const verdict = choice?.trim().toLowerCase() || "";
+    const decision = permissionChoice.exec(verdict)?.[1] ?? verdict;
+    const status = /^(?:deny|denied)$/.test(decision) ? "Denied" : /^(?:allow|always)/.test(decision) ? "Allowed" : "";
+    return status ? `${status} ${permissionToolName(tool, false) || "a permission request"}` : "Permission answered";
+}
 
 function durationSeconds(text: string): number {
     let seconds = 0;

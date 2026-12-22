@@ -5220,6 +5220,7 @@ function PromptCard({
     isReadOnly?: boolean;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
+    const onPermissionAnswer = useContext(QuietPermissionAnswer);
     const reminderFailure = asString(event.payload.quietReminderFailure);
     isReadOnly ||= !!reminderFailure;
     const [freeText, setFreeText] = useState("");
@@ -5250,6 +5251,7 @@ function PromptCard({
     // every ticked option's value, in option order, joined by ", " — the reply the other apps send.
     const pickMany = !permission && event.payload.mode === "pick_many" && options.length > 0;
     const resolved = answered || (!permission && locallyAnswered);
+    const permissionDetails = !resolved && onPermissionAnswer ? skin?.permissionCardDetails(event) : undefined;
     const expiresAt =
         typeof event.payload.expires_at === "number" && Number.isFinite(event.payload.expires_at)
             ? event.payload.expires_at
@@ -5263,8 +5265,11 @@ function PromptCard({
     const answer = (choice?: string, text?: string): void => {
         if (disabled) return;
         if (client.sendPromptReply(event.seq, choice, text)) {
-            setLocallyAnswered(true);
-            setConfirmationTimedOut(false);
+            if (permissionDetails) onPermissionAnswer?.(event, choice);
+            else {
+                setLocallyAnswered(true);
+                setConfirmationTimedOut(false);
+            }
         }
     };
     const normalizedAnsweredChoice = answeredChoice?.trim().toLocaleLowerCase();
@@ -5329,9 +5334,26 @@ function PromptCard({
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     {permission ? <PromptTerminalGlyph /> : <PromptMailGlyph />}
                 </span>
-                <span className="mj_PromptQuestion" id={questionId}>
-                    {question}
-                </span>
+                {permissionDetails ? (
+                    <div>
+                        <span className="mj_PromptQuestion" id={questionId}>
+                            {permissionDetails.title}
+                        </span>
+                        {permissionDetails.command && (
+                            <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                                <code>{permissionDetails.command}</code>
+                            </div>
+                        )}
+                        <details>
+                            <summary>Details</summary>
+                            <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{question}</div>
+                        </details>
+                    </div>
+                ) : (
+                    <span className="mj_PromptQuestion" id={questionId}>
+                        {question}
+                    </span>
+                )}
             </div>
             {reminderFailure && <div role="alert">{reminderFailure}</div>}
             {!isReadOnly && !resolved && pickMany && (
@@ -5708,6 +5730,9 @@ function SpawnOutcomeRow({ client, event }: { client: MatronJournalClient; event
 }
 
 const QuietTimeline = React.createContext(false);
+const QuietPermissionAnswer = React.createContext<((event: JournalEvent, choice?: string) => void) | undefined>(
+    undefined,
+);
 
 /** A tagged bridge notice: icon, summary and time on one line; the full text when opened. */
 function SystemNoticeRow({
@@ -7972,12 +7997,19 @@ function Timeline({
     );
     const { value: mediaViewerValue, viewer, close: closeViewer } = useMediaViewerState(client, mediaCorpus);
     selectedConversationId.current = state.selectedConversationId;
+    const [localPermissionAnswers, setLocalPermissionAnswers] = useState<ReadonlyMap<string, { choice?: string }>>(
+        () => new Map(),
+    );
+    const answerQuietPermission = useCallback((event: JournalEvent, choice?: string): void => {
+        setLocalPermissionAnswers((current) => new Map(current).set(`${event.convo_id}:${event.seq}`, { choice }));
+    }, []);
 
     useEffect(() => {
         menu.close();
         menu.clearSelection();
         setSourceEvent(undefined);
         closeViewer();
+        setLocalPermissionAnswers((current) => (current.size ? new Map() : current));
     }, [state.selectedConversationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const historyScrollAnchor = useRef<
@@ -8077,14 +8109,21 @@ function Timeline({
         coordinatorDecisions,
     ]);
     const username = state.session?.username;
+    const quietAnswers = useMemo(
+        () =>
+            localPermissionAnswers.size
+                ? new Map([...localPermissionAnswers, ...answeredPromptReplies])
+                : answeredPromptReplies,
+        [localPermissionAnswers, answeredPromptReplies],
+    );
     const quietPlan = useMemo(
         () =>
             quietCoordinator
-                ? chatsSkin.coordinatorQuiet(transcript, username, batchQuiet, state.events)
+                ? chatsSkin.coordinatorQuiet(transcript, username, batchQuiet, state.events, quietAnswers)
                 : batchQuiet
-                  ? chatsSkin.chatQuiet(transcript, state.events)
+                  ? chatsSkin.chatQuiet(transcript, state.events, quietAnswers)
                   : undefined,
-        [quietCoordinator, batchQuiet, chatsSkin, transcript, username, state.events],
+        [quietCoordinator, batchQuiet, chatsSkin, transcript, username, state.events, quietAnswers],
     );
     const visibleEvents = quietPlan?.events ?? transcript;
     const timeline = useMemo(
@@ -9241,7 +9280,9 @@ function Timeline({
                     <StructuredChatEvents.Provider value={batchQuiet}>
                         <QuietFolds.Provider value={quietMode && quietCoordinator}>
                             <LatestAgentReply.Provider value={latestAgentReply}>
-                                {timelineMain}
+                                <QuietPermissionAnswer.Provider value={batchQuiet ? answerQuietPermission : undefined}>
+                                    {timelineMain}
+                                </QuietPermissionAnswer.Provider>
                             </LatestAgentReply.Provider>
                         </QuietFolds.Provider>
                     </StructuredChatEvents.Provider>
