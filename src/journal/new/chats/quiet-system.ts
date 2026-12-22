@@ -331,7 +331,10 @@ type PromptAnswers = ReadonlyMap<string, { choice?: string }>;
 function permissionFolds(all: readonly JournalEvent[], answered?: PromptAnswers) {
     const prompts = new Set<string>();
     const labels = new Map<string, string>();
+    const drop = new Set<string>();
     const waiting = new Map<string, number>();
+    // Answered prompts' labels per conversation: a reply with the same label repeats the answer, so it is dropped.
+    const shown = new Map<string, string[]>();
     for (const event of all) {
         const { convo_id, seq } = event;
         const key = `${convo_id}:${seq}`;
@@ -341,17 +344,26 @@ function permissionFolds(all: readonly JournalEvent[], answered?: PromptAnswers)
             prompts.add(key);
             waiting.set(convo_id, pending + 1);
             const answer = answered?.get(key);
-            if (answer) labels.set(key, permissionAnswerLabel(prompt.tool, answer.choice));
+            if (answer) {
+                const answerLabel = permissionAnswerLabel(prompt.tool, answer.choice);
+                labels.set(key, answerLabel);
+                shown.set(convo_id, [...(shown.get(convo_id) ?? []), answerLabel]);
+            }
             continue;
         }
         const label = permissionReplyLabel(event, pending > 0);
         if (label) {
-            labels.set(key, label);
+            const answers = shown.get(convo_id);
+            const at = answers?.indexOf(label) ?? -1;
+            if (at >= 0) {
+                drop.add(key);
+                answers!.splice(at, 1);
+            } else labels.set(key, label);
             // Each prompt supplies context for one legacy acknowledgement in its conversation.
             if (pending > 0) waiting.set(convo_id, pending - 1);
         }
     }
-    return { prompts, labels };
+    return { prompts, labels, drop };
 }
 
 /** Each folded seq maps to its run, whose first event anchors the disclosure. */
@@ -371,6 +383,7 @@ function foldBackground(
         const { convo_id, seq, type, payload } = original;
         if (type === "prompt_reply" && permissions?.prompts.has(`${convo_id}:${asNumber(payload.target_seq, NaN)}`))
             continue;
+        if (permissions?.drop.has(`${convo_id}:${seq}`)) continue;
         const label = permissions?.labels.get(`${convo_id}:${seq}`);
         const event: JournalEvent = label
             ? {
