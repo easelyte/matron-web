@@ -95,12 +95,10 @@ export function MessageCornerActions({
 }
 
 /**
- * The chat's 36px avatar: the box's initial in the box colour, or the chat glyph for a room, with
- * the rotating ring while the agent runs.
+ * The chat's 36px avatar: a box or Coordinator picture, or the room glyph, with a ring while running.
  */
 export function ChatAvatar({
     client,
-    boxName,
     boxAvatar,
     room = false,
     peopleRoom = false,
@@ -108,18 +106,16 @@ export function ChatAvatar({
     running = false,
 }: {
     client?: MatronJournalClient;
-    boxName?: string;
     boxAvatar?: string | null;
     room?: boolean;
     peopleRoom?: boolean;
     coordinator?: boolean;
     running?: boolean;
-}): React.ReactElement {
-    const slot = boxName ? boxSlot(boxName) : undefined;
+}): React.ReactElement | null {
+    if (!coordinator && !room && !boxAvatar) return null;
     return (
         <span
             className={`mn_ChatAvatar${coordinator ? " mn_CoordinatorAvatar" : ""}${room ? " mn_ChatAvatar_room" : ""}${running ? " mn_RunRing" : ""}`}
-            data-box={room || coordinator ? undefined : slot}
             aria-hidden="true"
         >
             {coordinator ? (
@@ -127,7 +123,7 @@ export function ChatAvatar({
             ) : room ? (
                 <PrototypeIcon name={peopleRoom ? "users" : "agentRoom"} />
             ) : (
-                <Avatar client={client} mediaId={boxAvatar} fallback={boxInitial(boxName)} />
+                <Avatar client={client} mediaId={boxAvatar} />
             )}
         </span>
     );
@@ -170,6 +166,7 @@ export function ChatHeaderMeta({
     missionChip,
     agent,
     model,
+    modelLabel,
     effort,
     workdir,
     room = false,
@@ -184,6 +181,7 @@ export function ChatHeaderMeta({
     /** "Claude" or "Codex"; the desktop row only. */
     agent?: string;
     model?: string;
+    modelLabel?: string;
     effort?: string | null;
     workdir?: string;
     room?: boolean;
@@ -194,7 +192,7 @@ export function ChatHeaderMeta({
         hidden
             ? { "data-header-item": key, "data-header-tail": tail === key ? "" : undefined, hidden: hidden.has(key) }
             : {};
-    const modelText = model ? modelEffortLine(model, effort) : room ? "Agent room" : undefined;
+    const modelText = modelLabel ?? (model ? modelEffortLine(model, effort) : room ? "Agent room" : undefined);
     return (
         <>
             {(boxName || busy) && (
@@ -216,7 +214,11 @@ export function ChatHeaderMeta({
                 </span>
             )}
             {modelText && (
-                <span className="mn_ChatMeta_part mn_ChatMeta_model" title={modelText} {...fit("model")}>
+                <span
+                    className={`mn_ChatMeta_part mn_ChatMeta_model${modelLabel ? " mn_ChatMeta_modelLabel" : ""}`}
+                    title={modelText}
+                    {...fit("model")}
+                >
                     {modelText}
                 </span>
             )}
@@ -321,9 +323,26 @@ export function StopGlyph(): React.ReactElement {
     // The floating stop control draws a filled square (prototype r15a stopBtn), not the
     // outlined "stop" from the icon sheet.
     return (
-        <Icon className="mn_StopGlyph" strokeWidth="1.5" aria-hidden="true">
-            <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" />
-        </Icon>
+        <>
+            <svg className="mn_StopRing" viewBox="0 0 36 36" aria-hidden="true">
+                <circle className="mn_StopRing_track" cx="18" cy="18" r="17" />
+                <g className="mn_StopRing_arc">
+                    <circle cx="18" cy="18" r="17" pathLength="4" strokeDasharray="1 3" strokeDashoffset="1.5" />
+                    <circle
+                        cx="18"
+                        cy="18"
+                        r="17"
+                        pathLength="4"
+                        strokeDasharray="1 3"
+                        strokeDashoffset="0.5"
+                        opacity="0.45"
+                    />
+                </g>
+            </svg>
+            <Icon className="mn_StopGlyph" strokeWidth="1.5" aria-hidden="true">
+                <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" />
+            </Icon>
+        </>
     );
 }
 

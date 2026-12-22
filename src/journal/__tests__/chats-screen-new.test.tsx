@@ -167,10 +167,13 @@ describe("new chat screen", () => {
             "blob:picture-1",
         ]);
         expect(container.querySelector(".mn_ChatRow .mj_AvatarImage")).toBeNull();
-        expect(body().querySelector(".mn_ChatAvatar img")).not.toBeNull();
+        const avatar = body().querySelector(".mn_ChatAvatar")!;
+        expect(avatar.querySelector("img")?.src).toBe("blob:picture-1");
+        expect(avatar.classList.contains("mn_RunRing")).toBe(true);
 
         await act(async () => patchState(client, { boxAvatars: { 7: null } }));
         expect(container.querySelector(".mj_AvatarImage")).toBeNull();
+        expect(body().querySelector(".mn_ChatAvatar")).toBeNull();
         expect([...senders()].map((sender) => sender.textContent)).toEqual(["O", "O"]);
         expect(container.querySelector(".mn_ChatRow .mj_AvatarImage")).toBeNull();
         preview.mockRestore();
@@ -817,18 +820,9 @@ describe("new chat screen", () => {
         });
         expect(body().getAttribute("data-look")).toBe("new");
 
-        // Header: avatar with the box initial and the running ring, then box · agent · model · folder.
-        const avatar = container.querySelector(".mj_ChatHeader .mn_ChatAvatar")!;
-        expect(avatar.textContent).toBe("B");
-        expect(avatar.classList.contains("mn_RunRing")).toBe(true);
-        expect(avatar.getAttribute("data-box")).toMatch(/^[1-7]$/);
+        expect(container.querySelector(".mj_ChatHeader .mn_ChatAvatar")).toBeNull();
         const meta = container.querySelector(".mj_ChatHeader .mj_HeaderMeta")!;
-        expect([...meta.children].map((part) => part.textContent)).toEqual([
-            "box-a",
-            "Claude",
-            "Opus · high",
-            "/srv/app",
-        ]);
+        expect([...meta.children].map((part) => part.textContent)).toEqual(["box-a", "Opus 4", "/srv/app"]);
 
         // Controls in the new order, search first.
         const controls = [...container.querySelectorAll(".mj_HeaderControls button")].map((button) =>
@@ -3193,14 +3187,31 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         ["quiet", false],
         ["standard", false],
         ["developer", true],
-    ] as const)("keeps only the box name on the header's second line in %s: details %s", async (mode, details) => {
-        setPane(1440, 1440);
-        await render({ sessionStatus: STATUS, userSettings: { notices: true, display_mode: mode } });
+    ] as const)("shows box and model on desktop in %s: folder %s", async (mode, details) => {
+        setPane(763, 1280);
+        await render({
+            agents: [{ device_id: 7, name: "fantin main vps" }],
+            sessionStatus: { ...STATUS, model: "claude-opus-5-5[1m]" },
+            userSettings: { notices: true, display_mode: mode },
+        });
         await lookOn();
         const meta = header().querySelector(".mj_HeaderMeta")!;
-        expect(meta.querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
-        expect(meta.querySelector(".mn_ChatMeta_part") !== null).toBe(details);
-        expect(meta.textContent?.includes("Opus")).toBe(details);
+        expect(meta.querySelector(".mn_ChatMeta_box")?.textContent).toBe("fantin main vps");
+        const model = meta.querySelector(".mn_ChatMeta_box + .mn_ChatMeta_model:not([hidden])");
+        expect(model?.textContent).toBe("Opus 5.5");
+        expect(meta.querySelector(".mn_ChatMeta_path") !== null).toBe(details);
+    });
+
+    it("uses the current session backend when it identifies Codex, and omits an unknown model", async () => {
+        setPane(763, 1280);
+        const client = await render({
+            sessionStatus: undefined,
+            conversations: [{ ...CONVERSATION, agent_kind: "codex" }],
+        });
+        await lookOn();
+        expect(header().querySelector(".mn_ChatMeta_model")?.textContent).toBe("Codex");
+        await act(async () => patchState(client, { conversations: [CONVERSATION] }));
+        expect(header().querySelector(".mn_ChatMeta_model")).toBeNull();
     });
 
     it("keeps the header box name when only the conversation remembers it", async () => {
@@ -3210,7 +3221,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
     });
 
-    it("gives the model and effort their own segment beside the box name on a Developer phone", async () => {
+    it("keeps the box name on a Developer phone without the desktop model", async () => {
         const boxName = "a-long-box-name-for-a-narrow-header";
         setPane(320, 320);
         await render({
@@ -3222,9 +3233,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await settle();
         const meta = header().querySelector(".mj_HeaderMeta")!;
         expect(meta.querySelector(".mn_ChatMeta_boxName")?.textContent).toBe(boxName);
-        const model = meta.querySelector(".mn_ChatMeta_box + .mn_ChatMeta_model");
-        expect(model?.textContent).toBe("Opus · Adaptive");
-        expect(model?.getAttribute("title")).toBe("Opus · Adaptive");
+        expect(meta.querySelector(".mn_ChatMeta_model")).toBeNull();
     });
 
     it("identifies the owning box on a room header as well as a regular chat", async () => {
@@ -3945,17 +3954,9 @@ describe("new chat screen: the message bar", () => {
 describe("new chat screen: header styles", () => {
     const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
 
-    it("draws the header initial on the surface with a hairline ring", () => {
+    it("draws the header avatar on the surface with a hairline ring", () => {
         expect(css).toMatch(
             /\.mn_ChatAvatar \{[^}]*background: var\(--matron-surface-card\);[^}]*box-shadow: inset 0 0 0 var\(--matron-border-hair\) var\(--matron-line-default\);/,
-        );
-    });
-
-    it("lets the phone model and effort shrink with an ellipsis after the box name", () => {
-        expect(css).toMatch(/\.mj_HeaderMeta:has\(> \.mn_ChatMeta_box \+ \.mn_ChatMeta_model\) \{\s*column-gap: 0;/);
-        expect(css).toMatch(/\.mn_ChatMeta_box \+ \.mn_ChatMeta_model \{\s*text-indent: var\(--matron-space-3\);/);
-        expect(css).toMatch(
-            /\.mn_ChatMeta_model \{\s*flex: 0 1 auto;\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/,
         );
     });
 
@@ -4018,14 +4019,14 @@ describe("new chat screen: message bar styles", () => {
     });
 
     it("turns the running ring round Stop, keeps an empty Send at full colour, and draws no line on the bar", () => {
-        expect(css).toMatch(/\.mj_StopTurn::after \{[^}]*animation: mn-ring-spin/);
+        expect(css).toMatch(/\.mn_StopRing_arc \{[^}]*animation: mn-ring-spin/);
         expect(css).toMatch(/\.mj_ComposerSend:disabled \{\s*opacity: 1;/);
         expect(css).not.toMatch(/\.mj_Composer_wrapper\[data-running\]::after/);
     });
 
     it("gives Stop Send's size and a 44px target", () => {
         expect(css).toMatch(
-            /\.mj_StopTurn::before \{[^}]*inset: calc\(\s*\(var\(--matron-height-send\) - var\(--matron-height-glass\)\) \/ 2 - var\(--matron-border-hair\)\s*\);/,
+            /\.mj_StopTurn::before \{[^}]*inset: calc\(\s*\(var\(--matron-height-send\) - var\(--matron-height-glass\)\) \/ 2\s*\);/,
         );
     });
 });

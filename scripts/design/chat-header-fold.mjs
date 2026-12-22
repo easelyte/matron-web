@@ -56,28 +56,27 @@ const MENU_LABEL = {
 };
 const menuKey = (text) => Object.keys(MENU_LABEL).find((key) => MENU_LABEL[key](text)) ?? null;
 
-// The narrowest header width that still shows each item; one pixel less and it has left. Rooms
-// stay in the ⋯ menu at every width, and the subtitle is the box name alone, so neither
-// has an edge; the folder, model and agent fields are drawn in Developer mode only.
+// The narrowest header width that still shows each item. Rooms stay in the ⋯ menu, and the
+// working folder is available in Developer mode.
 const EDGES = {
     chat: {
         col2: 1000,
         col1: 860,
-        compact: 468,
-        media: 432,
-        box: 396,
-        tasks: 396,
+        compact: 414,
+        media: 378,
+        model: 342,
+        box: 342,
+        tasks: 342,
     },
     chatDev: {
         col2: 1000,
         col1: 860,
-        compact: 595,
-        media: 559,
-        folder: 523,
-        model: 396,
-        box: 396,
-        agent: 396,
-        tasks: 396,
+        compact: 475,
+        media: 439,
+        folder: 403,
+        model: 342,
+        box: 342,
+        tasks: 342,
     },
     coordinator: {
         col2: 1000,
@@ -89,7 +88,7 @@ const EDGES = {
     },
 };
 const FIXTURES = {
-    // Developer mode keeps the agent, model and folder on the subtitle, so they still fold by width.
+    // Developer mode adds the folder to the box and model on the subtitle.
     chatDev:
         "screen=chats&look.chats=new&look.shell=new&status=1&usage=1&taskBadge=1&ladder=1&title=long&mode=developer",
     chat: "screen=chats&look.chats=new&look.shell=new&status=1&usage=1&taskBadge=1&ladder=1&title=long",
@@ -258,8 +257,7 @@ try {
         await context.close();
     }
 
-    // One phone breakpoint in JS and CSS: at 600px the chat header is still the wide one (its avatar
-    // drawn, a grid track for each child); at 599px it is the phone's (no avatar, three tracks).
+    // At 600px the wide chat header can fit a model. At 599px the phone header keeps box and mission.
     for (const [width, wide] of [
         [600, true],
         [599, false],
@@ -276,10 +274,10 @@ try {
             const el = document.querySelector(".mj_ChatHeader");
             const drawn = (child) =>
                 getComputedStyle(child).display !== "none" && child.getBoundingClientRect().width > 0;
-            const avatar = el.querySelector(":scope > .mn_ChatAvatar");
+            const model = el.querySelector(".mn_ChatMeta_box + .mn_ChatMeta_model");
             return {
-                avatar: Boolean(avatar && drawn(avatar)),
-                avatarHidden: Boolean(avatar && !drawn(avatar)),
+                avatar: Boolean(el.querySelector(":scope > .mn_ChatAvatar")),
+                model: Boolean(model && drawn(model)),
                 tracks: getComputedStyle(el).gridTemplateColumns.split(" ").length,
                 children: [...el.children].filter(drawn).length,
             };
@@ -296,8 +294,8 @@ try {
                 (items) => items.filter((el) => /^(Usage|Session status)$/.test(el.textContent.trim())).length,
             );
         check(`${width} Session status once (row ${gauge}, menu ${menuStatus})`, gauge + menuStatus, 1);
-        check(`${width} avatar drawn`, header.avatar, wide);
-        check(`${width} no hidden avatar element`, header.avatarHidden, false);
+        check(`${width} no avatar without a picture`, header.avatar, false);
+        check(`${width} model next to the box`, header.model, wide);
         check(`${width} a grid track for each drawn child`, header.tracks, header.children);
         await context.close();
     }

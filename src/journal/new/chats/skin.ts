@@ -41,7 +41,7 @@ export {
     sidebarNeedsYou,
 } from "./model";
 export { chatTitleMatches, chatTopicTitle, newRawChatTitle } from "./titles";
-export { pendingMessageLabel, messageAgentName, streamAgentName } from "./screen-model";
+export { pendingMessageLabel, messageAgentName, streamAgentName, chatHeaderModel } from "./screen-model";
 export {
     ActivityText,
     ChatAvatar,
