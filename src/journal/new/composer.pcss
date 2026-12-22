@@ -228,6 +228,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ChatControls .mn_ActivityText > :first-child {
     overflow: hidden;
+    /* Give descenders room inside the ellipsis clip while preserving the baseline. */
+    margin-block: calc(-1 * var(--matron-space-1));
+    padding-block: var(--matron-space-1);
     text-overflow: ellipsis;
 }
 
