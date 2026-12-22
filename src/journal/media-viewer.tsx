@@ -247,6 +247,13 @@ export function useMediaViewerState(client: MatronJournalClient, items: MediaIte
 // Object-URL loader — reuses the client's cached blob URL, with retry.
 // ---------------------------------------------------------------------------------------
 
+/**
+ * Where the viewer gets an item's bytes: an id in, a URL an <img> can paint out. The journal
+ * client is one (its cached `blob:` URLs); the composer's tray is another, for files that have
+ * not been sent yet.
+ */
+export type MediaUrlSource = Pick<MatronJournalClient, "mediaUrl">;
+
 interface ObjectUrlState {
     url?: string;
     original?: boolean;
@@ -257,7 +264,7 @@ interface ObjectUrlState {
 }
 
 export function useObjectUrl(
-    client?: MatronJournalClient,
+    client?: MediaUrlSource & Partial<Pick<MatronJournalClient, "mediaPreviewUrl">>,
     mediaId?: string,
     preview = false,
     timeout = 0,
@@ -272,8 +279,9 @@ export function useObjectUrl(
         const timer = timeout
             ? setTimeout(() => setState({ loading: true, error: "Couldn't load" }), timeout)
             : undefined;
-        const request = preview
-            ? client.mediaPreviewUrl(mediaId).catch((error: unknown) => {
+        const previewUrl = preview ? client.mediaPreviewUrl?.bind(client) : undefined;
+        const request = previewUrl
+            ? previewUrl(mediaId).catch((error: unknown) => {
                   if (
                       !cancelled &&
                       ((error instanceof JournalApiError && [0, 404, 405].includes(error.status)) ||
@@ -353,7 +361,7 @@ function svgDataUrl(blob: Blob): Promise<string> {
 // pass-through for types that already carry a usable content-type (raster). Exported for the
 // timeline's inline audio player.
 export function useRenderableObjectUrl(
-    client?: MatronJournalClient,
+    client?: MediaUrlSource & Partial<Pick<MatronJournalClient, "mediaPreviewUrl">>,
     item?: Pick<MediaItem, "mediaId" | "kind" | "filename" | "contentType">,
 ): ObjectUrlState & { retry: () => void } {
     const base = useObjectUrl(client, item?.mediaId);

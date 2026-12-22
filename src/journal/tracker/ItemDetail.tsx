@@ -21,7 +21,16 @@ import { QUEUE_TIMEOUT, useHoldExpired, useQueuedActions } from "../QueuedReplyC
 import { queueAllows, type QueueChoice } from "../queue-command";
 import type { QueueCard, ReleasedAction } from "../queued-release";
 import { ApprovalKeySheet } from "./ApprovalKeySheet";
-import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, {
+    createContext,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 import { PrototypeIcon } from "../new/prototype-icon";
 import { AttachGlyph, MicGlyph, SendGlyph } from "../new/composer-glyphs";
 import { createPortal } from "react-dom";
@@ -61,6 +70,7 @@ import { itemLink, parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
 import { useMediaViewerState, MediaViewerContext } from "../media-viewer";
 import { namedPastedFiles } from "../pasted-files";
+import { passkeyAnswers, passkeyMaySign, type PasskeyView } from "../passkeys";
 import {
     asString,
     isNearBottom,
@@ -133,6 +143,93 @@ import { ChatBubbleIcon } from "../new/shell/rail-icons";
 
 /** Answers one of a comment's buttons; resolves once the tap is sent (or has failed). */
 type TapAction = (comment: TrackerComment, label: string) => Promise<void>;
+
+/** What the buttons need of an item to tell whether its taps need the approval key, and of which kind. */
+type GatedItem = Pick<TrackerItem, "id" | "step_up" | "consent" | "subject">;
+
+/** This browser's passkey, as the buttons that need the approval key see it. */
+interface PasskeyGate {
+    passkey?: PasskeyView;
+    passkeyRefusedItems?: ReadonlySet<string>;
+    busy: boolean;
+    /** Sets the passkey up on this sign-in (the browser's passkey prompt, then a phone or Mac). */
+    attach: () => void;
+}
+
+const PasskeyGateContext = createContext<PasskeyGate>({ busy: false, attach: () => undefined });
+
+/**
+ * The line under buttons that need the approval key and cannot be tapped here. With no passkey in
+ * this browser it says to use the iPhone or Mac, as before. With one, it says what stands between
+ * the passkey and this question, and offers the step this browser can take.
+ */
+function ApprovalKeyNote({
+    item,
+    comment,
+    everyButton,
+}: {
+    item: GatedItem;
+    comment: TrackerComment | null;
+    everyButton: boolean;
+}): React.ReactElement {
+    const gate = useContext(PasskeyGateContext);
+    const plain = approvalKeyNote(everyButton);
+    const passkey = gate.passkey;
+    const here = passkey && passkeyMaySign({ item, comment }) && gate.passkeyRefusedItems?.has(item.id) !== true;
+    if (!here || !passkey) return <p className="mj_TrackerActions_keyNote">{plain}</p>;
+    const fingerprint = passkey.key ? (
+        <>
+            {" "}
+            Fingerprint <code>{passkey.key.fingerprint}</code>.
+        </>
+    ) : null;
+    switch (passkey.phase) {
+        case "needs_attach":
+            return (
+                <p className="mj_TrackerActions_keyNote" data-passkey="needs-attach">
+                    {plain} Or set up your passkey for this sign-in.{" "}
+                    <button
+                        type="button"
+                        className="mj_TrackerActions_keyNoteButton"
+                        disabled={gate.busy}
+                        onClick={gate.attach}
+                    >
+                        Use passkey
+                    </button>
+                </p>
+            );
+        case "awaiting_attach":
+            return (
+                <p className="mj_TrackerActions_keyNote" data-passkey="awaiting-attach" role="status">
+                    Approve this browser's passkey on your iPhone or Mac, then answer here.{fingerprint}
+                </p>
+            );
+        case "awaiting_enrol":
+            return (
+                <p className="mj_TrackerActions_keyNote" data-passkey="awaiting-enrol" role="status">
+                    {plain} Your passkey is waiting to be approved there.{fingerprint}
+                </p>
+            );
+        case "suspended":
+            return (
+                <p className="mj_TrackerActions_keyNote" data-passkey="suspended">
+                    {plain} Your passkey is suspended: confirm or remove it there.
+                </p>
+            );
+        default:
+            return (
+                <p className="mj_TrackerActions_keyNote">
+                    {plain}
+                    {passkey.offered && passkey.hasDeviceKey
+                        ? " You can add a passkey for this browser in Settings."
+                        : ""}
+                </p>
+            );
+    }
+}
+
+/** The line under buttons this browser's passkey will sign. */
+const PASSKEY_TAP_NOTE = "This needs your approval key. Tapping a button asks for your passkey.";
 /** Sends the labels ticked on a comment's multi-select question as one answer. */
 type SendSelection = (comment: TrackerComment, selected: string[]) => Promise<void>;
 
@@ -245,7 +342,7 @@ function CommentActions({
     onTap,
     onSendSelection,
 }: {
-    item: Pick<TrackerItem, "step_up" | "consent">;
+    item: GatedItem;
     comment: TrackerComment;
     disabled: boolean;
     readOnly: boolean;
@@ -256,6 +353,7 @@ function CommentActions({
 }): React.ReactElement | null {
     const variant = useDetailVariant();
     const [approval, setApproval] = useState(false);
+    const gate = useContext(PasskeyGateContext);
     const actions = comment.actions ?? [];
     if (actions.length === 0) return null;
     if (replaced && !comment.retired) return <ReplacedActions />;
@@ -276,6 +374,8 @@ function CommentActions({
     }
     const inert = disabled || readOnly;
     const gated = actions.filter((label) => needsApprovalKey(item, label, comment));
+    // A button that needs the approval key is tapped here only when this browser's passkey may sign it.
+    const byPasskey = gated.length > 0 && passkeyAnswers(gate, { item, comment });
     // The agent's pick is the primary button until the user has answered.
     const recommended = readOnly || comment.chosen_action ? null : recommendedAction(comment, actions);
     const reason = recommended ? recommendedReason(comment, actions) : null;
@@ -298,9 +398,11 @@ function CommentActions({
                             type="button"
                             className={`mj_TrackerAction${chosen ? " mj_TrackerAction_chosen" : ""}${label === recommended ? " mj_TrackerAction_recommended" : ""}`}
                             aria-pressed={chosen}
-                            disabled={inert || (keyed && variant !== "new")}
-                            title={keyed ? APPROVE_ON_DEVICE : undefined}
-                            onClick={() => (keyed ? setApproval(true) : void onTap(comment, label))}
+                            disabled={
+                                inert || (keyed && !byPasskey && variant !== "new") || (keyed && byPasskey && gate.busy)
+                            }
+                            title={keyed && !byPasskey ? APPROVE_ON_DEVICE : undefined}
+                            onClick={() => (keyed && !byPasskey ? setApproval(true) : void onTap(comment, label))}
                         >
                             {label}
                         </button>
@@ -309,7 +411,13 @@ function CommentActions({
             </div>
             {reason ? <p className="mj_TrackerActions_keyNote mj_TrackerActions_reason">{reason}</p> : null}
             {gated.length > 0 && !readOnly ? (
-                <p className="mj_TrackerActions_keyNote">{approvalKeyNote(gated.length === actions.length)}</p>
+                byPasskey ? (
+                    <p className="mj_TrackerActions_keyNote" data-passkey="ready">
+                        {PASSKEY_TAP_NOTE}
+                    </p>
+                ) : (
+                    <ApprovalKeyNote item={item} comment={comment} everyButton={gated.length === actions.length} />
+                )
             ) : null}
         </>
     );
@@ -330,17 +438,8 @@ function ItemActions({
     superseded = false,
     onTap,
 }: {
-    item: Pick<
-        TrackerItem,
-        | "step_up"
-        | "consent"
-        | "title"
-        | "body"
-        | "retired"
-        | "recommended_action"
-        | "recommended_reason"
-        | "multi_select"
-    >;
+    item: GatedItem &
+        Pick<TrackerItem, "title" | "body" | "retired" | "recommended_action" | "recommended_reason" | "multi_select">;
     actions: string[];
     chosen: string | null;
     disabled: boolean;
@@ -352,12 +451,14 @@ function ItemActions({
 }): React.ReactElement | null {
     const variant = useDetailVariant();
     const [approval, setApproval] = useState(false);
+    const gate = useContext(PasskeyGateContext);
     if (actions.length === 0) return null;
     readOnly ||= !!item.retired;
-    // A button that needs the approval key cannot be answered from this app: it stays visible, so
-    // the user sees what is asked, but only the iPhone and Mac apps can sign the tap.
+    // A button that needs the approval key stays visible, so the user sees what is asked. It is
+    // tapped here only when this browser's passkey may sign it; otherwise on the iPhone or Mac.
     const gated = actions.filter((label) => needsApprovalKey(item, label));
     const decline = actions.find((label) => !gated.includes(label) && /^(decline|deny|reject|no)$/i.test(label));
+    const byPasskey = gated.length > 0 && passkeyAnswers(gate, { item, comment: null });
     // The agent's pick is the primary button until the user has answered.
     const recommended = readOnly || chosen ? null : recommendedAction(item, actions);
     const reason = recommended ? recommendedReason(item, actions) : null;
@@ -392,9 +493,16 @@ function ItemActions({
                             type="button"
                             className={`mj_TrackerAction${isChosen ? " mj_TrackerAction_chosen" : ""}${label === recommended ? " mj_TrackerAction_recommended" : ""}`}
                             aria-pressed={isChosen}
-                            disabled={disabled || readOnly || (keyed && variant !== "new")}
-                            title={keyed ? APPROVE_ON_DEVICE : undefined}
-                            onClick={isChosen ? undefined : () => (keyed ? setApproval(true) : onTap(label))}
+                            disabled={
+                                disabled ||
+                                readOnly ||
+                                (keyed && !byPasskey && variant !== "new") ||
+                                (keyed && byPasskey && gate.busy)
+                            }
+                            title={keyed && !byPasskey ? APPROVE_ON_DEVICE : undefined}
+                            onClick={
+                                isChosen ? undefined : () => (keyed && !byPasskey ? setApproval(true) : onTap(label))
+                            }
                         >
                             {label}
                         </button>
@@ -403,7 +511,13 @@ function ItemActions({
             </div>
             {reason ? <p className="mj_TrackerActions_keyNote mj_TrackerActions_reason">{reason}</p> : null}
             {gated.length > 0 && !readOnly ? (
-                <p className="mj_TrackerActions_keyNote">{approvalKeyNote(gated.length === actions.length)}</p>
+                byPasskey ? (
+                    <p className="mj_TrackerActions_keyNote" data-passkey="ready">
+                        {PASSKEY_TAP_NOTE}
+                    </p>
+                ) : (
+                    <ApprovalKeyNote item={item} comment={null} everyButton={gated.length === actions.length} />
+                )
             ) : null}
         </>
     );
@@ -568,7 +682,7 @@ function CommentCard({
 }: {
     client: MatronJournalClient;
     /** The item the comment is on: its step-up mark covers the comment's buttons too. */
-    item: Pick<TrackerItem, "step_up" | "consent">;
+    item: GatedItem;
     comment: TrackerComment;
     author: CommentAuthor | null;
     onOpenConvo: (convoId: string) => void;
@@ -703,7 +817,7 @@ function CommentRow({
 }: {
     client: MatronJournalClient;
     /** The item the comment is on: its step-up mark covers the comment's buttons too. */
-    item: Pick<TrackerItem, "step_up" | "consent">;
+    item: GatedItem;
     comment: TrackerComment;
     author: CommentAuthor | null;
     onOpenConvo: (convoId: string) => void;
@@ -1045,6 +1159,9 @@ function ItemThread({
     back,
     onClose,
     inPreview = false,
+    passkey,
+    passkeyRefusedItems,
+    passkeyBusy = false,
 }: {
     item: TrackerItem;
     comments: TrackerComment[];
@@ -1056,6 +1173,12 @@ function ItemThread({
     onClose?: () => void;
     /** The preview header owns the title and retains the origin even in its own conversation. */
     inPreview?: boolean;
+    /** This browser's passkey for approvals, from the client's state; undefined while unknown. */
+    passkey?: PasskeyView;
+    /** Items the journal refused a passkey tap on: their boxes check approvals themselves. */
+    passkeyRefusedItems?: ReadonlySet<string>;
+    /** A passkey step is running (the browser's prompt is up). */
+    passkeyBusy?: boolean;
 }): React.ReactElement {
     const [reply, setReply] = useState("");
     const [staged, setStaged] = useState<StagedFile[]>([]);
@@ -1134,6 +1257,12 @@ function ItemThread({
         forgetAttempted(ids);
         if (ids.length > 0) attemptedRef.current = [...attemptedRef.current, { body, ids }];
     };
+
+    // This browser's passkey, for the buttons that need the approval key.
+    const passkeyGate = useMemo<PasskeyGate>(
+        () => ({ passkey, passkeyRefusedItems, busy: passkeyBusy, attach: () => void client.attachPasskey() }),
+        [client, passkey, passkeyRefusedItems, passkeyBusy],
+    );
 
     // Read state: an open item counts as seen, with its comments up to the newest one rendered, and
     // is reported again whenever a newer comment renders.
@@ -1771,7 +1900,10 @@ function ItemThread({
         const retire = beginRetirement(comment.id);
         let delivered = false;
         try {
-            const ok = await client.commentItem(item.num, { action: label, reply_to: comment.id }, slot.key);
+            // Where the tap needs the approval key and this browser's passkey may answer, it signs.
+            const ok = passkeyAnswers(passkeyGate, { item, comment })
+                ? await client.tapItem({ item, comment, label }, slot.key)
+                : await client.commentItem(item.num, { action: label, reply_to: comment.id }, slot.key);
             delivered = ok;
             if (ok) {
                 tapKeysRef.current.delete(comment.id);
@@ -1877,7 +2009,9 @@ function ItemThread({
         const retire = beginRetirement(item.id);
         let delivered = false;
         try {
-            const ok = await client.commentItem(item.num, { action: label, body: label }, slot.key);
+            const ok = passkeyAnswers(passkeyGate, { item, comment: null })
+                ? await client.tapItem({ item, comment: null, label }, slot.key)
+                : await client.commentItem(item.num, { action: label, body: label }, slot.key);
             delivered = ok;
             if (ok && itemTapKeyRef.current === slot) itemTapKeyRef.current = null;
         } finally {
@@ -2749,5 +2883,9 @@ function ItemThread({
         </div>
     );
 
-    return <MediaViewerContext.Provider value={mediaViewerValue}>{detail}</MediaViewerContext.Provider>;
+    return (
+        <PasskeyGateContext.Provider value={passkeyGate}>
+            <MediaViewerContext.Provider value={mediaViewerValue}>{detail}</MediaViewerContext.Provider>
+        </PasskeyGateContext.Provider>
+    );
 }

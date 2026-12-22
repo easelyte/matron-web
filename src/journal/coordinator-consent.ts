@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { agentChatAskId, agentChatCardKey, parseAgentChatRequest } from "./agent-chat";
+import { isLiveDeviceKey } from "./passkeys";
 import { asString, type EventPayload, findSpawnConsentRows, type JournalEvent, type SpawnConsentRows } from "./types";
 
 export interface CoordinatorDecision {
@@ -199,9 +200,8 @@ export function parseApprovalKeyLock(raw: unknown): boolean | undefined {
     if (!raw || typeof raw !== "object") return undefined;
     const keys = (raw as { keys?: unknown }).keys;
     if (!Array.isArray(keys)) return undefined;
-    return keys.some(
-        (key) => typeof key === "object" && key !== null && (key as { revoked_at?: unknown }).revoked_at == null,
-    );
+    // A passkey never turns the guards on: only a key on a phone or Mac does.
+    return keys.some((key) => !!key && typeof key === "object" && isLiveDeviceKey(key as Record<string, unknown>));
 }
 
 /** What Settings says where the account's approval key locks a Coordinator change. */

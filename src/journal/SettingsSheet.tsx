@@ -39,6 +39,7 @@ import { EFFORT_CHOICES } from "./status";
 import type { MatronJournalClient } from "./client";
 import { UsersSettings } from "./AccountEmail";
 import { DevicesSettings } from "./DevicesSettings";
+import { PasskeySettings } from "./PasskeySettings";
 import { PeopleSettings } from "./PeopleSettings";
 import { SecuritySettings } from "./TwoFactor";
 import {
@@ -1300,19 +1301,22 @@ export function SettingsSheet({
         ["Connection", connectionLabel],
     ];
     const securitySettings = (
-        <SecuritySettings
-            accountFirst={fullscreen}
-            client={client}
-            onPasswordChanged={() => setDevicesRevision((n) => n + 1)}
-        >
-            {fresh &&
-                accountRows.map(([label, value]) => (
-                    <div key={label} className="mj_SettingsSheet_row">
-                        <span>{label}</span>
-                        <span className="mn_SetValue">{value}</span>
-                    </div>
-                ))}
-        </SecuritySettings>
+        <>
+            <SecuritySettings
+                accountFirst={fullscreen}
+                client={client}
+                onPasswordChanged={() => setDevicesRevision((n) => n + 1)}
+            >
+                {fresh &&
+                    accountRows.map(([label, value]) => (
+                        <div key={label} className="mj_SettingsSheet_row">
+                            <span>{label}</span>
+                            <span className="mn_SetValue">{value}</span>
+                        </div>
+                    ))}
+            </SecuritySettings>
+            <PasskeySettings client={client} />
+        </>
     );
 
     const developerGroup = (suffix = ""): React.ReactElement => <DisplayModeGroup client={client} suffix={suffix} />;

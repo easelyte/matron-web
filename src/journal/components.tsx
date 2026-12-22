@@ -25,6 +25,7 @@ import matronLogo from "../../res/matron-logo-simple.svg";
 import { rootWidth, subscribeRootWidth } from "./root-width";
 import { dismissBootSplash } from "./boot-splash";
 import { namedPastedFiles } from "./pasted-files";
+import { PasskeyPrompt } from "./PasskeySettings";
 import { leaveResetPage, takeResetLink, useForgotPasswordEnabled } from "./reset-link";
 // Loaded for its side effect: applies the saved theme and follows the system setting from first paint on.
 import "./theme";
@@ -316,6 +317,8 @@ import {
     useMediaViewerState,
     useNearMedia,
     MediaViewerContext,
+    type MediaUrlSource,
+    MediaViewer,
     useMediaViewer,
     useRenderableObjectUrl,
 } from "./media-viewer";
@@ -9896,33 +9899,166 @@ function AttachmentTray({
 }): React.ReactElement {
     // A failed send says so out loud too: the chip's label changes, but a label change isn't announced.
     const failure = attachments.find((item) => item.state === "failed" && !item.unsendable);
+    const preview = useStagedPreview(attachments);
+    // The picture on screen in the viewer, which may not be the one it was opened on.
+    const shown = preview.items.find((item) => item.mediaId === preview.shownId);
+    const shownAttachment = attachments.find((item) => item.id === preview.shownId);
+    // Focus goes back to the thumbnail of the picture on screen when the viewer closes, which is
+    // the one that opened it unless the user has stepped to another.
+    const trayRef = useRef<HTMLDivElement>(null);
+    const shownThumb =
+        [...(trayRef.current?.querySelectorAll<HTMLElement>("[data-staged-id]") ?? [])].find(
+            (thumb) => thumb.dataset.stagedId === preview.shownId,
+        ) ?? preview.opener;
     return (
         <>
-            <div className="mj_AttachmentTray" role="list" aria-label="Attachments">
+            <div ref={trayRef} className="mj_AttachmentTray" role="list" aria-label="Attachments">
                 {attachments.map((attachment) => (
                     <StagedAttachmentChip
                         key={attachment.id}
                         attachment={attachment}
                         onRemove={() => onRemove(attachment.id)}
                         onRetry={onRetry}
+                        onPreview={
+                            isStagedPicture(attachment) ? (opener) => preview.open(attachment.id, opener) : undefined
+                        }
                     />
                 ))}
             </div>
             <span className="mj_AttachmentTray_status" role="status">
                 {failure ? `${failure.file.name} was not sent: ${failure.error ?? "upload failed"}` : ""}
             </span>
+            {shown && (
+                <MediaViewer
+                    client={preview.source}
+                    items={preview.items}
+                    initialMediaId={shown.mediaId}
+                    opener={shownThumb}
+                    onClose={preview.close}
+                    onShow={preview.show}
+                    canDownload={false}
+                    stripLabel="Pictures attached to this message"
+                    // A file that is on its way out can no longer be taken back.
+                    onRemove={
+                        shownAttachment && !isStagedBusy(shownAttachment)
+                            ? (item) => {
+                                  preview.close();
+                                  onRemove(item.mediaId);
+                              }
+                            : undefined
+                    }
+                />
+            )}
         </>
     );
+}
+
+const isStagedBusy = (attachment: ComposerAttachment): boolean =>
+    attachment.state === "queued" || attachment.state === "uploading";
+
+/** The tray shows it as a thumbnail, so it can be opened full size. A failed one shows as a named chip. */
+const isStagedPicture = (attachment: ComposerAttachment): boolean =>
+    attachment.file.type.startsWith("image/") && !attachment.unsendable && attachment.state !== "failed";
+
+/** The staged pictures as the media viewer's items, in tray order. The attachment id stands in for a media id. */
+export function stagedPreviewItems(attachments: readonly ComposerAttachment[]): MediaItem[] {
+    return attachments.filter(isStagedPicture).map(({ id, file }) => ({
+        mediaId: id,
+        // Classified like a file event, never as a bridge image event: a staged SVG then takes
+        // the viewer's inert data: URL path instead of being trusted as a raster image.
+        kind: mediaRenderKind(false, file.type, file.name),
+        fileKind: fileKindFromMime(file.type),
+        isImageEvent: false,
+        contentType: file.type,
+        filename: file.name,
+        size: file.size,
+    }));
+}
+
+/**
+ * Full-size preview of the pictures waiting in the tray, in the viewer the timeline uses. The
+ * files are still on this device, so the viewer reads them from object URLs made here on first
+ * use, and released when the picture leaves the tray or the tray goes away.
+ */
+function useStagedPreview(attachments: readonly ComposerAttachment[]): {
+    items: MediaItem[];
+    source: MediaUrlSource;
+    /** The picture on screen, while the viewer is open. */
+    shownId: string | undefined;
+    opener: HTMLElement | null;
+    open: (id: string, opener: HTMLElement | null) => void;
+    show: (item: MediaItem) => void;
+    close: () => void;
+} {
+    const [open, setOpen] = useState<{ id: string; opener: HTMLElement | null }>();
+    const items = useMemo(() => stagedPreviewItems(attachments), [attachments]);
+    const files = useRef(new Map<string, File>());
+    files.current = new Map(attachments.map((attachment) => [attachment.id, attachment.file]));
+    const urls = useRef(new Map<string, string>());
+    const source = useMemo<MediaUrlSource>(
+        () => ({
+            mediaUrl: (id) => {
+                const file = files.current.get(id);
+                if (!file || typeof URL.createObjectURL !== "function") {
+                    return Promise.reject(new Error("This attachment is no longer in the message."));
+                }
+                let url = urls.current.get(id);
+                if (!url) {
+                    url = URL.createObjectURL(file);
+                    urls.current.set(id, url);
+                }
+                return Promise.resolve(url);
+            },
+        }),
+        [],
+    );
+    useEffect(() => {
+        for (const [id, url] of urls.current) {
+            if (files.current.has(id)) continue;
+            URL.revokeObjectURL(url);
+            urls.current.delete(id);
+        }
+    }, [attachments]);
+    useEffect(() => {
+        const made = urls.current;
+        return () => {
+            for (const url of made.values()) URL.revokeObjectURL(url);
+            made.clear();
+        };
+    }, []);
+    const close = useCallback(() => setOpen(undefined), []);
+    // The viewer closes when the picture on screen leaves the tray (sent, failed, or another
+    // conversation's tray). Forget it then, so it can't open by itself if that picture comes back.
+    const shownId = open?.id;
+    const gone = shownId !== undefined && !items.some((item) => item.mediaId === shownId);
+    useEffect(() => {
+        if (gone) setOpen(undefined);
+    }, [gone]);
+    return {
+        items,
+        source,
+        shownId: gone ? undefined : shownId,
+        opener: open?.opener ?? null,
+        open: useCallback((id, opener) => setOpen({ id, opener }), []),
+        show: useCallback(
+            (item) => setOpen((was) => (was && was.id !== item.mediaId ? { ...was, id: item.mediaId } : was)),
+            [],
+        ),
+        close,
+    };
 }
 
 function StagedAttachmentChip({
     attachment,
     onRemove,
     onRetry,
+    onPreview,
 }: {
     attachment: ComposerAttachment;
     onRemove: () => void;
     onRetry: () => void;
+    /** Open the picture full size; unset for a chip that is not a picture. */
+    onPreview?: (opener: HTMLElement) => void;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
     const { file, state } = attachment;
@@ -9934,7 +10070,7 @@ function StagedAttachmentChip({
         setPreviewUrl(url);
         return () => URL.revokeObjectURL(url);
     }, [file, isImage]);
-    const busy = state === "queued" || state === "uploading";
+    const busy = isStagedBusy(attachment);
     // A failed image shows as a named chip, so the reason it failed is on screen, not only in a tooltip.
     const thumbnail = isImage && state !== "failed" ? previewUrl : undefined;
     const percent = Math.round(Math.min(Math.max(attachment.progress ?? 0, 0), 1) * 100);
@@ -9961,7 +10097,20 @@ function StagedAttachmentChip({
                 .join(", ")}
             title={attachment.error ? `${file.name}: ${attachment.error}` : file.name}
         >
-            {thumbnail ? (
+            {thumbnail && onPreview ? (
+                // The thumbnail is too small to tell one screenshot from another: it opens the
+                // picture full size.
+                <button
+                    type="button"
+                    className="mj_StagedAttachment_preview"
+                    data-staged-id={attachment.id}
+                    aria-label={`Preview ${file.name}`}
+                    title={`Preview ${file.name}`}
+                    onClick={(event) => onPreview(event.currentTarget)}
+                >
+                    <img className="mj_StagedAttachment_thumb" src={thumbnail} alt="" />
+                </button>
+            ) : thumbnail ? (
                 <img className="mj_StagedAttachment_thumb" src={thumbnail} alt="" />
             ) : (
                 <KindIcon className="mj_StagedAttachment_icon" aria-hidden />
@@ -10820,6 +10969,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 >
                     {!connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                     <UpdatePrompt skin={chatsSkin} />
+                    <PasskeyPrompt client={client} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
                         <ConversationList

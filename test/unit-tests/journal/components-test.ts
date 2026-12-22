@@ -31,6 +31,7 @@ import {
 } from "../../../src/journal/components";
 import { makeRecentFoldersStore } from "../../../src/journal/slash-palette";
 import type {
+    ComposerAttachment,
     ClientState,
     Conversation,
     JournalEvent,
@@ -3030,6 +3031,163 @@ describe("attachment composer", () => {
         );
         await act(async () => button(rendered!.container, "Retry sending a.txt").click());
         expect(sendStagedFiles).toHaveBeenCalledWith("c1", "");
+    });
+
+    describe("previewing a staged picture", () => {
+        const flush = async (): Promise<void> =>
+            act(async () => {
+                await Promise.resolve();
+                await Promise.resolve();
+            });
+        const staged = (id: string, name: string, type = "image/png"): ComposerAttachment => ({
+            id,
+            file: new File([id], name, { type }),
+            state: "staged",
+        });
+
+        beforeEach(() => {
+            let made = 0;
+            Object.assign(URL, { createObjectURL: jest.fn(() => `blob:staged-${++made}`), revokeObjectURL: jest.fn() });
+        });
+        afterEach(async () => {
+            // Unmount while the stubs are still there: the chip releases its thumbnail URL.
+            const mounted = rendered;
+            rendered = undefined;
+            await act(async () => mounted?.root.unmount());
+            mounted?.container.remove();
+            delete (URL as { createObjectURL?: unknown }).createObjectURL;
+            delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
+        });
+
+        async function renderTray(tray: ComposerAttachment[]): Promise<MatronJournalClient> {
+            const client = signedInClient();
+            internals(client).state = { ...client.getSnapshot(), composerAttachments: { c1: tray } };
+            rendered = await renderClient(client);
+            return client;
+        }
+
+        it("opens the tapped picture full size, and steps through the staged pictures only", async () => {
+            await renderTray([
+                staged("a", "first.png"),
+                staged("n", "notes.txt", "text/plain"),
+                staged("b", "second.png"),
+            ]);
+            const { container } = rendered!;
+            expect(container.querySelector(".mj_MediaViewer_scrim")).toBeNull();
+            // A file chip is not a picture: nothing to open.
+            expect(container.querySelector('[aria-label="Preview notes.txt"]')).toBeNull();
+
+            await act(async () => button(container, "Preview second.png").click());
+            await flush();
+
+            expect(container.querySelector(".mj_MediaViewer_count")?.textContent).toBe("2 / 2");
+            expect(container.querySelector(".mj_MediaViewer_name")?.textContent).toBe("second.png");
+            expect(container.querySelector(".mj_MediaViewer_img")?.getAttribute("src")).toMatch(/^blob:staged-/);
+            // Nothing to download of a file that has not been sent.
+            expect(container.querySelector(".mj_MediaViewer_header a[download]")).toBeNull();
+
+            await act(async () => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+            });
+            await flush();
+            expect(container.querySelector(".mj_MediaViewer_name")?.textContent).toBe("first.png");
+        });
+
+        it("keeps the picture when the viewer is closed", async () => {
+            const client = await renderTray([staged("a", "first.png")]);
+            const { container } = rendered!;
+            const thumb = button(container, "Preview first.png");
+            await act(async () => thumb.click());
+            await flush();
+
+            await act(async () => button(container, "Close").click());
+
+            expect(container.querySelector(".mj_MediaViewer_scrim")).toBeNull();
+            expect(client.getSnapshot().composerAttachments.c1.map((item) => item.id)).toEqual(["a"]);
+            expect(document.activeElement).toBe(thumb);
+        });
+
+        it("Remove takes the shown picture out of the message and closes the viewer", async () => {
+            const client = await renderTray([staged("a", "first.png"), staged("b", "second.png")]);
+            const { container } = rendered!;
+            await act(async () => button(container, "Preview first.png").click());
+            await flush();
+
+            await act(async () => button(container, "Remove first.png from the message").click());
+            await flush();
+
+            expect(container.querySelector(".mj_MediaViewer_scrim")).toBeNull();
+            expect(client.getSnapshot().composerAttachments.c1.map((item) => item.id)).toEqual(["b"]);
+        });
+
+        it("offers no Remove for a picture that is already uploading", async () => {
+            await renderTray([{ ...staged("a", "first.png"), state: "uploading", progress: 0.5 }]);
+            const { container } = rendered!;
+            await act(async () => button(container, "Preview first.png").click());
+            await flush();
+
+            expect(container.querySelector(".mj_MediaViewer_img")).not.toBeNull();
+            expect(container.querySelector(".mj_MediaViewer_remove")).toBeNull();
+        });
+
+        it("follows the picture on screen, not the one it was opened on", async () => {
+            const first = staged("a", "first.png");
+            const second = staged("b", "second.png");
+            const client = await renderTray([{ ...first, state: "uploading", progress: 0.5 }, second]);
+            const { container } = rendered!;
+            await act(async () => button(container, "Preview first.png").click());
+            await flush();
+            // Uploading: neither Remove nor Download.
+            expect(container.querySelector(".mj_MediaViewer_remove")).toBeNull();
+            expect(container.querySelector(".mj_MediaViewer_download")).toBeNull();
+
+            await act(async () => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+            });
+            await flush();
+            // The staged one on screen can be removed.
+            expect(container.querySelector(".mj_MediaViewer_remove")).not.toBeNull();
+
+            // The picture it was opened on is sent and leaves: the one on screen stays.
+            await act(async () => internals(client).patch({ composerAttachments: { c1: [second] } }));
+            await flush();
+            expect(container.querySelector(".mj_MediaViewer_name")?.textContent).toBe("second.png");
+            expect(container.querySelector(".mj_MediaViewer_count")?.textContent).toBe("1 / 1");
+
+            // Closing returns focus to the thumbnail of the picture that was on screen.
+            await act(async () => button(container, "Close").click());
+            expect(document.activeElement).toBe(button(container, "Preview second.png"));
+        });
+
+        it("does not open by itself when a picture that left the tray comes back", async () => {
+            const first = staged("a", "first.png");
+            const client = await renderTray([first]);
+            const { container } = rendered!;
+            await act(async () => button(container, "Preview first.png").click());
+            await flush();
+
+            await act(async () =>
+                internals(client).patch({
+                    composerAttachments: { c1: [{ ...first, state: "failed", error: "Server busy." }] },
+                }),
+            );
+            expect(container.querySelector(".mj_MediaViewer_scrim")).toBeNull();
+            await act(async () => internals(client).patch({ composerAttachments: { c1: [first] } }));
+            await flush();
+            expect(container.querySelector(".mj_MediaViewer_scrim")).toBeNull();
+        });
+
+        it("closes when the shown picture leaves the tray", async () => {
+            const client = await renderTray([staged("a", "first.png")]);
+            const { container } = rendered!;
+            await act(async () => button(container, "Preview first.png").click());
+            await flush();
+            expect(container.querySelector(".mj_MediaViewer_scrim")).not.toBeNull();
+
+            await act(async () => internals(client).patch({ composerAttachments: { c1: [] } }));
+
+            expect(container.querySelector(".mj_MediaViewer_scrim")).toBeNull();
+        });
     });
 
     it("shows a failed image as a named chip with its reason instead of a bare thumbnail", async () => {
