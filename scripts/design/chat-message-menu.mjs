@@ -24,6 +24,79 @@ const bubble = ".mj_Markdown";
 const corners = ".mj_MessageCorner";
 const reply = ".mj_QuoteReplyCorner";
 const latestCopy = ".mj_CopyMessageCorner[data-latest]";
+const continuation = '.mj_TurnBlock[data-event-id="5"]';
+// Event 5 in the status fixture, measured on fork/main (cd79d6a7) after fonts load.
+const continuationHeight = { 1280: 38.796875, 900: 59.59375, 390: 66 };
+
+async function continuationGeometry(page, width) {
+    const row = page.locator(continuation);
+    const body = row.locator(bubble);
+    const actions = body.locator(corners);
+    await body.scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await row.locator(sender).count(), 0, "specimen is a continuation");
+    const before = await body.boundingBox();
+    assert(
+        Math.abs(before.height - continuationHeight[width]) <= 0.5,
+        `continuation matches fork/main height (${before.height} vs ${continuationHeight[width]})`,
+    );
+    if (width === 390) {
+        assert.deepEqual(
+            await actions.evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity)),
+            ["0", "0"],
+            "older continuation actions stay hidden until keyboard focus on touch",
+        );
+        return;
+    }
+
+    const opacity = () => actions.evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
+    assert.deepEqual(await opacity(), ["0", "0"]);
+    for (const dir of ["ltr", "rtl"]) {
+        await page.evaluate((dir) => (document.documentElement.dir = dir), dir);
+        const restingBody = await body.boundingBox();
+        const restingRow = await row.boundingBox();
+        await body.hover({ position: { x: restingBody.width / 2, y: restingBody.height / 2 } });
+        assert.deepEqual(await opacity(), ["1", "1"]);
+        assert.deepEqual(await body.boundingBox(), restingBody, "hover leaves the continuation bubble in place");
+        assert.deepEqual(await row.boundingBox(), restingRow, "hover leaves the continuation row in place");
+        const geometry = await body.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            const column = el.closest(".mj_ChatView_messageList");
+            const lane = column.getBoundingClientRect();
+            const laneStyle = getComputedStyle(column);
+            const inset = parseFloat(style.getPropertyValue("--matron-space-2")) + parseFloat(style.borderTopWidth);
+            const group = el.querySelector(".mj_MessageActions");
+            return {
+                rect: rect.toJSON(),
+                laneLeft: lane.left + parseFloat(laneStyle.paddingLeft),
+                laneRight: lane.right - parseFloat(laneStyle.paddingRight),
+                inset,
+                group: group.getBoundingClientRect().toJSON(),
+            };
+        });
+        const { rect, laneLeft, laneRight, inset, group } = geometry;
+        const inlineInset = dir === "rtl" ? group.left - rect.left : rect.right - group.right;
+        assert(Math.abs(inlineInset - inset) <= 0.5, `${dir} actions align to the bubble's inline end`);
+        assert(Math.abs(group.top - rect.top - inset) <= 0.5, `${dir} actions align to the bubble's top`);
+        assert(group.left >= rect.left && group.right <= rect.right && group.bottom <= rect.bottom);
+        assert(group.left >= laneLeft && group.right <= laneRight, "continuation actions stay inside the column");
+        await page.mouse.move(0, 0);
+    }
+    await row.focus();
+    const focusedRow = await row.boundingBox();
+    for (const name of ["Reply", "Copy message"]) {
+        await page.keyboard.press("Tab");
+        const button = actions.and(row.getByRole("button", { name, exact: true }));
+        assert(await button.evaluate((el) => el.matches(":focus-visible")), `${name} takes visible keyboard focus`);
+        assert.deepEqual(await opacity(), ["1", "1"]);
+        assert.equal(
+            (await row.boundingBox()).height,
+            focusedRow.height,
+            "focus leaves the continuation height unchanged",
+        );
+    }
+}
 
 async function actionGeometry(page, url, phone) {
     const message = phone
@@ -53,6 +126,7 @@ async function actionGeometry(page, url, phone) {
         assert(box.y >= initialHeader.y && box.y + box.height <= initialHeader.y + initialHeader.height);
         assert(Math.abs(box.x + box.width - (initialBody.x + initialBody.width)) <= 1, "Copy at bubble right");
         assert(box.y + box.height <= initialBody.y, "Copy above bubble");
+        await continuationGeometry(page, 390);
         return;
     }
 
@@ -83,6 +157,11 @@ async function actionGeometry(page, url, phone) {
     await page.keyboard.press("Tab");
     assert(await actions.first().evaluate((el) => el.matches(":focus-visible")), "Reply takes visible keyboard focus");
     assert.deepEqual(await opacity(), ["1", "1"]);
+    await page.keyboard.press("Tab");
+    assert(
+        await header.getByRole("button", { name: "Copy message" }).evaluate((el) => el.matches(":focus-visible")),
+        "Copy follows Reply in the sender row",
+    );
 
     await page.goto(url);
     const own = page
@@ -99,29 +178,8 @@ async function actionGeometry(page, url, phone) {
         "both edges of own Reply are clickable",
     );
 
-    const continuation = page
-        .locator(".mj_TurnBlock")
-        .filter({ has: page.locator(`${bubble} ${corners}`) })
-        .first();
-    const continuationBubble = continuation.locator(bubble);
-    await continuationBubble.scrollIntoViewIfNeeded();
-    const before = await continuationBubble.boundingBox();
-    await continuationBubble.hover();
-    assert.deepEqual(await continuationBubble.boundingBox(), before, "continuation does not shift on hover");
-    const inside = await continuation.locator(corners).evaluateAll((buttons) =>
-        buttons.map((button) => {
-            const box = button.getBoundingClientRect();
-            const bubble = button.closest(".mj_Markdown").getBoundingClientRect();
-            return (
-                getComputedStyle(button).opacity === "1" &&
-                box.left >= bubble.left &&
-                box.right <= bubble.right &&
-                box.top >= bubble.top &&
-                box.bottom <= bubble.bottom
-            );
-        }),
-    );
-    assert.deepEqual(inside, [true, true], "continuation actions stay inside the bubble");
+    await page.mouse.move(0, 0);
+    await continuationGeometry(page, page.viewportSize().width);
 }
 
 try {
@@ -164,14 +222,16 @@ try {
                     assets.some((asset) => asset.includes(`/assets/${name}.`) && asset.endsWith(".js"));
                 const blockedBefore = blocked.length;
                 const menu = page.locator(".mj_EventRowMenu");
-                if (phone) {
+                const holdMessage = async () => {
                     await row.scrollIntoViewIfNeeded();
                     const rect = await row.boundingBox();
                     const pointer = { pointerId: 1, pointerType: "touch", clientX: rect.x + 5, clientY: rect.y + 5 };
                     await row.dispatchEvent("pointerdown", pointer);
                     await menu.waitFor();
                     await row.dispatchEvent("pointerup", pointer);
-                } else {
+                };
+                if (phone) await holdMessage();
+                else {
                     await row.click({ button: "right" });
                     await menu.waitFor();
                 }
@@ -221,6 +281,22 @@ try {
                     };
                 });
                 await page.screenshot({ path: path.join(out, `menu-${label}.png`) });
+                if (phone) {
+                    await menu.getByRole("menuitem", { name: "Select text" }).click();
+                    assert(await row.evaluate((el) => el.hasAttribute("data-selecting")));
+                    assert(
+                        await row.evaluate((el) => {
+                            const selection = document.getSelection();
+                            return (
+                                el.contains(selection.anchorNode) &&
+                                selection.toString().trim() === el.textContent.trim()
+                            );
+                        }),
+                        "Select text selects the message body",
+                    );
+                    await holdMessage();
+                    assert.equal(await row.evaluate((el) => el.hasAttribute("data-selecting")), false);
+                }
                 await items.last().click();
                 const source = page.getByRole("dialog", { name: "Event source" });
                 await source.locator("pre").waitFor();

@@ -834,9 +834,8 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
-[data-look="new"] .mj_SenderName > a,
-[data-look="new"] .markdown-body .mj_SenderName > a {
-    margin-left: calc(var(--matron-space-2) - var(--matron-space-small-inset));
+[data-look="new"] :is(.markdown-body .mj_SenderName, .mj_SenderName) > a {
+    margin-inline-start: calc(var(--matron-space-2) - var(--matron-space-small-inset));
     color: var(--matron-text-tertiary);
 }
 
@@ -3099,11 +3098,19 @@ Please see LICENSE files in the repository root for full details.
     max-width: 100%;
 }
 
+[data-look="new"].mj_ChatView_body
+    .mj_EventTile[data-self="false"]
+    :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content > .markdown-body)
+    > .mj_SenderName:has(> .mj_MessageActions)
+    + .mj_Markdown {
+    width: 100%;
+}
+
 [data-look="new"] .mj_SenderName:has(> .mj_MessageActions) {
     padding-inline: var(--matron-space-5) var(--matron-border-hair);
 }
 
-[data-look="new"] .mj_SenderName .mj_MessageCorner:focus-visible {
+[data-look="new"] [data-self="false"] .mj_MessageCorner:focus-visible {
     outline-offset: calc(-1 * var(--matron-border-hair));
 }
 
@@ -3119,9 +3126,29 @@ Please see LICENSE files in the repository root for full details.
     margin-inline-start: auto;
 }
 
-/* A continuation reserves space inside the bubble so the actions clear the Markdown. */
+/* Keep the controls inside even a one-character bubble, with no extra block height. */
+[data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_MessageActions) {
+    position: relative;
+    min-inline-size: calc(var(--matron-size-control-small) + 2 * var(--matron-space-2) + 2 * var(--matron-border-hair));
+}
+
+[data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_MessageActions > .mj_MessageCorner + .mj_MessageCorner) {
+    min-inline-size: calc(
+        2 * var(--matron-size-control-small) + 3 * var(--matron-space-2) + 2 * var(--matron-border-hair)
+    );
+}
+
 [data-look="new"] [data-self="false"] .mj_Markdown > .mj_MessageActions {
-    margin-block-end: var(--matron-space-2);
+    position: absolute;
+    z-index: 4;
+    inset-block-start: var(--matron-space-2);
+    inset-inline-end: var(--matron-space-2);
+    block-size: var(--matron-size-control-small);
+    max-block-size: calc(100% - 2 * var(--matron-space-2));
+}
+
+[data-look="new"] [data-self="false"] .mj_Markdown > .mj_MessageActions > .mj_MessageCorner {
+    max-block-size: 100%;
 }
 
 [data-look="new"] .mj_MessageCorner {
@@ -3157,8 +3184,15 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @media (hover: none) {
-    [data-look="new"] .mj_QuoteReplyCorner,
-    [data-look="new"] .mj_MessageActions:not(:has(> .mj_CopyMessageCorner[data-latest])) {
+    [data-look="new"]
+        [data-self="false"]
+        .mj_Markdown:has(> .mj_MessageActions > .mj_QuoteReplyCorner + .mj_CopyMessageCorner[data-latest]) {
+        min-inline-size: calc(
+            var(--matron-size-control-small) + 2 * var(--matron-space-2) + 2 * var(--matron-border-hair)
+        );
+    }
+
+    [data-look="new"] .mj_QuoteReplyCorner:has(+ .mj_CopyMessageCorner[data-latest]) {
         display: none;
     }
 
@@ -3183,6 +3217,10 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_EventTile .mj_Markdown[data-selecting] button {
         -webkit-user-select: none;
         user-select: none;
+    }
+
+    [data-look="new"] .mj_Markdown[data-selecting] > .mj_MessageActions {
+        visibility: hidden;
     }
 }
 

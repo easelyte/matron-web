@@ -71,24 +71,27 @@ try {
     });
     const touchRow = touch.page.locator('[data-event-id="9"]');
     const touchReply = touchRow.getByRole("button", { name: "Reply", exact: true });
-    const touchCopy = touchRow.getByRole("button", { name: "Copy message", exact: true });
-    const olderCopy = touch.page
-        .getByRole("button", { name: "Copy message", exact: true })
-        .and(touch.page.locator(":not([data-latest])"))
-        .first();
+    const touchCopy = touchRow.locator(".mj_SenderName").getByRole("button", { name: "Copy message", exact: true });
     assert.equal(
         await touchCopy.evaluate((el) => getComputedStyle(el).opacity),
         "1",
         "Copy is visible on the latest reply",
     );
+    assert.equal(await touchReply.count(), 0, "Reply is hidden alongside the latest Copy");
+    const olderRow = touch.page.locator('[data-event-id="5"]');
+    const olderCopy = olderRow.getByRole("button", { name: "Copy message", exact: true });
+    const olderReply = olderRow.getByRole("button", { name: "Reply", exact: true });
     assert.equal(await olderCopy.evaluate((el) => getComputedStyle(el).opacity), "0", "older replies keep Copy hidden");
-    await touchReply.waitFor();
-    await touchRow.locator(".mj_Markdown").tap();
-    const touchOpacity = () => touchReply.evaluate((el) => getComputedStyle(el).opacity);
+    await olderRow.locator(".mj_Markdown").tap();
+    const touchOpacity = () => olderReply.evaluate((el) => getComputedStyle(el).opacity);
     assert.equal(await touchOpacity(), "0", "tapping a message does not reveal the hover button");
+    await olderRow.focus();
     await touch.page.keyboard.press("Tab");
-    assert.equal(await touchReply.evaluate((el) => el === document.activeElement), true);
+    assert.equal(await olderReply.evaluate((el) => el.matches(":focus-visible")), true);
     assert.equal(await touchOpacity(), "1", "keyboard focus reveals Reply on a touch device");
+    await touch.page.keyboard.press("Tab");
+    assert.equal(await olderCopy.evaluate((el) => el.matches(":focus-visible")), true);
+    assert.equal(await olderCopy.evaluate((el) => getComputedStyle(el).opacity), "1");
     await touch.context.close();
 } finally {
     await browser.close();
@@ -102,12 +105,13 @@ async function checkCorner(page, { seq, own = false, shot, quote }) {
     const opacity = () => reply.evaluate((el) => getComputedStyle(el).opacity);
     const copy = row.getByRole("button", { name: "Copy message", exact: true });
     const copyOpacity = () => copy.evaluate((el) => getComputedStyle(el).opacity);
+    const sender = row.locator(".mj_SenderName");
     await reply.waitFor();
     await page.mouse.move(0, 0);
     assert.equal(await opacity(), "0", "Reply starts visually hidden");
     if (own) {
         assert.equal(await copy.count(), 0, "operator messages have no Copy corner");
-    } else if (page.viewportSize().width >= 600) {
+    } else {
         assert.equal(await copyOpacity(), "0", "Copy starts visually hidden on desktop");
     }
 
@@ -117,17 +121,22 @@ async function checkCorner(page, { seq, own = false, shot, quote }) {
         assert.equal(await copyOpacity(), "1", "hover reveals Copy");
         const copyBox = await copy.boundingBox();
         const replyBox = await reply.boundingBox();
-        assert.ok(replyBox.y + replyBox.height <= copyBox.y, "the corner actions do not overlap");
+        assert.ok(replyBox.x + replyBox.width < copyBox.x, "the header actions sit side by side with a gap");
         assert.ok(copyBox.x >= 0 && copyBox.x + copyBox.width <= page.viewportSize().width, "Copy fits the viewport");
         await clearOfText(copy);
     }
     assert.equal(await reply.getAttribute("data-bridge"), null);
     const message = await bubble.boundingBox();
     const button = await reply.boundingBox();
-    const edge = own ? message.x : message.x + message.width;
     const center = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
-    assert.ok(Math.abs(center.x - edge) <= 1, "Reply is centered on the outside edge");
-    assert.ok(button.y < message.y && button.y + button.height > message.y, "Reply overlaps the top edge");
+    if (own) {
+        assert.ok(Math.abs(center.x - message.x) <= 1, "own Reply is centered on the outside edge");
+        assert.ok(button.y < message.y && button.y + button.height > message.y, "own Reply overlaps the top edge");
+    } else {
+        const header = await sender.boundingBox();
+        assert(button.y >= header.y && button.y + button.height <= header.y + header.height);
+        assert(button.y + button.height <= message.y, "Reply fits in the header above the agent bubble");
+    }
     assert.ok(button.x >= 0 && button.x + button.width <= page.viewportSize().width, "Reply fits the viewport");
 
     await clearOfText(reply);
@@ -143,14 +152,14 @@ async function checkCorner(page, { seq, own = false, shot, quote }) {
         });
     }
 
-    // Move horizontally from inside the bubble onto the control with the harness's transitions disabled.
-    const inset = own ? 1 : -1;
-    const y = message.y + 3;
-    await page.mouse.move(edge + inset * 16, y);
-    await page.mouse.move(edge + inset * 2, y, { steps: 14 });
-    assert.equal(await reply.evaluate((el) => el.matches(":hover")), true, "Reply is reachable from inside the bubble");
-    await page.mouse.move(edge - inset * 3, center.y, { steps: 8 });
-    assert.equal(await reply.evaluate((el) => el.matches(":hover")), true, "the overhang is clickable");
+    if (own) {
+        // Cross the own bubble's corner from inside the message to the overhang.
+        await page.mouse.move(message.x + 16, message.y + 3);
+        await page.mouse.move(message.x + 2, message.y + 3, { steps: 14 });
+        assert.equal(await reply.evaluate((el) => el.matches(":hover")), true, "Reply is reachable from the bubble");
+        await page.mouse.move(message.x - 3, center.y, { steps: 8 });
+        assert.equal(await reply.evaluate((el) => el.matches(":hover")), true, "the overhang is clickable");
+    }
     await page.mouse.move(center.x, center.y, { steps: 8 });
     assert.equal(await reply.evaluate((el) => el.matches(":hover")), true);
     await page.mouse.click(center.x, center.y);
@@ -162,6 +171,7 @@ async function checkCorner(page, { seq, own = false, shot, quote }) {
     await chip.getByRole("button", { name: /Remove quote/ }).click();
     await row.focus();
     assert.equal(await opacity(), "1", "focus within the message reveals Reply");
+    if (!own) await sender.locator("a").focus();
     await page.keyboard.press("Tab");
     assert.equal(await reply.evaluate((el) => el === document.activeElement), true, "Reply is in the row's tab order");
     if (!own) {
@@ -189,7 +199,7 @@ async function clearOfText(button) {
             rect.bottom > button.top;
         const row = element.closest("[data-event-id]");
         const tile = row.closest(".mj_EventTile");
-        for (const meta of tile.querySelectorAll(".mj_SenderName, .mj_SendingLabel")) {
+        for (const meta of tile.querySelectorAll(".mj_SenderName > :not(.mj_MessageActions), .mj_SendingLabel")) {
             if (intersects(meta.getBoundingClientRect()))
                 throw new Error("A corner action covers the message metadata");
         }

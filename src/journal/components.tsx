@@ -6507,18 +6507,24 @@ function agentSender(event: JournalEvent): boolean {
     );
 }
 
+function messageActionBody(skin: ChatsSkin, event: JournalEvent, structuredOnly: boolean): string | undefined {
+    if (event.type !== "text" || asString(event.payload.fallback_for) || hasFailedNotice(event)) return;
+    if (systemNotice(event) || skin.quietSystemEvent(event, structuredOnly)) return;
+    const body = asString(event.payload.body);
+    if (body.trim() && (event.sender.startsWith("user:") || !subtaskDescription(body))) return body;
+}
+
 function messageActions(
-    skin: React.ContextType<typeof ChatsLookContext>,
+    skin: ChatsSkin | undefined,
     event: JournalEvent,
     isReadOnly: boolean,
     structuredOnly: boolean,
 ): React.ReactElement | undefined {
-    if (!skin || event.type !== "text" || asString(event.payload.fallback_for) || hasFailedNotice(event)) return;
-    if (systemNotice(event) || skin.quietSystemEvent(event, structuredOnly)) return;
-    const body = asString(event.payload.body);
-    if (!body.trim() || (!event.sender.startsWith("user:") && subtaskDescription(body))) return;
+    if (!skin) return;
     const copy = agentSender(event);
     if (isReadOnly && !copy) return;
+    const body = messageActionBody(skin, event, structuredOnly);
+    if (!body) return;
     return <skin.MessageCornerActions key={event.convo_id} event={event} reply={!isReadOnly} copy={copy} body={body} />;
 }
 
@@ -8405,16 +8411,7 @@ function Timeline({
     }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning, batchQuiet]);
     const latestAgentReply = useMemo(() => {
         if (!chatsSkin) return undefined;
-        const eligible = (event: JournalEvent): boolean => {
-            if (event.type !== "text" || !agentSender(event)) return false;
-            const body = asString(event.payload.body);
-            return (
-                !!body.trim() &&
-                !subtaskDescription(body) &&
-                !hasFailedNotice(event) &&
-                !chatsSkin.quietSystemEvent(event, batchQuiet)
-            );
-        };
+        const eligible = (event: JournalEvent) => agentSender(event) && messageActionBody(chatsSkin, event, batchQuiet);
         // Work from the whole displayed transcript, including rows outside the window.
         for (let index = displayRows.length - 1; index >= 0; index--) {
             const row = displayRows[index];

@@ -487,6 +487,12 @@ describe.each([
                     ts: T,
                     payload: { body: "Session stopped.", notice: { kind: "status", summary: "Session stopped" } },
                 },
+                {
+                    ...EVENTS[1],
+                    seq: 5,
+                    ts: T + 500,
+                    payload: { ...EVENTS[1].payload, body: "Tracker fallback", fallback_for: "item" },
+                },
             ],
         });
         const copySelector = 'button[aria-label="Copy message"]';
@@ -494,6 +500,7 @@ describe.each([
         expect(buttons).toHaveLength(newLook ? 2 : 0);
         if (!newLook) return;
         expect(row(1).querySelector(copySelector)).toBeNull();
+        expect(container.textContent).not.toContain("Tracker fallback");
         expect(buttons[0]).toBe(row(2).querySelector(`.mj_SenderName ${copySelector}`));
         expect(buttons[0].hasAttribute("data-latest")).toBe(false);
         expect(row(3).querySelector(".mj_SenderName")).toBeNull();
