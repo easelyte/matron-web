@@ -204,7 +204,7 @@ import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationR
 import { openingTap, type OpeningTap, trackOpeningPointer, useDismissablePopover } from "./use-dismissable-popover";
 import { useMinuteClock } from "./use-minute-clock";
 import { useSessionStatusSheet } from "./new/chats/use-session-status-sheet";
-import { displayRawTitle, displayTitle, TaggedTitle } from "./SessionTag";
+import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
@@ -907,6 +907,7 @@ export function MessageSearchResults({
 }): React.ReactElement | null {
     // Only surface the section for a live query. `search` can lag the box by a debounce interval
     // or a stale query, so gate on the current box being non-empty AND the results being for it.
+    const chatsSkin = useContext(ChatsLookContext);
     const trimmed = query.trim();
     if (!trimmed || !search || search.query !== trimmed) return null;
     const { hits, loading, failed } = search;
@@ -934,7 +935,8 @@ export function MessageSearchResults({
             ) : (
                 <ul className="mj_SearchHitList" role="list" aria-label="Message search results">
                     {hits.map((hit) => {
-                        const title = displayRawTitle(hit.title?.trim() || "") || "Untitled";
+                        const title =
+                            (chatsSkin ? chatsSkin.newRawChatTitle(hit.title ?? "") : hit.title) || "Untitled";
                         return (
                             <li key={`${hit.convo_id}:${hit.seq}`} role="listitem">
                                 <button
@@ -1065,7 +1067,7 @@ const ConversationRow = React.memo(function ConversationRow({
             />
         );
     }
-    const name = pin?.label ?? displayTitle(conversation);
+    const name = pin?.label ?? conversationTitle(conversation);
     return (
         <div className="mj_ConversationListItem_wrapper" role="listitem">
             <button
@@ -1114,11 +1116,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 )}
                 <span className={`mj_ConversationListText${unread ? " mj_ConversationListText_unread" : ""}`}>
                     <span className="mj_ConversationListName" title={name} data-testid="conversation-name">
-                        {pin || (chatsSkin && coordinator) ? (
-                            name
-                        ) : (
-                            <TaggedTitle conversation={conversation} agents={agents} />
-                        )}
+                        {pin ? name : <TaggedTitle conversation={conversation} agents={agents} />}
                     </span>
                     <span className="mj_ConversationListMeta" title={pin ? displayTitle(conversation) : preview}>
                         {pin ? (
@@ -1293,12 +1291,14 @@ function ConversationListView({
             nextOutcomes.set(conversation.id, outcome);
             const previous = childOutcomesRef.current.get(conversation.id);
             if (previous !== undefined && previous !== outcome) {
-                changes.push(`${displayTitle(conversation)}, ${accessibleOutcome(outcome)}`);
+                changes.push(
+                    `${chatsSkin?.chatTopicTitle(conversation) ?? conversationTitle(conversation)}, ${accessibleOutcome(outcome)}`,
+                );
             }
         }
         childOutcomesRef.current = nextOutcomes;
         if (changes.length > 0) setOutcomeAnnouncement(changes.join("; "));
-    }, [state.conversations]);
+    }, [state.conversations, chatsSkin]);
 
     useEffect(() => {
         const now = new Date();
@@ -1518,22 +1518,34 @@ function ConversationListView({
     const childRowsOf = (parentId: string): Conversation[] => childIndex.get(parentId) ?? [];
     const isTopLevelRow = (conversation: Conversation): boolean => rendersAsTopLevelRow(conversation, sidebarIndex);
     const coordinatorId = state.coordinatorConvoId;
-    const conversations = useMemo(() => {
-        const normalized = query.trim().toLocaleLowerCase();
-        return state.conversations
-            .filter((conversation) => isTopLevelRow(conversation))
-            .filter(
-                (conversation) =>
-                    !normalized ||
-                    `${conversation.title} ${conversation.id} ${conversation.snippet}`
-                        .toLocaleLowerCase()
-                        .includes(normalized),
-            );
-    }, [query, sidebarIndex, state.conversations]);
     // Journal pins (when this journal has them) replace the browser-local pinned set outright.
     const journalPins = state.journalPins;
-    const journalPinnedIds = new Set(journalPins?.map((pin) => pin.convo_id) ?? []);
-    const isPinned = (id: string): boolean => (journalPins ? journalPinnedIds.has(id) : state.pinnedIds.has(id));
+    const pinsById = useMemo(() => new Map(journalPins?.map((pin) => [pin.convo_id, pin])), [journalPins]);
+    const isPinned = (id: string): boolean => (journalPins ? pinsById.has(id) : state.pinnedIds.has(id));
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const matchesSearch = useCallback(
+        (conversation: Conversation) => {
+            if (!normalizedQuery) return true;
+            const raw = `${conversation.title} ${conversation.id} ${conversation.snippet}`.toLocaleLowerCase();
+            return (
+                raw.includes(normalizedQuery) ||
+                !!chatsSkin?.chatTitleMatches(
+                    conversation,
+                    normalizedQuery,
+                    pinsById.get(conversation.id),
+                    conversation.id === coordinatorId,
+                )
+            );
+        },
+        [normalizedQuery, chatsSkin, pinsById, coordinatorId],
+    );
+    const conversations = useMemo(
+        () =>
+            state.conversations.filter(
+                (conversation) => rendersAsTopLevelRow(conversation, sidebarIndex) && matchesSearch(conversation),
+            ),
+        [state.conversations, sidebarIndex, matchesSearch],
+    );
     const activeAll = conversations.filter((conversation) => !state.archivedIds.has(conversation.id));
     const active = [
         ...activeAll.filter((conversation) => isPinned(conversation.id)),
@@ -1544,21 +1556,13 @@ function ConversationListView({
     // nested under its live parent in Active). Deriving the archived set from the full list
     // (not the filtered `conversations`) keeps that child discoverable + it renders flat,
     // matching how archived parents already render. Search still applies.
-    const archived = useMemo(() => {
-        const normalized = query.trim().toLocaleLowerCase();
-        return state.conversations
-            .filter((conversation) => state.archivedIds.has(conversation.id))
-            .filter(
-                (conversation) =>
-                    !normalized ||
-                    `${conversation.title} ${conversation.id} ${conversation.snippet}`
-                        .toLocaleLowerCase()
-                        .includes(normalized),
-            );
-    }, [query, state.archivedIds, state.conversations]);
-    function archivedTotalCount(): number {
-        return state.conversations.filter((conversation) => state.archivedIds.has(conversation.id)).length;
-    }
+    const archived = useMemo(
+        () =>
+            state.conversations.filter(
+                (conversation) => state.archivedIds.has(conversation.id) && matchesSearch(conversation),
+            ),
+        [state.archivedIds, state.conversations, matchesSearch],
+    );
     const chatAgents = useMemo(
         () => chatsSkin?.chatAgentRoster(state.agentDevices, state.agents) ?? state.agents,
         [chatsSkin, state.agents, state.agentDevices],
@@ -1599,7 +1603,7 @@ function ConversationListView({
     );
     // Count every archived conversation (parents AND archived children of active parents) so
     // the tab badge matches the flat Archived list they render into.
-    const archivedTotal = archivedTotalCount();
+    const archivedTotal = state.conversations.filter((conversation) => state.archivedIds.has(conversation.id)).length;
     // Visibility is computed from the UNFILTERED conversation set (minus archived), NOT the
     // search-filtered `active` — mark-all operates on the full active partition regardless of
     // the search box, so the button must not vanish just because the search hides the unread rows.
@@ -1609,9 +1613,7 @@ function ConversationListView({
             !state.archivedIds.has(conversation.id) &&
             (chatsOn || isTopLevelRow(conversation)),
     );
-    const menuConversation = conversationMenu
-        ? state.conversations.find((conversation) => conversation.id === conversationMenu.conversationId)
-        : undefined;
+    const menuConversation = conversationMenu ? sidebarIndex.byId.get(conversationMenu.conversationId) : undefined;
 
     const menuUnread =
         menuConversation &&
@@ -1729,9 +1731,7 @@ function ConversationListView({
         if (coordinatorSheet?.fromSettings && !routedSettings) setAccountOpen(true);
         setCoordinatorSheet(null);
     };
-    const coordinatorConversation = state.coordinatorConvoId
-        ? state.conversations.find((conversation) => conversation.id === state.coordinatorConvoId)
-        : undefined;
+    const coordinatorConversation = coordinatorId ? sidebarIndex.byId.get(coordinatorId) : undefined;
     const coordinatorUnread = coordinatorConversation
         ? Math.max(
               coordinatorConversation.unread_count,
@@ -1742,8 +1742,7 @@ function ConversationListView({
     const pinnedRows = journalPins ? [] : visibleRows.filter((conversation) => state.pinnedIds.has(conversation.id));
     const unpinnedRows = journalPins
         ? visibleRows.filter(
-              (conversation) =>
-                  tab !== "active" || (chatsOn && chatTab !== "all") || !journalPinnedIds.has(conversation.id),
+              (conversation) => tab !== "active" || (chatsOn && chatTab !== "all") || !pinsById.has(conversation.id),
           )
         : visibleRows.filter((conversation) => !state.pinnedIds.has(conversation.id));
     const rowGroups = [
@@ -1765,18 +1764,16 @@ function ConversationListView({
             ? shownPins
                   .map((pin) => ({
                       pin,
-                      conversation: pin.missing
-                          ? undefined
-                          : state.conversations.find((conversation) => conversation.id === pin.convo_id),
+                      conversation: pin.missing ? undefined : sidebarIndex.byId.get(pin.convo_id),
                   }))
                   // New look: pins follow the box filter too (a missing pin only shows unfiltered).
                   .filter(({ conversation }) => !chatsOn || activeBox === null || inBox(conversation))
                   .filter(({ pin, conversation }) => {
-                      const normalized = query.trim().toLocaleLowerCase();
-                      if (!normalized) return true;
+                      if (!normalizedQuery) return true;
+                      if (chatsOn && conversation && matchesSearch(conversation)) return true;
                       return `${pin.label} ${conversation ? `${conversation.title} ${conversation.snippet}` : ""}`
                           .toLocaleLowerCase()
-                          .includes(normalized);
+                          .includes(normalizedQuery);
                   })
             : [];
     const pinFold = chatsSkin?.foldChatPins(pinSection, pinsExpanded, state, chatNeedsYouCounts) ?? {
@@ -1798,7 +1795,7 @@ function ConversationListView({
                       (child) =>
                           !state.archivedIds.has(child.id) &&
                           // A pinned sub-chat is drawn once, in the Pinned section.
-                          !journalPinnedIds.has(child.id) &&
+                          !pinsById.has(child.id) &&
                           childSidebarPlacement(child, sidebarIndex) === "nested",
                   )
                   .map((child, index, list) => renderConversation(child, true, index === list.length - 1));
@@ -1807,7 +1804,7 @@ function ConversationListView({
         isSubagent = false,
         isLastSubagent = false,
         // A journal pin row: the pin's glyph + label lead, the conversation's title goes secondary.
-        pin?: ConvoPin,
+        pin = chatsOn ? pinsById.get(conversation.id) : undefined,
     ): React.ReactElement => {
         const selected = state.selectedConversationId === conversation.id;
         const overrideUnread = state.unreadOverrideIds.has(conversation.id) && conversation.unread_count === 0;
@@ -1831,7 +1828,7 @@ function ConversationListView({
                       (child) =>
                           !state.archivedIds.has(child.id) &&
                           // A pinned sub-chat stays in the Pinned section; collapse never hides it.
-                          !journalPinnedIds.has(child.id) &&
+                          !pinsById.has(child.id) &&
                           child.session_state === "running",
                   )
                 : undefined;
@@ -1848,7 +1845,7 @@ function ConversationListView({
                 key={conversation.id}
                 conversation={conversation}
                 isSubagent={isSubagent}
-                pin={pin}
+                pin={pin?.missing ? undefined : pin}
                 selected={selected}
                 unread={effectiveUnread(conversation, state.unreadOverrideIds) || !!subagents?.unread}
                 overrideUnread={overrideUnread}
@@ -2360,7 +2357,7 @@ function ConversationListView({
                     }}
                 >
                     {journalPins ? (
-                        !(conversationMenu && journalPinnedIds.has(conversationMenu.conversationId)) ? (
+                        !(conversationMenu && pinsById.has(conversationMenu.conversationId)) ? (
                             <button
                                 className="mj_ConversationMenu_item"
                                 type="button"
@@ -5148,7 +5145,10 @@ function SubChatHeader({
                 <>
                     {parent && (
                         <span className="mj_HeaderParentRef">
-                            of <span className="mj_HeaderParentName">{displayTitle(parent)}</span>
+                            of{" "}
+                            <span className="mj_HeaderParentName">
+                                {skin ? skin.headerChatTitle(state, parent) : displayTitle(parent)}
+                            </span>
                         </span>
                     )}
                     {runState && <span className={`mj_HeaderState mj_HeaderState_${runState}`}>{runLabel}</span>}
@@ -10244,7 +10244,7 @@ export function SubagentStrip({
                         className="mj_SubagentBack"
                         type="button"
                         title="Back to the parent conversation (Esc)"
-                        aria-label={`Back to ${displayTitle(parent)}`}
+                        aria-label={`Back to ${skin ? skin.headerChatTitle(state, parent) : conversationTitle(parent)}`}
                         onClick={() => void client.selectConversation(parent.id)}
                     >
                         <ChevronLeftIcon className="mj_SubagentBack_icon" aria-hidden="true" />
@@ -10278,7 +10278,7 @@ export function SubagentStrip({
                             <div key={child.id} role="listitem" className="mj_SubagentPill_wrapper">
                                 <button
                                     className={className}
-                                    aria-label={`Open subagent ${displayTitle(child)}, ${outcomeStatus}`}
+                                    aria-label={`Open subagent ${skin?.chatTopicTitle(child) ?? conversationTitle(child)}, ${outcomeStatus}`}
                                     aria-current={isCurrent || inPane ? "true" : undefined}
                                     disabled={isCurrent}
                                     onClick={() => client.openSubChat(child.id)}
@@ -10859,11 +10859,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const boxColor = visitBox ? boxSlot(visitBox) : undefined;
     const routeTitle = location?.title.replace(/ — Matron$/, "") ?? "";
     const title =
-        visitPin && visitPin !== true
-            ? visitPin.label
-            : conversation
-              ? splitTitle(conversationTitle(conversation)).title || routeTitle
-              : routeTitle;
+        chatsSkin && conversation
+            ? chatsSkin.headerChatTitle(state, conversation)
+            : visitPin && visitPin !== true
+              ? visitPin.label
+              : conversation
+                ? splitTitle(conversationTitle(conversation)).title || routeTitle
+                : routeTitle;
     // Memoize by display primitives so transcript/roster updates cannot churn the stack.
     const visit = useMemo<Visit | undefined>(() => {
         if (!current) return undefined;

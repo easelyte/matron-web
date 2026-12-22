@@ -260,6 +260,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     line-height: var(--matron-line-body-ratio);
+    text-align: start;
 }
 
 [data-look="new"] .mn_ChatRow:hover {
@@ -280,9 +281,12 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
 }
 
+[data-look="new"] :is(.mn_ChatRow_title, .mn_ChatRow_meta, .mn_ChatRow_preview) {
+    grid-column: 1;
+}
+
 /* Only the title is bold. */
 [data-look="new"] .mn_ChatRow_title {
-    grid-column: 1;
     display: flex;
     align-items: center;
     gap: var(--matron-space-3);
@@ -290,8 +294,7 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-compact-ratio);
 }
 
-[data-look="new"] .mn_ChatRow_titleLabel,
-[data-look="new"] .mn_ChatRow_box {
+[data-look="new"] :is(.mn_ChatRow_titleLabel, .mn_ChatRow_box, .mn_ChatRow_preview, .mn_ChatRow_mission) {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -314,23 +317,27 @@ Please see LICENSE files in the repository root for full details.
     height: 100%;
 }
 
+[data-look="new"] :is(.mn_ChatRow_meta, .mn_ChatRow_preview) {
+    margin-top: var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
 [data-look="new"] .mn_ChatRow_meta {
-    grid-column: 1;
     display: flex;
     min-width: 0;
-    flex-wrap: nowrap;
     align-items: center;
     gap: var(--matron-space-1) var(--matron-space-5);
     white-space: nowrap;
-    margin-top: var(--matron-space-1);
     min-height: calc(var(--matron-type-meta) * 1.3);
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-meta);
     line-height: var(--matron-line-compact-ratio);
 }
 
-[data-look="new"] .mn_ChatRow_state {
+[data-look="new"] :is(.mn_ChatRow_state, .mn_ChatRow_separator) {
     flex: none;
+}
+
+[data-look="new"] .mn_ChatRow_state {
     width: var(--matron-size-dot);
     height: var(--matron-size-dot);
     box-sizing: border-box;
@@ -353,15 +360,14 @@ Please see LICENSE files in the repository root for full details.
 
 @media (prefers-reduced-motion: no-preference) {
     [data-look="new"] .mn_ChatRow_state_running {
-        --mn-row-pulse-shadow: 0 0 0 var(--matron-space-2)
-            color-mix(in srgb, var(--matron-status-working) 24%, transparent);
+        --mn-pulse: 0 0 0 var(--matron-space-2) color-mix(in srgb, var(--matron-status-working) 24%, transparent);
         animation: mn_ChatRowPulse var(--matron-duration-running-ring-seconds) ease-in-out infinite;
     }
 }
 
 @keyframes mn_ChatRowPulse {
     50% {
-        box-shadow: var(--mn-row-pulse-shadow);
+        box-shadow: var(--mn-pulse);
     }
 }
 
@@ -371,20 +377,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ChatRow_meta:has(.mn_ChatRow_mission) .mn_ChatRow_box {
     max-width: 65%;
-}
-
-[data-look="new"] .mn_ChatRow_separator {
-    flex: none;
-}
-
-[data-look="new"] .mn_ChatRow_preview {
-    grid-column: 1;
-    overflow: hidden;
-    margin-top: var(--matron-space-1);
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-meta);
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 [data-look="new"] .mn_ChatRow_unread .mn_ChatRow_preview {
@@ -614,17 +606,8 @@ Please see LICENSE files in the repository root for full details.
 /* The mission sits in the meta line, as its last item, and truncates when the row is narrow. */
 /* The meta line stays on one line: the mission takes what is left and ends in an ellipsis. */
 [data-look="new"] .mn_ChatRow_mission {
-    display: block;
     flex: 0 1000 auto;
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--matron-weight-regular);
-    line-height: var(--matron-line-compact-ratio);
 }
 
 [data-look="new"] .mn_ChatRow_mission_link {

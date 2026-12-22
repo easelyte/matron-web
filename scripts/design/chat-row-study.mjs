@@ -70,10 +70,12 @@ async function checkAlignment(page, { rtl = false, expectClipped = false } = {})
                 titleHeight: label.getBoundingClientRect().height,
                 lineHeight: parseFloat(css.lineHeight),
                 ellipsis: [css.whiteSpace, css.overflowX, css.textOverflow],
+                previewAlignment: part("preview") ? getComputedStyle(part("preview")).textAlign : null,
                 clipped: label.scrollWidth > label.clientWidth,
             };
         }, rtl);
         assert.ok(!layout.label.includes("🐣"), layout.label);
+        if (rtl && layout.previewAlignment !== null) assert.equal(layout.previewAlignment, "start", layout.label);
         assert.deepEqual(layout.ellipsis, ["nowrap", "hidden", "ellipsis"], layout.label);
         assert.ok(Math.abs(layout.titleHeight - layout.lineHeight) <= 1, layout.label);
         for (const start of [layout.rowStart, layout.metaStart, layout.previewStart]) {
@@ -109,7 +111,8 @@ try {
                 "·",
                 "fantin",
             ]);
-            assert.equal(await page.locator(".mn_ChatRow_agent").count(), 1);
+            assert.deepEqual((await page.locator(".mn_ChatRow_agent").allTextContents()).sort(), ["Claude", "Codex"]);
+            await page.getByRole("button", { name: /Open chat Run mission_get.*Codex/ }).waitFor();
             assert.equal(await page.locator(".mn_ChatRow_mission:visible").count(), 7);
             assert.equal(await page.locator(title).filter({ hasText: topic }).count(), 1);
             await checkAlignment(page, { expectClipped: phone });

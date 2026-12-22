@@ -173,6 +173,7 @@ export function chatsRowStudy(): Conversation[] {
         }),
         chat(ROW_STUDY_NEW, "Ops", 2 * MIN, {
             auto_title: "🐣 Run mission_get on #6481 and report back",
+            agent_kind: "codex",
             mission_num: 23,
             agent_device_id: 13,
             session_state: "running",

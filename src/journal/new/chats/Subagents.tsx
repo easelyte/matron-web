@@ -10,7 +10,7 @@ import React from "react";
 import type { MatronJournalClient } from "../../client";
 import { AnthropicMark, BranchIcon, CloseIcon, OpenAIMark } from "../../icons";
 import { ShellHistoryArrows } from "../shell/HistoryArrows";
-import { displayTitle } from "../../SessionTag";
+import { chatTopicTitle } from "./titles";
 import { subagentStatus } from "../../subagent-card";
 import { formatDuration } from "../../turn-grouping";
 import type { Conversation, JournalEvent } from "../../types";
@@ -85,7 +85,7 @@ export function HelperChip({
     return (
         <>
             <HelperGlyph child={child} client={client} />
-            <span className="mj_SubagentPill_name">{displayTitle(child)}</span>
+            <span className="mj_SubagentPill_name">{chatTopicTitle(child)}</span>
             {metadata && <HelperMeta child={child} client={client} />}
         </>
     );
@@ -209,7 +209,7 @@ export function HelperPaneHeader({
                             type="button"
                             className="mj_SubagentPill"
                             aria-current={sibling.id === childId ? "true" : undefined}
-                            aria-label={`${displayTitle(sibling)}, ${statusLabel[subagentStatus(sibling)]}`}
+                            aria-label={`${chatTopicTitle(sibling)}, ${statusLabel[subagentStatus(sibling)]}`}
                             onClick={() => client.openSubChat(sibling.id)}
                         >
                             <HelperChip child={sibling} client={client} />

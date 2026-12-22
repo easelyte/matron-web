@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * same fields, the same request, the same order as the current Search page.
  */
 
-import { displayRawTitle } from "../../SessionTag";
+import { chatRowTitle, newRawChatTitle } from "../chats/titles";
 import { snippetText } from "../../plain-text";
 import { snippetBeyondTitle } from "../../tracker/SearchPage";
 import type {
@@ -129,11 +129,11 @@ export function numberRow(hit: NumberLookup, num: number): SearchRow {
     };
 }
 
-export function conversationRow(conversation: Conversation): SearchRow {
+export function conversationRow(conversation: Conversation, coordinatorId?: string | null): SearchRow {
     return {
         key: `conversation:${conversation.id}`,
         icon: "chat",
-        title: { plain: displayRawTitle(conversation.title.trim()) || "Untitled" },
+        title: { plain: chatRowTitle(conversation, undefined, conversation.id === coordinatorId) },
         meta: conversation.snippet ? { plain: snippetText(conversation.snippet) } : null,
         why: null,
         target: { kind: "conversation", id: conversation.id },
@@ -166,7 +166,7 @@ export function chatRow(chat: GlobalSearchChat): SearchRow {
     return {
         key: `chat:${chat.convo_id}`,
         icon: "chat",
-        title: { plain: `${displayRawTitle(chat.title?.trim() || "") || "Untitled"}${count}` },
+        title: { plain: `${newRawChatTitle(chat.title ?? "") || "Untitled"}${count}` },
         meta: { marked: chat.top.excerpt },
         why: null,
         target: { kind: "chat", chat },
@@ -203,11 +203,7 @@ export function buildSections({
     add(
         "chats",
         "Chats",
-        titles.map((conversation) => {
-            const row = conversationRow(conversation);
-            if (conversation.id === coordinatorId) row.title = { plain: "Coordinator" };
-            return row;
-        }),
+        titles.map((conversation) => conversationRow(conversation, coordinatorId)),
     );
     for (const kind of ["item", "mission", "project", "memory"] as const) {
         add(kind, KIND_TITLE[kind], results.filter((result) => result.kind === kind).map(resultRow));

@@ -14,6 +14,7 @@ import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "..
 import { MatronApp } from "../components";
 import * as dateFormat from "../date-format";
 import { reloadLooks, setLook } from "../look";
+import { chatTopicTitle } from "../new/chats/titles";
 import * as sidebarGroups from "../sidebar-groups";
 import { boxInitial, boxSlot, foldPins, onTab, pinsShown, rowState } from "../new/chats/model";
 import type { AgentRosterEntry, ClientState, Conversation, ConvoPin, Session } from "../types";
@@ -78,6 +79,22 @@ function signedInClient(conversations: Conversation[], over: Partial<ClientState
 }
 
 describe("chats look rules", () => {
+    it.each([
+        ["🐣", undefined, "session"],
+        ["🐣 [ab]", undefined, "session"],
+        ["[ab] 🐣", undefined, "session"],
+        ["[ab]", "🐣", "session"],
+        ["🐣 [ab] Draft", "🐣 [ab]", "Draft"],
+        ["[ab] 🐣 Draft", undefined, "Draft"],
+        ["[ab] Birds 🐣", undefined, "Birds 🐣"],
+        ["[WIP] Draft", undefined, "[WIP] Draft"],
+        ["↔️ [ab] Both sides", "🐣 [ab] Topic", "↔️ Topic"],
+        ["🔗 [ab] Linked room", "🔗 [ab] Topic", "🔗 Topic"],
+        ["↔️ [ab] Both sides", "🐣", "↔️ Both sides"],
+    ])("formats the bridge title %s with auto-title %s", (title, auto_title, expected) => {
+        expect(chatTopicTitle(convo("session", { title, auto_title }))).toBe(expected);
+    });
+
     it("gives a box the same colour slot every time, 1 to 7", () => {
         expect(boxSlot("box-a")).toBe(boxSlot("box-a"));
         for (const name of ["a", "box-a", "box-b", "a much longer box name", ""]) {
@@ -210,7 +227,7 @@ describe("chats list, new look", () => {
             "·",
             "box-b",
         ]);
-        expect(row("coord").getAttribute("aria-label")).toContain("Waiting for you, on box-b");
+        expect(row("coord").getAttribute("aria-label")).toContain("Waiting for you, Claude, on box-b");
         const coordDot = row("coord").querySelector(".mn_ChatRow_meta")?.firstElementChild;
         expect(coordDot?.getAttribute("role")).toBe("img");
         expect(coordDot?.getAttribute("aria-label")).toBe("Waiting for you");
@@ -227,6 +244,48 @@ describe("chats list, new look", () => {
         )!;
         await act(async () => deletedFilter.click());
         expect(names()).toEqual(["Chat deleted"]);
+    });
+
+    it("uses the Coordinator's durable box name with neither roster", async () => {
+        await render(
+            signedInClient([convo("coord", { agent_device_name: " durable box " })], {
+                agents: [],
+                coordinatorConvoId: "coord",
+            }),
+        );
+        await turnOn();
+        expect(panel().querySelector(".mn_ChatRow_meta")?.textContent).toBe("Claude·durable box");
+    });
+
+    it("finds displayed topics and keeps an archived pin's header and row titles in sync", async () => {
+        const client = signedInClient(
+            [
+                convo("active", { title: "Mission", auto_title: "🐣 [ab] Active topic" }),
+                convo("archive", { title: "Earlier mission", auto_title: "🐣 [cd] Archived topic" }),
+            ],
+            {
+                archivedIds: new Set(["archive"]),
+                journalPins: [pin("archive", 0)],
+                selectedConversationId: "archive",
+            },
+        );
+        jest.spyOn(client, "searchMessages").mockResolvedValue(undefined);
+        await render(client);
+        await turnOn();
+        const input = panel().querySelector<HTMLInputElement>("#conversation-search-input")!;
+        const search = async (value: string): Promise<void> =>
+            act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        await search("Active topic");
+        expect(names()).toEqual(["Active topic"]);
+        await act(async () => tab("archived").click());
+        await search("Archived topic");
+        expect(names()).toEqual(["Desk archive"]);
+        expect(container.querySelector(".mj_ChatHeader_heading")?.textContent).toBe("Desk archive");
+        await search("Desk archive");
+        expect(names()).toEqual(["Desk archive"]);
     });
 
     it("leaves the current look untouched while the switch is off", async () => {
@@ -335,11 +394,14 @@ describe("chats list, new look", () => {
         expect(missions.map((mission) => mission.textContent)).toEqual(["Release notes"]);
         expect([...missions[0].parentElement!.children].map((part) => part.textContent)).toEqual([
             "",
+            "Codex",
+            "·",
             "box-a",
             "·",
             "Release notes",
         ]);
         expect(missions.every((mission) => mission.classList.contains("mn_ChatRow_mission_link"))).toBe(true);
+        expect(missions[0].closest("button")?.getAttribute("aria-label")).toContain(", Codex, on box-a");
     });
 
     it("opens the mission from its line, without opening the chat", async () => {

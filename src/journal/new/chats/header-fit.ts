@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { chatTopicTitle } from "../../SessionTag";
+import { chatRowTitle } from "./titles";
 import type React from "react";
 
 import { CHAT_PANE_NARROW_PX } from "../../chats-look";
@@ -479,7 +479,9 @@ export function headerBoxName(state: ClientState, conversation?: Conversation): 
 
 /** The new Chats title, including the stable Coordinator and pin labels. */
 export function headerChatTitle(state: ClientState, conversation: Conversation): string {
-    return conversation.id === state.coordinatorConvoId
-        ? "Coordinator"
-        : (state.journalPins?.find((pin) => pin.convo_id === conversation.id)?.label ?? chatTopicTitle(conversation));
+    return chatRowTitle(
+        conversation,
+        state.journalPins?.find((pin) => pin.convo_id === conversation.id && !pin.missing)?.label,
+        conversation.id === state.coordinatorConvoId,
+    );
 }
