@@ -86,7 +86,7 @@ try {
                         });
                     }
                     const m = await prose.evaluate((root) => {
-                        const cornerSelector = ".mj_MessageCorner";
+                        const cornerSelector = ".mj_MessageActions";
                         const style = (el, keys) => {
                             const s = getComputedStyle(el);
                             return Object.fromEntries(keys.map((k) => [k, s[k]]));

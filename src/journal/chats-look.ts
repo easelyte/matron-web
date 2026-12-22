@@ -101,6 +101,8 @@ export const StructuredChatEvents = createContext(false);
 
 export const ChatsLookContext = createContext<ChatsSkin | undefined>(undefined);
 
+export const LatestAgentReply = createContext<number | undefined>(undefined);
+
 /** Whether the new Chats look is on (and its skin loaded) for this subtree. */
 export function useChatsLookOn(): boolean {
     return useContext(ChatsLookContext) !== undefined;

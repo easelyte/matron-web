@@ -236,7 +236,7 @@ try {
                     }));
                     const avatar = row(3002).querySelector(".mn_SenderInitial");
                     const pad = (n) => ["paddingTop", "paddingBottom"].map((k) => parseFloat(getComputedStyle(n)[k]));
-                    const proseBlocks = [...blocks[1].children].filter((n) => !n.matches(".mj_MessageCorner"));
+                    const proseBlocks = [...blocks[1].children].filter((n) => !n.matches(".mj_MessageActions"));
                     const spacing = {
                         avatar: avatar && [box(avatar).left - pane.left, box(avatar).width, box(avatar).height],
                         paneLeft: pane.left,
@@ -291,11 +291,10 @@ try {
                                 const name = n.querySelector(".mj_SenderName_displayName").getBoundingClientRect();
                                 const time = n.querySelector("time")?.getBoundingClientRect();
                                 const line = n.getBoundingClientRect();
-                                // A turn starting with a grouped media card puts the sender inside
-                                // its blocks, directly before the card, not above an EventTile_line.
-                                const body = n.parentElement.matches(".mj_AgentTurn_blocks")
-                                    ? n.nextElementSibling
-                                    : n.parentElement.querySelector(".mj_EventTile_line");
+                                // A sender inside the line sits directly before its bubble or media card.
+                                const body = n.parentElement.matches(".mj_EventTile")
+                                    ? n.parentElement.querySelector(".mj_EventTile_line")
+                                    : n.nextElementSibling;
                                 return (
                                     !!body &&
                                     avatar.left < name.left &&
@@ -790,7 +789,9 @@ try {
                             if (!tile) return -1;
                             if (seen.has(tile)) return 0;
                             seen.add(tile);
-                            return tile.querySelectorAll(":scope > .mj_SenderName").length;
+                            return tile.querySelectorAll(
+                                ":scope > .mj_SenderName, .mj_SenderName:has(> .mj_MessageActions)",
+                            ).length;
                         });
                     });
                     const names = await page.evaluate(() =>

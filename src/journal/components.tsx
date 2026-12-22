@@ -430,6 +430,7 @@ import {
     CHAT_PANE_NARROW_PX,
     CHATS_FIELD_MAX_PX,
     ChatsLookContext,
+    LatestAgentReply,
     StructuredChatEvents,
     useChatsLook,
     type ChatsSkin,
@@ -6498,14 +6499,33 @@ function voiceNoteJournalWords(lookups: VoiceNoteLookups): (note: JournalEvent) 
     };
 }
 
-const LatestAgentReply = React.createContext<number | undefined>(undefined);
-
 function agentSender(event: JournalEvent): boolean {
     return (
         event.sender === "agent" ||
         event.sender.startsWith("agent:") ||
         (isPersonSender(event.sender) && event.payload.via === "agent")
     );
+}
+
+function messageActionBody(skin: ChatsSkin, event: JournalEvent, structuredOnly: boolean): string | undefined {
+    if (event.type !== "text" || asString(event.payload.fallback_for) || hasFailedNotice(event)) return;
+    if (systemNotice(event) || skin.quietSystemEvent(event, structuredOnly)) return;
+    const body = asString(event.payload.body);
+    if (body.trim() && (event.sender.startsWith("user:") || !subtaskDescription(body))) return body;
+}
+
+function messageActions(
+    skin: ChatsSkin | undefined,
+    event: JournalEvent,
+    isReadOnly: boolean,
+    structuredOnly: boolean,
+): React.ReactElement | undefined {
+    if (!skin) return;
+    const copy = agentSender(event);
+    if (isReadOnly && !copy) return;
+    const body = messageActionBody(skin, event, structuredOnly);
+    if (!body) return;
+    return <skin.MessageCornerActions key={event.convo_id} event={event} reply={!isReadOnly} copy={copy} body={body} />;
 }
 
 export function EventContent({
@@ -6517,7 +6537,7 @@ export function EventContent({
     coordinatorDecisions = EMPTY_COORDINATOR_DECISIONS,
     itemCards = EMPTY_ITEM_CARD_FOLD,
     isReadOnly = false,
-    cornerReply = false,
+    cornerActions,
     queueEvents,
     voiceNoteWords,
 }: {
@@ -6530,14 +6550,12 @@ export function EventContent({
     coordinatorDecisions?: ReadonlyMap<string, CoordinatorDecision>;
     itemCards?: ItemCardFold;
     isReadOnly?: boolean;
-    /** Render the new look's corner actions on a timeline text bubble. */
-    cornerReply?: boolean;
+    cornerActions?: React.ReactNode;
     queueEvents?: readonly JournalEvent[];
     /** A voice note's words from the bridge's copy of them (foldVoiceNotes). */
     voiceNoteWords?: string;
 }): React.ReactElement | null {
     const skin = useContext(ChatsLookContext);
-    const latestAgentReply = useContext(LatestAgentReply);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
     const quietFolds = useContext(QuietFolds);
     // A folded spawn follows its child session, as the full card does: a failed child unfolds it.
@@ -6588,19 +6606,9 @@ export function EventContent({
                     </SubtaskLine>
                 );
             }
-            const copy = agentSender(event) && !skin?.quietSystemEvent(event, structuredOnly);
             const content = (
                 <div className="mj_Markdown">
-                    {cornerReply && skin && (!isReadOnly || copy) && !failedNotice && body.trim() && (
-                        <skin.MessageCornerActions
-                            key={event.convo_id}
-                            event={event}
-                            reply={!isReadOnly}
-                            copy={copy}
-                            latest={event.seq === latestAgentReply}
-                            body={body}
-                        />
-                    )}
+                    {cornerActions}
                     {/* A Coordinator briefing (payload.briefing_id) is an ordinary text event in the
                         Coordinator conversation; a small badge says what it is. */}
                     {asString(event.payload.briefing_id) ? <span className="mj_BriefingBadge">Briefing</span> : null}
@@ -6876,6 +6884,17 @@ function EventRow({
     const decoration = skin?.eventRowDecoration(event, client, structuredOnly, quietMode);
     const noticeRow = decoration?.noticeRow ?? isSystemNoticeEvent(event);
     const own = !noticeRow && event.sender.startsWith("user:");
+    const actions = !noticeRow && !mediaEvents ? messageActions(skin, event, isReadOnly, structuredOnly) : undefined;
+    const senderHeader = !own && !continuation && !noticeRow && (
+        <SenderHeader
+            client={client}
+            event={event}
+            inRoom={inRoom}
+            // Cards with their own timestamps leave the time off the profile row.
+            showTime={event.type !== "tool_output" && event.type !== "prompt" && event.type !== "permission_request"}
+            actions={actions}
+        />
+    );
     const liRef = useRef<HTMLLIElement>(null);
     const handlers = rowHandlers(event, () => liRef.current);
     return (
@@ -6892,20 +6911,7 @@ function EventRow({
             {...handlers}
             onClickCapture={handlers.onClickCapture}
         >
-            {!own && !continuation && !noticeRow && (
-                /* tool_output owns its timestamp inline (after the exit badge); prompt /
-                    permission cards own theirs in the card header (§10.2). Suppress the
-                    profile-row time for all three so a first-in-section event never shows
-                    two identical timestamps. */
-                <SenderHeader
-                    client={client}
-                    event={event}
-                    inRoom={inRoom}
-                    showTime={
-                        event.type !== "tool_output" && event.type !== "prompt" && event.type !== "permission_request"
-                    }
-                />
-            )}
+            {!actions && senderHeader}
             <div
                 className={`mj_EventTile_line${own && messageTimeHasDate(event.ts) ? " mj_EventTile_line_dated" : ""}`}
             >
@@ -6926,6 +6932,7 @@ function EventRow({
                 )}
                 <div className="mj_TextBody mj_EventTile_content">
                     <div className="markdown-body">
+                        {actions && senderHeader}
                         {skin && mediaEvents ? (
                             <skin.ChatMedia
                                 client={client}
@@ -6944,7 +6951,7 @@ function EventRow({
                                 coordinatorDecisions={coordinatorDecisions}
                                 itemCards={itemCards}
                                 isReadOnly={isReadOnly}
-                                cornerReply={!noticeRow}
+                                cornerActions={senderHeader ? undefined : actions}
                                 queueEvents={queueEvents}
                                 voiceNoteWords={voiceNoteWords}
                             />
@@ -7170,6 +7177,7 @@ function AgentTurnRow({
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
 }): React.ReactElement {
     const newLook = useContext(ChatsLookContext);
+    const structuredOnly = useContext(StructuredChatEvents);
     const openHelper = useCallback(
         (id: string) => void client.selectConversation(id, { suppressNotFound: true }),
         [client],
@@ -7227,29 +7235,81 @@ function AgentTurnRow({
         },
         [client, helpers, openHelper, renderStepDetail, renderMarkdown],
     );
-    const block = (event: JournalEvent): React.ReactElement => (
-        <TurnBlock
-            key={event.seq}
-            event={event}
-            rowHandlers={rowHandlers}
-            highlighted={highlightedSeq === event.seq}
-            findMatch={findMatches?.get(event.seq)}
-        >
-            <EventContent
-                client={client}
-                event={event}
-                answeredPromptReplies={answeredPromptReplies}
-                spawnOutcomes={spawnOutcomes}
-                agentChatResolutions={agentChatResolutions}
-                coordinatorDecisions={coordinatorDecisions}
-                itemCards={itemCards}
-                isReadOnly={isReadOnly}
-                cornerReply
-                queueEvents={queueEvents}
-            />
-        </TurnBlock>
-    );
     const lastStepIndex = turn.segments.map((segment) => segment.kind).lastIndexOf("steps");
+    // A subtask line opens its helper pane. A resolved helper already has a card in the turn.
+    const subtaskBlocks =
+        !helperThread && !quiet
+            ? turn.events.map((event) => {
+                  if (event.type !== "text" || isOperatorEvent(event) || asString(event.payload.fallback_for))
+                      return null;
+                  const body = asString(event.payload.body);
+                  const description = subtaskDescription(body);
+                  if (!description || (newLook && resolveSubtaskTarget(description, helpers))) return null;
+                  return (
+                      <TurnBlock
+                          key={`subtask-${event.seq}`}
+                          event={event}
+                          rowHandlers={rowHandlers}
+                          highlighted={highlightedSeq === event.seq}
+                          findMatch={findMatches?.get(event.seq)}
+                      >
+                          <SubtaskLine client={client} convoId={event.convo_id} description={description}>
+                              <div className="mj_Markdown">
+                                  <MarkdownBody text={body} label={String(event.seq)} />
+                              </div>
+                          </SubtaskLine>
+                      </TurnBlock>
+                  );
+              })
+            : [];
+    const shownHelpers = quiet ? NO_HELPERS : helpers;
+    const shownBreaks = breaks.filter((event) => !newLook || event.type !== "item");
+    const firstSegmentIndex = quiet ? turn.segments.findIndex((segment) => segment.kind !== "steps") : 0;
+    const firstSegment = turn.segments[firstSegmentIndex];
+    // The turn's sender row can pair with its first bubble when no visible work or cards come between them.
+    const firstMessage =
+        firstSegment?.kind === "message" &&
+        (firstSegmentIndex <= lastStepIndex ||
+            (!shownHelpers.length && !shownBreaks.length && !turn.errors.length && !subtaskBlocks.some(Boolean)))
+            ? firstSegment.event
+            : undefined;
+    const headerActions =
+        newLook &&
+        header &&
+        firstMessage &&
+        header.sender === firstMessage.sender &&
+        newLook.messageAgentName(header) === newLook.messageAgentName(firstMessage)
+            ? messageActions(newLook, firstMessage, isReadOnly, structuredOnly)
+            : undefined;
+    const senderHeader = header && (
+        <SenderHeader client={client} event={header} inRoom={inRoom} actions={headerActions} />
+    );
+    const block = (event: JournalEvent): React.ReactElement => {
+        const hasSender = headerActions && firstMessage === event;
+        return (
+            <TurnBlock
+                key={event.seq}
+                event={event}
+                rowHandlers={rowHandlers}
+                highlighted={highlightedSeq === event.seq}
+                findMatch={findMatches?.get(event.seq)}
+            >
+                {hasSender && senderHeader}
+                <EventContent
+                    client={client}
+                    event={event}
+                    answeredPromptReplies={answeredPromptReplies}
+                    spawnOutcomes={spawnOutcomes}
+                    agentChatResolutions={agentChatResolutions}
+                    coordinatorDecisions={coordinatorDecisions}
+                    itemCards={itemCards}
+                    isReadOnly={isReadOnly}
+                    cornerActions={hasSender ? undefined : messageActions(newLook, event, isReadOnly, structuredOnly)}
+                    queueEvents={queueEvents}
+                />
+            </TurnBlock>
+        );
+    };
     const trailingWork = turn.segments.at(-1)?.kind === "steps";
     const appendLive =
         !trailingWork && (Boolean(live.running) || ((hasCard || helperThread) && live.mode === "running"));
@@ -7361,40 +7421,13 @@ function AgentTurnRow({
             data-self="false"
             data-turn={turn.key}
         >
-            {header && <SenderHeader client={client} event={header} inRoom={inRoom} />}
+            {!headerActions && senderHeader}
             <div className="mj_EventTile_line">
                 <div className="mj_TextBody mj_EventTile_content">
                     <div className="markdown-body mj_AgentTurn_blocks">
                         {renderSegments(turn.segments.slice(0, lastStepIndex + 1))}
-                        {/* A bridge "🔀 Subtask: …" line: upstream's card that opens the subagent beside
-                            the chat once it is known, the plain line until then. The card above holds
-                            the same line as a collapsed step; this is the row that opens the pane. */}
-                        {!helperThread &&
-                            !quiet &&
-                            turn.events.map((event) => {
-                                if (event.type !== "text" || isOperatorEvent(event)) return null;
-                                if (asString(event.payload.fallback_for)) return null;
-                                const body = asString(event.payload.body);
-                                const description = subtaskDescription(body);
-                                if (!description || (newLook && resolveSubtaskTarget(description, helpers)))
-                                    return null;
-                                return (
-                                    <TurnBlock
-                                        key={`subtask-${event.seq}`}
-                                        event={event}
-                                        rowHandlers={rowHandlers}
-                                        highlighted={highlightedSeq === event.seq}
-                                        findMatch={findMatches?.get(event.seq)}
-                                    >
-                                        <SubtaskLine client={client} convoId={event.convo_id} description={description}>
-                                            <div className="mj_Markdown">
-                                                <MarkdownBody text={body} label={String(event.seq)} />
-                                            </div>
-                                        </SubtaskLine>
-                                    </TurnBlock>
-                                );
-                            })}
-                        {(quiet ? NO_HELPERS : helpers).map((helper) => (
+                        {subtaskBlocks}
+                        {shownHelpers.map((helper) => (
                             <SubagentCard
                                 key={helper.id}
                                 child={helper}
@@ -7406,7 +7439,7 @@ function AgentTurnRow({
                                 developerView={false}
                             />
                         ))}
-                        {breaks.filter((event) => !newLook || event.type !== "item").map(block)}
+                        {shownBreaks.map(block)}
                         {turn.errors.map((event) => (
                             <TurnBlock
                                 key={event.seq}
@@ -7472,12 +7505,14 @@ function SenderHeader({
     event,
     inRoom,
     showTime = true,
+    actions,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
     /** Decided once for the whole timeline, so a header does no lookup of its own. */
     inRoom: boolean;
     showTime?: boolean;
+    actions?: React.ReactNode;
 }): React.ReactElement {
     // Subscribed, so a memoised row picks up a session that arrives after it drew.
     const session = useSyncExternalStore(client.subscribe, () => client.getSnapshot().session);
@@ -7529,6 +7564,7 @@ function SenderHeader({
                     </time>
                 </a>
             )}
+            {actions}
         </span>
     );
 }
@@ -8375,16 +8411,7 @@ function Timeline({
     }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning, batchQuiet]);
     const latestAgentReply = useMemo(() => {
         if (!chatsSkin) return undefined;
-        const eligible = (event: JournalEvent): boolean => {
-            if (event.type !== "text" || !agentSender(event)) return false;
-            const body = asString(event.payload.body);
-            return (
-                !!body.trim() &&
-                !subtaskDescription(body) &&
-                !hasFailedNotice(event) &&
-                !chatsSkin.quietSystemEvent(event, batchQuiet)
-            );
-        };
+        const eligible = (event: JournalEvent) => agentSender(event) && messageActionBody(chatsSkin, event, batchQuiet);
         // Work from the whole displayed transcript, including rows outside the window.
         for (let index = displayRows.length - 1; index >= 0; index--) {
             const row = displayRows[index];
