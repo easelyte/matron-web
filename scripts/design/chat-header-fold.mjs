@@ -460,6 +460,14 @@ try {
     check("Usage folds while the sheet is open", await usage.isVisible(), false);
     await status.getByRole("button", { name: "Close", exact: true }).click();
     check("Usage returns focus to ⋯ after folding", await focused(coordinatorOverflow), true);
+    await coordinatorOverflow.press("Enter");
+    const routinesEntry = coordinator.page.getByRole("menuitem", { name: "Routines", exact: true });
+    await routinesEntry.press("Enter");
+    const phoneRoutines = coordinator.page.getByRole("dialog", { name: "Routines", exact: true });
+    await phoneRoutines.getByRole("button", { name: "Close", exact: true }).click();
+    await phoneRoutines.waitFor({ state: "detached" });
+    await settle(coordinator.page);
+    check("folded Routines returns focus to ⋯ on phone", await focused(coordinatorOverflow), true);
     await coordinator.context.close();
 
     const { page, context } = await openPage(browser, {
