@@ -117,14 +117,20 @@ async function shotState(page, state, phone) {
             await label.scrollIntoViewIfNeeded();
         } else if (state === "menu") {
             await menuButton(page).click();
-            await expect(page.getByRole("menuitemradio", { name: "Quiet" })).toHaveAttribute("aria-checked", "true");
-            await expect(page.getByRole("menuitemradio", { name: "Everything" })).toHaveAttribute(
-                "aria-checked",
-                "false",
-            );
+            const quiet = page.getByRole("menuitemradio", { name: "Quiet" });
+            const everything = page.getByRole("menuitemradio", { name: "Everything" });
+            const toggle = page.getByRole("button", { name: "Quiet view" });
             if (phone) {
+                await expect(toggle).toHaveCount(0);
+                await expect(quiet).toHaveAttribute("aria-checked", "true");
+                await expect(everything).toHaveAttribute("aria-checked", "false");
                 await expect(requestsButton(page)).toBeVisible();
                 await expect(requestsItem(page)).toHaveCount(0);
+            } else {
+                await expect(toggle).toBeVisible();
+                await expect(toggle).toHaveAttribute("aria-pressed", "true");
+                await expect(quiet).toHaveCount(0);
+                await expect(everything).toHaveCount(0);
             }
         } else {
             const summary = fold.locator(":scope > summary");

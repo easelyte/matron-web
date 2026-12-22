@@ -120,6 +120,11 @@ async function readHeader(page) {
             labels: buttons.map((b) => b.getAttribute("aria-label")),
             usage: [...header.querySelectorAll(".mj_UsageLabel")].filter(shown).map((el) => el.textContent.trim()),
             overlap: Math.max(title.right, meta.right) - Math.min(...first),
+            viewChoices: menu
+                ? [...menu.querySelectorAll('[aria-label="Show"] [role="menuitemradio"]')]
+                      .filter(shown)
+                      .map((el) => el.textContent.trim())
+                : [],
             menu:
                 menu && shown(menu)
                     ? [...menu.querySelectorAll('[role="menuitem"]')].filter(shown).map((el) => el.textContent.trim())
@@ -139,6 +144,11 @@ function invariants(name, state, coordinator) {
     );
     check(name + " title clear of the actions", state.overlap <= 0.5, true);
     if (state.menu) {
+        check(
+            name + " Quiet and Everything available exactly when the toggle folds",
+            state.viewChoices,
+            coordinator && !state.labels.includes("Quiet view") ? ["Quiet", "Everything"] : [],
+        );
         const listed = state.menu.map(menuKey).filter(Boolean);
         // The Coordinator's Compact always lives in More, and so do a chat's Rooms.
         const moved = MENU_ORDER.filter(

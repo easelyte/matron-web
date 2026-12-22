@@ -3479,6 +3479,9 @@ function HeaderOverflowMenu({
     const chatsOn = !!chatsSkin;
     const coordinator = chatsOn && id === state.coordinatorConvoId;
     const coordinatorDesktopActions = coordinator && !phone && !row;
+    const quietFit = coordinatorDesktopActions
+        ? { "data-header-item": "quiet", hidden: fitHidden?.includes("quiet") ?? false }
+        : undefined;
     // Quiet folds the helper pills away from the header; this entry brings the list back.
     const helperParentId = conversation.parent_convo_id || id;
     const helperListShown = useSyncExternalStore(
@@ -3837,7 +3840,7 @@ function HeaderOverflowMenu({
             (!coordinatorDesktopActions || fitHidden?.includes("routines")) && (
                 <chatsSkin.RoutinesAction onOpen={() => openRoutines(openerRef.current)} />
             );
-        const view = coordinator && chatsSkin && (
+        const view = coordinator && chatsSkin && (!quietFit || quietFit.hidden) && (
             <chatsSkin.CoordinatorViewActions
                 allEvents={allEvents}
                 onAllEvents={(value) => act(() => setAllEvents(value))}
@@ -3963,7 +3966,7 @@ function HeaderOverflowMenu({
                     <chatsSkin.QuietToggle
                         allEvents={allEvents}
                         onToggle={() => setAllEvents(!allEvents)}
-                        fit={fitHidden && { "data-header-item": "quiet", hidden: fitHidden.includes("quiet") }}
+                        fit={quietFit}
                     />
                 </span>
             )}
