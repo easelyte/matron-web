@@ -16,7 +16,9 @@ import { RichTextContext } from "../../markdown";
 import { filePreviewRoom, focusAfterPanel, hostMinimum, opensDirectly, placePreview } from "./place";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN, sidePanelMemory } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
+import { useModalTabTrap } from "../../use-focus-trap";
 import type { ClientState } from "../../types";
+import "../composer.pcss";
 import "../for-you/item-detail.pcss";
 import "./item-preview.pcss";
 
@@ -58,6 +60,8 @@ export function ItemPreviewPanel({
     useSidePanelEscape(onClose, !hidden);
     const panel = useRef<HTMLElement>(null);
     const close = useRef<HTMLButtonElement>(null);
+    const sheet = !hidden && placement.mode === "sheet";
+    useModalTabTrap(panel, sheet);
     useEffect(() => {
         let live = true;
         const session = client.sessionGeneration;
@@ -83,23 +87,25 @@ export function ItemPreviewPanel({
         };
     }, [client, num, revision, attempt, onClose, signal]);
     useLayoutEffect(() => {
-        if (!row || !host) return;
         const measure = (): void => {
+            if (opensDirectly()) {
+                setPlacement((old) => (old.mode === "sheet" ? old : { mode: "sheet", width: 0 }));
+                return;
+            }
+            if (!row || !host) return;
             const space = {
                 windowWidth: window.innerWidth,
                 room: filePreviewRoom(row, host, panel.current),
                 hostMin: hostMinimum(host, false),
             };
-            const next = opensDirectly()
-                ? { mode: "sheet" as const, width: window.innerWidth }
-                : placePreview({ ...space, preferred: persisted.preferred });
-            if (!opensDirectly()) setReach(placePreview({ ...space, preferred: SIDE_PANEL_MAX }).width);
+            const next = placePreview({ ...space, preferred: persisted.preferred });
+            setReach(placePreview({ ...space, preferred: SIDE_PANEL_MAX }).width);
             setPlacement((old) => (old.mode === next.mode && old.width === next.width ? old : next));
         };
         measure();
         const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
-        observer?.observe(row);
-        observer?.observe(host);
+        if (row) observer?.observe(row);
+        if (host) observer?.observe(host);
         window.addEventListener("resize", measure);
         return () => {
             observer?.disconnect();
@@ -114,40 +120,31 @@ export function ItemPreviewPanel({
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [opener]);
+    useEffect(() => {
+        if (sheet && !panel.current?.contains(document.activeElement)) close.current?.focus({ preventScroll: true });
+    }, [sheet]);
     const title = record?.item.title ?? `Item #${num}`;
     return (
         <>
-            {!hidden && placement.mode === "sheet" && (
-                <div data-look="new" className="mn_ItemPreview_scrim" aria-hidden="true" onClick={onClose} />
+            {sheet && (
+                <div
+                    data-look="new"
+                    className="mn_ItemPreview_scrim"
+                    aria-hidden="true"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={onClose}
+                />
             )}
             <aside
                 ref={panel}
                 data-look="new"
                 className="mn_FilePreview mn_ItemPreview"
                 data-mode={hidden ? undefined : placement.mode}
-                role={!hidden && placement.mode === "sheet" ? "dialog" : undefined}
-                aria-modal={!hidden && placement.mode === "sheet" ? true : undefined}
+                role={sheet ? "dialog" : undefined}
+                aria-modal={sheet || undefined}
                 aria-label="Item preview"
                 data-side-panel=""
-                style={{ width: placement.width, display: hidden ? "none" : undefined }}
-                onKeyDown={(event) => {
-                    if (event.key === "Tab" && placement.mode === "sheet") {
-                        const controls = [
-                            ...event.currentTarget.querySelectorAll<HTMLElement>(
-                                'button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]',
-                            ),
-                        ].filter((el) => el.offsetParent !== null && el.tabIndex >= 0);
-                        const first = controls[0];
-                        const last = controls[controls.length - 1];
-                        if (event.shiftKey && document.activeElement === first) {
-                            event.preventDefault();
-                            last?.focus({ preventScroll: true });
-                        } else if (!event.shiftKey && document.activeElement === last) {
-                            event.preventDefault();
-                            first?.focus({ preventScroll: true });
-                        }
-                    }
-                }}
+                style={{ width: sheet ? undefined : placement.width, display: hidden ? "none" : undefined }}
             >
                 {placement.mode !== "sheet" && (
                     <div

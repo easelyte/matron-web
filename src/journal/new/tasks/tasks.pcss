@@ -273,7 +273,7 @@ Please see LICENSE files in the repository root for full details.
 /* Placement follows the task panel's own window-width steps. */
 [data-look="new"].mj_ChatTasks {
     min-width: 0;
-    border-left: var(--matron-border-hair) solid var(--matron-line-default);
+    border-inline-start: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
 }
@@ -287,7 +287,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_TaskSidebar_grip {
     position: absolute;
     z-index: 1;
-    inset: 0 auto 0 calc(var(--matron-space-4) / -2);
+    inset-block: 0;
+    inset-inline-start: calc(var(--matron-space-4) / -2);
     width: var(--matron-space-4);
     cursor: col-resize;
     touch-action: none;
@@ -298,7 +299,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_TaskSidebar_grip:focus-visible::after {
     content: "";
     position: absolute;
-    inset: 0 auto 0 calc(var(--matron-space-4) / 2 - var(--matron-border-hair));
+    inset-block: 0;
+    inset-inline-start: calc(var(--matron-space-4) / 2 - var(--matron-border-hair));
     width: calc(var(--matron-border-hair) * 2);
     background: var(--matron-accent-fill);
 }
@@ -315,7 +317,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatTasks[data-mode="over"] {
     position: absolute;
     z-index: var(--matron-layer-preview);
-    inset: 0 0 0 auto;
+    inset-block: 0;
+    inset-inline: auto 0;
     box-shadow: var(--matron-shadow-float);
 }
 
@@ -413,7 +416,7 @@ Please see LICENSE files in the repository root for full details.
     inset: auto;
     flex: 1 1 0;
     width: auto;
-    border-left: 0;
+    border-inline-start: 0;
     background: var(--matron-surface-page);
 }
 
@@ -475,29 +478,46 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- The phone's tasks sheet (SH-17) ---------- */
 
-/* At the phone step the sidebar is a full-height sheet: it goes all the way up, leaving only the
-   status bar's inset (none in a browser tab), with one grabber, for the list and for an opened
-   item alike. */
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] {
+[data-look="new"].mn_ChatTasksScrim {
     position: fixed;
-    z-index: var(--matron-layer-preview);
-    inset: env(safe-area-inset-top, 0) 0 0 0;
-    width: auto;
-    height: auto;
-    padding: 0 env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
-    border-left: 0;
-    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
-    box-shadow: var(--matron-shadow-float);
+    z-index: 39;
+    inset: 0;
+    background: var(--matron-surface-scrim);
+    touch-action: none;
 }
 
-[data-look="new"].mj_ChatTasks[data-mode="sheet"]::before {
-    content: "";
+.mj_App:has(> [data-look="new"].mn_FilePreview) > [data-look="new"].mn_ChatTasksScrim {
+    display: none;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] {
+    z-index: var(--matron-layer-preview);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mn_ItemSkin > .mn_FyDetail {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerDetail_scroll {
+    padding-bottom: var(--matron-space-4);
+    overscroll-behavior: none contain;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerComposer {
+    position: relative;
+    inset: auto;
     flex: none;
-    width: var(--matron-width-grabber);
-    height: var(--matron-height-grabber);
-    margin: var(--matron-space-4) auto 0;
-    border-radius: var(--matron-height-grabber);
-    background: var(--matron-line-default);
+    margin: 0 var(--matron-space-7) var(--matron-space-7);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerComposer::before {
+    content: none;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerComposer .mj_Composer_wrapper {
+    margin-inline: 0;
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_header {
@@ -506,12 +526,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] :is(.mj_ChatTasks_header, .mj_ChatTasks_toolbar) {
     padding-inline: var(--matron-space-7);
-}
-
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_title {
-    font-size: var(--matron-type-page);
-    font-weight: var(--matron-weight-semibold);
-    line-height: var(--matron-line-header-page);
 }
 
 /* Touch-sized ways back on a phone. */
@@ -523,6 +537,7 @@ Please see LICENSE files in the repository root for full details.
     display: inline-grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
+    margin-inline: 0 auto;
     padding: var(--matron-space-tight-inset);
     border-radius: var(--matron-radius-full);
     background: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-button-hover), transparent);
@@ -575,6 +590,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_body {
     padding-inline: var(--matron-space-2);
+    overscroll-behavior: none contain;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_form {
+    flex-shrink: 1;
+    overflow-y: auto;
+    overscroll-behavior: none contain;
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerSection_header {

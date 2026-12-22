@@ -18,7 +18,7 @@ import { ProjectSectionFrame } from "./ProjectSectionFrame";
 import type { ProjectSectionsProps } from "./ProjectSections";
 
 const Sections = deferred<ProjectSectionsProps>(
-    () => import(/* webpackChunkName: "project-sections" */ "./ProjectSections").then((m) => m.ProjectSections),
+    () => import("./ProjectSections").then((m) => m.ProjectSections),
     (props, failed) => (
         <ProjectSectionFrame section={props.section} onBack={props.onBack}>
             {failed ? (

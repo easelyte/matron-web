@@ -24,6 +24,12 @@ Please see LICENSE files in the repository root for full details.
 
 import { sidePanelSession } from "./use-chat-side-panel";
 
+export const NARROW_PANEL_QUERY = "(width < 1000px)";
+
+export function belowSidePanelWidth(): boolean {
+    return window.matchMedia?.(NARROW_PANEL_QUERY).matches ?? window.innerWidth < 1000;
+}
+
 export const SIDE_PANEL_MIN = 320;
 export const SIDE_PANEL_MAX = 520;
 export const SIDE_PANEL_DEFAULT = 380;

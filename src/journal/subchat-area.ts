@@ -44,7 +44,8 @@ export function useChatArea(
             // A Markdown preview open beside them takes its own room from the chat and the pane.
             const preview = appNode.querySelector(".mj_MdPreview");
             const previewWidth = preview ? preview.getBoundingClientRect().width : 0;
-            const width = Math.round(appRect.right - chatRect.left);
+            const rtl = getComputedStyle(appNode).direction === "rtl";
+            const width = Math.round(rtl ? chatRect.right - appRect.left : appRect.right - chatRect.left);
             const next = {
                 left: Math.round(chatRect.left),
                 top: Math.round(chatRect.top),

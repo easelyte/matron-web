@@ -5,14 +5,18 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+[data-look="new"]:is(.mj_Composer_wrapper, .mn_ItemPreview[data-mode="sheet"]) {
+    --mn-composer-padding-block: var(--matron-space-4);
+    --mn-field-line-phone: var(--matron-line-composer-phone);
+}
+
 [data-look="new"].mj_Composer_wrapper {
     --mn-bar-control: var(--matron-height-compact-button);
-    --mn-field-line-phone: var(--matron-line-composer-phone);
     z-index: 0;
     width: var(--mn-bar-width);
     box-sizing: border-box;
     margin: 0 auto var(--matron-space-4);
-    padding: var(--matron-space-4) var(--matron-space-5);
+    padding: var(--mn-composer-padding-block) var(--matron-space-5);
     border: 0;
     border-radius: var(--matron-radius-composer);
 }
@@ -141,23 +145,24 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @media (max-width: 599px) {
+    [data-look="new"]:is(.mj_Composer_wrapper, .mn_ItemPreview[data-mode="sheet"]) {
+        --mn-composer-padding-block: var(--matron-space-2);
+    }
+
     /* The bar sits as far above the screen's bottom edge as in from its sides (16): the home
        indicator may overlap that gap, as in an iOS app's floating bar. The frame leaves the bottom
        inset to the composer (mobile.pcss), which does not add it again. */
     [data-look="new"].mj_Composer_wrapper {
         width: auto;
         margin: 0 var(--matron-space-7) var(--matron-space-7);
-        padding: var(--matron-space-2) var(--matron-space-5);
     }
 
     /* The installed iPhone page uses a 60px message bar and a 24px line
        centred in its 44px field. */
-    [data-shell="new"][data-phone-home-screen] [data-look="new"].mj_Composer_wrapper {
+    [data-shell="new"][data-phone-home-screen]
+        [data-look="new"]:is(.mj_Composer_wrapper, .mn_ItemPreview[data-mode="sheet"]) {
         --mn-field-line-phone: var(--matron-line-composer-installed);
-    }
-
-    [data-shell="new"][data-phone-home-screen] [data-look="new"].mj_Composer_wrapper {
-        padding-block: var(--matron-space-4);
+        --mn-composer-padding-block: var(--matron-space-4);
     }
 
     [data-shell="new"][data-phone-home-screen][data-keyboard-open] [data-look="new"].mj_Composer_wrapper {

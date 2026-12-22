@@ -894,7 +894,7 @@ function SecretEntryPlaceholder({ href, onClose }: { href?: string; onClose: () 
 const noSubscription = (): (() => void) => () => {};
 
 const SecretEntry = deferred<SecretEntryProps>(
-    () => import(/* webpackChunkName: "secret-entry" */ "./SecretEntrySheet").then((module) => module.default),
+    () => import("./SecretEntrySheet").then((module) => module.default),
     ({ href, onClose }, failed) => <SecretEntryPlaceholder href={failed ? href : undefined} onClose={onClose} />,
     false,
 );

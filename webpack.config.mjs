@@ -44,7 +44,7 @@ class VersionAssetPlugin {
 
 // Lazy chunks fetched on first use rather than at idle, by webpackChunkName. They go in the shell
 // so an installed app can still open them offline.
-const SHELL_ON_FIRST_USE = ["media-viewer"];
+const SHELL_ON_FIRST_USE = ["media-viewer", "keyboard"];
 
 // Writes the offline shell list into sw.js: the page ("./"), the main entry's bundles, the
 // chunks named in SHELL_ON_FIRST_USE and the woff2 fonts, all with content hashes (shell-list.mjs).
@@ -152,10 +152,11 @@ export default (_environment, arguments_) => {
             splitChunks: {
                 cacheGroups: {
                     // The row menu and new chat skin both copy messages. Load one serializer
-                    // with either UI so a clipboard write can start immediately on click.
+                    // with either UI so a clipboard write can start immediately on click. Share
+                    // the Reply glyph between the row menu, reply card and chat skin too.
                     messageClipboard: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:copy-message|message-clipboard-formats)\.ts$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:(?:copy-message|message-clipboard-formats)\.ts|reply-icon\.tsx)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
@@ -168,6 +169,16 @@ export default (_environment, arguments_) => {
                         name: "shared-ui",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|routine-draft\.ts|routines\.ts|new-session\.ts|fitting-placeholder\.ts|ops[\\/]format\.ts|devices-settings\.pcss|new[\\/]settings[\\/]sheets\.pcss|tracker[\\/](?:SearchPage|ItemRow)\.tsx)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 10,
+                    },
+                    // Share the small data and form helpers without pulling tracker screens or
+                    // dialog styles into sign-in, project and settings chunks.
+                    sharedModels: {
+                        name: "models",
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/](?:password-rules\.ts|use-passkey\.ts|ops[\\/]model\.ts|new[\\/](?:projects[\\/]model\.ts|sharing[\\/]share-model\.ts|signin[\\/]step-context\.tsx))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
@@ -186,7 +197,7 @@ export default (_environment, arguments_) => {
                     // lazy screen. Keep numeric IDs and separate chunks for different consumers.
                     previewShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx|chats[\\/]NewVoiceRecordingBar\.tsx))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:ImageCardInfo\.tsx|image-card-info\.pcss|shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx|chats[\\/]NewVoiceRecordingBar\.tsx))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
@@ -204,7 +215,7 @@ export default (_environment, arguments_) => {
                     // Keep the small item skin component with them; its consumers are a
                     // subset of their consumers, so this doesn't widen the stylesheet's reach.
                     newLookStylesShared: {
-                        name: "content-skin",
+                        name: "content",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]ItemSkin\.tsx|new[\\/](?:rich-text|composer|composer-drop)\.pcss)$/,
                         minChunks: 2,
@@ -240,7 +251,7 @@ export default (_environment, arguments_) => {
                     // Keep the scoped preview styles with it instead of adding another
                     // independent runtime chunk mapping.
                     previewStylesShared: {
-                        name: "preview-shared",
+                        name: "preview",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/]new[\\/]file-preview[\\/](?:place\.ts|(?:preview-chrome|file-card)\.pcss)$/,
                         minChunks: 2,

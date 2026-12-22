@@ -33,6 +33,7 @@ import { chatOverlayQuery } from "../new/shell/shell-layout";
 import { useTasksLook } from "../tasks-look";
 import { DetailBack } from "../new/shell/BackHistory";
 import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
+import { useModalTabTrap } from "../use-focus-trap";
 import { useSidePanelEscape } from "../new/side-panel/use-side-panel";
 import type { ChatTasksState, Conversation, TrackerItem, TrackerItemCreate } from "../types";
 import { chatTaskSections } from "./chat-tasks";
@@ -87,9 +88,11 @@ export function ChatTasksPane({
     const [openNum, setOpenNum] = useState<number | null>(null);
     const [mode, setMode] = useState<SidebarMode>();
     const cover = newLook && mode === "cover";
-    const coversChat = newLook && mode ? cover || mode === "sheet" : overlay();
+    const sheet = newLook && mode === "sheet";
+    const coversChat = newLook && mode ? cover || sheet : overlay();
     const paneRef = useRef<HTMLElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
+    useModalTabTrap(paneRef, sheet);
     // Esc closes the pane (side-panel.ts); the new-item form's own Esc goes first.
     useSidePanelEscape(() => client.toggleChatTasks(false), true, paneRef);
 
@@ -99,15 +102,24 @@ export function ChatTasksPane({
         if (!coversChat) return;
         const active = document.activeElement;
         const pane = paneRef.current;
+        const chat = pane?.parentElement?.querySelector(".mj_ChatView_wrapper");
         const opener =
-            active instanceof HTMLElement && active !== document.body && !pane?.contains(active)
-                ? active
-                : document.querySelector<HTMLElement>(".mj_ChatTasksToggle_open");
-        (closeRef.current ?? pane?.querySelector<HTMLElement>(".mj_TrackerBack"))?.focus();
+            active instanceof HTMLElement && active !== document.body && !pane?.contains(active) ? active : null;
+        (closeRef.current ?? pane?.querySelector<HTMLElement>(".mj_TrackerBack"))?.focus({ preventScroll: true });
         return () => {
             const active = document.activeElement;
             const lost = !active || active === document.body || (pane?.contains(active) ?? false);
-            if (lost && opener?.isConnected) opener.focus();
+            if (!lost) return;
+            // The phone's Tasks menu item disappears when it opens the sheet. Return to its trigger.
+            for (const target of [
+                opener,
+                chat?.querySelector<HTMLElement>(".mj_ChatTasksToggle"),
+                chat?.querySelector<HTMLElement>(".mj_HeaderOverflowTrigger"),
+            ]) {
+                if (!target?.isConnected) continue;
+                target.focus({ preventScroll: true });
+                if (document.activeElement === target) break;
+            }
         };
     }, [coversChat]);
 
@@ -230,9 +242,20 @@ export function ChatTasksPane({
     const detailOpen = newLook && openNum !== null;
     return (
         <DetailVariantContext.Provider value={newLook ? "new" : "current"}>
+            {sheet && (
+                <div
+                    data-look="new"
+                    className="mn_ChatTasksScrim"
+                    aria-hidden="true"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => client.toggleChatTasks(false)}
+                />
+            )}
             <aside
                 ref={paneRef}
                 className="mj_ChatTasks"
+                role={sheet ? "dialog" : undefined}
+                aria-modal={sheet || undefined}
                 aria-label="Tasks and decisions"
                 data-side-panel=""
                 {...(newLook ? { "data-look": "new" } : tasksLook === "current" ? { "data-palette": "current" } : {})}

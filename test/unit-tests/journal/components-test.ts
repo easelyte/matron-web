@@ -29,6 +29,7 @@ import {
     isQueuedReleaseReply,
     MatronApp,
 } from "../../../src/journal/components";
+import { NARROW_PANEL_QUERY } from "../../../src/journal/new/side-panel/side-panel";
 import { makeRecentFoldersStore } from "../../../src/journal/slash-palette";
 import type {
     ComposerAttachment,
@@ -3813,7 +3814,7 @@ describe("attachment composer", () => {
         expect(rendered.container.querySelector('[data-event-id="1"] .mj_Error')).toBeNull();
 
         // Under 1000 wide the tap skips the file preview and runs the chip's own download.
-        const narrow = jest.fn((query: string) => ({ matches: query === "(max-width: 999px)" }) as MediaQueryList);
+        const narrow = jest.fn((query: string) => ({ matches: query === NARROW_PANEL_QUERY }) as MediaQueryList);
         Object.defineProperty(window, "matchMedia", { configurable: true, value: narrow });
         const download = rendered.container.querySelector<HTMLButtonElement>('[data-event-id="2"] button.mj_File');
         try {

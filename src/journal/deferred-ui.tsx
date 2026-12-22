@@ -752,9 +752,9 @@ export function signInScreenLoader(
     return SignInLoader;
 }
 
-/** Sign-in in the new look: the signin-new chunk, fetched only when look.signin is `new`. */
+/** The sign-in screen is fetched only when look.signin is `new`. */
 export const NewSignInScreen = signInScreenLoader(() =>
-    import(/* webpackChunkName: "signin-new" */ "./new/signin/SignInScreen").then((module) => module.SignInScreen),
+    import("./new/signin/SignInScreen").then((module) => module.SignInScreen),
 );
 
 /**
@@ -762,8 +762,7 @@ export const NewSignInScreen = signInScreenLoader(() =>
  * arrives (nothing to type there, so the swap loses nothing), and stays if it cannot load.
  */
 export const NewWelcomeScreen = deferred<WelcomeScreenProps & { currentLook: React.ReactNode }>(
-    () =>
-        import(/* webpackChunkName: "signin-new" */ "./new/signin/SignInScreen").then((module) => module.WelcomeScreen),
+    () => import("./new/signin/SignInScreen").then((module) => module.WelcomeScreen),
     (props) => props.currentLook,
     false,
 );

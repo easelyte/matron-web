@@ -17,7 +17,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useLayoutEffect, useRef, useState } from "react";
 
 import { hostMinimum, previewRoom } from "../file-preview/place";
-import { SIDE_PANEL_DEFAULT, SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
+import { belowSidePanelWidth, SIDE_PANEL_DEFAULT, SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { useSidePanelWidth } from "../side-panel/use-side-panel";
 
 import { getLook } from "../../look";
@@ -76,7 +76,9 @@ export function TaskSidebarPlacement({
             );
             const hostMin = hostMinimum(host, false);
             // Measure the largest possible beside width; the hook clamps the preference to it.
-            const placed = placeTaskSidebar(window.innerWidth, room, hostMin, SIDE_PANEL_MAX);
+            const placed = belowSidePanelWidth()
+                ? { mode: coverMode(), width: 0 }
+                : placeTaskSidebar(window.innerWidth, room, hostMin, SIDE_PANEL_MAX);
             setLayout({ ...placed, max: placed.mode === "beside" ? placed.width : SIDE_PANEL_MAX, room });
         };
         let frame = 0;

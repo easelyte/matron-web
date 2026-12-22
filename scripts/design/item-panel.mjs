@@ -87,7 +87,7 @@ try {
                     check(
                         label + " title line height",
                         Math.abs(
-                            parseFloat(await computed(".mn_FilePreview_name", "lineHeight")) - (phone ? 22 : 18.2),
+                            parseFloat(await computed(".mn_FilePreview_name", "lineHeight")) - (phone ? 18 : 18.2),
                         ) < 0.1,
                     );
                     const open = panel.getByRole("button", { name: "Open in For you" });
@@ -157,17 +157,17 @@ try {
                     );
                     check(label + " no duplicate title", (await panel.locator(".mj_TrackerItemTitle").count()) === 0);
                     const composer = await panel.locator(".mj_TrackerComposer_row").boundingBox();
-                    check(label + " composer height", Math.abs(composer.height - 60) < 1);
+                    check(label + " composer height", Math.abs(composer.height - (phone ? 52 : 60)) < 1);
                     check(label + " composer left", Math.abs(composer.x - frame.x - (phone ? 16 : 9)) < 1);
                     check(
                         label + " composer bottom",
-                        Math.abs(frame.y + frame.height - composer.y - composer.height - (phone ? 34 : 8)) < 1,
+                        Math.abs(frame.y + frame.height - composer.y - composer.height - (phone ? 16 : 8)) < 1,
                     );
-                    await style(".mj_TrackerComposer_row", "padding", "8px 10px");
-                    await style(".mj_TrackerComposer_row", "gap", "6px");
+                    await style(".mj_TrackerComposer_row", "padding", phone ? "4px 10px" : "8px 10px");
+                    await style(".mj_TrackerComposer_row", "gap", phone ? "8px" : "6px");
                     await style(".mj_TrackerComposer_row", "borderRadius", "28px");
                     await style(".mj_TrackerComposer_input", "fontSize", phone ? "16px" : "13px");
-                    await style(".mj_TrackerComposer_input", "padding", phone ? "10px 12px" : "14px 12px");
+                    await style(".mj_TrackerComposer_input", "padding", phone ? "12px" : "14px 12px");
                     for (const kind of ["attach", "mic", "send"]) {
                         const size = phone ? "44px" : kind === "send" ? "36px" : "26px";
                         await style(".mj_TrackerComposer_" + kind, "width", size);
@@ -205,12 +205,12 @@ try {
                     const panelStyle = await panel.evaluate((e) => ({
                         border: getComputedStyle(e).borderLeftWidth,
                         radius: getComputedStyle(e).borderRadius,
-                        grab: getComputedStyle(e, "::after").width,
-                        grabHeight: getComputedStyle(e, "::after").height,
+                        grab: getComputedStyle(e, "::before").width,
+                        grabHeight: getComputedStyle(e, "::before").height,
                     }));
                     check(label + " panel border", panelStyle.border === (phone ? "0px" : "1px"));
                     if (phone) {
-                        check(label + " tall sheet", Math.abs(frame.y - 56) < 1 && Math.abs(frame.height - 788) < 1);
+                        check(label + " tall sheet", Math.abs(frame.y - 16) < 1 && Math.abs(frame.height - 828) < 1);
                         check(label + " sheet corner", panelStyle.radius === "16px 16px 0px 0px");
                         check(label + " grabber", panelStyle.grab === "36px" && panelStyle.grabHeight === "5px");
                         const reply = panel.getByPlaceholder("Reply to box-a…", { exact: true });
@@ -229,7 +229,7 @@ try {
                         check(
                             label + " chat remains behind scrim",
                             await page.evaluate(() =>
-                                document.elementFromPoint(195, 28)?.classList.contains("mn_ItemPreview_scrim"),
+                                document.elementFromPoint(195, 8)?.classList.contains("mn_ItemPreview_scrim"),
                             ),
                         );
                         for (const name of ["Open in For you", "Close item preview"]) {
@@ -240,13 +240,13 @@ try {
                     if (width !== 1050) await page.screenshot({ path: `${shots}/${width}-${theme}.png` });
                     if (phone) {
                         // Dismiss via the backdrop, then reopen with a long fixture title.
-                        await page.locator(".mn_ItemPreview_scrim").tap({ position: { x: 195, y: 28 } });
+                        await page.locator(".mn_ItemPreview_scrim").tap({ position: { x: 195, y: 8 } });
                         await panel.waitFor({ state: "detached" });
                         await page.locator('a[href="matron://item/22"]').first().click();
                         await panel.getByText("Choose a new colour", { exact: false }).first().waitFor();
                         check(
                             label + " two-line title",
-                            Math.abs((await panel.locator(".mn_FilePreview_name").boundingBox()).height - 44) < 1,
+                            Math.abs((await panel.locator(".mn_FilePreview_name").boundingBox()).height - 36) < 1,
                         );
                         check(
                             label + " two-line header height",
