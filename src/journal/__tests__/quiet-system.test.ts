@@ -19,7 +19,7 @@ import {
     groupSystemRows,
     systemThreadRows,
 } from "../new/chats/quiet-system";
-import { plainNotice, runningLabel, slowTool } from "../new/chats/event-labels";
+import { permissionCardDetails, plainNotice, runningLabel, slowTool } from "../new/chats/event-labels";
 import { QuietFold } from "../new/chats/SystemCards";
 import { assembleTurns } from "../turn-assembly";
 import type { JournalEvent } from "../types";
@@ -254,8 +254,104 @@ test("a started spawn notice is not a failure even when its task mentions one", 
 
 const quietPlans = [
     ["chat", chatQuiet],
-    ["Coordinator", (rows: readonly JournalEvent[], all = rows) => coordinatorQuiet(rows, "alice", true, all)],
+    [
+        "Coordinator",
+        (rows: readonly JournalEvent[], all = rows, answers?: ReadonlyMap<string, { choice?: string }>) =>
+            coordinatorQuiet(rows, "alice", true, all, answers),
+    ],
 ] as const;
+
+const permissionTool = "mcp__claude_ai_Work_Calendar__list_calendars";
+const permissionId = "01234567-89ab-cdef-0123-456789abcdef";
+const permissionOptions = ["allow", "always", "deny"].map((choice) => ({ value: `perm:${permissionId}:${choice}` }));
+const permissionQuestion = `🔐 Permission: Assistant wants to run ${permissionTool}\n{"pageSize":1}`;
+const permissionAsk = event(2, "prompt", { question: permissionQuestion, options: permissionOptions });
+
+describe.each(quietPlans)("%s Quiet permissions", (_view, plan) => {
+    test("keeps pending prompts and folds answered permissions with the original question", () => {
+        const decision = { ...event(3, "prompt_reply", { target_seq: 2 }), sender: "user:alice" };
+        const rows = [permissionAsk, decision];
+        const answers = new Map([["example:2", { choice: permissionOptions[1].value }]]);
+        expect(plan([permissionAsk])).toEqual({ events: [permissionAsk], folded: new Map() });
+        const result = plan(rows, rows, answers);
+        expect(result.events).toHaveLength(1);
+        expect(result.folded.get(2)).toMatchObject([
+            { seq: 2, payload: { body: permissionQuestion, notice: { summary: "Allowed Work Calendar" } } },
+        ]);
+        expect(coordinatorQuiet(rows, "alice", false, rows, answers).events).toContain(permissionAsk);
+    });
+
+    test.each([
+        [` ✅ Always allowing ${permissionTool} for this session.`, "Allowed"],
+        [`✅ Allowed once: ${permissionTool}`, "Allowed"],
+        [`⛔ Denied: ${permissionTool}`, "Denied"],
+        [`Allowed for this session: ${permissionTool}`, "Allowed"],
+        [`Allowed once: ${permissionTool}`, "Allowed"],
+        [`Denied: ${permissionTool}`, "Denied"],
+    ])("folds the legacy reply %s after a permission in its conversation", (body, status) => {
+        const reply = event(4, "text", { body });
+        const folded = plan([permissionAsk, reply]).folded.get(4)!;
+        expect(folded).toMatchObject([{ payload: { body, notice: { summary: `${status} Work Calendar` } } }]);
+        expect(quietNoticeFailure(folded[0], true)).toBe(false);
+        expect(needsUser(folded[0], undefined, true)).toBe(false);
+    });
+
+    test("folds tagged permission replies without a loaded prompt or bridge wording", () => {
+        const reply = event(4, "text", {
+            body: "The answer could not have been clearer.",
+            notice: { kind: "permission", permission_event: "answered", verdict: "deny", tool: permissionTool },
+        });
+        const folded = plan([reply]).folded.get(4)!;
+        expect(folded).toMatchObject([
+            { payload: { body: reply.payload.body, notice: { summary: "Denied Work Calendar" } } },
+        ]);
+        expect(quietNoticeFailure(folded[0], true)).toBe(false);
+        expect(needsUser(folded[0], undefined, true)).toBe(false);
+    });
+
+    test("leaves ordinary Denied text visible with no earlier permission prompt in that conversation", () => {
+        const message = event(1, "text", { body: "Denied: the example was already closed." });
+        const other = { ...permissionAsk, seq: 0, convo_id: "other" };
+        const invalid = {
+            ...permissionAsk,
+            seq: 0,
+            payload: { ...permissionAsk.payload, options: [...permissionOptions, { value: "cancel" }] },
+        };
+        for (const all of [[message], [message, permissionAsk], [other, message], [invalid, message]]) {
+            expect(plan([message], all)).toEqual({ events: [message], folded: new Map() });
+        }
+        const user = { ...message, seq: 3, sender: "user:alice" };
+        expect(plan([permissionAsk, user]).folded.size).toBe(0);
+        const acknowledgement = event(3, "text", { body: `Allowed once: ${permissionTool}` });
+        const later = { ...message, seq: 4 };
+        expect(plan([permissionAsk, acknowledgement, later]).folded.has(4)).toBe(false);
+    });
+});
+
+test("permission titles use structured tools, legacy text or the plain details line", () => {
+    expect(permissionCardDetails(permissionAsk)?.title).toBe("Allow Work Calendar (list calendars)?");
+    const plain = event(2, "prompt", {
+        options: permissionOptions,
+        question: `Your assistant wants to use Work Calendar.\n\nDetails:\n${permissionTool}\n{}`,
+    });
+    expect(permissionCardDetails(plain)?.title).toBe("Allow Work Calendar (list calendars)?");
+    expect(
+        permissionCardDetails({ ...plain, payload: { ...plain.payload, permission: { tool: "Read" } } })?.title,
+    ).toBe("Allow Read?");
+    const command = "pwd\nls";
+    const bash = event(2, "prompt", {
+        options: permissionOptions,
+        question: `🔐 Permission: Assistant wants to run Bash\n${JSON.stringify({ command })}`,
+    });
+    expect(permissionCardDetails(bash)).toEqual({ title: "Allow a command?", command });
+    expect(
+        permissionCardDetails({
+            ...bash,
+            payload: { ...bash.payload, permission: { tool: "Bash", input: { command: "pwd" } } },
+        }),
+    ).toEqual({ title: "Allow a command?", command: "pwd" });
+    expect(permissionCardDetails({ ...plain, payload: { ...plain.payload, options: [] } })).toBeUndefined();
+});
 
 describe.each(quietPlans)("%s Quiet bridge notices", (_view, plan) => {
     test.each(["room", "invite"])("hides %s wakes unless they await the user or fail", (resume_cause) => {

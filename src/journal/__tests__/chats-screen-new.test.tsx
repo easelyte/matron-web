@@ -1757,6 +1757,102 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(card?.querySelector("button")).toBeNull();
     });
 
+    it.each(["chat", "Coordinator"] as const)(
+        "folds bridge permission prompts and replies in %s Quiet",
+        async (view) => {
+            await lookOn();
+            const tool = "mcp__claude_ai_Work_Calendar__list_calendars";
+            const question = `🔐 Permission: Assistant wants to run ${tool}\n{"pageSize":1}`;
+            const at = (seq: number, type: string, payload: JournalEvent["payload"]): JournalEvent => ({
+                ...EVENTS[1],
+                seq,
+                ts: T + seq * 1000,
+                type,
+                payload,
+            });
+            const options = (id: string) => [
+                { label: "Allow once", value: `perm:${id}:allow` },
+                { label: "Always allow (session)", value: `perm:${id}:always` },
+                { label: "Deny", value: `perm:${id}:deny` },
+            ];
+            const ask = at(3, "prompt", { question, options: options("01234567-89ab-cdef-0123-456789abcdef") });
+            const command = 'printf "%s\\n" "example"';
+            const bashQuestion = `Your assistant wants to run a command.\n\nDetails:\nBash\n${JSON.stringify({ command })}`;
+            const bash = at(4, "prompt", {
+                question: bashQuestion,
+                options: options("01234567-89ab-cdef-0123-456789abcdee"),
+                permission: { tool: "Bash", input: { command } },
+            });
+            const events = [...EVENTS, ask, bash];
+            const client = await render({
+                events,
+                coordinatorConvoId: view === "Coordinator" ? CONVERSATION.id : undefined,
+            });
+            const row = (seq: number) => body().querySelector(`[data-event-id="${seq}"]`);
+            const card = (seq: number) => row(seq)?.querySelector(".mj_PromptCard");
+            const title = (seq: number) => card(seq)?.querySelector(".mj_PromptQuestion")?.textContent;
+            const fold = () => body().querySelector<HTMLDetailsElement>(".mj_QuietFold");
+            expect(title(3)).toBe("Allow Work Calendar (list calendars)?");
+            expect(title(4)).toBe("Allow a command?");
+            expect(card(4)?.querySelector("pre")?.textContent).toBe(command);
+            const details = card(3)!.querySelector("details")!;
+            expect(details.open).toBe(false);
+            expect(details.querySelector("summary")?.textContent).toBe("Details");
+            await act(async () => details.querySelector("summary")!.click());
+            expect(details.open).toBe(true);
+            expect(details.querySelector("pre")?.textContent).toBe(question);
+            expect(card(4)?.querySelector("details")?.open).toBe(false);
+            const buttons = [...card(3)!.querySelectorAll("button")];
+            const choices = options("01234567-89ab-cdef-0123-456789abcdef");
+            expect(buttons.map((button) => button.textContent)).toEqual(choices.map((option) => option.label));
+            const send = jest.spyOn(client, "sendPromptReply").mockReturnValue(true);
+            await act(async () => buttons[1].click());
+            expect(send).toHaveBeenCalledWith(3, choices[1].value, undefined);
+
+            const choice = {
+                ...at(5, "prompt_reply", { target_seq: 3, choice: choices[1].value }),
+                sender: EVENTS[0].sender,
+            };
+            const reply = at(6, "text", { body: `Allowed for this session: ${tool}` });
+            const denied = at(7, "text", {
+                body: "Denied: Bash",
+                notice: { kind: "permission", permission_event: "answered", verdict: "deny", tool: "Bash" },
+            });
+            await act(async () => patchState(client, { events: [...events, choice, reply, denied] }));
+            expect(row(5)).toBeNull();
+            expect(body().querySelector(".mj_Answered")).toBeNull();
+            const entries = () => [...body().querySelectorAll<HTMLButtonElement>(".mj_QuietFoldEntry")];
+            expect(entries().map((entry) => entry.querySelector(".mj_QuietFoldPreview")?.textContent)).toEqual([
+                "Allowed Work Calendar",
+                "Denied a command",
+            ]);
+            const entry = entries()[0];
+            await act(async () => {
+                fold()!.querySelector("summary")!.click();
+                entry.click();
+            });
+            expect(entry.parentElement?.querySelector(".mj_QuietFoldEntry_text")?.textContent).toBe(question);
+
+            const expectFull = () => {
+                expect(fold()).toBeNull();
+                expect(title(3)).toBe(question);
+                expect(title(4)).toBe(bashQuestion);
+                expect(card(3)?.querySelector(".mj_Answered")?.textContent).toBe("Answered");
+                expect(row(6)?.textContent).toContain(reply.payload.body);
+                expect(row(7)?.textContent).toContain(denied.payload.body);
+            };
+            if (view === "Coordinator") {
+                await openMenu();
+                await pickMenuItem("Everything");
+                expectFull();
+            }
+            for (const mode of ["standard", "developer"] as const) {
+                await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
+                expectFull();
+            }
+        },
+    );
+
     it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
         "keeps pending permission cards and folds confirmed Allow and Deny where Quiet applies (%s)",
         async (view) => {

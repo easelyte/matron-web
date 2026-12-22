@@ -18,10 +18,19 @@ import {
     threadRows,
     liveTurnOf,
 } from "../../turn-assembly";
-import { asString, isObject, spawnOutcomeKind, type JournalEvent } from "../../types";
+import { asNumber, asString, isObject, spawnOutcomeKind, type JournalEvent } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { groupMediaRows, mediaMessage } from "./media-groups";
-import { isRoomNoticeKind, plainDuration, plainNotice, slowTool } from "./event-labels";
+import {
+    isRoomNoticeKind,
+    permissionAnswerLabel,
+    permissionPrompt,
+    permissionReplyLabel,
+    permissionReplyNotice,
+    plainDuration,
+    plainNotice,
+    slowTool,
+} from "./event-labels";
 import { stepsOf } from "../../turn-grouping";
 import { noticeText } from "../../turn-card";
 import { messageAgentName } from "./screen-model";
@@ -66,7 +75,7 @@ export function quietSystemEvent(event: JournalEvent, structuredOnly = false): b
 
 /** A standalone tagged failure has no outcome card to supply its error tone. */
 export function quietNoticeFailure(event: JournalEvent, cutBackground = false): boolean {
-    if (cutBackground && recoveredNotice(event)) return false;
+    if (cutBackground && (recoveredNotice(event) || permissionReplyNotice(event))) return false;
     if (taggedTextFailure(event)) return true;
     const notice = systemNotice(event);
     const kind = notice?.kind;
@@ -317,18 +326,76 @@ function quietBackgroundCut(event: JournalEvent): boolean {
     return !!notice && CUT_NOTICE_KINDS.has(notice.kind);
 }
 
+type PromptAnswers = ReadonlyMap<string, { choice?: string }>;
+
+function permissionFolds(all: readonly JournalEvent[], answered?: PromptAnswers) {
+    const prompts = new Set<string>();
+    const labels = new Map<string, string>();
+    const drop = new Set<string>();
+    const waiting = new Map<string, number>();
+    // Answered prompts' labels per conversation: a reply with the same label repeats the answer, so it is dropped.
+    const shown = new Map<string, string[]>();
+    for (const event of all) {
+        const { convo_id, seq } = event;
+        const key = `${convo_id}:${seq}`;
+        const pending = waiting.get(convo_id) ?? 0;
+        const prompt = permissionPrompt(event);
+        if (prompt) {
+            prompts.add(key);
+            waiting.set(convo_id, pending + 1);
+            const answer = answered?.get(key);
+            if (answer) {
+                const answerLabel = permissionAnswerLabel(prompt.tool, answer.choice);
+                labels.set(key, answerLabel);
+                shown.set(convo_id, [...(shown.get(convo_id) ?? []), answerLabel]);
+            }
+            continue;
+        }
+        const label = permissionReplyLabel(event, pending > 0);
+        if (label) {
+            const answers = shown.get(convo_id);
+            const at = answers?.indexOf(label) ?? -1;
+            if (at >= 0) {
+                drop.add(key);
+                answers!.splice(at, 1);
+            } else labels.set(key, label);
+            // Each prompt supplies context for one legacy acknowledgement in its conversation.
+            if (pending > 0) waiting.set(convo_id, pending - 1);
+        }
+    }
+    return { prompts, labels, drop };
+}
+
 /** Each folded seq maps to its run, whose first event anchors the disclosure. */
 function foldBackground(
     transcript: readonly JournalEvent[],
     shouldFold: (event: JournalEvent) => boolean,
     cutBackground: boolean,
     all: readonly JournalEvent[],
+    answered?: PromptAnswers,
 ) {
     const housekeepingState = cutBackground ? pendingHousekeeping(all) : undefined;
+    const permissions = cutBackground ? permissionFolds(all, answered) : undefined;
     const events: JournalEvent[] = [];
     const folded = new Map<number, JournalEvent[]>();
     let run: JournalEvent[] | undefined;
-    for (const event of transcript) {
+    for (const original of transcript) {
+        const { convo_id, seq, type, payload } = original;
+        if (type === "prompt_reply" && permissions?.prompts.has(`${convo_id}:${asNumber(payload.target_seq, NaN)}`))
+            continue;
+        if (permissions?.drop.has(`${convo_id}:${seq}`)) continue;
+        const label = permissions?.labels.get(`${convo_id}:${seq}`);
+        const event: JournalEvent = label
+            ? {
+                  ...original,
+                  type: "text",
+                  payload: {
+                      body: asString(type === "prompt" ? payload.question : payload.body),
+                      quietDone: true,
+                      notice: { kind: "permission", summary: label },
+                  },
+              }
+            : original;
         const awaitingUser = event.payload.awaiting === "user";
         const savedMemory = cutBackground && event.type === "memory" && event.payload.action === "saved";
         // The Coordinator still reads a cut notice to classify the following reply on older bridges.
@@ -336,6 +403,7 @@ function foldBackground(
         const foldNotice = cutBackground && foldsBridgeNotice(event);
         const failure = cutBackground && quietNoticeFailure(event, true);
         const fold =
+            !!label ||
             foldNotice ||
             ((!cutBackground || !awaitingUser) &&
                 (failure
@@ -394,7 +462,11 @@ function foldBackground(
 }
 
 /** Ordinary Quiet chats disclose saved memories, finished cards, decisions and failures requiring no user action. */
-export function chatQuiet(transcript: readonly JournalEvent[], all: readonly JournalEvent[] = transcript) {
+export function chatQuiet(
+    transcript: readonly JournalEvent[],
+    all: readonly JournalEvent[] = transcript,
+    answered?: PromptAnswers,
+) {
     return foldBackground(
         transcript,
         (event) =>
@@ -407,6 +479,7 @@ export function chatQuiet(transcript: readonly JournalEvent[], all: readonly Jou
                 !needsUser(event, true, true)),
         true,
         all,
+        answered,
     );
 }
 
@@ -415,6 +488,7 @@ export function coordinatorQuiet(
     username?: string,
     cutBackground = false,
     all: readonly JournalEvent[] = transcript,
+    answered?: PromptAnswers,
 ) {
     const ownSender = `user:${username}`;
     // A window can start mid-turn, with no preceding input loaded yet.
@@ -456,7 +530,7 @@ export function coordinatorQuiet(
             needsUser(event, undefined, cutBackground)
         );
     };
-    return foldBackground(transcript, shouldFold, cutBackground, all);
+    return foldBackground(transcript, shouldFold, cutBackground, all, answered);
 }
 
 // A valid tag takes precedence over position. Older bridges and malformed lists have no tag.
@@ -474,7 +548,10 @@ function userTurn(value: unknown): boolean | undefined {
 
 /** Failures with recovery instructions or links need to stay on their own row. */
 export function needsUser(event: JournalEvent, failed?: boolean, cutBackground = false): boolean {
-    if (!(failed ?? quietNoticeFailure(event, cutBackground)) || (cutBackground && recoveredNotice(event)))
+    if (
+        !(failed ?? quietNoticeFailure(event, cutBackground)) ||
+        (cutBackground && (recoveredNotice(event) || permissionReplyNotice(event)))
+    )
         return false;
     const actionable = /try again|start a new session|(?:message|answer) not delivered/i;
     const body = asString(event.payload.body);

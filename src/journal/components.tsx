@@ -5208,6 +5208,7 @@ function PromptCard({
     isReadOnly?: boolean;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
+    const quiet = useContext(StructuredChatEvents);
     const reminderFailure = asString(event.payload.quietReminderFailure);
     isReadOnly ||= !!reminderFailure;
     const [freeText, setFreeText] = useState("");
@@ -5238,6 +5239,7 @@ function PromptCard({
     // every ticked option's value, in option order, joined by ", " — the reply the other apps send.
     const pickMany = !permission && event.payload.mode === "pick_many" && options.length > 0;
     const resolved = answered || (!permission && locallyAnswered);
+    const permissionDetails = !resolved && quiet ? skin?.permissionCardDetails(event) : undefined;
     const expiresAt =
         typeof event.payload.expires_at === "number" && Number.isFinite(event.payload.expires_at)
             ? event.payload.expires_at
@@ -5317,9 +5319,22 @@ function PromptCard({
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     {permission ? <PromptTerminalGlyph /> : <PromptMailGlyph />}
                 </span>
-                <span className="mj_PromptQuestion" id={questionId}>
-                    {question}
-                </span>
+                {permissionDetails ? (
+                    <div>
+                        <span className="mj_PromptQuestion" id={questionId}>
+                            {permissionDetails.title}
+                        </span>
+                        {permissionDetails.command && <pre style={wrapText}>{permissionDetails.command}</pre>}
+                        <details>
+                            <summary>Details</summary>
+                            <pre style={wrapText}>{question}</pre>
+                        </details>
+                    </div>
+                ) : (
+                    <span className="mj_PromptQuestion" id={questionId}>
+                        {question}
+                    </span>
+                )}
             </div>
             {reminderFailure && <div role="alert">{reminderFailure}</div>}
             {!isReadOnly && !resolved && pickMany && (
@@ -5696,6 +5711,7 @@ function SpawnOutcomeRow({ client, event }: { client: MatronJournalClient; event
 }
 
 const QuietTimeline = React.createContext(false);
+const wrapText = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
 /** A tagged bridge notice: icon, summary and time on one line; the full text when opened. */
 function SystemNoticeRow({
@@ -8103,11 +8119,11 @@ function Timeline({
     const quietPlan = useMemo(
         () =>
             quietCoordinator
-                ? chatsSkin.coordinatorQuiet(transcript, username, batchQuiet, state.events)
+                ? chatsSkin.coordinatorQuiet(transcript, username, batchQuiet, state.events, answeredPromptReplies)
                 : batchQuiet
-                  ? chatsSkin.chatQuiet(transcript, state.events)
+                  ? chatsSkin.chatQuiet(transcript, state.events, answeredPromptReplies)
                   : undefined,
-        [quietCoordinator, batchQuiet, chatsSkin, transcript, username, state.events],
+        [quietCoordinator, batchQuiet, chatsSkin, transcript, username, state.events, answeredPromptReplies],
     );
     const visibleEvents = quietPlan?.events ?? transcript;
     const timeline = useMemo(
