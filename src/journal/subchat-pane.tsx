@@ -26,7 +26,8 @@ import React, {
     useSyncExternalStore,
 } from "react";
 
-import { useSidePanelEscape, useSidePanelWidth } from "./new/side-panel/use-side-panel";
+import { useModalTabTrap } from "./use-focus-trap";
+import { useBelowSidePanelWidth, useSidePanelEscape, useSidePanelWidth } from "./new/side-panel/use-side-panel";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "./new/side-panel/side-panel";
 import { ChatsLookContext } from "./chats-look";
 import { RichTextContext } from "./markdown";
@@ -73,6 +74,8 @@ export function SubChatPane({
     const chatsSkin = useContext(ChatsLookContext);
     const chatsLook = useLook("chats");
     const covering = paneCoversChat(area, Boolean(chatsSkin));
+    const narrowWidth = useBelowSidePanelWidth();
+    const sheet = covering && Boolean(chatsSkin) && narrowWidth;
     const child = conversations.find((conversation) => conversation.id === childId);
     const siblings = useMemo(() => childrenOf(conversations, parentId), [conversations, parentId]);
     // An id that is not (yet) among the children still opens: its header says "Subagent".
@@ -145,6 +148,7 @@ export function SubChatPane({
     // transcript only mounts the rows near the viewport).
     const asideRef = useRef<HTMLElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
+    useModalTabTrap(asideRef, sheet);
     const openerRef = useRef<HTMLElement | null>(null);
     useLayoutEffect(() => {
         const active = document.activeElement;
@@ -162,11 +166,11 @@ export function SubChatPane({
         };
     }, []);
     useEffect(() => {
-        if (covering) closeRef.current?.focus();
+        if (covering) closeRef.current?.focus({ preventScroll: true });
     }, [covering]);
     // Esc closes the pane (side-panel.ts), unless an overlay on top, a menu or a field owns the press.
     const closePane = useCallback(() => client.closeSubChat(), [client]);
-    useSidePanelEscape(closePane);
+    useSidePanelEscape(closePane, true, asideRef);
 
     // One width for the panels beside a chat (side-panel.ts), less what leaves the chat its minimum.
     const maxWidth = area
@@ -199,13 +203,15 @@ export function SubChatPane({
                     <div />
                 </div>
             )}
-            {covering && chatsSkin && <chatsSkin.HelperPaneScrim client={client} />}
+            {sheet && chatsSkin && <chatsSkin.HelperPaneScrim client={client} />}
             <aside
                 {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
                 ref={asideRef}
                 className={`mj_SubChatPane${covering ? " mj_SubChatPane_covering" : ""}`}
                 data-side-panel=""
                 style={style}
+                role={sheet ? "dialog" : undefined}
+                aria-modal={sheet || undefined}
                 aria-label={`Subagent ${title}`}
             >
                 {chatsSkin ? (

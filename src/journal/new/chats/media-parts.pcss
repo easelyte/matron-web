@@ -296,7 +296,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_SubChatPane {
     width: 380px;
     background: var(--matron-surface-card);
-    border-left: 1px solid var(--matron-line-default);
+    border-inline-start: 1px solid var(--matron-line-default);
 }
 [data-look="new"] .mj_SubChatPane_header {
     min-height: 78px;
@@ -339,6 +339,7 @@ Please see LICENSE files in the repository root for full details.
         inset: 0;
         z-index: 39;
         background: var(--matron-surface-scrim);
+        touch-action: none;
     }
     [data-look="new"].mj_SubChatPane_covering {
         background: var(--matron-surface-page);

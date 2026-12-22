@@ -10776,25 +10776,39 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useLayoutEffect(() => {
         const frame = appWrapper.current;
         const viewport = window.visualViewport;
-        if (!phoneHomeScreen || !frame || !viewport) return;
+        if (!frame || !viewport) return;
         // iOS shrinks the visual viewport for the keyboard, not necessarily the layout viewport.
         const update = (): void => {
-            const keyboard =
-                window.innerWidth <= SHELL_PHONE_MAX &&
-                viewport.scale === 1 &&
-                window.innerHeight - viewport.height > 100;
+            const occluded = viewport.scale === 1 && window.innerHeight - viewport.height > 100;
+            const keyboard = phoneHomeScreen && window.innerWidth <= SHELL_PHONE_MAX && occluded;
             frame.toggleAttribute("data-keyboard-open", keyboard);
-            if (keyboard) frame.style.setProperty("--mn-keyboard-height", `${viewport.height}px`);
-            else frame.style.removeProperty("--mn-keyboard-height");
+            frame.toggleAttribute("data-sheet-keyboard", occluded);
+            if (occluded) {
+                frame.style.setProperty("--mn-keyboard-height", `${viewport.height}px`);
+                frame.style.setProperty("--mn-sheet-viewport-top", `${viewport.offsetTop}px`);
+                frame.style.setProperty(
+                    "--mn-sheet-viewport-bottom",
+                    `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`,
+                );
+            } else {
+                frame.style.removeProperty("--mn-keyboard-height");
+                frame.style.removeProperty("--mn-sheet-viewport-top");
+                frame.style.removeProperty("--mn-sheet-viewport-bottom");
+            }
         };
         viewport.addEventListener("resize", update);
+        viewport.addEventListener("scroll", update);
         window.addEventListener("resize", update);
         update();
         return () => {
             viewport.removeEventListener("resize", update);
+            viewport.removeEventListener("scroll", update);
             window.removeEventListener("resize", update);
             frame.removeAttribute("data-keyboard-open");
+            frame.removeAttribute("data-sheet-keyboard");
             frame.style.removeProperty("--mn-keyboard-height");
+            frame.style.removeProperty("--mn-sheet-viewport-top");
+            frame.style.removeProperty("--mn-sheet-viewport-bottom");
         };
     }, [phoneHomeScreen]);
     // Without its tab bar (the chunk failed to load) a phone keeps the rail: see shell.pcss.

@@ -75,10 +75,10 @@ Please see LICENSE files in the repository root for full details.
     z-index: 40;
     inset: 0;
     background: var(--matron-surface-dialog-scrim);
+    touch-action: none;
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"] {
     z-index: var(--matron-layer-preview);
-    width: auto !important;
 }
 @media (max-width: 599px) {
     /* Chromium takes text-overflow from the field, while WebKit takes it from ::placeholder. */
@@ -122,7 +122,7 @@ Please see LICENSE files in the repository root for full details.
     height: 20px;
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerItemHead_kind {
-    margin-left: 0;
+    margin-inline-start: 0;
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerDetail_head {
     padding: 0 var(--matron-space-7);
@@ -137,6 +137,9 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerDetail_scroll {
     padding: 0 var(--matron-space-7) var(--matron-space-4);
     overscroll-behavior: contain;
+}
+[data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerComment_copy {
+    margin-inline: auto 0;
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerFields {
     margin-top: 0;

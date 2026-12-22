@@ -273,7 +273,7 @@ Please see LICENSE files in the repository root for full details.
 /* Placement follows the task panel's own window-width steps. */
 [data-look="new"].mj_ChatTasks {
     min-width: 0;
-    border-left: var(--matron-border-hair) solid var(--matron-line-default);
+    border-inline-start: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
 }
@@ -287,7 +287,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_TaskSidebar_grip {
     position: absolute;
     z-index: 1;
-    inset: 0 auto 0 calc(var(--matron-space-4) / -2);
+    inset-block: 0;
+    inset-inline-start: calc(var(--matron-space-4) / -2);
     width: var(--matron-space-4);
     cursor: col-resize;
     touch-action: none;
@@ -298,7 +299,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_TaskSidebar_grip:focus-visible::after {
     content: "";
     position: absolute;
-    inset: 0 auto 0 calc(var(--matron-space-4) / 2 - var(--matron-border-hair));
+    inset-block: 0;
+    inset-inline-start: calc(var(--matron-space-4) / 2 - var(--matron-border-hair));
     width: calc(var(--matron-border-hair) * 2);
     background: var(--matron-accent-fill);
 }
@@ -315,7 +317,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatTasks[data-mode="over"] {
     position: absolute;
     z-index: var(--matron-layer-preview);
-    inset: 0 0 0 auto;
+    inset-block: 0;
+    inset-inline: auto 0;
     box-shadow: var(--matron-shadow-float);
 }
 
@@ -413,7 +416,7 @@ Please see LICENSE files in the repository root for full details.
     inset: auto;
     flex: 1 1 0;
     width: auto;
-    border-left: 0;
+    border-inline-start: 0;
     background: var(--matron-surface-page);
 }
 
@@ -475,6 +478,18 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- The phone's tasks sheet (SH-17) ---------- */
 
+[data-look="new"].mn_ChatTasksScrim {
+    position: fixed;
+    z-index: 39;
+    inset: 0;
+    background: var(--matron-surface-scrim);
+    touch-action: none;
+}
+
+.mj_App:has(> [data-look="new"].mn_FilePreview) > [data-look="new"].mn_ChatTasksScrim {
+    display: none;
+}
+
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] {
     z-index: var(--matron-layer-preview);
 }
@@ -494,7 +509,7 @@ Please see LICENSE files in the repository root for full details.
     position: relative;
     inset: auto;
     flex: none;
-    margin-inline: var(--matron-space-7);
+    margin: 0 var(--matron-space-7) var(--matron-space-7);
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerComposer::before {
@@ -522,6 +537,7 @@ Please see LICENSE files in the repository root for full details.
     display: inline-grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
+    margin-inline: 0 auto;
     padding: var(--matron-space-tight-inset);
     border-radius: var(--matron-radius-full);
     background: color-mix(in srgb, var(--matron-text-primary) var(--matron-tint-button-hover), transparent);
@@ -574,6 +590,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_body {
     padding-inline: var(--matron-space-2);
+    overscroll-behavior: contain;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_form {
+    flex-shrink: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerSection_header {

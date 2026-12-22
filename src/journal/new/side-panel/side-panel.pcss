@@ -14,15 +14,47 @@ Please see LICENSE files in the repository root for full details.
         .mj_ChatTasks[data-mode="sheet"]
     ) {
         position: fixed;
-        inset: calc(env(safe-area-inset-top, 0px) + var(--matron-space-7)) 0 0;
+        inset: calc(max(env(safe-area-inset-top, 0px), var(--mn-sheet-viewport-top, 0px)) + var(--matron-space-7)) 0
+            var(--mn-sheet-viewport-bottom, 0px);
         box-sizing: border-box;
         width: auto;
         height: auto;
         overflow: hidden;
+        overscroll-behavior: contain;
         padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
-        border-left: 0;
+        border-inline-start: 0;
         border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
         box-shadow: var(--matron-shadow-float);
+    }
+
+    /* Keep additional attachments in one scrolling row above the reply field. */
+    [data-look="new"]:is(.mn_ItemPreview[data-mode="sheet"], .mj_ChatTasks[data-mode="sheet"])
+        .mj_TrackerComposer_tray {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overscroll-behavior: contain;
+    }
+
+    [data-look="new"]:is(.mn_ItemPreview[data-mode="sheet"], .mj_ChatTasks[data-mode="sheet"])
+        .mj_TrackerComposer_chip {
+        flex: none;
+    }
+
+    [data-sheet-keyboard]
+        [data-look="new"]:is(
+            .mn_ItemPreview[data-mode="sheet"],
+            .mj_SubChatPane.mj_SubChatPane_covering,
+            .mj_ChatTasks[data-mode="sheet"]
+        ) {
+        padding-bottom: 0;
+    }
+
+    /* A long draft can scroll inside its field even in a short visual viewport. */
+    [data-sheet-keyboard]
+        [data-look="new"]:is(.mn_ItemPreview[data-mode="sheet"], .mj_ChatTasks[data-mode="sheet"])
+        .mj_TrackerComposer_input {
+        max-height: max(var(--matron-height-glass), calc(var(--mn-keyboard-height) / 3));
+        overscroll-behavior: contain;
     }
 
     [data-look="new"]:is(
@@ -50,6 +82,14 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+/* Touch keyboards must not zoom a sheet field on focus. */
+@media (width < 1000px) and (pointer: coarse) {
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerComposer .mj_TrackerComposer_input,
+    [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_form :is(input, textarea) {
+        font-size: var(--matron-type-bar);
+    }
+}
+
 @media (max-width: 599px) {
     :is(
         [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_name,
@@ -71,7 +111,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mj_ChatTasks:is([data-mode="beside"], [data-mode="over"]) > .mj_ChatTasks_header,
     [data-look="new"].mj_SubChatPane:not(.mj_SubChatPane_covering) > .mj_SubChatPane_header,
     [data-look="new"].mn_FilePreview:not([data-mode="sheet"]) > .mn_FilePreview_header {
-        padding-right: calc(var(--matron-space-6) + var(--matron-height-control) + var(--matron-space-4));
+        padding-inline-end: calc(var(--matron-space-6) + var(--matron-height-control) + var(--matron-space-4));
     }
 
     [data-look="new"].mj_ChatTasks:is([data-mode="beside"], [data-mode="over"])
@@ -82,7 +122,7 @@ Please see LICENSE files in the repository root for full details.
         position: absolute;
         z-index: 1;
         top: var(--matron-space-6);
-        right: var(--matron-space-6);
+        inset-inline-end: var(--matron-space-6);
         display: inline-flex;
         align-items: center;
         justify-content: center;
