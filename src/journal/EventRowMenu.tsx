@@ -37,7 +37,8 @@ export function EventRowMenu({
         newLook && target.type === "text" && window.matchMedia?.("(pointer: coarse)").matches
             ? menu.openerRef.current?.querySelector<HTMLElement>(".mj_Markdown")
             : null;
-    const selectable = markdown?.getClientRects().length && !markdown.closest("details:not([open])") ? markdown : null;
+    // A collapsed notice hides its body inside a closed <details>.
+    const selectable = markdown && !markdown.closest("details:not([open])") ? markdown : null;
     return (
         <div
             className={`mj_HeaderMenu mj_EventRowMenu${newLook ? "" : " mn_Menu_opaque"}`}
