@@ -71,7 +71,10 @@ export function PasskeySettings({ client }: { client: MatronJournalClient }): Re
     const [removing, setRemoving] = useState(false);
     const phase = passkey?.phase;
     // Account in the new look has no other reader of the approval keys: ask when this shows.
+    // A failed read keeps its retry alert until a read succeeds, so it is not asked for again here.
     useEffect(() => {
+        const known = client.getSnapshot();
+        if (known.approvalKeysError || known.approvalKeyLock !== undefined) return;
         void client.loadApprovalKeys();
     }, [client]);
     useEffect(() => {

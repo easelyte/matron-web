@@ -441,7 +441,8 @@ function CoordinatorSettings({
 
     useEffect(() => {
         void client.loadCoordinatorConsent();
-        void client.loadApprovalKeys();
+        // A read that already failed (Account asks too) keeps its retry alert until Retry succeeds.
+        if (!client.getSnapshot().approvalKeysError) void client.loadApprovalKeys();
         // A key enrolled or revoked on another device meanwhile: read it again when the page is
         // shown again, rather than on a timer.
         const onVisible = (): void => {

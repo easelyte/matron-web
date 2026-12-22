@@ -9905,6 +9905,9 @@ function AttachmentTray({
     // A failed send says so out loud too: the chip's label changes, but a label change isn't announced.
     const failure = attachments.find((item) => item.state === "failed" && !item.unsendable);
     const preview = useStagedPreview(attachments);
+    // On a phone the viewer mounts on the body, clear of the composer's stacking context (its
+    // Remove would sit under the chat header). Wider, it stays in place and the rail stays usable.
+    const phoneViewer = useWindowAtMost(SHELL_PHONE_MAX) && windowAtMost(SHELL_PHONE_MAX, false);
     // The picture on screen in the viewer, which may not be the one it was opened on.
     const shown = preview.items.find((item) => item.mediaId === preview.shownId);
     const shownAttachment = attachments.find((item) => item.id === preview.shownId);
@@ -9915,6 +9918,27 @@ function AttachmentTray({
         [...(trayRef.current?.querySelectorAll<HTMLElement>("[data-staged-id]") ?? [])].find(
             (thumb) => thumb.dataset.stagedId === preview.shownId,
         ) ?? preview.opener;
+    const viewer = shown ? (
+        <MediaViewer
+            client={preview.source}
+            items={preview.items}
+            initialMediaId={shown.mediaId}
+            opener={shownThumb}
+            onClose={preview.close}
+            onShow={preview.show}
+            canDownload={false}
+            stripLabel="Pictures attached to this message"
+            // A file that is on its way out can no longer be taken back.
+            onRemove={
+                shownAttachment && !isStagedBusy(shownAttachment)
+                    ? (item) => {
+                          preview.close();
+                          onRemove(item.mediaId);
+                      }
+                    : undefined
+            }
+        />
+    ) : null;
     return (
         <>
             <div ref={trayRef} className="mj_AttachmentTray" role="list" aria-label="Attachments">
@@ -9933,29 +9957,7 @@ function AttachmentTray({
             <span className="mj_AttachmentTray_status" role="status">
                 {failure ? `${failure.file.name} was not sent: ${failure.error ?? "upload failed"}` : ""}
             </span>
-            {shown &&
-                createPortal(
-                    <MediaViewer
-                        client={preview.source}
-                        items={preview.items}
-                        initialMediaId={shown.mediaId}
-                        opener={shownThumb}
-                        onClose={preview.close}
-                        onShow={preview.show}
-                        canDownload={false}
-                        stripLabel="Pictures attached to this message"
-                        // A file that is on its way out can no longer be taken back.
-                        onRemove={
-                            shownAttachment && !isStagedBusy(shownAttachment)
-                                ? (item) => {
-                                      preview.close();
-                                      onRemove(item.mediaId);
-                                  }
-                                : undefined
-                        }
-                    />,
-                    document.body,
-                )}
+            {shown && (phoneViewer ? createPortal(viewer, document.body) : viewer)}
         </>
     );
 }
@@ -10976,7 +10978,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 >
                     {!connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                     <UpdatePrompt skin={chatsSkin} />
-                    <PasskeyPrompt client={client} />
+                    {state.session &&
+                        state.passkey?.key &&
+                        (state.passkey.phase === "awaiting_attach" || state.passkey.phase === "needs_attach") && (
+                            <PasskeyPrompt client={client} />
+                        )}
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
                         <ConversationList
