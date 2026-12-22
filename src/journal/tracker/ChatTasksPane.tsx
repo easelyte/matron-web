@@ -386,6 +386,7 @@ function TaskSection({
     renderRow: (item: TrackerItem, describedBy?: string) => React.ReactElement;
 }): React.ReactElement {
     const hintId = useId();
+    const newLook = useTasksLook();
     const listRef = useRef<HTMLDivElement>(null);
     // The task a keyboard move was made on: once the list redraws in its new order, focus goes back
     // to its row (React may have moved that row's node, which drops focus in some browsers).
@@ -425,6 +426,7 @@ function TaskSection({
             {movable ? (
                 <p id={hintId} className="mj_SrOnly">
                     Alt+Up and Alt+Down move the focused task.
+                    {newLook && " Hold Alt while dragging over text to select it."}
                 </p>
             ) : null}
             <div
@@ -452,7 +454,32 @@ function TaskSection({
                         data-task-id={task.id}
                         draggable={movable}
                         title={movable ? "Drag to reorder" : undefined}
+                        onMouseDown={(event) => {
+                            if (!newLook || !movable || !event.altKey || event.button !== 0) return;
+                            if (!(event.target as Element).closest(".mj_TrackerItemRow_main")) return;
+                            // Let the browser select text when Alt is held, even on a draggable ancestor.
+                            const task = event.currentTarget;
+                            task.draggable = false;
+                            const listeners = new AbortController();
+                            const restore = (): void => {
+                                task.draggable = true;
+                                listeners.abort();
+                            };
+                            window.addEventListener("mouseup", restore, { signal: listeners.signal });
+                            window.addEventListener("blur", restore, { signal: listeners.signal });
+                        }}
+                        onClickCapture={(event) => {
+                            const selection = newLook && event.detail > 0 ? window.getSelection() : null;
+                            if (
+                                selection &&
+                                !selection.isCollapsed &&
+                                event.currentTarget.contains(selection.anchorNode)
+                            )
+                                event.stopPropagation();
+                        }}
                         onDragStart={(event) => {
+                            // Preserve native drags from links and selections inside the task.
+                            if (newLook && event.target !== event.currentTarget) return;
                             event.dataTransfer.setData(TASK_DRAG_TYPE, task.id);
                             event.dataTransfer.effectAllowed = "move";
                             setDragging(task.id);
@@ -466,6 +493,7 @@ function TaskSection({
                         onDragEnd={reset}
                         onKeyDown={(event) => {
                             if (!movable || !event.altKey) return;
+                            if (newLook && !(event.target as Element).matches(".mj_TrackerItemRow")) return;
                             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
                             event.preventDefault();
                             const next = event.key === "ArrowUp" ? index - 1 : index + 1;
