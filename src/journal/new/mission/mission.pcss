@@ -107,6 +107,16 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+[data-look="new"] .mn_MissionHost .mn_NeedRow:has(> .mn_ItemThumbnail) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_MissionHost .mn_NeedRow > .mn_ItemThumbnail {
+    grid-area: 1 / 2 / span 2;
+}
+
 /* Open tasks rows: the design's 3 above and below, one meta line each. */
 [data-look="new"] .mn_PageHost.mn_MissionHost .mn_MiniRow {
     padding-block: var(--matron-space-tight-inset);

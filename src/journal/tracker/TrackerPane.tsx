@@ -343,6 +343,7 @@ export function TrackerPane({
                             client={client}
                             layout={missionLook === "next" ? "brief" : "cards"}
                             detail={state.trackerMission}
+                            inboxItems={state.inboxItems}
                             project={state.projectsUnsupported ? null : missionProject}
                             projects={state.projectsUnsupported ? undefined : state.projects}
                             onBack={backFromMission}

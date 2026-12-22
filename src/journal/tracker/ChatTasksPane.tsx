@@ -161,6 +161,7 @@ export function ChatTasksPane({
             key={item.id}
             describedBy={describedBy}
             item={item}
+            client={client}
             scope={isAll ? "all" : "chat"}
             originTitle={originTitle(item)}
             currentConvoId={convoId}

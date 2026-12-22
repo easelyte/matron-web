@@ -168,7 +168,7 @@ export default (_environment, arguments_) => {
                     sharedAsyncUi: {
                         name: "shared-ui",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|routine-draft\.ts|routines\.ts|new-session\.ts|fitting-placeholder\.ts|ops[\\/]format\.ts|devices-settings\.pcss|new[\\/]settings[\\/]sheets\.pcss|tracker[\\/](?:SearchPage|ItemRow)\.tsx)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|routine-draft\.ts|routines\.ts|new-session\.ts|fitting-placeholder\.ts|ops[\\/]format\.ts|devices-settings\.pcss|new[\\/]settings[\\/]sheets\.pcss|tracker[\\/](?:SearchPage|ItemRow|ItemThumbnail)\.tsx)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,

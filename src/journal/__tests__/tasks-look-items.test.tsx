@@ -212,6 +212,39 @@ describe("rows and cards in the new tasks look", () => {
         expect(look(".mj_BriefingCard")).toBe(expected);
     });
 
+    it("shows a lazy blob thumbnail and falls back when it cannot decode", async () => {
+        const media = {
+            mediaPreviewUrl: jest.fn().mockResolvedValue("blob:test/preview"),
+            mediaUrl: jest.fn(),
+        };
+        const item = trackerItem({
+            has_image: true,
+            attachments: [
+                { blob_ref: "notes", mime: "text/plain", name: "notes.txt", size: 12 },
+                { blob_ref: "image", mime: "image/png", name: "photo.png", size: 42 },
+            ],
+        });
+        const element = await mount(
+            <>
+                {within("new", <ItemRow item={item} client={media} onOpen={jest.fn()} />)}
+                {within("current", <ItemRow item={item} client={media} onOpen={jest.fn()} />)}
+            </>,
+        );
+        const [modern, legacy] = element.querySelectorAll(".mj_TrackerItemRow_thumb");
+        const img = modern.querySelector("img")!;
+        expect(img.getAttribute("src")).toBe("blob:test/preview");
+        expect(img.getAttribute("loading")).toBe("lazy");
+        expect(img.draggable).toBe(false);
+        expect(media.mediaPreviewUrl).toHaveBeenCalledTimes(1);
+        expect(media.mediaPreviewUrl).toHaveBeenCalledWith("image");
+        expect(media.mediaUrl).not.toHaveBeenCalled();
+        expect(legacy.querySelector("svg")).not.toBeNull();
+        act(() => img.dispatchEvent(new Event("error")));
+        expect(modern.querySelector("img")).toBeNull();
+        expect(modern.querySelector("svg")).not.toBeNull();
+        expect(media.mediaPreviewUrl).toHaveBeenCalledTimes(1);
+    });
+
     it("puts the new look on a consent row's wrapper, which holds its answers", async () => {
         const element = await mount(
             within(

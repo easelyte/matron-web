@@ -11,7 +11,7 @@ import { inertMediaType, JournalApi, JournalApiError } from "../../../src/journa
 import { MatronJournalClient } from "../../../src/journal/client";
 import { JournalConnection } from "../../../src/journal/connection";
 import { JournalDatabase } from "../../../src/journal/database";
-import { isImageAttachment } from "../../../src/journal/tracker/ItemAttachments";
+import { isImageAttachment } from "../../../src/journal/tracker/format";
 import { type Session } from "../../../src/journal/types";
 
 const SESSION_KEY = "matron_journal_session_v1";
