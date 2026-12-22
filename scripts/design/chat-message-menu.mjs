@@ -25,6 +25,7 @@ try {
             const label = `${width}-${theme}`;
             const { page, context, errors, blocked } = await openPage(browser, {
                 viewport: { width, height: 860 },
+                device: phone ? { isMobile: true, hasTouch: true } : undefined,
                 now: Date.parse("2026-06-10T10:42:00Z"),
                 theme,
                 url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&theme=${theme}`,
@@ -53,7 +54,13 @@ try {
                 // A request after first opening proves the menu was not loaded at startup.
                 const afterMenu = [...requests];
                 const items = menu.getByRole("menuitem");
-                assert.deepEqual(await items.allTextContents(), ["Reply", "Copy", "Copy as Markdown", "View source"]);
+                assert.deepEqual(await items.allTextContents(), [
+                    "Reply",
+                    "Copy",
+                    "Copy as Markdown",
+                    ...(phone ? ["Select text"] : []),
+                    "View source",
+                ]);
                 const metrics = await menu.evaluate((el) => {
                     const rect = el.getBoundingClientRect();
                     const item = el.querySelector("button");

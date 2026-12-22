@@ -132,6 +132,23 @@ const body = (): HTMLElement => container.querySelector<HTMLElement>(".mj_ChatVi
 const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
+function mockMessageMenuPointer(pointer: "coarse" | "fine"): () => void {
+    const media = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string) => ({
+            matches: query === `(pointer: ${pointer})`,
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }),
+    });
+    return () => {
+        if (media) Object.defineProperty(window, "matchMedia", media);
+        else Reflect.deleteProperty(window, "matchMedia");
+    };
+}
+
 describe("new chat screen", () => {
     it("uses the box picture for agent messages, streaming replies, and the Chats row", async () => {
         await lookOn();
@@ -355,6 +372,7 @@ describe("new chat screen", () => {
     it("opens the message menu, copies rich text or raw Markdown and inspects the event", async () => {
         const event = { ...EVENTS[0], payload: { body: "**Hello** café" } };
         const copy = jest.spyOn(clipboard, "copyText").mockResolvedValue(true);
+        const restoreMedia = mockMessageMenuPointer("fine");
         try {
             await render({ events: [event] });
             await lookOn();
@@ -405,6 +423,74 @@ describe("new chat screen", () => {
             expect(document.activeElement).toBe(row);
         } finally {
             copy.mockRestore();
+            restoreMedia();
+        }
+    });
+
+    it("selects the opened message and clears selection mode when the selection ends, moves, or another hold opens", async () => {
+        const restoreMedia = mockMessageMenuPointer("coarse");
+        const selection = document.getSelection()!;
+        try {
+            await render({
+                events: [
+                    { ...EVENTS[0], payload: { body: "**Hello** café" } },
+                    { ...EVENTS[1], payload: { body: "Another message" } },
+                ],
+            });
+            await lookOn();
+            const row = container.querySelector<HTMLElement>('[data-event-id="1"]')!;
+            const otherRow = container.querySelector<HTMLElement>('[data-event-id="2"]')!;
+            const bubble = row.querySelector(".mj_Markdown")!;
+            const otherBubble = otherRow.querySelector(".mj_Markdown")!;
+            const selectText = async () => {
+                await act(async () => {
+                    row.dispatchEvent(
+                        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+                    );
+                });
+                const items = [...container.querySelectorAll<HTMLButtonElement>('.mj_EventRowMenu [role="menuitem"]')];
+                expect(items.map((item) => item.textContent)).toEqual([
+                    "Reply",
+                    "Copy",
+                    "Copy as Markdown",
+                    "Select text",
+                    "View source",
+                ]);
+                await act(async () => items[3].click());
+                expect(container.querySelector(".mj_EventRowMenu")).toBeNull();
+                expect(bubble.hasAttribute("data-selecting")).toBe(true);
+                expect(otherBubble.hasAttribute("data-selecting")).toBe(false);
+                expect(selection.toString()).toBe("Hello café");
+            };
+            await selectText();
+            selection.collapse(bubble, 0);
+            document.dispatchEvent(new Event("selectionchange"));
+            expect(bubble.hasAttribute("data-selecting")).toBe(false);
+
+            await selectText();
+            const elsewhere = document.createRange();
+            elsewhere.selectNodeContents(otherBubble);
+            selection.removeAllRanges();
+            selection.addRange(elsewhere);
+            document.dispatchEvent(new Event("selectionchange"));
+            expect(bubble.hasAttribute("data-selecting")).toBe(false);
+            expect(selection.toString()).toBe("Another message");
+
+            await selectText();
+            jest.useFakeTimers();
+            await act(async () => {
+                const down = new MouseEvent("pointerdown", { bubbles: true });
+                Object.defineProperties(down, { pointerType: { value: "touch" }, pointerId: { value: 1 } });
+                otherRow.dispatchEvent(down);
+                jest.advanceTimersByTime(500);
+            });
+            expect(container.querySelector(".mj_EventRowMenu")).not.toBeNull();
+            expect(bubble.hasAttribute("data-selecting")).toBe(false);
+            expect(selection.isCollapsed).toBe(true);
+        } finally {
+            jest.useRealTimers();
+            selection.removeAllRanges();
+            restoreMedia();
         }
     });
 
