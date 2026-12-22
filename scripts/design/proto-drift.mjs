@@ -648,7 +648,10 @@ function equal(key, actual, expected) {
 // Known open drift: match both sides of the recorded difference, never blanket-ignore a role.
 // A subsequent change to either value beyond the check tolerance is still a failure.
 const knownDrift = {
-    "subagent/title/fontSize": { reason: "type roles: phone sheet title 15px", values: { iphone: [20, 15] } },
+    "subagent/title/fontSize": { reason: "shared phone sheet title", values: { iphone: [20, 16] } },
+    "subagent/title/lineHeight": { reason: "shared phone sheet title", values: { iphone: [24, 18] } },
+    "item/title/lineHeight": { reason: "shared phone sheet title", values: { iphone: [22, 18] } },
+    "item/sheet-title/lineHeight": { reason: "shared phone sheet title", values: { iphone: [22, 18] } },
 };
 // Message text moved to a 1.6 line-height after this reference was exported; the prototype has
 // the same change. Re-exporting the reference retires these entries.

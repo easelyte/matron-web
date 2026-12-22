@@ -39,10 +39,7 @@ installFieldZoomGuard(document, {
 });
 
 if (debugTapsEnabled(location.search)) {
-    void import(/* webpackChunkName: "debug-taps" */ "./debug-taps").then(
-        (m) => m.installDebugTaps(),
-        reportChunkError,
-    );
+    void import("./debug-taps").then((m) => m.installDebugTaps(), reportChunkError);
 }
 
 const container = document.getElementById("matron");

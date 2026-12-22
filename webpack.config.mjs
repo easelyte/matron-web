@@ -152,10 +152,11 @@ export default (_environment, arguments_) => {
             splitChunks: {
                 cacheGroups: {
                     // The row menu and new chat skin both copy messages. Load one serializer
-                    // with either UI so a clipboard write can start immediately on click.
+                    // with either UI so a clipboard write can start immediately on click. Share
+                    // the Reply glyph between the row menu, reply card and chat skin too.
                     messageClipboard: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:copy-message|message-clipboard-formats)\.ts$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:(?:copy-message|message-clipboard-formats)\.ts|reply-icon\.tsx)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
@@ -168,6 +169,16 @@ export default (_environment, arguments_) => {
                         name: "shared-ui",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|routine-draft\.ts|routines\.ts|new-session\.ts|fitting-placeholder\.ts|ops[\\/]format\.ts|devices-settings\.pcss|new[\\/]settings[\\/]sheets\.pcss|tracker[\\/](?:SearchPage|ItemRow)\.tsx)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 10,
+                    },
+                    // Share the small data and form helpers without pulling tracker screens or
+                    // dialog styles into sign-in, project and settings chunks.
+                    sharedModels: {
+                        name: "shared-models",
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/](?:password-rules\.ts|use-passkey\.ts|ops[\\/]model\.ts|new[\\/](?:projects[\\/]model\.ts|sharing[\\/]share-model\.ts|signin[\\/]step-context\.tsx))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
@@ -186,7 +197,7 @@ export default (_environment, arguments_) => {
                     // lazy screen. Keep numeric IDs and separate chunks for different consumers.
                     previewShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx|chats[\\/]NewVoiceRecordingBar\.tsx))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:ImageCardInfo\.tsx|image-card-info\.pcss|shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx|chats[\\/]NewVoiceRecordingBar\.tsx))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,

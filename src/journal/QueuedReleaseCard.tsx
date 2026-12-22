@@ -52,7 +52,7 @@ export function QueuedReleaseCard({
     useEffect(() => {
         if (Editor !== "loading") return;
         let active = true;
-        void import(/* webpackChunkName: "queue-edit" */ "./QueuedChatEditor").then(
+        void import("./QueuedChatEditor").then(
             ({ default: Editor }) => {
                 if (active) setEditor(() => Editor);
             },
