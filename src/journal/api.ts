@@ -579,11 +579,18 @@ export class JournalApi {
         private token?: string,
     ) {}
 
+    /**
+     * `platform: "web"` tells the journal this sign-in is a browser session.
+     * The journal keeps it with the device and never changes it: a browser
+     * session cannot hold a full-strength approval key, which lives in a
+     * phone's or Mac's secure hardware. A journal that predates the field
+     * ignores it.
+     */
     public login(username: string, password: string, deviceName: string): Promise<LoginResponse> {
         return this.json<LoginResponse>("/login", {
             method: "POST",
             authenticated: false,
-            body: { username, password, device_name: deviceName },
+            body: { username, password, device_name: deviceName, platform: "web" },
         });
     }
 
@@ -1312,6 +1319,48 @@ export class JournalApi {
     /** GET /approval-keys — `{enabled, journal, keys, requests}`. Unvalidated (parseApprovalKeyLock reads it). */
     public approvalKeys(): Promise<unknown> {
         return this.json<unknown>("/approval-keys");
+    }
+
+    /** POST /approvals/nonce — a single-use nonce for one signed statement, good for five minutes. */
+    public approvalNonce(): Promise<{ nonce: string; expires_at: number }> {
+        return this.json<{ nonce: string; expires_at: number }>("/approvals/nonce", { method: "POST" });
+    }
+
+    /**
+     * POST /approval-keys/requests with `kind: 'passkey'` — asks for a passkey made in this browser
+     * to be enrolled. An approval key on a phone or Mac has to approve the request.
+     */
+    public requestPasskey(body: {
+        public_key: string;
+        name: string;
+        credential_id: string;
+        rp_id: string;
+        origin: string;
+        synced: boolean;
+    }): Promise<{ id: string }> {
+        return this.json<{ id: string }>("/approval-keys/requests", {
+            method: "POST",
+            body: { ...body, kind: "passkey" },
+        });
+    }
+
+    /**
+     * POST /approval-keys/attach — the passkey's own proof that it is here, after a new sign-in.
+     * The journal answers with an `attach_request` when a phone or Mac must approve the move first.
+     */
+    public attachApprovalKey(approval: object): Promise<{ attach_request?: { id?: string } }> {
+        return this.json<{ attach_request?: { id?: string } }>("/approval-keys/attach", {
+            method: "POST",
+            body: { approval },
+        });
+    }
+
+    /** POST /approval-keys/:key_id/revoke — removes a key, with a signed approval. */
+    public revokeApprovalKey(keyId: string, approval: object): Promise<unknown> {
+        return this.json<unknown>(`/approval-keys/${encodeURIComponent(keyId)}/revoke`, {
+            method: "POST",
+            body: { approval },
+        });
     }
 
     /** PUT /coordinator {consent} — the Coordinator consent-approval switch. Unvalidated `{convo_id, consent}`. */

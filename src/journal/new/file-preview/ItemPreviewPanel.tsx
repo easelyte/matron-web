@@ -43,6 +43,7 @@ export function ItemPreviewPanel({
     convoId?: string;
 }): React.ReactElement {
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
+    const passkeyState = useSyncExternalStore(client.subscribe, client.getSnapshot);
     const [record, setRecord] = useState<NonNullable<ClientState["trackerItem"]>>();
     const [failure, setFailure] = useState<"none" | "network" | "server">();
     const [attempt, setAttempt] = useState(0);
@@ -215,6 +216,9 @@ export function ItemPreviewPanel({
                                         client={client}
                                         onBack={onClose}
                                         inPreview
+                                        passkey={passkeyState.passkey}
+                                        passkeyRefusedItems={passkeyState.passkeyRefusedItems}
+                                        passkeyBusy={passkeyState.passkeyBusy === true}
                                     />
                                 </RichTextContext.Provider>
                             </DetailVariantContext.Provider>

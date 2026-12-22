@@ -1243,6 +1243,23 @@ button {
     object-fit: cover;
 }
 
+/* The thumbnail is a button: it opens the picture full size. */
+.mj_StagedAttachment_preview {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    cursor: zoom-in;
+}
+
+.mj_StagedAttachment_preview:focus-visible {
+    outline: 2px solid var(--mj-color-text-action-accent);
+    outline-offset: 1px;
+}
+
 .mj_StagedAttachment_icon {
     width: 20px;
     height: 20px;
