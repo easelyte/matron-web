@@ -45,6 +45,7 @@ import { newReplyCount, replyBaseline, sendDecision, type ReplyBaseline } from "
 import { CHATS_FIELD_MAX_PX } from "../chats-look";
 import { NewVoiceRecordingBar } from "../new/chats/NewVoiceRecordingBar";
 import { ComposerAttach, useFileDrop } from "../composer-attachments";
+import { composerDraftStore } from "../composer-drafts";
 import { isSendKey, useAutoGrow, useComposerEnterKeyHint } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
@@ -1180,7 +1181,10 @@ function ItemThread({
     /** A passkey step is running (the browser's prompt is up). */
     passkeyBusy?: boolean;
 }): React.ReactElement {
-    const [reply, setReply] = useState("");
+    const snapshot = client.getSnapshot();
+    const drafts = composerDraftStore(snapshot.session);
+    const draftKey = `item:${item.id}`;
+    const [reply, setReply] = useState(() => drafts.read(draftKey).text);
     const [staged, setStaged] = useState<StagedFile[]>([]);
     const [busy, setBusy] = useState(false);
     const [replyFailure, setReplyFailure] = useState<ReplyFailure | null>(null);
@@ -1197,6 +1201,14 @@ function ItemThread({
     const [cancelEditFailed, setCancelEditFailed] = useState(false);
     const queueEditRef = useRef(queueEdit);
     queueEditRef.current = queueEdit;
+    // A reply may finish sending after its item has been reopened in a new composer.
+    useEffect(
+        () =>
+            drafts.subscribeToClear(draftKey, () => {
+                if (!queueEditRef.current) setReply("");
+            }),
+        [drafts, draftKey],
+    );
     const editRequest = useRef<AbortController | undefined>(undefined);
     const holdExpired = useHoldExpired(queueEdit?.deadline);
 
@@ -1288,6 +1300,10 @@ function ItemThread({
     // a failure notice describes, so the notice goes; the next failed send raises a fresh one.
     const editReply = (text: string): void => {
         setReply(text);
+        if (!queueEditRef.current) {
+            drafts.setDraft(draftKey, text);
+            drafts.persist(draftKey);
+        }
         setReplyFailure(null);
     };
     const addFiles = (files: File[]): void => {
@@ -1343,7 +1359,6 @@ function ItemThread({
         return outcome;
     };
 
-    const snapshot = client.getSnapshot();
     const selectedConvoId = snapshot.selectedConversationId;
     const variant = useDetailVariant();
     const secretRequest = variant === "new" && isSecretRequest(item);
@@ -1544,7 +1559,7 @@ function ItemThread({
         queueEditRef.current = undefined;
         setQueueEdit(undefined);
         setCancelEditFailed(false);
-        setReply(previous.reply);
+        setReply(snapshot.session ? drafts.read(draftKey).text : previous.reply);
         setStaged(previous.staged);
         setReplyFailure(previous.failure);
     };
@@ -1759,7 +1774,10 @@ function ItemThread({
                     return;
                 }
                 delivered = true;
-                if (comment.carriesText) setReply("");
+                if (comment.carriesText) {
+                    if (drafts.read(draftKey).text === reply) drafts.clear(draftKey);
+                    setReply("");
+                }
                 forgetSent(batch);
                 setStaged((current) => current.filter((entry) => !batch.includes(entry)));
                 draftKeysRef.current.delete(draft);
@@ -1780,6 +1798,7 @@ function ItemThread({
         draftKeysRef.current.clear();
         attemptedRef.current = [];
         setStaged([]);
+        drafts.clear(draftKey);
         setReply("");
         setReplyFailure(null);
     };
@@ -1800,7 +1819,8 @@ function ItemThread({
         const recording = stageFile(voiceNoteFile(blob));
         const takeDraft =
             !queueEditRef.current && !busyRef.current && stagedRef.current.length < JOURNAL_ATTACHMENTS_MAX;
-        const body = takeDraft ? replyRef.current.trim() : "";
+        const draftText = takeDraft ? replyRef.current : "";
+        const body = draftText.trim();
         const files = takeDraft ? stagedRef.current : [];
         if (takeDraft) {
             // The refs too: a send that fails before the next render must see the box as cleared.
@@ -1821,6 +1841,7 @@ function ItemThread({
             outcome = { ok: false };
         }
         if (outcome.ok) {
+            if (body && drafts.read(draftKey).text === draftText) drafts.clear(draftKey);
             forgetSent(parts);
             draftKeysRef.current.delete(draft);
             return;
@@ -1828,7 +1849,7 @@ function ItemThread({
         if (takeDraft) {
             rememberAttempted(body, parts);
             setStaged((current) => [...parts, ...current]);
-            if (body && !replyRef.current.trim()) setReply(body);
+            if (body && !replyRef.current.trim()) setReply(draftText);
         } else {
             draftKeysRef.current.delete(draft);
             setHeldVoice((current) => [...current, { entry: recording, key }]);

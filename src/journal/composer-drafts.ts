@@ -16,6 +16,7 @@ export interface DraftStore {
     setDraft(convoId: string, text: string): void;
     persist(convoId: string): void;
     clear(convoId: string): void;
+    subscribeToClear(convoId: string, listener: () => void): () => void;
     durability(convoId: string): "ok" | "non-durable";
 }
 
@@ -24,8 +25,21 @@ const NOOP: DraftStore = {
     setDraft: () => undefined,
     persist: () => undefined,
     clear: () => undefined,
+    subscribeToClear: () => () => undefined,
     durability: () => "ok",
 };
+
+const stores = new WeakMap<Session, DraftStore>();
+
+export function composerDraftStore(session: Session | undefined): DraftStore {
+    if (!session) return NOOP;
+    let store = stores.get(session);
+    if (!store) {
+        store = makeDraftStore(session);
+        stores.set(session, store);
+    }
+    return store;
+}
 
 function parseMap(raw: string): Record<string, string> | undefined {
     let parsed: unknown;
@@ -52,6 +66,7 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
     const prefix = `matron:draft:v2:${namespace}:`;
     const perKey = (convoId: string): string => `${prefix}${encodeURIComponent(convoId)}`;
     const mem = new Map<string, string>();
+    const clearListeners = new Map<string, Set<() => void>>();
     const durabilityByConvo = new Map<string, "ok" | "non-durable">();
     let lastTouched: string | undefined;
 
@@ -214,6 +229,16 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
         },
         clear(convoId) {
             deleteEverywhere(convoId);
+            clearListeners.get(convoId)?.forEach((listener) => listener());
+        },
+        subscribeToClear(convoId, listener) {
+            const listeners = clearListeners.get(convoId) ?? new Set();
+            clearListeners.set(convoId, listeners);
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+                if (listeners.size === 0) clearListeners.delete(convoId);
+            };
         },
         durability(convoId) {
             return durabilityByConvo.get(convoId) ?? "ok";
