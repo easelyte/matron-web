@@ -3478,6 +3478,7 @@ function HeaderOverflowMenu({
     // The new look has no Favorites.
     const chatsOn = !!chatsSkin;
     const coordinator = chatsOn && id === state.coordinatorConvoId;
+    const coordinatorDesktopActions = coordinator && !phone && !row;
     // Quiet folds the helper pills away from the header; this entry brings the list back.
     const helperParentId = conversation.parent_convo_id || id;
     const helperListShown = useSyncExternalStore(
@@ -3507,6 +3508,7 @@ function HeaderOverflowMenu({
                     title: chatsSkin.headerChatTitle(state, conversation),
                 }).hidden;
     const [routinesOpen, setRoutinesOpen] = useState(false);
+    const routinesOpenerRef = useRef<HTMLButtonElement>(null);
     const [shareMode, setShareMode] = useState<"pick" | "info" | null>(null);
     // Both the header and row menus use this gate. The snapshot cannot identify guest twins;
     // the journal's target roster can. Private eligibility is still checked by the share POST.
@@ -3611,15 +3613,25 @@ function HeaderOverflowMenu({
         else restoreHeaderFocus(opener);
     };
 
-    const openDialog = (run: () => void): void => {
+    const openDialog = (run: () => void, opener = openerRef.current): void => {
         if (restoreFrameRef.current != null) {
             cancelAnimationFrame(restoreFrameRef.current);
             restoreFrameRef.current = undefined;
         }
-        openerRef.current?.focus({ preventScroll: true });
+        opener?.focus({ preventScroll: true });
         close();
         run();
     };
+    const openRoutines = (opener: HTMLButtonElement | null): void => {
+        routinesOpenerRef.current = opener;
+        openDialog(() => setRoutinesOpen(true), opener);
+    };
+    const closeRoutines = (): void => {
+        setRoutinesOpen(false);
+        const opener = routinesOpenerRef.current;
+        restoreHeaderFocus(opener?.isConnected && !opener.hidden ? opener : openerRef.current);
+    };
+
     const openPinDialog = (target: PinDialogTarget): void => openDialog(() => setPinDialog(target));
 
     const notificationRow = chatsSkin && settings.view && (
@@ -3820,9 +3832,11 @@ function HeaderOverflowMenu({
                   openUsage: showStatus,
               })
             : undefined;
-        const coordinatorWork = coordinator && chatsSkin && (
-            <chatsSkin.RoutinesAction onOpen={() => openDialog(() => setRoutinesOpen(true))} />
-        );
+        const coordinatorWork = coordinator &&
+            chatsSkin &&
+            (!coordinatorDesktopActions || fitHidden?.includes("routines")) && (
+                <chatsSkin.RoutinesAction onOpen={() => openRoutines(openerRef.current)} />
+            );
         const view = coordinator && chatsSkin && (
             <chatsSkin.CoordinatorViewActions
                 allEvents={allEvents}
@@ -3939,9 +3953,13 @@ function HeaderOverflowMenu({
                 }
             }}
         >
-            {coordinator && chatsSkin && !phone && !row && (
+            {coordinatorDesktopActions && chatsSkin && (
                 <span className="mn_CoordinatorHeaderActions">
                     {requestsButton}
+                    <chatsSkin.RoutinesAction
+                        fit={{ "data-header-item": "routines", hidden: fitHidden?.includes("routines") ?? false }}
+                        onOpen={(event) => openRoutines(event.currentTarget)}
+                    />
                     <chatsSkin.QuietToggle
                         allEvents={allEvents}
                         onToggle={() => setAllEvents(!allEvents)}
@@ -4111,7 +4129,7 @@ function HeaderOverflowMenu({
                     onCompact: row ? undefined : chatsSkin?.headerUsageCompact(client, !!targetStatus?.context),
                     onClose: closeStatus,
                 })}
-            {routinesOpen && <RoutinesSheet client={client} onClose={() => setRoutinesOpen(false)} />}
+            {routinesOpen && <RoutinesSheet client={client} onClose={closeRoutines} />}
             {pinDialog && (
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />
             )}
@@ -4635,7 +4653,8 @@ function ChatHeader({
             (line) => !line.resets_at || !(Date.parse(line.resets_at) <= usageNow),
         ),
     ];
-    const meterColumns = desktop ? skin.headerMeterColumns(meters, boxLines, codex, status?.model) : [[], []];
+    const meterColumns =
+        desktop && !coordinatorChat ? skin.headerMeterColumns(meters, boxLines, codex, status?.model) : [[], []];
     const agentName =
         desktop && headerDetails && coordinatorChat
             ? codex

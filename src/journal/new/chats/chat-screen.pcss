@@ -3088,6 +3088,27 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-fill);
 }
 
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mn_HeaderRoutines {
+    gap: var(--matron-space-2);
+    font-size: var(--matron-type-meta);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_HeaderRoutines > span {
+    display: none;
+}
+
+@container mj-chat (width >= 720px) {
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mn_HeaderRoutines {
+        width: auto;
+        padding-inline: var(--matron-space-3);
+    }
+
+    [data-look="new"] .mn_HeaderRoutines > span {
+        display: inline;
+    }
+}
+
 [data-look="new"] .mn_CoordinatorMenuShow > div {
     padding: var(--matron-space-2) var(--matron-space-5);
     font-size: var(--matron-type-meta);

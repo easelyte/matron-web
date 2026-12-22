@@ -2649,6 +2649,26 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().querySelector(".mj_ToolCard")).toBeNull();
     });
 
+    it("keeps Coordinator meters in Session status and puts Routines in the desktop header", async () => {
+        setPane(1440, 1440);
+        await render({
+            coordinatorConvoId: CONVERSATION.id,
+            sessionStatus: { ...STATUS, limits: [{ id: "session", label: "5-hour session", percent: 40 }] },
+        });
+        await lookOn();
+        await settle();
+        expect(header().querySelector("[data-header-usage]")).toBeNull();
+        const routines = header().querySelector<HTMLButtonElement>('button[aria-label="Routines"]')!;
+        expect(routines.hidden).toBe(false);
+        expect(routines.textContent).toBe("Routines");
+        await act(async () =>
+            header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
+        );
+        expect(Array.from(header().querySelectorAll(".mn_UsageDetail_head > b"), (label) => label.textContent)).toEqual(
+            ["Context", "Session"],
+        );
+    });
+
     it.each([390, 1440])(
         "shows the Coordinator actions first and includes relevant chat actions at %s",
         async (width) => {
@@ -2683,8 +2703,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ]);
             }
             expect(await openMenu()).toEqual([
-                "Routines",
-                ...(width === 390 ? ["Media", "Usage", "Tasks and decisions"] : []),
+                ...(width === 390 ? ["Routines", "Media", "Usage", "Tasks and decisions"] : []),
                 "Quiet",
                 "Everything",
                 "Notifications",
@@ -2698,7 +2717,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 "Quiet",
                 "Everything",
             ]);
-            expect(show.previousElementSibling?.getAttribute("role")).toBe("separator");
+            if (width === 390) expect(show.previousElementSibling?.getAttribute("role")).toBe("separator");
             expect(body().textContent).not.toContain("Daily routine");
             await pickMenuItem("Everything");
             expect(body().textContent).toContain("Daily routine");

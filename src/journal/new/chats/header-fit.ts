@@ -56,6 +56,7 @@ export type SubtitleKey = (typeof SUBTITLE_KEYS)[number];
 export type HeaderItemKey =
     | SubtitleKey
     | "requests"
+    | "routines"
     | "find"
     | "gauge"
     | "tasks"
@@ -78,6 +79,7 @@ export const HEADER_PRIORITY: readonly HeaderItemKey[] = [
     "gauge",
     "tasks",
     "box",
+    "routines",
     "col1",
     "col2",
     "agent",
