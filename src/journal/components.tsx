@@ -25,7 +25,6 @@ import matronLogo from "../../res/matron-logo-simple.svg";
 import { rootWidth, subscribeRootWidth } from "./root-width";
 import { dismissBootSplash } from "./boot-splash";
 import { namedPastedFiles } from "./pasted-files";
-import { PasskeyPrompt } from "./PasskeySettings";
 import { leaveResetPage, takeResetLink, useForgotPasswordEnabled } from "./reset-link";
 // Loaded for its side effect: applies the saved theme and follows the system setting from first paint on.
 import "./theme";
@@ -203,6 +202,12 @@ import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
+// The passkey offer is a banner some sign-ins never see: its code stays out of the first load.
+const PasskeyPrompt = deferred(
+    () => import(/* webpackChunkName: "passkey-prompt" */ "./PasskeySettings").then((m) => m.PasskeyPrompt),
+    () => null,
+    false,
+);
 const EventRowMenu = deferred(
     () => import(/* webpackChunkName: "event-row-menu" */ "./EventRowMenu").then((m) => m.EventRowMenu),
     () => null,
@@ -9928,27 +9933,29 @@ function AttachmentTray({
             <span className="mj_AttachmentTray_status" role="status">
                 {failure ? `${failure.file.name} was not sent: ${failure.error ?? "upload failed"}` : ""}
             </span>
-            {shown && (
-                <MediaViewer
-                    client={preview.source}
-                    items={preview.items}
-                    initialMediaId={shown.mediaId}
-                    opener={shownThumb}
-                    onClose={preview.close}
-                    onShow={preview.show}
-                    canDownload={false}
-                    stripLabel="Pictures attached to this message"
-                    // A file that is on its way out can no longer be taken back.
-                    onRemove={
-                        shownAttachment && !isStagedBusy(shownAttachment)
-                            ? (item) => {
-                                  preview.close();
-                                  onRemove(item.mediaId);
-                              }
-                            : undefined
-                    }
-                />
-            )}
+            {shown &&
+                createPortal(
+                    <MediaViewer
+                        client={preview.source}
+                        items={preview.items}
+                        initialMediaId={shown.mediaId}
+                        opener={shownThumb}
+                        onClose={preview.close}
+                        onShow={preview.show}
+                        canDownload={false}
+                        stripLabel="Pictures attached to this message"
+                        // A file that is on its way out can no longer be taken back.
+                        onRemove={
+                            shownAttachment && !isStagedBusy(shownAttachment)
+                                ? (item) => {
+                                      preview.close();
+                                      onRemove(item.mediaId);
+                                  }
+                                : undefined
+                        }
+                    />,
+                    document.body,
+                )}
         </>
     );
 }

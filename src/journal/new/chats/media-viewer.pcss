@@ -191,3 +191,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_MediaViewer .mj_MediaViewer:has(.mj_MediaViewer_main > .mn_EmptyState) .mj_MediaViewer_thumbs {
     display: none;
 }
+
+/* The staged-attachment viewer's Remove reads as destructive. */
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_download.mj_MediaViewer_remove {
+    color: var(--matron-status-failed);
+}

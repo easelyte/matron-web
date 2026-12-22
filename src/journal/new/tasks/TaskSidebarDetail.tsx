@@ -44,6 +44,7 @@ export function TaskSidebarDetail({
     onClose,
 }: TaskSidebarDetailProps): React.ReactElement {
     const itemRevision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
+    const passkeyState = useSyncExternalStore(client.subscribe, client.getSnapshot);
     const [record, setRecord] = useState<Record>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -107,6 +108,9 @@ export function TaskSidebarDetail({
                         onBack={onBack}
                         back={cover ? "chat" : "Tasks"}
                         onClose={cover ? undefined : onClose}
+                        passkey={passkeyState.passkey}
+                        passkeyRefusedItems={passkeyState.passkeyRefusedItems}
+                        passkeyBusy={passkeyState.passkeyBusy === true}
                     />
                 </ItemSkin>
             </div>

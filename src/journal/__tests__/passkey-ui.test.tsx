@@ -50,6 +50,7 @@ function fakeClient(state: Partial<ClientState> = {}): Record<string, jest.Mock>
         seen: fakeSeen(),
         subscribe: jest.fn().mockReturnValue(() => undefined),
         getSnapshot: jest.fn(),
+        loadApprovalKeys: jest.fn().mockResolvedValue(undefined),
         commentItem: jest.fn().mockResolvedValue(true),
         tapItem: jest.fn().mockResolvedValue(true),
         attachPasskey: jest.fn().mockResolvedValue(true),

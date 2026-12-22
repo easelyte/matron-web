@@ -70,6 +70,10 @@ export function PasskeySettings({ client }: { client: MatronJournalClient }): Re
     const [adding, setAdding] = useState(false);
     const [removing, setRemoving] = useState(false);
     const phase = passkey?.phase;
+    // Account in the new look has no other reader of the approval keys: ask when this shows.
+    useEffect(() => {
+        void client.loadApprovalKeys();
+    }, [client]);
     useEffect(() => {
         if (phase !== "none") setAdding(false);
         if (phase !== "ready") setRemoving(false);
