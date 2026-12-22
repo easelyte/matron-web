@@ -5,6 +5,62 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+/* Reading sheets share the same peek, safe-area padding and grabber below the side-panel step.
+   Content-sized dialogs and full pages use their own layout. */
+@media (width < 1000px) {
+    [data-look="new"]:is(
+        .mn_ItemPreview[data-mode="sheet"],
+        .mj_SubChatPane.mj_SubChatPane_covering,
+        .mj_ChatTasks[data-mode="sheet"]
+    ) {
+        position: fixed;
+        inset: calc(env(safe-area-inset-top, 0px) + var(--matron-space-7)) 0 0;
+        box-sizing: border-box;
+        width: auto;
+        height: auto;
+        overflow: hidden;
+        padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+        border-left: 0;
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        box-shadow: var(--matron-shadow-float);
+    }
+
+    [data-look="new"]:is(
+            .mn_ItemPreview[data-mode="sheet"],
+            .mj_SubChatPane.mj_SubChatPane_covering,
+            .mj_ChatTasks[data-mode="sheet"]
+        )::before {
+        content: "";
+        flex: none;
+        width: var(--matron-width-grabber);
+        height: var(--matron-height-grabber);
+        margin: var(--matron-space-4) auto 0;
+        border-radius: var(--matron-height-grabber);
+        background: var(--matron-line-default);
+    }
+
+    :is(
+        [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_name,
+        [data-look="new"].mj_SubChatPane_covering .mj_SubChatPane_title,
+        [data-look="new"].mj_ChatTasks[data-mode="sheet"] :is(.mj_ChatTasks_title, .mj_TrackerItemTitle)
+    ) {
+        font-size: var(--matron-type-row-title);
+        font-weight: var(--matron-weight-semibold);
+        line-height: var(--matron-line-chat-title);
+    }
+}
+
+@media (max-width: 599px) {
+    :is(
+        [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_name,
+        [data-look="new"].mj_SubChatPane_covering .mj_SubChatPane_title,
+        [data-look="new"].mj_ChatTasks[data-mode="sheet"] :is(.mj_ChatTasks_title, .mj_TrackerItemTitle)
+    ) {
+        font-size: var(--matron-type-bar);
+        line-height: var(--matron-line-header-title);
+    }
+}
+
 /* The side panels beside a chat (side-panel.ts) share one X: round, the control height, a
    space-6 in from the panel's top right corner. Phones keep their sheets (and their own close). */
 @media (min-width: 1000px) {

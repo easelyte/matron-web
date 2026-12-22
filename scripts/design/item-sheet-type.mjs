@@ -12,8 +12,7 @@ const { server, base } = await serve();
 try {
     const browser = await chromium.launch();
     try {
-        // The 1440 panel and 800 wide sheet expectations were measured on fork/main.
-        for (const width of [390, 800, 1440]) {
+        for (const width of [390, 950, 1440]) {
             const phone = width === 390;
             const sheet = width !== 1440;
             for (const theme of ["light", "dark"]) {
@@ -45,7 +44,7 @@ try {
                     };
                     const type = (fontSize, lineHeight) => ({ fontSize, lineHeight });
                     await style(".mn_FilePreview_name", {
-                        ...type(phone ? "16px" : sheet ? "20px" : "13px", phone ? "22px" : sheet ? "26px" : "18.2px"),
+                        ...type(phone ? "16px" : sheet ? "15px" : "13px", phone ? "18px" : sheet ? "16.5px" : "18.2px"),
                         fontWeight: "600",
                         webkitLineClamp: "2",
                         webkitBoxOrient: "vertical",
@@ -75,11 +74,11 @@ try {
                     ]) {
                         await style(selector, type(phone ? "14px" : "12px", phone ? "20px" : "16.8px"));
                     }
-                    await style(".mj_TrackerComposer_input", type(sheet ? "16px" : "13px", sheet ? "22.4px" : "16px"));
+                    await style(".mj_TrackerComposer_input", type(phone ? "16px" : "13px", phone ? "20px" : "16px"));
                     await style(
                         ".mj_TrackerComposer_input",
                         {
-                            fontSize: sheet ? "16px" : "13px",
+                            fontSize: phone ? "16px" : "13px",
                             color:
                                 theme === "light"
                                     ? "rgb(92, 87, 79)"
@@ -89,8 +88,9 @@ try {
                         },
                         "::placeholder",
                     );
-                    if (sheet && !phone) {
-                        assert.equal((await panel.boundingBox()).height, 529, `${label} wide sheet height`);
+                    if (sheet) {
+                        assert.equal((await panel.boundingBox()).y, 16, `${label} sheet peek`);
+                        await style(".mj_TrackerFields", { marginTop: "0px" });
                     }
                     const title = panel.locator(".mn_FilePreview_name");
                     // The meta line's top is its tallest part, the status pill.
@@ -100,8 +100,11 @@ try {
                         const b = await kind.boundingBox();
                         return b.y - a.y - a.height;
                     };
-                    const expectedGap = phone ? 6 : sheet ? 33 : 29.15625;
-                    assert.ok(Math.abs((await gap()) - expectedGap) < 0.5, `${label} title-to-meta gap`);
+                    const expectedGap = phone ? 6 : sheet ? 23.75 : 29.15625;
+                    assert.ok(
+                        Math.abs((await gap()) - expectedGap) < 0.5,
+                        `${label} title-to-meta gap: ${await gap()}`,
+                    );
                     if (phone) {
                         await style(
                             ".mj_TrackerComposer_input",
@@ -125,7 +128,7 @@ try {
                         await title.evaluate((e) => {
                             e.textContent = "A deliberately long item title ".repeat(20);
                         });
-                        assert.equal((await title.boundingBox()).height, 44, `${label} two-line clamp`);
+                        assert.equal((await title.boundingBox()).height, 36, `${label} two-line clamp`);
                         assert.ok(Math.abs((await gap()) - 6) < 0.5, `${label} two-line title-to-meta gap`);
                     }
                     console.log(`${label}: typography passed`);

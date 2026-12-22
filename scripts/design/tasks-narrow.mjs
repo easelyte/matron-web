@@ -61,9 +61,9 @@ try {
             assert.equal(actual, mode, `${theme} ${width}: tasks placement`);
             if (mode === "sheet") {
                 near(panel.x, 0, "sheet left edge");
-                near(panel.y, 0, "sheet top edge without safe-area insets");
+                near(panel.y, 16, "sheet peek without safe-area insets");
                 near(panel.width, width, "sheet width");
-                near(panel.height, 900, "sheet full height");
+                near(panel.height, 884, "sheet reaches the bottom");
                 assert.equal(await back.isVisible(), false, "sheet keeps its close button");
                 assert.equal(await pane.getByRole("button", { name: "Close tasks and decisions" }).isVisible(), true);
                 const style = await pane.evaluate((node) => {
@@ -89,7 +89,7 @@ try {
                     const css = getComputedStyle(node);
                     return [css.fontSize, css.fontWeight, css.lineHeight];
                 });
-                assert.deepEqual(title, ["20px", "600", "26px"], "same title typography as Session status");
+                assert.deepEqual(title, ["16px", "600", "18px"], "same title typography as the chat header");
                 const scope = pane.getByRole("tablist", { name: "Items to show" });
                 const track = await scope.evaluate((node) => {
                     const css = getComputedStyle(node);
@@ -150,6 +150,11 @@ try {
             await pane.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
             assert.equal(await pane.getAttribute("data-mode"), mode, "detail keeps placement");
             if (mode !== "sheet") assert.equal(await chat.isVisible(), mode !== "cover");
+            else {
+                const thread = await pane.locator(".mj_TrackerDetail_scroll").boundingBox();
+                const composer = await pane.locator(".mj_TrackerComposer").boundingBox();
+                assert.ok(thread.y + thread.height <= composer.y + 1, "task thread ends above its reply bar");
+            }
             await page.screenshot({ path: path.join(shots, `${width}-${theme}-detail.png`) });
             if (mode === "cover") {
                 await back.waitFor();

@@ -763,13 +763,13 @@ export async function openPhone(
     browser,
     base,
     page,
-    { size, theme, now, standalone = false, insets = INSETS, device, timeout, isMobile },
+    { size, theme, now, standalone = false, insets = INSETS, device, timeout, isMobile, deviceScaleFactor = 1 },
 ) {
     const isWebKit = browser.browserType().name() === "webkit";
     const context = await browser.newContext({
         ...device,
         viewport: size,
-        deviceScaleFactor: 1,
+        deviceScaleFactor,
         isMobile: isMobile ?? isWebKit,
         hasTouch: true,
         locale: "en-US",

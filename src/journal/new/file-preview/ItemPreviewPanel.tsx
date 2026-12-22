@@ -17,6 +17,7 @@ import { filePreviewRoom, focusAfterPanel, hostMinimum, opensDirectly, placePrev
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN, sidePanelMemory } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ClientState } from "../../types";
+import "../composer.pcss";
 import "../for-you/item-detail.pcss";
 import "./item-preview.pcss";
 

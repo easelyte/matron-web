@@ -475,29 +475,34 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- The phone's tasks sheet (SH-17) ---------- */
 
-/* At the phone step the sidebar is a full-height sheet: it goes all the way up, leaving only the
-   status bar's inset (none in a browser tab), with one grabber, for the list and for an opened
-   item alike. */
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] {
-    position: fixed;
     z-index: var(--matron-layer-preview);
-    inset: env(safe-area-inset-top, 0) 0 0 0;
-    width: auto;
-    height: auto;
-    padding: 0 env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
-    border-left: 0;
-    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
-    box-shadow: var(--matron-shadow-float);
 }
 
-[data-look="new"].mj_ChatTasks[data-mode="sheet"]::before {
-    content: "";
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mn_ItemSkin > .mn_FyDetail {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerDetail_scroll {
+    padding-bottom: var(--matron-space-4);
+    overscroll-behavior: contain;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerComposer {
+    position: relative;
+    inset: auto;
     flex: none;
-    width: var(--matron-width-grabber);
-    height: var(--matron-height-grabber);
-    margin: var(--matron-space-4) auto 0;
-    border-radius: var(--matron-height-grabber);
-    background: var(--matron-line-default);
+    margin-inline: var(--matron-space-7);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerComposer::before {
+    content: none;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerComposer .mj_Composer_wrapper {
+    margin-inline: 0;
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_header {
@@ -506,12 +511,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] :is(.mj_ChatTasks_header, .mj_ChatTasks_toolbar) {
     padding-inline: var(--matron-space-7);
-}
-
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_title {
-    font-size: var(--matron-type-page);
-    font-weight: var(--matron-weight-semibold);
-    line-height: var(--matron-line-header-page);
 }
 
 /* Touch-sized ways back on a phone. */
