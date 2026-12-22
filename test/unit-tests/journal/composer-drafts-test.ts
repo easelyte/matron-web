@@ -164,6 +164,54 @@ test("refuse-not-evict cap: updating an existing key at the cap still succeeds",
     expect(s.durability("k0")).toBe("ok");
 });
 
+test("item drafts make room for new item and chat drafts in oldest-first order", () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    try {
+        const store = makeDraftStore(SESSION);
+        for (let i = 0; i < MAX_DRAFT_ENTRIES - 2; i += 1) {
+            store.setDraft(`chat-${i}`, "chat draft");
+            store.persist(`chat-${i}`);
+        }
+        for (const [i, id] of ["oldest", "older", "newest"].entries()) {
+            now.mockReturnValue(1_800_000_000_000 + i);
+            store.setDraft(`item:${id}`, id);
+            store.persist(`item:${id}`);
+        }
+        expect(store.read("item:oldest").text).toBe("");
+        expect(store.read("item:older").text).toBe("older");
+        store.setDraft("new-chat", "new chat");
+        store.persist("new-chat");
+        const reloaded = makeDraftStore(SESSION);
+        expect(reloaded.read("item:older").text).toBe("");
+        expect(reloaded.read("item:newest").text).toBe("newest");
+        expect(reloaded.read("chat-0").text).toBe("chat draft");
+        expect(reloaded.read("new-chat").text).toBe("new chat");
+    } finally {
+        now.mockRestore();
+    }
+});
+
+test("old item drafts get a retention window and expire while chat drafts remain", () => {
+    const start = 1_800_000_000_000;
+    const now = jest.spyOn(Date, "now").mockReturnValue(start);
+    try {
+        localStorage.setItem(v2Key("item:legacy"), "legacy item");
+        const store = makeDraftStore(SESSION);
+        expect(store.read("item:legacy").text).toBe("legacy item");
+        store.setDraft("item:fresh", "fresh item");
+        store.persist("item:fresh");
+        store.setDraft("chat", "chat draft");
+        store.persist("chat");
+        now.mockReturnValue(start + 14 * 24 * 60 * 60 * 1000);
+        expect(store.read("item:legacy").text).toBe("");
+        expect(store.read("item:fresh").text).toBe("");
+        expect(store.read("chat").text).toBe("chat draft");
+        expect(localStorage.length).toBe(1);
+    } finally {
+        now.mockRestore();
+    }
+});
+
 test("migration: all-success moves v1 entries to per-key v2 and removes the v1 blob", () => {
     localStorage.setItem(LEGACY_KEY, JSON.stringify({ a: "one", b: "two" }));
     const s = makeDraftStore(SESSION);

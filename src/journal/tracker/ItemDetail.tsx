@@ -1143,6 +1143,59 @@ interface HeldVoiceNote {
     key: string;
 }
 
+function makeReplySends() {
+    const listeners = new Set<() => void>();
+    const voices = new Map<object, object>();
+    let typed = false;
+    const notify = (): void => listeners.forEach((listener) => listener());
+    return {
+        // Text-only drafts outlive the mounted composer. Attachment and edit keys stay with their tray.
+        textKeys: new Map<string, string>(),
+        pending: (composer: object): boolean => typed || [...voices.values()].some((owner) => owner !== composer),
+        subscribe(listener: () => void): () => void {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        startTyped(): () => void {
+            typed = true;
+            notify();
+            return () => {
+                typed = false;
+                notify();
+            };
+        },
+        startVoice(composer: object): () => void {
+            // Each recording gets its own entry, even when uploads overlap in one composer.
+            const recording = {};
+            voices.set(recording, composer);
+            notify();
+            return () => {
+                voices.delete(recording);
+                notify();
+            };
+        },
+    };
+}
+
+const replySendsByClient = new WeakMap<
+    MatronJournalClient,
+    { generation: number; items: Map<string, ReturnType<typeof makeReplySends>> }
+>();
+
+function itemReplySends(client: MatronJournalClient, itemId: string): ReturnType<typeof makeReplySends> {
+    let scope = replySendsByClient.get(client);
+    if (!scope || scope.generation !== client.sessionGeneration) {
+        scope = { generation: client.sessionGeneration, items: new Map() };
+        replySendsByClient.set(client, scope);
+    }
+    let sends = scope.items.get(itemId);
+    if (!sends) {
+        sends = makeReplySends();
+        scope.items.set(itemId, sends);
+    }
+    return sends;
+}
+
 export function ItemDetail(props: React.ComponentProps<typeof ItemThread>): React.ReactElement {
     return (
         <ItemThread
@@ -1189,7 +1242,11 @@ function ItemThread({
     const draftKey = `item:${item.id}`;
     const [reply, setReply] = useState(() => drafts.read(draftKey).text);
     const [staged, setStaged] = useState<StagedFile[]>([]);
-    const [busy, setBusy] = useState(false);
+    const [localBusy, setBusy] = useState(false);
+    const composer = useRef({}).current;
+    const sends = itemReplySends(client, item.id);
+    const pending = useSyncExternalStore(sends.subscribe, () => sends.pending(composer));
+    const busy = localBusy || pending;
     const [replyFailure, setReplyFailure] = useState<ReplyFailure | null>(null);
     const [menuOpen, setMenuOpen] = useState(false);
     const [moveTo, setMoveTo] = useState<{ itemId: string; missions?: Mission[]; error?: string }>();
@@ -1204,20 +1261,23 @@ function ItemThread({
     const [cancelEditFailed, setCancelEditFailed] = useState(false);
     const queueEditRef = useRef(queueEdit);
     queueEditRef.current = queueEdit;
-    // A reply may finish sending after its item has been reopened in a new composer.
-    useEffect(
-        () =>
-            drafts.subscribeToClear(draftKey, () => {
-                if (!queueEditRef.current) setReply("");
-            }),
-        [drafts, draftKey],
-    );
     const editRequest = useRef<AbortController | undefined>(undefined);
     const holdExpired = useHoldExpired(queueEdit?.deadline);
 
     // The voice-note path reads the draft and tray from a callback that outlives renders.
     const replyRef = useRef(reply);
     replyRef.current = reply;
+    // A reply may finish sending after its item has been reopened in a new composer.
+    useLayoutEffect(
+        () =>
+            drafts.subscribeToClear(draftKey, (sentText) => {
+                if (!queueEditRef.current && (sentText === undefined || replyRef.current === sentText)) {
+                    replyRef.current = "";
+                    setReply("");
+                }
+            }),
+        [drafts, draftKey],
+    );
     const stagedRef = useRef(staged);
     stagedRef.current = staged;
     const busyRef = useRef(busy);
@@ -1249,11 +1309,11 @@ function ItemThread({
     // voice note that took the draft registers its key here under the draft it puts back, so
     // pressing Send on that unchanged draft replays the same comment under the same key.
     const draftKeysRef = useRef<Map<string, string>>(new Map());
-    const keyFor = (draft: string): string => {
-        let key = draftKeysRef.current.get(draft);
+    const keyFor = (draft: string, keys = draftKeysRef.current): string => {
+        let key = keys.get(draft);
         if (!key) {
             key = crypto.randomUUID();
-            draftKeysRef.current.set(draft, key);
+            keys.set(draft, key);
         }
         return key;
     };
@@ -1302,6 +1362,7 @@ function ItemThread({
     // Any edit of the draft (text, a file added or removed) makes it a different reply from the one
     // a failure notice describes, so the notice goes; the next failed send raises a fresh one.
     const editReply = (text: string): void => {
+        replyRef.current = text;
         setReply(text);
         if (!queueEditRef.current) {
             drafts.setDraft(draftKey, text);
@@ -1749,7 +1810,13 @@ function ItemThread({
     const send = async (refocusAfter = false): Promise<void> => {
         const body = reply.trim();
         const files = staged;
-        if ((!body && files.length === 0) || busyRef.current || voice.voiceState === "requesting") return;
+        if (
+            (!body && files.length === 0) ||
+            busyRef.current ||
+            sends.pending(composer) ||
+            voice.voiceState === "requesting"
+        )
+            return;
         if (queueEdit) {
             await sendEditedReply(body);
             return;
@@ -1757,7 +1824,7 @@ function ItemThread({
         // Only a send that actually starts may ask for the focus back; a keypress that sends nothing
         // must not leave the flag set for some later, unrelated busy cycle.
         if (refocusAfter) refocusReplyRef.current = item.id;
-        setBusy(true);
+        const finishSend = sends.startTyped();
         setReplyFailure(null);
         const retire = beginRetirement(liveSet);
         let delivered = false;
@@ -1766,7 +1833,8 @@ function ItemThread({
             for (const comment of planReply(body, files, attemptedRef.current)) {
                 const batch = comment.files;
                 const draft = draftOf(comment.body, batch);
-                const outcome = await postComment(comment.body, batch, keyFor(draft));
+                const keys = batch.length === 0 ? sends.textKeys : draftKeysRef.current;
+                const outcome = await postComment(comment.body, batch, keyFor(draft, keys));
                 if (!outcome.ok) {
                     rememberAttempted(comment.body, batch);
                     setReplyFailure({
@@ -1778,17 +1846,18 @@ function ItemThread({
                 }
                 delivered = true;
                 if (comment.carriesText) {
-                    if (drafts.read(draftKey).text === reply) drafts.clear(draftKey);
+                    drafts.clearSent(draftKey, reply);
+                    replyRef.current = "";
                     setReply("");
                 }
                 forgetSent(batch);
                 setStaged((current) => current.filter((entry) => !batch.includes(entry)));
-                draftKeysRef.current.delete(draft);
+                keys.delete(draft);
                 sentFiles += batch.length;
             }
         } finally {
             retire(delivered);
-            setBusy(false);
+            finishSend();
         }
     };
 
@@ -1799,6 +1868,7 @@ function ItemThread({
             uploadsRef.current.delete(entry.id);
         }
         draftKeysRef.current.clear();
+        sends.textKeys.clear();
         attemptedRef.current = [];
         setStaged([]);
         drafts.clear(draftKey);
@@ -1821,7 +1891,10 @@ function ItemThread({
     const sendVoiceNote = async (blob: Blob): Promise<void> => {
         const recording = stageFile(voiceNoteFile(blob));
         const takeDraft =
-            !queueEditRef.current && !busyRef.current && stagedRef.current.length < JOURNAL_ATTACHMENTS_MAX;
+            !queueEditRef.current &&
+            !busyRef.current &&
+            !sends.pending(composer) &&
+            stagedRef.current.length < JOURNAL_ATTACHMENTS_MAX;
         const draftText = takeDraft ? replyRef.current : "";
         const body = draftText.trim();
         const files = takeDraft ? stagedRef.current : [];
@@ -1837,27 +1910,40 @@ function ItemThread({
         const parts = [recording, ...files];
         const draft = draftOf(body, parts);
         const key = keyFor(draft);
+        const finishSend = takeDraft ? sends.startVoice(composer) : undefined;
         let outcome: TrackerCommentOutcome;
         try {
             outcome = await postComment(body, parts, key);
         } catch {
             outcome = { ok: false };
         }
-        if (outcome.ok) {
-            if (body && drafts.read(draftKey).text === draftText) drafts.clear(draftKey);
-            forgetSent(parts);
-            draftKeysRef.current.delete(draft);
-            return;
+        try {
+            if (outcome.ok) {
+                if (body) drafts.clearSent(draftKey, draftText);
+                forgetSent(parts);
+                draftKeysRef.current.delete(draft);
+                return;
+            }
+            if (takeDraft) {
+                rememberAttempted(body, parts);
+                setStaged((current) => [...parts, ...current]);
+                if (body && !replyRef.current.trim()) {
+                    const saved = drafts.read(draftKey).text;
+                    if (!saved.trim() || saved === draftText) {
+                        drafts.setDraft(draftKey, draftText);
+                        drafts.persist(draftKey);
+                    }
+                    replyRef.current = draftText;
+                    setReply(draftText);
+                }
+            } else {
+                draftKeysRef.current.delete(draft);
+                setHeldVoice((current) => [...current, { entry: recording, key }]);
+            }
+            voice.reportSendFailure(voiceFailureMessage(outcome));
+        } finally {
+            finishSend?.();
         }
-        if (takeDraft) {
-            rememberAttempted(body, parts);
-            setStaged((current) => [...parts, ...current]);
-            if (body && !replyRef.current.trim()) setReply(draftText);
-        } else {
-            draftKeysRef.current.delete(draft);
-            setHeldVoice((current) => [...current, { entry: recording, key }]);
-        }
-        voice.reportSendFailure(voiceFailureMessage(outcome));
     };
     const retryHeldVoice = async (held: HeldVoiceNote): Promise<void> => {
         if (busy) return;
@@ -2188,15 +2274,25 @@ function ItemThread({
             // The phone layout and fonts can settle after the first measurement. Give them one
             // more measurement, unless the reader has already interacted with the thread.
             const inputs = ["wheel", "pointerdown", "keydown"];
+            const pane = node.closest(".mj_TrackerDetail");
+            const openingTop = node.scrollTop;
             let cancelled = false;
             let openingFrame: number | undefined;
+            const onScroll = (): void => {
+                // The initial alignment also emits a scroll event.
+                if (node.scrollTop !== openingTop) cancel();
+            };
             const cancel = (): void => {
                 cancelled = true;
                 if (openingFrame !== undefined) cancelAnimationFrame(openingFrame);
                 for (const type of inputs) node.removeEventListener(type, cancel);
+                pane?.removeEventListener("focusin", cancel);
+                node.removeEventListener("scroll", onScroll);
             };
             cancelOpeningScroll = cancel;
             for (const type of inputs) node.addEventListener(type, cancel, { passive: true });
+            pane?.addEventListener("focusin", cancel);
+            node.addEventListener("scroll", onScroll, { passive: true });
             void Promise.resolve(document.fonts?.ready).then(() => {
                 if (cancelled) return;
                 openingFrame = requestAnimationFrame(() => {
@@ -2415,6 +2511,7 @@ function ItemThread({
                             sharedComposer ? "mj_TrackerComposer_send mj_ComposerSend" : "mj_TrackerComposer_send"
                         }
                         aria-label="Send reply"
+                        aria-busy={pending || undefined}
                         disabled={(!reply.trim() && staged.length === 0) || busy || voice.voiceState === "requesting"}
                         onClick={() => void send()}
                     >

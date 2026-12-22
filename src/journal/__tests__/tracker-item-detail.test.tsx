@@ -1067,6 +1067,50 @@ describe("ItemDetail", () => {
         }
     });
 
+    it.each(["focusin", "scroll"])("cancels the deferred For you opening scroll on %s", async (event) => {
+        const client = fakeClient() as unknown as MatronJournalClient;
+        const height = jest.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1200);
+        const viewport = jest.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(400);
+        const frames = new Map<number, FrameRequestCallback>();
+        let nextFrame = 0;
+        const request = jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+            frames.set(++nextFrame, callback);
+            return nextFrame;
+        });
+        const cancel = jest.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => void frames.delete(id));
+        const { root, container } = await mount(
+            <DetailVariantContext.Provider value="new">
+                <ItemDetail
+                    item={trackerItem()}
+                    comments={[trackerComment()]}
+                    client={client}
+                    onBack={jest.fn()}
+                    openAtLatest
+                />
+            </DetailVariantContext.Provider>,
+        );
+        try {
+            const pane = container.querySelector<HTMLDivElement>(".mj_TrackerDetail_scroll")!;
+            expect(pane.scrollTop).toBe(800);
+            await act(async () => pane.dispatchEvent(new Event("scroll")));
+            expect(frames.size).toBeGreaterThan(0);
+
+            await act(async () => {
+                if (event === "focusin") container.querySelector("textarea")!.focus();
+                pane.scrollTop = 100;
+                if (event === "scroll") pane.dispatchEvent(new Event("scroll"));
+                for (const frame of frames.values()) frame(0);
+            });
+            expect(pane.scrollTop).toBe(100);
+        } finally {
+            await act(async () => root.unmount());
+            height.mockRestore();
+            viewport.mockRestore();
+            request.mockRestore();
+            cancel.mockRestore();
+        }
+    });
+
     it("shows the needs-you status pill for an open awaiting-user item", async () => {
         const client = fakeClient();
         const { container } = await mount(

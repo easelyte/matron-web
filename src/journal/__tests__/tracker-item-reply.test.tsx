@@ -16,6 +16,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { TextEncoder } from "node:util";
 
 import type { MatronJournalClient, TrackerCommentOutcome } from "../client";
+import { makeDraftStore } from "../composer-drafts";
 import type { Session, TrackerAttachment } from "../types";
 import { DetailVariantContext, type DetailVariant } from "../tracker/detail-variant";
 import { ItemDetail } from "../tracker/ItemDetail";
@@ -104,6 +105,22 @@ class MockRecorder {
 
 const track = { stop: jest.fn() };
 const stream = { getTracks: () => [track] } as unknown as MediaStream;
+const realMediaDevices = navigator.mediaDevices;
+
+beforeEach(() => {
+    Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: { getUserMedia: jest.fn().mockResolvedValue(stream) },
+    });
+    (window as unknown as { MediaRecorder: unknown }).MediaRecorder = MockRecorder;
+});
+
+afterEach(() => {
+    jest.restoreAllMocks();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: realMediaDevices });
+    delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+    document.body.innerHTML = "";
+});
 
 async function mount(element: React.ReactElement): Promise<{ container: HTMLDivElement; root: Root }> {
     const container = document.createElement("div");
@@ -266,14 +283,54 @@ describe("ItemDetail reply drafts", () => {
             await act(async () => view.root.render(detail(second)));
             await act(async () => view.root.render(detail()));
             expect(input(view.container).value).toBe("Reply in flight");
-            if (newText) await type(view.container, newText);
+            expect(sendButton(view.container).disabled).toBe(true);
+            await click(sendButton(view.container));
+            expect(client.postTrackerComment).toHaveBeenCalledTimes(1);
+            if (newText) {
+                const otherTab = makeDraftStore(session);
+                otherTab.setDraft("item:it_1", newText);
+                otherTab.persist("item:it_1");
+            }
 
             await act(async () => pending.resolve({ ok: true }));
-            expect(input(view.container).value).toBe(newText);
+            expect(input(view.container).value).toBe("");
             await remount("new");
             expect(input(view.container).value).toBe(newText);
         },
     );
+
+    it("reuses the pending reply's key when retrying after switching items", async () => {
+        const pending = deferred<TrackerCommentOutcome>();
+        client.postTrackerComment.mockReturnValueOnce(pending.promise);
+        view = await mount(detail());
+        await type(view.container, "Reply in flight");
+        await click(sendButton(view.container));
+        await act(async () => view.root.render(detail(second)));
+        await act(async () => view.root.render(detail()));
+
+        await act(async () => pending.resolve({ ok: false }));
+        expect(sendButton(view.container).disabled).toBe(false);
+        await click(sendButton(view.container));
+        expect(client.postTrackerComment).toHaveBeenCalledTimes(2);
+        expect(client.postTrackerComment.mock.calls[1]).toEqual(client.postTrackerComment.mock.calls[0]);
+    });
+
+    it("persists the text restored after a voice send fails", async () => {
+        const pending = deferred<TrackerCommentOutcome>();
+        client.postTrackerComment.mockReturnValueOnce(pending.promise);
+        view = await mount(detail(first, "current"));
+        await type(view.container, "Voice reply text");
+        await recordVoiceNote(view.container);
+        expect(input(view.container).value).toBe("");
+        await type(view.container, "Temporary text");
+        await type(view.container, "");
+        expect(makeDraftStore(session).read("item:it_1").text).toBe("");
+
+        await act(async () => pending.resolve({ ok: false }));
+        expect(input(view.container).value).toBe("Voice reply text");
+        await remount("current");
+        expect(input(view.container).value).toBe("Voice reply text");
+    });
 });
 
 /** Records a voice note and stops it with "send"; resolves once the recorder has finalized. */
@@ -287,25 +344,8 @@ async function recordVoiceNote(container: HTMLElement): Promise<void> {
 }
 
 describe("ItemDetail reply box", () => {
-    const realMediaDevices = navigator.mediaDevices;
-
     beforeAll(() => {
         (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    });
-
-    beforeEach(() => {
-        Object.defineProperty(navigator, "mediaDevices", {
-            configurable: true,
-            value: { getUserMedia: jest.fn().mockResolvedValue(stream) },
-        });
-        (window as unknown as { MediaRecorder: unknown }).MediaRecorder = MockRecorder;
-    });
-
-    afterEach(() => {
-        jest.restoreAllMocks();
-        Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: realMediaDevices });
-        delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
-        document.body.innerHTML = "";
     });
 
     it("has an attach button, and a mic beside send whether or not there is text", async () => {
