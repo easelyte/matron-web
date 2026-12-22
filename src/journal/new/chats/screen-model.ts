@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { isSystemNoticeEvent } from "../../system-notice";
-import { displaySender, type ConnectionState, type JournalEvent } from "../../types";
+import { displaySender, type ConnectionState, type JournalEvent, type SessionStatus } from "../../types";
 import { changedFiles, classify, isShellStep, stepsOf, type TurnItem } from "../../turn-grouping";
 
 /** "Sent" marks the reader's own messages that this page sent and the server has echoed back,
@@ -62,6 +62,20 @@ export function modelEffortLine(model: string, effort: string | null | undefined
     const name = agentName(model, model);
     const level = effort?.trim();
     return level ? `${name} · ${level}` : name;
+}
+
+/** A compact label for the main chat header, using the active session model and backend. */
+export function chatHeaderModel(status: SessionStatus | undefined, codex: boolean): string | undefined {
+    const model = status?.model?.trim();
+    if (codex || (model && /\b(gpt|codex|openai|o\d)\b/i.test(model))) return "Codex";
+    if (!model || /^(default|unknown)$/i.test(model)) return;
+    const label = status?.model_options?.find((option) => option.value === model)?.label?.trim();
+    const claude = /\b(opus|sonnet|haiku|fable)\b(?:[- ](\d+)(?:[-.](\d{1,2})\b)?)?/i;
+    const family = claude.exec(model) ?? (label ? claude.exec(label) : null);
+    if (!family) return label || model;
+    const [, name, major, minor] = family;
+    const version = minor ? `${major}.${minor}` : major;
+    return version ? `${capitalize(name.toLowerCase())} ${version}` : capitalize(name.toLowerCase());
 }
 
 function plural(count: number, one: string, many: string): string {

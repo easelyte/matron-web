@@ -773,7 +773,7 @@ export function chatsDemoHeaderData(
                 : "Ship 0.14 to the beta testers";
     return {
         sessionStatus: {
-            model: "claude-opus",
+            model: phoneHeader === "long-box" ? "claude-opus-5-5" : "claude-opus",
             effort: "high",
             ...(full
                 ? {
