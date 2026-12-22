@@ -307,6 +307,9 @@ import {
 import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
 import { FilePreviewHost } from "./new/file-preview/host";
 import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
+import { ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
+import { ChatDocsContext, useChatDocs } from "./new/docs/context";
+import { DocRow, DocsCard, DocsHeader, DocsPhoneSwitch, DocsReader } from "./new/docs/entrances";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -3650,6 +3653,8 @@ function HeaderOverflowMenu({
             <chatsSkin.RequestsGlyph />
         </button>
     );
+    const docs = process.env.MATRON_DOCS === "1" ? useContext(ChatDocsContext) : undefined;
+    const docsFolded = process.env.MATRON_DOCS === "1" ? useWindowAtMost(350) : false;
     const menuItems = (): React.ReactNode => {
         const requests = coordinator && chatsSkin && fitHidden?.includes("requests") && !row && requestsAvailable && (
             <button
@@ -3848,7 +3853,28 @@ function HeaderOverflowMenu({
         );
         const groups = [
             [requests, coordinatorWork],
-            [folded?.files, folded?.usage || status, folded?.tasks, folded?.mission],
+            [
+                folded?.files,
+                folded?.usage || status,
+                folded?.tasks,
+                folded?.mission,
+                ...(process.env.MATRON_DOCS === "1" &&
+                !row &&
+                docs?.conversationId === id &&
+                (fitHidden?.includes("docs") || docsFolded)
+                    ? docs.documents.map((doc) => (
+                          <DocRow
+                              key={doc.id}
+                              doc={doc}
+                              menu
+                              onOpen={() => {
+                                  close();
+                                  docs.open(doc.id, openerRef.current);
+                              }}
+                          />
+                      ))
+                    : []),
+            ],
             [folded?.rooms, helpers],
             [sharing],
             [view, notificationRow, model, folded?.compact, browser],
@@ -4934,6 +4960,9 @@ function ChatHeader({
                         }
                         glyph={skin && <skin.MoreGlyph />}
                     />,
+                    ...(process.env.MATRON_DOCS === "1" && skin
+                        ? [<DocsHeader key={`docs:${conversation.id}`} fit={fitProps("docs")} />]
+                        : []),
                 )
             }
             hideControlsWhenCompact
@@ -4960,6 +4989,7 @@ function headerControlsInOrder(
     tasks: React.ReactNode,
     bell: React.ReactNode,
     more: React.ReactNode,
+    docs?: React.ReactNode,
 ): React.ReactElement {
     return search ? (
         <>
@@ -4969,7 +4999,14 @@ function headerControlsInOrder(
             {media}
             {compact}
             {rooms}
-            {more}
+            {process.env.MATRON_DOCS === "1" && docs ? (
+                <>
+                    {docs}
+                    {more}
+                </>
+            ) : (
+                more
+            )}
         </>
     ) : (
         <>
@@ -9181,6 +9218,7 @@ function Timeline({
                                     : `Running ${state.activity.detail || "a tool"}`}
                             </li>
                         )}
+                    {process.env.MATRON_DOCS === "1" && chatsSkin && !isReadOnly && <DocsCard />}
                 </ol>
             </div>
             {chatsSkin ? (
@@ -10681,13 +10719,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         const onKey = (event: KeyboardEvent): void => {
             if (event.key !== "Escape" || event.defaultPrevented || state.trackerView?.view === "settings") return;
             // Any inner overlay still mounted → it owns this press; defer.
-            if (
-                document.querySelector(
-                    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, .mj_MdPreview, [data-side-panel], [role='menu']",
-                )
-            ) {
-                return;
-            }
+            if (document.querySelector(ESCAPE_OWNERS + ",.mj_MdPreview,[data-side-panel]")) return;
             event.preventDefault();
             void client.selectConversation(parentId);
         };
@@ -10784,7 +10816,22 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const tasksBeneath = tasksLook && sidePane?.kind === "tasks" && !!state.chatTasks;
     // Per chat, the pane that was open comes back with the chat (new/side-panel/side-panel.ts).
     const sidePaneChat = chatOnScreen ? state.selectedConversationId : undefined;
-    useChatSidePanelMemory(client, sidePaneChat, sidePane, Boolean(markdownPreview.target || fileViewer.target));
+    const docs =
+        process.env.MATRON_DOCS === "1"
+            ? useChatDocs(
+                  chatsSkin && !childMode && !addressNotFound ? sidePaneChat : undefined,
+                  state.session,
+                  closePreviewNeighbours,
+                  Boolean(sidePane || inspectorOpen),
+              )
+            : undefined;
+    const narrowDocs = process.env.MATRON_DOCS === "1" ? useWindowAtMost(999) : false;
+    useChatSidePanelMemory(
+        client,
+        sidePaneChat,
+        sidePane,
+        inspectorOpen || (process.env.MATRON_DOCS === "1" && Boolean(docs?.selected)),
+    );
     // The chat's side pane opening takes the slot from the Markdown inspector and the file viewer.
     const sidePaneOpen = sidePane?.kind;
     useEffect(() => {
@@ -10935,6 +10982,16 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         },
         state.selectedConversationId,
     );
+    const openDocLink =
+        process.env.MATRON_DOCS === "1"
+            ? useCallback<MatronJournalClient["openTrackerLink"]>(
+                  (kind, target) => client.openTrackerLink(kind, target),
+                  [client],
+              )
+            : undefined;
+    const docPanel = process.env.MATRON_DOCS === "1" && docs?.selected && (
+        <DocsReader docs={docs} narrow={narrowDocs} host={chatAreaRef} onTrackerLink={openDocLink} />
+    );
     const chatView = state.selectedConversationId ? (
         <div className={`mj_ChatView${drop.active ? " mj_ChatView_dragActive" : ""}`} {...drop.handlers}>
             {drop.active && (
@@ -10953,6 +11010,12 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     <SubChatHeader client={client} state={state} collapse={collapse} />
                 ) : (
                     <ChatHeader client={client} state={state} collapse={collapse} />
+                )}
+                {process.env.MATRON_DOCS === "1" && narrowDocs && docs?.selected && (
+                    <>
+                        <DocsPhoneSwitch docs={docs} />
+                        {docPanel}
+                    </>
                 )}
                 {/* In the new look Find in chat stays first, then the helper strip directly
                     above the summary. The compact nudge stays below the summary. */}
@@ -11070,8 +11133,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             )}
                             <VoiceNoteBar client={client} onOpen={openVoiceNoteTarget} />
                         </div>
-                        {/* One slot beside the chat, decided by chatSidePane: never both panes at once. */}
-                        {sidePane?.kind === "subchat" ? (
+                        {/* One slot beside the chat, shared by Docs, Tasks and helper sessions. */}
+                        {process.env.MATRON_DOCS === "1" && !narrowDocs && docPanel ? (
+                            docPanel
+                        ) : sidePane?.kind === "subchat" ? (
                             <SubChatPane
                                 key={sidePane.parentId}
                                 client={client}
@@ -11100,11 +11165,21 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             intercept={filePreviewIntercept}
                             items={Boolean(chatsSkin && chatOnScreen)}
                             othersOpen={Boolean(
-                                markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
+                                markdownPreview.target ||
+                                fileViewer.target ||
+                                (sidePane && !tasksBeneath) ||
+                                (process.env.MATRON_DOCS === "1" && docs?.selected),
                             )}
                             tasks={tasksBeneath}
                             convoId={sidePaneChat}
-                            closeOthers={closePreviewNeighbours}
+                            closeOthers={
+                                process.env.MATRON_DOCS === "1" && docs?.selected
+                                    ? (keepTasks) => {
+                                          docs.close();
+                                          closePreviewNeighbours(keepTasks);
+                                      }
+                                    : closePreviewNeighbours
+                            }
                             viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
                         />
                         {markdownPreview.target ? (
@@ -11133,7 +11208,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 <ShellHistoryContext.Provider value={shellHistoryArrows}>
                     <ChatsLookContext.Provider value={chatsSkin}>
                         <FeedbackContext.Provider value={showFeedback}>
-                            {app}
+                            {process.env.MATRON_DOCS === "1" ? (
+                                <ChatDocsContext.Provider value={docs}>{app}</ChatDocsContext.Provider>
+                            ) : (
+                                app
+                            )}
                             {phoneHomeScreen &&
                                 createPortal(
                                     <div aria-hidden="true" className="mn_ShellStatusEdge" data-look="new" />,

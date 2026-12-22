@@ -14,6 +14,7 @@ import { deferred } from "./lazy";
 import { PreviewStatus } from "./files/preview/PreviewChrome";
 import { CloseIcon } from "./icons";
 import type { FileLinkIntercept } from "./new/file-preview/open";
+import { PREVIEW_ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 
 // Keep the panel shell and its focus management synchronous; only the file renderer loads later.
 const FilePreview = deferred<React.ComponentProps<typeof import("./files/preview/FilePreview").FilePreview>>(
@@ -119,12 +120,7 @@ export function FileViewerPanel({
         const onKey = (event: KeyboardEvent): void => {
             if (event.key !== "Escape" || event.defaultPrevented) return;
             // Defer to overlays above this panel, matching the markdown attachment panel.
-            if (
-                document.querySelector(
-                    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_SubChatPane_covering, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, [role='menu']",
-                )
-            )
-                return;
+            if (document.querySelector(PREVIEW_ESCAPE_OWNERS)) return;
             event.preventDefault();
             onClose();
         };

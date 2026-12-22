@@ -61,6 +61,9 @@ import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
 import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
+import { homeDocs, homeDocsChat } from "./docs";
+import { DocsSourceContext } from "../../src/journal/new/docs/context";
+import "../../src/journal/new/docs/docs-entrances.pcss";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
 import "@fontsource/inter/latin-400.css";
@@ -1009,6 +1012,7 @@ function longThread(): JournalEvent[] {
  *  with every timeline card, media part or composer extra instead; &connection=offline shows the
  *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen; &media=1 grouped landscapes and clips. */
 function mountChats(): void {
+    const docsHome = params.get("docs") === "home";
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
     }
@@ -1413,6 +1417,9 @@ function mountChats(): void {
                             }
                           : {}),
                       ...(params.has("media") ? { title: "Landscapes", session_state: "idle" as const } : {}),
+                      ...(docsHome
+                          ? { title: "Summer by the sea", snippet: "Packing plan", session_state: "idle" as const }
+                          : {}),
                       ...(params.has("systemDay") || params.has("coordinatorSpawns")
                           ? { title: "Coordinator", session_state: "idle" as const }
                           : {}),
@@ -1457,9 +1464,11 @@ function mountChats(): void {
                 ? { ...agent, name: "box-a" }
                 : agent.device_id === 11 && params.get("phoneHeader") === "long-box"
                   ? { ...agent, name: "release-verification-studio-box-for-the-example-package" }
-                  : params.get("header") === "reference" && agent.device_id === 11
-                    ? { ...agent, name: "box-blue" }
-                    : agent,
+                  : docsHome && agent.device_id === 11
+                    ? { ...agent, name: "home-box" }
+                    : params.get("header") === "reference" && agent.device_id === 11
+                      ? { ...agent, name: "box-blue" }
+                      : agent,
         ),
         ...(queuedTask ? { missions: [queuedTask.mission] } : {}),
         ...(params.get("box-picture") === "1" ? { boxAvatars: { 11: BOX_PICTURE } } : {}),
@@ -1468,51 +1477,53 @@ function mountChats(): void {
         ),
 
         selectedConversationId: params.has("list") ? undefined : selected,
-        events: params.has("media")
-            ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED, params.get("mediaCases"))
-            : params.has("richText") ||
-                params.has("richTextChips") ||
-                params.has("linkWrap") ||
-                params.has("inlinePills") ||
-                params.has("scrollStress") ||
-                params.has("codeOverflow")
-              ? [
-                    {
-                        seq: 1,
-                        convo_id: CHATS_DEMO_SELECTED,
-                        ts: CHATS_DEMO_NOW,
-                        sender: "agent:alice",
-                        type: "text",
-                        payload: {
-                            body: params.has("richTextChips")
-                                ? "- Fix the compat layer ([#21](matron://item/21)) before Friday."
-                                : params.has("scrollStress")
-                                  ? [
-                                        "Scroll stress: " + "unbrokenword".repeat(32),
-                                        "https://example.com/" + "longpath".repeat(48),
-                                        "```js\nconst value = '" + "longcode".repeat(48) + "';\n```",
-                                        "| Name | Value | Details |\n| --- | --- | --- |\n| " +
-                                            "widecell".repeat(24) +
-                                            " | value | details |",
-                                    ].join("\n\n")
-                                  : params.has("codeOverflow")
-                                    ? overflowMarkdown(params.get("codeOverflow")!)
-                                    : params.has("linkWrap")
-                                      ? LINK_WRAP
-                                      : params.has("inlinePills")
-                                        ? INLINE_PILLS
-                                        : RICH_TEXT,
-                            from: "assistant",
-                        },
-                    },
-                ]
-              : sharingCard
-                ? sharingEvents
-                : selected === CHATS_DEMO_SELECTED
-                  ? params.has("long")
-                      ? longThread()
-                      : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
-                  : [],
+        events: docsHome
+            ? homeDocsChat(selected, CHATS_DEMO_NOW)
+            : params.has("media")
+              ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED, params.get("mediaCases"))
+              : params.has("richText") ||
+                  params.has("richTextChips") ||
+                  params.has("linkWrap") ||
+                  params.has("inlinePills") ||
+                  params.has("scrollStress") ||
+                  params.has("codeOverflow")
+                ? [
+                      {
+                          seq: 1,
+                          convo_id: CHATS_DEMO_SELECTED,
+                          ts: CHATS_DEMO_NOW,
+                          sender: "agent:alice",
+                          type: "text",
+                          payload: {
+                              body: params.has("richTextChips")
+                                  ? "- Fix the compat layer ([#21](matron://item/21)) before Friday."
+                                  : params.has("scrollStress")
+                                    ? [
+                                          "Scroll stress: " + "unbrokenword".repeat(32),
+                                          "https://example.com/" + "longpath".repeat(48),
+                                          "```js\nconst value = '" + "longcode".repeat(48) + "';\n```",
+                                          "| Name | Value | Details |\n| --- | --- | --- |\n| " +
+                                              "widecell".repeat(24) +
+                                              " | value | details |",
+                                      ].join("\n\n")
+                                    : params.has("codeOverflow")
+                                      ? overflowMarkdown(params.get("codeOverflow")!)
+                                      : params.has("linkWrap")
+                                        ? LINK_WRAP
+                                        : params.has("inlinePills")
+                                          ? INLINE_PILLS
+                                          : RICH_TEXT,
+                              from: "assistant",
+                          },
+                      },
+                  ]
+                : sharingCard
+                  ? sharingEvents
+                  : selected === CHATS_DEMO_SELECTED
+                    ? params.has("long")
+                        ? longThread()
+                        : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
+                    : [],
         ...(params.has("olMarkers")
             ? {
                   events: [
@@ -2573,7 +2584,13 @@ function mountChats(): void {
         <VoiceReviewContext.Provider
             value={params.has("voiceReview") ? params.get("voiceReview") === "1" : VOICE_REVIEW_DEFAULT}
         >
-            <MatronApp client={client} />
+            {docsHome ? (
+                <DocsSourceContext.Provider value={homeDocs(selected, CHATS_DEMO_NOW)}>
+                    <MatronApp client={client} />
+                </DocsSourceContext.Provider>
+            ) : (
+                <MatronApp client={client} />
+            )}
         </VoiceReviewContext.Provider>,
     );
 }

@@ -61,6 +61,7 @@ export type HeaderItemKey =
     | "tasks"
     | "col1"
     | "col2"
+    | "docs"
     | "media"
     | "quiet"
     | "compact"
@@ -83,6 +84,7 @@ export const HEADER_PRIORITY: readonly HeaderItemKey[] = [
     "agent",
     "model",
     "folder",
+    ...(process.env.MATRON_DOCS === "1" ? ["docs" as const] : []),
     "media",
     "quiet",
     "compact",

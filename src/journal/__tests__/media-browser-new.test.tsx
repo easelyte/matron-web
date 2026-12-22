@@ -12,6 +12,8 @@ import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
+import { DocsSourceContext } from "../new/docs/context";
+import { homeDocs } from "../../../fixtures/design/docs";
 import type { ClientState, Conversation, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -157,4 +159,54 @@ describe("media browser sheet look", () => {
         expect(scrim).not.toBeNull();
         expect(scrim.hasAttribute("data-look")).toBe(false);
     });
+});
+
+it("shares the scoped Docs list between the header menu and MediaBrowser", async () => {
+    const env = jest.replaceProperty(process, "env", { ...process.env, MATRON_DOCS: "1" });
+    const client = signedInClient();
+    const trip = homeDocs("c1", 1_782_000_000_000);
+    const list = jest.spyOn(trip.source, "listDocs");
+    const version = jest.spyOn(trip.source, "getVersion");
+    const events = jest.spyOn(client, "conversationEvents").mockResolvedValue([]);
+    try {
+        await act(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+            root.render(
+                <DocsSourceContext.Provider value={trip}>
+                    <MatronApp client={client} />
+                </DocsSourceContext.Provider>,
+            );
+        });
+        expect(list).toHaveBeenCalledWith("c1");
+        const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Docs, 3 in this chat"]')!;
+        expect(trigger.textContent).toBe("3");
+        await act(async () => trigger.click());
+        const menu = container.querySelector('[role="menu"][aria-label="Docs in this chat"]')!;
+        const titles = ["Packing plan", "Budget", "Grandma’s trains"];
+        expect([...menu.querySelectorAll("strong")].map((item) => item.textContent)).toEqual(titles);
+        expect(document.activeElement).toBe(menu.querySelector("button"));
+        expect(version).not.toHaveBeenCalled();
+        await act(async () =>
+            document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+        );
+        expect(menu.isConnected).toBe(false);
+        expect(document.activeElement).toBe(trigger);
+
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_MediaBrowserToggle")!.click());
+        const sheet = document.querySelector(".mj_MediaBrowser")!;
+        const tabs = [...sheet.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+        expect(tabs.map((tab) => tab.textContent)).toEqual(["Media", "Files", "Links", "Docs"]);
+        expect(events).toHaveBeenCalledTimes(1);
+        await act(async () => tabs[3].click());
+        expect(events).toHaveBeenCalledTimes(1);
+        expect([...sheet.querySelectorAll(".mn_DocRow strong")].map((item) => item.textContent)).toEqual(titles);
+        expect(version).not.toHaveBeenCalled();
+        await act(async () => sheet.querySelector<HTMLButtonElement>(".mn_DocRow")!.click());
+        expect(sheet.isConnected).toBe(false);
+        expect(container.querySelector(".mn_DocsPanel h1")?.textContent).toBe("Packing plan");
+        expect(version).toHaveBeenCalledWith("c1", "packing", 2);
+    } finally {
+        env.restore();
+    }
 });

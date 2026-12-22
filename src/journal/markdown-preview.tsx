@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
 // and rendered by the app's own markdown renderer in its "document" variant: images never load and
 // only http(s)/mailto links are live.
 
+import { PREVIEW_ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { copyFeedback, useFeedback } from "./feedback";
@@ -204,10 +205,6 @@ function useMarkdownText(client: MatronJournalClient, blobRef: string): LoadStat
 // The panel.
 // ---------------------------------------------------------------------------------------
 
-// Overlays that own Escape while they are open; the panel defers to them.
-const ESCAPE_OWNERS =
-    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_SubChatPane_covering, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, [role='menu']";
-
 function DownloadButton({
     client,
     target,
@@ -304,7 +301,7 @@ export function MarkdownPreviewPanel({
     useEffect(() => {
         const onKey = (event: KeyboardEvent): void => {
             if (event.key !== "Escape" || event.defaultPrevented) return;
-            if (document.querySelector(ESCAPE_OWNERS)) return;
+            if (document.querySelector(PREVIEW_ESCAPE_OWNERS)) return;
             event.preventDefault();
             onClose();
         };
