@@ -59,6 +59,17 @@ try {
             const host = await chat.boundingBox();
             console.log(theme, width, actual, JSON.stringify({ before, panel, host }));
             assert.equal(actual, mode, `${theme} ${width}: tasks placement`);
+            const task = pane.getByRole("region", { name: "Tasks", exact: true }).locator("[data-task-id]").first();
+            assert.equal(await task.getAttribute("draggable"), "true");
+            assert.equal(await task.locator(".mn_TaskGrip").count(), 0, "no grip in the task margin");
+            const taskRow = task.locator(".mj_TrackerItemRow");
+            assert.match(await taskRow.getAttribute("aria-describedby"), /.+/);
+            if (mode === "beside") {
+                assert.equal(await taskRow.evaluate((node) => getComputedStyle(node).cursor), "grab");
+                await taskRow.focus();
+                assert.equal(await task.locator(".mn_TaskGrip").count(), 0);
+                await taskRow.blur();
+            }
             if (mode === "sheet") {
                 near(panel.x, 0, "sheet left edge");
                 near(panel.y, 16, "sheet peek without safe-area insets");
@@ -107,8 +118,6 @@ try {
                 const kindX = async (section) =>
                     (await section.locator(".mj_TrackerItemRow_glyph").first().boundingBox()).x;
                 near(await kindX(needsYou), await kindX(tasks), "kind icons share the same gutter");
-                const grip = await tasks.locator(".mn_TaskGrip").first().boundingBox();
-                near(grip.x, panel.x + 10, "grip in the phone gutter");
                 const row = tasks.locator(".mj_TrackerItemRow").first();
                 await row.hover();
                 const highlight = await row.boundingBox();

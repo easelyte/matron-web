@@ -89,6 +89,28 @@ describe("a task opened from the sidebar", () => {
         expect(element.querySelector(".mj_ChatTasks")!.hasAttribute("data-look")).toBe(false);
     });
 
+    it("keeps open tasks draggable with a keyboard hint and no separate grip", async () => {
+        setLook("tasks", "new");
+        const client = paneClient();
+        client.moveChatTask = jest.fn().mockResolvedValue(undefined);
+        const element = await mount(
+            <ChatTasksPane
+                client={client}
+                pane={pane({ items: [TASK, { ...TASK, id: "b", num: 12, rank: 200 }] })}
+                convoId="c1"
+                conversations={CONVERSATIONS}
+            />,
+        );
+        const button = row(element);
+        expect(button.closest("[draggable=true]")?.getAttribute("title")).toBe("Drag to reorder");
+        expect(element.querySelector(".mn_TaskGrip")).toBeNull();
+        expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toContain("Alt+Down");
+        act(() =>
+            button.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true })),
+        );
+        expect(client.moveChatTask).toHaveBeenCalledWith("a", 1);
+    });
+
     it("opens inside the sidebar with the look on, with ‹ Tasks back to the list and a close", async () => {
         setLook("tasks", "new");
         const client = paneClient();

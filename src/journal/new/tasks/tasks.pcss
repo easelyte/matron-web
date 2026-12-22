@@ -574,18 +574,15 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* The reorder handle shares the draggable row, without changing the drag target. */
-[data-look="new"].mj_ChatTasks .mj_ChatTasks_task:has(> .mn_TaskGrip) {
-    display: flex;
-    align-items: center;
-}
-[data-look="new"].mj_ChatTasks .mn_TaskGrip {
-    flex: none;
-    color: var(--matron-text-tertiary);
-}
-[data-look="new"].mj_ChatTasks .mj_ChatTasks_task:has(> .mn_TaskGrip) > .mj_TrackerItemRow {
-    flex: 1;
-    min-width: 0;
+/* The whole task row is the drag target. */
+@media (hover: hover) {
+    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task[draggable="true"] > .mj_TrackerItemRow {
+        cursor: grab;
+    }
+
+    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task_dragging > .mj_TrackerItemRow {
+        cursor: grabbing;
+    }
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_body {
@@ -603,11 +600,8 @@ Please see LICENSE files in the repository root for full details.
     padding-inline: var(--matron-space-5);
 }
 
-/* Every row reserves the same gutter. The grip sits over the task button so the highlight
-   spans the row and a tap in the gutter still opens the item. */
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow {
     min-height: var(--matron-height-glass);
-    padding-inline-start: calc(var(--matron-space-6) + var(--matron-space-7));
     border-radius: var(--matron-radius-card);
 }
 
@@ -620,13 +614,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow:hover:not(:active) {
         background: transparent;
     }
-}
-
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mn_TaskGrip {
-    position: absolute;
-    inset-inline-start: var(--matron-space-3);
-    z-index: 1;
-    pointer-events: none;
 }
 
 /* The sidebar's empty list and item states use the same compact, left-aligned treatment. */

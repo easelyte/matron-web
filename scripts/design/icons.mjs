@@ -63,7 +63,6 @@ const MAPPING = [
     ["buttons", "chats&status=1", "convos", "send", ".mn_SendGlyph"],
     ["buttons", "chats&long=1&status=1", "convos", "arrdn", ".mj_JumpToBottom svg", "jump"],
     ["buttons", "chats&parts=media", "convos&voice=1&chat=ch1", "play", 'button[aria-label="Play recording.wav"] svg'],
-    ["buttons", "chats&tasks=1&taskList=1", "convos&manyPins=1&pinedit=1&pinall=1", "grip", ".mn_TaskGrip"],
     ["chat header", "chats&status=1&usage=1", "convos", ".uring", ".mn_UsageRing", "usage"],
     ["menus", "chats&chat=c-desk", "convos", "swap", '.mj_ConversationMenu_item:has-text("Move Pin") svg', "menu"],
     ["Settings", "for-you&state=list&view=list", "settings", "search", ".mn_SetSearch svg", "settings"],
@@ -133,17 +132,7 @@ if (!protoFile || !fs.existsSync(protoFile)) {
     process.exit(2);
 }
 const proto = path.resolve(protoFile);
-const looks = [
-    "for-you",
-    "shell",
-    "chats",
-    "memories",
-    "search",
-    "projects",
-    "settings",
-    "tasks",
-    "mission",
-]
+const looks = ["for-you", "shell", "chats", "memories", "search", "projects", "settings", "tasks", "mission"]
     .map((screen) => `look.${screen}=new`)
     .join("&");
 const onlyArg = process.argv.indexOf("--only");
