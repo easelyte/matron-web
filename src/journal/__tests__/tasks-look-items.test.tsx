@@ -23,7 +23,7 @@ import { ItemRow } from "../tracker/ItemRow";
 import { ItemsInbox } from "../tracker/ItemsInbox";
 import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState } from "../types";
-import { fakeSeen, trackerItem } from "./tracker-fixtures";
+import { fakeSeen, trackerComment, trackerItem } from "./tracker-fixtures";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -115,7 +115,7 @@ describe("item thread jump to latest", () => {
         expect(jump()).toBeNull();
     });
 
-    it("reads the item scroll height after resize delivery", async () => {
+    it.each([false, true])("reads the item scroll height after resize delivery (%s)", async (openAtLatest) => {
         const original = globalThis.ResizeObserver;
         let deliver: (() => void) | undefined;
         const disconnect = jest.fn();
@@ -140,24 +140,40 @@ describe("item thread jump to latest", () => {
                 within(
                     "new",
                     <ItemSkin>
-                        <ItemDetail item={trackerItem()} comments={[]} client={client()} onBack={() => undefined} />
+                        <ItemDetail
+                            item={trackerItem()}
+                            comments={openAtLatest ? [trackerComment({ author: "agent" })] : []}
+                            client={client()}
+                            onBack={() => undefined}
+                            openAtLatest={openAtLatest}
+                        />
                     </ItemSkin>,
                 ),
             );
             const scroll = element.querySelector<HTMLDivElement>(".mj_TrackerDetail_scroll")!;
             const height = jest.fn(() => 1200);
-            Object.defineProperty(scroll, "scrollHeight", { get: height });
+            Object.defineProperties(scroll, {
+                scrollHeight: { get: height },
+                clientHeight: { value: 400 },
+            });
+            expect(request).toHaveBeenCalledTimes(openAtLatest ? 1 : 0);
             request.mockClear();
             await act(async () => {
                 deliver!();
                 deliver!();
             });
             expect(height).not.toHaveBeenCalled();
-            expect(request).toHaveBeenCalledTimes(1);
+            expect(request).toHaveBeenCalledTimes(openAtLatest ? 0 : 1);
 
             await act(async () => nextFrame!(0));
             expect(height).toHaveBeenCalledTimes(1);
-            expect(element.querySelector(".mj_JumpToBottom")).not.toBeNull();
+            const jump = element.querySelector(".mj_JumpToBottom");
+            if (openAtLatest) {
+                expect(scroll.scrollTop).toBe(800);
+                expect(jump).toBeNull();
+            } else {
+                expect(jump).not.toBeNull();
+            }
 
             deliver!();
             await act(async () => root?.unmount());

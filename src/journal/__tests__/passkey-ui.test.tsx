@@ -12,7 +12,8 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
-import { defaultPasskeyName, PasskeyPrompt, PasskeySettings } from "../PasskeySettings";
+import { PasskeyPrompt } from "../PasskeyPrompt";
+import { defaultPasskeyName, PasskeySettings } from "../PasskeySettings";
 import type { PasskeyView } from "../passkeys";
 import { ItemDetail } from "../tracker/ItemDetail";
 import { APPROVE_ON_DEVICE } from "../tracker/format";

@@ -45,7 +45,7 @@ import { newReplyCount, replyBaseline, sendDecision, type ReplyBaseline } from "
 import { CHATS_FIELD_MAX_PX } from "../chats-look";
 import { NewVoiceRecordingBar } from "../new/chats/NewVoiceRecordingBar";
 import { ComposerAttach, useFileDrop } from "../composer-attachments";
-import { composerDraftStore } from "../composer-drafts";
+import { makeDraftStore } from "../composer-drafts";
 import { isSendKey, useAutoGrow, useComposerEnterKeyHint } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
@@ -74,7 +74,7 @@ import { namedPastedFiles } from "../pasted-files";
 import { passkeyAnswers, passkeyMaySign, type PasskeyView } from "../passkeys";
 import {
     asString,
-    isNearBottom,
+    type Session,
     type SpawnConsentRows,
     spawnOutcomeKind,
     spawnOutcomeSnippet,
@@ -1143,6 +1143,41 @@ interface HeldVoiceNote {
     key: string;
 }
 
+function makeItemDraftStore(session: Session | undefined) {
+    const store = makeDraftStore(session);
+    const clearListeners = new Map<string, Set<(sentText?: string) => void>>();
+    return {
+        ...store,
+        clear(key: string, sentText?: string): void {
+            store.clear(key, sentText);
+            clearListeners.get(key)?.forEach((listener) => listener(sentText));
+        },
+        subscribeToClear(key: string, listener: (sentText?: string) => void): () => void {
+            if (!session) return () => undefined;
+            const listeners = clearListeners.get(key) ?? new Set();
+            clearListeners.set(key, listeners);
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+                if (listeners.size === 0) clearListeners.delete(key);
+            };
+        },
+    };
+}
+
+const itemDraftStores = new WeakMap<Session, ReturnType<typeof makeItemDraftStore>>();
+const noItemDraftStore = makeItemDraftStore(undefined);
+
+function itemDraftStore(session: Session | undefined): ReturnType<typeof makeItemDraftStore> {
+    if (!session) return noItemDraftStore;
+    let store = itemDraftStores.get(session);
+    if (!store) {
+        store = makeItemDraftStore(session);
+        itemDraftStores.set(session, store);
+    }
+    return store;
+}
+
 function makeReplySends() {
     const listeners = new Set<() => void>();
     const voices = new Map<object, object>();
@@ -1238,7 +1273,7 @@ function ItemThread({
     passkeyBusy?: boolean;
 }): React.ReactElement {
     const snapshot = client.getSnapshot();
-    const drafts = composerDraftStore(snapshot.session);
+    const drafts = itemDraftStore(snapshot.session);
     const draftKey = `item:${item.id}`;
     const [reply, setReply] = useState(() => drafts.read(draftKey).text);
     const [staged, setStaged] = useState<StagedFile[]>([]);
@@ -1846,7 +1881,7 @@ function ItemThread({
                 }
                 delivered = true;
                 if (comment.carriesText) {
-                    drafts.clearSent(draftKey, reply);
+                    drafts.clear(draftKey, reply);
                     replyRef.current = "";
                     setReply("");
                 }
@@ -1919,7 +1954,7 @@ function ItemThread({
         }
         try {
             if (outcome.ok) {
-                if (body) drafts.clearSent(draftKey, draftText);
+                if (body) drafts.clear(draftKey, draftText);
                 forgetSent(parts);
                 draftKeysRef.current.delete(draft);
                 return;
@@ -2244,16 +2279,18 @@ function ItemThread({
     const scrollOnOpen = useRef(openAtLatest && thread.length > 0);
     const pinnedEnd = useRef<number | null>(null);
     const [showJump, setShowJump] = useState(false);
-    const updateJump = (): void => {
+    const updateJump = (alignEnd: boolean): void => {
         const node = scrollRef.current;
         if (!node) return;
-        const end = Math.max(0, node.scrollHeight - node.clientHeight);
+        const end = node.scrollHeight - node.clientHeight;
         const previousEnd = pinnedEnd.current;
         // Fonts, images, and replies can extend the thread. Follow only while the reader is still
         // at the previous end, even if a resize or scroll event arrives before the observer runs.
-        if (previousEnd !== null && end > previousEnd && node.scrollTop >= previousEnd - 1) node.scrollTop = end;
-        const away = !isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1);
-        pinnedEnd.current = openAtLatest && thread.length > 0 && !away ? end : null;
+        if (alignEnd || (previousEnd !== null && end > previousEnd && node.scrollTop >= previousEnd - 1)) {
+            node.scrollTop = Math.max(0, end);
+        }
+        const away = end - node.scrollTop > 1;
+        pinnedEnd.current = openAtLatest && thread.length > 0 && !away ? Math.max(0, end) : null;
         awayRef.current = away;
         setShowJump(away);
         if (!away) setStaySent(null);
@@ -2264,27 +2301,32 @@ function ItemThread({
         const node = scrollRef.current;
         if (!node) return;
         let cancelOpeningScroll: (() => void) | undefined;
+        let frame: number | undefined;
+        let alignEnd = false;
+        const scheduleUpdate = (): void => {
+            frame ??= requestAnimationFrame(() => {
+                frame = undefined;
+                const align = alignEnd;
+                if (align) cancelOpeningScroll?.();
+                updateJump(align);
+            });
+        };
         if (scrollOnOpen.current) {
             scrollOnOpen.current = false;
-            const alignEnd = (): void => {
-                node.scrollTop = Math.max(0, node.scrollHeight - node.clientHeight);
-                updateJump();
-            };
-            alignEnd();
+            updateJump(true);
             // The phone layout and fonts can settle after the first measurement. Give them one
             // more measurement, unless the reader has already interacted with the thread.
             const inputs = ["wheel", "pointerdown", "keydown"];
             const pane = node.closest(".mj_TrackerDetail");
             const openingTop = node.scrollTop;
             let cancelled = false;
-            let openingFrame: number | undefined;
             const onScroll = (): void => {
                 // The initial alignment also emits a scroll event.
                 if (node.scrollTop !== openingTop) cancel();
             };
             const cancel = (): void => {
                 cancelled = true;
-                if (openingFrame !== undefined) cancelAnimationFrame(openingFrame);
+                alignEnd = false;
                 for (const type of inputs) node.removeEventListener(type, cancel);
                 pane?.removeEventListener("focusin", cancel);
                 node.removeEventListener("scroll", onScroll);
@@ -2295,29 +2337,27 @@ function ItemThread({
             node.addEventListener("scroll", onScroll, { passive: true });
             void Promise.resolve(document.fonts?.ready).then(() => {
                 if (cancelled) return;
-                openingFrame = requestAnimationFrame(() => {
-                    cancel();
-                    alignEnd();
-                });
+                alignEnd = true;
+                scheduleUpdate();
             });
         } else {
-            updateJump();
+            updateJump(false);
         }
-        if (typeof ResizeObserver === "undefined") return cancelOpeningScroll;
-        let frame: number | undefined;
-        const observer = new ResizeObserver(() => {
-            // Reading scrollHeight can lay out an attachment preview that is still settling.
-            // Measure after resize delivery so WebKit can deliver that change in the next frame.
-            frame ??= requestAnimationFrame(() => {
-                frame = undefined;
-                updateJump();
-            });
-        });
-        observer.observe(node);
-        for (const child of node.children) observer.observe(child);
+        const observer =
+            typeof ResizeObserver === "undefined"
+                ? undefined
+                : new ResizeObserver(() => {
+                      // Reading scrollHeight can lay out an attachment preview that is still settling.
+                      // Measure after resize delivery so WebKit can deliver that change in the next frame.
+                      scheduleUpdate();
+                  });
+        if (observer) {
+            observer.observe(node);
+            for (const child of node.children) observer.observe(child);
+        }
         return () => {
             cancelOpeningScroll?.();
-            observer.disconnect();
+            observer?.disconnect();
             if (frame !== undefined) cancelAnimationFrame(frame);
         };
     }, [variant, item, thread, working]);
@@ -2720,7 +2760,7 @@ function ItemThread({
             <div
                 className="mj_TrackerDetail_scroll"
                 ref={scrollRef}
-                onScroll={variant === "new" ? updateJump : undefined}
+                onScroll={variant === "new" ? () => updateJump(false) : undefined}
             >
                 {variant === "new" && (missionNum || fieldOrigin || filedBy || factLabels.length > 0) ? (
                     <dl className="mj_TrackerFields">

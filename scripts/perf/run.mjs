@@ -94,6 +94,7 @@ function bundleSizes() {
     // These interaction-only modules must not move back into the entry or the signed-in skins.
     // Check the production source maps, not minified symbol names or the chunk IDs (which change).
     const deferredModules = [
+        "/src/journal/find-in-chat.tsx",
         "/src/journal/PinDialogs.tsx",
         "/src/journal/files/preview/FilePreview.tsx",
         "/src/journal/SettingsSheet.tsx",
@@ -129,6 +130,7 @@ function bundleSizes() {
     const sharedModules = [
         "/src/journal/PinDialogs.tsx",
         "/src/journal/GoToNumberDialog.tsx",
+        "/src/journal/fitting-placeholder.ts",
         "/src/journal/routine-draft.ts",
         "/src/journal/routines.ts",
         "/src/journal/ops/format.ts",
@@ -163,6 +165,8 @@ function bundleSizes() {
     // Lazy tracker, preview, People and dialog screens must reuse the helpers already shipped.
     // Numeric chunk IDs are intentional; check source membership rather than a particular filename.
     for (const module of [
+        "/src/journal/PasskeyPrompt.tsx",
+        "/src/journal/PasskeySettings.tsx",
         "/src/journal/tracker/ItemDetail.tsx",
         "/src/journal/tracker/ItemAttachments.tsx",
         "/src/journal/new/chats/FileCard.tsx",

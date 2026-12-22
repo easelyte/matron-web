@@ -16,9 +16,8 @@ export interface DraftStore {
     read(convoId: string): { text: string; ok: boolean };
     setDraft(convoId: string, text: string): void;
     persist(convoId: string): void;
-    clear(convoId: string): void;
-    clearSent(convoId: string, text: string): void;
-    subscribeToClear(convoId: string, listener: (sentText?: string) => void): () => void;
+    /** With sent text, clear only copies that still match the submitted draft. */
+    clear(convoId: string, sentText?: string): void;
     durability(convoId: string): "ok" | "non-durable";
 }
 
@@ -27,22 +26,8 @@ const NOOP: DraftStore = {
     setDraft: () => undefined,
     persist: () => undefined,
     clear: () => undefined,
-    clearSent: () => undefined,
-    subscribeToClear: () => () => undefined,
     durability: () => "ok",
 };
-
-const stores = new WeakMap<Session, DraftStore>();
-
-export function composerDraftStore(session: Session | undefined): DraftStore {
-    if (!session) return NOOP;
-    let store = stores.get(session);
-    if (!store) {
-        store = makeDraftStore(session);
-        stores.set(session, store);
-    }
-    return store;
-}
 
 function parseMap(raw: string): Record<string, string> | undefined {
     let parsed: unknown;
@@ -75,7 +60,6 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
         isItem(convoId) ? `${itemPrefix}${encodeURIComponent(convoId.slice("item:".length))}` : textKey(convoId);
     const mem = new Map<string, string>();
     const itemEditedAt = new Map<string, number>();
-    const clearListeners = new Map<string, Set<(sentText?: string) => void>>();
     const durabilityByConvo = new Map<string, "ok" | "non-durable">();
 
     const setDurability = (convoId: string, value: "ok" | "non-durable"): void => {
@@ -156,20 +140,33 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
         }
     };
 
-    const deleteEverywhere = (convoId: string): void => {
-        mem.delete(convoId);
-        itemEditedAt.delete(convoId);
+    const clear = (convoId: string, sentText?: string): void => {
+        if (sentText === undefined || mem.get(convoId) === sentText) {
+            mem.delete(convoId);
+            itemEditedAt.delete(convoId);
+        }
         try {
             // Purge v1 first to minimize stale fallback after a partial failure.
-            purgeLegacyEntry(convoId);
-            if (isItem(convoId)) localStorage.removeItem(textKey(convoId));
-            localStorage.removeItem(perKey(convoId));
+            const item = isItem(convoId);
+            if (!item || sentText === undefined) purgeLegacyEntry(convoId, sentText);
+            if (item) {
+                const oldKey = textKey(convoId);
+                if (sentText === undefined || localStorage.getItem(oldKey) === sentText)
+                    localStorage.removeItem(oldKey);
+            }
+            const key = perKey(convoId);
+            if (sentText === undefined) {
+                localStorage.removeItem(key);
+            } else {
+                const raw = localStorage.getItem(key);
+                if ((item ? parseItem(raw)?.text : raw) === sentText) localStorage.removeItem(key);
+            }
             setDurability(convoId, "ok");
         } catch {
             // Storage removal failed: keep an in-memory empty tombstone so read() returns "" (mem-first)
             // instead of resurrecting the stale durable copy in-session (e.g. reloadDraft after a send).
             // The reload-after-tab-death resurrect remains the documented accepted edge (needs storage).
-            mem.set(convoId, "");
+            if (sentText === undefined) mem.set(convoId, "");
             console.warn("matron: draft clear failed (storage full/unavailable)");
             setDurability(convoId, "non-durable");
         }
@@ -276,7 +273,7 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
             if (!mem.has(convoId)) return;
             const text = mem.get(convoId) ?? "";
             if (text.trim() === "") {
-                deleteEverywhere(convoId);
+                clear(convoId);
                 return;
             }
             if (utf8Length(text) > MAX_DRAFT_BYTES) {
@@ -301,41 +298,7 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
                 setDurability(convoId, "non-durable");
             }
         },
-        clear(convoId) {
-            deleteEverywhere(convoId);
-            clearListeners.get(convoId)?.forEach((listener) => listener());
-        },
-        clearSent(convoId, text) {
-            if (mem.get(convoId) === text) {
-                mem.delete(convoId);
-                itemEditedAt.delete(convoId);
-            }
-            try {
-                const key = perKey(convoId);
-                if (isItem(convoId)) {
-                    const oldKey = textKey(convoId);
-                    if (localStorage.getItem(oldKey) === text) localStorage.removeItem(oldKey);
-                    if (parseItem(localStorage.getItem(key))?.text === text) localStorage.removeItem(key);
-                } else {
-                    purgeLegacyEntry(convoId, text);
-                    if (localStorage.getItem(key) === text) localStorage.removeItem(key);
-                }
-                setDurability(convoId, "ok");
-            } catch {
-                console.warn("matron: sent draft clear failed (storage unavailable)");
-                setDurability(convoId, "non-durable");
-            }
-            clearListeners.get(convoId)?.forEach((listener) => listener(text));
-        },
-        subscribeToClear(convoId, listener) {
-            const listeners = clearListeners.get(convoId) ?? new Set();
-            clearListeners.set(convoId, listeners);
-            listeners.add(listener);
-            return () => {
-                listeners.delete(listener);
-                if (listeners.size === 0) clearListeners.delete(convoId);
-            };
-        },
+        clear,
         durability(convoId) {
             return durabilityByConvo.get(convoId) ?? "ok";
         },
