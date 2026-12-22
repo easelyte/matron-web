@@ -236,6 +236,7 @@ Please see LICENSE files in the repository root for full details.
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: var(--matron-space-7);
+    --mn-chat-row-padding-block: var(--matron-space-4);
     --mn-subs-width: max(
         var(--mn-subs-min, 0px),
         calc(
@@ -255,7 +256,7 @@ Please see LICENSE files in the repository root for full details.
     width: calc(100% - 2 * var(--matron-space-3));
     min-height: 0;
     margin: 0 var(--matron-space-3);
-    padding: var(--matron-space-5) var(--matron-space-6);
+    padding: var(--mn-chat-row-padding-block) var(--matron-space-6);
     border-radius: var(--matron-radius-card);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
@@ -318,7 +319,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] :is(.mn_ChatRow_meta, .mn_ChatRow_preview) {
-    margin-top: var(--matron-space-1);
+    margin-top: var(--matron-space-2);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
 }
@@ -500,7 +501,7 @@ Please see LICENSE files in the repository root for full details.
     grid-column: 2 / 3;
     grid-row: 1 / 2;
     inset-inline-end: calc(var(--matron-space-3) + var(--matron-space-6));
-    bottom: calc(var(--matron-space-5) + var(--matron-type-meta) * var(--matron-line-body-ratio) / 2);
+    bottom: calc(var(--mn-chat-row-padding-block) + var(--matron-type-meta) * var(--matron-line-body-ratio) / 2);
     transform: translateY(50%);
     background: transparent;
     border: 0;
@@ -509,7 +510,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatRow_subs_noPreview {
-    bottom: calc(var(--matron-space-5) + var(--matron-type-meta) * 1.3 / 2);
+    bottom: calc(var(--mn-chat-row-padding-block) + var(--matron-type-meta) * 1.3 / 2);
 }
 
 /* With no preview and real badges on the last line, use the text column's right edge
@@ -536,7 +537,7 @@ Please see LICENSE files in the repository root for full details.
         height: var(--matron-height-glass);
         inset-inline-end: 0;
         /* Keep the full hit target inside the row, even on its last line. */
-        bottom: calc(-1 * var(--matron-space-4));
+        bottom: calc(-1 * var(--matron-space-3));
     }
 }
 

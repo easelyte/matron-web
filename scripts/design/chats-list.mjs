@@ -21,6 +21,7 @@ Please see LICENSE files in the repository root for full details.
  * shot of the column per platform when the prototype is given.
  */
 
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -224,6 +225,17 @@ async function measure(browser, url, platform, side) {
     const { context, page } = opened;
     await page.waitForTimeout(1200);
     if (side === "app") {
+        const spacing = await page
+            .locator(".mn_ChatRow")
+            .filter({ has: page.locator(".mn_ChatRow_preview") })
+            .first()
+            .evaluate((row) => {
+                const { paddingTop, paddingBottom } = getComputedStyle(row);
+                const top = (name) => row.querySelector(`.mn_ChatRow_${name}`).getBoundingClientRect().top;
+                const bottom = (name) => row.querySelector(`.mn_ChatRow_${name}`).getBoundingClientRect().bottom;
+                return [paddingTop, paddingBottom, top("meta") - bottom("title"), top("preview") - bottom("meta")];
+            });
+        assert.deepEqual(spacing, ["8px", "8px", 4, 4], `${platform} row padding and line gaps`);
         // The demo's API rate limits chat belongs to a device missing from the snapshot roster.
         const fallback = page.locator(".mn_ChatRow").filter({ hasText: "API rate limits" });
         const chip = fallback.locator(".mn_ChatRow_box");
@@ -286,7 +298,13 @@ try {
             console.log(`${platform}: no reference; run with --proto <file> --write`);
             continue;
         }
-        const rows = compare(app.values, reference[platform], platform);
+        // The owner-approved row spacing differs from the prototype's 2px preview gap.
+        const expected = reference[platform];
+        const rows = compare(
+            app.values,
+            { ...expected, rowPreview: { ...expected.rowPreview, gapAbove: 4 } },
+            platform,
+        );
         const off = rows.filter((row) => row.off);
         failures += off.length;
         console.log(`${platform}: ${rows.length - off.length}/${rows.length} measures match the prototype`);

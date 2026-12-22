@@ -146,7 +146,8 @@ try {
                     });
                     const assert = (ok, label) => check(ok, name + ": " + label);
                     const noPreview = name === "No preview" || name === "No text";
-                    const mainHeight = noPreview ? 57.39 : mode === "phone" ? 75.89 : 73.28;
+                    // Three-line rows keep their height. Short rows gain at most one line gap.
+                    const mainHeight = mode === "phone" ? (noPreview ? 55.09 : 75.89) : noPreview ? 53.39 : 73.28;
                     assert(near(actual.height, mainHeight, 0.5), `main height ${mainHeight} (got ${actual.height})`);
                     assert(actual.preview !== noPreview, "preview presence");
                     assert(near(actual.titleLines, 1, 0.05), "single-line title");
@@ -187,8 +188,8 @@ try {
                         ].includes(name)
                     ) {
                         assert(
-                            actual.badges && near(actual.badges.center - actual.rowTop, 38.39, 0.5),
-                            "badge line baseline unchanged",
+                            actual.badges && near(actual.badges.center - actual.rowTop, 36.39, 0.5),
+                            "badge line follows the row inset",
                         );
                         assert(
                             actual.badges && near(actual.badges.right, actual.time.right),
