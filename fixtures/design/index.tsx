@@ -567,6 +567,12 @@ function stubClient(client: MatronJournalClient): void {
         (preview ? calls.preview : calls.full).push(id);
         return fixtureUrl(id, preview);
     };
+    client.itemThumbnail = async (id) => {
+        calls.preview.push(id);
+        const blob = chatMediaBlob(id);
+        if (!blob) throw new JournalApiError("Media not found", 404);
+        return blob;
+    };
     const stub = client as unknown as Record<string, unknown>;
     for (const name of [
         "loadInbox",
@@ -1354,12 +1360,8 @@ function mountChats(): void {
         ...chatsDemoItems(),
         ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
     ];
-    if (params.get("rowPreview") === "1") {
-        Object.assign(
-            taskItems.find((item) => item.kind === "task")!,
-            rowPreview,
-        );
-    }
+    const previewTask = taskItems.find((item) => item.kind === "task");
+    if (params.get("rowPreview") === "1" && previewTask) Object.assign(previewTask, rowPreview);
     if (secretState) {
         Object.assign(taskItems[0], { origin_convo_id: selected }, secretItem);
         stubSecretViewer(CHATS_DEMO_NOW);
@@ -3105,12 +3107,8 @@ async function mountScreen(): Promise<void> {
     const done = items.filter((it) => it.state === "closed");
     // The empty state carries no open items at all.
     const inboxItems = st.item_ids.length === 0 && st.tab === "needs-you" ? [] : open;
-    if (params.get("rowPreview") === "1") {
-        Object.assign(
-            inboxItems.find((item) => item.awaiting === "user")!,
-            rowPreview,
-        );
-    }
+    const previewItem = inboxItems.find((item) => item.awaiting === "user");
+    if (params.get("rowPreview") === "1" && previewItem) Object.assign(previewItem, rowPreview);
 
     const itemPermalink = questionBody === "permalink" && st.selected_id != null;
     if (itemPermalink) {

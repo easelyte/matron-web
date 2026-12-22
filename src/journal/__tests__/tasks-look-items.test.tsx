@@ -213,10 +213,12 @@ describe("rows and cards in the new tasks look", () => {
     });
 
     it("shows a lazy blob thumbnail and falls back when it cannot decode", async () => {
-        const media = {
-            mediaPreviewUrl: jest.fn().mockResolvedValue("blob:test/preview"),
-            mediaUrl: jest.fn(),
-        };
+        const create = URL.createObjectURL;
+        const revoke = URL.revokeObjectURL;
+        URL.createObjectURL = jest.fn().mockReturnValue("blob:test/preview");
+        const revokePreview = jest.fn();
+        URL.revokeObjectURL = revokePreview;
+        const media = { itemThumbnail: jest.fn().mockResolvedValue(new Blob(["image"])) };
         const item = trackerItem({
             has_image: true,
             attachments: [
@@ -224,25 +226,33 @@ describe("rows and cards in the new tasks look", () => {
                 { blob_ref: "image", mime: "image/png", name: "photo.png", size: 42 },
             ],
         });
-        const element = await mount(
+        const render = () => (
             <>
                 {within("new", <ItemRow item={item} client={media} onOpen={jest.fn()} />)}
                 {within("current", <ItemRow item={item} client={media} onOpen={jest.fn()} />)}
-            </>,
+            </>
         );
-        const [modern, legacy] = element.querySelectorAll(".mj_TrackerItemRow_thumb");
-        const img = modern.querySelector("img")!;
-        expect(img.getAttribute("src")).toBe("blob:test/preview");
-        expect(img.getAttribute("loading")).toBe("lazy");
-        expect(img.draggable).toBe(false);
-        expect(media.mediaPreviewUrl).toHaveBeenCalledTimes(1);
-        expect(media.mediaPreviewUrl).toHaveBeenCalledWith("image");
-        expect(media.mediaUrl).not.toHaveBeenCalled();
-        expect(legacy.querySelector("svg")).not.toBeNull();
-        act(() => img.dispatchEvent(new Event("error")));
-        expect(modern.querySelector("img")).toBeNull();
-        expect(modern.querySelector("svg")).not.toBeNull();
-        expect(media.mediaPreviewUrl).toHaveBeenCalledTimes(1);
+        try {
+            const element = await mount(render());
+            const [modern, legacy] = element.querySelectorAll(".mj_TrackerItemRow_thumb");
+            const img = modern.querySelector("img")!;
+            expect(img.getAttribute("src")).toBe("blob:test/preview");
+            expect(img.getAttribute("loading")).toBe("lazy");
+            expect(img.draggable).toBe(false);
+            expect(media.itemThumbnail).toHaveBeenCalledWith("image", expect.any(AbortSignal));
+            expect(legacy.querySelector("svg")).not.toBeNull();
+            await act(async () => root?.render(render()));
+            act(() => img.dispatchEvent(new Event("error")));
+            expect(modern.querySelector("img")).toBeNull();
+            expect(modern.querySelector("svg")).not.toBeNull();
+            expect(media.itemThumbnail).toHaveBeenCalledTimes(1);
+        } finally {
+            await act(async () => root?.render(null));
+            URL.createObjectURL = create;
+            URL.revokeObjectURL = revoke;
+        }
+        expect(revokePreview).toHaveBeenCalledWith("blob:test/preview");
+        expect(media.itemThumbnail.mock.calls[0][1].aborted).toBe(true);
     });
 
     it("puts the new look on a consent row's wrapper, which holds its answers", async () => {
