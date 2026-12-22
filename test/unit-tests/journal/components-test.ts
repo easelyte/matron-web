@@ -4446,6 +4446,82 @@ describe("EventRow context menu and source sheet", () => {
         expect(rendered.container.querySelector(".mj_EventRowMenu")).toBeNull();
     });
 
+    describe("Select text on touch", () => {
+        const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+
+        beforeEach(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+            Object.defineProperty(window, "matchMedia", {
+                configurable: true,
+                value: (query: string) => ({ matches: query === "(pointer: coarse)" }),
+            });
+        });
+
+        afterEach(async () => {
+            if (originalMatchMedia) Object.defineProperty(window, "matchMedia", originalMatchMedia);
+            else Reflect.deleteProperty(window, "matchMedia");
+            await act(async () => setLook("chats", "current"));
+        });
+
+        test.each(["switching chats", "removing the selected row", "opening another menu"])(
+            "%s clears selection mode",
+            async (action) => {
+                const result = await renderAppWithEvents(
+                    [textEvent(5, "select me"), textEvent(6, "other")],
+                    ["c1", "c2"],
+                );
+                rendered = result;
+                const body = rendered.container.querySelector<HTMLElement>('[data-event-id="5"] .mj_Markdown')!;
+                jest.spyOn(body, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+                await openRowMenu(rendered.container, 5);
+                const addListener = jest.spyOn(document, "addEventListener");
+                const removeListener = jest.spyOn(document, "removeEventListener");
+                await clickMenuItem(rendered.container, "Select text");
+                expect(body.hasAttribute("data-selecting")).toBe(true);
+                expect(document.getSelection()?.toString()).toBe("select me");
+                const selectionListener = addListener.mock.calls.find(([type]) => type === "selectionchange")?.[1];
+                expect(selectionListener).toBeDefined();
+
+                if (action === "switching chats") {
+                    await act(async () => {
+                        await result.client.selectConversation("c2");
+                    });
+                    expect(body.isConnected).toBe(false);
+                } else if (action === "removing the selected row") {
+                    await act(async () => internals(result.client).patch({ events: [textEvent(6, "other")] }));
+                    expect(body.isConnected).toBe(false);
+                } else {
+                    await openRowMenu(rendered.container, 6);
+                }
+
+                expect(body.hasAttribute("data-selecting")).toBe(false);
+                expect(document.getSelection()?.toString()).toBe("");
+                expect(removeListener).toHaveBeenCalledWith("selectionchange", selectionListener);
+            },
+        );
+
+        test("offers Select text only when the system notice body is open and laid out", async () => {
+            rendered = await renderAppWithEvents([
+                {
+                    ...textEvent(5, "full notice"),
+                    payload: { body: "full notice", notice: { kind: "notice", summary: "Short notice" } },
+                },
+            ]);
+            const notice = rendered.container.querySelector<HTMLDetailsElement>('[data-event-id="5"] details')!;
+            const body = notice.querySelector<HTMLElement>(".mj_Markdown")!;
+            // A closed details body can still report client rects in Chromium.
+            jest.spyOn(body, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+            expect(notice.open).toBe(false);
+            await openRowMenu(rendered.container, 5);
+            expect(menuItem(rendered.container, "Select text")).toBeUndefined();
+
+            notice.open = true;
+            await openRowMenu(rendered.container, 5);
+            expect(menuItem(rendered.container, "Select text")).toBeDefined();
+        });
+    });
+
     test("switching conversations closes an open source sheet", async () => {
         const result = await renderAppWithEvents([textEvent(5, "hi")], ["c1", "c2"]);
         rendered = result;

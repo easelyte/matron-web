@@ -3114,7 +3114,8 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 50%;
     cursor: pointer;
     /* Keep the agent's outline below the sender row, even on a short message. */
-    inset-block-start: calc(-1 * var(--matron-space-4));
+    --mn-message-corner-block-start: calc(-1 * var(--matron-space-4));
+    inset-block-start: var(--mn-message-corner-block-start);
     inset-inline-end: calc(-1 * var(--mn-message-action-overhang));
     opacity: 0;
     pointer-events: none;
@@ -3138,13 +3139,38 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_CopyMessageCorner {
-    inset-block-start: calc(var(--matron-size-control-small) + var(--matron-space-2) - var(--matron-space-4));
+    inset-block-start: calc(
+        var(--mn-message-corner-block-start) + var(--matron-size-control-small) + var(--matron-space-2)
+    );
 }
 
-@media (hover: none), (max-width: 599px) {
+@media (hover: none) {
+    [data-look="new"] .mj_QuoteReplyCorner:has(+ .mj_CopyMessageCorner[data-latest]) {
+        display: none;
+    }
+
     [data-look="new"] .mj_CopyMessageCorner[data-latest] {
+        inset-block-start: var(--mn-message-corner-block-start);
         opacity: 1;
         pointer-events: auto;
+    }
+}
+
+@media (hover: none) and (pointer: coarse) {
+    [data-look="new"] :where(.mj_EventTile[data-event-id], .mj_EventTile .mj_TurnBlock[data-event-id]) .mj_Markdown {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    [data-look="new"] .mj_EventTile .mj_Markdown[data-selecting] {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+
+    [data-look="new"] .mj_EventTile .mj_Markdown[data-selecting] button {
+        -webkit-user-select: none;
+        user-select: none;
     }
 }
 

@@ -29,6 +29,8 @@ export interface RowContextMenu<T> {
     openerRef: React.MutableRefObject<HTMLElement | null>;
     open(target: T, left: number, top: number, opener: HTMLElement | null): void;
     close(restoreFocus?: boolean): void;
+    selectText(element: HTMLElement): void;
+    clearSelection(): void;
     rowHandlers(
         target: T,
         getRow: () => HTMLElement | null,
@@ -61,11 +63,52 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
     const controllerRef = useRef<LongPressController | undefined>(undefined);
     const pressScrollCleanupRef = useRef<() => void>(() => undefined);
     const didFireRef = useRef(false);
+    const selectionCleanupRef = useRef<() => void>(() => undefined);
+    const clearSelection = useCallback(() => selectionCleanupRef.current(), []);
 
-    const open = useCallback((target: T, left: number, top: number, opener: HTMLElement | null) => {
-        openerRef.current = opener;
-        setState({ target, left, top });
-    }, []);
+    const selectText = useCallback(
+        (element: HTMLElement) => {
+            const doc = element.ownerDocument;
+            const selection = doc.getSelection();
+            if (!selection || !element.isConnected) return;
+            clearSelection();
+            const range = doc.createRange();
+            range.selectNodeContents(element);
+            element.setAttribute("data-selecting", "");
+            const withinMessage = () => element.contains(selection.anchorNode) && element.contains(selection.focusNode);
+            // Removing a bubble can move the selection without firing selectionchange.
+            const observer = new MutationObserver(() => {
+                if (!element.isConnected) clearSelection();
+            });
+            const cleanup = () => {
+                observer.disconnect();
+                element.removeAttribute("data-selecting");
+                doc.removeEventListener("selectionchange", onSelectionChange);
+                selectionCleanupRef.current = () => undefined;
+            };
+            const onSelectionChange = () => {
+                if (selection.isCollapsed || !withinMessage()) cleanup();
+            };
+            selectionCleanupRef.current = () => {
+                cleanup();
+                if (withinMessage()) selection.removeAllRanges();
+            };
+            observer.observe(doc, { childList: true, subtree: true });
+            doc.addEventListener("selectionchange", onSelectionChange);
+            selection.removeAllRanges();
+            selection.addRange(range);
+        },
+        [clearSelection],
+    );
+
+    const open = useCallback(
+        (target: T, left: number, top: number, opener: HTMLElement | null) => {
+            clearSelection();
+            openerRef.current = opener;
+            setState({ target, left, top });
+        },
+        [clearSelection],
+    );
     const close = useCallback((restoreFocus = false) => {
         if (!stateRef.current) return;
         setState(undefined);
@@ -144,8 +187,9 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
         () => () => {
             controllerRef.current?.onPointerCancel();
             pressScrollCleanupRef.current();
+            clearSelection();
         },
-        [],
+        [clearSelection],
     );
 
     const rowHandlers = useCallback(
@@ -234,5 +278,5 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
         [close],
     );
 
-    return { state, menuRef, openerRef, open, close, rowHandlers, menuKeyDown };
+    return { state, menuRef, openerRef, open, close, selectText, clearSelection, rowHandlers, menuKeyDown };
 }

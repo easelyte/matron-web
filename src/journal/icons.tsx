@@ -399,6 +399,14 @@ export function MarkdownIcon(props: IconProps): React.ReactElement {
     );
 }
 
+export function SelectTextIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon {...props}>
+            <path d="M8 3h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H8M16 3h-1a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h1" />
+        </Icon>
+    );
+}
+
 export function CodeBracketsIcon(props: IconProps): React.ReactElement {
     // "View source" — code angle-brackets (also the event-source header glyph).
     return (
