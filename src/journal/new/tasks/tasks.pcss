@@ -274,7 +274,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatTasks {
     min-width: 0;
     border-inline-start: var(--matron-border-hair) solid var(--matron-line-default);
-    background: var(--matron-surface-card);
+    background: var(--matron-surface-page);
     color: var(--matron-text-primary);
 }
 
@@ -341,6 +341,11 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
+[data-look="new"].mj_ChatTasks .mj_ChatTasks_form,
+[data-look="new"].mj_ChatTasks .mj_TrackerToggleTab_active {
+    background: var(--matron-surface-card);
+}
+
 [data-look="new"].mj_ChatTasks .mj_TrackerSection_header {
     padding: var(--matron-space-4) var(--matron-space-6);
     color: var(--matron-text-tertiary);
@@ -361,6 +366,10 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_ChatTasks .mn_TaskDetail > .mn_ItemSkin {
     flex: 1 1 0;
     height: auto;
+}
+
+[data-look="new"].mj_ChatTasks .mn_ItemSkin > .mn_FyDetail {
+    background: var(--matron-surface-page);
 }
 
 /* "‹ Tasks": the way back to the list, at every width (For you hides its bare chevron where its
@@ -417,12 +426,6 @@ Please see LICENSE files in the repository root for full details.
     flex: 1 1 0;
     width: auto;
     border-inline-start: 0;
-    background: var(--matron-surface-page);
-}
-
-/* The main pane keeps its page colour with an item open. */
-[data-look="new"].mj_ChatTasks[data-mode="cover"] .mn_ItemSkin > .mn_FyDetail {
-    background: var(--matron-surface-page);
 }
 
 /* The same circular glass back chevron as the phone's chat and item headers. */
@@ -549,10 +552,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerToggleTab_active {
-    background: var(
-        --mn-tasks-selected-tab,
-        color-mix(in srgb, var(--matron-surface-card) var(--matron-glass-tint-light), transparent)
-    );
+    background: var(--mn-tasks-selected-tab, var(--matron-surface-card));
     box-shadow: var(--matron-shadow-glass);
 }
 

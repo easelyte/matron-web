@@ -170,9 +170,10 @@ Please see LICENSE files in the repository root for full details.
     content: none;
 }
 
+/* Match the chat row's gap on both sides, including the flex gap before the model. */
 [data-look="new"] .mj_ChatHeader .mj_HeaderMeta > .mn_ChatMeta_box + .mn_ChatMeta_modelLabel::before {
     content: "·";
-    margin-inline-end: var(--matron-space-4);
+    margin-inline: calc(var(--matron-space-5) - var(--matron-space-4)) var(--matron-space-5);
 }
 
 [data-look="new"] .mn_ChatMeta_box {
