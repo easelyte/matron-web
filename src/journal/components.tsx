@@ -7956,6 +7956,7 @@ function Timeline({
 
     useEffect(() => {
         menu.close();
+        menu.clearSelection();
         setSourceEvent(undefined);
         closeViewer();
     }, [state.selectedConversationId]); // eslint-disable-line react-hooks/exhaustive-deps
