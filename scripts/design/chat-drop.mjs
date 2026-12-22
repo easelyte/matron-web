@@ -154,7 +154,8 @@ try {
                         overflow: el.scrollWidth - el.clientWidth,
                         chips: [...el.children].map((chip) => {
                             const s = getComputedStyle(chip);
-                            const button = chip.querySelector("button");
+                            const remove = chip.querySelector(".mj_StagedAttachment_remove");
+                            const preview = chip.querySelector(".mj_StagedAttachment_preview");
                             const thumb = chip.querySelector("img");
                             const meta = chip.querySelector(".mj_StagedAttachment_name");
                             return {
@@ -162,8 +163,10 @@ try {
                                 height: chip.getBoundingClientRect().height,
                                 margin: s.margin,
                                 padding: s.padding,
-                                button: getComputedStyle(button).position,
-                                buttonWidth: button.getBoundingClientRect().width,
+                                removePosition: remove && getComputedStyle(remove).position,
+                                removeWidth: remove?.getBoundingClientRect().width,
+                                previewWidth: preview?.getBoundingClientRect().width,
+                                previewHeight: preview?.getBoundingClientRect().height,
                                 thumb: thumb?.getBoundingClientRect().width,
                                 meta: meta?.textContent,
                                 detail: chip.querySelector(".mj_StagedAttachment_detail")?.textContent,
@@ -184,8 +187,8 @@ try {
                             c.height <= 35 &&
                             c.margin === "0px" &&
                             c.padding === "2px 4px 2px 8px" &&
-                            c.button !== "absolute" &&
-                            near(c.buttonWidth, 20),
+                            c.removePosition !== "absolute" &&
+                            near(c.removeWidth, 20),
                     ),
                 );
                 check(
@@ -194,8 +197,10 @@ try {
                 );
                 check(`${name}: empty file error`, geometry.chips[1]?.detail === "That file is empty.");
                 check(
-                    `${name}: 28px thumbnail with name and size`,
-                    near(geometry.chips[2]?.thumb, 28) &&
+                    `${name}: 28px thumbnail and preview button with name and size`,
+                    near(geometry.chips[2]?.previewWidth, 28) &&
+                        near(geometry.chips[2]?.previewHeight, 28) &&
+                        near(geometry.chips[2]?.thumb, 28) &&
                         geometry.chips[2]?.meta === "chart.svg" &&
                         / B$/.test(geometry.chips[2]?.detail ?? ""),
                 );
