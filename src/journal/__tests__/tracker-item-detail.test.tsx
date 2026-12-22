@@ -1024,6 +1024,49 @@ describe("ItemDetail", () => {
         expect(client.seen.removeItem).toHaveBeenCalledWith("it_9");
     });
 
+    it("opens For you at the latest comment once per item and leaves an empty thread at the top", async () => {
+        const client = fakeClient() as unknown as MatronJournalClient;
+        const item = trackerItem({ id: "it_1" });
+        const other = trackerItem({ id: "it_2", num: 2 });
+        const empty = trackerItem({ id: "it_3", num: 3 });
+        const comment = trackerComment();
+        const scroll = (container: HTMLElement): HTMLDivElement =>
+            container.querySelector<HTMLDivElement>(".mj_TrackerDetail_scroll")!;
+        const height = jest.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1200);
+        const viewport = jest.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(400);
+        const detail = (selected: TrackerItem, comments: TrackerComment[]): React.ReactElement => (
+            <DetailVariantContext.Provider value="new">
+                <ItemDetail item={selected} comments={comments} client={client} onBack={jest.fn()} openAtLatest />
+            </DetailVariantContext.Provider>
+        );
+        try {
+            const { root, container } = await mount(detail(item, [comment]));
+            expect(scroll(container).scrollTop).toBe(800);
+
+            const next = trackerComment({ id: "cm_new" });
+            height.mockReturnValue(1300);
+            await act(async () => root.render(detail(item, [comment, next])));
+            expect(scroll(container).scrollTop).toBe(900);
+
+            scroll(container).scrollTop = 100;
+            height.mockReturnValue(1400);
+            await act(async () => root.render(detail(item, [comment, next, trackerComment({ id: "cm_latest" })])));
+            expect(scroll(container).scrollTop).toBe(100);
+
+            await act(async () => root.render(detail(other, [comment])));
+            expect(scroll(container).scrollTop).toBe(1000);
+
+            await act(async () => root.render(detail(empty, [])));
+            expect(scroll(container).scrollTop).toBe(0);
+            await act(async () => root.render(detail(empty, [comment])));
+            expect(scroll(container).scrollTop).toBe(0);
+            await act(async () => root.unmount());
+        } finally {
+            height.mockRestore();
+            viewport.mockRestore();
+        }
+    });
+
     it("shows the needs-you status pill for an open awaiting-user item", async () => {
         const client = fakeClient();
         const { container } = await mount(

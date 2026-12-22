@@ -1160,6 +1160,7 @@ function ItemThread({
     back,
     onClose,
     inPreview = false,
+    openAtLatest = false,
     passkey,
     passkeyRefusedItems,
     passkeyBusy = false,
@@ -1174,6 +1175,8 @@ function ItemThread({
     onClose?: () => void;
     /** The preview header owns the title and retains the origin even in its own conversation. */
     inPreview?: boolean;
+    /** For you opens with the latest activity in view. */
+    openAtLatest?: boolean;
     /** This browser's passkey for approvals, from the client's state; undefined while unknown. */
     passkey?: PasskeyView;
     /** Items the journal refused a passkey tap on: their boxes check approvals themselves. */
@@ -2148,14 +2151,23 @@ function ItemThread({
 
     // The indicator is the last thing in the thread. When it appears for a reader who is already
     // near the foot of the thread (they have just tapped or replied), bring it into view; a reader
-    // further up is left where they are. Only an indicator that APPEARS moves anything: an item
-    // opened while its session is already busy starts at the top, like any other.
+    // further up is left where they are.
     const working = useWorkingLabel(item.working);
     const scrollRef = useRef<HTMLDivElement>(null);
+    // ItemDetail keys each thread by item id, so only its opening render can request this scroll.
+    const scrollOnOpen = useRef(openAtLatest && thread.length > 0);
+    const pinnedEnd = useRef<number | null>(null);
     const [showJump, setShowJump] = useState(false);
     const updateJump = (): void => {
         const node = scrollRef.current;
-        const away = Boolean(node && !isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1));
+        if (!node) return;
+        const end = Math.max(0, node.scrollHeight - node.clientHeight);
+        const previousEnd = pinnedEnd.current;
+        // Fonts, images, and replies can extend the thread. Follow only while the reader is still
+        // at the previous end, even if a resize or scroll event arrives before the observer runs.
+        if (previousEnd !== null && end > previousEnd && node.scrollTop >= previousEnd - 1) node.scrollTop = end;
+        const away = !isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1);
+        pinnedEnd.current = openAtLatest && thread.length > 0 && !away ? end : null;
         awayRef.current = away;
         setShowJump(away);
         if (!away) setStaySent(null);
@@ -2163,9 +2175,39 @@ function ItemThread({
     // The scroll box stays the same size when comments or images arrive. Watch its contents too.
     useLayoutEffect(() => {
         if (variant !== "new") return;
-        updateJump();
         const node = scrollRef.current;
-        if (!node || typeof ResizeObserver === "undefined") return;
+        if (!node) return;
+        let cancelOpeningScroll: (() => void) | undefined;
+        if (scrollOnOpen.current) {
+            scrollOnOpen.current = false;
+            const alignEnd = (): void => {
+                node.scrollTop = Math.max(0, node.scrollHeight - node.clientHeight);
+                updateJump();
+            };
+            alignEnd();
+            // The phone layout and fonts can settle after the first measurement. Give them one
+            // more measurement, unless the reader has already interacted with the thread.
+            const inputs = ["wheel", "pointerdown", "keydown"];
+            let cancelled = false;
+            let openingFrame: number | undefined;
+            const cancel = (): void => {
+                cancelled = true;
+                if (openingFrame !== undefined) cancelAnimationFrame(openingFrame);
+                for (const type of inputs) node.removeEventListener(type, cancel);
+            };
+            cancelOpeningScroll = cancel;
+            for (const type of inputs) node.addEventListener(type, cancel, { passive: true });
+            void Promise.resolve(document.fonts?.ready).then(() => {
+                if (cancelled) return;
+                openingFrame = requestAnimationFrame(() => {
+                    cancel();
+                    alignEnd();
+                });
+            });
+        } else {
+            updateJump();
+        }
+        if (typeof ResizeObserver === "undefined") return cancelOpeningScroll;
         let frame: number | undefined;
         const observer = new ResizeObserver(() => {
             // Reading scrollHeight can lay out an attachment preview that is still settling.
@@ -2178,6 +2220,7 @@ function ItemThread({
         observer.observe(node);
         for (const child of node.children) observer.observe(child);
         return () => {
+            cancelOpeningScroll?.();
             observer.disconnect();
             if (frame !== undefined) cancelAnimationFrame(frame);
         };
