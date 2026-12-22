@@ -150,7 +150,7 @@ function mockMessageMenuPointer(pointer: "coarse" | "fine"): () => void {
 }
 
 describe("new chat screen", () => {
-    it("uses the box picture for agent messages, streaming replies, and the Chats row", async () => {
+    it("uses the box picture for agent messages and streaming replies", async () => {
         await lookOn();
         const client = await render({ textStreams: { draft: "Working on it." } });
         const preview = jest.spyOn(client, "avatarPreviewStore").mockReturnValue({
@@ -158,22 +158,21 @@ describe("new chat screen", () => {
             clear: jest.fn(),
         });
         const senders = () => body().querySelectorAll(".mn_SenderInitial");
-        const row = () => container.querySelector(".mn_ChatRow .mn_ChatAvatar")!;
         expect([...senders()].map((sender) => sender.textContent)).toEqual(["O", "O"]);
-        expect(row().textContent).toBe("B");
+        expect(container.querySelector(".mn_ChatRow .mj_AvatarImage")).toBeNull();
 
         await act(async () => patchState(client, { boxAvatars: { 7: "picture-1" } }));
         expect([...senders()].map((sender) => sender.querySelector("img")?.src)).toEqual([
             "blob:picture-1",
             "blob:picture-1",
         ]);
-        expect(row().querySelector("img")?.src).toBe("blob:picture-1");
+        expect(container.querySelector(".mn_ChatRow .mj_AvatarImage")).toBeNull();
         expect(body().querySelector(".mn_ChatAvatar img")).not.toBeNull();
 
         await act(async () => patchState(client, { boxAvatars: { 7: null } }));
         expect(container.querySelector(".mj_AvatarImage")).toBeNull();
         expect([...senders()].map((sender) => sender.textContent)).toEqual(["O", "O"]);
-        expect(row().textContent).toBe("B");
+        expect(container.querySelector(".mn_ChatRow .mj_AvatarImage")).toBeNull();
         preview.mockRestore();
     });
 
@@ -872,7 +871,9 @@ describe("new chat screen", () => {
             check();
             await act(async () =>
                 patchState(client, {
-                    conversations: [{ ...CONVERSATION, title: "[3b] Retitled", auto_title: "New generated title" }],
+                    conversations: [
+                        { ...CONVERSATION, title: "[3b] Retitled", auto_title: "🐣 [3b] New generated title" },
+                    ],
                 }),
             );
             check();
@@ -880,7 +881,8 @@ describe("new chat screen", () => {
                 await act(async () => patchState(client, { journalPins: [{ ...pin, label: "Edited desk" }] }));
                 expect(container.querySelector(".mj_ChatHeader_truncated")?.textContent).toBe("Edited desk");
                 await act(async () => patchState(client, { journalPins: [] }));
-                expect(container.querySelector(".mj_ChatHeader_truncated")?.textContent).toBe("Retitled");
+                expect(container.querySelector(".mj_ChatHeader_truncated")?.textContent).toBe("New generated title");
+                expect(container.querySelector(".mn_ChatRow_titleLabel")?.textContent).toBe("New generated title");
             }
         },
     );

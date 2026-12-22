@@ -15,6 +15,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { MatronJournalClient } from "../../client";
+import { chatRowTitle } from "../chats/titles";
 import { canOpen, parseTrackerNumber, useNumberLookup } from "../../goto-number";
 import { GLOBAL_SEARCH_DEBOUNCE_MS, goToNumber, matchingConversations } from "../../tracker/SearchPage";
 import type { ClientState, GlobalSearchChat, GlobalSearchResult } from "../../types";
@@ -62,7 +63,14 @@ export function SearchMount({
     }, [client, query]);
 
     const conversations = state.conversations;
-    const titles = useMemo(() => matchingConversations(conversations, trimmed), [conversations, trimmed]);
+    const coordinatorId = state.coordinatorConvoId;
+    const titles = useMemo(
+        () =>
+            matchingConversations(conversations, trimmed, (conversation) =>
+                chatRowTitle(conversation, undefined, conversation.id === coordinatorId),
+            ),
+        [conversations, trimmed, coordinatorId],
+    );
 
     const num = parseTrackerNumber(trimmed);
     const lookup = useNumberLookup(client, num);

@@ -40,6 +40,7 @@ export {
     sidebarSubagentSummary,
     sidebarNeedsYou,
 } from "./model";
+export { chatTitleMatches, chatTopicTitle, newRawChatTitle } from "./titles";
 export { pendingMessageLabel, messageAgentName, streamAgentName } from "./screen-model";
 export {
     ActivityText,
@@ -87,7 +88,7 @@ export {
     headerBoxName,
     headerMeterColumns,
     headerMeterWord,
-    namedChatTitle,
+    headerChatTitle,
     newHeaderMeters,
     observeHeaderFit,
 } from "./header-fit";

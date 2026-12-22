@@ -51,7 +51,13 @@ const lineExpression = (value) => {
 
 // The only responsive/contextual line aliases are shared with layout calculations.
 // Their definitions must themselves use central tokens, including every override.
-const aliases = new Set(["--mn-sheet-title-line", "--mn-pending-field-line-phone", "--mn-field-line-phone", "--mn-pending-head-meta-lh", "--mn-message-line"]);
+const aliases = new Set([
+    "--mn-sheet-title-line",
+    "--mn-pending-field-line-phone",
+    "--mn-field-line-phone",
+    "--mn-pending-head-meta-lh",
+    "--mn-message-line",
+]);
 // Message text runs at 1.6, above every shared ratio (the chat ratio is 1.42, relaxed 1.5). Its one
 // definition is a literal until the shared tokens carry a message ratio.
 const localLines = [["rich-text.pcss", '[data-look="new"]', "--mn-message-line", "1.6"]];
@@ -62,11 +68,6 @@ const lineValue = (v) =>
 // Icon/emoji/avatar drawing sizes, not text roles. Exact file, selector and value,
 // so a new unrelated declaration cannot silently opt out of the type scale.
 const geometrySizes = [
-    [
-        "chats/chat-list.pcss",
-        '[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar',
-        "var(--matron-size-avatar-initial)",
-    ],
     [
         "chats/chat-screen.pcss",
         '[data-look="new"].mj_ChatView_body .mn_ChatAvatar_room',

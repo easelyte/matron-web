@@ -12,7 +12,6 @@ Please see LICENSE files in the repository root for full details.
    Local values below preserve the existing filter geometry and tints. */
 
 [data-look="new"].mj_ConversationListPanel {
-    --mn-pending-avatar: var(--matron-size-avatar);
     --mn-pending-section-tracking: var(--matron-tracking-section-em);
 
     --mn-needs-tint: var(--matron-tint-needs-you-light);
@@ -235,9 +234,7 @@ Please see LICENSE files in the repository root for full details.
    Reserve a full label em per digit (a conservative bound on the count's width). */
 [data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow) {
     display: grid;
-    grid-template-columns:
-        calc(var(--mn-pending-avatar) + var(--matron-space-3) + var(--matron-space-6))
-        minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     column-gap: var(--matron-space-7);
     --mn-subs-width: max(
         var(--mn-subs-min, 0px),
@@ -263,6 +260,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     line-height: var(--matron-line-body-ratio);
+    text-align: start;
 }
 
 [data-look="new"] .mn_ChatRow:hover {
@@ -274,127 +272,72 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--mn-select-shadow);
 }
 
-/* Avatar: the box's initial in the box colour on a tint of it; a pin shows its mark. */
-[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar {
-    position: relative;
-    display: inline-flex;
-    width: var(--mn-pending-avatar);
-    height: var(--mn-pending-avatar);
-    align-items: center;
-    justify-content: center;
-    margin-top: var(--matron-space-optical-inset);
-    border-radius: 50%;
-    background: color-mix(
-        in srgb,
-        var(--mn-box, var(--matron-text-secondary)) var(--matron-tint-row-selected),
-        var(--matron-surface-card)
-    );
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
-    color: var(--mn-box, var(--matron-text-secondary));
-    font-size: var(--matron-size-avatar-initial);
-    font-weight: var(--matron-weight-semibold);
-    line-height: var(--matron-line-tight-ratio);
-}
-
-[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar svg {
-    width: var(--matron-type-bar);
-    height: var(--matron-type-bar);
-}
-
-[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_pin {
-    background: var(--matron-surface-card);
-    color: var(--matron-text-secondary);
-    font-size: var(--matron-type-body);
-}
-
-[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_room {
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-secondary);
-}
-
-[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar.mn_CoordinatorAvatar {
-    color: var(--matron-accent-fill);
-    background: var(--matron-surface-selected);
-}
-
-[data-look="new"].mj_ConversationListPanel .mn_CoordinatorGlyph_eye {
-    fill: var(--matron-surface-selected);
-}
-
-/* The running ring: a gap, then a 1.5px ring whose top is the working colour, turning slowly. */
-[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_running::after {
-    position: absolute;
-    inset: calc(-1 * var(--matron-space-running-ring-gap));
-    border: var(--matron-border-running-ring) solid color-mix(in srgb, var(--matron-status-working) 25%, transparent);
-    border-top-color: var(--matron-status-working);
-    border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
-    border-radius: 50%;
-    animation: mn_ChatRing var(--matron-duration-running-ring-seconds) linear infinite;
-    content: "";
-}
-
-/* Working in the background (the turn ended, a background subagent or command still runs): the
-   same ring, quieter — a fainter arc that does not turn. */
-[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_background::after {
-    border-color: color-mix(in srgb, var(--matron-status-working) 20%, transparent);
-    border-top-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
-    border-right-color: color-mix(in srgb, var(--matron-status-working) 35%, transparent);
-    animation: none;
-}
-
-@keyframes mn_ChatRing {
-    to {
-        transform: rotate(1turn);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_running::after {
-        border-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
-        animation: none;
-    }
-    [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_background::after {
-        border-color: color-mix(in srgb, var(--matron-status-working) 35%, transparent);
-    }
-}
-
 [data-look="new"] .mn_ChatRow_text {
     display: grid;
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     grid-row: 1;
     grid-template-columns: subgrid;
     row-gap: 0;
     min-width: 0;
 }
 
+[data-look="new"] :is(.mn_ChatRow_title, .mn_ChatRow_meta, .mn_ChatRow_preview) {
+    grid-column: 1;
+}
+
 /* Only the title is bold. */
 [data-look="new"] .mn_ChatRow_title {
-    grid-column: 1;
-    overflow-wrap: anywhere;
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
     font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-compact-ratio);
 }
 
-[data-look="new"] .mn_ChatRow_meta {
-    grid-column: 1;
-    display: flex;
-    overflow: hidden;
+[data-look="new"] :is(.mn_ChatRow_titleLabel, .mn_ChatRow_box, .mn_ChatRow_preview, .mn_ChatRow_mission) {
     min-width: 0;
-    flex-wrap: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_ChatRow_glyph {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-type-bar);
+    height: var(--matron-type-bar);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-bar);
+}
+
+[data-look="new"] .mn_ChatRow_glyph svg {
+    width: 100%;
+    height: 100%;
+}
+
+[data-look="new"] :is(.mn_ChatRow_meta, .mn_ChatRow_preview) {
+    margin-top: var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_ChatRow_meta {
+    display: flex;
+    min-width: 0;
     align-items: center;
     gap: var(--matron-space-1) var(--matron-space-5);
     white-space: nowrap;
-    margin-top: var(--matron-space-1);
     min-height: calc(var(--matron-type-meta) * 1.3);
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-meta);
     line-height: var(--matron-line-compact-ratio);
 }
 
-/* Keep the state and box ahead of the backend and mission. Allow an exceptionally
-   long box to take the whole available line, leaving only the inter-item gaps. */
-[data-look="new"] .mn_ChatRow_state {
+[data-look="new"] :is(.mn_ChatRow_state, .mn_ChatRow_separator) {
     flex: none;
+}
+
+[data-look="new"] .mn_ChatRow_state {
     width: var(--matron-size-dot);
     height: var(--matron-size-dot);
     box-sizing: border-box;
@@ -411,48 +354,29 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
 }
 
+[data-look="new"] .mn_ChatRow_state_background {
+    border: var(--matron-border-hair) solid var(--matron-status-working);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-look="new"] .mn_ChatRow_state_running {
+        --mn-pulse: 0 0 0 var(--matron-space-2) color-mix(in srgb, var(--matron-status-working) 24%, transparent);
+        animation: mn_ChatRowPulse var(--matron-duration-running-ring-seconds) ease-in-out infinite;
+    }
+}
+
+@keyframes mn_ChatRowPulse {
+    50% {
+        box-shadow: var(--mn-pulse);
+    }
+}
+
 [data-look="new"] .mn_ChatRow_box {
-    display: inline-flex;
-    flex: none;
-    min-width: 0;
-    max-width: calc(100% - var(--matron-size-dot) - var(--mn-meta-gaps, 1) * var(--matron-space-5));
     font-weight: var(--matron-weight-medium);
 }
 
-[data-look="new"] .mn_ChatRow_meta:has(.mn_ChatRow_agent) {
-    --mn-meta-gaps: 2;
-}
-
-@media (min-width: 701px) {
-    [data-look="new"] .mn_ChatRow_meta:has(.mn_ChatRow_mission) {
-        --mn-meta-gaps: 2;
-    }
-
-    [data-look="new"] .mn_ChatRow_meta:has(.mn_ChatRow_mission):has(.mn_ChatRow_agent) {
-        --mn-meta-gaps: 3;
-    }
-}
-
-[data-look="new"] .mn_ChatRow_agent {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-[data-look="new"] .mn_ChatRow_box span {
-    overflow: hidden;
-    min-width: 0;
-    text-overflow: ellipsis;
-}
-
-[data-look="new"] .mn_ChatRow_preview {
-    grid-column: 1;
-    overflow: hidden;
-    margin-top: var(--matron-space-1);
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-meta);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+[data-look="new"] .mn_ChatRow_meta:has(.mn_ChatRow_mission) .mn_ChatRow_box {
+    max-width: 65%;
 }
 
 [data-look="new"] .mn_ChatRow_unread .mn_ChatRow_preview {
@@ -460,7 +384,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatRow_side {
-    grid-column: 3;
+    grid-column: 2;
     grid-row: 1;
     display: flex;
     flex-direction: column;
@@ -573,9 +497,9 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"] .mn_ChatRow_subs_button {
     position: absolute;
-    grid-column: 3 / 4;
+    grid-column: 2 / 3;
     grid-row: 1 / 2;
-    right: calc(var(--matron-space-3) + var(--matron-space-6));
+    inset-inline-end: calc(var(--matron-space-3) + var(--matron-space-6));
     bottom: calc(var(--matron-space-5) + var(--matron-type-meta) * var(--matron-line-body-ratio) / 2);
     transform: translateY(50%);
     background: transparent;
@@ -591,8 +515,8 @@ Please see LICENSE files in the repository root for full details.
 /* With no preview and real badges on the last line, use the text column's right edge
    rather than cover the badges. */
 [data-look="new"] .mn_ChatRow_subs_besideBadges {
-    grid-column: 2 / 3;
-    right: 0;
+    grid-column: 1 / 2;
+    inset-inline-end: 0;
 }
 
 [data-look="new"] .mn_ChatRow_subs_running {
@@ -610,7 +534,7 @@ Please see LICENSE files in the repository root for full details.
         position: absolute;
         width: max(100%, var(--matron-height-glass));
         height: var(--matron-height-glass);
-        right: 0;
+        inset-inline-end: 0;
         /* Keep the full hit target inside the row, even on its last line. */
         bottom: calc(-1 * var(--matron-space-4));
     }
@@ -682,17 +606,8 @@ Please see LICENSE files in the repository root for full details.
 /* The mission sits in the meta line, as its last item, and truncates when the row is narrow. */
 /* The meta line stays on one line: the mission takes what is left and ends in an ellipsis. */
 [data-look="new"] .mn_ChatRow_mission {
-    display: block;
     flex: 0 1000 auto;
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--matron-weight-regular);
-    line-height: var(--matron-line-compact-ratio);
 }
 
 [data-look="new"] .mn_ChatRow_mission_link {
@@ -748,8 +663,7 @@ Please see LICENSE files in the repository root for full details.
         display: inline-flex;
     }
 
-    [data-look="new"] .mn_ChatList_newText,
-    [data-look="new"] .mn_ChatRow_mission {
+    [data-look="new"] .mn_ChatList_newText {
         display: none;
     }
 }
@@ -851,9 +765,4 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"] .mn_ChatList_newText {
     line-height: var(--matron-line-body-ratio);
-}
-
-[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar:has(> .mj_AvatarImage) {
-    background: transparent;
-    box-shadow: none;
 }

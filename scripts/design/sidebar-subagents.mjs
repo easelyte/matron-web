@@ -89,7 +89,7 @@ try {
                             statusVisible:
                                 meta.firstElementChild.getAttribute("role") === "img" &&
                                 visible(meta.querySelector(".mn_ChatRow_state"), bounds),
-                            agentGone: meta.querySelector(".mn_ChatRow_agent").clientWidth <= 1,
+                            noModel: !meta.querySelector(".mn_ChatRow_agent"),
                             badgesVisible:
                                 !!badges &&
                                 [...badges.children].every((child) => visible(child, el.getBoundingClientRect())) &&
@@ -97,7 +97,7 @@ try {
                         };
                     });
                     check(metrics.oneLine, name + ": single meta line");
-                    check(metrics.ellipsis && metrics.agentGone, name + ": box ellipsis only after agent gives way");
+                    check(metrics.ellipsis && metrics.noModel, name + ": box ellipsis without a model label");
                     check(metrics.statusVisible && metrics.badgesVisible, name + ": status and badges visible");
                     check(
                         (await longRow.locator(".mn_ChatRow_unreadCount").count()) === 1 &&

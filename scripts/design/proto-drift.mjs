@@ -526,16 +526,11 @@ function read({ roles, properties }) {
                 role === "caption-width" ? r.width > e.previousElementSibling.getBoundingClientRect().width + 1 : null,
             statusOrder:
                 role === "chat-status-order"
-                    ? [...e.children].map((x) =>
-                          x.classList.contains("mn_ChatRow_state")
-                              ? "state"
-                              : x.classList.contains("mn_ChatRow_box")
-                                ? "box"
-                                : x.classList.contains("mn_ChatRow_agent")
-                                  ? "agent"
-                                  : x.classList.contains("mn_ChatRow_mission")
-                                    ? "mission"
-                                    : "other",
+                    ? [...e.children].map(
+                          (x) =>
+                              ["state", "box", "separator", "agent", "mission"].find((part) =>
+                                  x.classList.contains("mn_ChatRow_" + part),
+                              ) ?? "other",
                       )
                     : null,
             countPosition: role === "chat-subagent-count" ? countPosition() : null,
@@ -648,6 +643,22 @@ function equal(key, actual, expected) {
 // Known open drift: match both sides of the recorded difference, never blanket-ignore a role.
 // A subsequent change to either value beyond the check tolerance is still a failure.
 const knownDrift = {
+    "chats/row-title/x": {
+        reason: "Option A aligns the title with the row padding",
+        values: { mac: [58, 12], iphone: [58, 12] },
+    },
+    "chats/chat-status-order/statusOrder": {
+        reason: "Option A uses a box and mission separator without a model label",
+        values: Object.fromEntries(
+            ["mac", "iphone"].map((platform) => [
+                platform,
+                [
+                    ["state", "box", "agent", "mission"],
+                    ["state", "box", "separator", "mission"],
+                ],
+            ]),
+        ),
+    },
     "subagent/title/fontSize": { reason: "type roles: phone sheet title 15px", values: { iphone: [20, 15] } },
 };
 // Message text moved to a 1.6 line-height after this reference was exported; the prototype has
