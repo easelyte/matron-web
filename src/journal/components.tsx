@@ -204,7 +204,7 @@ import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationR
 import { openingTap, type OpeningTap, trackOpeningPointer, useDismissablePopover } from "./use-dismissable-popover";
 import { useMinuteClock } from "./use-minute-clock";
 import { useSessionStatusSheet } from "./new/chats/use-session-status-sheet";
-import { displayTitle, TaggedTitle } from "./SessionTag";
+import { displayRawTitle, displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
@@ -933,22 +933,25 @@ export function MessageSearchResults({
                 )
             ) : (
                 <ul className="mj_SearchHitList" role="list" aria-label="Message search results">
-                    {hits.map((hit) => (
-                        <li key={`${hit.convo_id}:${hit.seq}`} role="listitem">
-                            <button
-                                type="button"
-                                className="mj_SearchHit"
-                                onClick={() => onSelect(hit)}
-                                aria-label={`Open conversation ${hit.title || "Untitled"}`}
-                            >
-                                <span className="mj_SearchHit_top">
-                                    <span className="mj_SearchHit_title">{hit.title || "Untitled"}</span>
-                                    <span className="mj_SearchHit_time">{formatRelativeDay(hit.ts, now)}</span>
-                                </span>
-                                <span className="mj_SearchHit_snippet">{renderSnippet(hit.snippet)}</span>
-                            </button>
-                        </li>
-                    ))}
+                    {hits.map((hit) => {
+                        const title = displayRawTitle(hit.title?.trim() || "") || "Untitled";
+                        return (
+                            <li key={`${hit.convo_id}:${hit.seq}`} role="listitem">
+                                <button
+                                    type="button"
+                                    className="mj_SearchHit"
+                                    onClick={() => onSelect(hit)}
+                                    aria-label={`Open conversation ${title}`}
+                                >
+                                    <span className="mj_SearchHit_top">
+                                        <span className="mj_SearchHit_title">{title}</span>
+                                        <span className="mj_SearchHit_time">{formatRelativeDay(hit.ts, now)}</span>
+                                    </span>
+                                    <span className="mj_SearchHit_snippet">{renderSnippet(hit.snippet)}</span>
+                                </button>
+                            </li>
+                        );
+                    })}
                 </ul>
             )}
         </div>
@@ -999,8 +1002,6 @@ interface ConversationRowProps {
     collapsedUnread: boolean;
     agents: ClientState["agents"];
     coordinator?: boolean;
-    client?: MatronJournalClient;
-    boxAvatar?: string | null;
     actions: ConversationRowActions;
 }
 
@@ -1030,8 +1031,6 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedUnread,
     agents,
     coordinator,
-    client,
-    boxAvatar,
     actions,
 }: ConversationRowProps): React.ReactElement {
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
@@ -1039,14 +1038,11 @@ const ConversationRow = React.memo(function ConversationRow({
     const preview = developerView
         ? snippetText(conversation.snippet)
         : previewLine({ ...conversation, worker: workerKind(conversation) });
-    // The new Chats look draws its own row (box avatar, running ring, state line, time on the right).
     const chatsSkin = useContext(ChatsLookContext);
-    const name = chatsSkin && coordinator ? "Coordinator" : pin ? pin.label : conversationTitle(conversation);
     if (chatsSkin && !isSubagent) {
         return (
             <chatsSkin.ChatRow
                 conversation={conversation}
-                name={name}
                 pin={pin}
                 pinned={pinned}
                 selected={selected}
@@ -1065,12 +1061,11 @@ const ConversationRow = React.memo(function ConversationRow({
                 preview={preview}
                 agents={agents}
                 coordinator={coordinator}
-                client={client}
-                boxAvatar={boxAvatar}
                 actions={actions}
             />
         );
     }
+    const name = pin?.label ?? displayTitle(conversation);
     return (
         <div className="mj_ConversationListItem_wrapper" role="listitem">
             <button
@@ -1298,7 +1293,7 @@ function ConversationListView({
             nextOutcomes.set(conversation.id, outcome);
             const previous = childOutcomesRef.current.get(conversation.id);
             if (previous !== undefined && previous !== outcome) {
-                changes.push(`${conversationTitle(conversation)}, ${accessibleOutcome(outcome)}`);
+                changes.push(`${displayTitle(conversation)}, ${accessibleOutcome(outcome)}`);
             }
         }
         childOutcomesRef.current = nextOutcomes;
@@ -1874,10 +1869,6 @@ function ConversationListView({
                 developerView={developerView}
                 agents={chatAgents}
                 coordinator={conversation.id === coordinatorId}
-                client={client}
-                boxAvatar={
-                    conversation.agent_device_id == null ? undefined : state.boxAvatars?.[conversation.agent_device_id]
-                }
                 actions={rowActions}
             />
         );
@@ -3516,7 +3507,7 @@ function HeaderOverflowMenu({
                         ...(targetStatus?.context && !coordinator ? (["compact"] as const) : []),
                         ...(rooms.length && !coordinator ? (["rooms"] as const) : []),
                     ],
-                    title: conversationTitle(conversation),
+                    title: chatsSkin.headerChatTitle(state, conversation),
                 }).hidden;
     const [routinesOpen, setRoutinesOpen] = useState(false);
     const [shareMode, setShareMode] = useState<"pick" | "info" | null>(null);
@@ -4400,6 +4391,7 @@ export function MissionChip({
     conversation,
     links,
     glyph,
+    displayedTitle = conversation.title,
     compactName = false,
     inMeta = false,
     fit,
@@ -4408,6 +4400,7 @@ export function MissionChip({
     client: MatronJournalClient;
     conversation: Conversation;
     links: readonly ConversationMissionLink[];
+    displayedTitle?: string;
     /** The header has shed its inline usage bars, as in the prototype. */
     compactName?: boolean;
     /** The phone's regular chat lets the subtitle flex row size the chip. */
@@ -4433,7 +4426,7 @@ export function MissionChip({
         panel.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     }, [open, newLook]);
 
-    const label = chipLabel(links, conversation.title);
+    const label = chipLabel(links, displayedTitle);
     const chipFit = useChipFit(openerRef, label?.name ?? null, newLook, compactName, inMeta);
     if (!label) return null;
     const sections = missionSections(links);
@@ -4563,14 +4556,15 @@ function ChatHeader({
     const phone = phoneWide && window.innerWidth <= SHELL_PHONE_MAX;
     const rootPage = useLook("shell") === "new" && shellTab(state) === "coordinator" && !phoneWide;
     const controlsFolded = collapse.controlsFolded === true;
-    const title = conversation ? displayTitle(conversation) : "Conversation";
     const status = state.sessionStatus;
     const context = status?.context;
     const runState = conversation?.session_state;
     const limits = status?.limits?.filter((limit) => limit.label.trim());
     // The new Chats look reads Week over Fable; the current look's grid reads Fable over Week.
     const skin = useContext(ChatsLookContext);
-    const namedTitle = conversation && skin?.namedChatTitle(state, conversation.id);
+    const title = conversation
+        ? (skin?.headerChatTitle(state, conversation) ?? displayTitle(conversation))
+        : "Conversation";
     const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
     const meters = skin ? skin.newHeaderMeters(builtMeters) : builtMeters;
     const effortLabel = sessionEffortLabel(status);
@@ -4782,6 +4776,7 @@ function ChatHeader({
             conversation={conversation}
             links={missionLinks}
             glyph={skin && <skin.MissionGlyph />}
+            displayedTitle={skin ? title : undefined}
             compactName={narrow && hasMeters}
             inMeta={regularPhone}
             fit={desktop ? fitProps("mission") : undefined}
@@ -4794,14 +4789,8 @@ function ChatHeader({
             onBack={rootPage ? undefined : backToProject ? shellNavigation.back : () => client.clearSelection()}
             backLabel={backToProject ? "Back to project" : "Back to conversations"}
             title={title}
-            // The new look's avatar carries the box, so its title goes without the box tag and the
-            // bridge's marker emoji.
             titleNode={
-                conversation && !skin ? (
-                    <TaggedTitle conversation={conversation} agents={state.agents} />
-                ) : conversation ? (
-                    (namedTitle ?? (splitTitle(conversationTitle(conversation)).title || title))
-                ) : undefined
+                conversation && !skin ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined
             }
             // A phone's chat header goes without the avatar: Usage opens the status sheet, and the busy dot
             // sits before the box name. The Coordinator keeps its avatar and its tap.
@@ -5114,7 +5103,7 @@ function SubChatHeader({
 }): React.ReactElement {
     const selected = client.selectedConversation();
     const skin = useContext(ChatsLookContext);
-    const namedTitle = selected && skin?.namedChatTitle(state, selected.id);
+    const title = selected ? (skin?.headerChatTitle(state, selected) ?? displayTitle(selected)) : "Subagent";
     const status = state.sessionStatus;
     const limits = status?.limits?.filter((limit) => limit.label.trim());
     const meters = buildUsageMeters(status, limits, boxVitalsOf(state, selected));
@@ -5151,10 +5140,8 @@ function SubChatHeader({
             mode="child"
             onBack={goBack}
             backLabel="Back to parent"
-            title={selected ? displayTitle(selected) : "Subagent"}
-            titleNode={
-                namedTitle ?? (selected ? <TaggedTitle conversation={selected} agents={state.agents} /> : undefined)
-            }
+            title={title}
+            titleNode={selected && !skin ? <TaggedTitle conversation={selected} agents={state.agents} /> : undefined}
             titleGlyph={<V6Icon name={skin ? "branch" : "helper"} />}
             titleBadge={<span className="mj_HeaderSubagentBadge">subagent</span>}
             subtitle={
@@ -10257,7 +10244,7 @@ export function SubagentStrip({
                         className="mj_SubagentBack"
                         type="button"
                         title="Back to the parent conversation (Esc)"
-                        aria-label={`Back to ${conversationTitle(parent)}`}
+                        aria-label={`Back to ${displayTitle(parent)}`}
                         onClick={() => void client.selectConversation(parent.id)}
                     >
                         <ChevronLeftIcon className="mj_SubagentBack_icon" aria-hidden="true" />
@@ -10291,7 +10278,7 @@ export function SubagentStrip({
                             <div key={child.id} role="listitem" className="mj_SubagentPill_wrapper">
                                 <button
                                     className={className}
-                                    aria-label={`Open subagent ${conversationTitle(child)}, ${outcomeStatus}`}
+                                    aria-label={`Open subagent ${displayTitle(child)}, ${outcomeStatus}`}
                                     aria-current={isCurrent || inPane ? "true" : undefined}
                                     disabled={isCurrent}
                                     onClick={() => client.openSubChat(child.id)}

@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
  * client, so leaving the page and coming back shows them again.
  */
 
+import { displayRawTitle } from "../SessionTag";
 import { snippetText } from "../plain-text";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
@@ -173,7 +174,7 @@ export function SearchPage({ client, state }: { client: MatronJournalClient; sta
                                 <HitRow
                                     key={c.id}
                                     icon={<ConversationsIcon />}
-                                    title={c.title || "Untitled"}
+                                    title={displayRawTitle(c.title.trim()) || "Untitled"}
                                     subtitle={c.snippet ? snippetText(c.snippet) : null}
                                     onOpen={() => void client.selectConversation(c.id)}
                                 />
@@ -304,7 +305,7 @@ function ChatRow({ chat, client }: { chat: GlobalSearchChat; client: MatronJourn
     return (
         <HitRow
             icon={<ConversationsIcon />}
-            title={`${chat.title || "Untitled"}${count}`}
+            title={`${displayRawTitle(chat.title?.trim() || "") || "Untitled"}${count}`}
             subtitle={renderSnippet(chat.top.excerpt)}
             onOpen={() => client.openGlobalSearchChat(chat)}
         />

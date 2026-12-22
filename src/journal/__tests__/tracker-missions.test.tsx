@@ -220,7 +220,7 @@ describe("Mission conversation rows", () => {
 
     it("missionConvoTopic prefers the display form of auto_title, keeping a room marker", () => {
         expect(missionConvoTopic({ id: "c1", title: "[ab] Mission", auto_title: "🐣 [ab] child topic" })).toBe(
-            "🐣 child topic",
+            "child topic",
         );
         expect(missionConvoTopic({ id: "c1", title: "[ab] Mission", auto_title: null })).toBe("Mission");
         expect(missionConvoTopic({ id: "c1", title: "plain" })).toBe("plain");

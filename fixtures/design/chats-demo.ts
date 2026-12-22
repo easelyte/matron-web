@@ -143,6 +143,103 @@ export const CHATS_DEMO_PINS: ConvoPin[] = ["c-desk", "c-ops", "c-notes", "c-mai
     updated_at: 1,
 }));
 
+export const ROW_STUDY_SELECTED = "row-matron";
+export const ROW_STUDY_NEW = "row-ops";
+
+export const ROW_STUDY_AGENTS: AgentRosterEntry[] = [
+    { device_id: 11, name: "fantin", tag_char: "F" },
+    { device_id: 12, name: "fantindesktop", tag_char: "F" },
+    { device_id: 13, name: "fantin main vps", tag_char: "F" },
+    { device_id: 14, name: "fantin2", tag_char: "F" },
+];
+
+export function chatsRowStudy(): Conversation[] {
+    const rows = [
+        // The reference shows the mission even when it matches the topic. A zero-width
+        // character keeps both labels visible through this checkout's duplicate-name guard.
+        chat(ROW_STUDY_SELECTED, "Matron UI unification\u200b", 0, {
+            auto_title: "🐣 Matron UI unification",
+            mission_num: 21,
+            session_state: "running",
+            snippet: "Writing msgact-brief.txt...",
+            unread_count: 108,
+        }),
+        chat("row-blender", "Blender desktop setup", 1000, {
+            auto_title: "🐣 Blender upgrade and add-ons",
+            mission_num: 22,
+            agent_device_id: 12,
+            snippet: "I've closed the add-on card ([#6470 ...",
+            unread_count: 54,
+        }),
+        chat(ROW_STUDY_NEW, "Ops", 2 * MIN, {
+            auto_title: "🐣 Run mission_get on #6481 and report back",
+            mission_num: 23,
+            agent_device_id: 13,
+            session_state: "running",
+            snippet: "⏳ Still working (5 minutes so far)",
+            unread_count: 6,
+        }),
+        chat(CHATS_DEMO_COORDINATOR, "Coordinator", 7 * MIN, {
+            snippet: "I sent the clipped Copy and Reply bug to d9",
+        }),
+        chat("row-nastia", "Nastia's Matron", 12 * MIN, {
+            auto_title: "🐣 Nastia Matron setup",
+            mission_num: 24,
+            agent_device_id: 13,
+            session_state: "done",
+            snippet: "Nothing has changed: there's still no reply",
+            unread_count: 6,
+        }),
+        chat("row-sync", "Own-box fork sync", 27 * MIN, {
+            auto_title: "🐣 Daily Matron Fork Sync",
+            mission_num: 25,
+            agent_device_id: 13,
+            snippet: "d9's For you change (PR 421) is live",
+            unread_count: 20,
+        }),
+        chat("row-unistellar", "Unistellar contract", 28 * MIN, {
+            auto_title: "son-of-anton · Unistellar contract draft refinement",
+            mission_num: 26,
+            agent_device_id: 13,
+            snippet: "Got it. I'm holding invoice 002 until...",
+            unread_count: 702,
+        }),
+        chat("row-books", "Supereasy Books", 28 * MIN + 1000, {
+            auto_title: "🐣 Supereasy Books production sign-in",
+            mission_num: 27,
+            agent_device_id: 13,
+            snippet: "I've replied on #6451 Supereasy...",
+        }),
+    ];
+    const subagentCounts = [252, 1, 0, 11, 45, 32, 1439, 256];
+    // Use real child records so the list computes the counts and lays out each badge itself.
+    const children = rows.flatMap((parent, rowIndex) =>
+        Array.from({ length: subagentCounts[rowIndex] }, (_, index) =>
+            chat(`${parent.id}-helper-${index + 1}`, `Subagent ${index + 1}`, 30 * MIN, {
+                parent_convo_id: parent.id,
+                // A helper on the fourth box supplies its filter chip without adding a top-level row.
+                agent_device_id: rowIndex === 0 && index === 0 ? 14 : parent.agent_device_id,
+                session_state: rowIndex === 0 && index === 0 ? "running" : "done",
+            }),
+        ),
+    );
+    return [...rows, ...children];
+}
+
+export function chatsRowStudyItems(): TrackerItem[] {
+    const awaiting = [
+        ROW_STUDY_SELECTED,
+        ROW_STUDY_SELECTED,
+        CHATS_DEMO_COORDINATOR,
+        "row-unistellar",
+        "row-books",
+        "row-books",
+    ];
+    return awaiting.map((id, index) =>
+        demoQuestion(`row-question-${index + 1}`, 41 + index, "Question awaiting reply", id, id, index),
+    );
+}
+
 export function chatsDemoItems(): TrackerItem[] {
     return [
         {

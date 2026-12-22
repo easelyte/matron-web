@@ -87,7 +87,7 @@ export {
     headerBoxName,
     headerMeterColumns,
     headerMeterWord,
-    namedChatTitle,
+    headerChatTitle,
     newHeaderMeters,
     observeHeaderFit,
 } from "./header-fit";

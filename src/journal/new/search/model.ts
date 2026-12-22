@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * same fields, the same request, the same order as the current Search page.
  */
 
+import { displayRawTitle } from "../../SessionTag";
 import { snippetText } from "../../plain-text";
 import { snippetBeyondTitle } from "../../tracker/SearchPage";
 import type {
@@ -132,7 +133,7 @@ export function conversationRow(conversation: Conversation): SearchRow {
     return {
         key: `conversation:${conversation.id}`,
         icon: "chat",
-        title: { plain: conversation.title || "Untitled" },
+        title: { plain: displayRawTitle(conversation.title.trim()) || "Untitled" },
         meta: conversation.snippet ? { plain: snippetText(conversation.snippet) } : null,
         why: null,
         target: { kind: "conversation", id: conversation.id },
@@ -165,7 +166,7 @@ export function chatRow(chat: GlobalSearchChat): SearchRow {
     return {
         key: `chat:${chat.convo_id}`,
         icon: "chat",
-        title: { plain: `${chat.title || "Untitled"}${count}` },
+        title: { plain: `${displayRawTitle(chat.title?.trim() || "") || "Untitled"}${count}` },
         meta: { marked: chat.top.excerpt },
         why: null,
         target: { kind: "chat", chat },

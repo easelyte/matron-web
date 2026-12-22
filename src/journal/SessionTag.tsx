@@ -18,16 +18,25 @@ import React from "react";
 import { boxTint, sessionTag, splitTitle } from "./boxes";
 import { conversationTitle, type AgentRosterEntry, type Conversation } from "./types";
 
-/** The title to display: the bridge's "[ab] " short peeled off; the marker (🐣, ↔️) stays with
- *  the title, as on the Mac, since the web renders no room tag that would replace it. */
+/** The title to display with its room marker and without the bridge's session short. */
 export function displayTitle(conversation: Conversation): string {
     return displayRawTitle(conversationTitle(conversation));
 }
 
 /** displayTitle for a bare title string (a mission's conversation row, a bridge `auto_title`). */
 export function displayRawTitle(raw: string): string {
-    const { marker, title } = splitTitle(raw);
-    return title ? marker + title : raw;
+    const display = raw.replace(/^🐣\uFE0F?(?:\s+|$)/u, "");
+    const { marker, title } = splitTitle(display);
+    return title ? marker + title : display;
+}
+
+/** The new Chats title, using the chat topic when the snapshot has both a topic and a mission. */
+export function chatTopicTitle(conversation: Conversation): string {
+    const original = conversationTitle(conversation);
+    const topic = displayRawTitle(conversation.auto_title?.trim() ?? "");
+    if (!topic) return displayRawTitle(original) || conversation.id;
+    const { marker } = splitTitle(original);
+    return (marker !== "🐣 " && !splitTitle(topic).marker ? marker : "") + topic;
 }
 
 export function SessionTagMark({ tag }: { tag: { letter: string; name: string; short?: string } }): React.ReactElement {

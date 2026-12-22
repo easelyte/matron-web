@@ -97,9 +97,7 @@ describe("sidebar rows", () => {
         expect(
             (tag.querySelector(".mj_SessionTag_letter") as HTMLElement).style.getPropertyValue("--mj-box-light"),
         ).toMatch(/^#[0-9a-f]{6}$/);
-        expect(row().querySelector('[data-testid="conversation-name"]')?.textContent).toBe(
-            "A:53 🐣 Restart of mission",
-        );
+        expect(row().querySelector('[data-testid="conversation-name"]')?.textContent).toBe("A:53 Restart of mission");
     });
 
     it("shows the bare title with no tag for a single box, still without the [short] prefix", async () => {
@@ -107,7 +105,7 @@ describe("sidebar rows", () => {
             signedInClient([convo("c1", { title: "🐣 [53] Restart of mission", agent_device_id: 1 })], [TWO_BOXES[0]]),
         );
         expect(row().querySelector(".mj_SessionTag")).toBeNull();
-        expect(row().querySelector('[data-testid="conversation-name"]')?.textContent).toBe("🐣 Restart of mission");
+        expect(row().querySelector('[data-testid="conversation-name"]')?.textContent).toBe("Restart of mission");
     });
 
     it("puts the snippet and the relative time on one meta line", async () => {
@@ -149,7 +147,7 @@ describe("sidebar rows", () => {
             ),
         );
         const heading = container.querySelector(".mj_ChatHeader_heading")!;
-        expect(heading.textContent).toContain("🐣 matron-web · deploy");
+        expect(heading.textContent).toContain("matron-web · deploy");
         expect(heading.textContent).not.toContain("[dc]");
         expect(heading.querySelector(".mj_SessionTag_short")?.textContent).toBe("dc");
         const pill = container.querySelector(".mj_SubagentPill_name")!;

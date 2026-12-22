@@ -167,7 +167,7 @@ describe("chats list, new look", () => {
     const tab = (key: string): HTMLButtonElement =>
         container.querySelector<HTMLButtonElement>(`.mn_ChatTabs_tab[data-tab="${key}"]`)!;
 
-    it("uses disconnected account devices for missing roster names, but not for rooms or the Coordinator", async () => {
+    it("uses roster and durable box names for chats and the Coordinator, and puts the room state inline", async () => {
         await render(
             signedInClient(
                 [
@@ -200,18 +200,17 @@ describe("chats list, new look", () => {
         const chip = (id: string): Element | null => row(id).querySelector(".mn_ChatRow_box");
         expect(chip("live")?.textContent).toBe("box-a");
         expect(chip("offline")?.textContent).toBe("box-b");
-        expect(row("offline").querySelector(".mn_ChatAvatar")?.textContent).toBe("B");
-        expect(row("offline").querySelector(".mn_ChatAvatar")?.getAttribute("data-box")).toBe(
-            chip("offline")?.getAttribute("data-box"),
-        );
         expect(chip("deleted")?.textContent).toBe("cedar");
-        expect(row("deleted").querySelector(".mn_ChatAvatar")?.textContent).toBe("C");
-        expect(row("deleted").querySelector(".mn_ChatAvatar")?.getAttribute("data-box")).toBe(
-            chip("deleted")?.getAttribute("data-box"),
-        );
         expect(chip("missing")).toBeNull();
         expect(chip("legacy")).toBeNull();
-        expect(chip("coord")).toBeNull();
+        expect(chip("coord")?.textContent).toBe("box-b");
+        expect([...row("coord").querySelectorAll(".mn_ChatRow_meta > *")].map((part) => part.textContent)).toEqual([
+            "",
+            "Claude",
+            "·",
+            "box-b",
+        ]);
+        expect(row("coord").getAttribute("aria-label")).toContain("Waiting for you, on box-b");
         const coordDot = row("coord").querySelector(".mn_ChatRow_meta")?.firstElementChild;
         expect(coordDot?.getAttribute("role")).toBe("img");
         expect(coordDot?.getAttribute("aria-label")).toBe("Waiting for you");
@@ -220,7 +219,8 @@ describe("chats list, new look", () => {
         );
         await act(async () => tab("rooms").click());
         expect(chip("room")).toBeNull();
-        expect(row("room").querySelector(".mn_ChatRow_meta")?.firstElementChild?.getAttribute("role")).toBe("img");
+        expect(row("room").querySelector(".mn_ChatRow_meta")).toBeNull();
+        expect(row("room").querySelector(".mn_ChatRow_title")?.firstElementChild?.getAttribute("role")).toBe("img");
         await act(async () => tab("all").click());
         const deletedFilter = [...panel().querySelectorAll<HTMLButtonElement>(".mn_BoxFilter_chip")].find(
             (element) => element.textContent === "cedar",
@@ -253,12 +253,20 @@ describe("chats list, new look", () => {
     });
 
     it("adds a pin icon only to the new look's pinned label", async () => {
-        await render(signedInClient([convo("p1")], { journalPins: [pin("p1", 0)] }));
+        await render(
+            signedInClient([convo("p1"), convo("p2")], {
+                journalPins: [pin("p1", 0), { ...pin("p2", 1), emoji: "📌" }],
+            }),
+        );
         const label = () => panel().querySelector('section[aria-label="Pinned"] .mj_ConversationListGroup_label')!;
         expect(label().querySelector("svg")).toBeNull();
         await turnOn();
         expect(label().firstElementChild?.classList.contains("mn_ChatList_pinIcon")).toBe(true);
-        expect(label().textContent).toBe("Pinned1");
+        expect(label().textContent).toBe("Pinned2");
+        const glyphs = panel().querySelectorAll('section[aria-label="Pinned"] .mn_ChatRow_title > .mn_ChatRow_glyph');
+        expect(glyphs).toHaveLength(2);
+        expect(glyphs[0].querySelector("svg")).not.toBeNull();
+        expect(glyphs[1].textContent).toBe("📌");
     });
 
     it("uses the branch for a pinned helper without a custom emoji and for the parent's helper count", async () => {
@@ -268,7 +276,7 @@ describe("chats list, new look", () => {
             }),
         );
         await turnOn();
-        expect(panel().querySelector('section[aria-label="Pinned"] .mn_ChatAvatar .mj_V6Icon_branch')).not.toBeNull();
+        expect(panel().querySelector('section[aria-label="Pinned"] .mn_ChatRow_glyph svg circle')).not.toBeNull();
         expect(panel().querySelector(".mn_ChatRow_subs_button svg circle")).not.toBeNull();
     });
 
@@ -308,7 +316,7 @@ describe("chats list, new look", () => {
         const missions = [...panel().querySelectorAll(".mn_ChatRow_mission")];
         // c1 and c2 are titled by their mission and have no topic of their own: the title already says it.
         expect(missions.map((mission) => mission.textContent)).toEqual([]);
-        expect(names()).toContain("[ab] Release notes");
+        expect(names()).toContain("Release notes");
         expect(names()).toContain("Same title");
     });
     it("shows the mission under a topic of its own", async () => {
@@ -328,7 +336,7 @@ describe("chats list, new look", () => {
         expect([...missions[0].parentElement!.children].map((part) => part.textContent)).toEqual([
             "",
             "box-a",
-            "Codex",
+            "·",
             "Release notes",
         ]);
         expect(missions.every((mission) => mission.classList.contains("mn_ChatRow_mission_link"))).toBe(true);
@@ -398,7 +406,7 @@ describe("chats list, new look", () => {
         expect(document.querySelector('[role="menu"]')).not.toBeNull();
     });
 
-    it("draws the running ring quieter on a waiting chat while its background lease lasts", async () => {
+    it("marks the state dot while a waiting chat has an active background lease", async () => {
         await render(
             signedInClient([
                 convo("bg", { session_state: "waiting", background_until: Date.now() + 60_000 }),
@@ -409,25 +417,25 @@ describe("chats list, new look", () => {
             ]),
         );
         await turnOn();
-        const avatarOf = (id: string): Element => {
+        const dotOf = (id: string): Element => {
             const row = [...panel().querySelectorAll<HTMLElement>(".mn_ChatRow")].find((r) =>
                 r.getAttribute("aria-label")?.includes(`Chat ${id},`),
             )!;
-            return row.querySelector(".mn_ChatAvatar")!;
+            return row.querySelector(".mn_ChatRow_state")!;
         };
         const classes = (id: string): [boolean, boolean] => [
-            avatarOf(id).classList.contains("mn_ChatAvatar_running"),
-            avatarOf(id).classList.contains("mn_ChatAvatar_background"),
+            dotOf(id).classList.contains("mn_ChatRow_state_running"),
+            dotOf(id).classList.contains("mn_ChatRow_state_background"),
         ];
-        expect(classes("bg")).toEqual([true, true]);
+        expect(classes("bg")).toEqual([false, true]);
         expect(classes("run")).toEqual([true, false]);
         expect(classes("idle")).toEqual([false, false]);
         expect(classes("over")).toEqual([false, false]);
         expect(classes("done")).toEqual([false, false]);
-        expect(avatarOf("bg").closest("button")?.getAttribute("aria-label")).toContain(
+        expect(dotOf("bg").closest("button")?.getAttribute("aria-label")).toContain(
             "Waiting for you, working in the background",
         );
-        expect(avatarOf("idle").closest("button")?.getAttribute("aria-label")).not.toContain("background");
+        expect(dotOf("idle").closest("button")?.getAttribute("aria-label")).not.toContain("background");
     });
 
     it("re-arms when its timer fires before the lease is over by the clock", async () => {
@@ -436,43 +444,43 @@ describe("chats list, new look", () => {
         try {
             await render(signedInClient([convo("bg", { session_state: "waiting", background_until: start + 5_000 })]));
             await turnOn();
-            const avatar = (): Element => panel().querySelector(".mn_ChatRow .mn_ChatAvatar")!;
+            const dot = (): Element => panel().querySelector(".mn_ChatRow .mn_ChatRow_state")!;
             // The clock moves back 10 s while the timer is armed: it fires with the lease still due.
             await act(async () => {
                 jest.setSystemTime(start - 10_000);
                 jest.advanceTimersByTime(5_100);
             });
-            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(true);
+            expect(dot().classList.contains("mn_ChatRow_state_background")).toBe(true);
             // The re-armed timer ends it once the lease is over by the clock.
             await act(async () => {
                 jest.advanceTimersByTime(20_000);
             });
-            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(false);
+            expect(dot().classList.contains("mn_ChatRow_state_background")).toBe(false);
         } finally {
             jest.useRealTimers();
         }
     });
 
-    it("drops the quieter ring when the lease runs out, with no new frame", async () => {
+    it("clears the background dot when the lease runs out, with no new frame", async () => {
         jest.useFakeTimers({ now: Date.now(), doNotFake: ["queueMicrotask", "nextTick"] });
         try {
             await render(
                 signedInClient([convo("bg", { session_state: "waiting", background_until: Date.now() + 5_000 })]),
             );
             await turnOn();
-            const avatar = (): Element => panel().querySelector(".mn_ChatRow .mn_ChatAvatar")!;
-            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(true);
+            const dot = (): Element => panel().querySelector(".mn_ChatRow .mn_ChatRow_state")!;
+            expect(dot().classList.contains("mn_ChatRow_state_background")).toBe(true);
             await act(async () => {
                 jest.advanceTimersByTime(5_100);
             });
-            expect(avatar().classList.contains("mn_ChatAvatar_background")).toBe(false);
-            expect(avatar().classList.contains("mn_ChatAvatar_running")).toBe(false);
+            expect(dot().classList.contains("mn_ChatRow_state_background")).toBe(false);
+            expect(dot().classList.contains("mn_ChatRow_state_running")).toBe(false);
         } finally {
             jest.useRealTimers();
         }
     });
 
-    it("draws rows with a box avatar, a state line and the time on the right", async () => {
+    it("draws avatar-free rows with a state line and the time on the right", async () => {
         await render(
             signedInClient([
                 convo("c1", { session_state: "running", agent_kind: "claude", unread_count: 2 }),
@@ -485,11 +493,9 @@ describe("chats list, new look", () => {
         expect(container.querySelector(".mj_ConversationListTitle")?.textContent).toBe("Chats");
         expect(container.querySelector(".mj_ConversationListTabs")).toBeNull();
         const row = container.querySelector<HTMLElement>(".mn_ChatRow")!;
-        const avatar = row.querySelector(".mn_ChatAvatar")!;
-        expect(avatar.textContent).toBe("B");
-        expect(avatar.getAttribute("data-box")).toBe(String(boxSlot("box-a")));
-        expect(avatar.classList.contains("mn_ChatAvatar_running")).toBe(true);
-        expect(row.querySelector(".mn_ChatRow_meta")?.textContent).toBe("box-aClaude");
+        expect(panel().querySelector(".mn_ChatAvatar")).toBeNull();
+        expect(row.querySelector(".mn_ChatRow_state_running")).not.toBeNull();
+        expect(row.querySelector(".mn_ChatRow_meta")?.textContent).toBe("box-a");
         const dots = [...panel().querySelectorAll(".mn_ChatRow_meta > :first-child")];
         expect(dots.map((dot) => dot.getAttribute("aria-label"))).toEqual(["Running", "Waiting for you", "Done"]);
         expect(
@@ -513,7 +519,11 @@ describe("chats list, new look", () => {
                 [
                     convo("c1"),
                     convo("c2"),
-                    convo("r1", { title: "A:1a ↔ B:2b", participant_convos: ["c1", "c9"] }),
+                    convo("r1", {
+                        title: "↔️ [ab] A:1a ↔ B:2b",
+                        auto_title: "Room topic",
+                        participant_convos: ["c1", "c9"],
+                    }),
                     convo("old"),
                 ],
                 {
@@ -536,8 +546,9 @@ describe("chats list, new look", () => {
         expect(container.querySelector(".mn_ChatRow_needs")?.textContent).toBe("? 1");
 
         await act(async () => tab("rooms").click());
-        expect(names()).toEqual(["A:1a ↔ B:2b"]);
-        expect(container.querySelectorAll(".mn_ChatAvatar_room svg path")).toHaveLength(2);
+        expect(names()).toEqual(["↔️ Room topic"]);
+        expect(panel().querySelector(".mn_ChatRow_title > .mn_ChatRow_state")).not.toBeNull();
+        expect(panel().querySelector(".mn_ChatRow_meta")).toBeNull();
 
         await act(async () => tab("archived").click());
         expect(names()).toEqual(["Chat old"]);
