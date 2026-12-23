@@ -23,7 +23,7 @@ export function permissionPrompt(event: JournalEvent) {
     )
         return;
     const raw = asString(question);
-    const details = /(?:wants to run (\S+)[^\r\n]*|^Details:[ \t]*\r?\n([^\r\n]+))(?:\r?\n|$)/m.exec(raw);
+    const details = /(?:wants to run (mcp__\S+|[A-Z]\w*)[^\r\n]*|^Details:[ \t]*\r?\n([^\r\n]+))(?:\r?\n|$)/m.exec(raw);
     const tool =
         (isObject(permission) ? asString(permission.tool).trim() : "") || (details?.[1] || details?.[2] || "").trim();
     return {
@@ -45,15 +45,8 @@ export function permissionCardDetails(event: JournalEvent) {
     const prompt = permissionPrompt(event);
     if (!prompt) return;
     const { tool, input, rawInput } = prompt;
-    let command = tool === "Bash" && isObject(input) ? asString(input.command) : "";
-    if (tool === "Bash" && !command && rawInput) {
-        try {
-            const parsed: unknown = JSON.parse(rawInput);
-            if (isObject(parsed)) command = asString(parsed.command);
-        } catch {
-            // Older questions can contain unstructured input. The raw text is still available.
-        }
-    }
+    // The user decides on what will run, so only a connector's raw input may sit behind Details.
+    const command = tool.startsWith("mcp__") ? "" : asString(input) || rawInput;
     return { title: `Allow ${permissionToolName(tool, true) || "this request"}?`, command };
 }
 

@@ -341,15 +341,23 @@ test("permission titles use structured tools, legacy text or the plain details l
     const command = "pwd\nls";
     const bash = event(2, "prompt", {
         options: permissionOptions,
-        question: `🔐 Permission: Assistant wants to run Bash\n${JSON.stringify({ command })}`,
+        question: `🔐 Permission: Assistant wants to run Bash\n${command}`,
     });
     expect(permissionCardDetails(bash)).toEqual({ title: "Allow a command?", command });
     expect(
         permissionCardDetails({
             ...bash,
-            payload: { ...bash.payload, permission: { tool: "Bash", input: { command: "pwd" } } },
+            payload: {
+                ...bash.payload,
+                question: `Your assistant wants to run a command.\n\nDetails:\nBash\n${command}`,
+            },
         }),
-    ).toEqual({ title: "Allow a command?", command: "pwd" });
+    ).toEqual({ title: "Allow a command?", command });
+    const input = '{"file_path":"/tmp/a.txt","content":"hi"}';
+    const write = { ...bash.payload, question: "", permission: { tool: "Write", input } };
+    expect(permissionCardDetails({ ...bash, payload: write })).toEqual({ title: "Allow Write?", command: input });
+    const connector = { ...plain.payload, permission: { tool: permissionTool, input: "{}" } };
+    expect(permissionCardDetails({ ...plain, payload: connector })?.command).toBe("");
     expect(permissionCardDetails({ ...plain, payload: { ...plain.payload, options: [] } })).toBeUndefined();
 });
 

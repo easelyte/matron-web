@@ -1771,11 +1771,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             ];
             const ask = at(3, "prompt", { question, options: options("01234567-89ab-cdef-0123-456789abcdef") });
             const command = 'printf "%s\\n" "example"';
-            const bashQuestion = `Your assistant wants to run a command.\n\nDetails:\nBash\n${JSON.stringify({ command })}`;
+            const bashQuestion = `Your assistant wants to run a command.\n\nDetails:\nBash\n${command}`;
             const bash = at(4, "prompt", {
                 question: bashQuestion,
                 options: options("01234567-89ab-cdef-0123-456789abcdee"),
-                permission: { tool: "Bash", input: { command } },
+                permission: { tool: "Bash", input: command },
             });
             const events = [...EVENTS, ask, bash];
             const client = await render({
