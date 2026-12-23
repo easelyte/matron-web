@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { createContext, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../client";
 import type { TrackerComment } from "../types";
 import { newestActionSet } from "./format";
@@ -99,25 +99,34 @@ interface CardDetails {
 export const CardDetailsContext = createContext<CardDetails | undefined>(undefined);
 
 /** Track detail even when the corresponding card is unmounted inside a disclosure. */
-export function useCardDetails(client: MatronJournalClient, numbers: readonly number[]) {
+export function useCardDetails(client: MatronJournalClient, itemNumbers: readonly number[]) {
+    // Every event rebuilds the list, mostly with the same numbers: keep one array until they change.
+    const key = itemNumbers.join(",");
+    const numbers = useMemo(() => (key ? key.split(",").map(Number) : []), [key]);
     const revisions = useSyncExternalStore(client.subscribe, () =>
         numbers.map((num) => client.trackerItemRevision(num)).join(","),
     );
     const [loaded, setLoaded] = useState<{
         client: MatronJournalClient;
-        items: Map<number, { revision: string; detail: ItemDetail }>;
+        items: Map<number, { revision: string; detail: ItemDetail; readAt: number }>;
     }>();
+    const latest = useRef(loaded);
+    useEffect(() => {
+        latest.current = loaded;
+    }, [loaded]);
     const publish = useCallback(
         (num: number, revision: string, detail: ItemDetail) => {
             if (client.trackerItemRevision(num) !== revision) return;
             setLoaded((previous) => {
                 const items = new Map(previous?.client === client ? previous.items : undefined);
-                items.set(num, { revision, detail });
+                items.set(num, { revision, detail, readAt: Date.now() });
                 return { client, items };
             });
         },
         [client],
     );
+    // While a read is missing, each event is a chance to try it again.
+    const retry = [...(loaded?.items.values() ?? [])].some((entry) => !entry.detail) ? itemNumbers : undefined;
     useEffect(() => {
         let active = true;
         const current = revisions.split(",");
@@ -133,6 +142,9 @@ export function useCardDetails(client: MatronJournalClient, numbers: readonly nu
         });
         numbers.forEach((num, index) => {
             const revision = current[index];
+            // The revision moves when the item changes, so a loaded one is still right.
+            const entry = latest.current?.client === client ? latest.current.items.get(num) : undefined;
+            if (entry?.revision === revision && (entry.detail || Date.now() - entry.readAt < CACHE_TTL_MS)) return;
             const save = (detail: ItemDetail) => {
                 if (active) publish(num, revision, detail);
             };
@@ -141,7 +153,7 @@ export function useCardDetails(client: MatronJournalClient, numbers: readonly nu
         return () => {
             active = false;
         };
-    }, [client, numbers, revisions, publish]);
+    }, [client, numbers, revisions, publish, retry]);
     return useMemo(() => {
         const current = revisions.split(",");
         const items = new Map(

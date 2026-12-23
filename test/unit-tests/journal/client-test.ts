@@ -815,6 +815,26 @@ describe("MatronJournalClient state handling", () => {
         expect(client.getSnapshot().loadingHistory).toBe(false);
     });
 
+    it("moves every tracked item's revision on a resync, which skips the events that would have", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        state.state = signedInState(client);
+        state.database = fakeDatabase();
+        state.api = {
+            messages: jest.fn().mockResolvedValue({ events: [] }),
+            snapshot: jest.fn().mockResolvedValue({ seq: 1, conversations: [] }),
+        };
+        const before = client.trackerItemRevision(7);
+        const seen: string[] = [];
+        client.subscribe(() => seen.push(client.trackerItemRevision(7)));
+
+        await state.replaceSnapshot();
+
+        expect(client.trackerItemRevision(7)).not.toBe(before);
+        // Subscribers hear of it with the first change the resync publishes.
+        expect(seen[0]).toBe(client.trackerItemRevision(7));
+    });
+
     it("forgets history a load recorded while a resync snapshot was in flight", async () => {
         const client = new MatronJournalClient();
         const state = internals(client);

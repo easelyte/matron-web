@@ -788,6 +788,8 @@ export class MatronJournalClient {
     private readonly liveListeners = new Set<LiveListener>();
     private api?: JournalApi;
     private readonly trackerItemRevisions = new Map<number, number>();
+    // A resync skips the events since the last one, so any item may have changed: every revision moves.
+    private trackerItemResyncs = 0;
     private linkedNumber?: AbortController;
     // What tracker links point at, per session generation (trackerLinkInfo).
     private readonly trackerLinkCache = new Map<string, { outcome: Promise<NumberLookupOutcome>; until: number }>();
@@ -1082,7 +1084,7 @@ export class MatronJournalClient {
 
     /** Stable snapshot for readers interested in only one tracker item. */
     public trackerItemRevision(num: number): string {
-        return `${this.sessionGen}:${this.trackerItemRevisions.get(num) ?? 0}`;
+        return `${this.sessionGen}.${this.trackerItemResyncs}:${this.trackerItemRevisions.get(num) ?? 0}`;
     }
 
     private bumpTrackerItemRevision(num: number): void {
@@ -7460,6 +7462,7 @@ export class MatronJournalClient {
         const owns = (): boolean => this.sessionGen === gen && this.database === db;
         const previousSelection = this.state.selectedConversationId;
         this.resetTransientSyncState();
+        this.trackerItemResyncs++;
         this.patch({
             connection: "connecting",
             connectionError: undefined,
