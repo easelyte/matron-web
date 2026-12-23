@@ -1005,6 +1005,7 @@ interface ConversationRowProps {
     /** The agent still works in the background (a lease in force at the list's clock). */
     background: boolean;
     unreadCount: number;
+    quiet: boolean;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
     coordinator?: boolean;
@@ -1034,6 +1035,7 @@ const ConversationRow = React.memo(function ConversationRow({
     runningSubagents,
     background,
     unreadCount,
+    quiet,
     collapsedUnread,
     agents,
     coordinator,
@@ -1064,6 +1066,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 runningSubagents={runningSubagents}
                 background={background}
                 unreadCount={unreadCount}
+                quiet={quiet}
                 preview={preview}
                 agents={agents}
                 coordinator={coordinator}
@@ -1217,7 +1220,9 @@ function ConversationListView({
     settingsHost?: HTMLDivElement | null;
 }): React.ReactElement {
     const [offerPinSuccessor] = usePinSuccessorHint(state.session);
-    const developerView = showsTheWork(useDisplayMode(client));
+    const displayMode = useDisplayMode(client);
+    const developerView = showsTheWork(displayMode);
+    const quiet = displayMode === "quiet";
     const [query, setQuery] = useState("");
     const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
     // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
@@ -1712,7 +1717,7 @@ function ConversationListView({
           ? "ops"
           : "conversations";
     // Quiet counts chats with something unread, not every unread message in them.
-    const unreadTotal = (useDisplayMode(client) === "quiet" ? unreadChats : countUnread)(
+    const unreadTotal = (quiet ? unreadChats : countUnread)(
         state.conversations,
         state.archivedIds,
         state.unreadOverrideIds,
@@ -1864,6 +1869,7 @@ function ConversationListView({
                 runningSubagents={subagents?.running ?? 0}
                 background={workingInBackground(conversation, renderNow)}
                 unreadCount={conversation.unread_count + (subagents?.unread ?? 0)}
+                quiet={quiet}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}

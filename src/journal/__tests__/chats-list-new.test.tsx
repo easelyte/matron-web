@@ -575,6 +575,22 @@ describe("chats list, new look", () => {
         expect(row.getAttribute("aria-label")).toContain("2 unread");
     });
 
+    it.each([
+        ["quiet", 9, "9"],
+        ["quiet", 10, "9+"],
+        ["standard", 10, "10"],
+        ["developer", 10, "10"],
+    ] as const)("shows the %s unread badge for %i as %s", async (display_mode, unread_count, badge) => {
+        await render(
+            signedInClient([convo("c1", { unread_count })], { userSettings: { notices: true, display_mode } }),
+        );
+        await turnOn();
+
+        const row = panel().querySelector(".mn_ChatRow");
+        expect(row?.querySelector(".mn_ChatRow_unreadCount")?.textContent).toBe(badge);
+        expect(row?.getAttribute("aria-label")).toContain(`${unread_count} unread`);
+    });
+
     it("splits chats, rooms and what needs you across the tabs, with counts", async () => {
         await render(
             signedInClient(
