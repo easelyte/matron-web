@@ -38,11 +38,26 @@ export function NotificationAction({
     );
 }
 
-export function RoutinesAction({ onOpen }: { onOpen: () => void }) {
+export function RoutinesAction({
+    onOpen,
+    fit,
+}: {
+    onOpen: (event: React.MouseEvent<HTMLButtonElement>) => void;
+    fit?: { "data-header-item": "routines"; hidden: boolean };
+}) {
     return (
-        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onOpen}>
+        <button
+            {...fit}
+            className={fit ? "mj_IconButton" : "mj_ConversationMenu_item"}
+            type="button"
+            role={fit ? undefined : "menuitem"}
+            aria-label={fit ? "Routines" : undefined}
+            aria-haspopup="dialog"
+            title={fit ? "Routines" : undefined}
+            onClick={onOpen}
+        >
             <AlarmIcon />
-            Routines
+            {!fit && <span>Routines</span>}
         </button>
     );
 }

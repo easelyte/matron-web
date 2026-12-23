@@ -212,6 +212,49 @@ describe("rows and cards in the new tasks look", () => {
         expect(look(".mj_BriefingCard")).toBe(expected);
     });
 
+    it("shows a lazy blob thumbnail and falls back when it cannot decode", async () => {
+        const create = URL.createObjectURL;
+        const revoke = URL.revokeObjectURL;
+        URL.createObjectURL = jest.fn().mockReturnValue("blob:test/preview");
+        const revokePreview = jest.fn();
+        URL.revokeObjectURL = revokePreview;
+        const media = { itemThumbnail: jest.fn().mockResolvedValue(new Blob(["image"])) };
+        const item = trackerItem({
+            has_image: true,
+            attachments: [
+                { blob_ref: "notes", mime: "text/plain", name: "notes.txt", size: 12 },
+                { blob_ref: "image", mime: "image/png", name: "photo.png", size: 42 },
+            ],
+        });
+        const render = () => (
+            <>
+                {within("new", <ItemRow item={item} client={media} onOpen={jest.fn()} />)}
+                {within("current", <ItemRow item={item} client={media} onOpen={jest.fn()} />)}
+            </>
+        );
+        try {
+            const element = await mount(render());
+            const [modern, legacy] = element.querySelectorAll(".mj_TrackerItemRow_thumb");
+            const img = modern.querySelector("img")!;
+            expect(img.getAttribute("src")).toBe("blob:test/preview");
+            expect(img.getAttribute("loading")).toBe("lazy");
+            expect(img.draggable).toBe(false);
+            expect(media.itemThumbnail).toHaveBeenCalledWith("image", expect.any(AbortSignal));
+            expect(legacy.querySelector("svg")).not.toBeNull();
+            await act(async () => root?.render(render()));
+            act(() => img.dispatchEvent(new Event("error")));
+            expect(modern.querySelector("img")).toBeNull();
+            expect(modern.querySelector("svg")).not.toBeNull();
+            expect(media.itemThumbnail).toHaveBeenCalledTimes(1);
+        } finally {
+            await act(async () => root?.render(null));
+            URL.createObjectURL = create;
+            URL.revokeObjectURL = revoke;
+        }
+        expect(revokePreview).toHaveBeenCalledWith("blob:test/preview");
+        expect(media.itemThumbnail.mock.calls[0][1].aborted).toBe(true);
+    });
+
     it("puts the new look on a consent row's wrapper, which holds its answers", async () => {
         const element = await mount(
             within(

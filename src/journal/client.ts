@@ -3208,6 +3208,19 @@ export class MatronJournalClient {
         });
     }
 
+    /** Row thumbnails own their bytes and can cancel the request when the row leaves. */
+    public async itemThumbnail(mediaId: string, signal: AbortSignal): Promise<Blob> {
+        const api = this.api;
+        if (!api) throw new Error("Not signed in");
+        const blob = await api.media(mediaId, true, signal).catch((error: unknown) => {
+            if (signal.aborted || this.api !== api || !(error instanceof JournalApiError)) throw error;
+            if (error.status !== 404 && error.status !== 405) throw error;
+            return api.media(mediaId, false, signal);
+        });
+        if (this.api !== api) throw new Error("Not signed in");
+        return blob;
+    }
+
     public mediaUrl(mediaId: string, preview = false): Promise<string> {
         const urls = preview ? this.mediaPreviewUrls : this.mediaUrls;
         const requests = preview ? this.mediaPreviewRequests : this.mediaUrlRequests;

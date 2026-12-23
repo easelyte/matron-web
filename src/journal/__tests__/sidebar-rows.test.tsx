@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { TextEncoder as NodeTextEncoder } from "node:util";
@@ -59,6 +60,13 @@ function signedInClient(conversations: Conversation[], agents: AgentRosterEntry[
     };
     return client;
 }
+
+it("uses the tighter inset and wider line spacing for new-look chat rows", () => {
+    const css = readFileSync("src/journal/new/chats/chat-list.pcss", "utf8");
+    expect(css).toContain("--mn-chat-row-padding-block: var(--matron-space-4)");
+    expect(css).toMatch(/\.mn_ChatRow \{[^}]*padding: var\(--mn-chat-row-padding-block\) var\(--matron-space-6\)/);
+    expect(css).toMatch(/:is\(\.mn_ChatRow_meta, \.mn_ChatRow_preview\) \{\s*margin-top: var\(--matron-space-2\)/);
+});
 
 describe("sidebar rows", () => {
     let root: Root;

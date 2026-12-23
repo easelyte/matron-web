@@ -1115,6 +1115,10 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         );
     };
 
+    const toggleCoordinatorView = async (): Promise<void> => {
+        await act(async () => header().querySelector<HTMLButtonElement>('[aria-label="Quiet view"]')!.click());
+    };
+
     it("keeps the helper pills out of the header in Quiet, and the menu brings the list back", async () => {
         await lookOn();
         const helper = { ...CONVERSATION, id: "h1", title: "Review", parent_convo_id: CONVERSATION.id };
@@ -1523,8 +1527,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             userSettings: { notices: true, display_mode: "standard" },
         });
         expect(body().querySelector(".mj_QuietFoldLine")).toBeNull();
-        await openMenu();
-        await pickMenuItem("Quiet");
+        await toggleCoordinatorView();
         expect(body().querySelector(".mj_QuietFoldLine")).not.toBeNull();
         await act(async () => patchState(client, { userSettings: { notices: true, display_mode: "developer" } }));
         expect(body().querySelector(".mj_QuietFoldLine")).toBeNull();
@@ -1606,8 +1609,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 expect(row()?.querySelector(".mj_Answered")?.textContent).toBe("Sent");
             }
             if (view === "Coordinator") {
-                await openMenu();
-                await pickMenuItem("Everything");
+                await toggleCoordinatorView();
                 expect(row()?.querySelector(".mj_Answered")?.textContent).toBe("Sent");
             }
         },
@@ -1709,8 +1711,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 );
             }
             if (view === "Coordinator") {
-                await openMenu();
-                await pickMenuItem("Everything");
+                await toggleCoordinatorView();
                 expect(controls()).toEqual(["📤 Send now", "🚫 Cancel timer"]);
                 expect(body().querySelector(".mj_QuietFold")).toBeNull();
             }
@@ -1836,8 +1837,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 expect(row(7)?.textContent).toContain(denied.payload.body);
             };
             if (view === "Coordinator") {
-                await openMenu();
-                await pickMenuItem("Everything");
+                await toggleCoordinatorView();
                 expectFull();
             }
             for (const mode of ["standard", "developer"] as const) {
@@ -1926,8 +1926,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 [allow, deny].map((request) => new Date(request.ts).toISOString()),
             );
             if (view === "Coordinator") {
-                await openMenu();
-                await pickMenuItem("Everything");
+                await toggleCoordinatorView();
                 expectFullCards();
             }
             for (const mode of ["standard", "developer"] as const) {
@@ -2033,11 +2032,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ),
             ).toEqual([agent, closed].map((event) => new Date(event.ts).toISOString()));
             if (view === "Coordinator") {
-                await openMenu();
-                await pickMenuItem("Everything");
+                await toggleCoordinatorView();
                 expectFullCards();
-                await openMenu();
-                await pickMenuItem("Quiet");
+                await toggleCoordinatorView();
             }
             for (const mode of ["standard", "developer"] as const) {
                 await act(async () => patchState(client, { userSettings: { notices: true, display_mode: mode } }));
@@ -2106,8 +2103,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(body().textContent).not.toContain("Memory saved: deleted");
 
             if (view === "Coordinator") {
-                await openMenu();
-                await pickMenuItem("Everything");
+                await toggleCoordinatorView();
                 expectFullNotice();
             }
             for (const mode of ["standard", "developer"] as const) {
@@ -2420,8 +2416,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(line(sending)).toBeNull();
 
             if (view === "Coordinator") {
-                await openMenu();
-                await pickMenuItem("Everything");
+                await toggleCoordinatorView();
                 expect(line(idle)).not.toBeNull();
                 expect(line(sending)).not.toBeNull();
             }
@@ -2579,8 +2574,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(actionable?.closest(".mj_QuietFold")).toBeNull();
 
             if (view === "Coordinator") {
-                await openMenu();
-                await pickMenuItem("Everything");
+                await toggleCoordinatorView();
                 expectExpandableFailure();
             }
             for (const mode of ["standard", "developer"] as const) {
@@ -2609,8 +2603,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 userSettings: mode === "Everything" ? undefined : { notices: true, display_mode: mode },
             });
             if (mode === "Everything") {
-                await openMenu();
-                await pickMenuItem("Everything");
+                await toggleCoordinatorView();
             }
             if (mode === "quiet") {
                 const row = body().querySelector('[data-event-id="3"]');
@@ -2649,6 +2642,26 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(body().querySelector(".mj_ToolCard")).toBeNull();
     });
 
+    it("keeps Coordinator meters in Session status and puts Routines in the desktop header", async () => {
+        setPane(1440, 1440);
+        await render({
+            coordinatorConvoId: CONVERSATION.id,
+            sessionStatus: { ...STATUS, limits: [{ id: "session", label: "5-hour session", percent: 40 }] },
+        });
+        await lookOn();
+        await settle();
+        expect(header().querySelector("[data-header-usage]")).toBeNull();
+        const routines = header().querySelector<HTMLButtonElement>('button[aria-label="Routines"]')!;
+        expect(routines.hidden).toBe(false);
+        expect(routines.textContent).toBe("");
+        await act(async () =>
+            header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
+        );
+        expect(Array.from(header().querySelectorAll(".mn_UsageDetail_head > b"), (label) => label.textContent)).toEqual(
+            ["Context", "Session"],
+        );
+    });
+
     it.each([390, 1440])(
         "shows the Coordinator actions first and includes relevant chat actions at %s",
         async (width) => {
@@ -2683,27 +2696,35 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ]);
             }
             expect(await openMenu()).toEqual([
-                "Routines",
-                ...(width === 390 ? ["Media", "Usage", "Tasks and decisions"] : []),
-                "Quiet",
-                "Everything",
+                ...(width === 390 ? ["Routines", "Media", "Usage", "Tasks and decisions"] : []),
+                ...(width === 390 ? ["Quiet", "Everything"] : []),
                 "Notifications",
                 "Model and effort…",
                 "Compact context",
                 "Enable browser tools…",
                 "Mark as unread",
             ]);
-            const show = document.body.querySelector('.mj_ConversationMenu [role="group"][aria-label="Show"]')!;
-            expect(Array.from(show.querySelectorAll('[role="menuitemradio"]'), (item) => item.textContent)).toEqual([
-                "Quiet",
-                "Everything",
-            ]);
-            expect(show.previousElementSibling?.getAttribute("role")).toBe("separator");
+            const show = document.body.querySelector('.mj_ConversationMenu [role="group"][aria-label="Show"]');
             expect(body().textContent).not.toContain("Daily routine");
-            await pickMenuItem("Everything");
-            expect(body().textContent).toContain("Daily routine");
-            await openMenu();
-            await pickMenuItem("Quiet");
+            if (width === 390) {
+                expect(header().querySelector('[aria-label="Quiet view"]')).toBeNull();
+                expect(
+                    Array.from(show!.querySelectorAll('[role="menuitemradio"]'), (item) => item.textContent),
+                ).toEqual(["Quiet", "Everything"]);
+                expect(show!.previousElementSibling?.getAttribute("role")).toBe("separator");
+                await pickMenuItem("Everything");
+                expect(body().textContent).toContain("Daily routine");
+                await openMenu();
+                await pickMenuItem("Quiet");
+            } else {
+                expect(show).toBeNull();
+                const toggle = header().querySelector<HTMLButtonElement>('[aria-label="Quiet view"]')!;
+                expect(toggle.hidden).toBe(false);
+                await openMenu(); // Close ⋯ before using the inline control.
+                await toggleCoordinatorView();
+                expect(body().textContent).toContain("Daily routine");
+                await toggleCoordinatorView();
+            }
             expect(body().textContent).not.toContain("Daily routine");
 
             await openMenu();

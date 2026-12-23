@@ -59,6 +59,33 @@ try {
             const host = await chat.boundingBox();
             console.log(theme, width, actual, JSON.stringify({ before, panel, host }));
             assert.equal(actual, mode, `${theme} ${width}: tasks placement`);
+            const task = pane.getByRole("region", { name: "Tasks", exact: true }).locator("[data-task-id]").first();
+            assert.equal(await task.getAttribute("draggable"), "true");
+            assert.equal(await task.locator(".mn_TaskGrip").count(), 0, "no grip in the task margin");
+            const taskRow = task.locator(".mj_TrackerItemRow");
+            assert.match(await taskRow.getAttribute("aria-describedby"), /.+/);
+            if (mode === "beside") {
+                assert.equal(await taskRow.evaluate((node) => getComputedStyle(node).cursor), "grab");
+                const title = taskRow.locator(".mj_TrackerItemRow_title");
+                const { x, y, height } = await title.boundingBox();
+                await title.hover({ position: { x: 36, y: height / 2 } });
+                assert.equal(await task.locator(".mn_TaskGrip").count(), 0, "no grip on hover");
+                const second = await pane.locator(".mj_ChatTasks_task").nth(1).boundingBox();
+                await page.mouse.down();
+                await page.mouse.move(x + 45, second.y + second.height - 3, { steps: 10 });
+                assert.equal(await task.evaluate((el) => el.classList.contains("mj_ChatTasks_task_dragging")), true);
+                assert.equal(await pane.locator(".mj_ChatTasks_task_dropAfter").count(), 1);
+                await page.mouse.up();
+                await page.mouse.move(x + 36, y + height / 2);
+                await page.keyboard.down("Alt");
+                await page.mouse.down();
+                await page.mouse.move(x + 101, y + height / 2, { steps: 10 });
+                await page.mouse.up();
+                await page.keyboard.up("Alt");
+                assert.match(await page.evaluate(() => getSelection().toString()), /\S/);
+                assert.equal(await pane.locator(".mn_TaskDetail").count(), 0, "selecting text leaves the list open");
+                await page.evaluate(() => getSelection().removeAllRanges());
+            }
             if (mode === "sheet") {
                 near(panel.x, 0, "sheet left edge");
                 near(panel.y, 16, "sheet peek without safe-area insets");
@@ -107,8 +134,6 @@ try {
                 const kindX = async (section) =>
                     (await section.locator(".mj_TrackerItemRow_glyph").first().boundingBox()).x;
                 near(await kindX(needsYou), await kindX(tasks), "kind icons share the same gutter");
-                const grip = await tasks.locator(".mn_TaskGrip").first().boundingBox();
-                near(grip.x, panel.x + 10, "grip in the phone gutter");
                 const row = tasks.locator(".mj_TrackerItemRow").first();
                 await row.hover();
                 const highlight = await row.boundingBox();

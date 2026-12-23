@@ -11,7 +11,7 @@ import { inertMediaType, JournalApi, JournalApiError } from "../../../src/journa
 import { MatronJournalClient } from "../../../src/journal/client";
 import { JournalConnection } from "../../../src/journal/connection";
 import { JournalDatabase } from "../../../src/journal/database";
-import { isImageAttachment } from "../../../src/journal/tracker/ItemAttachments";
+import { isImageAttachment } from "../../../src/journal/tracker/format";
 import { type Session } from "../../../src/journal/types";
 
 const SESSION_KEY = "matron_journal_session_v1";
@@ -123,6 +123,25 @@ describe("Sign out", () => {
 });
 
 describe("media blob types", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([401, 403, 404])("handles thumbnail HTTP %d without retrying protected media", async (status) => {
+        const client = await signedIn();
+        const media = jest
+            .spyOn(JournalApi.prototype, "media")
+            .mockRejectedValue(new JournalApiError("Unavailable", status));
+        const { signal } = new AbortController();
+        await expect(client.itemThumbnail("image", signal)).rejects.toMatchObject({ status });
+        expect(media.mock.calls).toEqual(
+            status === 404
+                ? [
+                      ["image", true, signal],
+                      ["image", false, signal],
+                  ]
+                : [["image", true, signal]],
+        );
+    });
+
     it.each([
         ["image/png", "image/png"],
         ["IMAGE/JPEG; charset=binary", "image/jpeg"],

@@ -569,6 +569,12 @@ function stubClient(client: MatronJournalClient): void {
         (preview ? calls.preview : calls.full).push(id);
         return fixtureUrl(id, preview);
     };
+    client.itemThumbnail = async (id) => {
+        calls.preview.push(id);
+        const blob = chatMediaBlob(id);
+        if (!blob) throw new JournalApiError("Media not found", 404);
+        return blob;
+    };
     const stub = client as unknown as Record<string, unknown>;
     for (const name of [
         "loadInbox",
@@ -696,6 +702,11 @@ function fixturePins(conversations: Conversation[], now: number): ClientState["j
     }));
 }
 
+const rowPreview = {
+    has_image: true,
+    attachments: [{ blob_ref: "fixture-landscape-360-320-1", mime: "image/png", name: "Landscape.png", size: 512 }],
+};
+
 /** The mission or project page from its own fixture: the design repository has no frames for them yet. */
 function mountMission(screen: "mission" | "project" | "projects"): void {
     const now = Date.now();
@@ -737,6 +748,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
             });
         }
     }
+    const previewItem =
+        params.get("rowPreview") === "1" ? detail.items.find((item) => item.awaiting !== "user") : undefined;
     const client = new MatronJournalClient();
     stubClient(client);
     // The brief's timeline reads the mission's closed decisions on open.
@@ -760,7 +773,7 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         connection: "online",
     };
     const tracker = state as unknown as Record<string, unknown>;
-    tracker.inboxItems = [];
+    tracker.inboxItems = previewItem ? [{ ...waitingItemFixture(previewItem, now), ...rowPreview }] : [];
     tracker.missions = screen === "mission" ? [] : project.missions;
     tracker.projects = screen === "projects" ? project.projects : others;
     // The Projects sidebar stands beside the mission and project pages too.
@@ -1350,6 +1363,8 @@ function mountChats(): void {
         ...chatsDemoItems(),
         ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
     ];
+    const previewTask = taskItems.find((item) => item.kind === "task");
+    if (params.get("rowPreview") === "1" && previewTask) Object.assign(previewTask, rowPreview);
     if (secretState) {
         Object.assign(taskItems[0], { origin_convo_id: selected }, secretItem);
         stubSecretViewer(CHATS_DEMO_NOW);
@@ -3110,6 +3125,8 @@ async function mountScreen(): Promise<void> {
     const done = items.filter((it) => it.state === "closed");
     // The empty state carries no open items at all.
     const inboxItems = st.item_ids.length === 0 && st.tab === "needs-you" ? [] : open;
+    const previewItem = inboxItems.find((item) => item.awaiting === "user");
+    if (params.get("rowPreview") === "1" && previewItem) Object.assign(previewItem, rowPreview);
 
     const itemPermalink = questionBody === "permalink" && st.selected_id != null;
     if (itemPermalink) {

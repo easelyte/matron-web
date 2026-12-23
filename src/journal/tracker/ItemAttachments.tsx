@@ -34,15 +34,8 @@ import { fileChipAttrs } from "../new/file-preview/open";
 import { fileBadge, isTableFile } from "../new/file-preview/place";
 import { ImageCardInfo } from "../new/ImageCardInfo";
 import { useDetailVariant } from "./detail-variant";
-import { humanizeSize, splitFilenameForMiddleTruncation } from "./format";
+import { humanizeSize, isImageAttachment, splitFilenameForMiddleTruncation } from "./format";
 import { splitInlineAttachments } from "./inline-attachments";
-
-// SVG is left out: fetched media blobs carry no SVG type (api.ts: inertMediaType), so an <img>
-// could not paint one, and an SVG attachment shows as a file chip instead.
-export function isImageAttachment(attachment: TrackerAttachment): boolean {
-    const mime = attachment.mime.toLowerCase();
-    return mime.startsWith("image/") && !mime.startsWith("image/svg");
-}
 
 function attachmentDims(attachment: TrackerAttachment): MediaDims | undefined {
     const { width, height } = attachment;

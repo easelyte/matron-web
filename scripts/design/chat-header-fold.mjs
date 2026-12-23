@@ -44,7 +44,7 @@ const settle = (page) =>
     });
 
 // The More menu's entry for each item that can leave the row, in the menu's order.
-const MENU_ORDER = ["requests", "media", "gauge", "tasks", "mission", "rooms", "compact"];
+const MENU_ORDER = ["requests", "routines", "media", "gauge", "tasks", "mission", "rooms", "compact"];
 const MENU_LABEL = {
     tasks: (text) => /^Tasks and decisions(?:\d+\+?)?$/.test(text),
     media: (text) => text === "Media, files & links",
@@ -53,6 +53,7 @@ const MENU_LABEL = {
     mission: (text) => text.startsWith("Mission #"),
     gauge: (text) => text === "Session status",
     requests: (text) => text === "Your requests",
+    routines: (text) => text === "Routines",
 };
 const menuKey = (text) => Object.keys(MENU_LABEL).find((key) => MENU_LABEL[key](text)) ?? null;
 
@@ -79,10 +80,9 @@ const EDGES = {
         tasks: 342,
     },
     coordinator: {
-        col2: 1000,
-        col1: 860,
-        quiet: 466,
-        media: 424,
+        quiet: 508,
+        media: 466,
+        routines: 424,
         box: 382,
         tasks: 382,
     },
@@ -120,6 +120,11 @@ async function readHeader(page) {
             labels: buttons.map((b) => b.getAttribute("aria-label")),
             usage: [...header.querySelectorAll(".mj_UsageLabel")].filter(shown).map((el) => el.textContent.trim()),
             overlap: Math.max(title.right, meta.right) - Math.min(...first),
+            viewChoices: menu
+                ? [...menu.querySelectorAll('[aria-label="Show"] [role="menuitemradio"]')]
+                      .filter(shown)
+                      .map((el) => el.textContent.trim())
+                : [],
             menu:
                 menu && shown(menu)
                     ? [...menu.querySelectorAll('[role="menuitem"]')].filter(shown).map((el) => el.textContent.trim())
@@ -139,6 +144,11 @@ function invariants(name, state, coordinator) {
     );
     check(name + " title clear of the actions", state.overlap <= 0.5, true);
     if (state.menu) {
+        check(
+            name + " Quiet and Everything available exactly when the toggle folds",
+            state.viewChoices,
+            coordinator && !state.labels.includes("Quiet view") ? ["Quiet", "Everything"] : [],
+        );
         const listed = state.menu.map(menuKey).filter(Boolean);
         // The Coordinator's Compact always lives in More, and so do a chat's Rooms.
         const moved = MENU_ORDER.filter(
@@ -170,6 +180,31 @@ try {
                 }, width);
                 await settle(page);
             };
+            if (coordinator) {
+                const header = page.locator(".mj_ChatHeader");
+                await setWidth(900);
+                const routines = header.getByRole("button", { name: "Routines", exact: true });
+                check(theme + " Routines is icon-only", await routines.textContent(), "");
+                await routines.click();
+                await page.getByRole("dialog", { name: "Routines", exact: true }).waitFor();
+                await page.keyboard.press("Escape");
+                await settle(page);
+                check(
+                    theme + " Routines restores focus",
+                    await routines.evaluate((el) => el === document.activeElement),
+                    true,
+                );
+                await setWidth(640);
+                check(theme + " narrow Routines icon", await routines.isVisible(), true);
+                const usage = header.getByRole("button", { name: "Session status", exact: true });
+                await usage.click();
+                const labels = await header.locator(".mn_UsageDetail_head > b").allTextContents();
+                check(theme + " Coordinator context and 5-hour limit in Usage", labels.slice(0, 2), [
+                    "Context",
+                    "Session",
+                ]);
+                await page.keyboard.press("Escape");
+            }
             const edges = EDGES[kind];
             const widths = [
                 ...new Set([
@@ -200,11 +235,9 @@ try {
                         .filter((key) => width < edges[key])
                         .sort();
                     check(name + " hidden", state.hidden, gone);
-                    check(
-                        name + " meters",
-                        state.usage,
-                        width >= 1000 ? ["Context", "5h", "Week", "Fable"] : width >= 860 ? ["Context", "5h"] : [],
-                    );
+                    const meters =
+                        width >= 1000 ? ["Context", "5h", "Week", "Fable"] : width >= 860 ? ["Context", "5h"] : [];
+                    check(name + " meters", state.usage, coordinator ? [] : meters);
                     invariants(name, state, coordinator);
                     // Items leave in order: a narrower pane never shows something a wider one hid.
                     if (previous && direction === "shrink")
@@ -426,6 +459,14 @@ try {
     check("Usage folds while the sheet is open", await usage.isVisible(), false);
     await status.getByRole("button", { name: "Close", exact: true }).click();
     check("Usage returns focus to ⋯ after folding", await focused(coordinatorOverflow), true);
+    await coordinatorOverflow.press("Enter");
+    const routinesEntry = coordinator.page.getByRole("menuitem", { name: "Routines", exact: true });
+    await routinesEntry.press("Enter");
+    const phoneRoutines = coordinator.page.getByRole("dialog", { name: "Routines", exact: true });
+    await phoneRoutines.getByRole("button", { name: "Close", exact: true }).click();
+    await phoneRoutines.waitFor({ state: "detached" });
+    await settle(coordinator.page);
+    check("folded Routines returns focus to ⋯ on phone", await focused(coordinatorOverflow), true);
     await coordinator.context.close();
 
     const { page, context } = await openPage(browser, {

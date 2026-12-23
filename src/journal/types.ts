@@ -1596,6 +1596,9 @@ export interface MissionItemRef {
     title: string;
     origin_convo_id: string;
     updated_at: number;
+    /** Reduced refs may omit attachment metadata. */
+    attachments?: TrackerAttachment[];
+    has_image?: boolean;
 }
 
 export interface MissionConversation {

@@ -273,7 +273,7 @@ export const PAGES = {
     // so the clip audit doesn't pick up an intentionally cropped preview behind the sheet.
     tasks: {
         params: "screen=chats&tasks=1&taskList=1&look.tasks=new&systemDay=1",
-        wait: '.mj_ChatTasks[data-mode="sheet"] .mn_TaskGrip',
+        wait: '.mj_ChatTasks[data-mode="sheet"] [data-task-id]',
         tabBar: false,
     },
     task: {

@@ -131,16 +131,6 @@ export const prototypeDrawings = {
             {path("M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z")}
         </>
     ),
-    grip: (
-        <>
-            {circle("9", "7", "1.1", true)}
-            {circle("15", "7", "1.1", true)}
-            {circle("9", "12", "1.1", true)}
-            {circle("15", "12", "1.1", true)}
-            {circle("9", "17", "1.1", true)}
-            {circle("15", "17", "1.1", true)}
-        </>
-    ),
     hourglass: path("M7 4h10M7 20h10M8 4c0 4 4 5 4 8s-4 4-4 8M16 4c0 4-4 5-4 8s4 4 4 8"),
     image: (
         <>

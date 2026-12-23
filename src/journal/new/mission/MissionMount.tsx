@@ -17,6 +17,8 @@ import type { MatronJournalClient } from "../../client";
 import type { Feedback } from "../../feedback";
 import { copyText } from "../../clipboard";
 import { useLook } from "../../look";
+import { itemImageRef } from "../../tracker/format";
+import { ItemThumbnail, type RenderItemThumbnail } from "../../tracker/ItemThumbnail";
 import { moveTargets } from "../../tracker/ProjectFiling";
 import type { MissionDetail, MissionItemRef, Milestone, Project, TrackerComment, TrackerItem } from "../../types";
 import { FeedbackToast } from "../primitives/primitives";
@@ -79,6 +81,7 @@ function useWaitingAsks(
 export function MissionMount({
     client,
     detail,
+    inboxItems,
     project,
     projects,
     onBack,
@@ -88,6 +91,7 @@ export function MissionMount({
 }: {
     client: MatronJournalClient;
     detail: MissionDetail;
+    inboxItems?: readonly TrackerItem[];
     project?: Pick<Project, "num" | "title"> | null;
     /** Every known project: the move choices are its open ones. Undefined without projects. */
     projects?: Project[];
@@ -97,6 +101,17 @@ export function MissionMount({
     now?: number;
 }): React.ReactElement {
     const { mission } = detail;
+    // Mission refs can omit attachments. Use items already read for the inbox when the ref has
+    // no attachment metadata, without issuing item-detail requests for the list.
+    const inboxById = useMemo(() => new Map(inboxItems?.map((item) => [item.id, item])), [inboxItems]);
+    const renderThumbnail: RenderItemThumbnail = (ref) => {
+        const inboxItem = inboxById.get(ref.id);
+        const blobRef = itemImageRef({
+            attachments: ref.attachments ?? inboxItem?.attachments,
+            has_image: ref.has_image ?? inboxItem?.has_image,
+        });
+        return blobRef !== undefined ? <ItemThumbnail key={blobRef} client={client} blobRef={blobRef} /> : null;
+    };
     const onJump = useCallback(
         (milestone: Milestone) => void client.focusMessage(milestone.convo_id, milestone.seq),
         [client],
@@ -172,6 +187,7 @@ export function MissionMount({
                 key={mission.id}
                 sharedWith={<ShareSurface key={mission.id} client={client} kind="mission" id={mission.id} />}
                 detail={detail}
+                renderThumbnail={renderThumbnail}
                 layout={layout}
                 project={project}
                 now={now}
