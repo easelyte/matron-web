@@ -66,7 +66,9 @@ it("uses the tighter inset and wider line spacing for new-look chat rows", () =>
     expect(css).toContain("--mn-chat-row-padding-block: var(--matron-space-4)");
     expect(css).toContain("--mn-chat-row-line-gap: 3px");
     expect(css).toMatch(/\.mn_ChatRow \{[^}]*padding: var\(--mn-chat-row-padding-block\) var\(--matron-space-6\)/);
-    expect(css).toMatch(/:is\(\.mn_ChatRow_meta, \.mn_ChatRow_preview\) \{\s*margin-top: var\(--mn-chat-row-line-gap\)/);
+    expect(css).toMatch(
+        /:is\(\.mn_ChatRow_meta, \.mn_ChatRow_preview\) \{\s*margin-top: var\(--mn-chat-row-line-gap\)/,
+    );
 });
 
 describe("sidebar rows", () => {

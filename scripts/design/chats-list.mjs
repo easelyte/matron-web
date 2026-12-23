@@ -303,10 +303,10 @@ try {
         const rows = compare(
             app.values,
             {
-...expected,
-row: { ...expected.row, height: expected.row.height - 3 },
-rowPreview: { ...expected.rowPreview, gapAbove: 3 },
-},
+                ...expected,
+                ...(expected.row && { row: { ...expected.row, height: expected.row.height - 3 } }),
+                rowPreview: { ...expected.rowPreview, gapAbove: 3 },
+            },
             platform,
         );
         const off = rows.filter((row) => row.off);
