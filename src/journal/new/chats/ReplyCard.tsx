@@ -22,13 +22,7 @@ import { formatClockTime } from "../../date-format";
 import { buildTrackerMediaCorpus, InlineBody } from "../../tracker/ItemAttachments";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { useMediaViewerState, MediaViewerContext } from "../../media-viewer";
-import {
-    closedStatusLabel,
-    CONSENT_LABEL,
-    isAffirmativeAnswer,
-    needsApprovalKey,
-    newestActionSet,
-} from "../../tracker/format";
+import { closedStatusLabel, needsApprovalKey, newestActionSet } from "../../tracker/format";
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
 import { MediaTile } from "./ChatMedia";
 import { TrackerGlyph } from "../../tracker/glyphs";
@@ -146,7 +140,6 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                     : undefined));
     const live = liveReplyActions(detail, comment);
     const actions = live && !live.multiSelect ? live.actions : [];
-    const consent = detail?.item.consent || detail?.item.labels.includes(CONSENT_LABEL);
     useEffect(() => {
         const node = content.current;
         if (!node || expanded) return;
@@ -309,10 +302,9 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                                 <button
                                     key={label}
                                     className={`mj_ReplyCard_option${
-                                        (kind === "notice" && label === "Seen") ||
-                                        (consent && isAffirmativeAnswer(label))
+                                        kind === "notice" && label === "Seen"
                                             ? " mj_ReplyCard_primary"
-                                            : !consent && label === live?.recommended
+                                            : label === live?.recommended
                                               ? " mj_ReplyCard_recommended"
                                               : ""
                                     }`}

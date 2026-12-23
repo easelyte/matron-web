@@ -13,17 +13,62 @@ const { server, base } = await serve();
 const browser = await chromium.launch();
 const look = "&look.shell=new&look.chats=new&look.for-you=new";
 const detail = "screen=for-you&state=detail-question&platform=iphone";
+const rows = "screen=for-you&state=list&platform=iphone";
 const panel = "screen=chats&itemPanel=1";
 const reply = "screen=chats&replyCards=actions";
 const action = ".mj_TrackerAction";
+const raisedSurface = "--matron-surface-raised";
 let checks = 0;
 let minimumContrast = Infinity;
 
-async function style(button, state, { hover = true } = {}) {
+async function assertNoLayoutShift(button) {
+    const shifts = await button.evaluate((el) => {
+        const box = () => [...el.parentElement.children].map((sibling) => sibling.getBoundingClientRect().toJSON());
+        const before = box();
+        const classes = el.className;
+        if (el.classList.contains("mn_PillButton_recommended")) {
+            el.classList.replace("mn_PillButton_recommended", "mn_PillButton_outline");
+        } else {
+            el.classList.remove("mj_ReplyCard_recommended", "mj_TrackerAction_recommended");
+        }
+        const after = box();
+        el.className = classes;
+        return after.map((rect, i) =>
+            Math.max(...["x", "y", "width", "height"].map((key) => Math.abs(rect[key] - before[i][key]))),
+        );
+    });
+    assert.ok(
+        shifts.every((shift) => shift === 0),
+        `answer layout shifted: ${shifts}`,
+    );
+    checks++;
+}
+
+async function forcedOutline(button, plain) {
+    const page = button.page();
+    await page.emulateMedia({ forcedColors: "active" });
+    const outline = (el) => {
+        const { outlineStyle, outlineWidth, outlineColor, outlineOffset, backgroundColor } = getComputedStyle(el);
+        return { outlineStyle, outlineWidth, outlineColor, outlineOffset, backgroundColor };
+    };
+    const recommended = await button.evaluate(outline);
+    assert.equal(recommended.outlineStyle, "solid", "forced-colors recommendation outline");
+    assert.equal(recommended.outlineWidth, "2px");
+    assert.equal(recommended.outlineOffset, "-2px");
+    assert.notEqual(recommended.outlineColor, recommended.backgroundColor);
+    if (plain) {
+        assert.equal((await plain.evaluate(outline)).outlineStyle, "none");
+        checks++;
+    }
+    checks += 4;
+    await assertNoLayoutShift(button);
+}
+
+async function style(button, state, { hover = true, background = "--matron-surface-card" } = {}) {
     await button.waitFor({ timeout: 8000 });
     const read = (expected, strength) =>
         button.evaluate(
-            (el, { expected, strength }) => {
+            (el, { expected, strength, background }) => {
                 const css = getComputedStyle(el);
                 const accent = css.getPropertyValue("--matron-accent-fill").trim();
                 const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -41,8 +86,10 @@ async function style(button, state, { hover = true } = {}) {
                     return { solid: same(bg, solid), shadow: css.boxShadow };
                 }
                 if (expected === "outline") {
+                    const plain = background.startsWith("--") ? css.getPropertyValue(background).trim() : background;
                     return {
-                        solid: same(bg, solid),
+                        background: css.backgroundColor,
+                        plainBackground: same(bg, pixels(plain)),
                         shadow: css.boxShadow,
                         outlined:
                             css.borderTopWidth === "1px" &&
@@ -78,7 +125,7 @@ async function style(button, state, { hover = true } = {}) {
                     contrast: (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05),
                 };
             },
-            { expected, strength },
+            { expected, strength, background },
         );
     if (state === "recommended") {
         const assertTint = async (strength) => {
@@ -98,32 +145,19 @@ async function style(button, state, { hover = true } = {}) {
             await assertTint(22);
             await button.page().mouse.move(0, 0);
         }
-        const shifts = await button.evaluate((el) => {
-            const box = () => [...el.parentElement.children].map((sibling) => sibling.getBoundingClientRect().toJSON());
-            const before = box();
-            const classes = el.className;
-            if (el.classList.contains("mn_PillButton_recommended")) {
-                el.classList.replace("mn_PillButton_recommended", "mn_PillButton_outline");
-            } else {
-                el.classList.remove("mj_ReplyCard_recommended", "mj_TrackerAction_recommended");
-            }
-            const after = box();
-            el.className = classes;
-            return after.map((rect, i) =>
-                Math.max(...["x", "y", "width", "height"].map((key) => Math.abs(rect[key] - before[i][key]))),
-            );
-        });
-        assert.ok(
-            shifts.every((shift) => shift === 0),
-            `answer layout shifted: ${shifts}`,
-        );
-        checks++;
+        await assertNoLayoutShift(button);
     } else {
         const css = await read(state, 14);
-        assert.equal(css.solid, state === "solid", await button.innerText());
+        const label = `${await button.innerText()} on ${button.page().url()}`;
         assert.equal(css.shadow, "none");
-        if (state === "outline") assert.ok(css.outlined);
-        checks += state === "outline" ? 3 : 2;
+        if (state === "outline") {
+            assert.ok(css.plainBackground, `${label}: expected background ${background}, got ${css.background}`);
+            assert.ok(css.outlined, label);
+            checks += 3;
+        } else {
+            assert.ok(css.solid, label);
+            checks += 2;
+        }
     }
 }
 
@@ -160,6 +194,10 @@ try {
                 const buttons = page.locator(`.mn_FyDetail .mj_TrackerItemActions ${action}`);
                 await style(buttons.getByText("Update now", { exact: true }), "recommended", { hover: false });
                 await style(buttons.getByText("Not yet", { exact: true }), "outline");
+                await forcedOutline(
+                    buttons.getByText("Update now", { exact: true }),
+                    buttons.getByText("Not yet", { exact: true }),
+                );
             },
             102,
         );
@@ -189,6 +227,17 @@ try {
         await visit(
             theme,
             390,
+            detail + "&answer-case=short&approval-follow-up=1",
+            async (page) => {
+                const buttons = page.locator(`.mn_FyDetail .mj_TrackerComment_agent ${action}`);
+                await style(buttons.getByText("Wait", { exact: true }), "recommended", { hover: false });
+                await style(buttons.getByText("Approve", { exact: true }), "outline");
+            },
+            101,
+        );
+        await visit(
+            theme,
+            390,
             detail,
             (page) => style(page.locator(".mn_FyDetail").getByRole("button", { name: "Seen", exact: true }), "solid"),
             105,
@@ -211,22 +260,66 @@ try {
                 await style(buttons.getByText("Wait", { exact: true }), "outline");
             });
         }
+        await visit(theme, 1440, panel + "&approval-follow-up=1", async (page) => {
+            await page.locator('a[href="matron://item/21"]').first().click();
+            const buttons = page.locator(`.mn_ItemPreview .mj_TrackerComment_agent ${action}`);
+            const wait = buttons.getByText("Wait", { exact: true });
+            const approve = buttons.getByText("Approve", { exact: true });
+            await style(wait, "recommended");
+            await style(approve, "outline");
+            await forcedOutline(wait, approve);
+        });
         await visit(theme, 1440, reply, async (page) => {
             const card = page.locator(".mj_ReplyCard");
-            for (const name of ["Approve", "Wait"]) await style(card.getByRole("button", { name }), "outline");
+            for (const name of ["Approve", "Wait"]) {
+                await style(card.getByRole("button", { name }), "outline", { background: raisedSurface });
+            }
         });
         await visit(theme, 1440, reply + "&recommend=1", async (page) => {
             await style(page.locator(".mj_ReplyCard").getByRole("button", { name: "Approve" }), "recommended");
         });
-        await visit(theme, 390, "screen=for-you&state=list&platform=iphone", async (page) => {
-            await style(page.locator('[data-num="102"] .mn_PillButton'), "recommended", { hover: false });
+        await visit(theme, 1440, reply + "&approval-follow-up=1", async (page) => {
+            const card = page.locator(".mj_ReplyCard");
+            const wait = card.getByRole("button", { name: "Wait", exact: true });
+            const approve = card.getByRole("button", { name: "Approve", exact: true });
+            await style(wait, "recommended");
+            await style(approve, "outline", { background: raisedSurface });
+            await forcedOutline(wait, approve);
+        });
+        await visit(theme, 390, rows + "&answer-rows=1", async (page) => {
+            const recommended = page.locator('[data-num="102"] .mn_PillButton');
+            await style(recommended, "recommended", { hover: false });
             for (const num of [101, 105]) {
                 await style(page.locator(`[data-num="${num}"] .mn_PillButton`), "solid");
             }
+            await forcedOutline(recommended);
         });
-        await visit(theme, 390, "screen=for-you&state=no-recommendation&platform=iphone", async (page) => {
-            await style(page.locator('[data-num="106"] .mn_PillButton'), "outline");
+        await visit(theme, 390, rows + "&answer-rows=follow-up", async (page) => {
+            const button = page.locator('[data-num="102"] .mn_PillButton');
+            await button.waitFor({ timeout: 8000 });
+            assert.equal(await button.textContent(), "Pilot first");
+            checks++;
+            await style(button, "recommended", { hover: false });
         });
+        await visit(theme, 390, rows, async (page) => {
+            const row = page.locator('[data-num="102"]');
+            await row.waitFor({ timeout: 8000 });
+            assert.equal(await row.locator(".mn_FyRow_comments").textContent(), "2");
+            assert.equal(
+                await row.locator(".mn_PillButton").count(),
+                0,
+                "withhold opening answers for an unread thread",
+            );
+            checks += 2;
+        });
+        await visit(
+            theme,
+            390,
+            "screen=for-you&state=no-recommendation&platform=iphone&answer-rows=1",
+            async (page) => {
+                await style(page.locator('[data-num="106"] .mn_PillButton'), "outline");
+            },
+        );
         await visit(theme, 1440, "screen=chats&look.tasks=new&tasks=1&taskRows=panel&recommend=1", async (page) => {
             const pane = page.locator(".mj_ChatTasks");
             await style(pane.getByRole("button", { name: "Approve, number 51" }), "solid");

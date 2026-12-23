@@ -113,6 +113,23 @@ function cardEvent(num: number, seq: number): JournalEvent {
     };
 }
 
+test("a reply card on an approval uses the follow-up's recommendation", async () => {
+    const client = new MatronJournalClient();
+    jest.spyOn(client, "readItem").mockResolvedValue({
+        item: { ...item, labels: ["consent"], actions: ["Approve", "Decline"], recommended_action: "Approve" },
+        comments: [{ ...question, recommended_action: "Wait" }],
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+        await act(async () => root.render(<ReplyCard client={client} event={cardEvent(41, 1)} />));
+        expect(host.querySelector(".mj_ReplyCard_recommended")?.textContent).toBe("Wait");
+        expect(host.querySelector(".mj_ReplyCard_primary")).toBeNull();
+    } finally {
+        act(() => root.unmount());
+    }
+});
+
 function itemEvent(client: MatronJournalClient, num: number): void {
     (client as unknown as { handleTrackerMarker(event: JournalEvent): void }).handleTrackerMarker(cardEvent(num, 99));
 }

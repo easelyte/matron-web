@@ -1200,6 +1200,13 @@ button.mj_TrackerCrumb:hover {
     color: var(--mj-answer-accent);
     font-weight: 600;
 }
+@media (forced-colors: active) {
+    /* Forced colors remove the inset shadow. The outline leaves the button's dimensions intact. */
+    :is(.mj_TrackerAction_recommended, .mn_PillButton_recommended, .mj_ReplyCard_recommended):not(:focus-visible) {
+        outline: 2px solid currentColor;
+        outline-offset: -2px;
+    }
+}
 /* The user's answer: filled, and it stays fully legible on a closed item. */
 .mj_TrackerAction_chosen,
 .mj_TrackerAction_chosen:hover:not(:disabled),

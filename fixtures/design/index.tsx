@@ -163,6 +163,7 @@ import type {
     JournalEvent,
     Session,
     SessionShare,
+    TrackerComment,
     TrackerItem,
 } from "../../src/journal/types";
 import "../../src/design/matron-tokens.css";
@@ -2219,8 +2220,12 @@ function mountChats(): void {
             });
         }
         const mode = lane ? "long" : params.get("replyCards");
+        const approvalFollowUp = params.has("approval-follow-up");
         const item = {
             ...chatsDemoItems()[0],
+            ...(approvalFollowUp
+                ? { labels: ["consent"], actions: ["Approve", "Decline"], recommended_action: "Approve" }
+                : {}),
             ...(params.has("taskBox") ? { body: TASK_LIST } : {}),
             ...(mode === "closed" ? { state: "closed" as const, resolution: "answered" as const, awaiting: null } : {}),
             title:
@@ -2269,7 +2274,7 @@ function mountChats(): void {
                       : [],
             created_at: CHATS_DEMO_NOW,
             actions: ["Approve", "Wait"],
-            recommended_action: params.has("recommend") ? "Approve" : null,
+            recommended_action: approvalFollowUp ? "Wait" : params.has("recommend") ? "Approve" : null,
             chosen_action: mode === "answered" || params.has("chosen") ? "Approve" : null,
             retired: params.has("chosen"),
         };
@@ -3187,10 +3192,48 @@ async function mountScreen(): Promise<void> {
             available: true,
         });
     }
-    client.readItem = async (num) => {
-        const item = byNum.get(num);
-        return item ? { item, comments: [] } : null;
-    };
+    if (params.has("row-cases")) {
+        client.readItem = async (num) => {
+            const item = byNum.get(num);
+            return item ? { item, comments: [] } : null;
+        };
+    } else if (params.has("answer-rows")) {
+        const followUp = params.get("answer-rows") === "follow-up";
+        client.readItem = async (num) => {
+            if (num !== 102 && (num !== 106 || followUp)) return null;
+            const item = byNum.get(num);
+            const source = data.items.find(({ id }) => id === num);
+            if (!item || !source) return null;
+            const comments: TrackerComment[] =
+                fixtureTrackerItem(data as unknown as FixtureItems, num)?.comments.map((comment) => ({
+                    ...comment,
+                    item_id: item.id,
+                })) ?? [];
+            if (num === 102) {
+                comments.push({
+                    id: "fixture-answer-row-reply",
+                    item_id: item.id,
+                    author: "agent",
+                    device_id: item.origin_device_id,
+                    kind: "comment",
+                    body: followUp ? "We can try a pilot first. Which approach should we take?" : source.latest_message,
+                    attachments: [],
+                    created_at: now - 60_000,
+                    ...(followUp
+                        ? { actions: ["Roll out to everyone", "Pilot first"], recommended_action: "Pilot first" }
+                        : {}),
+                });
+            } else {
+                // In this scenario the last agent reply re-offers the options after the user's question.
+                const latest = comments.at(-1);
+                if (latest) {
+                    latest.actions = item.actions;
+                    latest.recommended_action = item.recommended_action;
+                }
+            }
+            return { item, comments };
+        };
+    }
     if (params.has("edge-nav"))
         client.loadItem = async (num) => {
             const item = byNum.get(Number(num));
@@ -3349,7 +3392,8 @@ async function mountScreen(): Promise<void> {
         if (codeOverflow || (answerCase && answerBodies[answerCase])) {
             const body = codeOverflow ? overflowMarkdown(codeOverflow) : answerBodies[answerCase!];
             const opening = !codeOverflow && params.get("answer-at") === "opening";
-            const actions = codeOverflow ? [] : ["Keep it", "Split it"];
+            const approvalFollowUp = params.has("approval-follow-up");
+            const actions = codeOverflow ? [] : approvalFollowUp ? ["Approve", "Wait"] : ["Keep it", "Split it"];
             tracker.trackerItem = {
                 item: {
                     ...selectedItem,
@@ -3371,6 +3415,7 @@ async function mountScreen(): Promise<void> {
                               attachments: [],
                               created_at: now - 60_000,
                               actions,
+                              ...(approvalFollowUp ? { recommended_action: "Wait" } : {}),
                           },
                       ],
             };

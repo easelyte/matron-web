@@ -338,7 +338,8 @@ async function main() {
                 for (const state of STATES) {
                     if (state === "row-menu" && platform === "iphone") continue;
                     const st = readJson(path.join(DESIGN, "fixtures", "for-you", `state-${state}.json`));
-                    const url = `${base}/?screen=for-you&state=${state}&theme=${theme}&platform=${platform}&look=new&look.for-you=new`;
+                    const answerRows = state === "list" || state === "no-recommendation" ? "&answer-rows=1" : "";
+                    const url = `${base}/?screen=for-you&state=${state}&theme=${theme}&platform=${platform}&look=new&look.for-you=new${answerRows}`;
                     const { context, page } = await openPage(browser, {
                         viewport: sizes[platform],
                         now: st.clock.now,
