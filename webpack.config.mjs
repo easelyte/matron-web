@@ -228,6 +228,14 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
+                    // For you and the chat task panel use the same row and mapping.
+                    itemListRows: {
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/]new[\\/]for-you[\\/](?:ForYouRow\.tsx|model\.ts|for-you-row\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
                     // Chat and Sharing both render People cards, including the handover card.
                     peopleShared: {
                         chunks: "async",

@@ -16,35 +16,40 @@ Please see LICENSE files in the repository root for full details.
  * behaviour, so new markup never shows without its styles.
  */
 
-import type React from "react";
 import { useEffect } from "react";
 
 import { deferred, useDeferredStatus } from "./lazy";
 import { useLook } from "./look";
 
-type SkinComponent = React.ComponentType<object>;
-
 /**
- * The hook for a given loader of the skin chunk; the app's loads new/tasks/skin.tsx. It says
- * whether the look is on and its chunk loaded, and starts the fetch when the switch turns on. A
- * failed fetch is tried again when the browser comes back online (lazy.tsx).
+ * Loads the skin only while the look is on. A failed fetch retries when the browser comes back
+ * online (lazy.tsx). The same readiness check supplies the pane's components.
  */
-export function makeTasksLook(
-    load: () => Promise<SkinComponent>,
-): (() => boolean) & { preload: () => Promise<SkinComponent> } {
-    // Opt-in: fetched only while the switch is on, never at idle.
-    const skin = deferred<object>(load, () => null, false);
-    function useTasksLook(): boolean {
+export function makeTasksLook<T>(load: () => Promise<T>) {
+    let parts: T | undefined;
+    const skin = deferred<object>(
+        async () => {
+            parts = await load();
+            return () => null;
+        },
+        () => null,
+        false,
+    );
+
+    function useSkin() {
         const look = useLook("tasks");
         const status = useDeferredStatus(skin);
         useEffect(() => {
             if (look === "new") skin.preload().catch(() => undefined);
         }, [look]);
-        return look === "new" && status === "loaded";
+        return {
+            requested: look === "new",
+            loading: look === "new" && (status === "idle" || status === "loading"),
+            parts: look === "new" && status === "loaded" ? parts : undefined,
+        };
     }
-    return Object.assign(useTasksLook, { preload: skin.preload });
+
+    return Object.assign(() => useSkin().parts !== undefined, { preload: skin.preload, useSkin });
 }
 
-export const useTasksLook = makeTasksLook(() =>
-    import(/* webpackChunkName: "tasks-skin" */ "./new/tasks/skin").then((module) => module.TasksSkin),
-);
+export const useTasksLook = makeTasksLook(() => import(/* webpackChunkName: "tasks-skin" */ "./new/tasks/skin"));

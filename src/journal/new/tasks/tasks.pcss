@@ -576,17 +576,68 @@ Please see LICENSE files in the repository root for full details.
 
 /* The whole task row is the drag target. */
 @media (hover: hover) {
-    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task[draggable="true"] > .mj_TrackerItemRow {
+    [data-look="new"].mj_ChatTasks .mn_FyRow_open:hover {
+        background: var(--matron-surface-sunken);
+    }
+
+    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task[draggable="true"] .mn_FyRow_open {
         cursor: grab;
     }
 
-    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task .mj_TrackerItemRow_main {
+    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task .mn_FyRow_open > span {
         user-select: text;
     }
 
-    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task_dragging > .mj_TrackerItemRow {
+    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task_dragging .mn_FyRow_open {
         cursor: grabbing;
     }
+}
+
+[data-look="new"].mj_ChatTasks .mn_FyRow_open {
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"].mj_ChatTasks .mn_FyRow_open:active {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"].mj_ChatTasks .mj_ChatTasks_body {
+    container: fylist / inline-size;
+}
+
+/* Keep each metadata chip visible even when the box or mission has a long name. */
+[data-look="new"].mj_ChatTasks .mn_FyRow_meta {
+    flex-wrap: wrap;
+    row-gap: 0;
+}
+
+[data-look="new"].mj_ChatTasks .mn_FyRow_box,
+[data-look="new"].mj_ChatTasks .mn_FyRow_mission {
+    max-width: 100%;
+    overflow: hidden;
+}
+
+[data-look="new"].mj_ChatTasks .mn_FyRow_mission {
+    flex-basis: calc(var(--matron-size-glyph-small) + var(--matron-space-6));
+    flex-grow: 1;
+}
+
+@container fylist (width < 400px) {
+    [data-look="new"].mj_ChatTasks:not([data-mode="sheet"]) .mn_FyRow:has(> .mn_FyRow_button) {
+        grid-template-areas:
+            "glyph head head"
+            "glyph summary button"
+            "glyph meta button";
+        grid-template-columns: calc(var(--matron-space-6) + var(--matron-size-glyph)) minmax(0, 1fr) auto;
+    }
+
+    [data-look="new"].mj_ChatTasks:not([data-mode="sheet"]) .mn_FyRow_button {
+        justify-self: end;
+    }
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] {
+    container: fy / inline-size;
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_body {
@@ -602,22 +653,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerSection_header {
     padding-inline: var(--matron-space-5);
-}
-
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow {
-    min-height: var(--matron-height-glass);
-    border-radius: var(--matron-radius-card);
-}
-
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow:active {
-    background: var(--matron-surface-sunken);
-}
-
-/* iOS keeps :hover on the last tapped row after coming back from it; touch screens get the press fill only. */
-@media (hover: none) {
-    [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow:hover:not(:active) {
-        background: transparent;
-    }
 }
 
 /* The sidebar's empty list and item states use the same compact, left-aligned treatment. */

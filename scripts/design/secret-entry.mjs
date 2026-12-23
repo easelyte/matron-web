@@ -208,7 +208,7 @@ async function checkOtherEntrypoints(browser) {
                 await page.locator(".mj_ChatTasksToggle").click();
                 const tasks = page.locator(".mj_ChatTasks");
                 await tasks
-                    .locator(".mj_TrackerItemRow")
+                    .locator(".mn_FyRow_open")
                     .filter({ hasText: "Send the example shop webhook signing secret" })
                     .click();
             } else {

@@ -71,7 +71,7 @@ function readRows({ prototype, count }) {
             const r = rect(row);
             const style = getComputedStyle(row);
             const values = { height: r.height };
-            if (!prototype) values.hasAnswer = row.nextElementSibling?.matches(".mn_FyRow_button") ?? false;
+            if (!prototype) values.hasAnswer = row.nextElementSibling?.matches(".mn_FyRow_button");
             for (const side of ["Top", "Right", "Bottom", "Left"]) {
                 values["padding" + side] = parseFloat(style["padding" + side]);
             }

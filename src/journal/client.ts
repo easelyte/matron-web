@@ -5841,12 +5841,19 @@ export class MatronJournalClient {
                 api.items({ convo, state: "closed", sort: "updated", limit: CHAT_TASKS_DONE_FETCH }),
             ]);
             if (this.api !== api || this.chatTasksGen !== gen) return;
+            const previous = new Map(this.state.chatTasks?.items?.map((row) => [row.id, row]));
+            const rows = new Map<string, TrackerItem>();
+            // The open and closed pages can straddle a change to the same item.
+            for (const item of [...open.items, ...closed.items]) {
+                const current = rows.get(item.id) ?? previous.get(item.id);
+                rows.set(item.id, current && (current.updated_at ?? 0) > (item.updated_at ?? 0) ? current : item);
+            }
             this.patch({
                 chatTasks: {
                     ...this.state.chatTasks,
                     open: this.state.chatTasks?.open ?? false,
                     scope,
-                    items: [...open.items, ...closed.items].map((item) => {
+                    items: Array.from(rows.values(), (item) => {
                         const rank = this.chatTasksStaged.get(item.id);
                         return rank === undefined || item.state !== "open" ? item : { ...item, rank };
                     }),
@@ -6225,6 +6232,12 @@ export class MatronJournalClient {
             const prior = this.inboxPendingWrites.get(item.id);
             if (!prior || (item.updated_at ?? 0) >= (prior.updated_at ?? 0)) this.inboxPendingWrites.set(item.id, item);
         }
+        const chatTasks = this.state.chatTasks;
+        const taskRows = chatTasks?.items;
+        const taskRow = taskRows?.find((row) => row.id === item.id);
+        // A refresh may already have seen a later change while this write was in flight.
+        const updateTaskRow = taskRow && (item.updated_at ?? 0) >= (taskRow.updated_at ?? 0);
+        const rank = item.state === "open" ? this.chatTasksStaged.get(item.id) : undefined;
         this.patch({
             ...(inbox
                 ? {
@@ -6234,9 +6247,21 @@ export class MatronJournalClient {
                               : inbox.filter((row) => row.id !== item.id),
                   }
                 : {}),
+            ...(chatTasks && taskRows && updateTaskRow
+                ? {
+                      chatTasks: {
+                          ...chatTasks,
+                          items: taskRows.map((row) =>
+                              row.id !== item.id ? row : rank === undefined ? item : { ...item, rank },
+                          ),
+                      },
+                  }
+                : {}),
             ...this.doneWithWritten(item),
             ...(detail && detail.item.id === item.id ? { trackerItem: { ...detail, item } } : {}),
         });
+        // An older request may have read the item before the write. Replace that request.
+        if (updateTaskRow && chatTasks?.loading) void this.loadChatTasks();
     }
 
     /**

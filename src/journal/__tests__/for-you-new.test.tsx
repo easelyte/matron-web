@@ -22,6 +22,7 @@ import { ForYouMount, itemLink } from "../new/for-you/ForYouMount";
 import { ForYouScreen, type ForYouScreenProps } from "../new/for-you/ForYouScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState, Session, TrackerItem } from "../types";
+import { trackerItem } from "./tracker-fixtures";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -714,6 +715,29 @@ describe("For you row order in the new look", () => {
         [...container.querySelectorAll(".mn_FyRow")].map((row) => Number(row.getAttribute("data-num")));
     const openTab = (tab: string): void =>
         act(() => container.querySelector<HTMLButtonElement>(`.mn_FyTab[data-tab="${tab}"]`)!.click());
+
+    it("shows a dismissed notice as Closed · Cancelled in the live Done tab", () => {
+        setLook("for-you", "new");
+        const client = new MatronJournalClient();
+        const dismissed = trackerItem({
+            num: 42,
+            kind: "notice",
+            state: "closed",
+            awaiting: null,
+            resolution: "cancelled",
+        });
+        const state = {
+            ...client.getSnapshot(),
+            inboxItems: [],
+            inboxDone: { items: [dismissed], nextCursor: null, loading: false },
+            trackerView: { open: true, view: "inbox" as const },
+        };
+        act(() => root.render(<ForYouMount client={client} state={state} />));
+        openTab("done");
+        expect(shownNums()).toEqual([42]);
+        expect(text(".mn_FyRow_status")).toBe("Closed · Cancelled");
+        expect(container.querySelector(".mn_FyRow_button")).toBeNull();
+    });
 
     it("lists each tab as the current look does: last updated first, the backlog in rank order", () => {
         setLook("for-you", "new");

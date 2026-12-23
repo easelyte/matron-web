@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import {
+    closedStatusLabel,
     CONSENT_LABEL,
     isAffirmativeAnswer,
     newestActionSet,
@@ -52,6 +53,7 @@ export interface ForYouItem {
     /** Open items wait on the user (`needsYou`) or on someone else; closed items carry a resolution. */
     open: boolean;
     needsYou: boolean;
+    awaitingAgent?: boolean;
     resolution?: string;
     spare: boolean;
     /** The item's own answer labels (`actions`), in order. */
@@ -146,7 +148,9 @@ export function toRow(item: ForYouItem, now: number): ForYouRow {
               : "Closed"
           : item.spare
             ? "Open"
-            : undefined;
+            : item.awaitingAgent
+              ? "With the agent"
+              : undefined;
     const comments = item.commentCount > 0 ? item.commentCount : undefined;
     const meta = [status, item.box, comments === undefined ? undefined : String(comments)].filter(
         (part): part is string => part !== undefined,
@@ -208,14 +212,6 @@ export function matchesQuery(item: ForYouItem, query: string): boolean {
 
 /* ---------- From live tracker items ---------- */
 
-const RESOLUTION_WORDS: Record<string, string> = {
-    done: "Done",
-    answered: "Answered",
-    decided: "Decided",
-    reversed: "Reversed",
-    cancelled: "Cancelled",
-};
-
 /** The label that puts a task in the spare-allowance backlog (journal `BACKLOG_LABEL`). */
 const SPARE_LABEL = "spare-allowance";
 const DISPATCHED_LABEL = "dispatched";
@@ -272,11 +268,7 @@ export function fromTrackerItem(
     const approval = item.kind === "question" && (Boolean(item.consent) || item.labels.includes(CONSENT_LABEL));
     const open = item.state === "open";
     const spare = item.kind === "task" && item.labels.includes(SPARE_LABEL) && !item.labels.includes(DISPATCHED_LABEL);
-    let resolution: string | undefined;
-    if (!open) {
-        if (item.kind === "notice") resolution = "Seen";
-        else if (item.resolution) resolution = RESOLUTION_WORDS[item.resolution] ?? item.resolution;
-    }
+    const closedStatus = open ? undefined : closedStatusLabel(item);
     return {
         num: item.num,
         kind: approval ? "approval" : item.kind,
@@ -288,10 +280,11 @@ export function fromTrackerItem(
         commentCount: item.comment_count,
         box: item.origin_device_id === undefined ? undefined : names.box?.(item.origin_device_id),
         mission:
-            item.mission_num === null ? undefined : { num: item.mission_num, name: names.mission?.(item.mission_num) },
+            item.mission_num == null ? undefined : { num: item.mission_num, name: names.mission?.(item.mission_num) },
         open,
         needsYou: open && item.awaiting === "user",
-        resolution,
+        awaitingAgent: open && item.awaiting === "agent",
+        resolution: closedStatus === "Closed" ? undefined : closedStatus,
         spare,
         options: answers.options,
         replyTo: answers.replyTo,

@@ -13,21 +13,14 @@ Please see LICENSE files in the repository root for full details.
  * a new order (or moved with Alt+Up / Alt+Down), which the journal's rank call records. A row opens
  * its item in the tracker. Below 700px wide the pane covers the chat, with its own close button.
  *
- * With the new tasks look on (../tasks-look.ts, once its chunk is here) a row opens its item inside
- * the pane instead, in place of the list (SH-17). At the phone step it is a sheet; otherwise it replaces the chat below 1000px,
- * overlays it below 1100px, and sits beside it otherwise (new/tasks/TaskSidebarPlacement.tsx).
- * Both pieces are in that look's
- * chunk; until it is here the pane does what it does today.
+ * With the new tasks look a row opens its item inside the pane, in place of the list.
  */
 
-import { useLook } from "../look";
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { ChevronLeftIcon, CloseIcon } from "../icons";
-import { deferred } from "../lazy";
 import type { SidebarMode } from "../new/tasks/TaskSidebarPlacement";
-import type { TaskSidebarDetailProps } from "../new/tasks/TaskSidebarDetail";
 import { chatOverlayQuery } from "../new/shell/shell-layout";
 import { useTasksLook } from "../tasks-look";
 import { DetailBack } from "../new/shell/BackHistory";
@@ -39,33 +32,12 @@ import { chatTaskSections } from "./chat-tasks";
 import { DetailVariantContext } from "./detail-variant";
 import { itemOriginTitle, kindLabel } from "./format";
 import { ItemRow } from "./ItemRow";
-import type { TaskSidebarEmptyProps } from "../new/tasks/TaskSidebarEmpty";
 
 const CREATABLE_KINDS: readonly TrackerItemCreate["kind"][] = ["task", "question", "decision"];
 const TASK_DRAG_TYPE = "application/x-matron-task";
 // Below this width the pane covers the chat (see tracker.pcss, and shell.pcss in the new frame),
 // so it takes focus like a sheet.
 const overlay = (): boolean => window.matchMedia?.(chatOverlayQuery()).matches ?? false;
-
-// The new tasks look's parts, from its chunk (opt-in: fetched only while that look is on). The pane
-// draws them only once useTasksLook says the chunk is here.
-const loadSkin = (): Promise<typeof import("../new/tasks/skin")> =>
-    import(/* webpackChunkName: "tasks-skin" */ "../new/tasks/skin");
-const TaskSidebarEmpty = deferred<TaskSidebarEmptyProps>(
-    () => loadSkin().then((module) => module.TaskSidebarEmpty),
-    () => null,
-    false,
-);
-const TaskSidebarDetail = deferred<TaskSidebarDetailProps>(
-    () => loadSkin().then((module) => module.TaskSidebarDetail),
-    () => <TaskSidebarEmpty state="item-loading" />,
-    false,
-);
-const TaskSidebarPlacement = deferred<{ onModeChange: (mode: SidebarMode) => void; convoId?: string }>(
-    () => loadSkin().then((module) => module.TaskSidebarPlacement),
-    () => null,
-    false,
-);
 
 export function ChatTasksPane({
     client,
@@ -82,9 +54,22 @@ export function ChatTasksPane({
     const isAll = scope === "all";
     const [creating, setCreating] = useState(false);
     // The new tasks look: the item opened inside the pane, if any (null: the list).
-    const newLook = useTasksLook();
-    const tasksLook = useLook("tasks");
+    const { requested, loading: skinLoading, parts: skin } = useTasksLook.useSkin();
+    const newLook = !!skin;
+    const canOpenInline = newLook || skinLoading;
+    // Keep an already visible list clickable if the look is switched on while the pane is open.
+    const showedCurrent = useRef(false);
+    useLayoutEffect(() => {
+        if (!requested || newLook) showedCurrent.current = !requested;
+    }, [requested, newLook]);
     const [openNum, setOpenNum] = useState<number | null>(null);
+    const opener = useRef<{ num: number; section: string | null; action: boolean } | null>(null);
+    const returning = useRef(false);
+    const answerFocus = useRef<{ button: HTMLButtonElement; section: HTMLElement; next: HTMLElement[] } | null>(null);
+    const [answerError, setAnswerError] = useState<{ scope: string; message: string }>();
+    const pendingAnswers = useRef(new Set<string>());
+    const answerKeys = useRef(new Map<string, string>());
+    const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
     const [mode, setMode] = useState<SidebarMode>();
     const cover = newLook && mode === "cover";
     const sheet = newLook && mode === "sheet";
@@ -131,11 +116,80 @@ export function ChatTasksPane({
     useEffect(() => {
         setCreating(false);
         setOpenNum(null);
+        opener.current = null;
+        returning.current = false;
+        answerFocus.current = null;
     }, [convoId]);
 
     // Shown only when it is this scope's list: a load for the previous one may still be on screen.
     const items = pane.scope === scope ? pane.items : undefined;
     const sections = useMemo(() => chatTaskSections(items ?? []), [items]);
+    const state = newLook ? client.getSnapshot() : undefined;
+    const agents = state?.agents;
+    const missions = state?.missions;
+    const boxes = useMemo(() => new Map(agents?.map((agent) => [agent.device_id, agent.name.trim()])), [agents]);
+    const missionNames = useMemo(() => new Map(missions?.map((mission) => [mission.num, mission.title])), [missions]);
+    const needsMissionNames = newLook && !missions && items?.some((item) => item.mission_num != null);
+    useEffect(() => {
+        if (needsMissionNames) void client.loadMissions();
+    }, [client, needsMissionNames]);
+
+    useLayoutEffect(() => {
+        const pane = paneRef.current;
+        if (returning.current && openNum === null) {
+            returning.current = false;
+            const source = opener.current;
+            opener.current = null;
+            if (!source || !pane) return;
+            // An item can appear twice, or move to a different section while its detail is open.
+            const selector = `.mn_FyRow[data-num="${source.num}"]`;
+            const row =
+                pane.querySelector(`section[aria-label="${source.section}"] ${selector}`) ??
+                pane.querySelector(selector);
+            const button = row?.querySelector<HTMLElement>(source.action ? ".mn_FyRow_button" : ".mn_FyRow_open");
+            (
+                button ??
+                row?.querySelector<HTMLElement>(".mn_FyRow_open") ??
+                pane.querySelector<HTMLElement>(`.mj_TrackerItemRow[aria-label*="number ${source.num},"]`) ??
+                pane
+            ).focus();
+        }
+        const target = answerFocus.current;
+        if (target && (!target.button.isConnected || !target.button.disabled)) {
+            answerFocus.current = null;
+            if (document.activeElement !== document.body) return;
+            const next = target.button.isConnected ? target.button : target.next.find((button) => button.isConnected);
+            (next ?? (target.section.isConnected ? target.section : pane))?.focus();
+        }
+    });
+
+    const onAnswer = useCallback(
+        async (item: TrackerItem, label: string, button: HTMLButtonElement): Promise<void> => {
+            if (pendingAnswers.current.has(item.id)) return;
+            const slot = `${item.id}\n${label}`;
+            const key = answerKeys.current.get(slot) ?? crypto.randomUUID();
+            answerKeys.current.set(slot, key);
+            pendingAnswers.current.add(item.id);
+            const section = button.closest("section");
+            if (document.activeElement === button && section) {
+                const rows = Array.from(section.querySelectorAll<HTMLElement>(".mn_FyRow_open"));
+                const index = rows.findIndex((open) => open.parentElement === button.parentElement);
+                answerFocus.current = { button, section, next: rows.slice(index + 1) };
+            }
+            setBusy(new Set(pendingAnswers.current));
+            setAnswerError(undefined);
+            try {
+                const result = await client.postTrackerComment(item.id, { action: label, body: label }, key);
+                if (result.ok) answerKeys.current.delete(slot);
+                else if (result.reason) setAnswerError({ scope, message: result.reason });
+                await client.loadChatTasks();
+            } finally {
+                pendingAnswers.current.delete(item.id);
+                setBusy(new Set(pendingAnswers.current));
+            }
+        },
+        [client, scope],
+    );
     const originTitles = useMemo(() => {
         const map = new Map<string, string>();
         for (const convo of conversations) map.set(convo.id, convo.title.trim() || convo.id);
@@ -143,30 +197,63 @@ export function ChatTasksPane({
     }, [conversations]);
     const originTitle = (item: TrackerItem): string =>
         originTitles.get(item.origin_convo_id) ?? itemOriginTitle(item) ?? "Another chat";
-    // In the new tasks look an item opens here, in place of the list; otherwise in the tracker.
-    const openItem = (num: number): void => (newLook ? setOpenNum(num) : client.openTrackerItem(num));
-    // Back to the list puts focus on the item's row again.
-    const backToList = (): void => {
-        const num = openNum;
-        setOpenNum(null);
-        requestAnimationFrame(() =>
-            paneRef.current
-                ?.querySelector<HTMLElement>(`.mj_TrackerItemRow[aria-label*="number ${num},"]`)
-                ?.focus({ preventScroll: false }),
-        );
-    };
-
-    const row = (item: TrackerItem, describedBy?: string): React.ReactElement => (
-        <ItemRow
-            key={item.id}
-            describedBy={describedBy}
-            item={item}
-            scope={isAll ? "all" : "chat"}
-            originTitle={originTitle(item)}
-            currentConvoId={convoId}
-            onOpen={openItem}
-        />
+    const openItem = useCallback(
+        (num: number, button?: HTMLButtonElement): void => {
+            if (!canOpenInline) {
+                client.openTrackerItem(num);
+                return;
+            }
+            answerFocus.current = null;
+            opener.current = {
+                num,
+                section: button?.closest("section")?.getAttribute("aria-label") ?? null,
+                action: button?.classList.contains("mn_FyRow_button") ?? false,
+            };
+            setOpenNum(num);
+        },
+        [client, canOpenInline],
     );
+    useEffect(() => {
+        if (openNum === null || canOpenInline) return;
+        setOpenNum(null);
+        const source = opener.current;
+        opener.current = null;
+        if (requested && source) client.openTrackerItem(source.num);
+    }, [client, requested, canOpenInline, openNum]);
+    const backToList = (): void => {
+        returning.current = true;
+        setOpenNum(null);
+    };
+    const closePane = (): void => client.toggleChatTasks(false);
+
+    const now = Date.now();
+    const row = (item: TrackerItem, describedBy?: string): React.ReactElement =>
+        skin ? (
+            <skin.TaskSidebarRow
+                key={item.id}
+                item={item}
+                now={now}
+                currentConvoId={convoId}
+                originTitle={originTitle(item)}
+                isAll={isAll}
+                box={item.origin_device_id == null ? undefined : boxes.get(item.origin_device_id)}
+                mission={item.mission_num == null ? undefined : missionNames.get(item.mission_num)}
+                describedBy={describedBy}
+                busy={busy.has(item.id)}
+                onOpen={openItem}
+                onAnswer={onAnswer}
+            />
+        ) : (
+            <ItemRow
+                key={item.id}
+                describedBy={describedBy}
+                item={item}
+                scope={isAll ? "all" : "chat"}
+                originTitle={originTitle(item)}
+                currentConvoId={convoId}
+                onOpen={openItem}
+            />
+        );
 
     const empty =
         sections.needsYou.length === 0 &&
@@ -182,12 +269,18 @@ export function ChatTasksPane({
                 <p className="mj_TrackerEmpty_hint">Update the journal server to use items.</p>
             </div>
         );
+    } else if (skinLoading && !showedCurrent.current) {
+        body = (
+            <div className="mj_TrackerEmpty" role="status">
+                Loading…
+            </div>
+        );
     } else if (items === undefined) {
-        body = newLook ? (
+        body = skin ? (
             pane.error ? (
-                <TaskSidebarEmpty state="failure" onRetry={() => void client.loadChatTasks()} />
+                <skin.TaskSidebarEmpty state="failure" onRetry={() => void client.loadChatTasks()} />
             ) : (
-                <TaskSidebarEmpty state="loading" />
+                <skin.TaskSidebarEmpty state="loading" />
             )
         ) : pane.error ? (
             <div className="mj_TrackerEmpty" role="status">
@@ -202,8 +295,8 @@ export function ChatTasksPane({
             </div>
         );
     } else if (empty) {
-        body = newLook ? (
-            <TaskSidebarEmpty state="empty" />
+        body = skin ? (
+            <skin.TaskSidebarEmpty state="empty" />
         ) : (
             <div className="mj_TrackerEmpty">
                 <p className="mj_TrackerEmpty_title">Nothing tracked yet</p>
@@ -214,13 +307,13 @@ export function ChatTasksPane({
         body = (
             <>
                 {sections.needsYou.length > 0 ? (
-                    <section className="mj_TrackerSection" aria-label="Needs you">
+                    <section className="mj_TrackerSection" aria-label="Needs you" tabIndex={-1}>
                         <h2 className="mj_TrackerSection_header">Needs you</h2>
                         {sections.needsYou.map((item) => row(item))}
                     </section>
                 ) : null}
                 {sections.tasks.length > 0 ? (
-                    <TaskSection client={client} tasks={sections.tasks} renderRow={row} />
+                    <TaskSection client={client} newLook={newLook} tasks={sections.tasks} renderRow={row} />
                 ) : null}
                 {sections.decisions.length > 0 ? (
                     <section className="mj_TrackerSection" aria-label="Decisions">
@@ -238,7 +331,11 @@ export function ChatTasksPane({
         );
     }
 
-    const detailOpen = newLook && openNum !== null;
+    const detailOpen = canOpenInline && openNum !== null;
+    useLayoutEffect(() => {
+        if (detailOpen && !skin) paneRef.current?.querySelector<HTMLElement>(".mj_TrackerBack")?.focus();
+    }, [detailOpen, skin]);
+    const actionError = pane.actionError ?? (answerError?.scope === scope ? answerError?.message : undefined);
     return (
         <DetailVariantContext.Provider value={newLook ? "new" : "current"}>
             {sheet && (
@@ -257,19 +354,29 @@ export function ChatTasksPane({
                 aria-modal={sheet || undefined}
                 aria-label="Tasks and decisions"
                 data-side-panel=""
-                {...(newLook ? { "data-look": "new" } : tasksLook === "current" ? { "data-palette": "current" } : {})}
+                tabIndex={-1}
+                {...(newLook ? { "data-look": "new" } : !requested ? { "data-palette": "current" } : {})}
             >
-                {newLook ? <TaskSidebarPlacement onModeChange={setMode} convoId={convoId} /> : null}
+                {skin ? <skin.TaskSidebarPlacement onModeChange={setMode} convoId={convoId} /> : null}
                 {detailOpen ? (
-                    <TaskSidebarDetail
-                        key={openNum}
-                        client={client}
-                        num={openNum}
-                        revision={pane.items}
-                        cover={cover}
-                        onBack={cover ? () => client.toggleChatTasks(false) : backToList}
-                        onClose={() => client.toggleChatTasks(false)}
-                    />
+                    skin ? (
+                        <skin.TaskSidebarDetail
+                            key={openNum}
+                            client={client}
+                            num={openNum}
+                            revision={pane.items}
+                            cover={cover}
+                            onBack={cover ? closePane : backToList}
+                            onClose={closePane}
+                        />
+                    ) : (
+                        <div className="mj_TrackerEmpty">
+                            <button type="button" className="mj_TrackerBack" onClick={backToList}>
+                                Back to Tasks
+                            </button>
+                            <p role="status">Loading item…</p>
+                        </div>
+                    )
                 ) : (
                     <>
                         <header className="mj_ChatTasks_header">
@@ -330,13 +437,16 @@ export function ChatTasksPane({
                                 <PlusIcon />
                             </button>
                         </div>
-                        {pane.actionError ? (
+                        {actionError ? (
                             <div className="mj_TrackerErrorBanner mj_ChatTasks_banner" role="alert">
-                                <span>{pane.actionError}</span>
+                                <span>{actionError}</span>
                                 <button
                                     type="button"
                                     className="mj_TrackerTextButton"
-                                    onClick={() => client.dismissChatTasksError()}
+                                    onClick={() => {
+                                        client.dismissChatTasksError();
+                                        setAnswerError(undefined);
+                                    }}
                                 >
                                     OK
                                 </button>
@@ -377,15 +487,16 @@ function PlusIcon(): React.ReactElement {
  */
 function TaskSection({
     client,
+    newLook,
     tasks,
     renderRow,
 }: {
     client: MatronJournalClient;
+    newLook: boolean;
     tasks: TrackerItem[];
     renderRow: (item: TrackerItem, describedBy?: string) => React.ReactElement;
 }): React.ReactElement {
     const hintId = useId();
-    const newLook = useTasksLook();
     const listRef = useRef<HTMLDivElement>(null);
     // The task a keyboard move was made on: once the list redraws in its new order, focus goes back
     // to its row (React may have moved that row's node, which drops focus in some browsers).
@@ -455,7 +566,7 @@ function TaskSection({
                         title={movable ? "Drag to reorder" : undefined}
                         onMouseDown={(event) => {
                             if (!newLook || !movable || !event.altKey || event.button !== 0) return;
-                            if (!(event.target as Element).closest(".mj_TrackerItemRow_main")) return;
+                            if (!(event.target as Element).closest(".mn_FyRow_open")) return;
                             // Let the browser select text when Alt is held, even on a draggable ancestor.
                             const task = event.currentTarget;
                             task.draggable = false;
@@ -492,7 +603,7 @@ function TaskSection({
                         onDragEnd={reset}
                         onKeyDown={(event) => {
                             if (!movable || !event.altKey) return;
-                            if (newLook && !(event.target as Element).matches(".mj_TrackerItemRow")) return;
+                            if (newLook && !(event.target as Element).matches(".mn_FyRow_open")) return;
                             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
                             event.preventDefault();
                             const next = event.key === "ArrowUp" ? index - 1 : index + 1;

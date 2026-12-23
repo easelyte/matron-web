@@ -1,0 +1,112 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React from "react";
+
+import { ProjectsIcon } from "../../icons";
+import { snippetText } from "../../plain-text";
+import { KindGlyph, PillButton } from "../primitives/primitives";
+import type { ForYouRow } from "./model";
+import "./for-you-row.pcss";
+
+export const ItemListRow = React.memo(function ItemListRow({
+    as: Element = "li",
+    row,
+    selected = false,
+    busy = false,
+    label,
+    describedBy,
+    context,
+    actionLabel,
+    onOpen,
+    onAction,
+    ...events
+}: {
+    as?: "li" | "div";
+    row: ForYouRow;
+    selected?: boolean;
+    busy?: boolean;
+    label?: string;
+    describedBy?: string;
+    context?: string;
+    actionLabel?: string;
+    onOpen: React.MouseEventHandler<HTMLButtonElement>;
+    onAction?: React.MouseEventHandler<HTMLButtonElement>;
+} & React.DOMAttributes<HTMLElement>): React.ReactElement {
+    return (
+        <Element
+            className={`mn_FyRow${selected ? " mn_FyRow_selected" : ""}${row.muted ? " mn_FyRow_muted" : ""}`}
+            data-num={row.num}
+            data-kind={row.kind}
+            {...events}
+        >
+            <button
+                type="button"
+                className="mn_FyRow_open"
+                aria-label={label}
+                aria-describedby={describedBy}
+                aria-current={selected ? "true" : undefined}
+                onClick={onOpen}
+            >
+                <KindGlyph kind={row.kind} />
+                <span className="mn_FyRow_head">
+                    <span className="mn_FyRow_title">{row.title}</span>
+                    <span className="mn_FyRow_time">{row.time}</span>
+                </span>
+                <span className="mn_FyRow_summary">{snippetText(row.latestMessage)}</span>
+                <span className="mn_FyRow_metadata">
+                    <span className="mn_FyRow_meta">
+                        <span className="mn_FyRow_num">#{row.num}</span>
+                        {row.status && <span className="mn_FyRow_status">{row.status}</span>}
+                        {row.box && (
+                            <span className="mn_FyRow_box">
+                                <span className="mn_FyRow_dot" aria-hidden="true" />
+                                {row.box}
+                            </span>
+                        )}
+                        {row.comments !== undefined && (
+                            <span className="mn_FyRow_comments" aria-label={`${row.comments} comments`}>
+                                <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none">
+                                    <path
+                                        d="M5 5h14v10H10l-4 4v-4H5z"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        strokeLinejoin="round"
+                                    />
+                                </svg>
+                                {row.comments}
+                            </span>
+                        )}
+                        {row.mission && (
+                            <span className="mn_FyRow_mission">
+                                <ProjectsIcon aria-hidden="true" />
+                                <span className="mn_FyRow_missionName">{row.mission}</span>
+                            </span>
+                        )}
+                    </span>
+                    {context && (
+                        <span className="mn_FyRow_context" title={context}>
+                            {context}
+                        </span>
+                    )}
+                </span>
+            </button>
+            {row.button && (
+                <PillButton
+                    className="mn_FyRow_button"
+                    variant={row.button.filled ? "filled" : "outline"}
+                    disabled={busy}
+                    title={row.button.label}
+                    aria-label={actionLabel ?? row.button.label}
+                    onClick={onAction}
+                >
+                    <span>{row.button.label}</span>
+                </PillButton>
+            )}
+        </Element>
+    );
+});

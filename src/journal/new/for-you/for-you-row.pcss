@@ -1,0 +1,262 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_FyRow {
+    position: relative;
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"] .mn_FyRow_selected {
+    border-radius: 0;
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_FyRow_open {
+    display: grid;
+    grid-template-areas:
+        "glyph head"
+        "glyph summary"
+        "glyph meta";
+    grid-template-columns: var(--matron-size-glyph) minmax(0, 1fr);
+    column-gap: var(--matron-space-5);
+    row-gap: var(--matron-space-1);
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: var(--matron-space-3) var(--matron-space-6);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FyRow_open .mn_KindGlyph {
+    grid-area: glyph;
+    align-self: start;
+}
+
+[data-look="new"] .mn_FyRow_head {
+    display: flex;
+    grid-area: head;
+    align-items: center;
+    gap: var(--matron-space-4);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_FyRow_title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-family: var(--mn-bold-family);
+    font-weight: var(--matron-weight-bold);
+    line-height: var(--matron-line-row-title);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    letter-spacing: var(--matron-tracking-row-title-em);
+}
+
+[data-look="new"] .mn_FyRow_time {
+    flex: none;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    white-space: nowrap;
+    line-height: var(--matron-height-meta);
+}
+
+[data-look="new"] .mn_FyRow_summary {
+    overflow: hidden;
+    grid-area: summary;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_FyRow_metadata {
+    grid-area: meta;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_FyRow_context {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_FyRow_meta {
+    display: flex;
+    min-height: var(--matron-height-meta);
+    align-items: center;
+    gap: var(--matron-space-5);
+    min-width: 0;
+    overflow: hidden;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+}
+
+/* The meta line's displayed parts use the same 12px type as the snippet (FY-9).
+   The 11px container style alone does not describe their rendered text. */
+[data-look="new"] .mn_FyRow_meta > * {
+    display: inline-flex;
+    align-items: center;
+    font-size: var(--matron-type-meta);
+    min-height: var(--matron-height-meta);
+}
+
+[data-look="new"] .mn_FyRow_num {
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_FyRow_box,
+[data-look="new"] .mn_FyRow_comments,
+[data-look="new"] .mn_FyRow_mission {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--matron-space-1) + var(--matron-space-1) / 2);
+}
+
+/* The box chip: a 7 dot and the name at medium weight, 5 apart. */
+[data-look="new"] .mn_FyRow_box {
+    gap: calc(var(--matron-space-2) + var(--matron-space-1) / 2);
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"] .mn_FyRow_comments svg,
+[data-look="new"] .mn_FyRow_mission svg {
+    flex: none;
+    width: var(--matron-size-glyph-small);
+    height: var(--matron-size-glyph-small);
+}
+
+[data-look="new"] .mn_FyRow_dot {
+    flex: none;
+    width: var(--matron-size-dot);
+    height: var(--matron-size-dot);
+    border-radius: 50%;
+    background: var(--matron-status-needs-you);
+}
+
+/* FY-9: the mission sits on the meta line at every list width, a step further from the meta than
+   the meta's own parts are from each other. It takes the room left up to the row's edge and only then ends in an ellipsis; the meta itself never
+   shrinks. */
+[data-look="new"] .mn_FyRow_meta > :not(.mn_FyRow_mission) {
+    flex: none;
+}
+
+[data-look="new"] .mn_FyRow_mission {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+
+[data-look="new"] .mn_FyRow_missionName {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-compact-meta);
+}
+
+/* The open button spans the row to share the answer button's grid and keep its click target. */
+[data-look="new"] .mn_FyRow:has(> .mn_FyRow_button) {
+    display: grid;
+    container-type: inline-size;
+    grid-template-areas:
+        "glyph head head"
+        "glyph summary button"
+        "glyph meta button";
+    grid-template-columns: calc(var(--matron-space-6) + var(--matron-size-glyph)) minmax(0, 1fr) auto;
+    gap: var(--matron-space-1) var(--matron-space-5);
+}
+
+[data-look="new"] .mn_FyRow_open:has(+ .mn_FyRow_button) {
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template: subgrid / subgrid;
+}
+
+[data-look="new"] .mn_FyRow_button {
+    position: relative;
+    grid-area: button;
+    place-self: center end;
+    max-width: 45cqw;
+    margin-block-end: var(--matron-space-3);
+    margin-inline-end: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_FyRow_button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@container fylist (width < 400px) {
+    [data-look="new"] .mn_FyRow:has(> .mn_FyRow_button) {
+        grid-template-areas:
+            "glyph head"
+            "glyph summary"
+            "glyph meta"
+            "glyph button";
+        grid-template-columns: calc(var(--matron-space-6) + var(--matron-size-glyph)) minmax(0, 1fr);
+    }
+
+    [data-look="new"] .mn_FyRow_button {
+        justify-self: start;
+    }
+}
+
+/* FY-13: closed and spare rows. */
+[data-look="new"] .mn_FyRow_muted .mn_FyRow_title {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_FyRow_status {
+    color: var(--matron-text-secondary);
+    font-weight: var(--matron-weight-semibold);
+}
+
+@container fy (max-width: 700px) {
+    /* FY-12: a phone has no selected row. */
+    [data-look="new"] .mn_FyRow_selected {
+        background: transparent;
+    }
+
+    /* FY-6 and OP-3 on a phone: a 600 title and the secondary colour for the latest message. */
+    [data-look="new"] .mn_FyRow_title {
+        font-weight: var(--matron-weight-semibold);
+    }
+
+    [data-look="new"] .mn_FyRow_summary {
+        color: var(--matron-text-secondary);
+    }
+    [data-look="new"] .mn_FyRow_button::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
+    }
+
+    @container fylist (width < 400px) {
+        /* Fit the expanded touch target between the meta line and the next row. */
+        [data-look="new"] .mn_FyRow_button {
+            margin-block: calc((var(--matron-height-glass) - var(--matron-height-pill)) / 2);
+        }
+    }
+}

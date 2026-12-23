@@ -296,6 +296,47 @@ export function chatsDemoTasks(): TrackerItem[] {
     );
 }
 
+/** Sample items shared by the chat panel and the For you row comparison. */
+export function chatsDemoTaskRows(convo: string): TrackerItem[] {
+    const row = (num: number, title: string, minutes: number, extra: Partial<TrackerItem>): TrackerItem => ({
+        ...demoQuestion(`sample-row-${num}`, num, title, convo, "Daily desk", minutes),
+        origin_device_id: 11,
+        mission_num: 8,
+        mission_id: "sample-release",
+        comment_count: 2,
+        ...extra,
+    });
+    return [
+        row(51, "Start a release review on box ash", 4, {
+            body: "Run the sample package checks before the release.",
+            labels: ["consent"],
+            consent: "spawn",
+            actions: ["Approve", "Decline"],
+        }),
+        row(52, "The sample build finished", 14, {
+            kind: "notice",
+            body: "All package checks passed on the first attempt.",
+        }),
+        row(53, "Review the release checklist and prepare the follow-up for the next planning session", 25, {
+            body: "Check the notes against the packaging guide.\nFile the follow-up after the review.",
+            has_image: true,
+        }),
+        row(54, "Draft the release notes", 48, {
+            kind: "task",
+            awaiting: "agent",
+            body: "Summarize the changes for the sample package.",
+        }),
+        row(55, "Publish the example checklist", 60, {
+            kind: "task",
+            state: "closed",
+            awaiting: null,
+            resolution: "done",
+            body: "The checklist is ready for the next review.",
+            closed_at: CHATS_DEMO_NOW - 30 * MIN,
+        }),
+    ];
+}
+
 function demoQuestion(
     id: string,
     num: number,

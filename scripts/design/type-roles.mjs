@@ -322,7 +322,7 @@ export const CASES = [
         kind: "primary",
         query: "screen=chats&tasks=1&taskList=1&systemDay=1",
         scope: ".mj_ChatTasks",
-        ready: ".mj_TrackerItemRow",
+        ready: ".mn_FyRow_open",
     },
 ];
 

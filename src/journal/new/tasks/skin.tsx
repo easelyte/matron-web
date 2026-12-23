@@ -20,12 +20,9 @@ import "../for-you/item-detail.pcss";
 import "../file-preview/file-card.pcss";
 import "./tasks.pcss";
 
-/** Mounted by nothing: loading this module is what puts the styles on the page. */
-export function TasksSkin(): null {
-    return null;
-}
-
 export { TaskSidebarDetail, type TaskSidebarDetailProps } from "./TaskSidebarDetail";
 export { TaskSidebarPlacement } from "./TaskSidebarPlacement";
 
 export { TaskSidebarEmpty } from "./TaskSidebarEmpty";
+
+export { TaskSidebarRow } from "./TaskSidebarRow";
