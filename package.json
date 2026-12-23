@@ -120,6 +120,7 @@
         "design:proto-drift": "node scripts/design/proto-drift.mjs",
         "design:steps-card": "node scripts/design/steps-card.mjs",
         "design:item-table-excerpt": "node scripts/design/item-table-excerpt.mjs",
+        "design:answer-emphasis": "node scripts/design/answer-emphasis.mjs",
         "design:item-panel": "node scripts/design/item-panel.mjs",
         "design:item-page-header": "node scripts/design/item-page-header.mjs",
         "design:item-reply-bar": "node scripts/design/item-reply-bar.mjs",

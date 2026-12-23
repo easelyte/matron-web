@@ -22,7 +22,13 @@ import { formatClockTime } from "../../date-format";
 import { buildTrackerMediaCorpus, InlineBody } from "../../tracker/ItemAttachments";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { useMediaViewerState, MediaViewerContext } from "../../media-viewer";
-import { closedStatusLabel, needsApprovalKey, newestActionSet } from "../../tracker/format";
+import {
+    closedStatusLabel,
+    CONSENT_LABEL,
+    isAffirmativeAnswer,
+    needsApprovalKey,
+    newestActionSet,
+} from "../../tracker/format";
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
 import { MediaTile } from "./ChatMedia";
 import { TrackerGlyph } from "../../tracker/glyphs";
@@ -140,6 +146,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                     : undefined));
     const live = liveReplyActions(detail, comment);
     const actions = live && !live.multiSelect ? live.actions : [];
+    const consent = detail?.item.consent || detail?.item.labels.includes(CONSENT_LABEL);
     useEffect(() => {
         const node = content.current;
         if (!node || expanded) return;
@@ -298,10 +305,17 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                                     Choose answers
                                 </button>
                             )}
-                            {actions.map((label, index) => (
+                            {actions.map((label) => (
                                 <button
                                     key={label}
-                                    className={index === 0 ? "mj_ReplyCard_primary" : undefined}
+                                    className={`mj_ReplyCard_option${
+                                        (kind === "notice" && label === "Seen") ||
+                                        (consent && isAffirmativeAnswer(label))
+                                            ? " mj_ReplyCard_primary"
+                                            : !consent && label === live?.recommended
+                                              ? " mj_ReplyCard_recommended"
+                                              : ""
+                                    }`}
                                     type="button"
                                     disabled={busy}
                                     onClick={() => void write(label)}

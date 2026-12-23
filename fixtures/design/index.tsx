@@ -216,6 +216,7 @@ interface DesignState {
     query: string;
     selected_id: number | null;
     item_ids: number[];
+    overrides?: FixtureState["overrides"];
 }
 
 /**
@@ -338,6 +339,7 @@ export function toTrackerItem(d: DesignItem, order: number, ctx: MapContext): Tr
         attachments: d.attachments ?? [],
         has_image: d.has_image ?? false,
         ...(actions ? { actions, chosen_action: null } : {}),
+        recommended_action: d.recommended_index == null ? null : d.options?.[d.recommended_index],
         ...(d.kind === "approval" ? { consent: "spawn" } : {}),
     } as TrackerItem;
 }
@@ -1356,6 +1358,13 @@ function mountChats(): void {
               ...chatsDemoItems(),
               ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
           ];
+    if (taskRows && params.has("recommend")) {
+        const question = taskItems.find(({ num }) => num === 53);
+        if (question) {
+            question.actions = ["Review now", "Review later"];
+            question.recommended_action = "Review now";
+        }
+    }
     if (secretState) {
         Object.assign(taskItems[0], { origin_convo_id: selected }, secretItem);
         stubSecretViewer(CHATS_DEMO_NOW);
@@ -2260,7 +2269,9 @@ function mountChats(): void {
                       : [],
             created_at: CHATS_DEMO_NOW,
             actions: ["Approve", "Wait"],
-            chosen_action: mode === "answered" ? "Approve" : null,
+            recommended_action: params.has("recommend") ? "Approve" : null,
+            chosen_action: mode === "answered" || params.has("chosen") ? "Approve" : null,
+            retired: params.has("chosen"),
         };
         client.readItem = async (num) => {
             if (secretState) return { item: { ...taskItems[0], num }, comments: [] };
@@ -3137,6 +3148,10 @@ async function mountScreen(): Promise<void> {
             recommended_index: 0,
         }));
     }
+    for (const { item_id, recommended_index } of st.overrides ?? []) {
+        const item = data.items.find(({ id }) => id === item_id);
+        if (item) item.recommended_index = recommended_index;
+    }
     const now = Date.parse(st.clock.now);
     if (Math.abs(Date.now() - now) > 60_000) {
         // The driver freezes the clock; a free-running clock means ages drift between runs.
@@ -3172,12 +3187,10 @@ async function mountScreen(): Promise<void> {
             available: true,
         });
     }
-    if (params.has("row-cases")) {
-        client.readItem = async (num) => {
-            const item = byNum.get(num);
-            return item ? { item, comments: [] } : null;
-        };
-    }
+    client.readItem = async (num) => {
+        const item = byNum.get(num);
+        return item ? { item, comments: [] } : null;
+    };
     if (params.has("edge-nav"))
         client.loadItem = async (num) => {
             const item = byNum.get(Number(num));

@@ -97,8 +97,10 @@ export const ItemListRow = React.memo(function ItemListRow({
             </button>
             {row.button && (
                 <PillButton
-                    className="mn_FyRow_button"
-                    variant={row.button.filled ? "filled" : "outline"}
+                    className={
+                        row.button.variant === "filled" ? "mn_FyRow_button" : "mn_FyRow_button mn_PillButton_answer"
+                    }
+                    variant={row.button.variant}
                     disabled={busy}
                     title={row.button.label}
                     aria-label={actionLabel ?? row.button.label}

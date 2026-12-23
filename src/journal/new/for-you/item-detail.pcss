@@ -714,7 +714,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
 }
 
-/* ---------- Answers: the recommended option filled, the others outlined ---------- */
+/* ---------- Answers ---------- */
 
 [data-look="new"] .mn_FyDetail .mj_TrackerActions {
     flex-wrap: wrap;
@@ -728,29 +728,22 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-accent-fill);
     border-radius: var(--matron-radius-button);
-    background: var(--matron-surface-card);
+    background: var(--mj-answer-tint, var(--matron-surface-card));
     color: var(--matron-accent-fill);
     font-family: inherit;
     font-size: var(--matron-type-meta);
-    font-weight: var(--matron-weight-medium);
+    /* Keep the same label width as the recommendation. */
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-body-ratio);
 }
 
-/* The agent's recommended option (else the first) is filled until the user has chosen; then the
-   choice is filled. An earlier set kept as a record fills only its chosen answer. */
-[data-look="new"]
-    .mn_FyDetail
-    .mj_TrackerItemActions:not(.mj_TrackerActions_record):not(:has(.mj_TrackerAction_chosen)):not(
-        :has(.mj_TrackerAction_recommended)
-    )
-    .mj_TrackerAction:first-child,
-[data-look="new"] .mn_FyDetail .mj_TrackerAction_recommended,
+[data-look="new"] .mn_FyDetail .mj_TrackerAction_affirmative,
 [data-look="new"] .mn_FyDetail .mj_TrackerAction_chosen {
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);
 }
 
-[data-look="new"] .mn_FyDetail .mj_TrackerActions_retired .mj_TrackerAction,
+[data-look="new"] .mn_FyDetail .mj_TrackerActions_retired .mj_TrackerAction:not(.mj_TrackerAction_chosen),
 [data-look="new"] .mn_FyDetail .mj_TrackerActions_retired .mj_TrackerCheck {
     color: var(--matron-text-tertiary);
     border-color: currentColor;
