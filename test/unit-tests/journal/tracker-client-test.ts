@@ -2661,6 +2661,56 @@ describe("MatronJournalClient chat Tasks & decisions pane", () => {
         );
     });
 
+    it("keeps a refreshed decision when an older comment response arrives", async () => {
+        const pending = item({ labels: ["consent"], actions: ["Approve", "Decline"] });
+        const decided = {
+            ...pending,
+            state: "closed" as const,
+            resolution: "answered" as const,
+            awaiting: null,
+            chosen_action: "Decline",
+            updated_at: 3,
+        };
+        const { client, state } = makeClient({
+            selectedConversationId: "c1",
+            chatTasks: { open: true, scope: "c1", items: [pending] },
+        });
+        let answer!: (result: { item: TrackerItem }) => void;
+        state.api = {
+            postItemComment: jest.fn().mockReturnValue(new Promise((resolve) => (answer = resolve))),
+            items: jest
+                .fn()
+                .mockResolvedValueOnce(page([]))
+                .mockResolvedValueOnce(page([decided])),
+        };
+
+        const post = client.postTrackerComment(pending.id, { body: "Please review" }, "comment-key");
+        await client.loadChatTasks();
+        answer({ item: { ...pending, comment_count: 1, updated_at: 2 } });
+        await expect(post).resolves.toEqual({ ok: true });
+
+        expect(client.getSnapshot().chatTasks?.items).toEqual([decided]);
+    });
+
+    it("keeps the newest row across the open and closed pages and a stale refresh", async () => {
+        const open = item({ updated_at: 3 });
+        const closed = item({ state: "closed", awaiting: null, updated_at: 2 });
+        const { client, state } = makeClient({ selectedConversationId: "c1", chatTasks: { open: true } });
+        state.api = {
+            items: jest
+                .fn()
+                .mockResolvedValueOnce(page([open]))
+                .mockResolvedValueOnce(page([closed]))
+                .mockResolvedValueOnce(page([]))
+                .mockResolvedValueOnce(page([closed])),
+        };
+
+        await client.loadChatTasks();
+        expect(client.getSnapshot().chatTasks?.items).toEqual([open]);
+        await client.loadChatTasks();
+        expect(client.getSnapshot().chatTasks?.items).toEqual([open]);
+    });
+
     it("loads every chat's items for All, and drops a list loaded for the other scope", async () => {
         const { client, state } = makeClient({
             selectedConversationId: "c1",

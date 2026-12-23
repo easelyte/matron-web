@@ -117,6 +117,34 @@ describe("a task opened from the sidebar", () => {
         }
     });
 
+    it.each([false, true])("opens in the tracker after a skin failure (clicked while loading: %s)", async (early) => {
+        let rejectSkin!: (error: Error) => void;
+        const gate = new Promise<never>((_, reject) => {
+            rejectSkin = reject;
+        });
+        const delayed = makeTasksLook<typeof import("../new/tasks/skin")>(() => gate);
+        const skin = jest.spyOn(useTasksLook, "useSkin").mockImplementation(delayed.useSkin);
+        try {
+            if (!early) setLook("tasks", "new");
+            const client = paneClient();
+            const element = await mount(
+                <ChatTasksPane client={client} pane={pane()} convoId="c1" conversations={CONVERSATIONS} />,
+            );
+            if (early) {
+                act(() => setLook("tasks", "new"));
+                await act(async () => row(element).click());
+                expect(client.openTrackerItem).not.toHaveBeenCalled();
+            }
+            await act(async () => rejectSkin(new Error("Skin unavailable")));
+            if (!early) await act(async () => row(element).click());
+            expect(client.openTrackerItem).toHaveBeenCalledTimes(1);
+            expect(client.openTrackerItem).toHaveBeenCalledWith(11);
+            expect(client.readItem).not.toHaveBeenCalled();
+        } finally {
+            skin.mockRestore();
+        }
+    });
+
     it("opens in the tracker with the tasks look off, as today", async () => {
         const client = paneClient();
         const element = await mount(
@@ -242,6 +270,43 @@ describe("a task opened from the sidebar", () => {
         expect(client.loadChatTasks).toHaveBeenCalledTimes(3);
         expect(element.querySelector('[role="alert"]')).toBeNull();
         expect(client.readItem).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { label: "Seen", removed: false },
+        { label: "Approve", removed: true },
+    ])("restores focus after a refused $label (row removed: $removed)", async ({ label, removed }) => {
+        setLook("tasks", "new");
+        const client = paneClient();
+        const item = trackerItem({
+            kind: label === "Seen" ? "notice" : "question",
+            labels: label === "Seen" ? [] : ["consent"],
+            actions: label === "Seen" ? ["Seen"] : ["Approve", "Decline"],
+            updated_at: 20,
+        });
+        const next = trackerItem({ id: "next", num: 2, updated_at: 10 });
+        const render = (items: TrackerItem[]): React.ReactElement => (
+            <ChatTasksPane client={client} pane={pane({ items })} convoId="c1" conversations={CONVERSATIONS} />
+        );
+        let refuse!: (result: { ok: false; reason: string }) => void;
+        jest.mocked(client.postTrackerComment).mockReturnValueOnce(new Promise((resolve) => (refuse = resolve)));
+        const element = await mount(render([item, next]));
+        if (removed) {
+            jest.mocked(client.loadChatTasks).mockImplementationOnce(async () => root!.render(render([next])));
+        }
+        const button = element.querySelector<HTMLButtonElement>(`[aria-label="${label}, number 1"]`)!;
+        button.focus();
+        act(() => button.click());
+        expect(button.disabled).toBe(true);
+        // Browsers can drop focus when the button is disabled. jsdom leaves it focused.
+        document.body.tabIndex = -1;
+        document.body.focus();
+        document.body.removeAttribute("tabindex");
+        expect(document.activeElement).toBe(document.body);
+
+        await act(async () => refuse({ ok: false, reason: "Couldn't answer" }));
+        expect(element.querySelector('[role="alert"]')?.textContent).toContain("Couldn't answer");
+        expect(document.activeElement).toBe(removed ? element.querySelector('[data-num="2"] .mn_FyRow_open') : button);
     });
 
     it.each([
@@ -417,6 +482,50 @@ describe("a task opened from the sidebar", () => {
         expect(back).toBe(document.activeElement);
         await act(async () => back.click());
         expect(document.activeElement).toBe(button());
+    });
+
+    it("returns focus to the original section when the opener is listed twice", async () => {
+        setLook("tasks", "new");
+        const client = paneClient();
+        const element = await mount(
+            <ChatTasksPane
+                client={client}
+                pane={pane({ items: [{ ...TASK, awaiting: "user" }] })}
+                convoId="c1"
+                conversations={CONVERSATIONS}
+            />,
+        );
+        expect(element.querySelector('[aria-label="Needs you"] [data-num="11"]')).not.toBeNull();
+        const button = () => element.querySelector<HTMLButtonElement>('[aria-label="Tasks"] [data-num="11"] button')!;
+        await act(async () => button().click());
+        await act(async () => element.querySelector<HTMLButtonElement>('[aria-label="Back to Tasks"]')!.click());
+        expect(document.activeElement).toBe(button());
+    });
+
+    it("returns focus to the row in Done when Needs you still has other rows", async () => {
+        setLook("tasks", "new");
+        const client = paneClient();
+        const item = trackerItem({
+            num: 11,
+            labels: ["consent"],
+            consent: "spawn",
+            step_up: true,
+            actions: ["Approve", "Decline"],
+        });
+        const next = trackerItem({ id: "next", num: 2 });
+        const render = (items: TrackerItem[]): React.ReactElement => (
+            <ChatTasksPane client={client} pane={pane({ items })} convoId="c1" conversations={CONVERSATIONS} />
+        );
+        const element = await mount(render([item, next]));
+        await act(async () => element.querySelector<HTMLButtonElement>('[aria-label="Approve, number 11"]')!.click());
+        const decided: TrackerItem = { ...item, state: "closed", resolution: "answered", chosen_action: "Decline" };
+        await act(async () => root!.render(render([decided, next])));
+        await act(async () => element.querySelector<HTMLButtonElement>('[aria-label="Back to Tasks"]')!.click());
+
+        expect(element.querySelector('[aria-label="Needs you"] [data-num="2"]')).not.toBeNull();
+        const done = element.querySelector('[aria-label="Done"] [data-num="11"] .mn_FyRow_open');
+        expect(done).not.toBeNull();
+        expect(document.activeElement).toBe(done);
     });
 
     it("reads the item again when the sidebar's list reloads, and goes back to the list in another chat", async () => {

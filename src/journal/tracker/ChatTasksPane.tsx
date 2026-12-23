@@ -56,6 +56,7 @@ export function ChatTasksPane({
     // The new tasks look: the item opened inside the pane, if any (null: the list).
     const { requested, loading: skinLoading, parts: skin } = useTasksLook.useSkin();
     const newLook = !!skin;
+    const canOpenInline = newLook || skinLoading;
     // Keep an already visible list clickable if the look is switched on while the pane is open.
     const showedCurrent = useRef(false);
     useLayoutEffect(() => {
@@ -140,24 +141,24 @@ export function ChatTasksPane({
             const source = opener.current;
             opener.current = null;
             if (!source || !pane) return;
-            const section =
-                Array.from(pane.querySelectorAll("section")).find(
-                    (node) => node.getAttribute("aria-label") === source.section,
-                ) ?? pane;
-            const row = section.querySelector(`.mn_FyRow[data-num="${source.num}"]`);
+            // An item can appear twice, or move to a different section while its detail is open.
+            const selector = `.mn_FyRow[data-num="${source.num}"]`;
+            const row =
+                pane.querySelector(`section[aria-label="${source.section}"] ${selector}`) ??
+                pane.querySelector(selector);
             const button = row?.querySelector<HTMLElement>(source.action ? ".mn_FyRow_button" : ".mn_FyRow_open");
             (
                 button ??
                 row?.querySelector<HTMLElement>(".mn_FyRow_open") ??
-                section.querySelector<HTMLElement>(`.mj_TrackerItemRow[aria-label*="number ${source.num},"]`) ??
+                pane.querySelector<HTMLElement>(`.mj_TrackerItemRow[aria-label*="number ${source.num},"]`) ??
                 pane
             ).focus();
         }
         const target = answerFocus.current;
-        if (target && !target.button.isConnected) {
+        if (target && (!target.button.isConnected || !target.button.disabled)) {
             answerFocus.current = null;
             if (document.activeElement !== document.body) return;
-            const next = target.next.find((button) => button.isConnected);
+            const next = target.button.isConnected ? target.button : target.next.find((button) => button.isConnected);
             (next ?? (target.section.isConnected ? target.section : pane))?.focus();
         }
     });
@@ -180,10 +181,7 @@ export function ChatTasksPane({
             try {
                 const result = await client.postTrackerComment(item.id, { action: label, body: label }, key);
                 if (result.ok) answerKeys.current.delete(slot);
-                else {
-                    if (answerFocus.current?.button === button) answerFocus.current = null;
-                    if (result.reason) setAnswerError({ scope, message: result.reason });
-                }
+                else if (result.reason) setAnswerError({ scope, message: result.reason });
                 await client.loadChatTasks();
             } finally {
                 pendingAnswers.current.delete(item.id);
@@ -201,7 +199,7 @@ export function ChatTasksPane({
         originTitles.get(item.origin_convo_id) ?? itemOriginTitle(item) ?? "Another chat";
     const openItem = useCallback(
         (num: number, button?: HTMLButtonElement): void => {
-            if (!requested) {
+            if (!canOpenInline) {
                 client.openTrackerItem(num);
                 return;
             }
@@ -213,8 +211,15 @@ export function ChatTasksPane({
             };
             setOpenNum(num);
         },
-        [client, requested],
+        [client, canOpenInline],
     );
+    useEffect(() => {
+        if (openNum === null || canOpenInline) return;
+        setOpenNum(null);
+        const source = opener.current;
+        opener.current = null;
+        if (requested && source) client.openTrackerItem(source.num);
+    }, [client, requested, canOpenInline, openNum]);
     const backToList = (): void => {
         returning.current = true;
         setOpenNum(null);
@@ -326,7 +331,7 @@ export function ChatTasksPane({
         );
     }
 
-    const detailOpen = requested && openNum !== null;
+    const detailOpen = canOpenInline && openNum !== null;
     useLayoutEffect(() => {
         if (detailOpen && !skin) paneRef.current?.querySelector<HTMLElement>(".mj_TrackerBack")?.focus();
     }, [detailOpen, skin]);
@@ -369,7 +374,7 @@ export function ChatTasksPane({
                             <button type="button" className="mj_TrackerBack" onClick={backToList}>
                                 Back to Tasks
                             </button>
-                            <p role="status">{skinLoading ? "Loading item…" : "Couldn't load this item"}</p>
+                            <p role="status">Loading item…</p>
                         </div>
                     )
                 ) : (
