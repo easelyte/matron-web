@@ -19,8 +19,8 @@ const ROW_COUNT = 5;
 const TOLERANCE = 0.5;
 
 // The meta container is 11px, but the displayed number, box and comment count are 12px.
-const expected = (width, hasAnswer) => ({
-    height: width === 390 && hasAnswer ? 110.3 : 70.3,
+const expected = (width, stacksAnswer) => ({
+    height: width === 390 && stacksAnswer ? 110.3 : 70.3,
     paddingTop: 6,
     paddingRight: 12,
     paddingBottom: 6,
@@ -71,7 +71,10 @@ function readRows({ prototype, count }) {
             const r = rect(row);
             const style = getComputedStyle(row);
             const values = { height: r.height };
-            if (!prototype) values.hasAnswer = row.nextElementSibling?.matches(".mn_FyRow_button") ?? false;
+            if (!prototype)
+                values.stacksAnswer =
+                    row.nextElementSibling?.matches(".mn_FyRow_button") &&
+                    !["approval", "notice"].includes(row.parentElement.dataset.kind);
             for (const side of ["Top", "Right", "Bottom", "Left"]) {
                 values["padding" + side] = parseFloat(style["padding" + side]);
             }
@@ -138,7 +141,7 @@ try {
             off++;
         }
         for (const [index, row] of rows.entries()) {
-            const reference = { ...expected(width, row.hasAnswer) };
+            const reference = { ...expected(width, row.stacksAnswer) };
             // The first four fixture rows have a comment count. The fifth does not.
             if (index < 4 || "commentsSize" in row)
                 Object.assign(reference, {

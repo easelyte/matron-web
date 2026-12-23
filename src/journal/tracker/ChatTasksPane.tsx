@@ -26,6 +26,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import type { MatronJournalClient } from "../client";
 import { ChevronLeftIcon, CloseIcon } from "../icons";
 import { deferred } from "../lazy";
+import type { TaskSidebarRowProps } from "../new/tasks/TaskSidebarRow";
 import type { SidebarMode } from "../new/tasks/TaskSidebarPlacement";
 import type { TaskSidebarDetailProps } from "../new/tasks/TaskSidebarDetail";
 import { chatOverlayQuery } from "../new/shell/shell-layout";
@@ -53,6 +54,11 @@ const loadSkin = (): Promise<typeof import("../new/tasks/skin")> =>
     import(/* webpackChunkName: "tasks-skin" */ "../new/tasks/skin");
 const TaskSidebarEmpty = deferred<TaskSidebarEmptyProps>(
     () => loadSkin().then((module) => module.TaskSidebarEmpty),
+    () => null,
+    false,
+);
+const TaskSidebarRow = deferred<TaskSidebarRowProps>(
+    () => loadSkin().then((module) => module.TaskSidebarRow),
     () => null,
     false,
 );
@@ -85,6 +91,10 @@ export function ChatTasksPane({
     const newLook = useTasksLook();
     const tasksLook = useLook("tasks");
     const [openNum, setOpenNum] = useState<number | null>(null);
+    const [answerError, setAnswerError] = useState<{ scope: string; message: string }>();
+    const pendingAnswers = useRef(new Set<string>());
+    const answerKeys = useRef(new Map<string, string>());
+    const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
     const [mode, setMode] = useState<SidebarMode>();
     const cover = newLook && mode === "cover";
     const sheet = newLook && mode === "sheet";
@@ -136,6 +146,34 @@ export function ChatTasksPane({
     // Shown only when it is this scope's list: a load for the previous one may still be on screen.
     const items = pane.scope === scope ? pane.items : undefined;
     const sections = useMemo(() => chatTaskSections(items ?? []), [items]);
+    const state = newLook ? client.getSnapshot() : undefined;
+    const agents = state?.agents;
+    const missions = state?.missions;
+    const boxes = useMemo(() => new Map(agents?.map((agent) => [agent.device_id, agent.name.trim()])), [agents]);
+    const missionNames = useMemo(() => new Map(missions?.map((mission) => [mission.num, mission.title])), [missions]);
+    const needsMissionNames = newLook && !missions && items?.some((item) => item.mission_num != null);
+    useEffect(() => {
+        if (needsMissionNames) void client.loadMissions();
+    }, [client, needsMissionNames]);
+
+    const answer = async (item: TrackerItem, label: string): Promise<void> => {
+        if (pendingAnswers.current.has(item.id)) return;
+        const slot = `${item.id}\n${label}`;
+        const key = answerKeys.current.get(slot) ?? crypto.randomUUID();
+        answerKeys.current.set(slot, key);
+        pendingAnswers.current.add(item.id);
+        setBusy(new Set(pendingAnswers.current));
+        setAnswerError(undefined);
+        try {
+            const result = await client.postTrackerComment(item.id, { action: label, body: label }, key);
+            if (result.ok) answerKeys.current.delete(slot);
+            else if (result.reason) setAnswerError({ scope, message: result.reason });
+            await client.loadChatTasks();
+        } finally {
+            pendingAnswers.current.delete(item.id);
+            setBusy(new Set(pendingAnswers.current));
+        }
+    };
     const originTitles = useMemo(() => {
         const map = new Map<string, string>();
         for (const convo of conversations) map.set(convo.id, convo.title.trim() || convo.id);
@@ -151,22 +189,39 @@ export function ChatTasksPane({
         setOpenNum(null);
         requestAnimationFrame(() =>
             paneRef.current
-                ?.querySelector<HTMLElement>(`.mj_TrackerItemRow[aria-label*="number ${num},"]`)
+                ?.querySelector<HTMLElement>(`.mn_FyRow[data-num="${num}"] > .mn_FyRow_open`)
                 ?.focus({ preventScroll: false }),
         );
     };
 
-    const row = (item: TrackerItem, describedBy?: string): React.ReactElement => (
-        <ItemRow
-            key={item.id}
-            describedBy={describedBy}
-            item={item}
-            scope={isAll ? "all" : "chat"}
-            originTitle={originTitle(item)}
-            currentConvoId={convoId}
-            onOpen={openItem}
-        />
-    );
+    const now = Date.now();
+    const row = (item: TrackerItem, describedBy?: string): React.ReactElement =>
+        newLook ? (
+            <TaskSidebarRow
+                key={item.id}
+                item={item}
+                now={now}
+                currentConvoId={convoId}
+                originTitle={originTitle(item)}
+                isAll={isAll}
+                box={item.origin_device_id == null ? undefined : boxes.get(item.origin_device_id)}
+                mission={item.mission_num == null ? undefined : missionNames.get(item.mission_num)}
+                describedBy={describedBy}
+                busy={busy.has(item.id)}
+                onOpen={openItem}
+                onAnswer={(item, label) => void answer(item, label)}
+            />
+        ) : (
+            <ItemRow
+                key={item.id}
+                describedBy={describedBy}
+                item={item}
+                scope={isAll ? "all" : "chat"}
+                originTitle={originTitle(item)}
+                currentConvoId={convoId}
+                onOpen={openItem}
+            />
+        );
 
     const empty =
         sections.needsYou.length === 0 &&
@@ -239,6 +294,7 @@ export function ChatTasksPane({
     }
 
     const detailOpen = newLook && openNum !== null;
+    const actionError = pane.actionError ?? (answerError?.scope === scope ? answerError?.message : undefined);
     return (
         <DetailVariantContext.Provider value={newLook ? "new" : "current"}>
             {sheet && (
@@ -330,13 +386,16 @@ export function ChatTasksPane({
                                 <PlusIcon />
                             </button>
                         </div>
-                        {pane.actionError ? (
+                        {actionError ? (
                             <div className="mj_TrackerErrorBanner mj_ChatTasks_banner" role="alert">
-                                <span>{pane.actionError}</span>
+                                <span>{actionError}</span>
                                 <button
                                     type="button"
                                     className="mj_TrackerTextButton"
-                                    onClick={() => client.dismissChatTasksError()}
+                                    onClick={() => {
+                                        client.dismissChatTasksError();
+                                        setAnswerError(undefined);
+                                    }}
                                 >
                                     OK
                                 </button>
@@ -455,7 +514,7 @@ function TaskSection({
                         title={movable ? "Drag to reorder" : undefined}
                         onMouseDown={(event) => {
                             if (!newLook || !movable || !event.altKey || event.button !== 0) return;
-                            if (!(event.target as Element).closest(".mj_TrackerItemRow_main")) return;
+                            if (!(event.target as Element).closest(".mn_FyRow_open")) return;
                             // Let the browser select text when Alt is held, even on a draggable ancestor.
                             const task = event.currentTarget;
                             task.draggable = false;
@@ -492,7 +551,7 @@ function TaskSection({
                         onDragEnd={reset}
                         onKeyDown={(event) => {
                             if (!movable || !event.altKey) return;
-                            if (newLook && !(event.target as Element).matches(".mj_TrackerItemRow")) return;
+                            if (newLook && !(event.target as Element).matches(".mn_FyRow_open")) return;
                             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
                             event.preventDefault();
                             const next = event.key === "ArrowUp" ? index - 1 : index + 1;

@@ -72,7 +72,7 @@ try {
             });
             await page.locator(".mj_ChatTasks[data-mode]").waitFor();
             if (state.startsWith("detail")) {
-                await page.locator(".mj_ChatTasks .mj_TrackerItemRow").first().click();
+                await page.locator(".mj_ChatTasks .mn_FyRow_open").first().click();
                 await page.locator(".mn_TaskDetail_status").waitFor();
             }
             const empty = page.locator(".mj_ChatTasks .mn_TaskEmpty");

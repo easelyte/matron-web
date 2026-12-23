@@ -29,3 +29,5 @@ export { TaskSidebarDetail, type TaskSidebarDetailProps } from "./TaskSidebarDet
 export { TaskSidebarPlacement } from "./TaskSidebarPlacement";
 
 export { TaskSidebarEmpty } from "./TaskSidebarEmpty";
+
+export { TaskSidebarRow } from "./TaskSidebarRow";

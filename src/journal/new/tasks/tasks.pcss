@@ -576,17 +576,37 @@ Please see LICENSE files in the repository root for full details.
 
 /* The whole task row is the drag target. */
 @media (hover: hover) {
-    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task[draggable="true"] > .mj_TrackerItemRow {
+    [data-look="new"].mj_ChatTasks .mn_FyRow_open:hover {
+        background: var(--matron-surface-sunken);
+    }
+
+    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task[draggable="true"] .mn_FyRow_open {
         cursor: grab;
     }
 
-    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task .mj_TrackerItemRow_main {
+    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task .mn_FyRow_open > span {
         user-select: text;
     }
 
-    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task_dragging > .mj_TrackerItemRow {
+    [data-look="new"].mj_ChatTasks .mj_ChatTasks_task_dragging .mn_FyRow_open {
         cursor: grabbing;
     }
+}
+
+[data-look="new"].mj_ChatTasks .mn_FyRow_open {
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"].mj_ChatTasks .mn_FyRow_open:active {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"].mj_ChatTasks .mj_ChatTasks_body {
+    container: fylist / inline-size;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] {
+    container: fy / inline-size;
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_body {
@@ -602,22 +622,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerSection_header {
     padding-inline: var(--matron-space-5);
-}
-
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow {
-    min-height: var(--matron-height-glass);
-    border-radius: var(--matron-radius-card);
-}
-
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow:active {
-    background: var(--matron-surface-sunken);
-}
-
-/* iOS keeps :hover on the last tapped row after coming back from it; touch screens get the press fill only. */
-@media (hover: none) {
-    [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow:hover:not(:active) {
-        background: transparent;
-    }
 }
 
 /* The sidebar's empty list and item states use the same compact, left-aligned treatment. */

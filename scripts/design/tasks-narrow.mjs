@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { openPage, serve, OUT } from "./lib.mjs";
 
 const shots = path.join(OUT, "tasks-narrow");
@@ -52,7 +52,7 @@ try {
             await (mode === "sheet" ? overflow : toggle).waitFor();
             const before = await chat.boundingBox();
             await openTasks();
-            await pane.locator(".mj_TrackerItemRow").first().waitFor();
+            await pane.locator(".mn_FyRow_open").first().waitFor();
             await page.locator(".mj_ChatTasks[data-mode]").waitFor();
             const actual = await pane.getAttribute("data-mode");
             const panel = await pane.boundingBox();
@@ -62,11 +62,11 @@ try {
             const task = pane.getByRole("region", { name: "Tasks", exact: true }).locator("[data-task-id]").first();
             assert.equal(await task.getAttribute("draggable"), "true");
             assert.equal(await task.locator(".mn_TaskGrip").count(), 0, "no grip in the task margin");
-            const taskRow = task.locator(".mj_TrackerItemRow");
+            const taskRow = task.locator(".mn_FyRow_open");
             assert.match(await taskRow.getAttribute("aria-describedby"), /.+/);
             if (mode === "beside") {
                 assert.equal(await taskRow.evaluate((node) => getComputedStyle(node).cursor), "grab");
-                const title = taskRow.locator(".mj_TrackerItemRow_title");
+                const title = taskRow.locator(".mn_FyRow_title");
                 const { x, y, height } = await title.boundingBox();
                 await title.hover({ position: { x: 36, y: height / 2 } });
                 assert.equal(await task.locator(".mn_TaskGrip").count(), 0, "no grip on hover");
@@ -76,10 +76,11 @@ try {
                 assert.equal(await task.evaluate((el) => el.classList.contains("mj_ChatTasks_task_dragging")), true);
                 assert.equal(await pane.locator(".mj_ChatTasks_task_dropAfter").count(), 1);
                 await page.mouse.up();
-                await page.mouse.move(x + 36, y + height / 2);
+                await title.hover({ position: { x: 8, y: height / 2 } });
+                const selectedTitle = await title.boundingBox();
                 await page.keyboard.down("Alt");
                 await page.mouse.down();
-                await page.mouse.move(x + 101, y + height / 2, { steps: 10 });
+                await page.mouse.move(selectedTitle.x + 98, selectedTitle.y + height / 2, { steps: 10 });
                 await page.mouse.up();
                 await page.keyboard.up("Alt");
                 assert.match(await page.evaluate(() => getSelection().toString()), /\S/);
@@ -131,10 +132,9 @@ try {
 
                 const needsYou = pane.getByRole("region", { name: "Needs you" });
                 const tasks = pane.getByRole("region", { name: "Tasks", exact: true });
-                const kindX = async (section) =>
-                    (await section.locator(".mj_TrackerItemRow_glyph").first().boundingBox()).x;
+                const kindX = async (section) => (await section.locator(".mn_KindGlyph").first().boundingBox()).x;
                 near(await kindX(needsYou), await kindX(tasks), "kind icons share the same gutter");
-                const row = tasks.locator(".mj_TrackerItemRow").first();
+                const row = tasks.locator(".mn_FyRow_open").first();
                 await row.hover();
                 const highlight = await row.boundingBox();
                 near(highlight.x, panel.x + 4, "highlight left inset");
@@ -171,7 +171,8 @@ try {
                 }
             }
             await page.screenshot({ path: path.join(shots, `${width}-${theme}-list.png`) });
-            await pane.locator(".mj_TrackerItemRow").first().click();
+            const firstRow = pane.locator(".mn_FyRow_open").first();
+            await firstRow.click();
             await pane.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
             assert.equal(await pane.getAttribute("data-mode"), mode, "detail keeps placement");
             if (mode !== "sheet") assert.equal(await chat.isVisible(), mode !== "cover");
@@ -203,7 +204,7 @@ try {
                 const toList = pane.getByRole("button", { name: "Back to Tasks" });
                 near((await toList.boundingBox()).height, 44, "sheet detail back touch target");
                 await toList.click();
-                await pane.locator(".mj_TrackerItemRow").first().waitFor();
+                await expect(firstRow).toBeFocused();
                 assert.equal(await pane.getAttribute("data-mode"), "sheet");
                 await pane.getByRole("button", { name: "Close tasks and decisions" }).click();
                 await pane.waitFor({ state: "detached" });
@@ -213,6 +214,7 @@ try {
             } else {
                 const toList = pane.getByRole("button", { name: "Back to Tasks" });
                 await toList.click();
+                await expect(firstRow).toBeFocused();
                 await pane.getByRole("button", { name: "Close tasks and decisions" }).click();
                 await pane.waitFor({ state: "detached" });
                 // Esc closes the sidebar too (one rule for the side panels).

@@ -18,10 +18,9 @@ Please see LICENSE files in the repository root for full details.
  * Row ages are computed when the screen renders; nothing ticks them on a timer.
  */
 
-import { snippetText } from "../../plain-text";
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, ProjectsIcon, SearchIcon } from "../../icons";
+import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, SearchIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { ShellHistoryArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
@@ -30,7 +29,7 @@ import { SPLIT_LIST_MIN, splitListWidth } from "../shell/split";
 import { SHELL_STACKED_MAX } from "../shell/shell-layout";
 import { ChatBubbleIcon } from "../shell/rail-icons";
 import { createLongPressController, type LongPressController } from "../../longPress";
-import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
+import { CountBadge, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
 import {
     consentChoices,
     inTab,
@@ -42,6 +41,7 @@ import {
     type ForYouRow,
     type ForYouTab,
 } from "./model";
+import { ItemListRow } from "./ForYouRow";
 import { ForYouTabs } from "./ForYouTabs";
 import { RichTextContext } from "../../markdown";
 import "../legacy-palette.pcss";
@@ -212,9 +212,12 @@ const Row = React.memo(function Row({
     press: RowPress;
 }): React.ReactElement {
     return (
-        <li
-            className={`mn_FyRow${selected ? " mn_FyRow_selected" : ""}${row.muted ? " mn_FyRow_muted" : ""}`}
-            data-num={row.num}
+        <ItemListRow
+            row={row}
+            selected={selected}
+            busy={busy}
+            onOpen={() => onOpen(row.num)}
+            onAction={() => row.button && (item.needsDetail ? onOpen(row.num) : onAnswer(row.num, row.button.label))}
             onContextMenu={(event) => {
                 event.preventDefault();
                 // A touch browser's own long-press contextmenu: the row's long-press opens the menu.
@@ -226,62 +229,7 @@ const Row = React.memo(function Row({
             onPointerUp={press.onPointerUp}
             onPointerCancel={press.onPointerCancel}
             onClickCapture={press.onClickCapture}
-        >
-            <button
-                type="button"
-                className="mn_FyRow_open"
-                aria-current={selected ? "true" : undefined}
-                onClick={() => onOpen(row.num)}
-            >
-                <KindGlyph kind={row.kind} />
-                <span className="mn_FyRow_head">
-                    <span className="mn_FyRow_title">{row.title}</span>
-                    <span className="mn_FyRow_time">{row.time}</span>
-                </span>
-                <span className="mn_FyRow_summary">{snippetText(row.latestMessage)}</span>
-                <span className="mn_FyRow_meta">
-                    <span className="mn_FyRow_num">#{row.num}</span>
-                    {row.status && <span className="mn_FyRow_status">{row.status}</span>}
-                    {row.box && (
-                        <span className="mn_FyRow_box">
-                            <span className="mn_FyRow_dot" aria-hidden="true" />
-                            {row.box}
-                        </span>
-                    )}
-                    {row.comments !== undefined && (
-                        <span className="mn_FyRow_comments" aria-label={`${row.comments} comments`}>
-                            <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none">
-                                <path
-                                    d="M5 5h14v10H10l-4 4v-4H5z"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinejoin="round"
-                                />
-                            </svg>
-                            {row.comments}
-                        </span>
-                    )}
-                    {row.mission && (
-                        <span className="mn_FyRow_mission">
-                            <ProjectsIcon aria-hidden="true" />
-                            <span className="mn_FyRow_missionName">{row.mission}</span>
-                        </span>
-                    )}
-                </span>
-            </button>
-            {row.button && (
-                <PillButton
-                    className="mn_FyRow_button"
-                    variant={row.button.filled ? "filled" : "outline"}
-                    disabled={busy}
-                    title={row.button.label}
-                    aria-label={row.button.label}
-                    onClick={() => (item.needsDetail ? onOpen(row.num) : onAnswer(row.num, row.button!.label))}
-                >
-                    <span>{row.button.label}</span>
-                </PillButton>
-            )}
-        </li>
+        />
     );
 });
 

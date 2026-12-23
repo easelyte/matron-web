@@ -52,6 +52,7 @@ export interface ForYouItem {
     /** Open items wait on the user (`needsYou`) or on someone else; closed items carry a resolution. */
     open: boolean;
     needsYou: boolean;
+    awaitingAgent?: boolean;
     resolution?: string;
     spare: boolean;
     /** The item's own answer labels (`actions`), in order. */
@@ -146,7 +147,9 @@ export function toRow(item: ForYouItem, now: number): ForYouRow {
               : "Closed"
           : item.spare
             ? "Open"
-            : undefined;
+            : item.awaitingAgent
+              ? "With the agent"
+              : undefined;
     const comments = item.commentCount > 0 ? item.commentCount : undefined;
     const meta = [status, item.box, comments === undefined ? undefined : String(comments)].filter(
         (part): part is string => part !== undefined,
@@ -288,9 +291,10 @@ export function fromTrackerItem(
         commentCount: item.comment_count,
         box: item.origin_device_id === undefined ? undefined : names.box?.(item.origin_device_id),
         mission:
-            item.mission_num === null ? undefined : { num: item.mission_num, name: names.mission?.(item.mission_num) },
+            item.mission_num == null ? undefined : { num: item.mission_num, name: names.mission?.(item.mission_num) },
         open,
         needsYou: open && item.awaiting === "user",
+        awaitingAgent: open && item.awaiting === "agent",
         resolution,
         spare,
         options: answers.options,

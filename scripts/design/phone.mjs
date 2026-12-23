@@ -279,7 +279,7 @@ export const PAGES = {
     task: {
         params: "screen=chats&tasks=1&look.tasks=new&systemDay=1",
         go: async (page) => {
-            await page.locator('.mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow').first().click();
+            await page.locator('.mj_ChatTasks[data-mode="sheet"] .mn_FyRow_open').first().click();
             await page.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
         },
         wait: ".mn_TaskDetail .mj_TrackerDetail",

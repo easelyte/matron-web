@@ -171,7 +171,7 @@ async function auditPhone(browser, name, fixture, standalone) {
             );
         }
         if (name === "tasks") {
-            await panel.locator(".mj_TrackerItemRow").first().click();
+            await panel.locator(".mn_FyRow_open").first().click();
             await panel.locator(".mj_TrackerDetail_scroll").waitFor();
         }
         if (name !== "subagent") {

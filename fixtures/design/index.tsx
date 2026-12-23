@@ -89,6 +89,7 @@ import {
     chatsDemoHeaderData,
     chatsDemoItems,
     chatsDemoTasks,
+    chatsDemoTaskRows,
     chatsRowStudy,
     chatsRowStudyItems,
     ROW_STUDY_AGENTS,
@@ -1347,11 +1348,14 @@ function mountChats(): void {
                   "box-a",
               )
             : undefined;
-    const taskItems = [
-        ...(queuedTask ? [queuedTask.item] : []),
-        ...chatsDemoItems(),
-        ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
-    ];
+    const taskRows = params.get("taskRows");
+    const taskItems = taskRows
+        ? chatsDemoTaskRows(selected)
+        : [
+              ...(queuedTask ? [queuedTask.item] : []),
+              ...chatsDemoItems(),
+              ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
+          ];
     if (secretState) {
         Object.assign(taskItems[0], { origin_convo_id: selected }, secretItem);
         stubSecretViewer(CHATS_DEMO_NOW);
@@ -1379,6 +1383,12 @@ function mountChats(): void {
             if (taskState === "detail-failure") throw new Error("Item unavailable");
             if (num === queuedTask?.item.num) return queuedTask;
             const item = taskItems.find((entry) => entry.num === num);
+            return item ? { item, comments: [] } : null;
+        };
+    }
+    if (taskRows) {
+        client.readItem = async (num) => {
+            const item = taskItems.find((row) => row.num === num);
             return item ? { item, comments: [] } : null;
         };
     }
@@ -1471,6 +1481,34 @@ function mountChats(): void {
                       ? { ...agent, name: "box-blue" }
                       : agent,
         ),
+        ...(taskRows
+            ? {
+                  missions: [
+                      {
+                          id: "sample-release",
+                          num: 8,
+                          state: "open" as const,
+                          title: "Release checklist",
+                          body: "",
+                          created_at: CHATS_DEMO_NOW,
+                          updated_at: CHATS_DEMO_NOW,
+                          open_items: 4,
+                          needs_you: 3,
+                          close_summary: null,
+                          closed_by: null,
+                          closed_over_open_items: 0,
+                          origin_convo_id: selected,
+                          created_by: "agent" as const,
+                          last_milestone_at: null,
+                          closed_at: null,
+                          conversations: 1,
+                          milestones: 0,
+                          last_milestone: null,
+                      },
+                  ],
+                  ...(taskRows === "for-you" ? { trackerView: { open: true, view: "inbox" as const } } : {}),
+              }
+            : {}),
         ...(queuedTask ? { missions: [queuedTask.mission] } : {}),
         ...(params.get("box-picture") === "1" ? { boxAvatars: { 11: BOX_PICTURE } } : {}),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17).map((agent) =>
@@ -1561,10 +1599,11 @@ function mountChats(): void {
             ? { feedback: { kind: "archived", id: "fixture-archived", message: "Archived" } }
             : {}),
         // taskBadge=1 adds a needs-you item to the selected chat without opening the Tasks pane.
-        inboxItems:
-            params.get("taskBadge") === "1"
-                ? [...taskItems, { ...taskItems[0], id: "it_demo_badge", num: 45, origin_convo_id: selected }]
-                : taskItems,
+        inboxItems: taskRows
+            ? taskItems.filter((item) => item.state === "open")
+            : params.get("taskBadge") === "1"
+              ? [...taskItems, { ...taskItems[0], id: "it_demo_badge", num: 45, origin_convo_id: selected }]
+              : taskItems,
         // `&status=1` gives the open chat (or, with `&chat=c-coord`, the Coordinator) its session status.
         ...(params.get("status") === "1" && (selected === CHATS_DEMO_SELECTED || selected === CHATS_DEMO_COORDINATOR)
             ? chatsDemoHeaderData(params.get("usage") === "1", params.get("header") === "reference", {

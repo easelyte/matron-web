@@ -89,7 +89,7 @@ try {
         await page.waitForURL(new RegExp(`/u/[^/]+/${num}(?:\\?|$)`));
     });
     await check("Tasks row", "screen=chats&tasks=1", async (page) => {
-        await tap(page.locator(".mj_ChatTasks .mj_TrackerItemRow_title").first());
+        await tap(page.locator(".mj_ChatTasks .mn_FyRow_title").first());
         await page.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
     });
     await check("Inline item reference", "screen=chats&itemPanel=1", async (page) => {

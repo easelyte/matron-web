@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
 import { readFileSync } from "node:fs";
 import postcss, { type AtRule, type Declaration, type Rule } from "postcss";
 
-const SHEET = "src/journal/new/for-you/for-you.pcss";
+const SHEET = "src/journal/new/for-you/for-you-row.pcss";
 const root = postcss.parse(readFileSync(SHEET, "utf8"));
 
 function declsFor(selector: string, { inContainer = false } = {}): Record<string, string> {
