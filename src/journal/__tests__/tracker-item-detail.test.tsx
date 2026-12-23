@@ -943,15 +943,34 @@ describe("ItemDetail", () => {
             return button!;
         }
 
-        it("copies trimmed markdown as written without appending attachments and briefly confirms", async () => {
-            const body = " \n**Bold** and [link](https://example.com)\n\n```ts\nconst n = 1;\n```\n ";
-            await show(trackerComment({ body, attachments: [attachment] }));
+        it.each(["current", "new"] as const)("copies item and comment code fences in the %s look", async (variant) => {
+            view = await mount(
+                <DetailVariantContext.Provider value={variant}>
+                    <ItemDetail
+                        item={trackerItem({ body: "```\nhttps://example.com/item\n```" })}
+                        comments={[trackerComment({ body: "```\nhttps://example.com/comment\n```" })]}
+                        client={fakeClient() as unknown as MatronJournalClient}
+                        onBack={jest.fn()}
+                    />
+                </DetailVariantContext.Provider>,
+            );
+            for (const surface of ["item", "comment"]) {
+                const selector = surface === "item" ? ".mj_TrackerItemBody" : ".mj_TrackerComment";
+                const button = view.container.querySelector<HTMLButtonElement>(`${selector} [aria-label="Copy code"]`);
+                await act(async () => button!.click());
+                expect(writeText).toHaveBeenLastCalledWith(`https://example.com/${surface}`);
+            }
+        });
+
+        it("copies markdown minus trailing line breaks without appending attachments and briefly confirms", async () => {
+            const body = " \n**Bold** and [link](https://example.com)\n\n```ts\nconst n = 1;\n```";
+            await show(trackerComment({ body: body + "\r\n\n", attachments: [attachment] }));
             const button = copyButton();
             expect(button.textContent).toBe("Copy");
             jest.useFakeTimers();
             await act(async () => button.click());
             expect(writeText).toHaveBeenCalledTimes(1);
-            expect(writeText).toHaveBeenCalledWith(body.trim());
+            expect(writeText).toHaveBeenCalledWith(body);
             expect(button.textContent).toBe("Copied");
             await act(async () => jest.advanceTimersByTime(1_500));
             expect(button.textContent).toBe("Copy");
@@ -974,7 +993,7 @@ describe("ItemDetail", () => {
             expect(view.container.querySelector(".mj_TrackerStatusRow")).not.toBeNull();
             const button = copyButton();
             await act(async () => button.click());
-            expect(writeText).toHaveBeenCalledWith("Finished **today**.");
+            expect(writeText).toHaveBeenCalledWith("  Finished **today**.");
             expect(button.textContent).toBe("Copied");
         });
 
@@ -2515,6 +2534,35 @@ describe("ItemDetail spawn consent", () => {
         expect(card.querySelector(".mj_SpawnTask")?.textContent).toBe("Run the suite and fix flakes");
         expect(button(container, "Approve")).toBeDefined();
         expect(button(container, "Deny")).toBeDefined();
+    });
+
+    it("copies the permission card task without its trailing line breaks", async () => {
+        const client = fakeClient();
+        const task = "  Review the changes\n\n  and run the suite  ";
+        client.spawnConsentRows.mockResolvedValue(rows({ request: spawnCard({ task: task + "\r\n" }) }));
+        const writeText = jest.fn().mockResolvedValue(undefined);
+        const previousClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+        const { container, root } = await mount(
+            <DetailVariantContext.Provider value="new">
+                <ItemDetail
+                    item={consentItem()}
+                    comments={[]}
+                    client={client as unknown as MatronJournalClient}
+                    onBack={jest.fn()}
+                />
+            </DetailVariantContext.Provider>,
+        );
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        try {
+            const copy = container.querySelector<HTMLButtonElement>('[aria-label="Copy the task"]')!;
+            await act(async () => copy.click());
+            expect(writeText).toHaveBeenCalledWith(task);
+        } finally {
+            if (previousClipboard) Object.defineProperty(navigator, "clipboard", previousClipboard);
+            else Reflect.deleteProperty(navigator, "clipboard");
+            await act(async () => root.unmount());
+            container.remove();
+        }
     });
 
     it("sits between the links and the body while the card has not arrived", async () => {
