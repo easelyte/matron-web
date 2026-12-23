@@ -96,11 +96,18 @@ Meet by the taxi rank. The cottage is 25 minutes away by car.`,
         title: doc.title,
         actor: doc.actor,
     }));
+    for (const doc of summaries) {
+        Object.freeze(doc.home);
+        Object.freeze(doc.actor);
+        Object.freeze(doc);
+    }
+    Object.freeze(summaries);
+    for (const version of versions) Object.freeze(version);
     return {
         source: {
             listDocs: (id) => (id === conversationId ? summaries : NO_DOCS),
-            getVersion: async (id, docId, number) =>
-                id === conversationId
+            getVersion: async (id, docId, number, signal) =>
+                !signal?.aborted && id === conversationId
                     ? versions.find((version) => version.docId === docId && version.number === number)
                     : undefined,
             subscribe: () => () => {},

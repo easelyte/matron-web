@@ -577,19 +577,17 @@ function documentComponentsFor(source: string, onTrackerLink?: TrackerLinkHandle
     return {
         ...shared,
         a({ node: _node, href, children }) {
-            if (process.env.MATRON_DOCS === "1" && onTrackerLink && href) {
+            if (process.env.MATRON_DOCS === "1" && onTrackerLink && href?.startsWith("matron://")) {
                 const route = parseMatronHref(href);
                 if (route)
                     return (
-                        <a
-                            href={href}
-                            onClick={(event) => {
-                                event.preventDefault();
-                                onTrackerLink(route.kind, route.target);
-                            }}
+                        <button
+                            type="button"
+                            className="mn_DocsRoute"
+                            onClick={() => onTrackerLink(route.kind, route.target)}
                         >
                             {children}
-                        </a>
+                        </button>
                     );
             }
             if (documentLinkKind(href) === "inert") return <span className="mj_MdLinkInert">{children}</span>;
@@ -874,6 +872,7 @@ function MarkdownBodyComponent({
     return (
         <MarkdownErrorBoundary text={text} streaming={streaming} label={label}>
             <ReactMarkdown
+                skipHtml={process.env.MATRON_DOCS === "1" && isDocument && onTrackerLink !== undefined}
                 remarkPlugins={onTrackerLink && !isDocument ? [renderGfm, remarkBareItemLinks] : [renderGfm]}
                 rehypePlugins={[
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),

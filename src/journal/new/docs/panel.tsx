@@ -7,16 +7,17 @@ Please see LICENSE files in the repository root for full details.
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
+import { reportChunkError } from "../../chunk-error";
 import { CloseIcon, FileIcon } from "../../icons";
-import { MarkdownBody } from "../../markdown";
 import type { TrackerLinkHandler } from "../../types";
 import { placePreview, previewRoom, type PreviewPlacement } from "../file-preview/place";
 import { SPLIT_DETAIL_MIN } from "../shell/split";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ChatDocs } from "./context";
-import type { DocsSource, DocVersion } from "./source";
 import "./docs-panel.pcss";
+
+type ReaderBody = typeof import("./version-body").default;
 
 const timeOf = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
@@ -35,6 +36,24 @@ export default function DocsPanel({
     const panel = useRef<HTMLElement>(null);
     const closeButton = useRef<HTMLButtonElement>(null);
     const [placement, setPlacement] = useState<PreviewPlacement>();
+    const [Reader, setReader] = useState<ReaderBody | null>();
+    const open = selected !== undefined;
+    useEffect(() => {
+        if (!open) return;
+        let active = true;
+        void import(/* webpackChunkName: "docs-reader" */ "./version-body").then(
+            (module) => {
+                if (active) setReader(() => module.default);
+            },
+            (error: unknown) => {
+                reportChunkError(error);
+                if (active) setReader(null);
+            },
+        );
+        return () => {
+            active = false;
+        };
+    }, [open]);
     const sizing = useSidePanelWidth(conversationId, placement?.width);
     useLayoutEffect(() => {
         const chat = host?.current;
@@ -60,8 +79,12 @@ export default function DocsPanel({
         };
     }, [host, narrow]);
     useSidePanelEscape(() => docs.close(true), !narrow || docs.reading, panel);
-    useLayoutEffect(() => closeButton.current?.focus({ preventScroll: true }), []);
+    useEffect(() => {
+        if (open && docs.reading) closeButton.current?.focus({ preventScroll: true });
+    }, [open, docs.reading]);
     if (!selected) return null;
+    const updated = new Date(selected.currentVersionAt);
+    const hasTime = Number.isFinite(updated.getTime());
     const closeControl = (
         <button
             ref={closeButton}
@@ -122,73 +145,30 @@ export default function DocsPanel({
             </div>
             <div className="mn_DocsPanel_version">
                 <span>
-                    v{selected.currentVersion} · {selected.actor.name} ·{" "}
-                    <time dateTime={new Date(selected.currentVersionAt).toISOString()}>
-                        {timeOf.format(selected.currentVersionAt)}
-                    </time>
+                    v{selected.currentVersion} · {selected.actor.name}
+                    {hasTime && (
+                        <>
+                            {" "}
+                            · <time dateTime={updated.toISOString()}>{timeOf.format(updated)}</time>
+                        </>
+                    )}
                 </span>
                 {narrow && closeControl}
             </div>
-            <VersionBody
-                key={JSON.stringify([conversationId, selected.id, selected.currentVersion])}
-                source={source}
-                conversationId={conversationId}
-                docId={selected.id}
-                number={selected.currentVersion}
-                onTrackerLink={onTrackerLink}
-            />
-        </aside>
-    );
-}
-
-function VersionBody({
-    source,
-    conversationId,
-    docId,
-    number,
-    onTrackerLink,
-}: {
-    source: DocsSource;
-    conversationId: string;
-    docId: string;
-    number: number;
-    onTrackerLink?: TrackerLinkHandler;
-}) {
-    const [version, setVersion] = useState<DocVersion | null>();
-    useEffect(() => {
-        let active = true;
-        setVersion(undefined);
-        void source.getVersion(conversationId, docId, number).then(
-            (value) => {
-                if (active) setVersion(value ?? null);
-            },
-            () => {
-                if (active) setVersion(null);
-            },
-        );
-        return () => {
-            active = false;
-        };
-    }, [source, conversationId, docId, number]);
-    return (
-        <div className="mn_DocsPanel_scroll">
-            {version ? (
-                <article className="mn_DocsPanel_paper">
-                    <h1>{version.title}</h1>
-                    <div className="mj_Markdown">
-                        <MarkdownBody
-                            text={version.body}
-                            label={version.docId}
-                            variant="document"
-                            onTrackerLink={onTrackerLink}
-                        />
-                    </div>
-                </article>
+            {Reader ? (
+                <Reader
+                    key={JSON.stringify([conversationId, selected.id, selected.currentVersion])}
+                    source={source}
+                    conversationId={conversationId}
+                    docId={selected.id}
+                    number={selected.currentVersion}
+                    onTrackerLink={onTrackerLink}
+                />
             ) : (
                 <p className="mn_DocsLoading" role="status">
-                    {version === null ? "Document unavailable" : "Loading document…"}
+                    {Reader === null ? "Couldn’t load the document" : "Loading document…"}
                 </p>
             )}
-        </div>
+        </aside>
     );
 }

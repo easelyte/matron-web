@@ -122,9 +122,16 @@ export function MediaBrowserSheet({
     const titleId = useId();
     const panelId = useId();
 
+    if (process.env.MATRON_DOCS === "1") {
+        useEffect(() => {
+            if (selectedTab !== "docs" || showDocsTab) return;
+            setTab("media");
+            if (document.activeElement === document.body) tabRefs.current.media?.focus({ preventScroll: true });
+        }, [selectedTab, showDocsTab]);
+    }
+
     const onDocsTab = process.env.MATRON_DOCS === "1" && tab === "docs";
     useEffect(() => {
-        if (process.env.MATRON_DOCS === "1" && onDocsTab) return;
         let cancelled = false;
         client.conversationEvents(convoId).then(
             (events) => {
@@ -137,15 +144,17 @@ export function MediaBrowserSheet({
         return () => {
             cancelled = true;
         };
-    }, [client, convoId, chatsSkin, ...(process.env.MATRON_DOCS === "1" ? [onDocsTab] : [])]);
+    }, [client, convoId, chatsSkin]);
 
     const returnFocus = process.env.MATRON_DOCS === "1" ? useRef<HTMLElement | null>(null) : null;
+    const handingOffToDoc = process.env.MATRON_DOCS === "1" ? useRef(false) : null;
     // Focus moves into the sheet and back to whatever opened it.
     useEffect(() => {
         const returnTarget = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
         if (process.env.MATRON_DOCS === "1" && returnFocus) returnFocus.current = returnTarget;
         tabRefs.current.media?.focus();
         return () => {
+            if (process.env.MATRON_DOCS === "1" && handingOffToDoc?.current) return;
             if (returnTarget?.isConnected) returnTarget.focus({ preventScroll: true });
         };
     }, [opener]);
@@ -225,6 +234,7 @@ export function MediaBrowserSheet({
                         <DocRow
                             doc={doc}
                             onOpen={() => {
+                                if (handingOffToDoc) handingOffToDoc.current = true;
                                 onClose();
                                 docs.open(doc.id, returnFocus?.current ?? null);
                             }}

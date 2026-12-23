@@ -63,7 +63,6 @@ import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
 import { homeDocs, homeDocsChat } from "./docs";
 import { DocsSourceContext } from "../../src/journal/new/docs/context";
-import "../../src/journal/new/docs/docs-entrances.pcss";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
 import "@fontsource/inter/latin-400.css";
@@ -2585,7 +2584,9 @@ function mountChats(): void {
             value={params.has("voiceReview") ? params.get("voiceReview") === "1" : VOICE_REVIEW_DEFAULT}
         >
             {docsHome ? (
-                <DocsSourceContext.Provider value={homeDocs(selected, CHATS_DEMO_NOW)}>
+                <DocsSourceContext.Provider
+                    value={{ ...homeDocs(selected, CHATS_DEMO_NOW), serverSnapshot: { capabilities: ["docs"] } }}
+                >
                     <MatronApp client={client} />
                 </DocsSourceContext.Provider>
             ) : (

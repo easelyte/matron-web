@@ -145,6 +145,12 @@ export default (_environment, arguments_) => {
         },
         resolve: {
             extensions: [".js", ".json", ".ts", ".tsx"],
+            // Docs has no deployed journal adapter. Exclude its modules and styles even in development builds.
+            alias: {
+                "./new/docs/context$": false,
+                "./new/docs/entrances$": false,
+                "./new/docs/panel$": false,
+            },
         },
         optimization: {
             // Prefer shorter export names in production to trim the initial bundle.
@@ -364,10 +370,9 @@ export default (_environment, arguments_) => {
                 "process.env.MATRON_FIXTURES": JSON.stringify("false"),
                 "process.env.VERSION": JSON.stringify(version),
                 "process.env.PUBLIC_PATH": JSON.stringify(publicPath),
+                "process.env.MATRON_DOCS": JSON.stringify(""),
                 // The off switch for the offline shell: sw.js clears its caches and unregisters,
                 // and pages stop registering it (shell-sw.ts, app-worker.ts).
-                // Phase 1 has no journal adapter. Keep the fixture UI out of deployed builds.
-                "process.env.MATRON_DOCS": JSON.stringify(""),
                 "process.env.OFFLINE_SHELL_OFF": JSON.stringify(process.env.OFFLINE_SHELL_OFF === "1" ? "1" : ""),
             }),
             new VersionAssetPlugin(version),

@@ -10,6 +10,10 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
 }
 
+[data-look="new"] .mn_DocsHeader[hidden] {
+    display: none;
+}
+
 [data-look="new"] .mn_DocsHeader .mn_DocsTrigger {
     position: relative;
     overflow: visible;
@@ -176,27 +180,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     .mj_ChatView_body:has(> .mn_DocsPhoneSwitch[data-reading="true"])
-        > :not(.mj_ChatHeader, .mn_DocsPhoneSwitch, .mn_DocsPanel, .mn_DocsLoading) {
+        > :not(.mj_ChatHeader, .mn_DocsPhoneSwitch, .mn_DocsPanel) {
         display: none;
     }
-}
-
-@media (width <= 350px) {
-    [data-look="new"] .mn_DocsHeader {
-        display: none;
-    }
-}
-
-.mn_DocsLoading[data-look="new"] {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    align-self: flex-start;
-    gap: var(--matron-space-6);
-    padding: var(--matron-space-6);
-    color: var(--matron-text-secondary);
-}
-
-.mn_DocsLoading[data-look="new"][hidden] {
-    display: none;
 }

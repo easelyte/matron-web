@@ -48,7 +48,12 @@ export interface DocVersion {
  */
 export interface DocsSource {
     listDocs(conversationId: string): readonly DocSummary[];
-    getVersion(conversationId: string, docId: string, number: number): Promise<DocVersion | undefined>;
+    getVersion(
+        conversationId: string,
+        docId: string,
+        number: number,
+        signal?: AbortSignal,
+    ): Promise<DocVersion | undefined>;
     subscribe(conversationId: string, onChange: () => void): () => void;
 }
 
@@ -63,8 +68,4 @@ export const noneDocsSource: DocsSource = {
 
 export function serverSupportsDocs(snapshot?: Pick<SnapshotResponse, "capabilities">): boolean {
     return snapshot?.capabilities?.includes("docs") === true;
-}
-
-export function showDocs(documents: readonly DocSummary[], serverHasDocs: boolean): boolean {
-    return documents.length > 0 || serverHasDocs;
 }

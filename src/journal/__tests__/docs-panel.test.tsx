@@ -55,11 +55,14 @@ it("renders a read-only Markdown version without loading embedded content", asyn
         "",
         "> Load the bag last.",
         "",
-        "[Map](https://example.com) [Trip chat](matron://convo/trip) [Unsafe](javascript:alert%281%29)",
+        "[Map](https://example.com) [Mail](mailto:alice@example.com) [Trip chat](matron://convo/trip)",
+        "[Unsafe](javascript:alert%281%29) [Data](data:text/html,test) [Relative](/somewhere) [Protocol relative](//example.com)",
+        "[Invalid](matron://item/0)",
         "",
         "![remote](https://example.com/remote.png)",
         "",
         "<img src='https://example.com/raw.png'>",
+        "<script>throw new Error('test')</script>",
     ].join("\n");
     const getVersion = jest.fn(async () => ({
         docId: doc.id,
@@ -77,13 +80,14 @@ it("renders a read-only Markdown version without loading embedded content", asyn
         documents: [doc, { ...doc, id: "budget", title: "Budget" }],
         selected: doc,
         reading: true,
+        narrow: false,
         open,
         close,
         setReading: jest.fn(),
     };
     try {
         await act(async () => root.render(<DocsPanel docs={docs} narrow={false} onTrackerLink={onTrackerLink} />));
-        expect(getVersion).toHaveBeenCalledWith("trip", "packing", 2);
+        expect(getVersion).toHaveBeenCalledWith("trip", "packing", 2, expect.any(AbortSignal));
         expect(container.querySelector("h1")?.textContent).toBe("Packing plan");
         expect(container.querySelector("h2")?.textContent).toBe("Road trip");
         expect(container.querySelectorAll('input[type="checkbox"][disabled]')).toHaveLength(2);
@@ -93,10 +97,11 @@ it("renders a read-only Markdown version without loading embedded content", asyn
         expect(container.querySelector("blockquote")?.textContent).toContain("Load the bag last.");
         expect([...container.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
             "https://example.com",
-            "matron://convo/trip",
+            "mailto:alice@example.com",
         ]);
-        expect(container.querySelector("img")).toBeNull();
-        container.querySelector<HTMLAnchorElement>('a[href="matron://convo/trip"]')?.click();
+        expect(container.querySelector("img, script")).toBeNull();
+        expect(container.textContent).not.toContain("throw new Error");
+        container.querySelector<HTMLButtonElement>(".mn_DocsRoute")!.click();
         expect(onTrackerLink).toHaveBeenCalledWith("convo", "trip");
         const budget = [...container.querySelectorAll("button")].find((button) => button.textContent === "Budget")!;
         await act(async () => budget.click());

@@ -5,36 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useContext, useId, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 
-import { ChevronRightIcon, CloseIcon, FileIcon } from "../../icons";
-import { deferred } from "../../lazy";
+import { ChevronRightIcon, FileIcon } from "../../icons";
 import { useDismissablePopover } from "../../use-dismissable-popover";
 import { ChatDocsContext, type ChatDocs } from "./context";
 import type { DocSummary } from "./source";
 
-type ReaderProps = ComponentProps<typeof import("./panel").default>;
-
-export const DocsReader =
-    process.env.MATRON_DOCS === "1" || process.env.NODE_ENV === "test"
-        ? deferred<ReaderProps>(
-              () => import(/* webpackChunkName: "docs-reader" */ "./panel").then((module) => module.default),
-              ({ docs, narrow }, failed) => (
-                  <div className="mn_DocsLoading" data-look="new" hidden={narrow && !docs.reading}>
-                      <span role="status">{failed ? "Couldn’t load the document" : "Loading document…"}</span>
-                      <button
-                          type="button"
-                          className="mj_IconButton"
-                          aria-label="Close document"
-                          onClick={() => docs.close(true)}
-                      >
-                          <CloseIcon aria-hidden />
-                      </button>
-                  </div>
-              ),
-              false,
-          )
-        : () => null;
+import "./docs-entrances.pcss";
 
 export function DocRow({
     doc,
@@ -52,6 +30,7 @@ export function DocRow({
             type="button"
             className={`mn_DocRow${card ? " mn_DocCard" : ""}`}
             role={menu ? "menuitem" : undefined}
+            tabIndex={menu ? -1 : undefined}
             onClick={(event) => onOpen(event.currentTarget)}
         >
             <span className="mn_DocIcon">
@@ -75,10 +54,21 @@ export function DocsHeader({ fit }: { fit?: { hidden?: boolean; "data-header-ite
     const opener = useRef<HTMLButtonElement>(null);
     const panel = useRef<HTMLDivElement>(null);
     const id = useId();
-    useDismissablePopover(open, () => setOpen(false), { openerRef: opener, panelRef: panel });
+    const available = Boolean(docs) && fit?.hidden !== true;
+    const visible = available && open;
+    const dismiss = useCallback(() => setOpen(false), []);
+    useDismissablePopover(visible, dismiss, { openerRef: opener, panelRef: panel });
     useLayoutEffect(() => {
-        if (open) (panel.current?.querySelector("button") ?? panel.current)?.focus({ preventScroll: true });
-    }, [open]);
+        if (available || !open) return;
+        setOpen(false);
+        opener.current
+            ?.closest(".mj_ChatHeader")
+            ?.querySelector<HTMLElement>(".mj_HeaderOverflowTrigger")
+            ?.focus({ preventScroll: true });
+    }, [available, open]);
+    useLayoutEffect(() => {
+        if (visible) (panel.current?.querySelector("button") ?? panel.current)?.focus({ preventScroll: true });
+    }, [visible]);
     if (!docs) return null;
     return (
         <div
@@ -93,9 +83,9 @@ export function DocsHeader({ fit }: { fit?: { hidden?: boolean; "data-header-ite
                 className="mj_IconButton mn_DocsTrigger"
                 type="button"
                 aria-label={`Docs, ${docs.documents.length} in this chat`}
-                aria-expanded={open}
+                aria-expanded={visible}
                 aria-haspopup="menu"
-                aria-controls={open ? id : undefined}
+                aria-controls={visible ? id : undefined}
                 onClick={() => setOpen(!open)}
             >
                 <FileIcon aria-hidden />
@@ -103,7 +93,7 @@ export function DocsHeader({ fit }: { fit?: { hidden?: boolean; "data-header-ite
                     {docs.documents.length}
                 </span>
             </button>
-            {open && (
+            {visible && (
                 <div
                     ref={panel}
                     id={id}
@@ -171,7 +161,14 @@ export function DocsCard() {
 export function DocsPhoneSwitch({ docs }: { docs: ChatDocs }) {
     return (
         <div className="mn_DocsPhoneSwitch" role="group" aria-label="Chat or document" data-reading={docs.reading}>
-            <button type="button" aria-pressed={!docs.reading} onClick={() => docs.setReading(false)}>
+            <button
+                type="button"
+                aria-pressed={!docs.reading}
+                onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    docs.setReading(false);
+                }}
+            >
                 Chat
             </button>
             <button type="button" aria-pressed={docs.reading} onClick={() => docs.setReading(true)}>

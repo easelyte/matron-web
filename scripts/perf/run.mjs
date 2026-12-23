@@ -103,7 +103,7 @@ function bundleSizes() {
         "/src/journal/new/settings/SettingsLayout.tsx",
         "/src/journal/new/file-preview/ItemPreviewPanel.tsx",
         "/src/journal/new/file-preview/FilePreviewRoot.tsx",
-        "/src/journal/new/docs/panel.tsx",
+        "/src/journal/new/docs/version-body.tsx",
     ];
     const jsSources = files
         .filter((f) => f.endsWith(".js"))

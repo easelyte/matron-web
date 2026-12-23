@@ -907,6 +907,50 @@ describe("chat item previews", () => {
         expect(openItem).toHaveBeenCalledWith(21);
         expect(lookup).not.toHaveBeenCalled();
     });
+    it("releases a pending item preview when Docs takes the slot", async () => {
+        const env = jest.replaceProperty(process, "env", { ...process.env, MATRON_DOCS: "1" });
+        try {
+            windowWide(1440);
+            const client = new MatronJournalClient();
+            const resolve = jest.spyOn(client, "resolveLinkedItem").mockImplementation(() => new Promise(() => {}));
+            const row = React.createRef<HTMLDivElement>();
+            const host = React.createRef<HTMLDivElement>();
+            const intercept = { current: undefined };
+            const contents = (docsOpen: boolean) => (
+                <div ref={row}>
+                    <div ref={host}>
+                        <a href="matron://item/21">Item</a>
+                    </div>
+                    {docsOpen && <aside aria-label="Document" />}
+                    <FilePreviewRoot
+                        client={client}
+                        row={row}
+                        host={host}
+                        split={false}
+                        intercept={intercept}
+                        items
+                        othersOpen={false}
+                        docsOpen={docsOpen}
+                        closeOthers={() => undefined}
+                        viewKey="chat"
+                    />
+                </div>
+            );
+            const view = await mount(contents(false));
+            await act(async () => view.querySelector<HTMLAnchorElement>("a")!.click());
+            expect(view.querySelector(".mn_ItemPreview")).not.toBeNull();
+            const signal = resolve.mock.calls[0][2];
+            expect(signal?.aborted).toBe(false);
+            await act(async () => root!.render(contents(true)));
+            expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+            expect(signal?.aborted).toBe(true);
+            await act(async () => root!.render(contents(false)));
+            expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+        } finally {
+            env.restore();
+        }
+    });
+
     it("resolves own-number HTTPS links into the matching view, and leaves the current look alone", async () => {
         windowWide(1440);
         const client = new MatronJournalClient();
