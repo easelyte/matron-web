@@ -91,23 +91,23 @@ function storedLook(screen: LookScreen): Look | null {
 const overridden = new Set<LookScreen>();
 
 function resolve(): Record<LookScreen, Look> {
-    const overrides = LOOK_HARNESS ? urlOverrides() : {};
+    const overrides = urlOverrides();
     const looks = {} as Record<LookScreen, Look>;
     for (const screen of LOOK_SCREENS) {
         const fromUrl = overridden.has(screen) ? undefined : overrides[screen];
-        looks[screen] = LOOK_HARNESS ? (fromUrl ?? storedLook(screen) ?? DEFAULT_LOOK) : "new";
+        looks[screen] = fromUrl ?? storedLook(screen) ?? DEFAULT_LOOK;
     }
     return looks;
 }
 
-let looks = resolve();
+let looks: Partial<Record<LookScreen, Look>> = LOOK_HARNESS ? resolve() : {};
 const subscribers = new Set<() => void>();
 
 // Publish the resolved shell look before rendering (including sign-in). Theme reads
 // this document state without pulling the look module into its dependency graph.
 function publishShellLook(): void {
     if (typeof document === "undefined") return;
-    document.documentElement.dataset.shellLook = looks.shell;
+    document.documentElement.dataset.shellLook = getLook("shell");
     document.dispatchEvent(new Event("matron-shell-look"));
 }
 
@@ -119,7 +119,7 @@ function notify(): void {
 }
 
 export function getLook(screen: LookScreen): Look {
-    return looks[screen];
+    return LOOK_HARNESS ? (looks[screen] ?? DEFAULT_LOOK) : DEFAULT_LOOK;
 }
 
 function saveLook(screen: LookScreen, look: Look): void {
@@ -162,6 +162,7 @@ export function setAllLooks(look: Exclude<Look, "next">): void {
  * forgets which URL overrides a setLook replaced, as a new page load would.
  */
 export function reloadLooks({ fresh = false }: { fresh?: boolean } = {}): void {
+    if (!LOOK_HARNESS) return;
     if (fresh) overridden.clear();
     looks = resolve();
     notify();
@@ -180,7 +181,7 @@ export function lookAttribute(look: Look): { "data-look": Exclude<Look, "next"> 
 export function useLook(screen: LookScreen): Look {
     return useSyncExternalStore(
         subscribeLooks,
-        () => looks[screen],
+        () => getLook(screen),
         () => DEFAULT_LOOK,
     );
 }

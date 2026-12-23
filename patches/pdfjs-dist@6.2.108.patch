@@ -1,5 +1,5 @@
 diff --git a/build/pdf.mjs b/build/pdf.mjs
-index 184f0cfc3275aff6d68b8abce5c6344d39887399..e58cd537ee587c2fd45b39f2cf637d79037eefca 100644
+index 184f0cfc3275aff6d68b8abce5c6344d39887399..9e4a2f15c506f7409f7a7f7bbbae396639de8bbc 100644
 --- a/build/pdf.mjs
 +++ b/build/pdf.mjs
 @@ -6746,6 +6746,11 @@ const SerializableEmpty = Object.freeze({
@@ -58,7 +58,124 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..e58cd537ee587c2fd45b39f2cf637d79
          if (value.popup) {
            if (value.popup.deleted) {
              numberOfDeletedComments += 1;
-@@ -26486,7 +26491,12 @@ class AnnotationEditorLayer {
+@@ -15205,12 +15210,8 @@ function getDocument(src = {}) {
+   const {
+     docId
+   } = task;
+-  const url = src.url ? getUrlProp(src.url) : null;
+   const data = src.data ? getDataProp(src.data) : null;
+-  const httpHeaders = src.httpHeaders || null;
+-  const withCredentials = src.withCredentials === true;
+   const password = src.password ?? null;
+-  const rangeTransport = src.range instanceof PDFDataRangeTransport ? src.range : null;
+   const rangeChunkSize = Number.isInteger(src.rangeChunkSize) && src.rangeChunkSize > 0 ? src.rangeChunkSize : 2 ** 16;
+   let worker = src.worker instanceof PDFWorker ? src.worker : null;
+   const verbosity = src.verbosity;
+@@ -15229,8 +15230,6 @@ function getDocument(src = {}) {
+   const fontExtraProperties = src.fontExtraProperties === true;
+   const enableXfa = src.enableXfa === true;
+   const ownerDocument = src.ownerDocument || globalThis.document;
+-  const disableRange = src.disableRange === true;
+-  const disableStream = src.disableStream === true;
+   const disableAutoFetch = src.disableAutoFetch === true;
+   const pdfBug = src.pdfBug === true;
+   const CanvasFactory = src.CanvasFactory || (isNodeJS ? NodeCanvasFactory : DOMCanvasFactory);
+@@ -15311,32 +15310,16 @@ function getDocument(src = {}) {
+     }
+     docParams.evaluatorOptions.hasGPU = hasGPU;
+     const workerIdPromise = worker.messageHandler.sendWithPromise("GetDocRequest", docParams, data ? [data.buffer] : null);
+-    let networkStream;
+-    if (data) {} else if (rangeTransport) {
+-      networkStream = new PDFDataTransportStream({
+-        pdfDataRangeTransport: rangeTransport,
+-        disableRange,
+-        disableStream
+-      });
+-    } else if (url) {
+-      const NetworkStream = getNetworkStream(url);
+-      networkStream = new NetworkStream({
+-        url,
+-        httpHeaders,
+-        withCredentials,
+-        rangeChunkSize,
+-        disableRange,
+-        disableStream
+-      });
+-    } else {
+-      throw new Error("getDocument - expected either `data`, `range`, or `url` parameter.");
++    // Matron fetches the attachment itself and always supplies its bytes.
++    if (!data) {
++      throw new Error("getDocument - expected a data parameter.");
+     }
+     return workerIdPromise.then(workerId => {
+       if (worker.destroyed) {
+         throw new Error("Worker was destroyed");
+       }
+       const messageHandler = new MessageHandler(docId, workerId, worker.port);
+-      const transport = new WorkerTransport(messageHandler, task, networkStream, transportParams, transportFactory, pagesMapper);
++      const transport = new WorkerTransport(messageHandler, task, undefined, transportParams, transportFactory, pagesMapper);
+       task._transport = transport;
+       if (task.destroyed) {
+         throw new Error("Loading aborted");
+@@ -15645,8 +15628,6 @@ class PDFPageProxy {
+     pageColors = null,
+     printAnnotationStorage = null,
+     isEditing = false,
+-    recordImages = false,
+-    recordOperations = false,
+     operationsFilter = null
+   }) {
+     this._stats?.time("Overall");
+@@ -15674,23 +15655,8 @@ class PDFPageProxy {
+       this._stats?.time("Page Request");
+       this._pumpOperatorList(intentArgs);
+     }
+-    const recordForDebugger = !!(this._pdfBug && globalThis.StepperManager?.enabled);
+-    const shouldRecordOperations = !!canvas && !this.recordedBBoxes && (recordOperations || recordForDebugger);
+-    const shouldRecordImages = !!canvas && !this.imageCoordinates && recordImages;
+     const complete = error => {
+       intentState.renderTasks.delete(internalRenderTask);
+-      if (shouldRecordOperations) {
+-        const recordedBBoxes = internalRenderTask.gfx?.dependencyTracker.take();
+-        if (recordedBBoxes) {
+-          internalRenderTask.stepper?.setOperatorBBoxes(recordedBBoxes, internalRenderTask.gfx.dependencyTracker.takeDebugMetadata());
+-          if (recordOperations) {
+-            this.recordedBBoxes = recordedBBoxes;
+-          }
+-        }
+-      }
+-      if (shouldRecordImages && !error) {
+-        this.imageCoordinates = internalRenderTask.gfx?.imagesTracker.take();
+-      }
+       if (intentPrint) {
+         this.#pendingCleanup = true;
+       }
+@@ -15712,21 +15678,14 @@ class PDFPageProxy {
+         }
+       }
+     };
+-    let dependencyTracker = null;
+-    let bboxTracker = null;
+-    if (shouldRecordOperations || shouldRecordImages) {
+-      bboxTracker = new CanvasBBoxTracker(canvas, intentState.operatorList.length);
+-    }
+-    if (shouldRecordOperations) {
+-      dependencyTracker = new CanvasDependencyTracker(bboxTracker, recordForDebugger);
+-    }
+     const internalRenderTask = new InternalRenderTask({
+       callback: complete,
+       params: {
+         canvas,
+         canvasContext,
+-        dependencyTracker: dependencyTracker ?? bboxTracker,
+-        imagesTracker: shouldRecordImages ? new CanvasImagesTracker(canvas) : null,
++        // Matron paints the page without recording image positions or drawing operations.
++        dependencyTracker: null,
++        imagesTracker: null,
+         viewport,
+         transform,
+         background
+@@ -26486,7 +26445,12 @@ class AnnotationEditorLayer {
    #lastPointerDownTimestamp = -1;
    #uiManager;
    static _initialized = false;
@@ -72,7 +189,7 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..e58cd537ee587c2fd45b39f2cf637d79
    constructor({
      uiManager,
      pageIndex,
-@@ -27913,75 +27923,7 @@ class TextLayerImages {
+@@ -27913,75 +27877,7 @@ class TextLayerImages {
  
  
  
