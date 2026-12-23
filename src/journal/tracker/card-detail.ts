@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { createContext, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../client";
 import type { TrackerComment } from "../types";
 import { newestActionSet } from "./format";
@@ -99,7 +99,10 @@ interface CardDetails {
 export const CardDetailsContext = createContext<CardDetails | undefined>(undefined);
 
 /** Track detail even when the corresponding card is unmounted inside a disclosure. */
-export function useCardDetails(client: MatronJournalClient, numbers: readonly number[]) {
+export function useCardDetails(client: MatronJournalClient, itemNumbers: readonly number[]) {
+    // Every event rebuilds the list, mostly with the same numbers: keep one array until they change.
+    const key = itemNumbers.join(",");
+    const numbers = useMemo(() => (key ? key.split(",").map(Number) : []), [key]);
     const revisions = useSyncExternalStore(client.subscribe, () =>
         numbers.map((num) => client.trackerItemRevision(num)).join(","),
     );
@@ -107,6 +110,10 @@ export function useCardDetails(client: MatronJournalClient, numbers: readonly nu
         client: MatronJournalClient;
         items: Map<number, { revision: string; detail: ItemDetail }>;
     }>();
+    const latest = useRef(loaded);
+    useEffect(() => {
+        latest.current = loaded;
+    }, [loaded]);
     const publish = useCallback(
         (num: number, revision: string, detail: ItemDetail) => {
             if (client.trackerItemRevision(num) !== revision) return;
@@ -133,6 +140,9 @@ export function useCardDetails(client: MatronJournalClient, numbers: readonly nu
         });
         numbers.forEach((num, index) => {
             const revision = current[index];
+            // Its revision moves when the item changes, so a loaded one is still right. A failed read is retried.
+            const entry = latest.current?.client === client ? latest.current.items.get(num) : undefined;
+            if (entry?.detail && entry.revision === revision) return;
             const save = (detail: ItemDetail) => {
                 if (active) publish(num, revision, detail);
             };
