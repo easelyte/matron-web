@@ -54,6 +54,7 @@
         "design:file-cards": "node scripts/design/file-cards.mjs",
         "design:file-preview": "node scripts/design/file-preview.mjs",
         "design:preview-narrow": "node scripts/design/preview-narrow.mjs",
+        "design:docs": "node scripts/design/docs.mjs",
         "design:toasts": "node scripts/design/toasts.mjs",
         "design:chat-surfaces": "node scripts/design/chat-surfaces.mjs",
         "design:chat-find": "node scripts/design/chat-find.mjs",

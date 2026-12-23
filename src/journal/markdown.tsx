@@ -572,11 +572,24 @@ function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.
 // <img> at all (an image shows as its alt text, or its URL when it has none), and a link is a live
 // anchor only for http(s)/mailto. Raw HTML is never rendered (no rehype-raw), so `<img>` in the
 // source stays out of the DOM too.
-function documentComponentsFor(source: string): Components {
+function documentComponentsFor(source: string, onTrackerLink?: TrackerLinkHandler): Components {
     const shared = componentsFor(source);
     return {
         ...shared,
         a({ node: _node, href, children }) {
+            if (process.env.MATRON_DOCS === "1" && onTrackerLink && href?.startsWith("matron://")) {
+                const route = parseMatronHref(href);
+                if (route)
+                    return (
+                        <button
+                            type="button"
+                            className="mn_DocsRoute"
+                            onClick={() => onTrackerLink(route.kind, route.target)}
+                        >
+                            {children}
+                        </button>
+                    );
+            }
             if (documentLinkKind(href) === "inert") return <span className="mj_MdLinkInert">{children}</span>;
             return (
                 <a href={href} target="_blank" rel="noopener noreferrer nofollow">
@@ -838,7 +851,8 @@ function MarkdownBodyComponent({
         return <div className="mj_MessageText mj_MarkdownRaw">{text}</div>;
     }
 
-    const urlTransform = onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform;
+    const urlTransform =
+        onTrackerLink && (!isDocument || process.env.MATRON_DOCS === "1") ? trackerUrlTransform : defaultUrlTransform;
     const components = componentsFor(
         text,
         onTrackerLink,
@@ -849,10 +863,16 @@ function MarkdownBodyComponent({
     const markdown =
         skin && chatMessage && !isDocument
             ? skin.withBlockedLinks(components, urlTransform)
-            : { components: isDocument ? documentComponentsFor(text) : components, urlTransform };
+            : {
+                  components: isDocument
+                      ? documentComponentsFor(text, process.env.MATRON_DOCS === "1" ? onTrackerLink : undefined)
+                      : components,
+                  urlTransform,
+              };
     return (
         <MarkdownErrorBoundary text={text} streaming={streaming} label={label}>
             <ReactMarkdown
+                skipHtml={process.env.MATRON_DOCS === "1" && isDocument && onTrackerLink !== undefined}
                 remarkPlugins={onTrackerLink && !isDocument ? [renderGfm, remarkBareItemLinks] : [renderGfm]}
                 rehypePlugins={[
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),
@@ -875,5 +895,8 @@ export const MarkdownBody = memo(
         previous.streaming === next.streaming &&
         previous.label === next.label &&
         previous.variant === next.variant &&
-        previous.chatMessage === next.chatMessage,
+        previous.chatMessage === next.chatMessage &&
+        (process.env.MATRON_DOCS !== "1" ||
+            previous.variant !== "document" ||
+            previous.onTrackerLink === next.onTrackerLink),
 );
