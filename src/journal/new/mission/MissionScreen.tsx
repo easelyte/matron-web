@@ -25,7 +25,6 @@ Please see LICENSE files in the repository root for full details.
  * and Close mission…; the other cards are not drawn.
  */
 
-import type { RenderItemThumbnail } from "../../tracker/ItemThumbnail";
 import { snippetText } from "../../plain-text";
 import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -92,7 +91,6 @@ export interface ClosedItemsPage {
 export interface MissionScreenProps {
     sharedWith?: React.ReactNode;
     detail: MissionDetail;
-    renderThumbnail?: RenderItemThumbnail;
     /** The project the mission is filed in, when known: the breadcrumb above the title. */
     project?: Pick<Project, "num" | "title"> | null;
     now: number;
@@ -315,7 +313,6 @@ function Board({
     detail,
     now,
     onOpenItem,
-    renderThumbnail,
     done,
     cursor,
     loading,
@@ -324,7 +321,6 @@ function Board({
     showDone,
 }: {
     detail: MissionDetail;
-    renderThumbnail?: RenderItemThumbnail;
     now: number;
     onOpenItem: (num: number) => void;
     done: TrackerItem[] | null;
@@ -346,35 +342,19 @@ function Board({
         <div className="mn_Board">
             {column(
                 "Needs you",
-                columns.needsYou.map((item) => (
-                    <NeedRow
-                        key={item.id}
-                        item={item}
-                        now={now}
-                        onOpen={onOpenItem}
-                        thumbnail={renderThumbnail?.(item)}
-                    />
-                )),
+                columns.needsYou.map((item) => <NeedRow key={item.id} item={item} now={now} onOpen={onOpenItem} />),
                 columns.needsYou.length === 0,
             )}
             {column(
                 "With the agent",
-                columns.withAgent.map((item) => (
-                    <MiniRow key={item.id} item={item} onOpen={onOpenItem} thumbnail={renderThumbnail?.(item)} />
-                )),
+                columns.withAgent.map((item) => <MiniRow key={item.id} item={item} onOpen={onOpenItem} />),
                 columns.withAgent.length === 0,
             )}
             {showDone
                 ? column(
                       "Done",
                       (done ?? []).map((item) => (
-                          <MiniRow
-                              key={item.id}
-                              item={item}
-                              status={closedStatusLabel(item)}
-                              onOpen={onOpenItem}
-                              thumbnail={renderThumbnail?.(item)}
-                          />
+                          <MiniRow key={item.id} item={item} status={closedStatusLabel(item)} onOpen={onOpenItem} />
                       )),
                       done !== null && done.length === 0 && !cursor,
                       <>
@@ -407,7 +387,6 @@ export function MissionScreen({
     onBack,
     onOpenProject,
     onOpenItem,
-    renderThumbnail,
     onOpenConversation,
     onJump,
     onTrackerLink,
@@ -607,7 +586,7 @@ export function MissionScreen({
         >
             {columns.needsYou.length === 0 ? <ScreenEmpty icon="okc">Nothing waiting.</ScreenEmpty> : null}
             {columns.needsYou.map((item) => (
-                <NeedRow key={item.id} item={item} now={now} onOpen={onOpenItem} thumbnail={renderThumbnail?.(item)} />
+                <NeedRow key={item.id} item={item} now={now} onOpen={onOpenItem} />
             ))}
         </Card>
     );
@@ -616,7 +595,7 @@ export function MissionScreen({
         <Card title="Open tasks & decisions" count={columns.withAgent.length || undefined} className="mn_TasksCard">
             {columns.withAgent.length === 0 ? <ScreenEmpty icon="tasks">None.</ScreenEmpty> : null}
             {columns.withAgent.map((item) => (
-                <MiniRow key={item.id} item={item} onOpen={onOpenItem} thumbnail={renderThumbnail?.(item)} />
+                <MiniRow key={item.id} item={item} onOpen={onOpenItem} />
             ))}
             {canClose || canMove ? (
                 <div className="mn_CardActions">
@@ -707,7 +686,6 @@ export function MissionScreen({
             {panel === "decisions" ? (
                 <DecisionList
                     open={openDecisions}
-                    renderThumbnail={renderThumbnail}
                     closed={done}
                     decisions={closedRead}
                     now={now}
@@ -803,7 +781,6 @@ export function MissionScreen({
                 {tab === "board" ? (
                     <Board
                         detail={detail}
-                        renderThumbnail={renderThumbnail}
                         now={now}
                         onOpenItem={onOpenItem}
                         done={done}
@@ -820,7 +797,6 @@ export function MissionScreen({
                         <div className="mn_BriefCols">
                             <WaitingCard
                                 items={columns.needsYou}
-                                renderThumbnail={renderThumbnail}
                                 asks={asks}
                                 busy={answering}
                                 onAnswer={onAnswer}

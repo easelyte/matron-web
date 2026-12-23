@@ -14,7 +14,6 @@ import { dateTimeFormat } from "../date-format";
 import type {
     Mission,
     TrackerActor,
-    TrackerAttachment,
     TrackerComment,
     TrackerContributor,
     TrackerItem,
@@ -559,22 +558,4 @@ export function missionItemGroups<T extends Pick<TrackerItem, "state" | "awaitin
         (needsUser(item) ? needsYou : others).push(item);
     }
     return { needsYou, others };
-}
-
-// SVG is left out: fetched media blobs carry no SVG type (api.ts: inertMediaType), so an <img>
-// could not paint one, and an SVG attachment shows as a file chip instead.
-export function isImageAttachment(attachment: TrackerAttachment): boolean {
-    const mime = attachment.mime.toLowerCase();
-    return mime.startsWith("image/") && !mime.startsWith("image/svg");
-}
-
-/** Null means the list has an image hint but no usable blob reference. */
-export function itemImageRef({
-    attachments,
-    has_image,
-}: Partial<Pick<TrackerItem, "attachments" | "has_image">>): string | null | undefined {
-    return (
-        attachments?.find((attachment) => attachment.blob_ref && isImageAttachment(attachment))?.blob_ref ??
-        (has_image ? null : undefined)
-    );
 }

@@ -15,7 +15,6 @@ Please see LICENSE files in the repository root for full details.
 import {
     CONSENT_LABEL,
     isAffirmativeAnswer,
-    itemImageRef,
     newestActionSet,
     recommendedAction,
     rowConsentAnswers,
@@ -37,7 +36,6 @@ export interface ForYouItem {
     num: number;
     kind: ForYouKind;
     title: string;
-    imageRef?: string | null;
     /** The opening message (searched, FY-3). */
     body: string;
     /** The latest message, when known; else the first line of the body (FY-8). */
@@ -283,7 +281,6 @@ export function fromTrackerItem(
         num: item.num,
         kind: approval ? "approval" : item.kind,
         title: item.title,
-        imageRef: itemImageRef(item),
         body: item.body,
         createdAt: spare ? null : item.created_at,
         updatedAt: item.updated_at,

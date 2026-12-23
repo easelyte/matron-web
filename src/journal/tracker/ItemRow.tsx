@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
  * A full-width inbox row for one tracker item. Leading kind glyph, the title on its own line, then
  * a meta line that LEADS with the #number (monospaced-digit) and carries one status token. The
  * whole row is a button → onOpen(num). Presentational: it derives everything from the item plus a
- * caller-resolved origin title.
+ * caller-resolved origin title; no data fetching.
  *
  * A notice (something to read, not to decide) is drawn lighter than a question: regular-weight
  * secondary title, a muted "To read" token instead of the orange "Needs you", no orange edge. Given
@@ -27,7 +27,6 @@ import {
     closedStatusLabel,
     contributorWords,
     isAffirmativeAnswer,
-    itemImageRef,
     itemProvenance,
     itemStatusText,
     kindLabel,
@@ -39,12 +38,10 @@ import {
 } from "./format";
 import { useVariantLook } from "./detail-variant";
 import { CommentBubbleGlyph, ImagePlaceholderGlyph, MissionGlyph, TrackerGlyph } from "./glyphs";
-import { ItemThumbnail, type ThumbnailSource } from "./ItemThumbnail";
 import { inlineRefsToText } from "./inline-attachments";
 
 export const ItemRow = React.memo(function ItemRow({
     item,
-    client,
     scope = "chat",
     originTitle,
     currentConvoId,
@@ -56,7 +53,6 @@ export const ItemRow = React.memo(function ItemRow({
     describedBy,
 }: {
     item: TrackerItem;
-    client?: ThumbnailSource;
     scope?: "chat" | "all";
     originTitle?: string;
     /** Journal convo id of the session viewing this row. Drives the provenance chip: same origin →
@@ -76,8 +72,6 @@ export const ItemRow = React.memo(function ItemRow({
 }): React.ReactElement {
     // The new tasks look's styles are scoped under its attribute on the row's root.
     const look = useVariantLook();
-    const newLook = look["data-look"] === "new";
-    const imageRef = newLook ? itemImageRef(item) : undefined;
     const [approval, setApproval] = React.useState(false);
     const notice = item.kind === "notice";
     // A notice awaiting the user is still in "Needs you", but it is not the urgent orange state.
@@ -86,7 +80,7 @@ export const ItemRow = React.memo(function ItemRow({
     const answers = onAnswer ? rowConsentAnswers(item) : [];
     // Filed by another person (or their agent) into one of the user's missions.
     const by = contributorWords(item.contributor);
-    // The inline image ref reads as its caption in the text snippet.
+    // The preview shows no attachments, so an inline image ref reads as its caption.
     const body = oneLine(inlineRefsToText(item.body));
     // Provenance relative to the viewing session. The caller-resolved originTitle (the live
     // conversation list, which tracks renames) wins; the title carried on the item
@@ -167,9 +161,7 @@ export const ItemRow = React.memo(function ItemRow({
                     ) : null}
                 </span>
             </span>
-            {imageRef !== undefined ? (
-                <ItemThumbnail key={imageRef} client={client} blobRef={imageRef} />
-            ) : item.has_image ? (
+            {look["data-look"] !== "new" && item.has_image ? (
                 <span className="mj_TrackerItemRow_thumb" aria-hidden="true">
                     <ImagePlaceholderGlyph />
                 </span>

@@ -363,6 +363,32 @@ describe("MissionScreen", () => {
         expect(props.onOpenItem).toHaveBeenCalledWith(102);
     });
 
+    it("renders the same Needs you and open task rows when the items have images", () => {
+        const client = new MatronJournalClient();
+        const plain = detail();
+        const withImages = {
+            ...plain,
+            items: plain.items.map((item) => ({
+                ...item,
+                has_image: true,
+                attachments: [{ blob_ref: "image", mime: "image/png", name: "photo.png", size: 42 }],
+            })),
+        };
+        const mount = (shown: MissionDetail): void => {
+            act(() => root.render(<MissionMount client={client} detail={shown} onBack={jest.fn()} />));
+        };
+        const itemRows = () => [...container.querySelectorAll(".mn_NeedsCard .mn_NeedRow, .mn_TasksCard .mn_MiniRow")];
+        mount(plain);
+        const plainRows = itemRows().map((row) => row.cloneNode(true));
+        expect(plainRows).toHaveLength(3);
+        mount(withImages);
+        expect(itemRows()).toHaveLength(plainRows.length);
+        for (const [index, row] of itemRows().entries()) {
+            expect(row.isEqualNode(plainRows[index])).toBe(true);
+            expect(row.querySelector(".mj_TrackerItemRow_thumb, img")).toBeNull();
+        }
+    });
+
     it("goes back and opens the project from the meta line", () => {
         const props = render();
         click(document.querySelector(".mn_Back"));

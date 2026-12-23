@@ -71,12 +71,10 @@ export function NeedRow({
     item,
     now,
     onOpen,
-    thumbnail,
 }: {
     item: MissionItemRef;
     now: number;
     onOpen: (num: number) => void;
-    thumbnail?: React.ReactNode;
 }): React.ReactElement {
     return (
         <button type="button" className="mn_NeedRow" onClick={() => onOpen(item.num)}>
@@ -87,7 +85,6 @@ export function NeedRow({
                 <span className="mn_NeedRow_age">{shortAge(item.updated_at, now)}</span>
             </span>
             <span className="mn_NeedRow_title">{item.title}</span>
-            {thumbnail}
         </button>
     );
 }
@@ -96,12 +93,10 @@ export function MiniRow({
     item,
     status,
     onOpen,
-    thumbnail,
 }: {
     item: Pick<MissionItemRef, "num" | "kind" | "title">;
     status?: string;
     onOpen: (num: number) => void;
-    thumbnail?: React.ReactNode;
 }): React.ReactElement {
     return (
         <button type="button" className="mn_MiniRow" onClick={() => onOpen(item.num)}>
@@ -110,7 +105,6 @@ export function MiniRow({
                 <span className="mn_Num">#{item.num}</span> {item.title}
             </span>
             {status ? <span className="mn_MiniRow_status">{status}</span> : null}
-            {thumbnail}
         </button>
     );
 }

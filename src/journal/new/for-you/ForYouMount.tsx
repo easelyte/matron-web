@@ -304,7 +304,6 @@ export function ForYouMount({
     return (
         <>
             <ForYouScreen
-                thumbnailSource={client}
                 items={items}
                 doneItems={doneItems}
                 counts={doneItems ? undefined : { done: null }}

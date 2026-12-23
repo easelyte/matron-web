@@ -280,7 +280,6 @@ export function ItemsInbox({
                         <ItemRow
                             key={item.id}
                             item={item}
-                            client={client}
                             scope="all"
                             originTitle={originTitle(item)}
                             currentConvoId={client.getSnapshot().selectedConversationId}
