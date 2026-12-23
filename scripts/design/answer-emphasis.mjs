@@ -48,8 +48,10 @@ async function forcedOutline(button, plain) {
     const page = button.page();
     await page.emulateMedia({ forcedColors: "active" });
     const outline = (el) => {
-        const { outlineStyle, outlineWidth, outlineColor, outlineOffset, backgroundColor } = getComputedStyle(el);
-        return { outlineStyle, outlineWidth, outlineColor, outlineOffset, backgroundColor };
+        const css = getComputedStyle(el);
+        const { outlineStyle, outlineWidth, outlineColor, outlineOffset, backgroundColor } = css;
+        const underlined = css.textDecorationLine === "underline";
+        return { outlineStyle, outlineWidth, outlineColor, outlineOffset, backgroundColor, underlined };
     };
     const recommended = await button.evaluate(outline);
     assert.equal(recommended.outlineStyle, "solid", "forced-colors recommendation outline");
@@ -57,10 +59,16 @@ async function forcedOutline(button, plain) {
     assert.equal(recommended.outlineOffset, "-2px");
     assert.notEqual(recommended.outlineColor, recommended.backgroundColor);
     if (plain) {
-        assert.equal((await plain.evaluate(outline)).outlineStyle, "none");
-        checks++;
+        const other = await plain.evaluate(outline);
+        assert.equal(other.outlineStyle, "none");
+        assert.equal(other.underlined, false);
+        checks += 2;
     }
-    checks += 4;
+    // The focus ring replaces the outline, so the underline has to carry the cue there.
+    await button.focus();
+    assert.equal((await button.evaluate(outline)).underlined, true, "focused forced-colors recommendation");
+    await button.blur();
+    checks += 5;
     await assertNoLayoutShift(button);
 }
 
@@ -83,13 +91,13 @@ async function style(button, state, { hover = true, background = "--matron-surfa
                 const solid = pixels(accent);
                 const same = (a, b) => a.every((channel, i) => channel === b[i]);
                 if (expected === "solid") {
-                    return { solid: same(bg, solid), shadow: css.boxShadow };
+                    return { solid: css.backgroundImage === "none" && same(bg, solid), shadow: css.boxShadow };
                 }
                 if (expected === "outline") {
                     const plain = background.startsWith("--") ? css.getPropertyValue(background).trim() : background;
                     return {
                         background: css.backgroundColor,
-                        plainBackground: same(bg, pixels(plain)),
+                        plainBackground: css.backgroundImage === "none" && same(bg, pixels(plain)),
                         shadow: css.boxShadow,
                         outlined:
                             css.borderTopWidth === "1px" &&

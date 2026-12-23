@@ -1201,7 +1201,11 @@ button.mj_TrackerCrumb:hover {
     font-weight: 600;
 }
 @media (forced-colors: active) {
-    /* Forced colors remove the inset shadow. The outline leaves the button's dimensions intact. */
+    /* Forced colors remove the inset shadow. The outline leaves the button's dimensions intact, and the
+       underline still marks the recommendation while the focus ring takes the outline's place. */
+    :is(.mj_TrackerAction_recommended, .mn_PillButton_recommended, .mj_ReplyCard_recommended) {
+        text-decoration: underline;
+    }
     :is(.mj_TrackerAction_recommended, .mn_PillButton_recommended, .mj_ReplyCard_recommended):not(:focus-visible) {
         outline: 2px solid currentColor;
         outline-offset: -2px;
