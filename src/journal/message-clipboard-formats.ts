@@ -7,13 +7,14 @@ Please see LICENSE files in the repository root for full details.
 
 import { toHast } from "mdast-util-to-hast";
 import { defaultUrlTransform } from "react-markdown";
+import { stripTrailingLineBreaks } from "./clipboard";
 import { exceedsMarkdownRenderLimit, markdownParser } from "./markdown-parser";
 
 type Node = ReturnType<typeof toHast>;
 type ClipboardFormats = { html: string; text: string };
 
 const TAGS = new Set(
-    "p strong em del code pre ul ol li blockquote h1 h2 h3 h4 h5 h6 table thead tbody tr th td a".split(" "),
+    "p strong em del code ul ol li blockquote h1 h2 h3 h4 h5 h6 table thead tbody tr th td a".split(" "),
 );
 
 function escapeHtml(text: string): string {
@@ -78,9 +79,9 @@ function formats(node: Node, baseUrl: string): ClipboardFormats {
             text = text.replace(/^\n|\n$/g, "");
             break;
         case "pre":
-            // The Markdown renderer appends one newline to nonempty code blocks.
-            text = text.replace(/\n$/, "");
-            break;
+            // Both clipboard formats use the same code text without trailing line breaks.
+            text = stripTrailingLineBreaks(text);
+            return { html: `<pre><code>${escapeHtml(text)}</code></pre>`, text };
         case "tr":
             text = children
                 .filter((_, index) => node.children[index].type === "element")

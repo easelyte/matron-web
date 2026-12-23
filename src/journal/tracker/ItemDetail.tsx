@@ -39,7 +39,7 @@ import { AgentSpawnCard, type AgentSpawnDecision, isAnswerableAgentSpawn } from 
 import { JOURNAL_ATTACHMENTS_MAX, JOURNAL_BODY_MAX, bodyTooLongMessage } from "../api";
 import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } from "../client";
 import { copyFeedback, useFeedback } from "../feedback";
-import { copyText } from "../clipboard";
+import { copyText, stripTrailingLineBreaks } from "../clipboard";
 import { JumpToBottom, scrollToEnd } from "../jump-to-bottom";
 import { newReplyCount, replyBaseline, sendDecision, type ReplyBaseline } from "../stay-reading";
 import { CHATS_FIELD_MAX_PX } from "../chats-look";
@@ -653,7 +653,9 @@ function SpawnTaskHead({ task }: { task: string }): React.ReactElement {
                 className="mj_SpawnTaskHead_copy"
                 aria-label="Copy the task"
                 onClick={() =>
-                    void copyText(task).then((ok) => (feedback ? feedback(copyFeedback(ok)) : setCopied(ok)))
+                    void copyText(stripTrailingLineBreaks(task)).then((ok) =>
+                        feedback ? feedback(copyFeedback(ok)) : setCopied(ok),
+                    )
                 }
             >
                 <ClipboardIcon aria-hidden="true" />
@@ -701,7 +703,7 @@ function CommentCard({
     // as the user's.
     const who = comment.author === "user" && !author ? "You" : author?.box || (author?.conversation ? null : "Agent");
     const convoId = author?.convoId;
-    const body = comment.body.trim();
+    const hasBody = Boolean(comment.body.trim());
     const feedback = useFeedback(useDetailVariant() === "new");
     const [copyLabel, setCopyLabel] = useState("Copy");
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -723,10 +725,10 @@ function CommentCard({
     }, []);
 
     async function handleCopy(): Promise<void> {
-        if (!body) return;
+        if (!hasBody) return;
         const operation = ++copyOperationRef.current;
         clearCopyTimer();
-        const copied = await copyText(body);
+        const copied = await copyText(stripTrailingLineBreaks(comment.body));
         if (!mountedRef.current || operation !== copyOperationRef.current) return;
         if (feedback) {
             feedback(copyFeedback(copied));
@@ -764,7 +766,7 @@ function CommentCard({
                 <span className="mj_TrackerComment_time">
                     {variant === "new" ? detailAgeText(comment.created_at) : formatRelativeTime(comment.created_at)}
                 </span>
-                {body ? (
+                {hasBody ? (
                     <button
                         type="button"
                         className="mj_TrackerComment_copy"

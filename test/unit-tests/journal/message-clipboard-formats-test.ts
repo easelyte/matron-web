@@ -56,13 +56,20 @@ test("preserves nested list structure, numbering and task state", () => {
 });
 
 test("preserves code indentation, trailing spaces, blank lines and markdown punctuation", () => {
-    const code = '  if (a < b) {  \n\n\n    print("*&");\n  }  \n';
-    const { html, text } = formats(`Use \`a_b\`.\n\n\`\`\`js\n${code}\n\`\`\`\n\nDone.`);
+    const code = '  if (a < b) {  \n\n\n    print("*&");\n  }  ';
+    const { html, text } = formats(`Use \`a_b\`.\n\n\`\`\`js\n${code}\n\n\`\`\`\n\nDone.`);
     expect(html).toBe(
-        "<p>Use <code>a_b</code>.</p>\n<pre><code>  if (a &lt; b) {  \n\n\n    print(&quot;*&amp;&quot;);\n  }  \n\n</code></pre>\n<p>Done.</p>",
+        "<p>Use <code>a_b</code>.</p>\n<pre><code>  if (a &lt; b) {  \n\n\n    print(&quot;*&amp;&quot;);\n  }  </code></pre>\n<p>Done.</p>",
     );
     expect(text).toBe(`Use a_b.\n\n${code}\n\nDone.`);
     expect(formats("\n    indented  \n").text).toBe("indented  ");
+});
+
+test("copies a fenced URL without a line break in either clipboard format", () => {
+    expect(formats("```\nhttps://example.com/repo\n```\n")).toEqual({
+        html: "<pre><code>https://example.com/repo</code></pre>",
+        text: "https://example.com/repo",
+    });
 });
 
 test("copies table rows with tab-separated text and semantic HTML cells", () => {

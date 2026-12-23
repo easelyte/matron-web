@@ -23,7 +23,10 @@ import {
 } from "../../../src/journal/markdown";
 import type { TrackerLinkHandler } from "../../../src/journal/types";
 
-jest.mock("../../../src/journal/clipboard", () => ({ copyText: jest.fn() }));
+jest.mock("../../../src/journal/clipboard", () => ({
+    ...jest.requireActual("../../../src/journal/clipboard"),
+    copyText: jest.fn(),
+}));
 jest.mock("hast-util-to-string", () => {
     const actual = jest.requireActual("hast-util-to-string");
     return { ...actual, toString: jest.fn(actual.toString) };
@@ -247,7 +250,7 @@ test("renders one code-block header with language and a wired copy button", asyn
     expect(language?.textContent).toBe("ts");
     expect(button).not.toBeNull();
     await act(async () => button!.click());
-    expect(copyTextMock).toHaveBeenCalledWith("const answer = 42;\n");
+    expect(copyTextMock).toHaveBeenCalledWith("const answer = 42;");
 });
 
 test.each([
@@ -261,32 +264,42 @@ test.each([
     expect(container.querySelector(".mj_CodeBlock_lang")?.textContent).toBe(label);
     expect(button.textContent).toBe("Copy code");
     await act(async () => button.click());
-    expect(copyTextMock).toHaveBeenCalledWith("release status\n");
+    expect(copyTextMock).toHaveBeenCalledWith("release status");
     expect(button.textContent).toBe("copied");
     await act(async () => jest.advanceTimersByTime(1_500));
     expect(button.textContent).toBe("Copy code");
 });
 
-test("copies the exact raw fenced source and gates the success label on copyText", async () => {
+test("copies a one-line URL without a trailing line break", async () => {
     copyTextMock.mockResolvedValue(true);
-    const container = await renderMarkdown("```ts\nconst first = 1;\n  const indented = 2;\n```");
+    const container = await renderMarkdown("```\nhttps://example.com/repo\n```");
+    const button = container.querySelector<HTMLButtonElement>('button[aria-label="Copy code"]')!;
+
+    await act(async () => button.click());
+
+    expect(copyTextMock).toHaveBeenCalledWith("https://example.com/repo");
+});
+
+test("preserves indentation, spaces and an internal blank line when copying a fence", async () => {
+    copyTextMock.mockResolvedValue(true);
+    const container = await renderMarkdown("```ts\n  const first = 1;\n\n  const indented = 2;  \n\n```");
     const button = container.querySelector<HTMLButtonElement>('button[aria-label="Copy code"]');
 
     expect(button).not.toBeNull();
     await act(async () => button!.click());
 
-    expect(copyTextMock).toHaveBeenCalledWith("const first = 1;\n  const indented = 2;\n");
+    expect(copyTextMock).toHaveBeenCalledWith("  const first = 1;\n\n  const indented = 2;  ");
     expect(button?.textContent).toBe("copied");
 });
 
-test("copies CRLF line endings from a fenced block verbatim", async () => {
+test("preserves internal CRLF line endings when copying a fence", async () => {
     copyTextMock.mockResolvedValue(true);
     const container = await renderMarkdown("```ts\r\nconst first = 1;\r\n  const indented = 2;\r\n```");
     const button = container.querySelector<HTMLButtonElement>('button[aria-label="Copy code"]');
 
     await act(async () => button!.click());
 
-    expect(copyTextMock).toHaveBeenCalledWith("const first = 1;\r\n  const indented = 2;\r\n");
+    expect(copyTextMock).toHaveBeenCalledWith("const first = 1;\r\n  const indented = 2;");
 });
 
 test("does not add a trailing newline when copying an unterminated fence", async () => {

@@ -22,7 +22,7 @@ import React, {
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 
 import { copyFeedback, useFeedback } from "./feedback";
-import { copyText } from "./clipboard";
+import { copyText, stripTrailingLineBreaks } from "./clipboard";
 import { exceedsMarkdownRenderLimit, markdownParser, renderGfm } from "./markdown-parser";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "./files-link";
 import type { Highlighter } from "./highlighter";
@@ -541,7 +541,7 @@ function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.
     async function handleCopy(): Promise<void> {
         const operation = ++copyOperationRef.current;
         clearCopyTimer();
-        const copied = await copyText(raw);
+        const copied = await copyText(stripTrailingLineBreaks(raw));
         if (!mountedRef.current || operation !== copyOperationRef.current) return;
         if (feedback) {
             feedback(copyFeedback(copied));

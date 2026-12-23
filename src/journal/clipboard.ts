@@ -5,6 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+export function stripTrailingLineBreaks(text: string): string {
+    return text.replace(/[\r\n]+$/, "");
+}
+
 export async function copyText(text: string, html?: string): Promise<boolean> {
     try {
         if (navigator.clipboard?.writeText) {
