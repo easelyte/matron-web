@@ -7,10 +7,10 @@ Please see LICENSE files in the repository root for full details.
 
 /* The chat's task sidebar in the new tasks look (SH-17), and the file preview over it (SH-16 option C). */
 
-import React, { act } from "react";
+import React, { act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import type { MatronJournalClient } from "../client";
+import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { fileChipAttrs, type FileLinkIntercept } from "../new/file-preview/open";
@@ -21,7 +21,9 @@ import { SHELL_PHONE_MAX, SHELL_STACKED_MAX } from "../new/shell/shell-layout";
 import { coverMode, placeTaskSidebar } from "../new/tasks/TaskSidebarPlacement";
 import { SIDE_PANEL_MIN, sidePanelMemory } from "../new/side-panel/side-panel";
 import { ChatTasksPane } from "../tracker/ChatTasksPane";
-import type { ChatTasksState, Conversation } from "../types";
+import { makeTasksLook, useTasksLook } from "../tasks-look";
+import type { ChatTasksState, ClientState, Conversation, TrackerItem } from "../types";
+import * as rowModel from "../new/for-you/model";
 import { trackerItem, trackerMission } from "./tracker-fixtures";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -80,6 +82,41 @@ const row = (element: HTMLElement): HTMLButtonElement =>
     element.querySelector<HTMLButtonElement>('button[aria-label*="number 11,"]')!;
 
 describe("a task opened from the sidebar", () => {
+    it("waits for the whole skin on cold open and routes a click during a look switch into the detail", async () => {
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const delayed = makeTasksLook(async () => {
+            await gate;
+            return import("../new/tasks/skin");
+        });
+        const skin = jest.spyOn(useTasksLook, "useSkin").mockImplementation(delayed.useSkin);
+        try {
+            setLook("tasks", "new");
+            const client = paneClient();
+            const view = <ChatTasksPane client={client} pane={pane()} convoId="c1" conversations={CONVERSATIONS} />;
+            const element = await mount(view);
+            expect(element.querySelector(".mj_ChatTasks_body [role=status]")?.textContent?.trim()).toBe("Loading…");
+            expect(element.querySelector(".mj_TrackerSection, .mj_TrackerItemRow")).toBeNull();
+
+            act(() => setLook("tasks", "current"));
+            expect(row(element)).not.toBeNull();
+            act(() => setLook("tasks", "new"));
+            await act(async () => row(element).click());
+            expect(element.querySelector(".mj_ChatTasks [role=status]")?.textContent).toBe("Loading item…");
+            expect(client.openTrackerItem).not.toHaveBeenCalled();
+            await act(async () => release());
+            expect(client.readItem).toHaveBeenCalledWith(11);
+            expect(element.querySelector(".mn_TaskDetail .mj_TrackerDetail")).not.toBeNull();
+            await act(async () => element.querySelector<HTMLButtonElement>('[aria-label="Back to Tasks"]')!.click());
+            expect(element.querySelector(".mj_TrackerSection .mn_FyRow_open")).toBe(document.activeElement);
+            expect(element.querySelector(".mj_TrackerItemRow")).toBeNull();
+        } finally {
+            skin.mockRestore();
+        }
+    });
+
     it("opens in the tracker with the tasks look off, as today", async () => {
         const client = paneClient();
         const element = await mount(
@@ -207,6 +244,134 @@ describe("a task opened from the sidebar", () => {
         expect(client.readItem).not.toHaveBeenCalled();
     });
 
+    it.each([
+        { label: "Seen", following: true, preceding: false },
+        { label: "Approve", following: false, preceding: true },
+        { label: "Seen", following: false, preceding: false },
+    ])(
+        "applies $label when refresh fails and moves focus ($following next, $preceding previous)",
+        async ({ label, following, preceding }) => {
+            setLook("tasks", "new");
+            const item = trackerItem({
+                kind: label === "Seen" ? "notice" : "question",
+                labels: label === "Seen" ? [] : ["consent"],
+                actions: label === "Seen" ? ["Seen"] : ["Approve", "Decline"],
+                updated_at: 20,
+            });
+            const items = [
+                item,
+                ...(following || preceding
+                    ? [trackerItem({ id: "next", num: 2, updated_at: following ? 10 : 30 })]
+                    : []),
+            ];
+            const written: TrackerItem = {
+                ...item,
+                chosen_action: label,
+                awaiting: null,
+                state: "closed",
+                resolution: label === "Seen" ? "done" : "answered",
+            };
+            const postItemComment = jest.fn().mockResolvedValue({ item: written });
+            const list = jest
+                .fn()
+                .mockImplementationOnce(
+                    () =>
+                        new Promise<{ items: TrackerItem[] }>((resolve) => {
+                            resolveOld = () => resolve({ items });
+                        }),
+                )
+                .mockResolvedValueOnce({ items: [] })
+                .mockRejectedValue(new Error("Unavailable"));
+            let resolveOld!: () => void;
+            const client = new MatronJournalClient();
+            const internals = client as unknown as { state: ClientState; api: unknown };
+            internals.state = { ...client.getSnapshot(), selectedConversationId: "c1", chatTasks: pane({ items }) };
+            internals.api = { items: list, postItemComment };
+            function Scene(): React.ReactElement {
+                const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
+                return (
+                    <ChatTasksPane client={client} pane={state.chatTasks!} convoId="c1" conversations={CONVERSATIONS} />
+                );
+            }
+            const element = await mount(<Scene />);
+            const button = element.querySelector<HTMLButtonElement>(`[aria-label="${label}, number 1"]`)!;
+            button.focus();
+            await act(async () => button.click());
+            await act(async () => resolveOld());
+            expect(postItemComment).toHaveBeenCalledTimes(1);
+            expect(element.querySelector(`[aria-label="${label}, number 1"]`)).toBeNull();
+            expect(element.querySelector('[aria-label="Done"] [data-num="1"]')).not.toBeNull();
+            expect(element.querySelector(".mj_TrackerStaleNotice")?.textContent).toContain("Couldn't refresh");
+            expect(document.activeElement).toBe(
+                element.querySelector(
+                    following
+                        ? '[data-num="2"] .mn_FyRow_open'
+                        : preceding
+                          ? '[aria-label="Needs you"]'
+                          : ".mj_ChatTasks",
+                ),
+            );
+        },
+    );
+
+    it("names a dismissed notice Closed · Cancelled in its visible and accessible text", async () => {
+        setLook("tasks", "new");
+        const item = trackerItem({ kind: "notice", state: "closed", awaiting: null, resolution: "cancelled" });
+        const element = await mount(
+            <ChatTasksPane
+                client={paneClient()}
+                pane={pane({ items: [item] })}
+                convoId="c1"
+                conversations={CONVERSATIONS}
+            />,
+        );
+        const done = element.querySelector('[aria-label="Done"] .mn_FyRow_open')!;
+        const status = done.querySelector(".mn_FyRow_status")?.textContent;
+        expect(status).toBe("Closed · Cancelled");
+        expect(done.getAttribute("aria-label")).toContain(status);
+    });
+
+    it("does not rebuild row models while dragging across a 500-item list", async () => {
+        setLook("tasks", "new");
+        const format = jest.spyOn(rowModel, "fromTrackerItem");
+        try {
+            const items = Array.from({ length: 500 }, (_, rank) => ({
+                ...TASK,
+                id: `task-${rank}`,
+                num: rank + 1,
+                rank,
+            }));
+            const element = await mount(
+                <ChatTasksPane
+                    client={paneClient()}
+                    pane={pane({ items, scope: "all", allFor: "c1" })}
+                    convoId="c1"
+                    conversations={CONVERSATIONS}
+                />,
+            );
+            const rows = element.querySelectorAll(".mj_ChatTasks_task");
+            expect(rows).toHaveLength(500);
+            expect(format).toHaveBeenCalledTimes(500);
+            format.mockClear();
+            const drag = (target: Element, type: string) => {
+                const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: 1 });
+                Object.defineProperty(event, "dataTransfer", {
+                    value: { types: ["application/x-matron-task"], setData: () => undefined },
+                });
+                act(() => target.dispatchEvent(event));
+            };
+            drag(rows[0], "dragstart");
+            drag(rows[200], "dragover");
+            expect(rows[201].classList.contains("mj_ChatTasks_task_dropBefore")).toBe(true);
+            drag(rows[499], "dragover");
+            expect(rows[499].classList.contains("mj_ChatTasks_task_dropAfter")).toBe(true);
+            drag(rows[0], "dragend");
+            expect(format).not.toHaveBeenCalled();
+        } finally {
+            format.mockRestore();
+        }
+    });
+
     it("opens a keyed approval in the sidebar detail, where Decline and the approval-key sheet are available", async () => {
         setLook("tasks", "new");
         const client = paneClient();
@@ -227,6 +392,31 @@ describe("a task opened from the sidebar", () => {
         expect(actions.find((button) => button.textContent === "Decline")?.disabled).toBe(false);
         await act(async () => actions.find((button) => button.textContent === "Approve")!.click());
         expect(document.querySelector('[role="dialog"][aria-label="Approval key"]')).not.toBeNull();
+    });
+
+    it.each(["open", "approval"])("returns focus to the %s button that opened the detail", async (opener) => {
+        setLook("tasks", "new");
+        const client = paneClient();
+        const item = trackerItem({
+            num: 11,
+            labels: ["consent"],
+            consent: "spawn",
+            step_up: true,
+            actions: ["Approve", "Decline"],
+        });
+        const element = await mount(
+            <ChatTasksPane client={client} pane={pane({ items: [item] })} convoId="c1" conversations={CONVERSATIONS} />,
+        );
+        const button = () =>
+            opener === "open"
+                ? row(element)
+                : element.querySelector<HTMLButtonElement>('[aria-label="Approve, number 11"]')!;
+        button().focus();
+        await act(async () => button().click());
+        const back = element.querySelector<HTMLButtonElement>('[aria-label="Back to Tasks"]')!;
+        expect(back).toBe(document.activeElement);
+        await act(async () => back.click());
+        expect(document.activeElement).toBe(button());
     });
 
     it("reads the item again when the sidebar's list reloads, and goes back to the list in another chat", async () => {

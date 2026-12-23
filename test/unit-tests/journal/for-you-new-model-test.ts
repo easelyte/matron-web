@@ -143,7 +143,15 @@ describe("new For you rules", () => {
         expect(toRow(mapped, 1).latestMessage).toBe("First line");
         expect(toRow(mapped, 1).button).toEqual({ label: "Approve", filled: true });
 
-        const seen = fromTrackerItem({ ...item, kind: "notice", labels: [], state: "closed" } as TrackerItem);
+        const seen = fromTrackerItem({
+            ...item,
+            kind: "notice",
+            labels: [],
+            state: "closed",
+            awaiting: null,
+            resolution: "done",
+            chosen_action: "Seen",
+        });
         expect(seen.resolution).toBe("Seen");
         const spare = fromTrackerItem({ ...item, kind: "task", labels: ["spare-allowance"] } as TrackerItem);
         expect(spare.spare).toBe(true);

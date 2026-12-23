@@ -34,8 +34,8 @@ export const ItemListRow = React.memo(function ItemListRow({
     describedBy?: string;
     context?: string;
     actionLabel?: string;
-    onOpen: () => void;
-    onAction?: () => void;
+    onOpen: React.MouseEventHandler<HTMLButtonElement>;
+    onAction?: React.MouseEventHandler<HTMLButtonElement>;
 } & React.DOMAttributes<HTMLElement>): React.ReactElement {
     return (
         <Element

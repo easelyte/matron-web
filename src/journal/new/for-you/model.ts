@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import {
+    closedStatusLabel,
     CONSENT_LABEL,
     isAffirmativeAnswer,
     newestActionSet,
@@ -211,14 +212,6 @@ export function matchesQuery(item: ForYouItem, query: string): boolean {
 
 /* ---------- From live tracker items ---------- */
 
-const RESOLUTION_WORDS: Record<string, string> = {
-    done: "Done",
-    answered: "Answered",
-    decided: "Decided",
-    reversed: "Reversed",
-    cancelled: "Cancelled",
-};
-
 /** The label that puts a task in the spare-allowance backlog (journal `BACKLOG_LABEL`). */
 const SPARE_LABEL = "spare-allowance";
 const DISPATCHED_LABEL = "dispatched";
@@ -275,11 +268,7 @@ export function fromTrackerItem(
     const approval = item.kind === "question" && (Boolean(item.consent) || item.labels.includes(CONSENT_LABEL));
     const open = item.state === "open";
     const spare = item.kind === "task" && item.labels.includes(SPARE_LABEL) && !item.labels.includes(DISPATCHED_LABEL);
-    let resolution: string | undefined;
-    if (!open) {
-        if (item.kind === "notice") resolution = "Seen";
-        else if (item.resolution) resolution = RESOLUTION_WORDS[item.resolution] ?? item.resolution;
-    }
+    const closedStatus = open ? undefined : closedStatusLabel(item);
     return {
         num: item.num,
         kind: approval ? "approval" : item.kind,
@@ -295,7 +284,7 @@ export function fromTrackerItem(
         open,
         needsYou: open && item.awaiting === "user",
         awaitingAgent: open && item.awaiting === "agent",
-        resolution,
+        resolution: closedStatus === "Closed" ? undefined : closedStatus,
         spare,
         options: answers.options,
         replyTo: answers.replyTo,

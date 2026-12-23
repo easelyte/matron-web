@@ -1469,9 +1469,11 @@ function mountChats(): void {
                             : {}),
                   },
         ),
-        agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) =>
-            (queuedTask && agent.device_id === queueAgent?.device_id) ||
-            (agent.device_id === 11 && params.get("parts") === "steps")
+        agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) => {
+            if (taskRows === "panel-long-box" && agent.device_id === 11)
+                return { ...agent, name: "release engineering" };
+            return (queuedTask && agent.device_id === queueAgent?.device_id) ||
+                (agent.device_id === 11 && params.get("parts") === "steps")
                 ? { ...agent, name: "box-a" }
                 : agent.device_id === 11 && params.get("phoneHeader") === "long-box"
                   ? { ...agent, name: "release-verification-studio-box-for-the-example-package" }
@@ -1479,8 +1481,8 @@ function mountChats(): void {
                     ? { ...agent, name: "home-box" }
                     : params.get("header") === "reference" && agent.device_id === 11
                       ? { ...agent, name: "box-blue" }
-                      : agent,
-        ),
+                      : agent;
+        }),
         ...(taskRows
             ? {
                   missions: [

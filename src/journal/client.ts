@@ -6225,6 +6225,10 @@ export class MatronJournalClient {
             const prior = this.inboxPendingWrites.get(item.id);
             if (!prior || (item.updated_at ?? 0) >= (prior.updated_at ?? 0)) this.inboxPendingWrites.set(item.id, item);
         }
+        const chatTasks = this.state.chatTasks;
+        const taskRows = chatTasks?.items;
+        const inChatTasks = taskRows?.some((row) => row.id === item.id);
+        const rank = item.state === "open" ? this.chatTasksStaged.get(item.id) : undefined;
         this.patch({
             ...(inbox
                 ? {
@@ -6234,9 +6238,21 @@ export class MatronJournalClient {
                               : inbox.filter((row) => row.id !== item.id),
                   }
                 : {}),
+            ...(chatTasks && taskRows && inChatTasks
+                ? {
+                      chatTasks: {
+                          ...chatTasks,
+                          items: taskRows.map((row) =>
+                              row.id !== item.id ? row : rank === undefined ? item : { ...item, rank },
+                          ),
+                      },
+                  }
+                : {}),
             ...this.doneWithWritten(item),
             ...(detail && detail.item.id === item.id ? { trackerItem: { ...detail, item } } : {}),
         });
+        // An older request may have read the item before the write. Replace that request.
+        if (inChatTasks && chatTasks?.loading) void this.loadChatTasks();
     }
 
     /**

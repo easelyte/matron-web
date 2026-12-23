@@ -97,11 +97,12 @@ try {
                         if (label) {
                             const button = target.getByRole("button", { name: `${label}, number ${num}` });
                             const action = await button.boundingBox();
-                            const summary = await target.locator(".mn_FyRow_summary").boundingBox();
-                            assert.ok(
-                                action.x >= summary.x + summary.width,
-                                "quick action to the right of the preview",
-                            );
+                            const metadata = await target.locator(".mn_FyRow_metadata").boundingBox();
+                            if (device === "phone") {
+                                assert.ok(action.y >= metadata.y + metadata.height, "quick action below the metadata");
+                            } else {
+                                assert.ok(action.x >= metadata.x + metadata.width, "quick action beside the metadata");
+                            }
                         }
                     }
                     const title = pane.locator(".mn_FyRow[data-num='53'] .mn_FyRow_title");
@@ -125,6 +126,71 @@ try {
             } finally {
                 await tasks.context.close();
             }
+        }
+    }
+    if (!before) {
+        for (const width of [320, 360, 390, 400]) {
+            const url = `${base}/?screen=chats&look.shell=new&look.chats=new&look.tasks=new&look.for-you=new`;
+            const open = (query) =>
+                openPage(browser, {
+                    viewport: { width, height: 844 },
+                    now,
+                    theme: "light",
+                    url: `${url}&${query}`,
+                });
+            const fy = await open("taskRows=for-you");
+            try {
+                const list = fy.page.getByRole("region", { name: "For you", exact: true });
+                const listWidth = await list.evaluate((el) => el.clientWidth);
+                for (const num of [51, 52]) {
+                    const row = list.locator(`.mn_FyRow[data-num="${num}"]`);
+                    const meta = await row.locator(".mn_FyRow_metadata").boundingBox();
+                    const action = await row.locator(".mn_FyRow_button").boundingBox();
+                    if (listWidth < 400) {
+                        assert.ok(
+                            action.y >= meta.y + meta.height,
+                            `${width}px For you #${num}: action below metadata`,
+                        );
+                        near(action.x, meta.x, `${width}px For you #${num}: action aligned with metadata`);
+                    } else {
+                        assert.ok(
+                            action.x >= meta.x + meta.width,
+                            `${width}px For you #${num}: action beside metadata`,
+                        );
+                    }
+                }
+                assert.deepEqual(fy.errors, []);
+            } finally {
+                await fy.context.close();
+            }
+            const tasks = await open("tasks=1&taskRows=panel-long-box");
+            try {
+                const pane = tasks.page.locator(".mj_ChatTasks[data-mode]");
+                for (const num of [51, 52]) {
+                    const row = pane.locator(`.mn_FyRow[data-num="${num}"]`);
+                    const meta = row.locator(".mn_FyRow_meta");
+                    const box = meta.locator(".mn_FyRow_box");
+                    assert.equal(await box.textContent(), "release engineering");
+                    const bounds = await meta.boundingBox();
+                    for (const selector of [
+                        ".mn_FyRow_num",
+                        ".mn_FyRow_box",
+                        ".mn_FyRow_comments",
+                        ".mn_FyRow_missionName",
+                    ]) {
+                        const chip = await meta.locator(selector).boundingBox();
+                        assert.ok(chip.width > 0, `${width}px Tasks #${num}: ${selector} has width`);
+                        assert.ok(
+                            chip.x + chip.width <= bounds.x + bounds.width + 0.5,
+                            `${width}px Tasks #${num}: ${selector} fits inside metadata`,
+                        );
+                    }
+                }
+                assert.deepEqual(tasks.errors, []);
+            } finally {
+                await tasks.context.close();
+            }
+            console.log(`${width}px: For you action placement matches the phone layout, and Tasks metadata fits`);
         }
     }
 } finally {

@@ -24,11 +24,11 @@ export interface TaskSidebarRowProps {
     mission?: string;
     describedBy?: string;
     busy: boolean;
-    onOpen: (num: number) => void;
-    onAnswer: (item: TrackerItem, label: string) => void;
+    onOpen: (num: number, button: HTMLButtonElement) => void;
+    onAnswer: (item: TrackerItem, label: string, button: HTMLButtonElement) => void;
 }
 
-export function TaskSidebarRow({
+export const TaskSidebarRow = React.memo(function TaskSidebarRow({
     item,
     now,
     currentConvoId,
@@ -82,12 +82,12 @@ export function TaskSidebarRow({
             context={[origin, by].filter(Boolean).join(" · ")}
             busy={busy}
             actionLabel={action && `${action}, number ${row.num}`}
-            onOpen={() => onOpen(row.num)}
-            onAction={() => {
+            onOpen={(event) => onOpen(row.num, event.currentTarget)}
+            onAction={(event) => {
                 if (!action) return;
-                if (needsApprovalKey(item, action)) onOpen(row.num);
-                else onAnswer(item, action);
+                if (needsApprovalKey(item, action)) onOpen(row.num, event.currentTarget);
+                else onAnswer(item, action, event.currentTarget);
             }}
         />
     );
-}
+});

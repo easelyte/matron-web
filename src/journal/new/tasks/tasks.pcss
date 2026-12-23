@@ -605,6 +605,37 @@ Please see LICENSE files in the repository root for full details.
     container: fylist / inline-size;
 }
 
+/* Keep each metadata chip visible even when the box or mission has a long name. */
+[data-look="new"].mj_ChatTasks .mn_FyRow_meta {
+    flex-wrap: wrap;
+    row-gap: 0;
+}
+
+[data-look="new"].mj_ChatTasks .mn_FyRow_box,
+[data-look="new"].mj_ChatTasks .mn_FyRow_mission {
+    max-width: 100%;
+    overflow: hidden;
+}
+
+[data-look="new"].mj_ChatTasks .mn_FyRow_mission {
+    flex-basis: calc(var(--matron-size-glyph-small) + var(--matron-space-6));
+    flex-grow: 1;
+}
+
+@container fylist (width < 400px) {
+    [data-look="new"].mj_ChatTasks:not([data-mode="sheet"]) .mn_FyRow:has(> .mn_FyRow_button) {
+        grid-template-areas:
+            "glyph head head"
+            "glyph summary button"
+            "glyph meta button";
+        grid-template-columns: calc(var(--matron-space-6) + var(--matron-size-glyph)) minmax(0, 1fr) auto;
+    }
+
+    [data-look="new"].mj_ChatTasks:not([data-mode="sheet"]) .mn_FyRow_button {
+        justify-self: end;
+    }
+}
+
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] {
     container: fy / inline-size;
 }
