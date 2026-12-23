@@ -30,8 +30,10 @@ import {
 } from "./media-viewer";
 import { MarkdownPreviewContext, type MarkdownPreviewContextValue, useMarkdownPreview } from "./markdown-preview";
 import { formatRelativeTime } from "./tracker/format";
+import { ChatDocsContext } from "./new/docs/context";
+import { DocRow } from "./new/docs/entrances";
 
-export type MediaBrowserTab = "media" | "files" | "links";
+export type MediaBrowserTab = "media" | "files" | "links" | "docs";
 const TABS: readonly { id: MediaBrowserTab; label: string }[] = [
     { id: "media", label: "Media" },
     { id: "files", label: "Files" },
@@ -107,7 +109,11 @@ export function MediaBrowserSheet({
     onClose: () => void;
 }): React.ReactElement {
     const chatsSkin = useContext(ChatsLookContext);
-    const [tab, setTab] = useState<MediaBrowserTab>("media");
+    const docs = process.env.MATRON_DOCS === "1" ? useContext(ChatDocsContext) : undefined;
+    const showDocsTab = process.env.MATRON_DOCS === "1" && !!chatsSkin && docs?.conversationId === convoId;
+    const tabs = showDocsTab ? [...TABS, { id: "docs" as const, label: "Docs" }] : TABS;
+    const [selectedTab, setTab] = useState<MediaBrowserTab>("media");
+    const tab = process.env.MATRON_DOCS === "1" && selectedTab === "docs" && !showDocsTab ? "media" : selectedTab;
     const [entries, setEntries] = useState<MediaBrowserEntries | "failed">();
     const [viewer, setViewer] = useState<{ items: MediaItem[]; mediaId: string; opener: HTMLElement | null }>();
     const sheetRef = useRef<HTMLDivElement>(null);
@@ -116,6 +122,15 @@ export function MediaBrowserSheet({
     const titleId = useId();
     const panelId = useId();
 
+    if (process.env.MATRON_DOCS === "1") {
+        useEffect(() => {
+            if (selectedTab !== "docs" || showDocsTab) return;
+            setTab("media");
+            if (document.activeElement === document.body) tabRefs.current.media?.focus({ preventScroll: true });
+        }, [selectedTab, showDocsTab]);
+    }
+
+    const onDocsTab = process.env.MATRON_DOCS === "1" && tab === "docs";
     useEffect(() => {
         let cancelled = false;
         client.conversationEvents(convoId).then(
@@ -131,11 +146,15 @@ export function MediaBrowserSheet({
         };
     }, [client, convoId, chatsSkin]);
 
+    const returnFocus = process.env.MATRON_DOCS === "1" ? useRef<HTMLElement | null>(null) : null;
+    const handingOffToDoc = process.env.MATRON_DOCS === "1" ? useRef(false) : null;
     // Focus moves into the sheet and back to whatever opened it.
     useEffect(() => {
         const returnTarget = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+        if (process.env.MATRON_DOCS === "1" && returnFocus) returnFocus.current = returnTarget;
         tabRefs.current.media?.focus();
         return () => {
+            if (process.env.MATRON_DOCS === "1" && handingOffToDoc?.current) return;
             if (returnTarget?.isConnected) returnTarget.focus({ preventScroll: true });
         };
     }, [opener]);
@@ -175,12 +194,12 @@ export function MediaBrowserSheet({
     );
 
     const onTabKey = (event: React.KeyboardEvent): void => {
-        const index = TABS.findIndex((candidate) => candidate.id === tab);
+        const index = tabs.findIndex((candidate) => candidate.id === tab);
         let next: MediaBrowserTab;
-        if (event.key === "ArrowRight") next = TABS[(index + 1) % TABS.length].id;
-        else if (event.key === "ArrowLeft") next = TABS[(index + TABS.length - 1) % TABS.length].id;
-        else if (event.key === "Home") next = TABS[0].id;
-        else if (event.key === "End") next = TABS[TABS.length - 1].id;
+        if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length].id;
+        else if (event.key === "ArrowLeft") next = tabs[(index + tabs.length - 1) % tabs.length].id;
+        else if (event.key === "Home") next = tabs[0].id;
+        else if (event.key === "End") next = tabs[tabs.length - 1].id;
         else return;
         event.preventDefault();
         setTab(next);
@@ -207,7 +226,26 @@ export function MediaBrowserSheet({
     };
 
     let body: React.ReactNode;
-    if (entries === undefined) {
+    if (process.env.MATRON_DOCS === "1" && onDocsTab && docs && chatsSkin && docs.conversationId === convoId) {
+        body = docs.documents.length ? (
+            <ul className="mj_MediaBrowser_list" aria-label="Documents">
+                {docs.documents.map((doc) => (
+                    <li key={doc.id} className="mj_MediaBrowser_file">
+                        <DocRow
+                            doc={doc}
+                            onOpen={() => {
+                                if (handingOffToDoc) handingOffToDoc.current = true;
+                                onClose();
+                                docs.open(doc.id, returnFocus?.current ?? null);
+                            }}
+                        />
+                    </li>
+                ))}
+            </ul>
+        ) : (
+            <chatsSkin.EmptyState icon="file">No docs yet</chatsSkin.EmptyState>
+        );
+    } else if (entries === undefined) {
         body = (
             <p className="mj_MediaBrowser_loading" role="status">
                 Loading…
@@ -320,11 +358,13 @@ export function MediaBrowserSheet({
                 onKeyDown={onSheetKey}
             >
                 <h2 id={titleId} className="mj_SrOnly">
-                    Media, files and links
+                    {process.env.MATRON_DOCS === "1" && tabs.length > TABS.length
+                        ? "Media, files, links and docs"
+                        : "Media, files and links"}
                 </h2>
                 <div className="mj_MediaBrowser_head">
                     <div className="mj_MediaBrowser_tabs" role="tablist" aria-label="Show" onKeyDown={onTabKey}>
-                        {TABS.map((candidate) => (
+                        {tabs.map((candidate) => (
                             <button
                                 key={candidate.id}
                                 id={`${panelId}-${candidate.id}`}

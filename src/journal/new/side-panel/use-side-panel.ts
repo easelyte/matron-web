@@ -18,6 +18,7 @@ import {
     SIDE_PANEL_MIN,
     sidePanelMemory,
 } from "./side-panel";
+import { ESCAPE_OWNERS } from "./escape-owners";
 import "./side-panel.pcss";
 
 const subscribe = (listener: () => void): (() => void) => sidePanelMemory.subscribe(listener);
@@ -36,7 +37,8 @@ export function useBelowSidePanelWidth(): boolean {
 
 /** Overlays and menus that own Esc while they are open: the panel waits for them. */
 export const SIDE_PANEL_ESCAPE_OWNERS =
-    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, [role='menu'], [role='listbox'], [role='dialog']:not([data-side-panel]), [aria-modal='true']:not([data-side-panel])";
+    ESCAPE_OWNERS +
+    ",[role='listbox'],[role='dialog']:not([data-side-panel]),[aria-modal='true']:not([data-side-panel])";
 
 /**
  * Whether this Esc closes the side panel. Not when something already took it (a menu, the

@@ -1,0 +1,186 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_DocsHeader {
+    position: relative;
+    flex: none;
+}
+
+[data-look="new"] .mn_DocsHeader[hidden] {
+    display: none;
+}
+
+[data-look="new"] .mn_DocsHeader .mn_DocsTrigger {
+    position: relative;
+    overflow: visible;
+}
+
+[data-look="new"] .mn_DocsCount {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 0;
+    min-width: var(--matron-height-badge);
+    padding-inline: var(--matron-space-1);
+    border-radius: var(--matron-radius-glass);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+    box-shadow: 0 0 0 var(--matron-badge-ring) var(--matron-surface-card);
+    font-size: var(--matron-type-label);
+    font-weight: var(--matron-weight-bold);
+    display: grid;
+    place-items: center;
+    height: var(--matron-height-badge);
+    line-height: var(--matron-line-compact-ratio);
+    text-align: center;
+}
+
+.mj_HeaderMenu.mn_DocsMenu[data-look="new"] {
+    position: absolute;
+    inset-inline-end: 0;
+    top: calc(100% + var(--matron-space-2));
+    width: 286px;
+    max-width: calc(100vw - var(--matron-space-7) * 2);
+    overflow: auto;
+    gap: 0;
+    padding: var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-float);
+}
+
+.mn_DocsMenu[data-look="new"] .mn_DocRow {
+    background: transparent;
+    color: var(--matron-text-primary);
+}
+
+.mn_DocsMenu[data-look="new"] .mn_DocIcon {
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mj_MediaBrowser_list[aria-label="Documents"] > li {
+    padding: var(--matron-space-2) 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_DocsMenu_title {
+    display: block;
+    margin: var(--matron-space-3) var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_DocRow {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    width: 100%;
+    padding: var(--matron-space-4);
+    border: 0;
+    border-radius: var(--matron-radius-chip);
+    background: transparent;
+    color: var(--matron-text-primary);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DocRow:hover,
+[data-look="new"] .mn_DocRow:focus-visible,
+.mn_DocsMenu[data-look="new"] .mn_DocRow:hover,
+.mn_DocsMenu[data-look="new"] .mn_DocRow:focus-visible {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_DocIcon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--matron-height-detail-row);
+    height: calc(var(--matron-height-detail-row) + var(--matron-space-2));
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-selected);
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_DocRow svg {
+    flex: none;
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+[data-look="new"] .mn_DocRow_text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_DocRow_text strong {
+    font-size: var(--matron-type-title);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_DocRow_text small {
+    margin-top: var(--matron-space-1);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_DocCardRow {
+    padding-block: var(--matron-space-2) var(--matron-space-6);
+    list-style: none;
+}
+
+[data-look="new"] .mn_DocRow.mn_DocCard {
+    width: min(292px, 100%);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_DocRow.mn_DocCard:hover {
+    border-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_DocsPhoneSwitch {
+    display: none;
+}
+
+@media (width < 1000px) {
+    [data-look="new"] .mn_DocsPhoneSwitch {
+        display: flex;
+        flex: none;
+        gap: var(--matron-space-2);
+        margin: var(--matron-space-3) var(--matron-space-6);
+        padding: var(--matron-space-1);
+        border-radius: var(--matron-radius-chip);
+        background: var(--matron-surface-sunken);
+    }
+
+    [data-look="new"] .mn_DocsPhoneSwitch button {
+        flex: 1;
+        min-height: var(--matron-height-button);
+        border: 0;
+        border-radius: var(--matron-radius-chip);
+        background: transparent;
+        color: var(--matron-text-secondary);
+        font: inherit;
+    }
+
+    [data-look="new"] .mn_DocsPhoneSwitch button[aria-pressed="true"] {
+        background: var(--matron-surface-card);
+        color: var(--matron-text-primary);
+        font-weight: var(--matron-weight-semibold);
+    }
+
+    .mj_ChatView_body:has(> .mn_DocsPhoneSwitch[data-reading="true"])
+        > :not(.mj_ChatHeader, .mn_DocsPhoneSwitch, .mn_DocsPanel) {
+        display: none;
+    }
+}

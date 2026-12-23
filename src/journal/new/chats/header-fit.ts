@@ -34,7 +34,15 @@ export function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): N
         .map((entry) => entry.meter);
 }
 
-const PHONE_HEADER_PRIORITY: readonly HeaderItemKey[] = ["find", "requests", "media", "gauge", "tasks", "compact"];
+const PHONE_HEADER_PRIORITY: readonly HeaderItemKey[] = [
+    "find",
+    "requests",
+    ...(process.env.MATRON_DOCS === "1" ? ["docs" as const] : []),
+    "media",
+    "gauge",
+    "tasks",
+    "compact",
+];
 
 /** The Coordinator's phone action slots, reserving Find, Your requests and a separate cell for ⋯. */
 export function phoneHeaderStep(available: number, buttonWidth: number): number {
@@ -62,6 +70,7 @@ export type HeaderItemKey =
     | "tasks"
     | "col1"
     | "col2"
+    | "docs"
     | "media"
     | "quiet"
     | "compact"
@@ -85,6 +94,7 @@ export const HEADER_PRIORITY: readonly HeaderItemKey[] = [
     "agent",
     "model",
     "folder",
+    ...(process.env.MATRON_DOCS === "1" ? ["docs" as const] : []),
     "media",
     "quiet",
     "compact",

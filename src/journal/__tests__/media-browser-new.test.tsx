@@ -12,6 +12,8 @@ import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
+import { DocsSourceContext } from "../new/docs/context";
+import { homeDocs } from "../../../fixtures/design/docs";
 import type { ClientState, Conversation, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -157,4 +159,160 @@ describe("media browser sheet look", () => {
         expect(scrim).not.toBeNull();
         expect(scrim.hasAttribute("data-look")).toBe(false);
     });
+});
+
+it("shares the scoped Docs list between the header menu and MediaBrowser", async () => {
+    const env = jest.replaceProperty(process, "env", { ...process.env, MATRON_DOCS: "1" });
+    const client = signedInClient();
+    const trip = { ...homeDocs("c1", 1_782_000_000_000), serverSnapshot: { capabilities: ["docs"] } };
+    const list = jest.spyOn(trip.source, "listDocs");
+    const version = jest.spyOn(trip.source, "getVersion");
+    const events = jest.spyOn(client, "conversationEvents").mockResolvedValue([]);
+    try {
+        await act(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+            root.render(
+                <DocsSourceContext.Provider value={trip}>
+                    <MatronApp client={client} />
+                </DocsSourceContext.Provider>,
+            );
+        });
+        expect(list).toHaveBeenCalledWith("c1");
+        const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Docs, 3 in this chat"]')!;
+        expect(trigger.textContent).toBe("3");
+        await act(async () => trigger.click());
+        const menu = container.querySelector('[role="menu"][aria-label="Docs in this chat"]')!;
+        const titles = ["Packing plan", "Budget", "Grandma’s trains"];
+        expect([...menu.querySelectorAll("strong")].map((item) => item.textContent)).toEqual(titles);
+        expect(document.activeElement).toBe(menu.querySelector("button"));
+        expect(version).not.toHaveBeenCalled();
+        await act(async () =>
+            document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+        );
+        expect(menu.isConnected).toBe(false);
+        expect(document.activeElement).toBe(trigger);
+
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_MediaBrowserToggle")!.click());
+        const sheet = document.querySelector(".mj_MediaBrowser")!;
+        const tabs = [...sheet.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+        expect(tabs.map((tab) => tab.textContent)).toEqual(["Media", "Files", "Links", "Docs"]);
+        expect(events).toHaveBeenCalledTimes(1);
+        await act(async () => tabs[3].click());
+        expect(events).toHaveBeenCalledTimes(1);
+        expect([...sheet.querySelectorAll(".mn_DocRow strong")].map((item) => item.textContent)).toEqual(titles);
+        expect(version).not.toHaveBeenCalled();
+        await act(async () => sheet.querySelector<HTMLButtonElement>(".mn_DocRow")!.click());
+        expect(sheet.isConnected).toBe(false);
+        expect(container.querySelector(".mn_DocsPanel h1")?.textContent).toBe("Packing plan");
+        expect(version).toHaveBeenCalledWith("c1", "packing", 2, expect.any(AbortSignal));
+    } finally {
+        env.restore();
+    }
+});
+
+it.each(["build", "capability", "look"] as const)("keeps Docs dormant when the %s gate is off", async (gate) => {
+    const env = jest.replaceProperty(process, "env", { ...process.env, MATRON_DOCS: gate === "build" ? "" : "1" });
+    const client = signedInClient();
+    const trip = homeDocs("c1", 1_782_000_000_000);
+    const list = jest.spyOn(trip.source, "listDocs");
+    const subscribe = jest.spyOn(trip.source, "subscribe");
+    const version = jest.spyOn(trip.source, "getVersion");
+    jest.spyOn(client, "conversationEvents").mockResolvedValue([]);
+    try {
+        await act(async () => {
+            if (gate !== "look") {
+                setLook("chats", "new");
+                await loadChatsSkin();
+            }
+            root.render(
+                <DocsSourceContext.Provider
+                    value={{ ...trip, serverSnapshot: { capabilities: gate === "capability" ? [] : ["docs"] } }}
+                >
+                    <MatronApp client={client} />
+                </DocsSourceContext.Provider>,
+            );
+        });
+        expect(container.querySelector(".mn_DocsHeader, .mn_DocCard, .mn_DocsPanel")).toBeNull();
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_MediaBrowserToggle")!.click());
+        expect([...document.querySelectorAll(".mj_MediaBrowser [role='tab']")].map((tab) => tab.textContent)).toEqual([
+            "Media",
+            "Files",
+            "Links",
+        ]);
+        expect(list).not.toHaveBeenCalled();
+        expect(subscribe).not.toHaveBeenCalled();
+        expect(version).not.toHaveBeenCalled();
+    } finally {
+        env.restore();
+    }
+});
+
+it("returns from the narrow reader and releases a pending read and subscription", async () => {
+    const env = jest.replaceProperty(process, "env", { ...process.env, MATRON_DOCS: "1" });
+    const viewport = jest.replaceProperty(window, "innerWidth", 390);
+    const client = signedInClient();
+    client.getSnapshot().conversations.push({
+        ...CONVERSATION,
+        id: "helper",
+        title: "Packing helper",
+        parent_convo_id: "c1",
+    });
+    const trip = homeDocs("c1", 1_782_000_000_000);
+    const stop = jest.fn();
+    jest.spyOn(trip.source, "subscribe").mockReturnValue(stop);
+    const version = jest.spyOn(trip.source, "getVersion").mockImplementation(() => new Promise(() => {}));
+    const render = (capabilities: string[]) =>
+        root.render(
+            <DocsSourceContext.Provider value={{ ...trip, serverSnapshot: { capabilities } }}>
+                <MatronApp client={client} />
+            </DocsSourceContext.Provider>,
+        );
+    try {
+        await act(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+            render(["docs"]);
+        });
+        const card = container.querySelector<HTMLButtonElement>(".mn_DocCard")!;
+        await act(async () => card.click());
+        const panel = container.querySelector(".mn_DocsPanel")!;
+        const close = panel.querySelector('[aria-label="Close document"]');
+        expect(document.activeElement).toBe(close);
+        expect(panel.textContent).toContain("Loading document");
+        const signal = version.mock.calls[0][3];
+        expect(signal?.aborted).toBe(false);
+        const back = container.querySelector<HTMLButtonElement>('[aria-label="Back to chat"]')!;
+        back.focus();
+        await act(async () => back.click());
+        expect(panel.isConnected).toBe(false);
+        expect(client.getSnapshot().selectedConversationId).toBe("c1");
+        expect(signal?.aborted).toBe(true);
+        await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+        expect(document.activeElement).toBe(card);
+
+        await act(async () => card.click());
+        await act(async () => client.toggleChatTasks(true));
+        expect(container.querySelector(".mn_DocsPanel")).toBeNull();
+        expect(client.getSnapshot().chatTasks?.open).toBe(true);
+        await act(async () => card.click());
+        expect(container.querySelector(".mn_DocsPanel")).not.toBeNull();
+        expect(client.getSnapshot().chatTasks?.open).toBe(false);
+
+        await act(async () => client.openSubChat("helper"));
+        expect(container.querySelector(".mn_DocsPanel")).toBeNull();
+        expect(client.getSnapshot().subChatPane?.childId).toBe("helper");
+        await act(async () => card.click());
+        expect(container.querySelector(".mn_DocsPanel")).not.toBeNull();
+        expect(client.getSnapshot().subChatPane).toBeUndefined();
+
+        await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+        expect(container.querySelector(".mn_DocsPanel")).toBeNull();
+        await act(async () => render([]));
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(card.isConnected).toBe(false);
+    } finally {
+        viewport.restore();
+        env.restore();
+    }
 });

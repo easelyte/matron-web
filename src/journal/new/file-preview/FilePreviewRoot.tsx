@@ -49,6 +49,8 @@ export interface FilePreviewRootProps {
     intercept: MutableRefObject<FileLinkIntercept | undefined>;
     /** Another panel in the same slot is open (the markdown preview or the file viewer). */
     othersOpen: boolean;
+    /** Docs takes the slot in the same render. */
+    docsOpen?: boolean;
     /** Closes the other panels; `keepTasks`: all but the task sidebar, which the preview covers. */
     closeOthers: (keepTasks?: boolean) => void;
     /** Names the view on screen; the preview closes when it changes. */
@@ -80,6 +82,7 @@ export function FilePreviewRoot({
     split,
     intercept,
     othersOpen,
+    docsOpen,
     closeOthers,
     viewKey,
     tasks = false,
@@ -330,9 +333,10 @@ export function FilePreviewRoot({
     }, [open, items, close]);
 
     // One panel in the slot: another opening closes this one.
+    const docsTookSlot = process.env.MATRON_DOCS === "1" && docsOpen === true;
     useEffect(() => {
-        if (othersOpen) close();
-    }, [othersOpen, close]);
+        if (othersOpen || docsTookSlot) close();
+    }, [othersOpen, docsTookSlot, close]);
 
     // The task sidebar opening takes the slot.
     const hadTasks = useRef(tasks);
@@ -353,7 +357,7 @@ export function FilePreviewRoot({
 
     // Portalled to the body, like the item's own lightbox, so no pane's stacking context caps it.
     const lightboxView = media.viewer ? createPortal(media.viewer, document.body) : null;
-    if (!open) return lightboxView;
+    if (!open || docsTookSlot) return lightboxView;
     if ("num" in open)
         return (
             <>
