@@ -43,6 +43,7 @@ export interface ChatRowProps {
     /** The agent still works in the background (workingInBackground at the list's clock). */
     background?: boolean;
     unreadCount: number;
+    quiet: boolean;
     preview: string;
     agents: ClientState["agents"];
     coordinator?: boolean;
@@ -73,6 +74,7 @@ export function ChatRow({
     runningSubagents,
     background = false,
     unreadCount,
+    quiet,
     preview,
     agents,
     coordinator,
@@ -209,7 +211,7 @@ export function ChatRow({
                             )}
                             {unreadCount > 0 ? (
                                 <span className="mn_ChatRow_unreadCount" aria-hidden="true">
-                                    {unreadCount}
+                                    {quiet && unreadCount > 9 ? "9+" : unreadCount}
                                 </span>
                             ) : overrideUnread ? (
                                 <span className="mn_ChatRow_unreadDot" aria-hidden="true" />

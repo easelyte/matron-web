@@ -12,12 +12,12 @@ import {
     enforceToolLogTtl,
     eventSnippet,
     type JournalEvent,
-    isSilentEvent,
     MESSAGE_EVENT_TYPES,
     type PendingMessage,
     type SnapshotResponse,
 } from "./types";
 import { eventToStep } from "./turn-assembly";
+import { counted } from "./unread-rule";
 
 const DATABASE_VERSION = 1;
 // Rows per expireToolLogs transaction (see there).
@@ -134,11 +134,6 @@ function emptyConversation(id: string, timestamp: number): Conversation {
     };
 }
 
-/** A message that counts as unread: someone else's, and not silent. */
-function counted(event: JournalEvent): boolean {
-    return !event.sender.startsWith("user:") && !isSilentEvent(event);
-}
-
 /**
  * How many stored messages of the event's conversation, after `seq` and up to the event, count as
  * unread. History fetched ahead of the replay is left out: those rows count when they are applied.
@@ -147,13 +142,8 @@ async function unreadAfter(eventStore: IDBObjectStore, event: JournalEvent, seq:
     const storedEvents = (await requestResult(
         eventStore.index("byConversation").getAll(event.convo_id),
     )) as JournalEvent[];
-    return storedEvents.filter(
-        (candidate) =>
-            candidate.seq > seq &&
-            candidate.seq <= event.seq &&
-            MESSAGE_EVENT_TYPES.has(candidate.type) &&
-            counted(candidate),
-    ).length;
+    return storedEvents.filter((candidate) => candidate.seq > seq && candidate.seq <= event.seq && counted(candidate))
+        .length;
 }
 
 /**
@@ -256,8 +246,8 @@ async function applyEventToConversation(
         // Snippet and last_ts advance together, so the displayed "last
         // message" line can never dangle out of sync with the row's slot.
         conversation.last_ts = Math.max(conversation.last_ts ?? 0, event.ts);
-        conversation.snippet = eventSnippet(event.type, event.payload);
-        const step = event.sender.startsWith("user:") ? null : eventToStep(event);
+        conversation.snippet = eventSnippet(event.type, event.payload ?? {});
+        const step = event.sender.startsWith("user:") || event.payload == null ? null : eventToStep(event);
         if (step) {
             // Capped: only a sentence is ever derived from it (the last argument of a read).
             const input = Object.fromEntries(
@@ -265,7 +255,6 @@ async function applyEventToConversation(
             );
             conversation.last_step = { tool: step.tool, input };
         } else delete conversation.last_step;
-        // A silent event is shown and never counted; the recount below leaves it out too.
         // As on the journal, the first message in a chat whose synced mark is its one unread
         // takes the mark's place: the stored messages after the read point are only this one.
         if (
