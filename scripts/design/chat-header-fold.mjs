@@ -184,7 +184,7 @@ try {
                 const header = page.locator(".mj_ChatHeader");
                 await setWidth(900);
                 const routines = header.getByRole("button", { name: "Routines", exact: true });
-                check(theme + " wide Routines label", await routines.locator("span").isVisible(), true);
+                check(theme + " Routines is icon-only", await routines.textContent(), "");
                 await routines.click();
                 await page.getByRole("dialog", { name: "Routines", exact: true }).waitFor();
                 await page.keyboard.press("Escape");
@@ -196,7 +196,6 @@ try {
                 );
                 await setWidth(640);
                 check(theme + " narrow Routines icon", await routines.isVisible(), true);
-                check(theme + " narrow Routines label folds", await routines.locator("span").isVisible(), false);
                 const usage = header.getByRole("button", { name: "Session status", exact: true });
                 await usage.click();
                 const labels = await header.locator(".mn_UsageDetail_head > b").allTextContents();

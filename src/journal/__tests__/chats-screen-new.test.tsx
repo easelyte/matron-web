@@ -2653,7 +2653,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(header().querySelector("[data-header-usage]")).toBeNull();
         const routines = header().querySelector<HTMLButtonElement>('button[aria-label="Routines"]')!;
         expect(routines.hidden).toBe(false);
-        expect(routines.textContent).toBe("Routines");
+        expect(routines.textContent).toBe("");
         await act(async () =>
             header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!.click(),
         );

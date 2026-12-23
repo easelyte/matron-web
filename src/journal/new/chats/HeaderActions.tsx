@@ -48,7 +48,7 @@ export function RoutinesAction({
     return (
         <button
             {...fit}
-            className={fit ? "mj_IconButton mn_HeaderRoutines" : "mj_ConversationMenu_item"}
+            className={fit ? "mj_IconButton" : "mj_ConversationMenu_item"}
             type="button"
             role={fit ? undefined : "menuitem"}
             aria-label={fit ? "Routines" : undefined}
@@ -57,7 +57,7 @@ export function RoutinesAction({
             onClick={onOpen}
         >
             <AlarmIcon />
-            <span>Routines</span>
+            {!fit && <span>Routines</span>}
         </button>
     );
 }
