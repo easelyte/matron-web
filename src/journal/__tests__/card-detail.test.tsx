@@ -97,15 +97,24 @@ describe("useCardDetails", () => {
         await view.unmount();
     });
 
-    it("tries a failed read again when the list next changes", async () => {
+    it("tries only a failed read again on a later event, half a minute apart", async () => {
         const view = setup();
         view.failing.add(1);
-        await view.render([1]);
-        expect(view.latest().get(1)).toBeNull();
-        view.failing.clear();
         await view.render([1, 2]);
-        expect(view.numbersRead()).toEqual([1, 1, 2]);
+        expect(view.latest().get(1)).toBeNull();
+
+        await view.render([1, 2]);
+        expect(view.numbersRead()).toEqual([1, 2]);
+
+        view.failing.clear();
+        now += 30_000;
+        await view.render([1, 2]);
+        expect(view.numbersRead()).toEqual([1, 2, 1]);
         expect(view.latest().get(1)?.item.num).toBe(1);
+
+        now += 30_000;
+        await view.render([1, 2]);
+        expect(view.numbersRead()).toEqual([1, 2, 1]);
         await view.unmount();
     });
 });

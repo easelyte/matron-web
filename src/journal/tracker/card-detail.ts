@@ -108,7 +108,7 @@ export function useCardDetails(client: MatronJournalClient, itemNumbers: readonl
     );
     const [loaded, setLoaded] = useState<{
         client: MatronJournalClient;
-        items: Map<number, { revision: string; detail: ItemDetail }>;
+        items: Map<number, { revision: string; detail: ItemDetail; readAt: number }>;
     }>();
     const latest = useRef(loaded);
     useEffect(() => {
@@ -119,12 +119,14 @@ export function useCardDetails(client: MatronJournalClient, itemNumbers: readonl
             if (client.trackerItemRevision(num) !== revision) return;
             setLoaded((previous) => {
                 const items = new Map(previous?.client === client ? previous.items : undefined);
-                items.set(num, { revision, detail });
+                items.set(num, { revision, detail, readAt: Date.now() });
                 return { client, items };
             });
         },
         [client],
     );
+    // While a read is missing, each event is a chance to try it again.
+    const retry = [...(loaded?.items.values() ?? [])].some((entry) => !entry.detail) ? itemNumbers : undefined;
     useEffect(() => {
         let active = true;
         const current = revisions.split(",");
@@ -140,9 +142,9 @@ export function useCardDetails(client: MatronJournalClient, itemNumbers: readonl
         });
         numbers.forEach((num, index) => {
             const revision = current[index];
-            // Its revision moves when the item changes, so a loaded one is still right. A failed read is retried.
+            // The revision moves when the item changes, so a loaded one is still right.
             const entry = latest.current?.client === client ? latest.current.items.get(num) : undefined;
-            if (entry?.detail && entry.revision === revision) return;
+            if (entry?.revision === revision && (entry.detail || Date.now() - entry.readAt < CACHE_TTL_MS)) return;
             const save = (detail: ItemDetail) => {
                 if (active) publish(num, revision, detail);
             };
@@ -151,7 +153,7 @@ export function useCardDetails(client: MatronJournalClient, itemNumbers: readonl
         return () => {
             active = false;
         };
-    }, [client, numbers, revisions, publish]);
+    }, [client, numbers, revisions, publish, retry]);
     return useMemo(() => {
         const current = revisions.split(",");
         const items = new Map(
