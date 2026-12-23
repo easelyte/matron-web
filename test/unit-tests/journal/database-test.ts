@@ -120,6 +120,32 @@ describe("JournalDatabase", () => {
         database.close();
     });
 
+    it("updates the preview for agent work and room lines while counting only the reply", async () => {
+        const database = await JournalDatabase.open("https://journal.example", 12, "alice");
+        const rows = [
+            [event(1, "agent:dev", "tool_output", { snippet: "Tests passed" }), "Tests passed", 0],
+            [event(2, "agent:dev", "text", { body: "Status update", notice: {} }), "Status update", 0],
+            [event(3, "agent:dev", "text", { body: "For another agent", from: "agent" }), "For another agent", 0],
+            [event(4, "agent:dev", "text", { body: "All done" }), "All done", 1],
+        ] as const;
+
+        for (const [message, snippet, unread_count] of rows) {
+            await database.applyJournal(message);
+            expect((await database.conversations())[0]).toMatchObject({ last_ts: message.ts, snippet, unread_count });
+        }
+
+        await database.applyJournal(event(5, "user:alice", "read_marker", { up_to_seq: 0 }));
+        expect((await database.conversations())[0]).toMatchObject({ unread_count: 1 });
+        database.close();
+    });
+
+    it("counts a text with a missing payload", async () => {
+        const database = await JournalDatabase.open("https://journal.example", 12, "alice");
+        await database.applyJournal({ ...event(1, "agent:dev"), payload: null } as unknown as JournalEvent);
+        expect((await database.conversations())[0]).toMatchObject({ unread_count: 1, snippet: "" });
+        database.close();
+    });
+
     it("records the last message's tool call for the plain-English sidebar preview", async () => {
         const database = await JournalDatabase.open("https://last-step.example", 12, "dan");
         await database.replaceWithSnapshot({
@@ -256,7 +282,7 @@ describe("JournalDatabase", () => {
         database.close();
     });
 
-    it("counts a journaled spawn_outcome as a message event — bumps unread and sets the snippet", async () => {
+    it("sets the snippet for a successful spawn without counting it as unread", async () => {
         const database = await JournalDatabase.open("https://journal.example", 10, "alice");
         await database.replaceWithSnapshot({
             seq: 0,
@@ -278,7 +304,7 @@ describe("JournalDatabase", () => {
         );
 
         expect((await database.conversations())[0]).toMatchObject({
-            unread_count: 1,
+            unread_count: 0,
             snippet: "🚀 Spawned session started",
         });
         database.close();

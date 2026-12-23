@@ -77,8 +77,8 @@ describe("JournalDatabase.applyJournalBatch", () => {
         expect(await dump(batched)).toEqual(await dump(oneByOne));
         const c1 = (await batched.conversations()).find((conversation) => conversation.id === "c1");
         // The read marker saw rows 1 and 4 from this same run: only 4 (> up_to_seq 3) is unread,
-        // then row 10 (tool_output, a message type) lands after it.
-        expect(c1).toMatchObject({ title: "Renamed", read_up_to_seq: 3, unread_count: 2 });
+        // and row 10 (tool_output) lands after it without counting.
+        expect(c1).toMatchObject({ title: "Renamed", read_up_to_seq: 3, last_seq: 10, unread_count: 1 });
         oneByOne.close();
         batched.close();
     });
