@@ -10,6 +10,10 @@ import { counted } from "../unread-rule";
 it.each([
     ["agent reply", "agent:dev", "text", { body: "Done" }, true],
     ["person reply", "person:alice", "text", {}, true],
+    ["person in a room", "person:alice", "text", { via: "user" }, true],
+    ["person's agent in a room", "person:alice", "text", { via: "agent" }, false],
+    ["person's agent in a people chat", "person:alice", "text", { via: "agent", sent_at: 5 }, true],
+    ["file from a person's agent", "person:alice", "file", { via: "agent" }, true],
     ["integration message", "integration:build", "text", { quiet: true }, true],
     ["user message", "user:alice", "text", {}, false],
     ["silent prompt", "agent:dev", "prompt", { silent: true }, false],
