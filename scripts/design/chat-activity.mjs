@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  *     when the page is hidden or the chat is idle;
  *   - the pill is the prototype's v1 "dot wave": 36 px tall, a 12 px weight-500 primary label, and
  *     three 5 px working-colour dots that animate transform and opacity only.
+ *   - the Stop arcs share the button's center and the track's radius throughout rotation.
  *
  *   node scripts/design/chat-activity.mjs [--strict]     (after `pnpm build:design`)
  *
@@ -38,6 +39,75 @@ const failures = [];
 let checked = 0;
 
 const near = (a, b) => Math.abs(a - b) <= 0.5;
+
+for (const [width, dpr] of [
+    [1280, 1],
+    [1280, 2],
+    [390, 2],
+]) {
+    const { context, page } = await openPage(browser, {
+        viewport: { width, height: 800 },
+        device: { deviceScaleFactor: dpr },
+        now: NOW,
+        theme: "light",
+        url: `${base}/?screen=chats&look.chats=new&look.shell=new`,
+    });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const stop = page.locator(".mn_ChatControls .mj_StopTurn");
+    const samples = await stop.evaluate(async (button) => {
+        for (const style of document.querySelectorAll("head style")) {
+            if (style.textContent.includes("animation:none!important")) style.disabled = true;
+        }
+        const arc = button.querySelector(".mn_StopRing_arc");
+        const track = button.querySelector(".mn_StopRing_track");
+        const circles = [...(arc?.querySelectorAll("circle") ?? [])];
+        const rotation = arc?.getAnimations().find((animation) => animation.animationName === "mn-ring-spin");
+        if (!rotation || !track || circles.length !== 2) throw new Error("Missing animated Stop ring");
+        rotation.pause();
+        await rotation.ready;
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const center = { x: x + width / 2, y: y + height / 2 };
+        const geometry = (circle) => {
+            const matrix = circle.getScreenCTM();
+            const c = new DOMPoint(circle.cx.baseVal.value, circle.cy.baseVal.value).matrixTransform(matrix);
+            return {
+                centerError: Math.hypot(c.x - center.x, c.y - center.y),
+                radii: [Math.hypot(matrix.a, matrix.b), Math.hypot(matrix.c, matrix.d)].map(
+                    (scale) => scale * circle.r.baseVal.value,
+                ),
+                stroke: parseFloat(getComputedStyle(circle).strokeWidth),
+            };
+        };
+        const duration = rotation.effect.getTiming().duration;
+        return [0, 0.15625, 0.375, 0.625, 0.9].map((phase) => {
+            rotation.currentTime = duration * phase;
+            const matrix = arc.getScreenCTM();
+            return {
+                phase,
+                rotation: Math.atan2(matrix.b, matrix.a),
+                track: geometry(track),
+                arcs: circles.map(geometry),
+            };
+        });
+    });
+    for (const { phase, rotation, track, arcs } of samples) {
+        checked++;
+        if (
+            track.centerError * dpr > 0.5 ||
+            Math.abs(rotation - Math.atan2(Math.sin(phase * 2 * Math.PI), Math.cos(phase * 2 * Math.PI))) > 0.01 ||
+            arcs.some(
+                (arc) =>
+                    arc.centerError * dpr > 0.5 ||
+                    arc.stroke !== track.stroke ||
+                    arc.radii.some((radius, axis) => Math.abs(radius - track.radii[axis]) > 0.01),
+            )
+        )
+            failures.push(
+                `Stop ring at ${width}px, DPR ${dpr}, phase ${phase}: ${JSON.stringify({ rotation, track, arcs })}`,
+            );
+    }
+    await context.close();
+}
 
 for (const theme of ["light", "dark"])
     for (const width of WIDTHS) {

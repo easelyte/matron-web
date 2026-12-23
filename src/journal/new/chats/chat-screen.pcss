@@ -69,12 +69,16 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-head-flag: var(--matron-size-glyph-small);
     --mn-pending-head-button-radius: var(--matron-radius-compact-control);
 
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     min-height: 0;
     gap: var(--matron-space-panel-inset);
     padding: var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mj_ChatHeader:has(> .mn_ChatAvatar) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 [data-look="new"] .mj_ChatHeader:has(.mj_HeaderMenu) {
@@ -164,6 +168,12 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_ChatHeader .mj_HeaderMeta > :not(:first-child)::before {
     content: none;
+}
+
+/* Match the chat row's gap on both sides, including the flex gap before the model. */
+[data-look="new"] .mj_ChatHeader .mj_HeaderMeta > .mn_ChatMeta_box + .mn_ChatMeta_modelLabel::before {
+    content: "·";
+    margin-inline: calc(var(--matron-space-5) - var(--matron-space-4)) var(--matron-space-5);
 }
 
 [data-look="new"] .mn_ChatMeta_box {
@@ -359,6 +369,10 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_ChatHeader [data-header-item="model"] {
     --mn-header-preview: 9ch;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_ChatMeta_modelLabel {
+    --mn-header-preview: max-content;
 }
 
 [data-look="new"] .mj_ChatHeader [data-header-item="folder"] {
@@ -1197,7 +1211,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_StopTurn {
     width: var(--matron-height-send);
     height: var(--matron-height-send);
-    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    border: 0;
     background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
     box-shadow: var(--matron-shadow-glass);
     color: var(--matron-text-primary);
@@ -1205,28 +1219,45 @@ Please see LICENSE files in the repository root for full details.
     backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
 }
 
-[data-look="new"] .mj_StopTurn svg {
+[data-look="new"] .mj_StopTurn .mn_StopGlyph {
     width: var(--matron-height-tab-icon);
     height: var(--matron-height-tab-icon);
 }
 
-/* While the turn runs, the running ring turns round Stop (2px, on its edge). */
-[data-look="new"] .mj_StopTurn::after {
-    content: "";
+/* The track and both arcs share one 2px stroke and the same centered circle. */
+[data-look="new"] .mj_StopTurn .mn_StopRing {
     position: absolute;
     inset: 0;
-    border: var(--matron-border-control-ring) solid transparent;
-    border-top-color: var(--matron-status-working);
-    border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
-    border-radius: 50%;
-    animation: mn-ring-spin var(--matron-duration-running-ring-seconds) linear infinite;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke-width: var(--matron-border-control-ring);
     pointer-events: none;
 }
 
+[data-look="new"] .mn_StopRing_track {
+    stroke: var(--matron-glass-rim-line);
+}
+
+[data-look="new"] .mn_StopRing_arc {
+    stroke: var(--matron-status-working);
+    transform-box: view-box;
+    transform-origin: center;
+    animation: mn-ring-spin var(--matron-duration-running-ring-seconds) linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    [data-look="new"] .mj_StopTurn::after {
-        border-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
+    [data-look="new"] .mn_StopRing_arc {
+        stroke: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
         animation: none;
+    }
+
+    [data-look="new"] .mn_StopRing_arc > circle:first-child {
+        stroke-dasharray: none;
+    }
+
+    [data-look="new"] .mn_StopRing_arc > circle:last-child {
+        display: none;
     }
 }
 
@@ -1234,7 +1265,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_StopTurn::before {
     content: "";
     position: absolute;
-    inset: calc((var(--matron-height-send) - var(--matron-height-glass)) / 2 - var(--matron-border-hair));
+    inset: calc((var(--matron-height-send) - var(--matron-height-glass)) / 2);
     border-radius: 50%;
 }
 

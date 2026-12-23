@@ -4634,6 +4634,9 @@ function ChatHeader({
     const codex = kind === "codex";
     const coordinatorChat = !!convoId && convoId === state.coordinatorConvoId;
     const regularPhone = narrow && !coordinatorChat;
+    const regularChat = !coordinatorChat && !room;
+    const modelLabel = desktop && regularChat ? skin.chatHeaderModel(status, codex) : undefined;
+    const detailedModel = headerDetails && !regularChat ? status?.model : undefined;
     const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
     const weekly = skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow) ?? [];
     const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length) || weekly.length > 0;
@@ -4659,7 +4662,15 @@ function ChatHeader({
         ),
     ];
     const meterColumns = desktop ? skin.headerMeterColumns(meters, boxLines, codex, status?.model) : [[], []];
-    const agentName = room ? undefined : codex ? "Codex" : kind === "claude" || status?.model ? "Claude" : undefined;
+    const agentName =
+        desktop && headerDetails && coordinatorChat
+            ? codex
+                ? "Codex"
+                : kind === "claude" || status?.model
+                  ? "Claude"
+                  : undefined
+            : undefined;
+    const workdir = headerDetails ? status?.workdir : undefined;
     // Before the header is laid out (and where it never is, as in tests) only the pane-width
     // gates of the meter columns apply; the measured fit (observeHeaderFit) replaces this.
     const columnsAllowed = collapse.meterColumns ?? 2;
@@ -4671,9 +4682,9 @@ function ChatHeader({
                       ...(columnsAllowed < 1 && meterColumns[0].length ? ["col1" as const] : []),
                       ...(columnsAllowed < 2 && meterColumns[1].length ? ["col2" as const] : []),
                   ],
-                  tail: status?.workdir
+                  tail: workdir
                       ? "folder"
-                      : status?.model || room
+                      : modelLabel || detailedModel || room
                         ? "model"
                         : agentName
                           ? "agent"
@@ -4728,7 +4739,6 @@ function ChatHeader({
     const avatar = skin && (
         <skin.ChatAvatar
             client={client}
-            boxName={boxName}
             boxAvatar={
                 conversation?.agent_device_id == null ? undefined : state.boxAvatars?.[conversation.agent_device_id]
             }
@@ -4841,14 +4851,15 @@ function ChatHeader({
                     <skin.ChatHeaderMeta
                         boxName={boxName}
                         missionChip={regularPhone ? missionChip : undefined}
-                        agent={desktop && headerDetails ? agentName : undefined}
-                        model={headerDetails ? status?.model : undefined}
-                        effort={headerDetails ? (desktop ? status?.effort : effortLabel) : undefined}
-                        workdir={headerDetails ? status?.workdir : undefined}
+                        agent={agentName}
+                        model={detailedModel}
+                        modelLabel={modelLabel}
+                        effort={desktop ? status?.effort : effortLabel}
+                        workdir={workdir}
                         room={room}
                         busy={phone && runState === "running"}
                         hidden={desktop ? hiddenItems : undefined}
-                        tail={headerDetails ? desktopFit?.tail : room ? "model" : "box"}
+                        tail={desktopFit?.tail}
                     />
                 ) : (
                     <>
