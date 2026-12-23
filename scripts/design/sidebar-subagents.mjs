@@ -183,7 +183,7 @@ try {
                     const time = await parent.locator(".mn_ChatRow_time").boundingBox();
                     check(near(b.x + b.width, time.x + time.width), "button aligned to time");
                     check(
-                        near((await parent.boundingBox()).height, width === 390 ? 75.89 : 73.28),
+                        near((await parent.boundingBox()).height, width === 390 ? 73.89 : 71.28),
                         "drawing row height",
                     );
                     if (width === 390) check(near(b.width, 44), "44px reserved phone width");

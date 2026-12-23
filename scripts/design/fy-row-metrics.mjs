@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /* Row type and spacing from the prototype's For you list, in CSS pixels.
  * The optional --proto argument remeasures the reference; no prototype is needed in CI.
  */
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
@@ -193,6 +194,58 @@ try {
         console.log(
             width + ": " + (off ? off + " measurements off" : "all row and answer alignment measurements match"),
         );
+    }
+    for (const width of [390, 1280]) {
+        const phone = width === 390;
+        const fixture = readJson(DESIGN + "/fixtures/for-you/items.json");
+        const task = fixture.items.find((item) => item.kind === "task" && item.status === "needs-you");
+        const imageTask = {
+            ...task,
+            id: 1000 + task.id,
+            has_image: true,
+            attachments: [
+                { blob_ref: "fixture-landscape-360-320-1", mime: "image/png", name: "Landscape.png", size: 512 },
+            ],
+        };
+        fixture.items = [task, imageTask];
+        const url =
+            base +
+            "/?screen=for-you&state=list&view=list&look.for-you=new&look.shell=new&platform=" +
+            (phone ? "iphone" : "web");
+        const { context, page, errors } = await openPage(browser, {
+            viewport: { width, height: 900 },
+            now: readJson(DESIGN + "/fixtures/for-you/state-list.json").clock.now,
+            theme: "light",
+            url,
+        });
+        try {
+            await page.route("**/design/fixtures/for-you/items.json", (route) => route.fulfill({ json: fixture }));
+            await page.goto(url);
+            const rows = page.locator(".mn_FyRow_open");
+            await rows.nth(1).waitFor();
+            await page.evaluate(() => document.fonts.ready);
+            assert.equal(await rows.count(), 2);
+            assert.equal(await rows.locator(".mj_TrackerItemRow_thumb, img").count(), 0);
+            const [plain, image] = await rows.evaluateAll((buttons) =>
+                buttons.map((row) => {
+                    const { height, top } = row.getBoundingClientRect();
+                    const title = row.querySelector(".mn_FyRow_title").getBoundingClientRect();
+                    const glyph = row.querySelector(".mn_KindGlyph_task").getBoundingClientRect();
+                    return {
+                        height,
+                        titleWidth: title.width,
+                        titleCenter: title.top + title.height / 2 - top,
+                        glyphCenter: glyph.top + glyph.height / 2 - top,
+                    };
+                }),
+            );
+            assert.deepEqual(image, plain, `Image and plain row geometry at ${width}px`);
+            assert.ok(Math.abs(image.glyphCenter - image.titleCenter) <= 2, `Check and title alignment at ${width}px`);
+            assert.deepEqual(errors, []);
+            console.log(`${width}: plain and image rows match`, image);
+        } finally {
+            await context.close();
+        }
     }
     if (output) fs.writeFileSync(output, JSON.stringify(results, null, 2) + "\n");
 } finally {

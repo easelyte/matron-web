@@ -643,6 +643,10 @@ function equal(key, actual, expected) {
 // Known open drift: match both sides of the recorded difference, never blanket-ignore a role.
 // A subsequent change to either value beyond the check tolerance is still a failure.
 const knownDrift = {
+    "chats/row/height": {
+        reason: "chat rows are 3px shorter: less outer padding, slightly more space between lines",
+        values: { mac: [74.281, 71.281], iphone: [76.891, 73.891] },
+    },
     "chats/row/padding": {
         reason: "chat rows trade 2px of outer padding for more space between lines",
         values: {

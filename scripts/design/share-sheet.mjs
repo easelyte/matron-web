@@ -309,16 +309,16 @@ try {
         page.setDefaultTimeout(8000);
         const key = `delayed-roster-${width}`;
         try {
-            const row = page
-                .locator(".mn_ChatRow")
-                .filter({ hasText: width === 390 ? "Invoice export" : "Flaky test hunt" });
-            const rect = await row.boundingBox();
-            // On the phone the row is partially clipped by the bottom tab bar.
-            const point = { x: rect.x + rect.width / 2, y: rect.y + (width === 390 ? 22 : rect.height / 2) };
-            assert.equal(
-                await row.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), point),
-                true,
-            );
+            await page.locator(".mn_ChatRow").first().waitFor();
+            // The lowest point that hits a chat row, clear of the phone's bottom tab bar.
+            const point = await page.evaluate(() => {
+                const list = document.querySelector(".mn_ChatRow").getBoundingClientRect();
+                const x = list.x + list.width / 2;
+                for (let y = window.innerHeight - 1; y > 0; y--)
+                    if (document.elementFromPoint(x, y)?.closest(".mn_ChatRow")) return { x, y };
+                return null;
+            });
+            assert.ok(point, "a chat row must be reachable");
             assert.ok(point.y > 800 && point.y < 900, "row must be near the bottom of the viewport");
             await page.mouse.click(point.x, point.y, { button: "right" });
             const menu = page.locator(".mj_ConversationMenu");

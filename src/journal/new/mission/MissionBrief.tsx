@@ -17,7 +17,6 @@ Please see LICENSE files in the repository root for full details.
  * mode (Quiet, Standard, Developer) hides none of them.
  */
 
-import type { RenderItemThumbnail } from "../../tracker/ItemThumbnail";
 import React, { useMemo, useState } from "react";
 
 import { BranchIcon } from "../../icons";
@@ -292,14 +291,12 @@ function PickMark(): React.ReactElement {
  */
 export function WaitingCard({
     items,
-    renderThumbnail,
     asks,
     busy,
     onAnswer,
     onOpenItem,
 }: {
     items: readonly MissionItemRef[];
-    renderThumbnail?: RenderItemThumbnail;
     /** Each item's ask once its item and thread are read; an item not in yet shows its title alone. */
     asks?: ReadonlyMap<number, WaitingAsk>;
     /** Items whose answer is being sent: their buttons wait. */
@@ -322,10 +319,7 @@ export function WaitingCard({
                 return (
                     <div key={ref.id} className="mn_WaitAsk">
                         {ask.from && options.length ? <p className="mn_WaitAsk_from">{ask.from}</p> : null}
-                        <div className="mn_WaitAsk_titleLine">
-                            <p className="mn_WaitAsk_q">{options.length || !ask.from ? ask.title : ask.from}</p>
-                            {renderThumbnail?.(ref)}
-                        </div>
+                        <p className="mn_WaitAsk_q">{options.length || !ask.from ? ask.title : ask.from}</p>
                         {ask.recommended && options.length ? (
                             <p className="mn_WaitAsk_rec">
                                 <PickMark />
@@ -413,14 +407,12 @@ export function BriefFoot({
 /** The decisions panel: open decisions first, then the closed ones loaded so far, newest first. */
 export function DecisionList({
     open,
-    renderThumbnail,
     closed,
     decisions,
     now,
     onOpenItem,
 }: {
     open: readonly MissionItemRef[];
-    renderThumbnail?: RenderItemThumbnail;
     /** The closed items loaded so far; null before the first page is in. */
     closed: readonly TrackerItem[] | null;
     /** The closed items' read: more pages to fetch, in flight, or failed (with a retry). */
@@ -461,7 +453,6 @@ export function DecisionList({
                             <span className="mn_DecList_meta">
                                 {item.awaiting === "user" ? "waiting on you" : "open"}
                             </span>
-                            {renderThumbnail?.(item)}
                         </button>
                     </li>
                 ))}
@@ -477,7 +468,6 @@ export function DecisionList({
                                         .filter(Boolean)
                                         .join(" · ")}
                                 </span>
-                                {renderThumbnail?.(item)}
                             </button>
                         </li>
                     );

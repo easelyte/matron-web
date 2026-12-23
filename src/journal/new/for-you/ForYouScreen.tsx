@@ -18,7 +18,6 @@ Please see LICENSE files in the repository root for full details.
  * Row ages are computed when the screen renders; nothing ticks them on a timer.
  */
 
-import { ItemThumbnail, type ThumbnailSource } from "../../tracker/ItemThumbnail";
 import { snippetText } from "../../plain-text";
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -56,7 +55,6 @@ export type RowMenuAction = "secondary" | "mark-done" | "open" | "go-to-chat" | 
 
 export interface ForYouScreenProps {
     items: ForYouItem[];
-    thumbnailSource?: ThumbnailSource;
     /** The Done tab's rows when they come from their own list (live); else Done is derived from `items`. */
     doneItems?: ForYouItem[];
     /** Overrides for tab counts the screen cannot derive (the Done list is paged). */
@@ -196,7 +194,6 @@ function useRowLongPress(open: (num: number, row: HTMLElement) => void): RowPres
 
 const Row = React.memo(function Row({
     item,
-    thumbnailSource,
     row,
     selected,
     busy,
@@ -206,7 +203,6 @@ const Row = React.memo(function Row({
     press,
 }: {
     item: ForYouItem;
-    thumbnailSource?: ThumbnailSource;
     row: ForYouRow;
     selected: boolean;
     busy: boolean;
@@ -241,9 +237,6 @@ const Row = React.memo(function Row({
                 <span className="mn_FyRow_head">
                     <span className="mn_FyRow_title">{row.title}</span>
                     <span className="mn_FyRow_time">{row.time}</span>
-                    {item.imageRef !== undefined && (
-                        <ItemThumbnail key={item.imageRef} client={thumbnailSource} blobRef={item.imageRef} />
-                    )}
                 </span>
                 <span className="mn_FyRow_summary">{snippetText(row.latestMessage)}</span>
                 <span className="mn_FyRow_meta">
@@ -312,7 +305,6 @@ function Empty({ tab, searching }: { tab: ForYouTab; searching: boolean }): Reac
 
 export function ForYouScreen({
     items,
-    thumbnailSource,
     doneItems,
     counts: countOverrides,
     now,
@@ -494,7 +486,6 @@ export function ForYouScreen({
                                 <Row
                                     key={row.num}
                                     item={item}
-                                    thumbnailSource={thumbnailSource}
                                     row={row}
                                     selected={row.num === selectedNum}
                                     busy={busy?.has(row.num) ?? false}

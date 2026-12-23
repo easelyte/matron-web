@@ -237,6 +237,7 @@ Please see LICENSE files in the repository root for full details.
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: var(--matron-space-7);
     --mn-chat-row-padding-block: var(--matron-space-4);
+    --mn-chat-row-line-gap: 3px;
     --mn-subs-width: max(
         var(--mn-subs-min, 0px),
         calc(
@@ -319,7 +320,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] :is(.mn_ChatRow_meta, .mn_ChatRow_preview) {
-    margin-top: var(--matron-space-2);
+    margin-top: var(--mn-chat-row-line-gap);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
 }
