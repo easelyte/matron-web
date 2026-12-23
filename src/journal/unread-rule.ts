@@ -22,6 +22,9 @@ export function counted(event: { type: string; sender: string; payload?: unknown
         !isObject(payload?.step) &&
         !asString(payload?.fallback_for) &&
         payload?.from !== "agent" &&
-        !isObject(payload?.from_session)
+        !isObject(payload?.from_session) &&
+        // Another person's agent in a room talks to our agent. The same agent in a people chat
+        // (its copies carry `sent_at`) talks to the user.
+        !(sender.startsWith("person:") && payload?.via === "agent" && payload.sent_at == null)
     );
 }

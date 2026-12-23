@@ -149,13 +149,9 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
-[data-look="new"] .mn_Sep,
 [data-look="new"] .mn_Num {
     flex: none;
     font-variant-numeric: tabular-nums;
-}
-
-[data-look="new"] .mn_Num {
     color: var(--matron-text-tertiary);
 }
 
@@ -714,8 +710,7 @@ Please see LICENSE files in the repository root for full details.
     order: 5;
 }
 
-[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Break,
-[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Sep {
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Break {
     display: none;
 }
 

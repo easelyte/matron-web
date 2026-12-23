@@ -187,14 +187,6 @@ Please see LICENSE files in the repository root for full details.
         background var(--mj-dur-fast) var(--mj-ease),
         color var(--mj-dur-fast) var(--mj-ease);
 }
-/* A track that shares a row with fields takes the field shape, so the row keeps one radius
-   (the Work filter row). Segments stay concentric: track md, segment sm. */
-.mj_Seg_rect {
-    border-radius: var(--mj-radius-md);
-}
-.mj_Seg_rect > .mj_Seg_item {
-    border-radius: var(--mj-radius-sm);
-}
 .mj_Seg_item:hover {
     color: var(--mj-color-text-primary);
 }
@@ -282,14 +274,6 @@ Please see LICENSE files in the repository root for full details.
     filter: brightness(0.96);
 }
 
-.mj_Btn_ghost {
-    border-color: transparent;
-    color: var(--mj-color-text-secondary);
-}
-.mj_Btn_ghost:hover:not(:disabled) {
-    color: var(--mj-color-text-primary);
-}
-
 .mj_Btn_danger {
     border-color: var(--mj-critical-border);
     background: var(--mj-critical-tint);
@@ -299,13 +283,4 @@ Please see LICENSE files in the repository root for full details.
     background: var(--mj-critical-tint-strong);
     color: var(--mj-color-text-critical-primary);
     filter: none;
-}
-
-.mj_Btn_sm {
-    height: var(--mj-control-h-sm);
-    padding: 0 10px;
-}
-.mj_Btn_lg {
-    height: var(--mj-control-h-lg);
-    padding: 0 var(--mj-space-4x);
 }
