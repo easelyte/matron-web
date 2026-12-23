@@ -235,7 +235,7 @@ async function measure(browser, url, platform, side) {
                 const bottom = (name) => row.querySelector(`.mn_ChatRow_${name}`).getBoundingClientRect().bottom;
                 return [paddingTop, paddingBottom, top("meta") - bottom("title"), top("preview") - bottom("meta")];
             });
-        assert.deepEqual(spacing, ["8px", "8px", 4, 4], `${platform} row padding and line gaps`);
+        assert.deepEqual(spacing, ["8px", "8px", 3, 3], `${platform} row padding and line gaps`);
         // The demo's API rate limits chat belongs to a device missing from the snapshot roster.
         const fallback = page.locator(".mn_ChatRow").filter({ hasText: "API rate limits" });
         const chip = fallback.locator(".mn_ChatRow_box");
@@ -298,11 +298,15 @@ try {
             console.log(`${platform}: no reference; run with --proto <file> --write`);
             continue;
         }
-        // The owner-approved row spacing differs from the prototype's 2px preview gap.
+        // The owner-approved row is 3px shorter than the prototype, with 3px line gaps.
         const expected = reference[platform];
         const rows = compare(
             app.values,
-            { ...expected, rowPreview: { ...expected.rowPreview, gapAbove: 4 } },
+            {
+...expected,
+row: { ...expected.row, height: expected.row.height - 3 },
+rowPreview: { ...expected.rowPreview, gapAbove: 3 },
+},
             platform,
         );
         const off = rows.filter((row) => row.off);

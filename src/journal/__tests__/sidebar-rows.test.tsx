@@ -64,8 +64,9 @@ function signedInClient(conversations: Conversation[], agents: AgentRosterEntry[
 it("uses the tighter inset and wider line spacing for new-look chat rows", () => {
     const css = readFileSync("src/journal/new/chats/chat-list.pcss", "utf8");
     expect(css).toContain("--mn-chat-row-padding-block: var(--matron-space-4)");
+    expect(css).toContain("--mn-chat-row-line-gap: 3px");
     expect(css).toMatch(/\.mn_ChatRow \{[^}]*padding: var\(--mn-chat-row-padding-block\) var\(--matron-space-6\)/);
-    expect(css).toMatch(/:is\(\.mn_ChatRow_meta, \.mn_ChatRow_preview\) \{\s*margin-top: var\(--matron-space-2\)/);
+    expect(css).toMatch(/:is\(\.mn_ChatRow_meta, \.mn_ChatRow_preview\) \{\s*margin-top: var\(--mn-chat-row-line-gap\)/);
 });
 
 describe("sidebar rows", () => {
