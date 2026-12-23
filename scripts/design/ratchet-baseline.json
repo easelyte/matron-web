@@ -13,7 +13,7 @@
     },
     "src/journal/controls.pcss": {
         "colour": 0,
-        "spacing": 4
+        "spacing": 3
     },
     "src/journal/coordinator-sheets.pcss": {
         "colour": 0,
