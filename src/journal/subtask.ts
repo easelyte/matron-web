@@ -47,31 +47,40 @@ export const SUBTASK_DESCRIPTION_LIMIT = 80;
 /** The bridge's subagent watcher titles a child from the same description, cut to 37 units and
  *  "…" when it is longer than 40. */
 const TITLE_ELLIPSIS = "…";
+/** The watcher cuts a title only from a description longer than this many units. */
+const WATCHER_TITLE_LIMIT = 40;
 /** A cut title shorter than this says too little to link a line to it. */
 const MIN_CUT_TITLE_LENGTH = 12;
 
-/** `text` without a half character a cut at a UTF-16 unit can leave at its end (a lone high
- *  surrogate, or the replacement character it may have become on the way). */
-function cutStem(text: string): string {
-    return text.replace(/(?:[\uD800-\uDBFF]|\uFFFD)+$/u, "");
+/** Whether `full` is longer than `cut` and starts with it, where `cut` is a prefix the bridge took
+ *  at a UTF-16 unit. A cut through an emoji leaves its first half: kept as it is, it must equal the
+ *  half `full` has there; turned into U+FFFD on the way, it matches any first half of a pair. */
+function startsWithCut(full: string, cut: string): boolean {
+    if (full.length <= cut.length) return false;
+    if (full.startsWith(cut)) return true;
+    if (!cut.endsWith("\uFFFD")) return false;
+    const stem = cut.slice(0, -1);
+    const next = full.charCodeAt(stem.length);
+    return full.startsWith(stem) && next >= 0xd800 && next <= 0xdbff;
 }
 
 /** Whether `title` and `description` are the same label, cut short by the bridge on either side:
- *  a watcher title "<first 37>…" that the (longer) description starts with, or a description cut
- *  at the bridge's limit that the (longer) title starts with. A short description that merely
- *  starts a longer title is not a match: its own child may simply not have arrived yet. */
+ *  a watcher title "<first 37>…" that a description long enough for the watcher to cut starts
+ *  with, or a description cut at the bridge's limit that the (longer) title starts with. A short
+ *  description that merely starts a longer title is not a match: its own child may simply not
+ *  have arrived yet. */
 function isCutMatch(description: string, title: string): boolean {
     if (title.endsWith(TITLE_ELLIPSIS)) {
-        const head = cutStem(title.slice(0, -TITLE_ELLIPSIS.length));
-        if (head.length >= MIN_CUT_TITLE_LENGTH && description.length > head.length && description.startsWith(head))
+        const stem = title.slice(0, -TITLE_ELLIPSIS.length);
+        if (
+            stem.length >= MIN_CUT_TITLE_LENGTH &&
+            description.length > WATCHER_TITLE_LIMIT &&
+            startsWithCut(description, stem)
+        )
             return true;
     }
     // Trimming can take a space off the end of a cut description, so allow one unit less.
-    if (description.length >= SUBTASK_DESCRIPTION_LIMIT - 1) {
-        const head = cutStem(description);
-        if (title.length > head.length && title.startsWith(head)) return true;
-    }
-    return false;
+    return description.length >= SUBTASK_DESCRIPTION_LIMIT - 1 && startsWithCut(title, description);
 }
 
 /** The child a subtask line most plausibly refers to, from `children` in creation order. Exact
