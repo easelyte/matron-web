@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatView_body {
     --mn-pending-own-width: var(--matron-width-chat-bubble);
+    --mn-frame-max: 1400px;
     --mn-frame-gutter: var(--matron-space-panel-gutter);
     --mn-pending-prose-width: min(76ch, var(--matron-width-chat-prose));
     --mn-pending-bubble-max: var(--matron-width-bubble-share);
@@ -2576,13 +2577,12 @@ Please see LICENSE files in the repository root for full details.
     padding-inline: var(--matron-space-5);
 }
 
-/* Centre the elastic frame inside the existing pane container. Only the
+/* Centre the capped frame inside the existing pane container. Only the
    list padding changes: the scroll panel itself remains at the pane edge. */
 @container mj-chat (width > 700px) {
     [data-look="new"].mj_ChatView_body > * {
         --mn-pending-own-width: min(var(--matron-width-chat-bubble-phone), var(--matron-width-bubble-share));
-        --mn-frame-width: clamp(var(--matron-width-chat-frame-min), 78cqw, var(--matron-width-chat-frame-max));
-        --mn-frame-gutter: max(var(--matron-space-panel-gutter), (100cqw - var(--mn-frame-width)) / 2);
+        --mn-frame-gutter: max(var(--matron-space-panel-gutter), (100cqw - var(--mn-frame-max)) / 2);
         /* A native non-overlay scrollbar takes part of the empty right band. */
         --mn-frame-end-gutter: max(0px, calc(var(--mn-frame-gutter) + 100% - 100cqw));
         --mn-agent-bubble-max: 100%;
@@ -2592,7 +2592,11 @@ Please see LICENSE files in the repository root for full details.
         --mn-pill-left: calc(var(--mn-frame-gutter) + var(--matron-space-composer-pill-inset));
     }
 
-    /* The summary bar spans the whole chat, not the centred message frame. */
+    [data-look="new"].mj_ChatView_body .mj_FindInChat {
+        padding-inline: var(--mn-frame-gutter);
+    }
+
+    /* Keep the summary bar aligned with the message frame. */
     [data-look="new"].mj_ChatView_body .mj_CompactNudge {
         margin-inline: var(--mn-frame-gutter);
     }
@@ -2614,12 +2618,6 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable :is(th, td) {
         min-width: 5ch;
-        max-width: 27ch;
-    }
-
-    [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable :is(th, td):first-child {
-        min-width: max-content;
-        white-space: nowrap;
     }
 }
 

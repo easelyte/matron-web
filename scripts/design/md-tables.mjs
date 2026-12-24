@@ -8,7 +8,8 @@ Please see LICENSE files in the repository root for full details.
 // Markdown tables in a message: words stay whole, a table wider than the bubble
 // scrolls sideways inside it, and the bubble never outgrows its column. Runs a
 // made-up two- and three-column specimen in a chat and in item detail, at two
-// phone widths and desktop, light and dark. MD_TABLES_SHOTS=<prefix> saves shots.
+// phone widths and desktop, light and dark. Wide light chats also exercise a
+// multi-word first column. MD_TABLES_SHOTS=<prefix> saves shots.
 import path from "node:path";
 import { chromium, webkit } from "@playwright/test";
 import { ensureDesign, openPage, serve } from "./lib.mjs";
@@ -20,13 +21,14 @@ const shots = process.env.MD_TABLES_SHOTS;
 const { server, base } = await serve();
 
 try {
-    for (const width of [320, 390, 1440]) {
+    for (const width of [320, 390, 1440, 1720, 1920]) {
         const phone = width < 600;
         const height = phone ? 844 : 900;
         const browser = await (phone ? webkit : chromium).launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
         try {
             for (const theme of ["light", "dark"]) {
                 for (const surface of ["chat", "chat-old", "item", "coordinator", "mission"]) {
+                    if (width > 1440 && (theme !== "light" || surface !== "chat")) continue;
                     const item = surface === "item";
                     const label = `${surface} ${theme} at ${width}×${height}`;
                     const before = failures.length;
@@ -79,6 +81,16 @@ try {
                             )
                             .filter({ has: page.locator("table") });
                         await bubble.waitFor();
+                        if (surface === "chat" && !phone && theme === "light") {
+                            const labelCell = bubble.locator("tbody td").first();
+                            const lines = await labelCell.evaluate((cell) => {
+                                cell.textContent = "Small server in the cloud, helpers on the laptop";
+                                const range = document.createRange();
+                                range.selectNodeContents(cell);
+                                return range.getClientRects().length;
+                            });
+                            check(lines === 1, "first label wraps despite room for both columns");
+                        }
                         const result = await bubble.evaluate((el, paneSelector) => {
                             const pane = el.closest(paneSelector);
                             const box = el.getBoundingClientRect();
@@ -87,6 +99,18 @@ try {
                             const tables = [...el.querySelectorAll("table")].map((table) => {
                                 const wrap = table.closest(".mn_MarkdownTable") ?? table;
                                 const wrapBox = wrap.getBoundingClientRect();
+                                const spills = [];
+                                for (const cell of table.querySelectorAll("th, td")) {
+                                    const bounds = cell.getBoundingClientRect();
+                                    const text = document.createRange();
+                                    text.selectNodeContents(cell);
+                                    if (
+                                        [...text.getClientRects()].some(
+                                            (r) => r.left < bounds.left - 1 || r.right > bounds.right + 1,
+                                        )
+                                    )
+                                        spills.push(cell.textContent);
+                                }
                                 const split = [];
                                 const walker = document.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
                                 for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -108,6 +132,7 @@ try {
                                 wrap.scrollLeft = 0;
                                 return {
                                     columns,
+                                    spills,
                                     split,
                                     scrollable,
                                     scrolls,
@@ -129,6 +154,7 @@ try {
                         check(result.pageOverflow <= 1, `page scrolls horizontally by ${result.pageOverflow}px`);
                         for (const table of result.tables) {
                             const name = `${table.columns}-column table`;
+                            check(!table.spills.length, `${name} text outside cell: ${table.spills.join(", ")}`);
                             check(table.split.length === 0, `${name} breaks words: ${table.split.join(", ")}`);
                             check(table.wrapped, `${name} has no scroll wrapper`);
                             check(table.insideBubble, `${name} sticks out of the bubble`);

@@ -16,8 +16,9 @@ let failures = 0,
 // Use an exact pane width at the breakpoint; 881px of viewport would instead
 // include the rail and chat list. A tall viewport mounts the whole virtualized fixture.
 const shots = process.env.LANE_SHOTS;
-// Live elastic-frame prototype measurements, relative to the pane.
-const reference = { 390: [14, 362], 1440: [31.5, 860], 1920: [154.33, 1094.34], 2560: [461.5, 1120] };
+const windows = [1440, 1920, 2560, 1280, 390].map((width) => ({ width }));
+const panes = [880, 881, 1200, 1500, 1920].map((pane) => ({ width: pane + 520, pane }));
+const specimenWidths = new Set([390, 1440, 1920, 2560]);
 // Live prototype marker and room chevron measurements at all three widths.
 const markerWidth = 10,
     markerGap = 4;
@@ -35,8 +36,9 @@ const materialProperties = [
 const bubblePadding = "8px 10px";
 try {
     for (const theme of ["light", "dark"]) {
-        for (const width of [1440, 1920, 2560, 1280, 881, 880, 390]) {
-            const viewport = { width: width === 881 || width === 880 ? 1440 : width, height: 9000 };
+        for (const { width, pane } of [...windows, ...panes]) {
+            const fullSpecimen = !pane && specimenWidths.has(width);
+            const viewport = { width, height: 9000 };
             const platform = width === 390 ? "iphone" : "web";
             const { page, context } = await openPage(browser, {
                 viewport,
@@ -51,12 +53,12 @@ try {
                 await page
                     .locator(".mj_SystemGroup")
                     .evaluateAll((groups) => groups.forEach((group) => (group.open = true)));
-                if (width === 881 || width === 880) {
+                if (pane) {
                     await page.evaluate((w) => {
                         const pane = document.querySelector(".mj_ChatView_body");
                         pane.style.width = w + "px";
                         pane.style.flex = "none";
-                    }, width);
+                    }, pane);
                 }
                 // Render the actual For you item detail with its fixture download card (timings.csv).
                 // Keep it in a separate page so it cannot perturb the chat lane or its geometry.
@@ -190,9 +192,7 @@ try {
                             minimum,
                             inner: rect(table)[2],
                             cellMin: parseFloat(cellStyle.minWidth),
-                            cellMax: parseFloat(cellStyle.maxWidth),
                             cellCh: ch,
-                            firstNoWrap: getComputedStyle(table.querySelector("th")).whiteSpace === "nowrap",
                             scrolled,
                             box: rect(n),
                             client: n.clientWidth,
@@ -367,9 +367,7 @@ try {
                 const desktop = result.width > 700;
                 const [left, laneWidth] = result.lane;
                 const rightEdge = left + laneWidth;
-                const expectedFrame = desktop
-                    ? Math.min(result.width - 28, Math.max(860, Math.min(result.width * 0.78, 1120)))
-                    : result.width - 28;
+                const expectedFrame = Math.min(result.width - 28, 1400);
                 const band = (result.width - expectedFrame) / 2;
                 const ownCap = desktop ? Math.min(640, laneWidth * 0.86) : laneWidth * 0.86;
                 if (process.env.LANE_METRICS)
@@ -438,7 +436,7 @@ try {
                         item,
                     );
                 }
-                check("elastic frame width", near(laneWidth, expectedFrame), { laneWidth, expectedFrame });
+                check("capped frame width", near(laneWidth, expectedFrame), { laneWidth, expectedFrame });
                 check("equal frame bands", near(left, band) && near(result.width - rightEdge, band), result.lane);
                 check(
                     "full width scroller",
@@ -450,13 +448,7 @@ try {
                     result.overflow.every((n) => n <= 1),
                     result.overflow,
                 );
-                if (reference[width]) {
-                    check(
-                        "prototype lane",
-                        result.lane.every((v, i) => near(v, reference[width][i])),
-                        result.lane,
-                    );
-                }
+                if (pane) check("requested pane width", near(result.width, pane), result.width);
                 for (const [name, boxes] of Object.entries(result.geometry)) {
                     check(name + " present", boxes.length > 0, boxes);
                     for (const box of boxes) {
@@ -524,7 +516,7 @@ try {
                         card,
                     );
                 for (const b of result.paragraphs) check("paragraph text inset", near(b[0], left + 11), b);
-                if (reference[width]) {
+                if (fullSpecimen) {
                     const specimen = page.locator('.mj_Markdown:has(> p:text-is("List alignment example:"))');
                     const items = specimen.locator("li");
                     const bare = page.locator('p:text-is("Bare prose starts at the same text edge.")');
@@ -737,9 +729,7 @@ try {
                                 near(t.box[2], Math.min(t.content, t.available)) &&
                                 near(t.scrolled, t.scroll - t.client) &&
                                 near(t.inner, Math.max(t.minimum, Math.min(t.content - 2, t.client))) &&
-                                near(t.cellMin, 5 * t.cellCh) &&
-                                near(t.cellMax, 27 * t.cellCh) &&
-                                t.firstNoWrap,
+                                near(t.cellMin, 5 * t.cellCh),
                             t,
                         );
                     check("tables present", result.tables.length >= 2, result.tables);
@@ -748,7 +738,7 @@ try {
                         result.tables.some((t) => t.box[2] < t.available - 1 && t.scrolled === 0),
                         result.tables,
                     );
-                    if (width === 881)
+                    if (pane === 881)
                         check(
                             "wide table scrolls",
                             result.tables.some((t) => t.scrolled > 1),
@@ -781,7 +771,7 @@ try {
                         result.buttons,
                     );
                 }
-                if (reference[width]) {
+                if (fullSpecimen) {
                     const headers = await page.evaluate(() => {
                         const seen = new Set();
                         return [3100, 3105, 3106, 3107, 3109].map((id) => {
@@ -810,7 +800,7 @@ try {
                         headers,
                     );
                 }
-                if (shots && reference[width] && (!process.env.LANE_DARK_ONLY || theme === "dark")) {
+                if (shots && fullSpecimen && (!process.env.LANE_DARK_ONLY || theme === "dark")) {
                     fs.mkdirSync(shots, { recursive: true });
                     // Capture at a real window height in a separate context. Resizing
                     // the tall measurement context can leave virtualized rows unmounted.
@@ -847,7 +837,7 @@ try {
                         await shot.context.close();
                     }
                 }
-                if (reference[width]) {
+                if (fullSpecimen) {
                     // The same fixture in Developer view exposes the individual tools and diffs,
                     // not just their folded steps line.
                     await page.setViewportSize({ width, height: 9000 });
@@ -944,7 +934,7 @@ try {
                         scrollbar: panel.offsetWidth - panel.clientWidth,
                     };
                 });
-                const band = (m.pane - Math.max(860, Math.min(m.pane * 0.78, 1120))) / 2;
+                const band = Math.max(14, (m.pane - 1400) / 2);
                 checks++;
                 if (m.overflow > 1 || [...m.bands, m.composerRight].some((n) => Math.abs(n - band) > 1)) {
                     failures++;

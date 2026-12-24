@@ -43,8 +43,8 @@ try {
                         "collapsed spinner",
                         (await card.locator(".mj_TurnCard_spinner").count()) === Number(working),
                     );
-                    const expectedWidth = width === 390 ? 362 : 860;
-                    const expectedGutter = width === 390 ? 14 : 31.5;
+                    const expectedWidth = width === 390 ? 362 : 895;
+                    const expectedGutter = 14;
                     const rowHeight = width === 390 ? 44 : 32;
                     const closed = await card.evaluate((n) => {
                         const r = n.getBoundingClientRect();
