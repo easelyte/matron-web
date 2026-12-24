@@ -2587,6 +2587,49 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
+    it.each([
+        ["Reminder #3 (set by the agent): ", "Reminder", "Review the missed run, failed check and error log."],
+        ["Reminder #4 (set by the agent, every day at 9am): ", "Reminder", "Water the plants"],
+        ["Timer #5: sending ", "Sending reminder", "Check the garden. ".repeat(12).trim()],
+        ["Reminder #6 (set by the agent): ", "Reminder", "Read the notes.\nCheck the results."],
+    ])("opens the full Quiet reminder for %s", async (prefix, lead, message) => {
+        await lookOn();
+        const line = prefix + '"' + message + '"';
+        const first = line.split("\n")[0];
+        const summary = first.length > 140 ? first.slice(0, 139) + "…" : first;
+        const reminder = {
+            ...EVENTS[1],
+            seq: 3,
+            ts: T + 2000,
+            payload: { body: "⏰ " + line, notice: { kind: "reminder", summary, reminder_event: "sending" } },
+        };
+        await render({ events: [...EVENTS, reminder], conversations: [{ ...CONVERSATION, session_state: "idle" }] });
+        const details = body().querySelector<HTMLDetailsElement>('details[data-notice-kind="reminder"]')!;
+        expect(details?.classList.contains("mj_QuietLine_failed")).toBe(false);
+        expect(details.querySelector(".mj_SystemNotice_summary")?.textContent).toBe(
+            lead + " · " + (first.length > 140 ? summary.slice(prefix.length + 1) : message.split("\n")[0]),
+        );
+        await act(async () => details.querySelector("summary")!.click());
+        expect(details.querySelector(".mj_SystemNotice_body")?.textContent).toBe(message);
+    });
+
+    it("keeps the original capped summary and full body in Everything", async () => {
+        await lookOn();
+        const summary = 'Reminder #3 (set by the agent): "Review missed runs…';
+        const line = '⏰ Reminder #3 (set by the agent): "Review missed runs and check the notes"';
+        const reminder = {
+            ...EVENTS[1],
+            seq: 3,
+            ts: T + 2000,
+            payload: { body: line, notice: { kind: "reminder", summary } },
+        };
+        await render({ events: [...EVENTS, reminder], coordinatorConvoId: CONVERSATION.id });
+        await toggleCoordinatorView();
+        const row = body().querySelector('details[data-notice-kind="reminder"]')!;
+        expect(row.querySelector(".mj_SystemNotice_summary")?.textContent).toBe(summary);
+        expect(row.querySelector(".mj_SystemNotice_body")?.textContent).toBe(line);
+    });
+
     it.each(["quiet", "standard", "developer", "Everything"] as const)(
         "keeps recovery links in the %s failure notice",
         async (mode) => {

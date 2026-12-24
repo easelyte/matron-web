@@ -235,6 +235,65 @@ function bridgeNotice(seq: number, kind: string, body: string, fields: Record<st
     return event(seq, "text", { body, notice: { kind, summary: body.split("\n")[0], ...fields } });
 }
 
+test.each([
+    ["reminder", '⏰ Reminder #3 (set by the agent): "Review missed runs, failed checks and error logs"'],
+    ["reminder", 'Timer #4: sending "Delivery failed · try again"'],
+    ["queue", "📬 Sending 2 queued messages:\n- failed\n- message not delivered · try again"],
+    ["consent", "Review → spawn on box-a · Fix the error"],
+    ["invite", 'Agent "Review" requests a chat about "Build failed"'],
+    ["unseen", "2 important things unseen\nCheck the missed run"],
+    ["handoff", "Idle 5 min — asked about error logs"],
+    ["resume", 'Session was idle, auto-resuming for "Build failed"'],
+    ["slow_tool", "Reading error logs"],
+    ["routine", "Routine fired · Check missed runs"],
+    ["alert", "Usage limit reset · Review failed checks"],
+    ["alert", "Error monitor raised an alert"],
+    ["queue", 'Sending 1 queued message: "delivery failed"'],
+    ["routine", "Routine fired · Error monitor — try again"],
+])("%s content cannot report a bridge failure (%s)", (kind, body) => {
+    const row = bridgeNotice(1, kind, body);
+    expect(quietNoticeFailure(row)).toBe(false);
+    expect(coordinatorQuiet([row], undefined, true).events[0]?.payload.quietStandalone).toBeUndefined();
+    expect(quietNoticeFailure(bridgeNotice(2, kind, body, { failed: true }))).toBe(true);
+});
+
+test.each([
+    [
+        "reminder",
+        '⏰ Timer #5 fired, but this conversation’s session can’t be found or resumed — "try again" was not delivered.',
+    ],
+    ["queue", "Couldn't deliver 2 queued messages — the session ended"],
+    ["routine", "Routine not delivered · Review · try again"],
+    ["routine", "Routine missed · Review"],
+    ["resume", "The session couldn’t resume"],
+])("legacy %s failure uses only the bridge wording (%s)", (kind, body) => {
+    const row = bridgeNotice(1, kind, body);
+    expect(quietNoticeFailure(row)).toBe(true);
+    expect(needsUser(row)).toBe(kind === "resume");
+});
+
+test("recovery instructions inside a queued message stay in the background", () => {
+    const row = bridgeNotice(1, "queue", 'Sending 1 queued message:\n"try again at https://example.com"', {
+        failed: true,
+    });
+    expect(chatQuiet([row]).folded.get(1)).toEqual([row]);
+});
+
+test("a sending reminder stays grey with or without the event tag, even when the quote ends like a failure", () => {
+    const body = 'Timer #7: sending "❌ Review what was not delivered.\nTry again"';
+    for (const fields of [{}, { reminder_event: "sending" }]) {
+        const row = bridgeNotice(1, "reminder", body, fields);
+        expect(quietNoticeFailure(row)).toBe(false);
+        const standalone = chatQuiet([row]).events[0];
+        expect(standalone.payload.quietStandalone).toBe(true);
+        expect(quietNoticeFailure(standalone)).toBe(false);
+        expect(coordinatorQuiet([row], undefined, true).folded.get(1)).toMatchObject([
+            { payload: { body: "❌ Review what was not delivered.\nTry again" } },
+        ]);
+        expect(coordinatorQuiet([row]).folded.get(1)).toEqual([row]);
+    }
+});
+
 test("the Coordinator's reply to an unseen nudge folds even though the timeline dropped the nudge", () => {
     const ask = { ...event(1, "text", { body: "Is this fixed?" }), sender: "user:alice" };
     const answer = event(2, "text", { body: "Yes, it is fixed." });

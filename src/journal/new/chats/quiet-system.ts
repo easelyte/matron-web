@@ -29,6 +29,7 @@ import {
     permissionReplyNotice,
     plainDuration,
     plainNotice,
+    quietReminder,
     slowTool,
 } from "./event-labels";
 import { stepsOf } from "../../turn-grouping";
@@ -73,8 +74,46 @@ export function quietSystemEvent(event: JournalEvent, structuredOnly = false): b
     );
 }
 
+// A notice can carry a message, task or title. Classify only the bridge's status,
+// both for the warning colour and for recovery instructions that break a fold.
+function noticeStatus(event: JournalEvent): string {
+    const body = asString(event.payload.body);
+    const notice = systemNotice(event);
+    if (!notice) return body;
+    const text = body.trim() || notice.summary;
+    const heading = noticeText(text);
+    switch (notice.kind) {
+        case "reminder":
+            // Legacy timers report non-delivery after the entire (possibly multiline) quote.
+            if (event.payload.quietStandalone || !/^Timer #-?\d+ fired, but /i.test(heading)) return "";
+            return /["”] was not delivered\.$/.test(text) ? "Not delivered" : heading.split(/["“]/, 1)[0];
+        case "routine":
+            return heading.split(/ · |: /, 1)[0];
+        case "queue":
+            // A queue failure may include a recovery link. A send lists the messages
+            // after its colon, including on the same line on older bridges.
+            if (/^(?:Sending \d+ queued|Queued —|Delivered \d+|No queued)/i.test(heading)) return "";
+            return text.split(/["“]|:\s/, 1)[0];
+        case "slow_tool":
+        case "spawn":
+        case "room":
+        case "room_message":
+            return "";
+        case "consent":
+        case "invite":
+        case "unseen":
+        case "handoff":
+        case "resume":
+        case "alert":
+            if (heading.includes(" → ") || / raised an alert\b/.test(heading)) return "";
+            return heading.split(/["“]|: | · | — /, 1)[0];
+        default:
+            return text;
+    }
+}
+
 /** A standalone tagged failure has no outcome card to supply its error tone. */
-export function quietNoticeFailure(event: JournalEvent, cutBackground = false): boolean {
+export function quietNoticeFailure(event: JournalEvent, cutBackground = false, quietMode = true): boolean {
     if (cutBackground && (recoveredNotice(event) || permissionReplyNotice(event))) return false;
     if (taggedTextFailure(event)) return true;
     const notice = systemNotice(event);
@@ -83,20 +122,21 @@ export function quietNoticeFailure(event: JournalEvent, cutBackground = false): 
     // own words, which are not a failure report even when they mention one.
     if (event.payload.quietDone === true || kind === "slow_tool" || isRoomNoticeKind(kind)) return false;
     const body = asString(event.payload.body);
-    if (bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type)) return true;
+    if (["error", "failure"].includes(event.type)) return true;
     if (event.type === "routine" && routineNotice(event.payload)?.glyph === "warning") return true;
     if (event.type === "spawn_outcome" && spawnOutcomeKind(event.payload) === "failed") return true;
     // A spawn notice quotes the task, so its words say nothing about the outcome. Newer bridges set
     // failed (caught above); older ones lead a failed, declined or expired outcome with its glyph.
     if (kind === "spawn" && event.type === "text") return /^\s*(?:❌|🚫|⌛)/u.test(body);
-    return (
-        kind === "error" ||
-        kind === "failure" ||
-        (!!kind &&
-            /(?:^❌|\b(?:failed|failure|error|could not|cannot|not delivered|missed)\b)/i.test(
-                body + " " + notice?.summary,
-            ))
-    );
+    if (kind === "error" || kind === "failure") return true;
+    if (kind && !event.payload.quietStandalone && body.startsWith("❌")) return true;
+    // Outside Quiet retain the full-notice wording and tone of the shared row.
+    const status = quietMode ? noticeStatus(event) : body;
+    if (bridgeTextKind(status) === "error") return true;
+    if (!notice) return false;
+    const failure = /\b(?:failed|failure|error|could not|cannot|not delivered|missed)\b/i;
+    if (!quietMode) return failure.test(body + " " + notice.summary);
+    return failure.test(status) || /\bcouldn['’]t (?:deliver|resume)\b/i.test(status);
 }
 
 /** Only remove a duplicate when its identity can be established from a visible card. */
@@ -446,16 +486,18 @@ function foldBackground(
             continue;
         }
         if (cutBackground && !foldNotice && quietBackgroundCut(event)) continue;
+        // A due reminder is itself the message. Keep its disclosure when Quiet hides other notices.
+        const row = cutBackground && !failure && !event.payload.quietDone ? quietReminder(event) : event;
         if (!fold) {
             run = undefined;
-            events.push(savedMemory ? { ...event, payload: { ...event.payload, quietStandalone: true } } : event);
+            events.push(savedMemory ? { ...row, payload: { ...row.payload, quietStandalone: true } } : row);
             continue;
         }
         if (!run) {
             run = [];
             events.push(event);
         }
-        run.push(savedMemory ? { ...event, payload: { ...event.payload, quietDone: true } } : event);
+        run.push(savedMemory ? { ...row, payload: { ...row.payload, quietDone: true } } : row);
         folded.set(event.seq, run);
     }
     return { events, folded };
@@ -554,13 +596,12 @@ export function needsUser(event: JournalEvent, failed?: boolean, cutBackground =
     )
         return false;
     const actionable = /try again|start a new session|(?:message|answer) not delivered/i;
-    const body = asString(event.payload.body);
+    const body = noticeStatus(event);
     return (
         event.payload.awaiting === "user" ||
         /https?:\/\/|\]\(/.test(body) ||
         actionable.test(body) ||
-        actionable.test(plainNotice(noticeText(body))) ||
-        actionable.test(plainNotice(systemNotice(event)?.summary || ""))
+        actionable.test(plainNotice(noticeText(body)))
     );
 }
 
@@ -639,6 +680,7 @@ export function groupSystemRows<
     events: readonly JournalEvent[],
     sessionRunning = false,
     structuredOnly = false,
+    quietMode = true,
 ): (T | SystemGroupRow)[] {
     const result: (T | SystemGroupRow)[] = [];
     let liveSeq: number | undefined;
@@ -730,7 +772,7 @@ export function groupSystemRows<
             row.event &&
             row.event.type !== "item" &&
             quietSystemEvent(row.event, structuredOnly);
-        const failedEvent = quiet && quietNoticeFailure(row.event!, structuredOnly);
+        const failedEvent = quiet && quietNoticeFailure(row.event!, structuredOnly, quietMode);
         if (
             !quiet ||
             !row.event ||
@@ -836,8 +878,9 @@ export function groupTimelineRows<T extends Parameters<typeof groupSystemRows>[0
     client: MatronJournalClient,
     sessionRunning = false,
     structuredOnly = false,
+    quietMode = true,
 ) {
-    return groupMediaRows(groupSystemRows(rows, visible, sessionRunning, structuredOnly), original, (id) =>
+    return groupMediaRows(groupSystemRows(rows, visible, sessionRunning, structuredOnly, quietMode), original, (id) =>
         client.isMediaExpired(id),
     );
 }
