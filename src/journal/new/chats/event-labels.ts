@@ -297,6 +297,30 @@ Bash failed$|Command failed · retried
 /** The bridge tags room messages `room`; `room_message` is the older (turn-cause) name, kept for safety. */
 export const isRoomNoticeKind = (kind?: string): boolean => kind === "room" || kind === "room_message";
 
+// A clipped summary or the first line of a multiline message has no closing quote.
+// Match the envelope only, leaving quotes and line breaks inside the message intact.
+const reminderPrefix = /^(?:⏰\s*)?(Reminder #-?\d+ \(set by the agent(?:, [^)]+)?\): |Timer #-?\d+: sending )["“”]/u;
+
+export function quietReminder(event: JournalEvent): JournalEvent {
+    const { body, notice } = event.payload;
+    if (!isObject(notice) || notice.kind !== "reminder" || typeof body !== "string") return event;
+    const prefix = reminderPrefix.exec(body);
+    if (!prefix) return event;
+    const lead = prefix[1].startsWith("Timer") ? "Sending reminder" : "Reminder";
+    const message = body.slice(prefix[0].length).replace(/["“”]$/, "");
+    const summary = asString(notice.summary).replace(reminderPrefix, "");
+    const preview = summary.length > message.length ? summary.replace(/["“”]$/, "") : summary;
+    return {
+        ...event,
+        payload: {
+            ...event.payload,
+            body: message,
+            notice: { ...notice, summary: lead + " · " + preview },
+            quietStandalone: true,
+        },
+    };
+}
+
 export function plainNotice(text: string, kind?: string): string {
     if (isRoomNoticeKind(kind) && text.includes(": ")) return "Got a message from " + text.split(": ")[0];
     if (kind === "link" && text === "Example link") return "Shared a link";
