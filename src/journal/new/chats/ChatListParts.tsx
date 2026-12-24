@@ -20,7 +20,6 @@ import { dateTimeFormat } from "../../date-format";
 import type { ConversationRowActions } from "../../components";
 import { trackOpeningPointer } from "../../use-dismissable-popover";
 import { BranchIcon, ChevronLeftIcon, ChevronRightIcon, Icon, KebabIcon, PinIcon } from "../../icons";
-import { HelperGlyph } from "./Subagents";
 import { chatRowTitle, newRawChatTitle } from "./titles";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
 import { CHAT_TAB_LABELS, CHAT_TABS, type ChatTab, isRoomConversation, ROW_STATE_LABELS, rowState } from "./model";
@@ -239,7 +238,6 @@ export function ChatRow({
                     onClick={() => actions.openSubagents(conversation.id)}
                 >
                     <BranchIcon aria-hidden />
-                    {runningSubagents > 0 && <HelperGlyph />}
                     {subagentCount}
                 </button>
             )}

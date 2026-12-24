@@ -73,15 +73,14 @@ export function HelperGlyph({
     client,
     model,
 }: {
-    child?: Conversation;
+    child: Conversation;
     client?: Pick<HelperEventSource, "cachedSessionStatus">;
     model?: string;
 }): React.ReactElement {
-    const status = child ? subagentStatus(child) : "running";
+    const status = subagentStatus(child);
     const provider =
-        child &&
-        (helperProvider(model ?? client?.cachedSessionStatus?.(child.id)?.model, child.agent_kind) ??
-            childProvider(child));
+        helperProvider(model ?? client?.cachedSessionStatus?.(child.id)?.model, child.agent_kind) ??
+        childProvider(child);
     const glyph = (
         <span className={`mn_HelperGlyph mn_HelperGlyph_${status}`} aria-hidden="true">
             {status === "running" && <RunningArc />}
