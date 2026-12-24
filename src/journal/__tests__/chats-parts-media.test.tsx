@@ -10,8 +10,9 @@ import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { loadChatsSkin } from "../chats-look";
+import { ChatsLookContext, loadChatsSkin } from "../chats-look";
 import { MatronJournalClient } from "../client";
+import { SubtaskLine } from "../subtask-link";
 import { SubChatPane } from "../subchat-pane";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
@@ -230,16 +231,37 @@ it("keeps the subagent width for its chat between 320 and 520, clamps for the ch
     expect(kept()).toBe(380);
 });
 
+it("marks a standalone subtask link with the child's backend and status", async () => {
+    const client = new MatronJournalClient();
+    const skin = await loadChatsSkin();
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), conversations: [parent, child] });
+    await act(async () =>
+        root.render(
+            <ChatsLookContext.Provider value={skin}>
+                <SubtaskLine client={client} convoId={parent.id} description={child.title}>
+                    Task
+                </SubtaskLine>
+            </ChatsLookContext.Provider>,
+        ),
+    );
+    expect(container.querySelector('.mj_SubtaskCard [data-provider="openai"] .mn_HelperGlyph_running')).not.toBeNull();
+    expect(container.querySelector(".mj_SubtaskCard_spinner")).toBeNull();
+});
+
 it("draws the new strip as semantic chips and switches the read-only pane", async () => {
     const client = await render(true);
     const chip = container.querySelector<HTMLButtonElement>(".mj_SubagentPill")!;
     expect(chip.querySelector(".mn_HelperGlyph_running")).not.toBeNull();
     expect(chip.querySelector('[data-provider="openai"] .mn_HelperGlyph_running')).not.toBeNull();
+    expect(container.querySelector('.mj_SubagentCard [data-provider="openai"] .mn_HelperGlyph_running')).not.toBeNull();
     expect(chip.getAttribute("aria-label")).toMatch(/running/i);
     expect(chip.querySelector(".mj_SessionTag")).toBeNull();
     expect(container.querySelector(".mj_SubagentStripLabel")?.textContent).toBe("Sub-agents");
     await act(async () => chip.click());
     expect(container.querySelector(".mj_SubChatPane_state")?.textContent).toContain("Read-only");
+    expect(
+        container.querySelector('.mj_SubChatPane_title [data-provider="openai"] .mn_HelperGlyph_running'),
+    ).not.toBeNull();
     expect(container.querySelector(".mn_HelperSwitch button")?.getAttribute("aria-current")).toBe("true");
     expect(container.querySelector(".mn_HelperSwitch button")?.getAttribute("aria-label")).toMatch(/running/i);
     expect(container.querySelector('.mn_HelperSwitch [data-provider="openai"] .mn_HelperGlyph_running')).not.toBeNull();

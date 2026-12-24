@@ -16,6 +16,7 @@ import React, { useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "./client";
 import { BranchIcon, CheckCircleIcon, ChevronRightIcon } from "./icons";
 import { displayTitle } from "./SessionTag";
+import { useHelperGlyph } from "./subagent-card";
 import { resolveSubtaskTarget, subtaskCandidates } from "./subtask";
 import type { Conversation } from "./types";
 
@@ -43,6 +44,7 @@ export function SubtaskLine({
     children: React.ReactNode;
 }): React.ReactElement {
     const child = useSubtaskTarget(client, convoId, description);
+    const glyph = useHelperGlyph(child, client);
     if (!child) return <>{children}</>;
     const running = child.session_state === "running";
     const title = displayTitle(child);
@@ -54,16 +56,17 @@ export function SubtaskLine({
             // Beside its parent this opens (or switches) the side pane; see client.openSubChat.
             onClick={() => client.openSubChat(child.id)}
         >
-            <BranchIcon className="mj_SubtaskCard_icon" aria-hidden />
+            {glyph ?? <BranchIcon className="mj_SubtaskCard_icon" aria-hidden />}
             <span className="mj_SubtaskCard_text">
                 <span className="mj_SubtaskCard_title">{title}</span>
                 <span className="mj_SubtaskCard_state">Subagent · {running ? "running" : "finished"}</span>
             </span>
-            {running ? (
-                <span className="mj_Spinner mj_SubtaskCard_spinner" aria-hidden="true" />
-            ) : (
-                <CheckCircleIcon className="mj_SubtaskCard_done" aria-hidden />
-            )}
+            {!glyph &&
+                (running ? (
+                    <span className="mj_Spinner mj_SubtaskCard_spinner" aria-hidden="true" />
+                ) : (
+                    <CheckCircleIcon className="mj_SubtaskCard_done" aria-hidden />
+                ))}
             <ChevronRightIcon className="mj_SubtaskCard_chevron" aria-hidden />
         </button>
     );

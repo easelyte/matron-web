@@ -116,9 +116,14 @@ try {
                 );
                 check(
                     (await icon.count()) === 1 &&
-                        (await icon.locator("svg").count()) === 1 &&
+                        (await icon.locator(":scope > svg").count()) === 1 &&
                         (await icon.textContent()) === "10",
                     "branch and count",
+                );
+                check(
+                    (await icon.locator(".mn_HelperGlyph_running path").count()) === 1 &&
+                        (await grey.locator(".mn_HelperGlyph_running").count()) === 0,
+                    "only active groups carry the running arc",
                 );
                 check((await grey.count()) === 1 && (await grey.textContent()) === "2", "done count");
                 const tokenColor = async (button, token) =>

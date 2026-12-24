@@ -36,6 +36,7 @@ import {
     turnIssues,
 } from "./turn-grouping";
 import { ChatsLookContext } from "./chats-look";
+import { useNow } from "./use-now";
 import { V6Icon, type V6IconName } from "./v6-icons";
 
 /** The live line changes at most once per interval; a newer text replaces a queued one (§2). */
@@ -88,18 +89,6 @@ const GROUP_STATUS_LABEL: Record<Group["status"], string> = {
     running: "in progress",
     stopped: "stopped",
 };
-
-/** Ticks once a second while `active`, so elapsed counters stay current. */
-function useNow(active: boolean): number {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (!active) return;
-        setNow(Date.now());
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, [active]);
-    return now;
-}
 
 /**
  * The live line with its cadence rule: at most one change per LIVE_MIN_INTERVAL_MS, newest

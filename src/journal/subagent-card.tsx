@@ -23,11 +23,13 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useId, useMemo, useState } from "react";
 
+import { ChatsLookContext } from "./chats-look";
 import { plainLine } from "./activity-text";
 import { assembleTurns, isOperatorEvent } from "./turn-assembly";
 import { TurnCard } from "./turn-card";
 import { formatDuration, formatElapsed, liveLine, type Step, stepCount, stepsOf, type TurnItem } from "./turn-grouping";
 import { type Conversation, type JournalEvent } from "./types";
+import { useNow } from "./use-now";
 import { V6Icon } from "./v6-icons";
 
 export type SubagentStatus = "running" | "done" | "failed" | "stopped" | "idle";
@@ -114,18 +116,6 @@ export function subagentView(
     };
 }
 
-/** Ticks once a second while `active`. */
-function useNow(active: boolean): number {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (!active) return;
-        setNow(Date.now());
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, [active]);
-    return now;
-}
-
 /**
  * The child's events: the local store at once (re-read whenever the child advances), then again
  * after the one shared server top-up lands, if it stored anything.
@@ -158,8 +148,9 @@ function useChildEvents(source: HelperEventSource, childId: string, lastSeq: num
     return events;
 }
 
-/** The two client reads a card needs (MatronJournalClient implements both). */
+/** Read the child transcript and, when available, its cached model. */
 export interface HelperEventSource {
+    cachedSessionStatus?: (id: string) => { model?: string } | undefined;
     conversationEvents: (id: string) => Promise<JournalEvent[]>;
     refreshConversationTail: (id: string) => Promise<boolean>;
 }
@@ -174,7 +165,12 @@ const STATUS_WORD: Record<SubagentStatus, string> = {
     idle: "Idle",
 };
 
-function StatusGlyph({ status }: { status: SubagentStatus }): React.ReactElement {
+export function useHelperGlyph(child: Conversation | undefined, source: HelperEventSource): React.ReactElement | null {
+    const skin = React.useContext(ChatsLookContext);
+    return skin && child ? <skin.HelperGlyph child={child} client={source} /> : null;
+}
+
+function statusGlyph(status: SubagentStatus): React.ReactElement {
     if (status === "running") return <span className="mj_TurnCard_spinner" />;
     if (status === "done") return <V6Icon name="check" />;
     if (status === "failed") return <V6Icon name="x" className="mj_SubagentCard_failedIcon" />;
@@ -225,6 +221,11 @@ export function SubagentCard({
     const [open, setOpen] = useState(bodyOnly);
     const events = useChildEvents(source, child.id, child.last_seq);
     const status = subagentStatus(child);
+    const glyph = useHelperGlyph(child, source) ?? (
+        <span className="mj_TurnCard_glyph" aria-hidden="true">
+            {statusGlyph(status)}
+        </span>
+    );
     const now = useNow(status === "running");
     const view = useMemo(() => subagentView(child, events ?? [], kind, now), [child, events, kind, now]);
     const name = child.title.trim() || "Helper";
@@ -295,9 +296,7 @@ export function SubagentCard({
                 data-helper={child.id}
             >
                 <div className="mj_SubagentCard_head">
-                    <span className="mj_TurnCard_glyph" aria-hidden="true">
-                        <StatusGlyph status={status} />
-                    </span>
+                    {glyph}
                     <span className="mj_SubagentCard_name">{name}</span>
                     <span className="mj_SubagentCard_meta">{meta}</span>
                 </div>
@@ -320,9 +319,7 @@ export function SubagentCard({
                     aria-controls={bodyId}
                     onClick={() => setOpen((current) => !current)}
                 >
-                    <span className="mj_TurnCard_glyph" aria-hidden="true">
-                        <StatusGlyph status={status} />
-                    </span>
+                    {glyph}
                     <span className="mj_SubagentCard_text">
                         <span className="mj_SubagentCard_name">{name}</span>
                         {/* One copy of the text: the screen-reader prefix and the visible line are

@@ -24,12 +24,13 @@ Please see LICENSE files in the repository root for full details.
  * never overrides a choice, across re-renders and remounts.
  */
 
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 
 import { plainLine } from "./activity-text";
 import { buildHeadlines, type Headline, headlineCount, visibleHeadlines } from "./headlines";
 import { stepHeadline } from "./step-categories";
 import { formatElapsed, type Step, stepCount, type TurnItem } from "./turn-grouping";
+import { useNow } from "./use-now";
 import { V6Icon, type V6IconName } from "./v6-icons";
 
 /** Expanded list: headlines listed before "Show all {n}" once the helper is done. */
@@ -100,17 +101,6 @@ export interface HeadlineListProps {
     persistKey?: string;
     /** The turn, for choices with no stable event behind them ("Show all", a raw-line headline). */
     turnKey?: string;
-}
-
-function useNow(active: boolean): number {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (!active) return;
-        setNow(Date.now());
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, [active]);
-    return now;
 }
 
 function StatusMark({ status }: { status: Headline["status"] }): React.ReactElement {

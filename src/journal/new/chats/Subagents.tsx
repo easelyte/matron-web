@@ -11,7 +11,7 @@ import type { MatronJournalClient } from "../../client";
 import { AnthropicMark, BranchIcon, CloseIcon, OpenAIMark } from "../../icons";
 import { ShellHistoryArrows } from "../shell/HistoryArrows";
 import { chatTopicTitle } from "./titles";
-import { subagentStatus } from "../../subagent-card";
+import { type HelperEventSource, subagentStatus } from "../../subagent-card";
 import { formatDuration } from "../../turn-grouping";
 import type { Conversation, JournalEvent } from "../../types";
 import { V6Icon } from "../../v6-icons";
@@ -34,23 +34,57 @@ export function helperModel(client: MatronJournalClient, child: Conversation): s
 export function helperProvider(model?: string | null, agentKind?: string | null): "anthropic" | "openai" | undefined {
     for (const value of [model, agentKind]) {
         if (!value) continue;
-        if (/\b(claude|anthropic|opus|sonnet|haiku)\b/i.test(value)) return "anthropic";
-        if (/\b(codex|gpt|openai|o\d)\b/i.test(value)) return "openai";
+        if (/\b(claude|anthropic|opus|sonnet|haiku|fable)\b/i.test(value)) return "anthropic";
+        if (/\b(codex|gpt|openai|astra|sol|o\d)\b/i.test(value)) return "openai";
     }
     return undefined;
+}
+
+// Older children have no backend field. Only trust the suffix under this exact parent.
+function childProvider({ id, parent_convo_id: parent }: Conversation) {
+    if (!parent || !id.startsWith(parent + ":")) return undefined;
+    const suffix = id.slice(parent.length);
+    if (/^:(codex:|sub:codex-)[^:]+$/.test(suffix)) return "openai";
+    if (/^:sub:a[0-9a-f]{16}$/.test(suffix)) return "anthropic";
+    return undefined;
+}
+
+function RunningArc(): React.ReactElement {
+    const ref = React.useRef<SVGSVGElement>(null);
+    React.useEffect(() => {
+        const ring = ref.current;
+        if (!ring || typeof IntersectionObserver === "undefined") return;
+        const observer = new IntersectionObserver(([entry]) => {
+            ring.style.animationPlayState = entry.isIntersecting ? "running" : "paused";
+        });
+        observer.observe(ring);
+        return () => observer.disconnect();
+    }, []);
+    return (
+        <svg ref={ref} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <circle cx="8" cy="8" r="6.2" opacity=".3" />
+            <path d="M8 1.8A6.2 6.2 0 0 1 14.2 8" />
+        </svg>
+    );
 }
 
 export function HelperGlyph({
     child,
     client,
+    model,
 }: {
-    child: Conversation;
-    client: MatronJournalClient;
+    child?: Conversation;
+    client?: Pick<HelperEventSource, "cachedSessionStatus">;
+    model?: string;
 }): React.ReactElement {
-    const status = subagentStatus(child);
-    const provider = helperProvider(client.cachedSessionStatus?.(child.id)?.model, child.agent_kind);
+    const status = child ? subagentStatus(child) : "running";
+    const provider =
+        child &&
+        (helperProvider(model ?? client?.cachedSessionStatus?.(child.id)?.model, child.agent_kind) ??
+            childProvider(child));
     const glyph = (
         <span className={`mn_HelperGlyph mn_HelperGlyph_${status}`} aria-hidden="true">
+            {status === "running" && <RunningArc />}
             {status === "done" ? <V6Icon name="check" /> : status === "failed" ? <V6Icon name="x" /> : null}
         </span>
     );
@@ -194,7 +228,7 @@ export function HelperPaneHeader({
             <header className="mj_SubChatPane_header">
                 <div className="mj_SubChatPane_heading">
                     <h2 className="mj_SubChatPane_title">
-                        <V6Icon name="branch" />
+                        {child ? <HelperGlyph child={child} model={model} /> : <V6Icon name="branch" />}
                         <span className="mj_SubChatPane_titleText">{title}</span>
                     </h2>
                     <span className="mj_SubChatPane_state">

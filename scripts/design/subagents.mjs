@@ -69,15 +69,14 @@ async function providerChips(run, phone) {
                 badge:
                     badge?.classList.contains(`mn_HelperGlyph_${status}`) &&
                     (status === "running"
-                        ? getComputedStyle(badge).borderTopWidth === "1px"
+                        ? !!badge.querySelector("path")
                         : !!badge.querySelector(`.mj_V6Icon_${status === "done" ? "check" : "x"}`)),
                 colours:
                     !!mark &&
                     !!badge &&
                     getComputedStyle(mark).fill === token("text-secondary") &&
                     getComputedStyle(badge).backgroundColor === token("surface-sunken") &&
-                    (status === "running" ? getComputedStyle(badge).borderTopColor : getComputedStyle(badge).color) ===
-                        token(`status-${status === "running" ? "working" : status}`),
+                    getComputedStyle(badge).color === token(`status-${status === "running" ? "working" : status}`),
                 accessible: label.includes(status) || (status === "done" && label.includes("completed")),
                 target: target.width >= 44 && target.height >= 44,
                 visualHeight:
@@ -446,6 +445,28 @@ try {
                 const count = await page.locator(".mn_ChatRow_subs_button").allTextContents();
                 const sidebarCount = width !== 1280 || count.includes("3");
                 const stripRun = await chipRun(strip.locator(".mj_SubagentStrip_run"));
+                const ring = strip.locator(".mn_HelperGlyph_running svg").first();
+                // The fixture freezes all animations for screenshots. Let the app's own motion rules run.
+                const freeze = page.locator("head style").first();
+                await freeze.evaluate((style) => (style.sheet.disabled = true));
+                await expect(ring.locator("path")).toBeVisible();
+                await expect(ring).toHaveCSS("animation-name", "none");
+                await page.emulateMedia({ reducedMotion: "no-preference" });
+                await expect
+                    .poll(() =>
+                        ring.evaluate((svg) => {
+                            const animation = svg.getAnimations()[0];
+                            return (
+                                animation?.playState === "running" &&
+                                animation.effect.getKeyframes().some((frame) => frame.transform)
+                            );
+                        }),
+                    )
+                    .toBe(true);
+                await page.emulateMedia({ reducedMotion: "reduce" });
+                await expect(ring).toHaveCSS("animation-name", "none");
+                await expect(ring.locator("path")).toBeVisible();
+                await freeze.evaluate((style) => (style.sheet.disabled = false));
                 const stripProviders = await providerChips(strip, width === 390);
                 await strip.locator(".mj_SubagentPill").filter({ hasText: "Review the notes" }).click();
                 const pane = page.locator(".mj_SubChatPane");
