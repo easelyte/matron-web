@@ -696,28 +696,6 @@ for (const key of [
 ])
     knownDrift[key] = messageLine;
 
-// Desktop chat now uses the panel gutter across both of these prototype panes.
-for (const [screen, inset, width, card] of [
-    ["session", 31.5, 860, "steps-card"],
-    ["coordinator", 149.38, 1059.24, "reply-card"],
-]) {
-    const reason = "chat fills the pane up to 1400px";
-    const edge = { reason, values: { mac: [inset, 14] } };
-    const span = { reason, values: { mac: [width, width + 2 * (inset - 14)] } };
-    for (const role of ["lane", "bubble", "author", card]) knownDrift[`${screen}/${role}/x`] = edge;
-    knownDrift[`${screen}/lane/width`] = span;
-    knownDrift[`${screen}/lane/padding`] = {
-        reason,
-        values: {
-            mac: [
-                [0, inset, 80, inset],
-                [0, 14, 80, 14],
-            ],
-        },
-    };
-    if (screen === "session") knownDrift["session/steps-card/width"] = span;
-}
-
 function knownReason(screen, platform, theme, role, property, got, want) {
     const entry = knownDrift[`${screen}/${role}/${property}`];
     if (!entry) return null;
