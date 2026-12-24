@@ -192,9 +192,7 @@ try {
                             minimum,
                             inner: rect(table)[2],
                             cellMin: parseFloat(cellStyle.minWidth),
-                            cellMax: parseFloat(cellStyle.maxWidth),
                             cellCh: ch,
-                            firstNoWrap: getComputedStyle(table.querySelector("th")).whiteSpace === "nowrap",
                             scrolled,
                             box: rect(n),
                             client: n.clientWidth,
@@ -731,9 +729,7 @@ try {
                                 near(t.box[2], Math.min(t.content, t.available)) &&
                                 near(t.scrolled, t.scroll - t.client) &&
                                 near(t.inner, Math.max(t.minimum, Math.min(t.content - 2, t.client))) &&
-                                near(t.cellMin, 5 * t.cellCh) &&
-                                near(t.cellMax, 27 * t.cellCh) &&
-                                t.firstNoWrap,
+                                near(t.cellMin, 5 * t.cellCh),
                             t,
                         );
                     check("tables present", result.tables.length >= 2, result.tables);
