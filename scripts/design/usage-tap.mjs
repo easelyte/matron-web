@@ -153,12 +153,14 @@ const cases = [
             const usage = page.locator(".mn_SessionStatusSheet");
             const status = usage;
             const trigger = page.getByRole("button", { name: "Conversation actions", exact: true });
-            const inline = page.getByRole("button", { name: "Usage", exact: true });
+            const inline = page
+                .locator(".mj_HeaderControls")
+                .getByRole("button", { name: "Session status", exact: true });
             const folded = !(await inline.isVisible());
             const opener = folded ? trigger : inline;
             const menu = page.locator(".mj_ConversationMenu");
             const openFromMenu = async () => {
-                if (folded) return tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
+                if (folded) return tap(page, page.getByRole("menuitem", { name: "Session status", exact: true }));
                 await tap(page, trigger);
                 return tap(page, inline);
             };
@@ -276,7 +278,7 @@ const cases = [
             assert.ok(await menu.isVisible(), "compat mouse dismissed the row menu");
             await assertHeaderMenu(menu);
             await stationaryScrolls(page, menu);
-            const point = await tap(page, page.getByRole("menuitem", { name: "Usage", exact: true }));
+            const point = await tap(page, page.getByRole("menuitem", { name: "Session status", exact: true }));
             const status = page.locator(".mn_SessionStatusSheet");
             await visibleSheet(status, size);
             await stationaryScrolls(page, status);

@@ -99,7 +99,7 @@ describe("the header's ⋯ items for actions that left the row", () => {
         const actions = { onTasks };
         expect(items(["rooms", "compact", "media", "gauge", "tasks"], true, actions)).toEqual([
             "Media",
-            "Usage",
+            "Session status",
             "Tasks and decisions",
             "Rooms · 2",
             "Compact context",
@@ -109,7 +109,7 @@ describe("the header's ⋯ items for actions that left the row", () => {
         expect(menu.openDialog).toHaveBeenCalledWith(onTasks);
         click("Media");
         expect(menu.openMedia).toHaveBeenCalledTimes(1);
-        click("Usage");
+        click("Session status");
         expect(menu.openUsage).toHaveBeenCalledTimes(1);
         expect(items(["compact", "tasks"], true, actions)).toEqual(["Tasks and decisions", "Compact context"]);
     });
