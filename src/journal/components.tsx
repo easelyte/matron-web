@@ -5417,11 +5417,20 @@ function PromptCard({
                             {permissionDetails.title}
                         </span>
                         {permissionDetails.command && <pre style={wrapText}>{permissionDetails.command}</pre>}
-                        {permissionDetails.details && (
-                            <details>
-                                <summary>Details</summary>
-                                <pre style={wrapText}>{permissionDetails.details}</pre>
-                            </details>
+                        {permissionDetails.target && (
+                            <div>
+                                <code style={wrapText}>{permissionDetails.target}</code>
+                            </div>
+                        )}
+                        {permissionDetails.showRaw ? (
+                            <pre style={wrapText}>{permissionDetails.details}</pre>
+                        ) : (
+                            permissionDetails.details && (
+                                <details>
+                                    <summary>Details</summary>
+                                    <pre style={wrapText}>{permissionDetails.details}</pre>
+                                </details>
+                            )
                         )}
                     </div>
                 ) : (

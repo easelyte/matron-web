@@ -42,6 +42,63 @@ function permissionToolName(tool: string, includeAction: boolean): string {
     return includeAction ? `${server} (${mcp[2].replaceAll("_", " ")})` : server;
 }
 
+const invisibleInput = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
+const fileTools = new Set(["Read", "Write", "Edit", "NotebookEdit"]);
+const pathFields = ["file_path", "path", "notebook_path"];
+
+function permissionInputObject(input: string): Record<string, unknown> | undefined {
+    try {
+        const value: unknown = JSON.parse(input);
+        if (!isObject(value)) return;
+        // A parsed object alone cannot reveal duplicate fields in the request.
+        const keys = new Set<string>();
+        let depth = 0;
+        for (const [token, separator] of input.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?|[{}\[\]]/gs)) {
+            if (token === "{" || token === "[") depth++;
+            else if (token === "}" || token === "]") depth--;
+            else if (depth === 1 && separator) {
+                const key: string = JSON.parse(token.slice(0, -separator.length));
+                if (keys.has(key)) return;
+                keys.add(key);
+            }
+        }
+        return value;
+    } catch {
+        return undefined;
+    }
+}
+
+function plainField(value: unknown): value is string {
+    return typeof value === "string" && !!value && value === value.trim() && !invisibleInput.test(value);
+}
+
+function permissionTarget(fields: Record<string, unknown>, search: boolean): string {
+    if (!search) {
+        const paths = pathFields.filter((key) => Object.hasOwn(fields, key));
+        const path = fields[paths[0]];
+        return paths.length === 1 && plainField(path) ? path : "";
+    }
+    const { pattern, path, glob } = fields;
+    if (
+        !plainField(pattern) ||
+        Object.keys(fields).some((key) => !["pattern", "path", "glob"].includes(key) || !plainField(fields[key])) ||
+        pattern.includes(" in ") ||
+        pattern.includes(" (glob ") ||
+        (typeof path === "string" && path.includes(" (glob "))
+    )
+        return "";
+    return pattern + (path ? ` in ${path}` : "") + (glob ? ` (glob ${glob})` : "");
+}
+
+function visibleRawInput(input: string): string {
+    return input.replace(new RegExp(invisibleInput.source, "gu"), (value) =>
+        value
+            .split("")
+            .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+            .join(""),
+    );
+}
+
 export function permissionCardDetails(event: JournalEvent) {
     const prompt = permissionPrompt(event);
     if (!prompt) return;
@@ -52,10 +109,24 @@ export function permissionCardDetails(event: JournalEvent) {
     const structured = isObject(input) || Array.isArray(input) ? JSON.stringify(input) : text;
     const line = isObject(input) ? asString(input.command) : text;
     const hasStructured = shell && typeof input === "string" ? !!text.trim() : !emptyInput.test(structured.trim());
+    const search = tool === "Glob" || tool === "Grep";
+    const raw = hasStructured ? structured : emptyInput.test(rawInput.trim()) ? "" : rawInput;
+    const canSummarize = search || fileTools.has(tool);
+    const fields = canSummarize ? (isObject(input) ? input : permissionInputObject(raw)) : undefined;
+    const target = fields ? permissionTarget(fields, search) : "";
+    const showRaw = canSummarize && !!raw && !target;
     return {
         title: `Allow ${permissionToolName(tool, true) || "this request"}?`,
         command: shell ? (line.trim() ? line : rawInput.trim() ? rawInput : "") : "",
-        details: hasStructured ? structured : emptyInput.test(rawInput.trim()) ? "" : asString(event.payload.question),
+        target,
+        details: showRaw
+            ? visibleRawInput(raw)
+            : hasStructured
+              ? structured
+              : raw
+                ? asString(event.payload.question)
+                : "",
+        showRaw,
     };
 }
 

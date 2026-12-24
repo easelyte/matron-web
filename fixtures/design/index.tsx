@@ -2888,6 +2888,14 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
             ["Glob", "{}"],
             ["Bash", "[ ]"],
         ];
+        if (params.has("permissionTargets")) {
+            tools.push(
+                ["Read", JSON.stringify({ file_path: "docs/" + "unbroken".repeat(12) + ".md" })],
+                ["Read", JSON.stringify({ file_path: "docs/no\rtes.md", limit: 10 })],
+                ["Grep", JSON.stringify({ pattern: "release.*", path: "docs" })],
+                ["Grep", JSON.stringify({ pattern: "release.*", path: "docs", type: "md" })],
+            );
+        }
         return {
             events: tools.map(([tool, input], index) => ({
                 seq: index + 1,
