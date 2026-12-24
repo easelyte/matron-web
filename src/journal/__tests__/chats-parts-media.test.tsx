@@ -259,9 +259,6 @@ it("draws the new strip as semantic chips and switches the read-only pane", asyn
     expect(container.querySelector(".mj_SubagentStripLabel")?.textContent).toBe("Sub-agents");
     await act(async () => chip.click());
     expect(container.querySelector(".mj_SubChatPane_state")?.textContent).toContain("Read-only");
-    expect(
-        container.querySelector('.mj_SubChatPane_title [data-provider="openai"] .mn_HelperGlyph_running'),
-    ).not.toBeNull();
     expect(container.querySelector(".mn_HelperSwitch button")?.getAttribute("aria-current")).toBe("true");
     expect(container.querySelector(".mn_HelperSwitch button")?.getAttribute("aria-label")).toMatch(/running/i);
     expect(container.querySelector('.mn_HelperSwitch [data-provider="openai"] .mn_HelperGlyph_running')).not.toBeNull();

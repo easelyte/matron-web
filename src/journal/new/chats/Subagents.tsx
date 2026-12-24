@@ -71,16 +71,13 @@ function RunningArc(): React.ReactElement {
 export function HelperGlyph({
     child,
     client,
-    model,
 }: {
     child: Conversation;
-    client?: Pick<HelperEventSource, "cachedSessionStatus">;
-    model?: string;
+    client: Pick<HelperEventSource, "cachedSessionStatus">;
 }): React.ReactElement {
     const status = subagentStatus(child);
     const provider =
-        helperProvider(model ?? client?.cachedSessionStatus?.(child.id)?.model, child.agent_kind) ??
-        childProvider(child);
+        helperProvider(client.cachedSessionStatus?.(child.id)?.model, child.agent_kind) ?? childProvider(child);
     const glyph = (
         <span className={`mn_HelperGlyph mn_HelperGlyph_${status}`} aria-hidden="true">
             {status === "running" && <RunningArc />}
@@ -227,7 +224,7 @@ export function HelperPaneHeader({
             <header className="mj_SubChatPane_header">
                 <div className="mj_SubChatPane_heading">
                     <h2 className="mj_SubChatPane_title">
-                        {child ? <HelperGlyph child={child} model={model} /> : <V6Icon name="branch" />}
+                        <V6Icon name="branch" />
                         <span className="mj_SubChatPane_titleText">{title}</span>
                     </h2>
                     <span className="mj_SubChatPane_state">
