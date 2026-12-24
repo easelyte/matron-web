@@ -2705,9 +2705,12 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-status-failed);
 }
 [data-look="new"] .mn_HelperGlyph_running {
-    box-sizing: border-box;
-    border-radius: 50%;
-    border: 2px solid var(--matron-status-working);
+    color: var(--matron-status-working);
+}
+@media (prefers-reduced-motion: no-preference) {
+    [data-look="new"] .mn_HelperGlyph_running svg {
+        animation: mn-ring-spin var(--matron-duration-running-ring-seconds) linear infinite;
+    }
 }
 [data-look="new"] .mn_HelperGlyph_idle,
 [data-look="new"] .mn_HelperGlyph_stopped {
@@ -2744,9 +2747,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_HelperProvider .mn_HelperGlyph svg {
     width: 8px;
     height: 8px;
-}
-[data-look="new"] .mn_HelperProvider .mn_HelperGlyph_running {
-    border-width: var(--matron-border-hair);
 }
 [data-look="new"] .mn_HelperProvider :is(.mn_HelperGlyph_idle, .mn_HelperGlyph_stopped) {
     background: var(--matron-text-tertiary);

@@ -28,6 +28,11 @@ const child: Conversation = {
 
 it.each([
     ["claude-opus-4-6", null, "anthropic"],
+    ["Fable-5", "codex", "anthropic"],
+    ["astra", "claude", "openai"],
+    ["gpt-5-sol", null, "openai"],
+    ["SOL", null, "openai"],
+    ["solar astral fables", null, undefined],
     ["Sonnet", null, "anthropic"],
     ["Haiku", null, "anthropic"],
     ["gpt-5-codex", null, "openai"],
@@ -39,6 +44,25 @@ it.each([
     [undefined, undefined, undefined],
 ] as const)("maps model %s and backend %s to %s", (model, kind, provider) => {
     expect(helperProvider(model, kind)).toBe(provider);
+});
+
+it.each([
+    ["parent:sub:codex-thread", null, "openai"],
+    ["parent:codex:run", null, "openai"],
+    ["parent:sub:a1234567890abcdef", null, "anthropic"],
+    ["parent:sub:codex-thread", "claude", "anthropic"],
+    ["parent:sub:unknown", null, null],
+    ["parent:sub:codex-", null, null],
+    ["other:sub:codex-thread", null, null],
+] as const)("uses only unambiguous child ids as a last resort (%s)", async (id, agent_kind, provider) => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const client = new MatronJournalClient();
+    const running = { ...child, id, agent_kind, session_state: "running" as const, session_outcome: null };
+    await act(async () => root.render(<HelperChip child={running} client={client} />));
+    expect(host.querySelector(".mn_HelperProvider")?.getAttribute("data-provider") ?? null).toBe(provider);
+    expect(host.querySelector(".mn_HelperGlyph_running path")?.getAttribute("d")).toBe("M8 1.8A6.2 6.2 0 0 1 14.2 8");
+    await act(async () => root.unmount());
 });
 
 it("uses the actual cached model and activity duration", async () => {
@@ -83,7 +107,7 @@ it.each([
             expect(slot?.firstElementChild?.outerHTML).toBe(expected);
             const badge = slot?.querySelector(`.mn_HelperGlyph_${status}`);
             expect(badge).not.toBeNull();
-            expect(badge?.querySelector("svg")?.classList.contains(`mj_V6Icon_${icon}`) ?? false).toBe(!!icon);
+            if (icon) expect(badge?.querySelector(`.mj_V6Icon_${icon}`)).not.toBeNull();
         }
         await act(async () => root.unmount());
     },

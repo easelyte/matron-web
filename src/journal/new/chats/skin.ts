@@ -113,7 +113,7 @@ export { QuietFold, SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCar
 export { EmptyState } from "../primitives/EmptyState";
 
 export { ReplyCard } from "./ReplyCard";
-export { HelperChip, HelperLabel, HelperPaneHeader, HelperPaneScrim } from "./Subagents";
+export { HelperGlyph, HelperChip, HelperLabel, HelperPaneHeader, HelperPaneScrim } from "./Subagents";
 export { StepsCard } from "./StepsBody";
 
 export { ChatMedia, AttachmentThumb, AttachmentRow } from "./ChatMedia";
