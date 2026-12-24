@@ -29,6 +29,7 @@ import {
     permissionReplyNotice,
     plainDuration,
     plainNotice,
+    quietReminder,
     slowTool,
 } from "./event-labels";
 import { stepsOf } from "../../turn-grouping";
@@ -73,6 +74,46 @@ export function quietSystemEvent(event: JournalEvent, structuredOnly = false): b
     );
 }
 
+// A notice can carry a message, task or title. Classify only the bridge's status,
+// both for the warning colour and for recovery instructions that break a fold.
+function noticeStatus(event: JournalEvent): string {
+    const body = asString(event.payload.body);
+    const notice = systemNotice(event);
+    if (!notice) return body;
+    const text = body.trim() || notice.summary;
+    const heading = noticeText(text);
+    // Words up to the last quote belong to someone else; a clipped quote runs to the end.
+    const unquoted = text.replace(/["“][\s\S]*["”]|["“][\s\S]*$/, "");
+    switch (notice.kind) {
+        case "reminder":
+            // Legacy timers report non-delivery after the entire (possibly multiline) quote.
+            return /^(?:Timer #-?\d+|Wake) fired, but /i.test(heading) ? unquoted : "";
+        case "routine":
+        case "alert":
+        case "control":
+            // The bridge names the routine, sender or request first, so only its glyph and own opening count.
+            if (/^\s*⚠/u.test(text)) return "failed";
+            return /^Routine (?:not delivered|missed)\b/i.exec(heading)?.[0] ?? "";
+        case "queue":
+            // A send lists the messages after its colon, including on the same line on older bridges.
+            return /^(?:Sending \d+ queued|Queued —|Delivered \d+|No queued)/i.test(heading) ? "" : unquoted;
+        case "resume":
+            return unquoted;
+        case "slow_tool":
+        case "spawn":
+        case "room":
+        case "room_message":
+            return "";
+        case "consent":
+        case "invite":
+        case "unseen":
+        case "handoff":
+            return heading.includes(" → ") ? "" : heading.split(/["“]|: | · | — /, 1)[0];
+        default:
+            return text;
+    }
+}
+
 /** A standalone tagged failure has no outcome card to supply its error tone. */
 export function quietNoticeFailure(event: JournalEvent, cutBackground = false): boolean {
     if (cutBackground && (recoveredNotice(event) || permissionReplyNotice(event))) return false;
@@ -83,19 +124,19 @@ export function quietNoticeFailure(event: JournalEvent, cutBackground = false): 
     // own words, which are not a failure report even when they mention one.
     if (event.payload.quietDone === true || kind === "slow_tool" || isRoomNoticeKind(kind)) return false;
     const body = asString(event.payload.body);
-    if (bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type)) return true;
+    if (["error", "failure"].includes(event.type)) return true;
     if (event.type === "routine" && routineNotice(event.payload)?.glyph === "warning") return true;
     if (event.type === "spawn_outcome" && spawnOutcomeKind(event.payload) === "failed") return true;
     // A spawn notice quotes the task, so its words say nothing about the outcome. Newer bridges set
     // failed (caught above); older ones lead a failed, declined or expired outcome with its glyph.
     if (kind === "spawn" && event.type === "text") return /^\s*(?:❌|🚫|⌛)/u.test(body);
-    return (
-        kind === "error" ||
-        kind === "failure" ||
-        (!!kind &&
-            /(?:^❌|\b(?:failed|failure|error|could not|cannot|not delivered|missed)\b)/i.test(
-                body + " " + notice?.summary,
-            ))
+    if (kind === "error" || kind === "failure") return true;
+    if (kind && kind !== "reminder" && body.startsWith("❌")) return true;
+    const status = noticeStatus(event);
+    if (bridgeTextKind(status) === "error") return true;
+    if (!notice) return false;
+    return /\b(?:failed|failure|error|could not|cannot|not delivered|missed|couldn['’]t (?:deliver|resume))\b/i.test(
+        status,
     );
 }
 
@@ -446,16 +487,18 @@ function foldBackground(
             continue;
         }
         if (cutBackground && !foldNotice && quietBackgroundCut(event)) continue;
+        // A due reminder is itself the message. Keep its disclosure when Quiet hides other notices.
+        const row = cutBackground && !failure && !event.payload.quietDone ? quietReminder(event) : event;
         if (!fold) {
             run = undefined;
-            events.push(savedMemory ? { ...event, payload: { ...event.payload, quietStandalone: true } } : event);
+            events.push(savedMemory ? { ...row, payload: { ...row.payload, quietStandalone: true } } : row);
             continue;
         }
         if (!run) {
             run = [];
             events.push(event);
         }
-        run.push(savedMemory ? { ...event, payload: { ...event.payload, quietDone: true } } : event);
+        run.push(savedMemory ? { ...row, payload: { ...row.payload, quietDone: true } } : row);
         folded.set(event.seq, run);
     }
     return { events, folded };
@@ -554,13 +597,12 @@ export function needsUser(event: JournalEvent, failed?: boolean, cutBackground =
     )
         return false;
     const actionable = /try again|start a new session|(?:message|answer) not delivered/i;
-    const body = asString(event.payload.body);
+    const body = noticeStatus(event);
     return (
         event.payload.awaiting === "user" ||
         /https?:\/\/|\]\(/.test(body) ||
         actionable.test(body) ||
-        actionable.test(plainNotice(noticeText(body))) ||
-        actionable.test(plainNotice(systemNotice(event)?.summary || ""))
+        actionable.test(plainNotice(noticeText(body)))
     );
 }
 
