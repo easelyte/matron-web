@@ -343,7 +343,7 @@ test("permission titles use structured tools, legacy text or the plain details l
         options: permissionOptions,
         question: `🔐 Permission: Assistant wants to run Bash\n${command}`,
     });
-    expect(permissionCardDetails(bash)).toEqual({ title: "Allow a command?", command });
+    expect(permissionCardDetails(bash)).toMatchObject({ title: "Allow a command?", command });
     expect(
         permissionCardDetails({
             ...bash,
@@ -352,13 +352,124 @@ test("permission titles use structured tools, legacy text or the plain details l
                 question: `Your assistant wants to run a command.\n\nDetails:\nBash\n${command}`,
             },
         }),
-    ).toEqual({ title: "Allow a command?", command });
+    ).toMatchObject({ title: "Allow a command?", command });
     const input = '{"file_path":"/tmp/a.txt","content":"hi"}';
     const write = { ...bash.payload, question: "", permission: { tool: "Write", input } };
-    expect(permissionCardDetails({ ...bash, payload: write })).toEqual({ title: "Allow Write?", command: input });
+    expect(permissionCardDetails({ ...bash, payload: write })).toEqual({
+        title: "Allow Write?",
+        command: "",
+        target: "/tmp/a.txt",
+        details: input,
+        showRaw: false,
+    });
     const connector = { ...plain.payload, permission: { tool: permissionTool, input: "{}" } };
     expect(permissionCardDetails({ ...plain, payload: connector })?.command).toBe("");
     expect(permissionCardDetails({ ...plain, payload: { ...plain.payload, options: [] } })).toBeUndefined();
+});
+
+test.each(['{"file_path":"docs/release-notes.md"}', { file_path: "docs/release-notes.md" }])(
+    "keeps the structured file target when the question has prose (%j)",
+    (input) => {
+        const ask = event(2, "prompt", {
+            options: permissionOptions,
+            question: "Permission: Assistant wants to run Read\nPlease approve this read.",
+            permission: { tool: "Read", input },
+        });
+        expect(permissionCardDetails(ask)?.details).toContain(
+            typeof input === "string" ? input : JSON.stringify(input),
+        );
+    },
+);
+
+test.each([true, false])("shows the full [ ] command (structured input: %s)", (structured) => {
+    const ask = event(2, "prompt", {
+        options: permissionOptions,
+        question: "Permission: Assistant wants to run Bash\n[ ]",
+        permission: structured ? { tool: "Bash", input: "[ ]" } : undefined,
+    });
+    expect(permissionCardDetails(ask)?.command).toBe("[ ]");
+});
+
+test.each([
+    ["Read", { file_path: "docs/releases/2026/release-notes.md", limit: 10 }, "docs/releases/2026/release-notes.md"],
+    ["Read", { file_path: "docs/" + "unbroken".repeat(30) + ".md" }, "docs/" + "unbroken".repeat(30) + ".md"],
+    ["Write", { file_path: "docs/notes.md", content: "release notes" }, "docs/notes.md"],
+    ["Edit", { path: "docs/notes.md", old_string: "draft", new_string: "final" }, "docs/notes.md"],
+    ["NotebookEdit", { notebook_path: "notes.ipynb", cell_id: "one" }, "notes.ipynb"],
+    ["Grep", { path: "docs", pattern: "release.*" }, "release.* in docs"],
+    ["Grep", { glob: "*.md", pattern: "release.*" }, "release.* (glob *.md)"],
+    ["Grep", { path: "docs", glob: "*.md", pattern: "release.*" }, "release.* in docs (glob *.md)"],
+    ["Glob", { path: "docs", pattern: "**/*.md" }, "**/*.md in docs"],
+    ["Glob", { pattern: "**/*.md" }, "**/*.md"],
+] as const)("shows the full faithful target for %s with %j", (tool, input, target) => {
+    const ask = event(2, "prompt", { options: permissionOptions, permission: { tool, input } });
+    expect(permissionCardDetails(ask)).toMatchObject({ target, details: JSON.stringify(input) });
+});
+
+test("shows a faithful legacy target", () => {
+    const question = 'Permission: Assistant wants to run Read\n{"file_path":"docs/notes.md"}';
+    expect(permissionCardDetails(event(2, "prompt", { options: permissionOptions, question }))).toMatchObject({
+        target: "docs/notes.md",
+        details: question,
+    });
+});
+
+test.each([
+    ["no\rtes.md", "no\\rtes.md"],
+    ["no\ntes.md", "no\\ntes.md"],
+    ["no\u0085tes.md", "no\\u0085tes.md"],
+    ["no\u202etes.md", "no\\u202etes.md"],
+    ["no\u200btes.md", "no\\u200btes.md"],
+    ["no\ufe0ftes.md", "no\\ufe0ftes.md"],
+    [" notes.md", " notes.md"],
+    ["notes.md ", "notes.md "],
+])("shows the full raw input when a path contains %j", (path, escaped) => {
+    const ask = event(2, "prompt", {
+        options: permissionOptions,
+        permission: { tool: "Read", input: { file_path: path, limit: 10 } },
+    });
+    expect(permissionCardDetails(ask)).toMatchObject({
+        target: "",
+        details: `{"file_path":"${escaped}","limit":10}`,
+        showRaw: true,
+    });
+});
+
+test.each([
+    ["Grep", '{"pattern":"release.*","path":"docs","type":"md"}'],
+    ["Grep", '{"pattern":"release.*","path":"docs","-i":true}'],
+    ["Grep", '{"pattern":"release.*","path":" docs"}'],
+    ["Grep", '{"pattern":"release.*","glob":"*.md "}'],
+    ["Glob", '{"pattern":"**/*.md","exclude":["drafts"]}'],
+    ["Read", '{"file_path":" ","path":"docs/notes.md"}'],
+    ["Read", '{"file_path":"docs/notes.md","file_path":"docs/draft.md"}'],
+    ["Edit", '{"old_string":"draft","new_string":"final"}'],
+    ["Read", "invalid JSON"],
+])("shows the complete raw input for %s with %j", (tool, input) => {
+    const ask = event(2, "prompt", { options: permissionOptions, permission: { tool, input } });
+    expect(permissionCardDetails(ask)).toMatchObject({ target: "", details: input, showRaw: true });
+});
+
+test.each(["Delete", "CustomRead", permissionTool])("keeps details folded for %s", (tool) => {
+    const input = '{"path":"docs","pattern":"release.*"}';
+    const ask = event(2, "prompt", { options: permissionOptions, permission: { tool, input } });
+    expect(permissionCardDetails(ask)).toMatchObject({ target: "", details: input });
+    expect(permissionCardDetails(ask)?.showRaw).not.toBe(true);
+});
+
+test.each(["", "  ", "{}"])("omits a disclosure with empty input %j", (input) => {
+    const ask = event(2, "prompt", {
+        options: permissionOptions,
+        question: `Permission: Assistant wants to run Read\n${input}`,
+        permission: { tool: "Read", input },
+    });
+    expect(permissionCardDetails(ask)).toEqual({
+        title: "Allow Read?",
+        command: "",
+        target: "",
+        details: "",
+        showRaw: false,
+    });
 });
 
 describe.each(quietPlans)("%s Quiet bridge notices", (_view, plan) => {

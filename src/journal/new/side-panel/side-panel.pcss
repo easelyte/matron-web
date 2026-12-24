@@ -5,6 +5,58 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+/* Side panels share the row's frame when they lie over the chat. */
+.mj_App:has(> [data-look="new"]:is(.mj_ChatTasks, .mj_SubChatPane, .mn_FilePreview)[data-mode="over"]) {
+    position: relative;
+}
+
+[data-look="new"]:is(.mj_ChatTasks, .mj_SubChatPane, .mn_FilePreview)[data-mode="over"] {
+    position: absolute;
+    z-index: var(--matron-layer-preview);
+    inset-block: 0;
+    inset-inline: auto 0;
+    box-shadow: var(--matron-shadow-float);
+}
+
+/* Let the Chats list give way first when a panel needs room beside the conversation. */
+[data-shell="new"]:not([data-chat-list="hidden"])
+    .mj_App:has(> :is(.mn_FilePreview[data-mode="squeeze"], .mj_SubChatPane[data-mode="beside"]))
+    > .mj_Sidebar_outerWrapper {
+    flex-shrink: 1;
+    min-width: calc(var(--matron-width-rail) + var(--matron-width-preview-list-min));
+}
+
+[data-shell="new"]:not([data-chat-list="hidden"])
+    .mj_App:has(> :is(.mn_FilePreview[data-mode="squeeze"], .mj_SubChatPane[data-mode="beside"]))
+    > .mj_ChatView_wrapper {
+    min-width: var(--matron-width-preview-chat-min);
+}
+
+/* The panel's border is the line; the grip reaches across it. */
+[data-look="new"] :is(.mn_TaskSidebar_grip, .mn_FilePreview_grip, .mn_SidePanel_grip) {
+    position: absolute;
+    z-index: 1;
+    inset-block: 0;
+    inset-inline-start: calc(var(--matron-space-4) / -2);
+    width: var(--matron-space-4);
+    cursor: col-resize;
+    touch-action: none;
+}
+
+[data-look="new"]
+    :is(.mn_TaskSidebar_grip, .mn_FilePreview_grip, .mn_SidePanel_grip):is(:hover, :active, :focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(var(--matron-space-4) / 2 - var(--matron-border-hair));
+    width: calc(var(--matron-border-hair) * 2);
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] :is(.mn_TaskSidebar_grip, .mn_FilePreview_grip, .mn_SidePanel_grip):focus-visible {
+    outline: none;
+}
+
 /* Reading sheets share the same peek, safe-area padding and grabber below the side-panel step.
    Content-sized dialogs and full pages use their own layout. */
 @media (width < 1000px) {
@@ -104,7 +156,7 @@ Please see LICENSE files in the repository root for full details.
 /* The side panels beside a chat (side-panel.ts) share one X: round, the control height, a
    space-6 in from the panel's top right corner. Phones keep their sheets (and their own close). */
 @media (min-width: 1000px) {
-    :where([data-look="new"].mj_SubChatPane:not(.mj_SubChatPane_covering), [data-look="new"].mn_FilePreview) {
+    :where([data-look="new"].mj_SubChatPane[data-mode="beside"], [data-look="new"].mn_FilePreview) {
         position: relative;
     }
 

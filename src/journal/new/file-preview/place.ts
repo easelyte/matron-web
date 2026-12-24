@@ -10,12 +10,12 @@ import type { MatronJournalClient } from "../../client";
 /* Where the file preview panel goes, and the words in its header. Loaded with the panel only. */
 
 import { fileKindFromMime } from "../../types";
-import { belowSidePanelWidth } from "../side-panel/side-panel";
+import { belowSidePanelWidth, SIDE_PANEL_DEFAULT, SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN, splitMinimum } from "../shell/split";
 
-export const PREVIEW_MIN = 320;
-export const PREVIEW_MAX = 520;
-export const PREVIEW_DEFAULT = 380;
+export const PREVIEW_MIN = SIDE_PANEL_MIN;
+export const PREVIEW_MAX = SIDE_PANEL_MAX;
+export const PREVIEW_DEFAULT = SIDE_PANEL_DEFAULT;
 /** A PDF larger than this is not read for a preview; Open has it in full. */
 export const PDF_BYTES_MAX = 20 * 1024 * 1024;
 /** Under this window width the task sidebar always lies over the detail. */

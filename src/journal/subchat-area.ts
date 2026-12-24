@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { useLayoutEffect, useState } from "react";
 import { SIDE_BY_SIDE_MIN_WIDTH } from "./subtask";
+import { belowSidePanelWidth } from "./new/side-panel/breakpoint";
 
 /** Where the chat area is on screen: from the chat's left edge to the app's right edge. */
 export interface ChatArea {
@@ -14,10 +15,9 @@ export interface ChatArea {
     top: number;
     bottom: number;
     width: number;
-    /** `width` less a Markdown preview open at the right edge: the room the chat and the pane
-     *  share beside it. Only the pane's width is limited by it; whether the pane covers the chat
-     *  is decided from `width`, so opening a preview never flips the pane over the preview. */
+    /** The room the chat and the pane share, excluding any Markdown preview. */
     room: number;
+    windowWidth?: number;
 }
 
 /**
@@ -41,7 +41,6 @@ export function useChatArea(
             if (!appNode || !chatNode) return;
             const appRect = appNode.getBoundingClientRect();
             const chatRect = chatNode.getBoundingClientRect();
-            // A Markdown preview open beside them takes its own room from the chat and the pane.
             const preview = appNode.querySelector(".mj_MdPreview");
             const previewWidth = preview ? preview.getBoundingClientRect().width : 0;
             const rtl = getComputedStyle(appNode).direction === "rtl";
@@ -52,6 +51,7 @@ export function useChatArea(
                 bottom: Math.round(chatRect.bottom),
                 width,
                 room: Math.round(width - previewWidth),
+                windowWidth: window.innerWidth,
             };
             setArea((previous) =>
                 previous &&
@@ -59,7 +59,8 @@ export function useChatArea(
                 previous.top === next.top &&
                 previous.bottom === next.bottom &&
                 previous.width === next.width &&
-                previous.room === next.room
+                previous.room === next.room &&
+                previous.windowWidth === next.windowWidth
                     ? previous
                     : next,
             );
@@ -79,8 +80,5 @@ export function useChatArea(
 
 /** Whether the pane covers the chat rather than sitting beside it. Unmeasured counts as wide. */
 export function paneCoversChat(area: ChatArea | undefined, newLook = false): boolean {
-    return (
-        area !== undefined &&
-        (newLook ? window.innerWidth < 778 || area.width < 600 : area.width < SIDE_BY_SIDE_MIN_WIDTH)
-    );
+    return newLook ? belowSidePanelWidth() : area !== undefined && area.width < SIDE_BY_SIDE_MIN_WIDTH;
 }

@@ -9,12 +9,6 @@ Please see LICENSE files in the repository root for full details.
    it exists until a preview opens; every rule is scoped to the panel or to
    the row while it is open. Values the design has no token for yet are in the first block. */
 
-/* The row is the panel's frame while it lies over the detail. Beside a list, the list gives way
-   on its own as the detail narrows (ForYouScreen, ../shell/split.ts). */
-.mj_App:has(> [data-look="new"].mn_FilePreview[data-mode="over"]) {
-    position: relative;
-}
-
 [data-look="new"].mn_FilePreview {
     position: relative;
     display: flex;
@@ -28,40 +22,6 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     font-family: var(--mj-font-family-ui);
-}
-
-[data-look="new"].mn_FilePreview[data-mode="over"] {
-    position: absolute;
-    z-index: var(--matron-layer-preview);
-    inset-block: 0;
-    inset-inline: auto 0;
-    box-shadow: var(--matron-shadow-float);
-}
-
-/* SH-10: the panel's border is the line; the grip is an invisible hit area across it. */
-[data-look="new"] .mn_FilePreview_grip {
-    position: absolute;
-    z-index: 1;
-    inset-block: 0;
-    inset-inline-start: calc(var(--matron-space-4) / -2);
-    width: var(--matron-space-4);
-    cursor: col-resize;
-    touch-action: none;
-}
-
-[data-look="new"] .mn_FilePreview_grip:hover::after,
-[data-look="new"] .mn_FilePreview_grip:active::after,
-[data-look="new"] .mn_FilePreview_grip:focus-visible::after {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: calc(var(--matron-space-4) / 2 - var(--matron-border-hair));
-    width: calc(var(--matron-border-hair) * 2);
-    background: var(--matron-accent-fill);
-}
-
-[data-look="new"] .mn_FilePreview_grip:focus-visible {
-    outline: none;
 }
 
 [data-look="new"] .mn_FilePreview_body {
@@ -114,22 +74,6 @@ Please see LICENSE files in the repository root for full details.
     width: 100%;
     border-radius: var(--matron-radius-chip);
     box-shadow: 0 0 0 var(--matron-border-hair) var(--matron-line-default);
-}
-
-/* Let the new Chats list give way before the conversation, only while a preview is beside it.
-   The saved list preference is unchanged. Match the minimums in shell/split.ts. */
-
-[data-shell="new"]:not([data-chat-list="hidden"])
-    .mj_App:has(> .mn_FilePreview[data-mode="squeeze"])
-    > .mj_Sidebar_outerWrapper {
-    flex-shrink: 1;
-    min-width: calc(var(--matron-width-rail) + var(--matron-width-preview-list-min));
-}
-
-[data-shell="new"]:not([data-chat-list="hidden"])
-    .mj_App:has(> .mn_FilePreview[data-mode="squeeze"])
-    > .mj_ChatView_wrapper {
-    min-width: var(--matron-width-preview-chat-min);
 }
 
 [data-look="new"] .mn_FilePreview_body > .mn_EmptyState {
