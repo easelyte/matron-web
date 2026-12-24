@@ -415,11 +415,17 @@ describe("new For you screen", () => {
         expect(container.querySelector('input[type="search"]')!.getAttribute("placeholder")).toBe("Search For you");
     });
 
-    it("never shows two buttons in a row, and fills only the recommended one", () => {
+    it("shows at most one button per row and tints the recommendation", () => {
         renderState("list");
         for (const row of rows()) expect(row.querySelectorAll(".mn_PillButton").length).toBeLessThanOrEqual(1);
         const row106 = rows().find((row) => row.dataset.num === "106")!;
-        expect(row106.querySelector(".mn_PillButton")!.className).toContain("mn_PillButton_filled");
+        expect(row106.querySelector(".mn_PillButton")!.className).toContain("mn_PillButton_recommended");
+        for (const num of ["101", "105"]) {
+            const button = rows()
+                .find((row) => row.dataset.num === num)!
+                .querySelector(".mn_PillButton");
+            expect(button?.classList.contains("mn_PillButton_filled")).toBe(true);
+        }
         act(() => root.unmount());
         root = createRoot(container);
         renderState("no-recommendation");

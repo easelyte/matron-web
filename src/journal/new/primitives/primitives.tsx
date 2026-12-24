@@ -70,12 +70,14 @@ export function CountBadge({
 
 /* ---------- Pills ---------- */
 
-/** The row button: one filled (recommended) or outline action, 24 high. */
+/** A 24-high action, with a tint for a recommended answer. */
 export function PillButton({
     variant = "filled",
     className,
     ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "filled" | "outline" }): React.ReactElement {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    variant?: "filled" | "outline" | "recommended";
+}): React.ReactElement {
     return <button type="button" className={cx("mn_PillButton", `mn_PillButton_${variant}`, className)} {...props} />;
 }
 

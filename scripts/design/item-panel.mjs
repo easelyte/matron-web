@@ -196,10 +196,19 @@ try {
                     await style(card + " > .mj_TrackerActions", "gap", "6px");
                     await style(card + " > .mj_TrackerActions", "borderTopWidth", "1px");
                     await style(card + " .mj_TrackerAction", "height", phone ? "44px" : "32px");
-                    await style(
-                        card + " .mj_TrackerAction",
-                        "backgroundColor",
-                        theme === "light" ? "rgb(10, 96, 109)" : "rgb(110, 205, 220)",
+                    const options = panel.locator(card + " .mj_TrackerAction");
+                    check(
+                        label + " plain quick replies",
+                        await options.evaluateAll(
+                            (buttons) =>
+                                buttons.length === 2 &&
+                                buttons.every((button) => {
+                                    const style = getComputedStyle(button);
+                                    return (
+                                        style.color === getComputedStyle(buttons[0]).color && style.boxShadow === "none"
+                                    );
+                                }),
+                        ),
                     );
                     await style(card + " .mj_TrackerAction", "borderRadius", "8px");
                     const panelStyle = await panel.evaluate((e) => ({

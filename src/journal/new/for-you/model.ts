@@ -61,7 +61,7 @@ export interface ForYouItem {
     /** The comment that asks `options`, when the newest set is a follow-up's rather than the item's own;
      *  a tap answers that comment (`reply_to`). Absent when the item's own set is the live one. */
     replyTo?: string;
-    /** Index of the recommended option; null means none is recommended; absent means the first. */
+    /** Index of the recommended option; null or absent means none is recommended. */
     recommendedIndex?: number | null;
     /** Open but already answered by the user: listed under Done, with no button. */
     answered?: boolean;
@@ -86,7 +86,7 @@ export function consentChoices(item: ForYouItem): { yes?: string; no?: string } 
 
 export interface RowButton {
     label: string;
-    filled: boolean;
+    variant: "filled" | "outline" | "recommended";
 }
 
 export interface ForYouRow {
@@ -128,13 +128,13 @@ function firstLine(text: string): string {
 export function rowButton(item: ForYouItem): RowButton | null {
     if (!item.open || item.spare || item.answered) return null;
     const consent = consentChoices(item);
-    if (consent) return consent.yes ? { label: consent.yes, filled: true } : null;
-    if (item.kind === "notice") return item.needsYou ? { label: "Seen", filled: true } : null;
+    if (consent) return consent.yes ? { label: consent.yes, variant: "filled" } : null;
+    if (item.kind === "notice") return item.needsYou ? { label: "Seen", variant: "filled" } : null;
     const options = item.options ?? [];
     if ((item.kind === "question" || item.kind === "decision") && options.length > 0) {
-        const index = item.recommendedIndex === undefined ? 0 : item.recommendedIndex;
-        if (index === null || index < 0 || index >= options.length) return { label: options[0], filled: false };
-        return { label: options[index], filled: true };
+        const index = item.recommendedIndex;
+        if (index == null || !options[index]) return { label: options[0], variant: "outline" };
+        return { label: options[index], variant: "recommended" };
     }
     return null;
 }
@@ -288,7 +288,6 @@ export function fromTrackerItem(
         spare,
         options: answers.options,
         replyTo: answers.replyTo,
-        // The agent's recommended answer fills the row button; without one the first option does.
         recommendedIndex: answers.recommended ? answers.options?.indexOf(answers.recommended) : undefined,
         needsDetail: item.step_up === true || answers.multiSelect,
         consentAnswers: approval ? rowConsentAnswers(item) : undefined,

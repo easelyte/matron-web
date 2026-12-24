@@ -131,12 +131,24 @@ export const GALLERY: GalleryEntry[] = [
         states: [
             {
                 id: "filled",
-                title: "Filled (recommended)",
+                title: "Filled",
                 render: () => (
                     <Row>
                         <PillButton>Keep it here</PillButton>
                         <PillButton>Approve</PillButton>
                         <PillButton>Seen</PillButton>
+                    </Row>
+                ),
+            },
+            {
+                id: "recommended",
+                title: "Recommended",
+                render: () => (
+                    <Row>
+                        <PillButton variant="recommended">Keep it here</PillButton>
+                        <PillButton variant="outline" className="mn_PillButton_answer">
+                            Move it
+                        </PillButton>
                     </Row>
                 ),
             },

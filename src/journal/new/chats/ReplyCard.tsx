@@ -298,10 +298,16 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                                     Choose answers
                                 </button>
                             )}
-                            {actions.map((label, index) => (
+                            {actions.map((label) => (
                                 <button
                                     key={label}
-                                    className={index === 0 ? "mj_ReplyCard_primary" : undefined}
+                                    className={`mj_ReplyCard_option${
+                                        kind === "notice" && label === "Seen"
+                                            ? " mj_ReplyCard_primary"
+                                            : label === live?.recommended
+                                              ? " mj_ReplyCard_recommended"
+                                              : ""
+                                    }`}
                                     type="button"
                                     disabled={busy}
                                     onClick={() => void write(label)}

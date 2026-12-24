@@ -163,6 +163,7 @@ import type {
     JournalEvent,
     Session,
     SessionShare,
+    TrackerComment,
     TrackerItem,
 } from "../../src/journal/types";
 import "../../src/design/matron-tokens.css";
@@ -216,6 +217,7 @@ interface DesignState {
     query: string;
     selected_id: number | null;
     item_ids: number[];
+    overrides?: FixtureState["overrides"];
 }
 
 /**
@@ -338,6 +340,7 @@ export function toTrackerItem(d: DesignItem, order: number, ctx: MapContext): Tr
         attachments: d.attachments ?? [],
         has_image: d.has_image ?? false,
         ...(actions ? { actions, chosen_action: null } : {}),
+        recommended_action: d.recommended_index == null ? null : d.options?.[d.recommended_index],
         ...(d.kind === "approval" ? { consent: "spawn" } : {}),
     } as TrackerItem;
 }
@@ -1356,6 +1359,13 @@ function mountChats(): void {
               ...chatsDemoItems(),
               ...(params.get("taskList") === "1" && !queuedTask ? chatsDemoTasks() : []),
           ];
+    if (taskRows && params.has("recommend")) {
+        const question = taskItems.find(({ num }) => num === 53);
+        if (question) {
+            question.actions = ["Review now", "Review later"];
+            question.recommended_action = "Review now";
+        }
+    }
     if (secretState) {
         Object.assign(taskItems[0], { origin_convo_id: selected }, secretItem);
         stubSecretViewer(CHATS_DEMO_NOW);
@@ -2210,8 +2220,12 @@ function mountChats(): void {
             });
         }
         const mode = lane ? "long" : params.get("replyCards");
+        const approvalFollowUp = params.has("approval-follow-up");
         const item = {
             ...chatsDemoItems()[0],
+            ...(approvalFollowUp
+                ? { labels: ["consent"], actions: ["Approve", "Decline"], recommended_action: "Approve" }
+                : {}),
             ...(params.has("taskBox") ? { body: TASK_LIST } : {}),
             ...(mode === "closed" ? { state: "closed" as const, resolution: "answered" as const, awaiting: null } : {}),
             title:
@@ -2260,7 +2274,9 @@ function mountChats(): void {
                       : [],
             created_at: CHATS_DEMO_NOW,
             actions: ["Approve", "Wait"],
-            chosen_action: mode === "answered" ? "Approve" : null,
+            recommended_action: approvalFollowUp ? "Wait" : params.has("recommend") ? "Approve" : null,
+            chosen_action: mode === "answered" || params.has("chosen") ? "Approve" : null,
+            retired: params.has("chosen"),
         };
         client.readItem = async (num) => {
             if (secretState) return { item: { ...taskItems[0], num }, comments: [] };
@@ -3137,6 +3153,10 @@ async function mountScreen(): Promise<void> {
             recommended_index: 0,
         }));
     }
+    for (const { item_id, recommended_index } of st.overrides ?? []) {
+        const item = data.items.find(({ id }) => id === item_id);
+        if (item) item.recommended_index = recommended_index;
+    }
     const now = Date.parse(st.clock.now);
     if (Math.abs(Date.now() - now) > 60_000) {
         // The driver freezes the clock; a free-running clock means ages drift between runs.
@@ -3176,6 +3196,42 @@ async function mountScreen(): Promise<void> {
         client.readItem = async (num) => {
             const item = byNum.get(num);
             return item ? { item, comments: [] } : null;
+        };
+    } else if (params.has("answer-rows")) {
+        const followUp = params.get("answer-rows") === "follow-up";
+        client.readItem = async (num) => {
+            if (num !== 102 && (num !== 106 || followUp)) return null;
+            const item = byNum.get(num);
+            const source = data.items.find(({ id }) => id === num);
+            if (!item || !source) return null;
+            const comments: TrackerComment[] =
+                fixtureTrackerItem(data as unknown as FixtureItems, num)?.comments.map((comment) => ({
+                    ...comment,
+                    item_id: item.id,
+                })) ?? [];
+            if (num === 102) {
+                comments.push({
+                    id: "fixture-answer-row-reply",
+                    item_id: item.id,
+                    author: "agent",
+                    device_id: item.origin_device_id,
+                    kind: "comment",
+                    body: followUp ? "We can try a pilot first. Which approach should we take?" : source.latest_message,
+                    attachments: [],
+                    created_at: now - 60_000,
+                    ...(followUp
+                        ? { actions: ["Roll out to everyone", "Pilot first"], recommended_action: "Pilot first" }
+                        : {}),
+                });
+            } else {
+                // In this scenario the last agent reply re-offers the options after the user's question.
+                const latest = comments.at(-1);
+                if (latest) {
+                    latest.actions = item.actions;
+                    latest.recommended_action = item.recommended_action;
+                }
+            }
+            return { item, comments };
         };
     }
     if (params.has("edge-nav"))
@@ -3336,7 +3392,8 @@ async function mountScreen(): Promise<void> {
         if (codeOverflow || (answerCase && answerBodies[answerCase])) {
             const body = codeOverflow ? overflowMarkdown(codeOverflow) : answerBodies[answerCase!];
             const opening = !codeOverflow && params.get("answer-at") === "opening";
-            const actions = codeOverflow ? [] : ["Keep it", "Split it"];
+            const approvalFollowUp = params.has("approval-follow-up");
+            const actions = codeOverflow ? [] : approvalFollowUp ? ["Approve", "Wait"] : ["Keep it", "Split it"];
             tracker.trackerItem = {
                 item: {
                     ...selectedItem,
@@ -3358,6 +3415,7 @@ async function mountScreen(): Promise<void> {
                               attachments: [],
                               created_at: now - 60_000,
                               actions,
+                              ...(approvalFollowUp ? { recommended_action: "Wait" } : {}),
                           },
                       ],
             };

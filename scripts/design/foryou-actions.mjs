@@ -152,7 +152,8 @@ try {
             for (const key of ["clean", "comments", "accessible", "capped", "previewEllipsis", "metaEllipsis"])
                 check(row[key], width + " row " + i + ": " + key);
             if (i === 1) check(row.truncated, width + ": long action ellipsis");
-            for (const [key, want] of Object.entries(reference[width])) {
+            for (const [key, prototypeValue] of Object.entries(reference[width])) {
+                const want = key === "fontWeight" ? 600 : prototypeValue;
                 if (key === "width" && i === 1) continue;
                 if (narrow && ["right", "center", "rowHeight", "gap"].includes(key)) continue;
                 const tolerance = key === "width" ? 3 : 0.5;

@@ -275,6 +275,17 @@ function resolveColours(measures, roles, metrics, platform) {
     for (const [rule, ms] of Object.entries(measures)) {
         for (const [name, v] of Object.entries(ms)) {
             if (!v || typeof v !== "object" || !("colour" in v)) continue;
+            if (rule === "FY-11" && name === "recommended.fill") {
+                const accent = rgba(roles["accent.fill"]);
+                const tint = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+) \/ 0\.14\)$/.exec(v.colour);
+                ms[name] =
+                    tint &&
+                    accent &&
+                    tint.slice(1).every((channel, i) => Math.round(Number(channel) * 255) === accent[i])
+                        ? "accent.tint"
+                        : `unresolved ${v.colour}`;
+                continue;
+            }
             const got = rgba(v.colour);
             const matches = Object.entries(roles)
                 .filter(([, value]) => got && same("colour", v.colour, value))
@@ -299,6 +310,19 @@ async function main() {
     const dir = path.join(OUT, "new", "fidelity");
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
+    // The pinned metrics describe a solid recommendation. Keep the rest of the reference intact.
+    for (const platform of Object.keys(sizes)) {
+        metrics.rules["FY-10"].measures["button.weight"][platform] = 600;
+        metrics.rules["FY-11"].measures["recommended.fill"][platform] = "accent.tint";
+        metrics.rules["FY-11"].measures["recommended.text"][platform] = "accent.fill";
+        metrics.rules["FY-11"].measures["recommended.filled"][platform] = false;
+    }
+    const reference = path.join(dir, "reference");
+    const compare = path.join(reference, "tools", "fidelity", "compare.py");
+    fs.mkdirSync(path.dirname(compare), { recursive: true });
+    fs.mkdirSync(path.join(reference, "frames"), { recursive: true });
+    fs.copyFileSync(path.join(DESIGN, "tools", "fidelity", "compare.py"), compare);
+    fs.writeFileSync(path.join(reference, "frames", "metrics.json"), JSON.stringify(metrics));
     const { server, base } = await serve();
     const browser = await chromium.launch();
     let off = 0;
@@ -314,7 +338,8 @@ async function main() {
                 for (const state of STATES) {
                     if (state === "row-menu" && platform === "iphone") continue;
                     const st = readJson(path.join(DESIGN, "fixtures", "for-you", `state-${state}.json`));
-                    const url = `${base}/?screen=for-you&state=${state}&theme=${theme}&platform=${platform}&look=new&look.for-you=new`;
+                    const answerRows = state === "list" || state === "no-recommendation" ? "&answer-rows=1" : "";
+                    const url = `${base}/?screen=for-you&state=${state}&theme=${theme}&platform=${platform}&look=new&look.for-you=new${answerRows}`;
                     const { context, page } = await openPage(browser, {
                         viewport: sizes[platform],
                         now: st.clock.now,
@@ -339,18 +364,9 @@ async function main() {
                 fs.writeFileSync(file, JSON.stringify(measures, null, 1) + "\n");
                 let report;
                 try {
-                    report = execFileSync(
-                        "python3",
-                        [
-                            path.join(DESIGN, "tools", "fidelity", "compare.py"),
-                            file,
-                            "--platform",
-                            platform,
-                            "--theme",
-                            theme,
-                        ],
-                        { encoding: "utf8" },
-                    );
+                    report = execFileSync("python3", [compare, file, "--platform", platform, "--theme", theme], {
+                        encoding: "utf8",
+                    });
                 } catch (err) {
                     report = String(err.stdout ?? err);
                     off++;

@@ -332,7 +332,10 @@ export function WaitingCard({
                             {options.map((label) => (
                                 <PillButton
                                     key={label}
-                                    variant={label === ask.recommended ? "filled" : "outline"}
+                                    className={ask.notice ? undefined : "mn_PillButton_answer"}
+                                    variant={
+                                        ask.notice ? "filled" : label === ask.recommended ? "recommended" : "outline"
+                                    }
                                     disabled={sending}
                                     onClick={() => onAnswer?.(ask, label)}
                                 >

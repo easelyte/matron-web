@@ -96,6 +96,7 @@ import {
     approvalKeyNote,
     APPROVE_ON_DEVICE,
     isConsentItem,
+    isAffirmativeAnswer,
     isRouteElsewhere,
     itemStatusText,
     needsApprovalKey,
@@ -377,7 +378,7 @@ function CommentActions({
     const gated = actions.filter((label) => needsApprovalKey(item, label, comment));
     // A button that needs the approval key is tapped here only when this browser's passkey may sign it.
     const byPasskey = gated.length > 0 && passkeyAnswers(gate, { item, comment });
-    // The agent's pick is the primary button until the user has answered.
+    // The recommendation is visible until the user has answered.
     const recommended = readOnly || comment.chosen_action ? null : recommendedAction(comment, actions);
     const reason = recommended ? recommendedReason(comment, actions) : null;
     return (
@@ -434,6 +435,7 @@ function ItemActions({
     item,
     actions,
     chosen,
+    primary,
     disabled,
     readOnly = false,
     superseded = false,
@@ -443,6 +445,7 @@ function ItemActions({
         Pick<TrackerItem, "title" | "body" | "retired" | "recommended_action" | "recommended_reason" | "multi_select">;
     actions: string[];
     chosen: string | null;
+    primary?: string;
     disabled: boolean;
     /** Shown as a record (the new look's earlier sets): nothing can be tapped and no key note. */
     readOnly?: boolean;
@@ -460,8 +463,8 @@ function ItemActions({
     const gated = actions.filter((label) => needsApprovalKey(item, label));
     const decline = actions.find((label) => !gated.includes(label) && /^(decline|deny|reject|no)$/i.test(label));
     const byPasskey = gated.length > 0 && passkeyAnswers(gate, { item, comment: null });
-    // The agent's pick is the primary button until the user has answered.
-    const recommended = readOnly || chosen ? null : recommendedAction(item, actions);
+    // The recommendation is visible until the user has answered.
+    const recommended = readOnly || chosen || primary ? null : recommendedAction(item, actions);
     const reason = recommended ? recommendedReason(item, actions) : null;
     return (
         <>
@@ -492,7 +495,7 @@ function ItemActions({
                         <button
                             key={label}
                             type="button"
-                            className={`mj_TrackerAction${isChosen ? " mj_TrackerAction_chosen" : ""}${label === recommended ? " mj_TrackerAction_recommended" : ""}`}
+                            className={`mj_TrackerAction${isChosen ? " mj_TrackerAction_chosen" : !readOnly && !chosen && label === primary ? " mj_TrackerAction_affirmative" : ""}${label === recommended ? " mj_TrackerAction_recommended" : ""}`}
                             aria-pressed={isChosen}
                             disabled={
                                 disabled ||
@@ -2993,6 +2996,15 @@ function ItemThread({
                         item={item}
                         actions={offeredActions}
                         chosen={chosenAction}
+                        primary={
+                            variant !== "new"
+                                ? undefined
+                                : headKind === "approval"
+                                  ? offeredActions.find(isAffirmativeAnswer)
+                                  : item.kind === "notice"
+                                    ? "Seen"
+                                    : undefined
+                        }
                         disabled={busy}
                         readOnly={isRecord(item.id)}
                         superseded={isSuperseded(item.id)}

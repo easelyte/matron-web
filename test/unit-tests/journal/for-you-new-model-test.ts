@@ -73,7 +73,14 @@ describe("new For you against the design fixtures", () => {
 
             const byNum = new Map(shown.map((item) => [item.num, item]));
             for (const expected of state.expect.rows) {
-                const row = toRow(byNum.get(expected.id)!, NOW);
+                const item = byNum.get(expected.id)!;
+                const row = toRow(item, NOW);
+                const { button_filled, button, ...copy } = expected;
+                const variant = !button_filled
+                    ? "outline"
+                    : item.kind === "approval" || item.kind === "notice"
+                      ? "filled"
+                      : "recommended";
                 expect({
                     id: row.num,
                     title: row.title,
@@ -81,9 +88,8 @@ describe("new For you against the design fixtures", () => {
                     time: row.time,
                     meta: [String(row.num), ...row.meta],
                     mission: row.mission ?? null,
-                    button: row.button?.label ?? null,
-                    button_filled: row.button ? row.button.filled : null,
-                }).toEqual(expected);
+                    button: row.button,
+                }).toEqual({ ...copy, button: button === null ? null : { label: button, variant } });
             }
         });
     }
@@ -100,9 +106,13 @@ describe("new For you rules", () => {
 
     it("draws no recommendation as an outline on the first option", () => {
         const base = fromFixture(ITEMS.items.find((i) => i.id === 106)!);
-        expect(rowButton(base)).toEqual({ label: "Keep it here", filled: true });
-        expect(rowButton({ ...base, recommendedIndex: null })).toEqual({ label: "Keep it here", filled: false });
-        expect(rowButton({ ...base, recommendedIndex: 1 })).toEqual({ label: "Split it out", filled: true });
+        expect(rowButton(base)).toEqual({ label: "Keep it here", variant: "recommended" });
+        expect(rowButton({ ...base, recommendedIndex: null })).toEqual({ label: "Keep it here", variant: "outline" });
+        expect(rowButton({ ...base, recommendedIndex: undefined })).toEqual({
+            label: "Keep it here",
+            variant: "outline",
+        });
+        expect(rowButton({ ...base, recommendedIndex: 1 })).toEqual({ label: "Split it out", variant: "recommended" });
     });
 
     it("maps a live tracker item: consent is an approval, notices close as Seen, spare tasks queue", () => {
@@ -141,7 +151,7 @@ describe("new For you rules", () => {
             mission: { num: 21, name: "Demo" },
         });
         expect(toRow(mapped, 1).latestMessage).toBe("First line");
-        expect(toRow(mapped, 1).button).toEqual({ label: "Approve", filled: true });
+        expect(toRow(mapped, 1).button).toEqual({ label: "Approve", variant: "filled" });
 
         const seen = fromTrackerItem({
             ...item,

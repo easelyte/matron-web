@@ -60,7 +60,7 @@ function menuLabels(item: ForYouItem): string[] {
 describe("consent rows use the item's own answers", () => {
     it("shows the item's affirmative answer, not a fixed Approve", () => {
         const item = fromTrackerItem(consent({ actions: ["Accept", "Decline"] }));
-        expect(rowButton(item)).toEqual({ label: "Accept", filled: true });
+        expect(rowButton(item)).toEqual({ label: "Accept", variant: "filled" });
         expect(menuLabels(item)[0]).toBe("Decline");
     });
 
@@ -80,7 +80,7 @@ describe("consent rows use the item's own answers", () => {
     it("keeps Approve on the design fixtures' approvals", () => {
         const screen = fixtureScreen(ITEMS, state("list"));
         const approval = screen.items.find((item) => item.num === 101)!;
-        expect(rowButton(approval)).toEqual({ label: "Approve", filled: true });
+        expect(rowButton(approval)).toEqual({ label: "Approve", variant: "filled" });
     });
 });
 

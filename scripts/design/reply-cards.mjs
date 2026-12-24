@@ -50,7 +50,6 @@ const colors = {
         card: "rgb(255, 255, 255)",
         line: "rgb(216, 209, 197)",
         accent: "rgb(10, 96, 109)",
-        on: "rgb(255, 255, 255)",
         raised: "rgb(255, 255, 255)",
         buttonBorder: "color(srgb 0.105882 0.0941176 0.0823529 / 0.18)",
         fieldBorder: "color(srgb 0.105882 0.0941176 0.0823529 / 0.34)",
@@ -63,7 +62,6 @@ const colors = {
         card: "rgb(28, 36, 49)",
         line: "rgb(44, 54, 70)",
         accent: "rgb(110, 205, 220)",
-        on: "rgb(22, 24, 26)",
         raised: "rgb(38, 49, 67)",
         buttonBorder: "color(srgb 0.901961 0.917647 0.945098 / 0.18)",
         fieldBorder: "color(srgb 0.901961 0.917647 0.945098 / 0.34)",
@@ -80,12 +78,11 @@ function textStyle(m, size, weight, color) {
 function button(m, c, kind, phone) {
     near(m.height, 32, "button height");
     near(m.px, 8, "button padding");
-    textStyle(m, 12, "500", kind === "primary" ? c.on : kind === "text" ? c.accent : c.ink);
+    textStyle(m, 12, kind === "option" ? "600" : "500", kind === "text" ? c.accent : c.ink);
     near(m.radius, kind === "text" ? 0 : 8, "button radius");
     near(m.border, kind === "text" ? 0 : 1, "button border");
-    assert.equal(m.bg, kind === "primary" ? c.accent : kind === "text" ? "rgba(0, 0, 0, 0)" : c.raised);
-    if (kind === "primary") assert.equal(m.borderColor, c.accent);
-    if (kind === "secondary") {
+    assert.equal(m.bg, kind === "text" ? "rgba(0, 0, 0, 0)" : c.raised);
+    if (kind !== "text") {
         assert.equal(m.borderColor, c.buttonBorder);
     }
     if (phone) assert(m.hit >= 44);
@@ -210,7 +207,7 @@ try {
                         assert.equal(await buttons.count(), 3);
                         for (let i = 0; i < 3; i++) {
                             const metrics = await measure(buttons.nth(i));
-                            button(metrics, c, ["primary", "secondary", "text"][i], phone);
+                            button(metrics, c, i < 2 ? "option" : "text", phone);
                             near(metrics.y, row.y + 7, "action alignment");
                         }
                         if (mode === "long") {
