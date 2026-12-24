@@ -11,8 +11,8 @@ Please see LICENSE files in the repository root for full details.
  * leaving the chat less than 420px); the width is remembered. When the chat area is narrower
  * than 820px the pane covers the chat instead, with a back button in place of the close button.
  * A Subtask line inside the pane switches the pane to that sibling, and a menu in the header
- * switches between siblings when there are several. The new look uses a fixed-width desktop
- * pane, or a bottom sheet when stacked, with a chip switcher and read-only title block.
+ * switches between siblings when there are several. The new look follows the shared side panel
+ * placement, with a chip switcher and read-only title block.
  */
 
 import React, {
@@ -27,8 +27,10 @@ import React, {
 } from "react";
 
 import { useModalTabTrap } from "./use-focus-trap";
-import { useBelowSidePanelWidth, useSidePanelEscape, useSidePanelWidth } from "./new/side-panel/use-side-panel";
+import { useSidePanelEscape, useSidePanelWidth } from "./new/side-panel/use-side-panel";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "./new/side-panel/side-panel";
+import { filePreviewRoom, focusAfterPanel, placePreview } from "./new/file-preview/place";
+import { SPLIT_DETAIL_MIN } from "./new/shell/split";
 import { ChatsLookContext } from "./chats-look";
 import { RichTextContext } from "./markdown";
 import { lookAttribute, useLook } from "./look";
@@ -61,6 +63,7 @@ export function SubChatPane({
     parentId,
     childId,
     area,
+    host,
     transcript,
 }: {
     client: MatronJournalClient;
@@ -68,14 +71,14 @@ export function SubChatPane({
     parentId: string;
     childId: string;
     area: ChatArea | undefined;
+    host?: React.RefObject<HTMLElement | null>;
     /** The rows to show, read-only: the chat's own filtering and folding of the transcript. */
     transcript: (events: JournalEvent[], client: MatronJournalClient) => SubChatRow[];
 }): React.ReactElement {
     const chatsSkin = useContext(ChatsLookContext);
     const chatsLook = useLook("chats");
     const covering = paneCoversChat(area, Boolean(chatsSkin));
-    const narrowWidth = useBelowSidePanelWidth();
-    const sheet = covering && Boolean(chatsSkin) && narrowWidth;
+    const sheet = covering && Boolean(chatsSkin);
     const child = conversations.find((conversation) => conversation.id === childId);
     const siblings = useMemo(() => childrenOf(conversations, parentId), [conversations, parentId]);
     // An id that is not (yet) among the children still opens: its header says "Subagent".
@@ -158,6 +161,14 @@ export function SubChatPane({
             const focused = document.activeElement;
             if (!focused || !aside?.contains(focused)) return;
             const opener = openerRef.current;
+            if (chatsSkin) {
+                // The chat becomes interactive again when the reading sheet is removed.
+                // Wait for that commit and leave focus alone if another panel has taken it.
+                requestAnimationFrame(() => {
+                    if (document.activeElement === document.body) focusAfterPanel(opener, host?.current);
+                });
+                return;
+            }
             const target =
                 opener?.isConnected && !aside.contains(opener)
                     ? opener
@@ -165,6 +176,14 @@ export function SubChatPane({
             target?.focus();
         };
     }, []);
+    useLayoutEffect(() => {
+        const chat = host?.current;
+        if (!sheet || !chat) return;
+        chat.setAttribute("inert", "");
+        return () => {
+            chat.removeAttribute("inert");
+        };
+    }, [sheet, host]);
     useEffect(() => {
         if (covering) closeRef.current?.focus({ preventScroll: true });
     }, [covering]);
@@ -172,12 +191,51 @@ export function SubChatPane({
     const closePane = useCallback(() => client.closeSubChat(), [client]);
     useSidePanelEscape(closePane, true, asideRef);
 
+    // Measure against the same space as the item viewer. Use the chat area update to detect
+    // viewport and list width changes, and apply the result before the next paint.
+    const [room, setRoom] = useState<number>();
+    useLayoutEffect(() => {
+        if (!chatsSkin) return;
+        const panel = asideRef.current;
+        const row = panel?.parentElement;
+        const chat = host?.current;
+        if (row && chat) setRoom(Math.floor(filePreviewRoom(row, chat, panel)));
+    }, [area, chatsSkin, host]);
+
     // One width for the panels beside a chat (side-panel.ts), less what leaves the chat its minimum.
-    const maxWidth = area
-        ? Math.max(SIDE_PANEL_MIN, Math.min(SIDE_PANEL_MAX, area.room - CHAT_COLUMN_MIN_WIDTH))
-        : SIDE_PANEL_MAX;
+    const placement =
+        chatsSkin && !sheet
+            ? placePreview({
+                  windowWidth: area?.windowWidth ?? window.innerWidth,
+                  room: room ?? area?.room ?? window.innerWidth,
+                  hostMin: SPLIT_DETAIL_MIN,
+                  preferred: SIDE_PANEL_MAX,
+              })
+            : undefined;
+    const maxWidth =
+        placement?.width ??
+        (area ? Math.max(SIDE_PANEL_MIN, Math.min(SIDE_PANEL_MAX, area.room - CHAT_COLUMN_MIN_WIDTH)) : SIDE_PANEL_MAX);
     const split = useSidePanelWidth(parentId, maxWidth);
-    const shownWidth = split.width;
+    const shownWidth = Math.min(split.width, maxWidth);
+
+    const grip = !covering && (
+        <div
+            className={
+                chatsSkin ? "mn_SidePanel_grip" : "mj_ResizeHandle mj_ResizeHandle--horizontal mj_SubChatPane_resizer"
+            }
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label="Resize subagent pane"
+            aria-valuenow={shownWidth}
+            aria-valuemin={SIDE_PANEL_MIN}
+            aria-valuemax={maxWidth}
+            {...split.handle}
+            onKeyDown={split.onKeyDown}
+        >
+            {!chatsSkin && <div />}
+        </div>
+    );
 
     const style: React.CSSProperties | undefined = covering
         ? chatsSkin || !area
@@ -187,33 +245,22 @@ export function SubChatPane({
 
     return (
         <>
-            {!covering && (
-                <div
-                    className="mj_ResizeHandle mj_ResizeHandle--horizontal mj_SubChatPane_resizer"
-                    role="separator"
-                    tabIndex={0}
-                    aria-orientation="vertical"
-                    aria-label="Resize subagent pane"
-                    aria-valuenow={shownWidth}
-                    aria-valuemin={SIDE_PANEL_MIN}
-                    aria-valuemax={maxWidth}
-                    {...split.handle}
-                    onKeyDown={split.onKeyDown}
-                >
-                    <div />
-                </div>
-            )}
+            {!chatsSkin && grip}
             {sheet && chatsSkin && <chatsSkin.HelperPaneScrim client={client} />}
             <aside
                 {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
                 ref={asideRef}
                 className={`mj_SubChatPane${covering ? " mj_SubChatPane_covering" : ""}`}
                 data-side-panel=""
+                data-mode={
+                    chatsSkin ? (sheet ? "sheet" : placement?.mode === "squeeze" ? "beside" : "over") : undefined
+                }
                 style={style}
                 role={sheet ? "dialog" : undefined}
                 aria-modal={sheet || undefined}
                 aria-label={`Subagent ${title}`}
             >
+                {chatsSkin && grip}
                 {chatsSkin ? (
                     <chatsSkin.HelperPaneHeader {...{ child, title, siblings, childId, client, closeRef, events }} />
                 ) : (

@@ -283,45 +283,6 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
 }
 
-/* SH-10: the panel's border is the line; the grip is an invisible hit area across it. */
-[data-look="new"] .mn_TaskSidebar_grip {
-    position: absolute;
-    z-index: 1;
-    inset-block: 0;
-    inset-inline-start: calc(var(--matron-space-4) / -2);
-    width: var(--matron-space-4);
-    cursor: col-resize;
-    touch-action: none;
-}
-
-[data-look="new"] .mn_TaskSidebar_grip:hover::after,
-[data-look="new"] .mn_TaskSidebar_grip:active::after,
-[data-look="new"] .mn_TaskSidebar_grip:focus-visible::after {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: calc(var(--matron-space-4) / 2 - var(--matron-border-hair));
-    width: calc(var(--matron-border-hair) * 2);
-    background: var(--matron-accent-fill);
-}
-
-[data-look="new"] .mn_TaskSidebar_grip:focus-visible {
-    outline: none;
-}
-
-/* The row is the sidebar's frame while it lies over the chat. */
-.mj_App:has(> [data-look="new"].mj_ChatTasks[data-mode="over"]) {
-    position: relative;
-}
-
-[data-look="new"].mj_ChatTasks[data-mode="over"] {
-    position: absolute;
-    z-index: var(--matron-layer-preview);
-    inset-block: 0;
-    inset-inline: auto 0;
-    box-shadow: var(--matron-shadow-float);
-}
-
 /* One panel at a time (side-panel.ts): a file preview opening closes the sidebar; never show both
    for the frame in between. */
 .mj_App:has(> [data-look="new"].mn_FilePreview) > [data-look="new"].mj_ChatTasks {

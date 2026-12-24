@@ -1968,6 +1968,60 @@ function mountChats(): void {
         }
         stub.cachedSessionStatus = (id: string) =>
             id.startsWith("fixture-header-helper-") ? { model: "Sonnet" } : undefined;
+        if (params.has("helperLinks")) {
+            const helperId = "fixture-header-helper-0";
+            const item = { ...taskItems[0], title: "Verify the release notes" };
+            const fileText = "Check the summary and confirm the dates.";
+            const fileName = "release-notes.txt";
+            // Equal-height messages make the chat's reading position comparable across widths.
+            state.events = Array.from({ length: 60 }, (_, i) => ({
+                convo_id: selected,
+                seq: i + 1,
+                ts: CHATS_DEMO_NOW + i,
+                sender: i % 2 ? "agent:helper" : "user:operator",
+                type: "text",
+                payload: { body: `Review note ${i + 1}` },
+            }));
+            stub.conversationEvents = async (id: string): Promise<JournalEvent[]> =>
+                id === helperId
+                    ? [
+                          {
+                              convo_id: id,
+                              seq: 1,
+                              ts: CHATS_DEMO_NOW,
+                              sender: "agent:helper",
+                              type: "text",
+                              payload: {
+                                  body: `[Open the release checklist](matron://item/${item.num}) and [read the notes](#files=%2Fexample%2F${fileName}).`,
+                              },
+                          },
+                          {
+                              convo_id: id,
+                              seq: 2,
+                              ts: CHATS_DEMO_NOW + 1,
+                              sender: "agent:helper",
+                              type: "file",
+                              payload: {
+                                  blob_ref: "fixture-wakeup-runs.md",
+                                  name: "release-summary.md",
+                                  content_type: "text/markdown",
+                                  size: 128,
+                              },
+                          },
+                      ]
+                    : state.events;
+            stub.readItem = async (num: number) => (num === item.num ? { item, comments: [] } : null);
+            stub.filesApi = () => ({
+                fileMeta: async () => ({
+                    kind: "file",
+                    size: fileText.length,
+                    mtime: 0,
+                    mime: "text/plain",
+                    isText: true,
+                }),
+                textContent: async () => fileText,
+            });
+        }
     }
     if (params.has("helperCard")) {
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
@@ -2796,6 +2850,32 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
             toolStreams: { [timelinePartsToolStream.messageRef]: timelinePartsToolStream },
             sessionStatus: { context: timelinePartsContext },
         };
+    if (parts === "permissions") {
+        const command = 'printf "%s\\n" "' + "example-".repeat(12) + 'report"';
+        const tools = [
+            ["Read", '{"file_path":"docs/release-notes.md"}'],
+            ["mcp__Work_Calendar__list_calendars", '{"pageSize":1}'],
+            ["Bash", command],
+            ["Glob", "{}"],
+        ];
+        return {
+            events: tools.map(([tool, input], index) => ({
+                seq: index + 1,
+                ts: now + index,
+                convo_id: convoId,
+                sender: "agent:alice",
+                type: "prompt",
+                payload: {
+                    question: `Permission: Assistant wants to run ${tool}\n${input}`,
+                    permission: { tool, input },
+                    options: [
+                        { label: "Allow once", value: `perm:01234567-89ab-cdef-0123-456789abcde${index}:allow` },
+                        { label: "Deny", value: `perm:01234567-89ab-cdef-0123-456789abcde${index}:deny` },
+                    ],
+                },
+            })),
+        };
+    }
     if (parts === "cards") {
         const events = timelinePartsEvents(now, convoId).filter((e) => e.type === "permission_request");
         let seq = 100;

@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { systemNotice } from "../../system-notice";
+import { isShellStep } from "../../turn-grouping";
 import { asString, isObject, type JournalEvent } from "../../types";
 import { isPersonSender } from "../../room-sender";
 
@@ -45,9 +46,15 @@ export function permissionCardDetails(event: JournalEvent) {
     const prompt = permissionPrompt(event);
     if (!prompt) return;
     const { tool, input, rawInput } = prompt;
-    // The user decides on what will run, so only a connector's raw input may sit behind Details.
-    const command = tool.startsWith("mcp__") ? "" : asString(input) || rawInput;
-    return { title: `Allow ${permissionToolName(tool, true) || "this request"}?`, command };
+    const emptyInput = /^(?:\{\s*\}|\[\s*\])?$/;
+    const structured = asString(input);
+    const hasRaw = !emptyInput.test(rawInput.trim());
+    const hasStructured = !emptyInput.test(structured.trim());
+    return {
+        title: `Allow ${permissionToolName(tool, true) || "this request"}?`,
+        command: isShellStep({ tool }) ? (hasStructured ? structured : hasRaw ? rawInput : "") : "",
+        details: hasRaw ? asString(event.payload.question) : hasStructured ? structured : "",
+    };
 }
 
 export function permissionReplyNotice(event: JournalEvent) {

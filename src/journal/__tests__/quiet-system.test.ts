@@ -343,7 +343,7 @@ test("permission titles use structured tools, legacy text or the plain details l
         options: permissionOptions,
         question: `🔐 Permission: Assistant wants to run Bash\n${command}`,
     });
-    expect(permissionCardDetails(bash)).toEqual({ title: "Allow a command?", command });
+    expect(permissionCardDetails(bash)).toMatchObject({ title: "Allow a command?", command });
     expect(
         permissionCardDetails({
             ...bash,
@@ -352,13 +352,26 @@ test("permission titles use structured tools, legacy text or the plain details l
                 question: `Your assistant wants to run a command.\n\nDetails:\nBash\n${command}`,
             },
         }),
-    ).toEqual({ title: "Allow a command?", command });
+    ).toMatchObject({ title: "Allow a command?", command });
     const input = '{"file_path":"/tmp/a.txt","content":"hi"}';
     const write = { ...bash.payload, question: "", permission: { tool: "Write", input } };
-    expect(permissionCardDetails({ ...bash, payload: write })).toEqual({ title: "Allow Write?", command: input });
+    expect(permissionCardDetails({ ...bash, payload: write })).toEqual({
+        title: "Allow Write?",
+        command: "",
+        details: input,
+    });
     const connector = { ...plain.payload, permission: { tool: permissionTool, input: "{}" } };
     expect(permissionCardDetails({ ...plain, payload: connector })?.command).toBe("");
     expect(permissionCardDetails({ ...plain, payload: { ...plain.payload, options: [] } })).toBeUndefined();
+});
+
+test.each(["", "  ", "{}"])("omits a disclosure with empty input %j", (input) => {
+    const ask = event(2, "prompt", {
+        options: permissionOptions,
+        question: `Permission: Assistant wants to run Read\n${input}`,
+        permission: { tool: "Read", input },
+    });
+    expect(permissionCardDetails(ask)).toEqual({ title: "Allow Read?", command: "", details: "" });
 });
 
 describe.each(quietPlans)("%s Quiet bridge notices", (_view, plan) => {
