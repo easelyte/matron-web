@@ -300,25 +300,15 @@ Please see LICENSE files in the repository root for full details.
     > .mj_TrackerAction {
     height: var(--matron-height-control);
     padding: 0 var(--matron-space-4);
-    border-color: color-mix(in srgb, var(--matron-text-primary) 18%, transparent);
+    border-color: var(--mj-answer-accent, color-mix(in srgb, var(--matron-text-primary) 18%, transparent));
     border-radius: 8px;
-    color: var(--matron-text-primary);
+    color: var(--mj-answer-accent, var(--matron-text-primary));
     font-size: var(--matron-type-meta);
 }
 [data-look="new"].mn_ItemPreview
     .mj_TrackerComment_agent:has(> .mj_TrackerActions)
     > .mj_TrackerActions
-    > .mj_TrackerAction_chosen,
-[data-look="new"].mn_ItemPreview
-    .mj_TrackerComment_agent:has(> .mj_TrackerActions)
-    > .mj_TrackerActions
-    > .mj_TrackerAction_recommended,
-[data-look="new"].mn_ItemPreview
-    .mj_TrackerComment_agent:has(> .mj_TrackerActions)
-    > .mj_TrackerActions:not(.mj_TrackerActions_record):not(:has(.mj_TrackerAction_chosen)):not(
-        :has(.mj_TrackerAction_recommended)
-    )
-    > .mj_TrackerAction:first-child {
+    > :is(.mj_TrackerAction_affirmative, .mj_TrackerAction_chosen) {
     border-color: var(--matron-accent-fill);
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);

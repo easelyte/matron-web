@@ -131,7 +131,7 @@ async function holdBack(route, page, slow) {
  * back each script whose text contains `slow.marker` until `slow.until(page)` resolves, as a slow
  * network would.
  */
-export async function openPage(browser, { viewport, now, theme, url, slow, installed = false, device }) {
+export async function openPage(browser, { viewport, now, theme, url, slow, installed = false, device, prepare }) {
     const context = await browser.newContext({
         deviceScaleFactor: 1,
         ...device,
@@ -170,6 +170,7 @@ export async function openPage(browser, { viewport, now, theme, url, slow, insta
     const blocked = [];
     page.on("pageerror", (err) => errors.push(String(err)));
     if (now) await page.clock.setFixedTime(new Date(now));
+    await prepare?.(page);
     await page.goto(url);
     await page.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 30_000 });
     const ready = await page.evaluate(() => document.documentElement.dataset.ready);

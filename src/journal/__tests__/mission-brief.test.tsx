@@ -567,28 +567,36 @@ describe("Waiting on you", () => {
         ).toMatchObject({ notice: true, options: ["Seen"], recommended: null });
     });
 
-    it("is the page's one card, before the timeline, with the pick filled and Reply", () => {
+    it("is the page's one card, before the timeline, with the pick tinted and Reply", () => {
         const onAnswer = jest.fn();
         const onOpenItem = jest.fn();
-        const items = [waitingRef(), waitingRef({ id: "it_2", num: 2, title: "Ship it?" })];
-        const asks = new Map([[1, waitingAsk(items[0], asked(), [])]]);
+        const items = [
+            waitingRef(),
+            waitingRef({ id: "it_2", num: 2, title: "Ship it?" }),
+            waitingRef({ id: "it_3", num: 3, kind: "notice" }),
+        ];
+        const asks = new Map([
+            [1, waitingAsk(items[0], asked(), [])],
+            [3, waitingAsk(items[2], asked({ kind: "notice" }), [])],
+        ]);
         render({ detail: detail({}, { items }), asks, onAnswer, onOpenItem });
         const card = one(".mn_WaitCard")!;
-        expect(card.querySelector(".mn_BriefH")!.textContent).toBe("Waiting on you2");
+        expect(card.querySelector(".mn_BriefH")!.textContent).toBe("Waiting on you3");
         // Waiting comes first in the markup, so it is first to reach on a phone.
         expect(card.compareDocumentPosition(one(".mn_DoneSection")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(container.querySelectorAll(".mn_Card")).toHaveLength(0);
         expect(one(".mn_NeedsCard")).toBeNull();
         expect(one(".mn_ChatsCard")).toBeNull();
-        const [first, second] = card.querySelectorAll(".mn_WaitAsk");
+        const [first, second, notice] = card.querySelectorAll(".mn_WaitAsk");
         expect(first.querySelector(".mn_WaitAsk_rec")!.textContent).toBe(
             "Claude would pick Keep it. A reconnect still takes 4 s.",
         );
         const buttons = [...first.querySelectorAll(".mn_PillButton")];
-        expect(buttons.map((b) => [b.textContent, b.className.includes("filled")])).toEqual([
-            ["Pause it", false],
-            ["Keep it", true],
+        expect(buttons.map((b) => [b.textContent, b.classList[1]])).toEqual([
+            ["Pause it", "mn_PillButton_outline"],
+            ["Keep it", "mn_PillButton_recommended"],
         ]);
+        expect(notice.querySelector(".mn_PillButton_filled")?.textContent).toBe("Seen");
         act(() => (buttons[1] as HTMLElement).click());
         expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ num: 1 }), "Keep it");
         // Not read yet: no buttons, Open instead of Reply.

@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /*
  * The agent's recommended answer (`recommended_action`, with an optional `recommended_reason`):
  * the item detail draws that button as the primary one and the others as secondary, with the
- * reason as one muted line under the buttons, and the For you row offers it as its filled button.
+ * reason as one muted line under the buttons, and the For you row offers it as its tinted button.
  */
 
 import { act, useSyncExternalStore, type ReactElement } from "react";
@@ -93,7 +93,7 @@ describe("recommendedAction", () => {
     });
 });
 
-describe("the item detail draws the recommended answer as the primary button", () => {
+describe("the item detail marks the recommended answer", () => {
     it("marks the item's recommended button until the user has chosen, with the reason under the buttons", async () => {
         const container = await mount(
             question({ recommended_action: "Hold", recommended_reason: "Review is still open" }),
@@ -208,10 +208,10 @@ describe("the item detail draws the recommended answer as the primary button", (
     });
 });
 
-describe("the For you row fills the recommended answer", () => {
-    it("offers the recommended label as its filled button", () => {
+describe("the For you row highlights the recommended answer", () => {
+    it("offers the recommended label as its tinted button", () => {
         const item = fromTrackerItem(question({ recommended_action: "Rework" }), {}, []);
-        expect(rowButton(item)).toEqual({ label: "Rework", filled: true });
+        expect(rowButton(item)).toEqual({ label: "Rework", variant: "recommended" });
     });
 
     it("follows the newest set's recommendation, and falls back to the first answer without one", () => {
@@ -220,15 +220,15 @@ describe("the For you row fills the recommended answer", () => {
         ];
         expect(rowButton(fromTrackerItem(question({ recommended_action: "Rework" }), {}, thread))).toEqual({
             label: "Later",
-            filled: true,
+            variant: "recommended",
         });
-        expect(rowButton(fromTrackerItem(question(), {}, []))).toEqual({ label: "Approve", filled: true });
+        expect(rowButton(fromTrackerItem(question(), {}, []))).toEqual({ label: "Approve", variant: "outline" });
     });
 
     it("does not resurface the item's own recommendation when its thread is not read", () => {
         // A follow-up was answered, so the item waits on the agent and the row reads no thread: a later
-        // set may have replaced the item's own, so its old recommendation is not filled.
+        // set may have replaced the item's own, so its old recommendation is unavailable.
         const waiting = question({ awaiting: "agent", comment_count: 2, recommended_action: "Rework" });
-        expect(rowButton(fromTrackerItem(waiting, {}, undefined))).toEqual({ label: "Approve", filled: true });
+        expect(rowButton(fromTrackerItem(waiting, {}, undefined))).toEqual({ label: "Approve", variant: "outline" });
     });
 });

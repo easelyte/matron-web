@@ -1179,15 +1179,37 @@ button.mj_TrackerCrumb:hover {
 /* The agent's recommended answer before the user has chosen, as the Apple apps draw it: an accent
    tint, a heavier accent outline and a semibold label, never filled (only the chosen answer is).
    The extra outline weight is an inset shadow, so the button keeps the plain one's size. */
-.mj_TrackerAction_recommended {
-    background: color-mix(in srgb, var(--mj-color-text-action-accent) 14%, transparent);
-    border-color: var(--mj-color-text-action-accent);
-    box-shadow: inset 0 0 0 1px var(--mj-color-text-action-accent);
-    color: var(--mj-color-text-action-accent);
+.mj_TrackerAction_recommended,
+.mn_PillButton_recommended,
+.mj_ReplyCard_recommended {
+    --mj-answer-accent: var(--mj-color-text-action-accent);
+    --mj-answer-tint: color-mix(in srgb, var(--mj-answer-accent) 14%, transparent);
+    --mj-answer-outline: inset 0 0 0 1px var(--mj-answer-accent);
+}
+[data-look="new"] :is(.mj_TrackerAction_recommended, .mn_PillButton_recommended, .mj_ReplyCard_recommended) {
+    --mj-answer-accent: var(--matron-accent-fill);
+}
+:is(.mj_TrackerAction_recommended, .mn_PillButton_recommended, .mj_ReplyCard_recommended):hover:not(:disabled) {
+    --mj-answer-tint: color-mix(in srgb, var(--mj-answer-accent) 22%, transparent);
+}
+.mj_TrackerAction_recommended,
+.mj_TrackerAction_recommended:hover:not(:disabled) {
+    background: var(--mj-answer-tint);
+    border-color: var(--mj-answer-accent);
+    box-shadow: var(--mj-answer-outline);
+    color: var(--mj-answer-accent);
     font-weight: 600;
 }
-.mj_TrackerAction_recommended:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--mj-color-text-action-accent) 22%, transparent);
+@media (forced-colors: active) {
+    /* Forced colors remove the inset shadow. The outline leaves the button's dimensions intact, and the
+       underline still marks the recommendation while the focus ring takes the outline's place. */
+    :is(.mj_TrackerAction_recommended, .mn_PillButton_recommended, .mj_ReplyCard_recommended) {
+        text-decoration: underline;
+    }
+    :is(.mj_TrackerAction_recommended, .mn_PillButton_recommended, .mj_ReplyCard_recommended):not(:focus-visible) {
+        outline: 2px solid currentColor;
+        outline-offset: -2px;
+    }
 }
 /* The user's answer: filled, and it stays fully legible on a closed item. */
 .mj_TrackerAction_chosen,
