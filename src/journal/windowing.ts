@@ -306,16 +306,21 @@ export function useWindowedList({
             if (index < 0) return;
             const { start, end } = rendered.current;
             let rowTop: number;
+            let offset = current.offset;
             if (index >= start && index < end) {
                 const rows = mountedRows();
                 if (!rows) return;
-                rowTop = rows[index - start].offsetTop;
+                const row = rows[index - start];
+                rowTop = row.offsetTop;
+                // Reflow can shorten a partially visible row past the saved offset.
+                // Keep its end visible, allowing for rounding at the viewport edge.
+                if (canFollowTail && offset < 0) offset = Math.max(offset, 2 - row.offsetHeight);
             } else {
                 // Not mounted: place it from the recorded heights; the next pass mounts it.
                 const offsets = rowOffsets(renderedKeys.current, (key) => heights.current.get(key) ?? estimate(key));
                 rowTop = before.offsetTop + before.offsetHeight + offsets[index] - offsets[start];
             }
-            const target = rowTop - current.offset;
+            const target = rowTop - offset;
             // While the reader is moving toward newer messages, a shrinking spacer or
             // row must not pull the scroller back. Discard this correction, not the input.
             if (target < scroller.scrollTop && isScrollingDown?.()) {

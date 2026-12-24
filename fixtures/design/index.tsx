@@ -1949,7 +1949,12 @@ function mountChats(): void {
             "Check the fixtures",
             "Verify the results",
         ];
-        for (const [index, title] of names.slice(0, Number(params.get("headerHelpers"))).entries()) {
+        const count = Math.min(24, Number(params.get("headerHelpers")));
+        const titles = Array.from(
+            { length: count },
+            (_, index) => names[index] ?? `Verify helper ${index + 1} results`,
+        );
+        for (const [index, title] of titles.entries()) {
             state.conversations.push({
                 ...parent,
                 id: `fixture-header-helper-${index}`,

@@ -64,6 +64,7 @@ export function SubChatPane({
     childId,
     area,
     host,
+    opener,
     transcript,
 }: {
     client: MatronJournalClient;
@@ -72,6 +73,7 @@ export function SubChatPane({
     childId: string;
     area: ChatArea | undefined;
     host?: React.RefObject<HTMLElement | null>;
+    opener?: React.RefObject<HTMLElement | null>;
     /** The rows to show, read-only: the chat's own filtering and folding of the transcript. */
     transcript: (events: JournalEvent[], client: MatronJournalClient) => SubChatRow[];
 }): React.ReactElement {
@@ -160,18 +162,18 @@ export function SubChatPane({
         return () => {
             const focused = document.activeElement;
             if (!focused || !aside?.contains(focused)) return;
-            const opener = openerRef.current;
+            const targetOpener = chatsSkin && opener ? opener.current : openerRef.current;
             if (chatsSkin) {
                 // The chat becomes interactive again when the reading sheet is removed.
                 // Wait for that commit and leave focus alone if another panel has taken it.
                 requestAnimationFrame(() => {
-                    if (document.activeElement === document.body) focusAfterPanel(opener, host?.current);
+                    if (document.activeElement === document.body) focusAfterPanel(targetOpener, host?.current);
                 });
                 return;
             }
             const target =
-                opener?.isConnected && !aside.contains(opener)
-                    ? opener
+                targetOpener?.isConnected && !aside.contains(targetOpener)
+                    ? targetOpener
                     : document.querySelector<HTMLElement>(".mj_Composer textarea");
             target?.focus();
         };

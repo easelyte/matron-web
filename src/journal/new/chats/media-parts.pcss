@@ -356,19 +356,17 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-3);
     padding-inline: var(--matron-space-4);
 }
-@media (max-width: 599px), (max-height: 400px) {
-    [data-look="new"] .mn_HelperSwitch {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
-        padding-block: 0;
-    }
-    [data-look="new"] .mn_HelperSwitch::-webkit-scrollbar {
-        display: none;
-    }
-    [data-look="new"] .mn_HelperSwitch .mj_SubagentPill {
-        max-width: none;
-        padding-inline: calc(var(--matron-space-4) + var(--matron-border-hair));
-    }
+[data-look="new"] .mn_HelperSwitch[data-single-row] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-block: 0;
+}
+[data-look="new"] .mn_HelperSwitch[data-single-row]::-webkit-scrollbar {
+    display: none;
+}
+[data-look="new"] .mn_HelperSwitch[data-single-row] .mj_SubagentPill {
+    max-width: none;
+    padding-inline: calc(var(--matron-space-4) + var(--matron-border-hair));
 }

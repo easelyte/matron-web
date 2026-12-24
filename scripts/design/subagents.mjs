@@ -284,14 +284,26 @@ async function checkOverlayWidth() {
 }
 
 async function checkShortWindow() {
-    await withHelperPage({ width: 1100, height: 260 }, "headerHelpers=12", async (_page, pane, chat) => {
+    await withHelperPage({ width: 1100, height: 900 }, "headerHelpers=24", async (page, pane, chat) => {
         await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).click();
-        await expect(pane.locator(".mn_HelperSwitch button")).toHaveCount(12);
-        const body = pane.locator(".mj_SubChatPane_body");
-        await expect.poll(() => body.evaluate((el) => el.clientHeight)).toBeGreaterThan(80);
-        const link = body.getByRole("link", { name: "read the notes" });
-        await link.scrollIntoViewIfNeeded();
-        await expect(link).toBeInViewport();
+        const switcher = pane.locator(".mn_HelperSwitch");
+        await expect(switcher.getByRole("button")).toHaveCount(24);
+        await expect(switcher).toHaveCSS("flex-wrap", "wrap");
+
+        for (const height of [401, 260]) {
+            await page.setViewportSize({ width: 1100, height });
+            await expect(switcher).toHaveCSS("flex-wrap", "nowrap");
+            const run = await chipRun(switcher);
+            assert.ok(run.scrollable && run.overflows, `${height}: can scroll to any sibling`);
+            const body = pane.locator(".mj_SubChatPane_body");
+            await expect.poll(() => body.evaluate((el) => el.clientHeight)).toBeGreaterThan(80);
+            const link = body.getByRole("link", { name: "read the notes" });
+            await link.scrollIntoViewIfNeeded();
+            await expect(link).toBeInViewport();
+        }
+
+        await page.setViewportSize({ width: 1100, height: 900 });
+        await expect(switcher).toHaveCSS("flex-wrap", "wrap");
     });
 }
 
@@ -303,13 +315,15 @@ async function checkPhoneLoading() {
             { width: 390, height: 844 },
             "headerHelpers=3&platform=iphone",
             async (_page, pane, chat) => {
-                await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).press("Enter");
+                const opener = chat.getByRole("button", { name: /^Open subagent Review the notes/ });
+                await opener.press("Enter");
                 await expect(pane).toHaveText(/Loading…/);
                 await expect(chat).toHaveAttribute("inert", "");
                 release();
                 await expect(pane).toHaveAttribute("aria-modal", "true");
                 await pane.locator(".mj_SubChatPane_close").press("Escape");
                 await expect(chat).not.toHaveAttribute("inert");
+                await expect(opener).toBeFocused();
             },
             { marker: "Subagent transcript", until: () => held },
         );
@@ -318,7 +332,7 @@ async function checkPhoneLoading() {
     }
 }
 
-async function checkReadingOffset() {
+async function checkReadingOffset(nearBottom = false) {
     const height = 860;
     await withHelperPage({ width: 1100, height }, "headerHelpers=3&wrappingNotes=1", async (page, pane, chat) => {
         await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).click();
@@ -327,7 +341,16 @@ async function checkReadingOffset() {
         await scroller.hover();
         await page.mouse.wheel(0, -4500);
         await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeLessThan(4000);
-        await scroller.evaluate((el) => (el.scrollTop = 2543));
+        if (nearBottom) {
+            const row = scroller.locator('[data-event-id="20"]');
+            await row.waitFor({ state: "attached" });
+            await row.evaluate((el) => {
+                const panel = el.closest(".mj_ChatView_messagePanel");
+                panel.scrollTop += el.getBoundingClientRect().bottom - panel.getBoundingClientRect().top - 8;
+            });
+        } else {
+            await scroller.evaluate((el) => (el.scrollTop = 2543));
+        }
         await page.evaluate(() => new Promise(requestAnimationFrame));
         const read = () =>
             scroller.evaluate((el) => {
@@ -354,15 +377,25 @@ async function checkReadingOffset() {
             const after = await read();
             assert.equal(after.id, before.id, `${width}: first visible message`);
             assert.ok(
-                Math.abs(after.offset - before.offset) <= 1,
+                nearBottom || Math.abs(after.offset - before.offset) <= 1,
                 `${width}: reading offset ${after.offset} vs ${before.offset}`,
             );
         }
     });
 }
 
+async function checkShortenedMessage() {
+    await checkReadingOffset(true);
+}
+
 try {
-    for (const check of [checkOverlayWidth, checkShortWindow, checkPhoneLoading, checkReadingOffset]) {
+    for (const check of [
+        checkOverlayWidth,
+        checkShortWindow,
+        checkPhoneLoading,
+        checkReadingOffset,
+        checkShortenedMessage,
+    ]) {
         try {
             await check();
         } catch (error) {

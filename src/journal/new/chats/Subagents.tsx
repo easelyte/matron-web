@@ -146,6 +146,33 @@ export function HelperPaneHeader({
 }): React.ReactElement {
     const status = client.cachedSessionStatus?.(childId);
     const context = status?.context;
+    const switcherRef = React.useRef<HTMLDivElement>(null);
+    React.useLayoutEffect(() => {
+        const switcher = switcherRef.current;
+        const pane = switcher?.parentElement;
+        const header = switcher?.previousElementSibling;
+        if (!switcher || !pane || !header) return;
+        const measure = () => {
+            const left = switcher.scrollLeft;
+            const phone = window.innerWidth < 600;
+            switcher.toggleAttribute("data-single-row", phone);
+            // Reserve enough height to read and scroll the transcript below the wrapped chips.
+            if (phone || pane.clientHeight - header.clientHeight - switcher.offsetHeight < 80) {
+                switcher.setAttribute("data-single-row", "");
+                if (left) switcher.scrollLeft = left;
+            }
+        };
+        measure();
+        if (typeof ResizeObserver === "undefined") {
+            window.addEventListener("resize", measure);
+            return () => window.removeEventListener("resize", measure);
+        }
+        const observer = new ResizeObserver(measure);
+        observer.observe(pane);
+        observer.observe(header);
+        observer.observe(switcher);
+        return () => observer.disconnect();
+    }, [siblings]);
     const eventModel = React.useMemo(() => {
         for (let i = (events?.length ?? 0) - 1; i >= 0; i--) {
             const event = events![i];
@@ -200,7 +227,7 @@ export function HelperPaneHeader({
                 </button>
                 <ShellHistoryArrows at="subchat" />
             </header>
-            <div className="mn_HelperSwitch" role="group" aria-label="Switch subagent">
+            <div ref={switcherRef} className="mn_HelperSwitch" role="group" aria-label="Switch subagent">
                 {[...siblings]
                     .sort((a, b) => Number(b.session_state === "running") - Number(a.session_state === "running"))
                     .map((sibling) => (
