@@ -34,17 +34,7 @@ const PROTO = value("--proto");
 const REFERENCE = path.join("design", "composer-width-reference.json");
 const TOLERANCE = 1;
 const WIDTHS = [1440, 1280, 1000, 778, 700, 390];
-const LOOKS = [
-    "for-you",
-    "shell",
-    "settings",
-    "memories",
-    "search",
-    "mission",
-    "projects",
-    "chats",
-    "tasks",
-]
+const LOOKS = ["for-you", "shell", "settings", "memories", "search", "mission", "projects", "chats", "tasks"]
     .map((screen) => `look.${screen}=new`)
     .join("&");
 const CHATS_NOW = Date.parse("2026-06-10T10:42:00Z");
@@ -207,8 +197,7 @@ try {
             }
             const got = await measureApp(browser, view, width);
             if (got && ["chat", "coordinator", "room"].includes(view) && got.column > 700) {
-                const frame = Math.max(860, Math.min(got.column * 0.78, 1120));
-                gutter = Math.max(14, (got.column - frame) / 2);
+                gutter = Math.max(14, (got.column - 1400) / 2);
             }
             const cap = (reference.uncapped ?? []).includes(view) ? Infinity : reference.cardWidth;
             const want = got ? Math.min(got.column - 2 * gutter, cap) : null;

@@ -3999,8 +3999,9 @@ describe("new chat screen: timeline styles", () => {
         expect(css).toMatch(/\[data-look="new"\] \.mj_ChatView_messageList \{\s*padding: 0 var\(--mn-frame-gutter\)/);
         expect(css.match(/\.mj_ChatView_messageList \{/g)).toHaveLength(1);
         expect(css).toContain("--mn-frame-gutter: var(--matron-space-panel-gutter)");
-        expect(css).toMatch(
-            /@container mj-chat \(width > 700px\) \{[^}]*--mn-frame-width: clamp\(var\(--matron-width-chat-frame-min\), 78cqw, var\(--matron-width-chat-frame-max\)\)/,
+        expect(css).toContain("--mn-frame-max: 1400px");
+        expect(css).toContain(
+            "--mn-frame-gutter: max(var(--matron-space-panel-gutter), (100cqw - var(--mn-frame-max)) / 2)",
         );
     });
 

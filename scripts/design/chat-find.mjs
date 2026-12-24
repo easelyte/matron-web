@@ -7,8 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The open Find in chat bar, measured live in the design at 1280 (installed web)
- * and 390 (phone), in light and dark. The field takes the remaining pane width,
- * so widths and positions on desktop are relative to its pane, not the list split.
+ * and 390 (phone), in light and dark. Desktop controls follow the message lane,
+ * including its centred cap at the extra-wide test size.
  * The prototype draws 40px arrows and a 38x44 Done link on phone; the app extends
  * those visual bounds to 44x44 hit targets. The question-colour rings are measured
  * on the design's own message bubbles; the app also preserves incoming bubbles'
@@ -145,11 +145,13 @@ function verify(label, m, phone, theme) {
         for (const [key, value] of Object.entries(wanted)) check(`${label} ${part} ${key}`, object?.[key], value);
     };
     const w = m.bar.w;
+    const gutter = Math.max(14, (m.paneWidth - 1400) / 2);
+    const lane = w - 2 * gutter;
     const ring = `${c.line} 0px 0px 0px 1px inset`;
     eq("bar", m.bar, {
         w: m.paneWidth,
         h: phone ? 56 : 39,
-        pad: phone ? "6px 16px" : "5px 12px",
+        pad: phone ? "6px 16px" : `5px ${gutter}px`,
         gap: 8,
         radius: 0,
         border: phone ? `0px none ${c.ink}` : `1px solid ${c.line}`,
@@ -161,9 +163,9 @@ function verify(label, m, phone, theme) {
     });
     check(`${label} top against header`, m.belowHeader, 0);
     eq("field", m.field, {
-        x: phone ? 16 : 34,
+        x: phone ? 16 : gutter + 22,
         y: phone ? 6 : 5,
-        w: phone ? 152 : w - 194,
+        w: phone ? 152 : lane - 170,
         h: phone ? 44 : 28,
         radius: phone ? 22 : 7,
         pad: phone ? "0px 12px" : "0px 9px",
@@ -180,7 +182,7 @@ function verify(label, m, phone, theme) {
     if (phone) eq("search glyph hidden", m.icon, { w: 0, h: 0 });
     else
         eq("search glyph", m.icon, {
-            x: 12,
+            x: gutter,
             y: 12,
             w: 14,
             h: 14,
@@ -191,7 +193,7 @@ function verify(label, m, phone, theme) {
             circle: "6",
         });
     eq("count", m.count, {
-        x: phone ? 176 : w - 152,
+        x: phone ? 176 : gutter + lane - 140,
         y: phone ? 19.6 : 10.6,
         w: 56,
         h: 16.8,
@@ -211,7 +213,7 @@ function verify(label, m, phone, theme) {
         const btn = m.buttons[i];
         const done = phone && i === 2;
         eq(`control ${i}`, btn, {
-            x: phone ? 240 + 48 * i : w - 88 + 28 * i,
+            x: phone ? 240 + 48 * i : gutter + lane - 76 + 28 * i,
             y: done ? 6 : phone ? 8 : 9,
             w: done ? 38 : phone ? 40 : 20,
             h: done ? 44 : phone ? 40 : 20,
@@ -253,7 +255,7 @@ const { server, base } = await serve();
 const browser = await chromium.launch();
 fs.mkdirSync(OUT, { recursive: true });
 try {
-    for (const width of [1280, 390]) {
+    for (const width of [1280, 2560, 390]) {
         for (const theme of ["light", "dark"]) {
             const label = `${width} ${theme}`;
             const { page, context, errors, blocked } = await openPage(browser, {
@@ -357,4 +359,4 @@ if (failures.length) {
     console.error(`${failures.length} of ${checked} checks failed:\n  ${failures.join("\n  ")}`);
     process.exit(1);
 }
-console.log(`chat find: ${checked} checks pass (1280 and 390, light and dark)`);
+console.log(`chat find: ${checked} checks pass (1280, 2560 and 390, light and dark)`);

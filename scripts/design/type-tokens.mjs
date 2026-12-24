@@ -60,7 +60,11 @@ const aliases = new Set([
 ]);
 // Message text runs at 1.6, above every shared ratio (the chat ratio is 1.42, relaxed 1.5). Its one
 // definition is a literal until the shared tokens carry a message ratio.
-const localLines = [["rich-text.pcss", '[data-look="new"]', "--mn-message-line", "1.6"]];
+// The chat frame also has a local cap until the shared layout tokens catch up.
+const localTokens = [
+    ["rich-text.pcss", '[data-look="new"]', "--mn-message-line", "1.6"],
+    ["chats/chat-screen.pcss", '[data-look="new"].mj_ChatView_body', "--mn-frame-max", "1400px"],
+];
 let localFound = 0;
 const lineValue = (v) =>
     lineExpression(v) || token(v, aliases) || v === "var(--mn-pending-head-meta-lh, var(--matron-line-meta))";
@@ -158,14 +162,16 @@ function check(prop, value, ok, exception, d, file) {
 for (const { file, css } of files) {
     css.walkDecls((d) => {
         const value = normalize(d.value);
-        const local = localLines.some(
+        const local = localTokens.some(
             ([f, selector, prop, v]) =>
                 f === file && selector === normalize(d.parent.selector ?? "") && prop === d.prop && v === value,
         );
         const topLevel = local && d.parent.parent?.type === "root";
         if (topLevel) localFound++;
-        else if (localLines.some(([, , prop]) => prop === d.prop)) {
-            errors.push(`${file}:${d.source.start.line}: ${d.prop} — defined once, at the top level of rich-text.pcss`);
+        else if (localTokens.some(([, , prop]) => prop === d.prop)) {
+            errors.push(
+                `${file}:${d.source.start.line}: ${d.prop} — expected a single top-level definition in the designated file`,
+            );
         }
         if (aliases.has(d.prop) && !lineExpression(value) && !local) {
             errors.push(
@@ -205,8 +211,8 @@ for (const { file, css } of files) {
     });
 }
 console.table(counts);
-if (localFound !== localLines.length) {
-    errors.push(`${localLines.length} local line alias definition(s) expected at the top level, found ${localFound}`);
+if (localFound !== localTokens.length) {
+    errors.push(`${localTokens.length} local token definition(s) expected at the top level, found ${localFound}`);
 }
 if (errors.length) {
     console.error(errors.join("\n"));
