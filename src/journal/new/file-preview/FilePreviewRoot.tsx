@@ -68,6 +68,7 @@ export interface FilePreviewRootProps {
 
 /** Where a chip is not part of the view beside the panel. */
 const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*="scrim"], [class*="Scrim"]';
+const HELPER_PANE = '.mj_SubChatPane[data-look="new"]';
 
 /** A file shown in the preview. */
 type PreviewFile = { blobRef: string; name: string; mime: string; size: number; download?: boolean; card?: boolean };
@@ -217,9 +218,12 @@ export function FilePreviewRoot({
             const cardOpen = chip.hasAttribute("data-file-card-open") && chip.dataset.fileType !== "application/pdf";
             const itemPanel = cardOpen ? chip.closest(".mn_ItemPreview") : null;
             const outside = chip.closest(OUTSIDE_THE_VIEW);
-            // Only the view, the tasks sidebar, and explicit card previews in the item panel/sheet.
-            // Other dialogs (including ones within the item) keep their own actions.
-            const inView = host.current?.contains(chip) || (tasksRef.current && chip.closest(".mj_ChatTasks"));
+            // The view, Tasks, a desktop helper and explicit card previews in the item panel.
+            // Dialogs keep their own file actions.
+            const inView =
+                host.current?.contains(chip) ||
+                chip.closest(HELPER_PANE) ||
+                (tasksRef.current && chip.closest(".mj_ChatTasks"));
             if ((!inView && !itemPanel) || (outside && outside !== itemPanel)) return;
             if (opensDirectly() && !cardOpen) return;
             event.preventDefault();
@@ -304,7 +308,10 @@ export function FilePreviewRoot({
             )
                 return;
             const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-            if (!anchor || !host.current?.contains(anchor) || anchor.closest(OUTSIDE_THE_VIEW)) return;
+            if (!anchor) return;
+            const helper = anchor.closest(HELPER_PANE);
+            const outside = anchor.closest(OUTSIDE_THE_VIEW);
+            if ((!helper && !host.current?.contains(anchor)) || (outside && outside !== helper)) return;
             const link = parseMatronHref(anchor.getAttribute("href") ?? "");
             if (!link) return;
             if (link.kind === "item") {

@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useLayoutEffect, useRef, useState } from "react";
 
-import { hostMinimum, previewRoom } from "../file-preview/place";
+import { hostMinimum, placePreview, previewRoom } from "../file-preview/place";
 import { belowSidePanelWidth, SIDE_PANEL_DEFAULT, SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { useSidePanelWidth } from "../side-panel/use-side-panel";
 
@@ -31,23 +31,15 @@ export function coverMode(): SidebarMode {
     return windowAtMost(SHELL_PHONE_MAX, false) ? "sheet" : "cover";
 }
 
-/** The task panel's own width steps, independent of the file preview's. */
-export const TASK_PANE_BELOW = 1000;
-export const TASK_SIDEBAR_BESIDE_FROM = 1100;
-
 export function placeTaskSidebar(
     windowWidth: number,
     room: number,
     hostMin: number,
     preferred = SIDE_PANEL_DEFAULT,
 ): { mode: SidebarMode; width: number } {
-    if (windowWidth < TASK_PANE_BELOW) return { mode: coverMode(), width: 0 };
-    const max = Math.floor(room - hostMin);
-    // Like the file preview: over the chat where 320 beside it would squeeze the chat under its minimum.
-    if (windowWidth < TASK_SIDEBAR_BESIDE_FROM || max < SIDE_PANEL_MIN) {
-        return { mode: "over", width: Math.max(0, Math.min(preferred, room)) };
-    }
-    return { mode: "beside", width: Math.min(preferred, SIDE_PANEL_MAX, max) };
+    if (windowWidth < 1000) return { mode: coverMode(), width: 0 };
+    const placed = placePreview({ windowWidth, room: Math.floor(room), hostMin, preferred });
+    return { mode: placed.mode === "squeeze" ? "beside" : "over", width: placed.width };
 }
 
 export function TaskSidebarPlacement({

@@ -320,30 +320,15 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_HelperContext meter {
     height: 8px;
 }
-@media (min-width: 1000px) {
-    [data-look="new"].mj_SubChatPane_covering {
-        inset: auto 0 0;
-        width: 100%;
-        height: min(60dvh, 540px);
-        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
-        box-shadow: var(--matron-shadow-popover);
-    }
-}
 [data-look="new"].mn_HelperPaneScrim {
-    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: var(--matron-surface-scrim);
+    touch-action: none;
 }
-@media (width < 1000px) {
-    [data-look="new"].mn_HelperPaneScrim {
-        display: block;
-        position: fixed;
-        inset: 0;
-        z-index: 39;
-        background: var(--matron-surface-scrim);
-        touch-action: none;
-    }
-    [data-look="new"].mj_SubChatPane_covering .mj_SubChatPane_body {
-        overscroll-behavior: none contain;
-    }
+[data-look="new"].mj_SubChatPane_covering .mj_SubChatPane_body {
+    overscroll-behavior: none contain;
 }
 @media (max-width: 599px) {
     [data-look="new"] .mj_SubChatPane_close {
@@ -371,19 +356,17 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-3);
     padding-inline: var(--matron-space-4);
 }
-@media (max-width: 599px) {
-    [data-look="new"] .mn_HelperSwitch {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
-        padding-block: 0;
-    }
-    [data-look="new"] .mn_HelperSwitch::-webkit-scrollbar {
-        display: none;
-    }
-    [data-look="new"] .mn_HelperSwitch .mj_SubagentPill {
-        max-width: none;
-        padding-inline: calc(var(--matron-space-4) + var(--matron-border-hair));
-    }
+[data-look="new"] .mn_HelperSwitch[data-single-row] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-block: 0;
+}
+[data-look="new"] .mn_HelperSwitch[data-single-row]::-webkit-scrollbar {
+    display: none;
+}
+[data-look="new"] .mn_HelperSwitch[data-single-row] .mj_SubagentPill {
+    max-width: none;
+    padding-inline: calc(var(--matron-space-4) + var(--matron-border-hair));
 }

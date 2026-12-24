@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { openPage, serve, OUT } from "./lib.mjs";
 
 const { server, base } = await serve();
@@ -100,7 +100,309 @@ async function providerChips(run, phone) {
         )
     );
 }
+
+async function checkPlacement() {
+    const height = 900;
+    const { page, context, errors } = await openPage(browser, {
+        viewport: { width: 1050, height },
+        theme: "light",
+        installed: true,
+        now: Date.parse("2026-06-10T10:42:00Z"),
+        url: base + "/?screen=chats&look.shell=new&look.chats=new&headerHelpers=3&helperLinks=1",
+    });
+    const near = (actual, expected, label) =>
+        assert.ok(Math.abs(actual - expected) <= 1, `${label}: ${actual} vs ${expected}`);
+    try {
+        const chat = page.locator(".mj_ChatView_wrapper");
+        const opener = chat.getByRole("button", { name: /^Open subagent Review the notes/ });
+        const pane = page.locator(".mj_SubChatPane");
+        const grip = page.getByRole("separator", { name: "Resize subagent pane" });
+        const scroller = chat.locator(".mj_ChatView_messagePanel");
+        await opener.waitFor();
+        const before = await chat.boundingBox();
+        await opener.click();
+        await pane.locator(".mj_SubChatPane_title").waitFor();
+        // Geometry catches the old split even without relying on a placement attribute.
+        const over = await pane.boundingBox();
+        near((await chat.boundingBox()).width, before.width, "1050: overlay leaves the chat width alone");
+        near(over.x + over.width, before.x + before.width, "1050: overlay aligns with the chat's right edge");
+        near(over.y, before.y, "1050: overlay starts at the top of the chat");
+        near(over.height, before.height, "1050: overlay covers the full chat height");
+        near(over.width, 380, "1050: default width");
+
+        const resize = async (width, mode) => {
+            await page.setViewportSize({ width, height });
+            await expect(pane).toHaveAttribute("data-mode", mode);
+            // Allow resize observers to settle before comparing the painted frame.
+            await page.evaluate(async () => {
+                for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+            });
+        };
+        await resize(1440, "beside");
+        await expect(grip).toHaveAttribute("aria-valuenow", "380");
+        await grip.press("ArrowLeft");
+        await expect(grip).toHaveAttribute("aria-valuenow", "390");
+        const sibling = pane.getByRole("button", { name: /Run the tests/ });
+        await sibling.click();
+        await expect(pane.locator(".mj_SubChatPane_title")).toHaveText("Run the tests");
+
+        const scrollBox = await scroller.boundingBox();
+        await page.mouse.move(scrollBox.x + scrollBox.width / 2, scrollBox.y + scrollBox.height / 2);
+        await page.mouse.wheel(0, -1200);
+        await expect
+            .poll(() => scroller.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop))
+            .toBeGreaterThan(300);
+        const reading = await scroller.elementHandle();
+        const anchorId = await scroller.evaluate((node) => {
+            const top = node.getBoundingClientRect().top + 80;
+            return [...node.querySelectorAll("[data-event-id]")]
+                .find((row) => row.getBoundingClientRect().top >= top)
+                ?.getAttribute("data-event-id");
+        });
+        assert.ok(anchorId, "found a message in the middle of the visible chat");
+        const read = () =>
+            scroller.evaluate(
+                (node, { original, id }) => {
+                    const row = node.querySelector(`[data-event-id="${id}"]`);
+                    return {
+                        same: node === original,
+                        anchor: row ? row.getBoundingClientRect().top - node.getBoundingClientRect().top : null,
+                        height: node.clientHeight,
+                        remaining: node.scrollHeight - node.clientHeight - node.scrollTop,
+                    };
+                },
+                { original: reading, id: anchorId },
+            );
+        const initial = await read();
+        for (const [width, mode] of [
+            [1100, "beside"],
+            [1099, "over"],
+            [1000, "over"],
+            [999, "sheet"],
+            [900, "sheet"],
+            [1000, "over"],
+            [1100, "beside"],
+            [1440, "beside"],
+        ]) {
+            await resize(width, mode);
+            const box = await pane.boundingBox();
+            const host = await chat.boundingBox();
+            await expect(pane.locator(".mj_SubChatPane_title")).toHaveText("Run the tests");
+            if (mode === "sheet") {
+                await expect(pane).toHaveAttribute("aria-modal", "true");
+                await expect(page.locator(".mn_HelperPaneScrim")).toBeVisible();
+                assert.ok(box.height >= height - 24, `${width}: reading sheet fills the viewport height`);
+                near(box.y + box.height, height, `${width}: sheet reaches the bottom`);
+            } else {
+                const hostRight = host.x + host.width;
+                near(mode === "beside" ? box.x : box.x + box.width, hostRight, `${width}: ${mode} edge`);
+                near(box.y, host.y, `${width}: ${mode} top`);
+                near(box.height, host.height, `${width}: ${mode} height`);
+                const position = await read();
+                assert.ok(position.same && position.remaining > 80, `${width}: chat stays open away from the tail`);
+                assert.ok(
+                    position.anchor !== null && position.anchor >= 0 && position.anchor < position.height,
+                    `${width}: reading anchor remains visible at ${position.anchor}px`,
+                );
+            }
+        }
+        near((await pane.boundingBox()).width, 390, "saved width after resizing both ways");
+        const restored = await read();
+        near(restored.anchor, initial.anchor, "chat reading anchor after resizing both ways");
+        await pane.locator(".mj_SubChatPane_close").focus();
+        await page.keyboard.press("Escape");
+        await expect(pane).toHaveCount(0);
+        await expect(opener).toBeFocused();
+
+        const file = page.locator(".mn_FilePreview:not(.mn_ItemPreview)");
+        await opener.click();
+        await pane.getByRole("link", { name: "read the notes" }).click();
+        await expect(file.getByText("Check the summary and confirm the dates.")).toBeVisible();
+        await expect(pane).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(file).toHaveCount(0);
+
+        await opener.click();
+        await pane.getByRole("button", { name: "Preview release-summary.md" }).click();
+        await expect(file.locator(".mn_FilePreview_name")).toHaveText("release-summary.md");
+        await expect(pane).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(file).toHaveCount(0);
+
+        await page.setViewportSize({ width: 900, height });
+        await opener.click();
+        await expect(pane).toHaveAttribute("data-mode", "sheet");
+        await expect(pane.locator(".mj_SubChatPane_close")).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(pane).toHaveCount(0);
+        await expect(opener).toBeFocused();
+
+        await opener.click();
+        await pane.getByRole("link", { name: /Open the release checklist/ }).click();
+        const item = page.locator(".mn_ItemPreview");
+        await expect(item.locator(".mn_FilePreview_name")).toHaveText("Verify the release notes");
+        await expect(item).toHaveAttribute("data-mode", "sheet");
+        await expect(pane).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(item).toHaveCount(0);
+        assert.deepEqual(errors, []);
+        console.log("Helper placement, resize, focus, and preview handoff checks passed");
+    } finally {
+        await context.close();
+    }
+}
+
+async function withHelperPage(viewport, query, check, slow) {
+    const { page, context } = await openPage(browser, {
+        viewport,
+        theme: "light",
+        installed: true,
+        url: base + "/?screen=chats&look.shell=new&look.chats=new&helperLinks=1&" + query,
+        slow,
+    });
+    try {
+        await check(page, page.locator(".mj_SubChatPane"), page.locator(".mj_ChatView_wrapper"));
+    } finally {
+        await context.close();
+    }
+}
+
+async function checkOverlayWidth() {
+    await withHelperPage({ width: 1440, height: 900 }, "headerHelpers=3", async (page, pane, chat) => {
+        await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).click();
+        const grip = pane.getByRole("separator");
+        await grip.press("Home");
+        await expect(grip).toHaveAttribute("aria-valuenow", "520");
+        await page.setViewportSize({ width: 1000, height: 900 });
+        await expect(pane).toHaveAttribute("data-mode", "over");
+        await expect
+            .poll(async () => (await pane.boundingBox()).x - (await chat.boundingBox()).x, {
+                message: "1000: the saved Helper width must stay inside the chat",
+            })
+            .toBeGreaterThanOrEqual(-1);
+    });
+}
+
+async function checkShortWindow() {
+    await withHelperPage({ width: 1100, height: 900 }, "headerHelpers=24", async (page, pane, chat) => {
+        await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).click();
+        const switcher = pane.locator(".mn_HelperSwitch");
+        await expect(switcher.getByRole("button")).toHaveCount(24);
+        await expect(switcher).toHaveCSS("flex-wrap", "wrap");
+
+        for (const height of [401, 260]) {
+            await page.setViewportSize({ width: 1100, height });
+            await expect(switcher).toHaveCSS("flex-wrap", "nowrap");
+            const run = await chipRun(switcher);
+            assert.ok(run.scrollable && run.overflows, `${height}: can scroll to any sibling`);
+            const body = pane.locator(".mj_SubChatPane_body");
+            await expect.poll(() => body.evaluate((el) => el.clientHeight)).toBeGreaterThan(80);
+            const link = body.getByRole("link", { name: "read the notes" });
+            await link.scrollIntoViewIfNeeded();
+            await expect(link).toBeInViewport();
+        }
+
+        await page.setViewportSize({ width: 1100, height: 900 });
+        await expect(switcher).toHaveCSS("flex-wrap", "wrap");
+    });
+}
+
+async function checkPhoneLoading() {
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    try {
+        await withHelperPage(
+            { width: 390, height: 844 },
+            "headerHelpers=3&platform=iphone",
+            async (_page, pane, chat) => {
+                const opener = chat.getByRole("button", { name: /^Open subagent Review the notes/ });
+                await opener.press("Enter");
+                await expect(pane).toHaveText(/Loading…/);
+                await expect(chat).toHaveAttribute("inert", "");
+                release();
+                await expect(pane).toHaveAttribute("aria-modal", "true");
+                await pane.locator(".mj_SubChatPane_close").press("Escape");
+                await expect(chat).not.toHaveAttribute("inert");
+                await expect(opener).toBeFocused();
+            },
+            { marker: "Subagent transcript", until: () => held },
+        );
+    } finally {
+        release();
+    }
+}
+
+async function checkReadingOffset(nearBottom = false) {
+    const height = 860;
+    await withHelperPage({ width: 1100, height }, "headerHelpers=3&wrappingNotes=1", async (page, pane, chat) => {
+        await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).click();
+        await expect(pane).toHaveAttribute("data-mode", "beside");
+        const scroller = chat.locator(".mj_ChatView_messagePanel");
+        await scroller.hover();
+        await page.mouse.wheel(0, -4500);
+        await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeLessThan(4000);
+        if (nearBottom) {
+            const row = scroller.locator('[data-event-id="20"]');
+            await row.waitFor({ state: "attached" });
+            await row.evaluate((el) => {
+                const panel = el.closest(".mj_ChatView_messagePanel");
+                panel.scrollTop += el.getBoundingClientRect().bottom - panel.getBoundingClientRect().top - 8;
+            });
+        } else {
+            await scroller.evaluate((el) => (el.scrollTop = 2543));
+        }
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        const read = () =>
+            scroller.evaluate((el) => {
+                const y = el.getBoundingClientRect().top;
+                const row = [...el.querySelectorAll("[data-event-id]")].find(
+                    (row) => row.getBoundingClientRect().bottom > y,
+                );
+                return { id: row.dataset.eventId, offset: row.getBoundingClientRect().top - y };
+            });
+        const before = await read();
+        assert.ok(before.offset < 0, "the reader is partway into a message");
+        for (const [width, mode] of [
+            [1099, "over"],
+            [1000, "over"],
+            [999, "sheet"],
+            [1000, "over"],
+            [1100, "beside"],
+        ]) {
+            await page.setViewportSize({ width, height });
+            await expect(pane).toHaveAttribute("data-mode", mode);
+            await page.evaluate(async () => {
+                for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+            });
+            const after = await read();
+            assert.equal(after.id, before.id, `${width}: first visible message`);
+            assert.ok(
+                nearBottom || Math.abs(after.offset - before.offset) <= 1,
+                `${width}: reading offset ${after.offset} vs ${before.offset}`,
+            );
+        }
+    });
+}
+
+async function checkShortenedMessage() {
+    await checkReadingOffset(true);
+}
+
 try {
+    for (const check of [
+        checkOverlayWidth,
+        checkShortWindow,
+        checkPhoneLoading,
+        checkReadingOffset,
+        checkShortenedMessage,
+    ]) {
+        try {
+            await check();
+        } catch (error) {
+            failures.push(`${check.name}: ${error.message}`);
+        }
+    }
+    await checkPlacement();
     for (const width of [1280, 1440, 390]) {
         for (const theme of ["light", "dark"]) {
             const { page, context, errors } = await openPage(browser, {

@@ -5417,10 +5417,21 @@ function PromptCard({
                             {permissionDetails.title}
                         </span>
                         {permissionDetails.command && <pre style={wrapText}>{permissionDetails.command}</pre>}
-                        <details>
-                            <summary>Details</summary>
-                            <pre style={wrapText}>{question}</pre>
-                        </details>
+                        {permissionDetails.target && (
+                            <div>
+                                <code style={wrapText}>{permissionDetails.target}</code>
+                            </div>
+                        )}
+                        {permissionDetails.showRaw ? (
+                            <pre style={wrapText}>{permissionDetails.details}</pre>
+                        ) : (
+                            permissionDetails.details && (
+                                <details>
+                                    <summary>Details</summary>
+                                    <pre style={wrapText}>{permissionDetails.details}</pre>
+                                </details>
+                            )
+                        )}
                     </div>
                 ) : (
                     <span className="mj_PromptQuestion" id={questionId}>
@@ -10902,6 +10913,18 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     }, [sidePaneOpen, closeMarkdownPreviewPanel, closeFileViewerPanel]);
     const [settingsHost, setSettingsHost] = useState<HTMLDivElement | null>(null);
     const chatArea = useChatArea(appContent, chatAreaRef, sidePane?.kind === "subchat");
+    const helperCoversChat = sidePane?.kind === "subchat" && paneCoversChat(chatArea, Boolean(chatsSkin));
+    const helperParent = sidePane?.kind === "subchat" ? sidePane.parentId : undefined;
+    const helperOpener = useRef<HTMLElement | null>(null);
+    useLayoutEffect(() => {
+        const active = document.activeElement;
+        helperOpener.current =
+            helperParent && active instanceof HTMLElement && active !== document.body ? active : null;
+    }, [helperParent]);
+    useLayoutEffect(() => {
+        // Take the opener above before making the chat inert, even if the pane is still loading.
+        if (chatsSkin) chatAreaRef.current?.toggleAttribute("inert", helperCoversChat);
+    }, [chatsSkin, helperCoversChat]);
 
     // Back and Forward in the installed window: one set, in the header of what is on screen.
     // The width steps are read from the frame's wrapper, the container its stylesheet queries.
@@ -10938,12 +10961,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             chatOpen: Boolean(state.selectedConversationId),
             notFound: addressNotFound,
             coordinator: shellTab(state) === "coordinator",
-            chatCover:
-                sidePane?.kind === "subchat" && paneCoversChat(chatArea, Boolean(chatsSkin))
-                    ? "subchat"
-                    : sidePane?.kind === "tasks" && state.chatTasks
-                      ? "tasks"
-                      : undefined,
+            chatCover: helperCoversChat
+                ? "subchat"
+                : sidePane?.kind === "tasks" && state.chatTasks
+                  ? "tasks"
+                  : undefined,
         },
         shellSteps.stacked,
     );
@@ -11172,7 +11194,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         <div
                             ref={chatAreaRef}
                             // Covered by the subagent pane, the chat stays mounted but out of reach.
-                            inert={sidePane?.kind === "subchat" && paneCoversChat(chatArea, Boolean(chatsSkin))}
+                            inert={chatsSkin ? undefined : helperCoversChat}
                             className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) || addressNotFound ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
                         >
                             {addressNotFound ? (
@@ -11216,6 +11238,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 parentId={sidePane.parentId}
                                 childId={sidePane.childId}
                                 area={chatArea}
+                                host={chatAreaRef}
+                                opener={helperOpener}
                                 transcript={(events, client) => subChatTranscript(events, client, chatsSkin)}
                             />
                         ) : sidePane?.kind === "tasks" && state.chatTasks ? (

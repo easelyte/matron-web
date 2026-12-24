@@ -164,6 +164,27 @@ it.each([false, true])("scopes the sibling subagent pane (new=%s)", async (newLo
     expect(pane.querySelector('[aria-label="Subagent transcript"]')).not.toBeNull();
 });
 
+it.each([
+    [999, "sheet"],
+    [1000, "over"],
+    [1099, "over"],
+    [1100, "beside"],
+] as const)("places the new Helper pane at %ipx in %s mode", async (width, mode) => {
+    jest.replaceProperty(window, "innerWidth", width);
+    jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        const left = this.classList.contains("mj_ChatView_wrapper") ? 100 : 0;
+        return new DOMRect(left, 0, width - left, 800);
+    });
+    const client = await render(true);
+    await act(async () => client.openSubChat(child.id));
+    const pane = container.querySelector("aside.mj_SubChatPane")!;
+    expect(pane.getAttribute("aria-modal")).toBe(mode === "sheet" ? "true" : null);
+    expect(container.querySelector(".mj_ChatView_wrapper")?.hasAttribute("inert")).toBe(mode === "sheet");
+    const divider = pane.querySelector('[role="separator"]');
+    expect(divider?.getAttribute("aria-valuenow") ?? null).toBe(mode === "sheet" ? null : "380");
+    expect(pane.getAttribute("data-mode")).toBe(mode);
+});
+
 it.each([false, true])("retains the standalone child header (new=%s)", async (newLook) => {
     await render(newLook, child.id);
     const header = container.querySelector(".mj_SubChatHeader")!;
