@@ -1221,7 +1221,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(overflow?.getAttribute("aria-description")).toBe("Tasks and decisions, 1 need you");
 
         const items = await openMenu();
-        expect(items.slice(0, 3)).toEqual(["Media", "Usage", "Tasks and decisions1"]);
+        expect(items.slice(0, 3)).toEqual(["Media", "Session status", "Tasks and decisions1"]);
         expect(items).toContain("Compact context");
         expect(document.body.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
         expect(document.body.querySelector(".mj_ConversationMenu")?.parentElement).toBe(document.body);
@@ -1238,9 +1238,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => item("Compact context").click());
         expect(send).toHaveBeenCalledWith("/snap-compact", "c1");
 
-        // Usage opens the same body-portalled modal as the avatar.
+        // Session status opens the same body-portalled modal as the avatar.
         await openMenu();
-        await act(async () => item("Usage").click());
+        await act(async () => item("Session status").click());
         const dialog = document.body.querySelector('[role="dialog"][aria-label="Session status"]')!;
         expect(dialog.parentElement).toBe(document.body);
         expect(dialog.querySelector(".mn_SessionStatusSheet .mn_UsagePanel")).not.toBeNull();
@@ -1260,41 +1260,44 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
     });
 
-    it.each(["session", "box"])("hides phone Usage when the only %s meter has reset", async (source) => {
-        setPane(430, 430);
-        const expired = {
-            id: "week_all",
-            label: "Week",
-            percent: 40,
-            resets_at: new Date(Date.now() - 60_000).toISOString(),
-        };
-        const status = (line: typeof expired): Partial<ClientState> =>
-            source === "session"
-                ? { sessionStatus: { limits: [line] } }
-                : {
-                      sessionStatus: {},
-                      boxStatuses: { 7: { reported_at: Date.now(), limits: { as_of: Date.now(), lines: [line] } } },
-                  };
-        const client = await render(status(expired));
-        await lookOn();
-        await settle();
+    it.each(["session", "box"])(
+        "hides the phone Session status entry when the only %s meter has reset",
+        async (source) => {
+            setPane(430, 430);
+            const expired = {
+                id: "week_all",
+                label: "Week",
+                percent: 40,
+                resets_at: new Date(Date.now() - 60_000).toISOString(),
+            };
+            const status = (line: typeof expired): Partial<ClientState> =>
+                source === "session"
+                    ? { sessionStatus: { limits: [line] } }
+                    : {
+                          sessionStatus: {},
+                          boxStatuses: { 7: { reported_at: Date.now(), limits: { as_of: Date.now(), lines: [line] } } },
+                      };
+            const client = await render(status(expired));
+            await lookOn();
+            await settle();
 
-        expect(header().querySelector('[aria-label="Usage"]')).toBeNull();
-        expect(await openMenu()).not.toContain("Usage");
-        await openMenu();
+            expect(header().querySelector('[aria-label="Session status"]')).toBeNull();
+            expect(await openMenu()).not.toContain("Session status");
+            await openMenu();
 
-        const current = { ...expired, resets_at: new Date(Date.now() + 60_000).toISOString() };
-        await act(async () => patchState(client, status(current)));
-        await settle();
-        const inline = header().querySelector<HTMLButtonElement>('[aria-label="Usage"]:not([hidden])');
-        if (inline) await act(async () => inline.click());
-        else {
-            expect(await openMenu()).toContain("Usage");
-            await pickMenuItem("Usage");
-        }
-        const dialog = document.body.querySelector('[role="dialog"][aria-label="Session status"]')!;
-        expect(dialog.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
-    });
+            const current = { ...expired, resets_at: new Date(Date.now() + 60_000).toISOString() };
+            await act(async () => patchState(client, status(current)));
+            await settle();
+            const inline = header().querySelector<HTMLButtonElement>('[aria-label="Session status"]:not([hidden])');
+            if (inline) await act(async () => inline.click());
+            else {
+                expect(await openMenu()).toContain("Session status");
+                await pickMenuItem("Session status");
+            }
+            const dialog = document.body.querySelector('[role="dialog"][aria-label="Session status"]')!;
+            expect(dialog.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
+        },
+    );
 
     it("jumps from Quiet to Everything when the reader follows a link into a folded run", async () => {
         await lookOn();
@@ -2696,7 +2699,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ]);
             }
             expect(await openMenu()).toEqual([
-                ...(width === 390 ? ["Routines", "Media", "Usage", "Tasks and decisions"] : []),
+                ...(width === 390 ? ["Routines", "Media", "Session status", "Tasks and decisions"] : []),
                 ...(width === 390 ? ["Quiet", "Everything"] : []),
                 "Notifications",
                 "Model and effort…",
@@ -3006,7 +3009,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await settle();
         expect(await openMenu()).toEqual([
             "Media",
-            "Usage",
+            "Session status",
             "Tasks and decisions",
             "Rooms · 1",
             "Share",
@@ -3532,7 +3535,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const items = await openMenu();
         expect(items).not.toContain("Media, files and links");
         expect(items).not.toContain("Compact conversation");
-        expect(items).not.toContain("Usage");
+        expect(items).not.toContain("Session status");
     });
 
     it("leaves the current look's header and menu as they were on a narrow pane", async () => {

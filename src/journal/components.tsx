@@ -4010,9 +4010,9 @@ function HeaderOverflowMenu({
                             <button
                                 className="mj_IconButton"
                                 type="button"
-                                aria-label="Usage"
+                                aria-label="Session status"
                                 aria-haspopup="dialog"
-                                title="Usage"
+                                title="Session status"
                                 onPointerDown={trackOpeningPointer}
                                 onPointerCancel={trackOpeningPointer}
                                 onClick={(event) => {

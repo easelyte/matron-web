@@ -315,11 +315,11 @@ try {
                 children: [...el.children].filter(drawn).length,
             };
         });
-        // The row has one status entry across the breakpoint: the desktop gauge or the phone menu's Usage.
+        // The row has one status entry across the breakpoint: the desktop gauge or the phone menu's Session status.
         await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
         const gauge = await page
-            .locator(".mj_ChatHeader")
-            .getByRole("button", { name: wide ? "Session status" : "Usage", exact: true })
+            .locator(".mj_ChatHeader .mj_HeaderControls")
+            .getByRole("button", { name: "Session status", exact: true })
             .count();
         const menuStatus = await page
             .locator('.mj_ConversationMenu [role="menuitem"]')
@@ -341,7 +341,7 @@ try {
             widths: [320, 390, 430, 599],
             edges: [],
             actions: [],
-            alwaysInMenu: ["Media", "Usage", "Tasks and decisions", "Rooms · 2", "Compact context"],
+            alwaysInMenu: ["Media", "Session status", "Tasks and decisions", "Rooms · 2", "Compact context"],
         },
         {
             name: "Quiet Coordinator",
@@ -350,14 +350,14 @@ try {
             // Find and Your requests stay inline down to 320px. Quiet keeps Compact in the menu.
             widths: [320, 359, 390, 430, 448, 486, 599],
             edges: [320, 430, 448, 486],
-            actions: ["Your requests", "Media", "Usage", "Tasks and decisions"],
+            actions: ["Your requests", "Media", "Session status", "Tasks and decisions"],
             alwaysInMenu: ["Compact context"],
         },
     ];
     const buttonLabels = {
         "Your requests": "Your requests",
         Media: "Media, files and links",
-        Usage: "Usage",
+        "Session status": "Session status",
         "Tasks and decisions": "Tasks and decisions",
         "Compact context": "Compact conversation",
     };
@@ -375,7 +375,7 @@ try {
             const menuOrder =
                 name === "chat"
                     ? alwaysInMenu
-                    : ["Your requests", "Media", "Usage", "Tasks and decisions", "Compact context"];
+                    : ["Your requests", "Media", "Session status", "Tasks and decisions", "Compact context"];
             const controls = ".mj_HeaderControls :is(.mj_IconButton, .mj_CompactButton):visible";
             const visible = () =>
                 header
@@ -441,7 +441,9 @@ try {
         theme: "light",
         url: `${base}/?screen=chats&look.chats=new&look.shell=new&${layouts[1].fixture}`,
     });
-    const usage = coordinator.page.getByRole("button", { name: "Usage", exact: true });
+    const usage = coordinator.page
+        .locator(".mj_HeaderControls")
+        .getByRole("button", { name: "Session status", exact: true });
     const focused = (locator) => locator.evaluate((el) => el === document.activeElement);
     const coordinatorOverflow = coordinator.page.getByRole("button", { name: "Conversation actions", exact: true });
     await usage.focus();
@@ -485,7 +487,7 @@ try {
     await media.waitFor({ state: "detached" });
     check("folded Media returns focus to ⋯", await focused(overflow), true);
     await overflow.press("Enter");
-    await page.getByRole("menuitem", { name: "Usage", exact: true }).press("Enter");
+    await page.getByRole("menuitem", { name: "Session status", exact: true }).press("Enter");
     const phoneStatus = page.getByRole("dialog", { name: "Session status" });
     await phoneStatus.getByRole("button", { name: "Close", exact: true }).click();
     await phoneStatus.waitFor({ state: "detached" });

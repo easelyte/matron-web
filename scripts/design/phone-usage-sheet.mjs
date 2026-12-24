@@ -113,9 +113,11 @@ try {
                     await dialog.waitFor({ state: "detached" });
                     assert.ok(await avatar.evaluate((el) => el === document.activeElement), "focus returns");
                     const overflow = page.getByRole("button", { name: "Conversation actions", exact: true });
-                    const inlineUsage = page.getByRole("button", { name: "Usage", exact: true });
+                    const inlineUsage = page
+                        .locator(".mj_HeaderControls")
+                        .getByRole("button", { name: "Session status", exact: true });
                     const folded = !(await inlineUsage.isVisible());
-                    const menuUsage = page.getByRole("menuitem", { name: "Usage", exact: true });
+                    const menuUsage = page.getByRole("menuitem", { name: "Session status", exact: true });
                     await overflow.tap();
                     assert.equal(await menuUsage.count(), Number(folded), "Usage appears once");
                     if (folded) await menuUsage.tap();

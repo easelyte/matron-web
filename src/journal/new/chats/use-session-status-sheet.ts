@@ -10,7 +10,7 @@ import { reportChunkError } from "../../chunk-error";
 import { openingTap, type OpeningTap, useOpeningTapGuard } from "../../use-dismissable-popover";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
 
-/** The avatar and Usage menu items share the lazy modal and its opening gesture guard. */
+/** The avatar and Session status menu items share the lazy modal and its opening gesture guard. */
 export function useSessionStatusSheet(tapRef: RefObject<OpeningTap | null>) {
     const [Sheet, setSheet] = useState<ComponentType<SessionStatusSheetProps>>();
     const [open, setOpen] = useState(false);

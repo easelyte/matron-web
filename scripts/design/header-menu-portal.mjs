@@ -139,13 +139,13 @@ async function check(page, scenario) {
         initial.some((name) => name.startsWith("Notifications")),
         initial.join(", "),
     );
-    if (scenario === "chat") assert.deepEqual(initial.slice(0, 3), ["Media", "Usage", "Tasks and decisions"]);
-    if (row) assert.ok(initial.includes("Media") && initial.includes("Usage"), initial.join(", "));
+    if (scenario === "chat") assert.deepEqual(initial.slice(0, 3), ["Media", "Session status", "Tasks and decisions"]);
+    if (row) assert.ok(initial.includes("Media") && initial.includes("Session status"), initial.join(", "));
     if (scenario === "coordinator") {
-        const header = page.locator(".mj_ChatHeader");
+        const header = page.locator(".mj_ChatHeader .mj_HeaderControls");
         for (const [item, label] of [
             ["Media", "Media, files and links"],
-            ["Usage", "Usage"],
+            ["Session status", "Session status"],
         ]) {
             const inline = await header.getByRole("button", { name: label, exact: true }).count();
             assert.equal(inline + Number(initial.includes(item)), 1, `Expected one ${item} entry`);
@@ -194,7 +194,7 @@ async function check(page, scenario) {
             case "Media":
                 await sheet(page, ".mj_MediaBrowser", "Done");
                 break;
-            case "Usage":
+            case "Session status":
             case "Model and effort…":
                 await sheet(page, ".mn_SessionStatusSheet", "Close");
                 break;
