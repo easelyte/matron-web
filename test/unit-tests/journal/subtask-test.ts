@@ -97,9 +97,41 @@ describe("resolveSubtaskTarget", () => {
     });
 
     it("does not link a description that only shares a short cut title's start", () => {
-        expect(resolveSubtaskTarget("Explore the cache layer", [convo("a", "Explore…")])).toBeUndefined();
+        expect(
+            resolveSubtaskTarget("Explore the cache layer, the queue and every worker that reads it", [
+                convo("a", "Explore…"),
+            ]),
+        ).toBeUndefined();
         const other = "Explore every auth call site and list the ones that skip the check";
         expect(resolveSubtaskTarget("Explore every auth call", [convo("a", watcherTitle(other))])).toBeUndefined();
+        // A description equal to the stem is short enough for its own child to carry it whole.
+        expect(
+            resolveSubtaskTarget("Explore every auth call site and list", [convo("a", watcherTitle(other))]),
+        ).toBeUndefined();
+    });
+
+    it("links a cut title only to a description long enough for the watcher to cut", () => {
+        // The watcher cuts only descriptions longer than 40 units: one of 38 to 40 has a child of its
+        // own titled in full, even when it starts with another child's cut title.
+        const stem = "a".repeat(37);
+        const children = [convo("cut", `${stem}…`, "running")];
+        expect(resolveSubtaskTarget(`${stem}B`, children)).toBeUndefined();
+        expect(resolveSubtaskTarget(`${stem}BCD`, children)).toBeUndefined();
+        expect(resolveSubtaskTarget(`${stem}BCDE`, children)?.id).toBe("cut");
+    });
+
+    it("matches half an emoji only against an emoji", () => {
+        const letter = `${"a".repeat(36)}X ${"b".repeat(60)}`;
+        expect(resolveSubtaskTarget(letter, [convo("a", `${"a".repeat(36)}\uFFFD…`)])).toBeUndefined();
+        expect(resolveSubtaskTarget(letter, [convo("a", `${"a".repeat(36)}\uD83E…`)])).toBeUndefined();
+        const line = `${"a".repeat(79)}\uFFFD`;
+        expect(resolveSubtaskTarget(line, [convo("b", `${"a".repeat(79)}X and more`)])).toBeUndefined();
+        // A title that ends where the split emoji began is not longer than the line.
+        expect(resolveSubtaskTarget(line, [convo("c", "a".repeat(79))])).toBeUndefined();
+        // Only U+FFFD stands for half an emoji: a letter or another emoji there is a different label.
+        const fox = `${"a".repeat(36)}🦊 ${"b".repeat(60)}`;
+        expect(resolveSubtaskTarget(fox, [convo("d", `${"a".repeat(36)}X…`)])).toBeUndefined();
+        expect(resolveSubtaskTarget(`${"a".repeat(79)}🦁`, [convo("e", `${"a".repeat(79)}🦊 more`)])).toBeUndefined();
     });
 
     it("prefers an exact match over a longer title with the same start", () => {
