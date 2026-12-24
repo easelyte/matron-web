@@ -245,10 +245,9 @@ export function useWindowedList({
     }, [mountedRows, hasLayout, estimate, canFollowTail]);
 
     // The row the reader is looking at and its distance from the viewport's top: the first row that
-    // starts inside the viewport, so a row above it changing height (older history arriving next to
-    // it, an image loading) doesn't move what the reader sees. A row taller than the viewport, with
-    // none starting inside it, is used when there is nothing else. Mounting rows, measuring them and prepending history all move the
-    // content; restoring the anchor keeps the reader's place. Scroll anchoring is off on the
+    // intersects the viewport in the new look, and the first row that starts inside it in the
+    // classic look. This keeps the message being read in place when rows wrap at a different width.
+    // Mounting and measuring rows and prepending history also move the content. Scroll anchoring is off on the
     // scroller, because the browser would otherwise correct the same shift a second time.
     const captureAnchor = useCallback((): void => {
         // A following new-look list doesn't need a reading anchor. Capture it when
@@ -275,7 +274,7 @@ export function useWindowedList({
             const partial = row.offsetTop < scrollTop;
             if (partial && anchor.current) continue;
             anchor.current = { key, offset: row.offsetTop - scrollTop, scrollTop };
-            if (!partial) return;
+            if (canFollowTail || !partial) return;
         }
     }, [scrollRef, mountedRows, hasLayout, anchorable, canFollowTail]);
 
@@ -400,7 +399,9 @@ export function useWindowedList({
                 (canFollowTail ? 1 : NEAR_BOTTOM_PX);
             followTailRef.current = followTailRef.current && !scrolledAway.current;
         }
-        captureAnchor();
+        // A notification from our own correction can arrive after another reflow, before
+        // the resize observer has restored the same row at the new width.
+        if (!canFollowTail || scroller?.scrollTop !== anchor.current?.scrollTop) captureAnchor();
         if (settle()) rerender();
     }, [scrollRef, captureAnchor, settle, rerender, canFollowTail]);
 

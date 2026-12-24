@@ -365,6 +365,29 @@ test("permission titles use structured tools, legacy text or the plain details l
     expect(permissionCardDetails({ ...plain, payload: { ...plain.payload, options: [] } })).toBeUndefined();
 });
 
+test.each(['{"file_path":"docs/release-notes.md"}', { file_path: "docs/release-notes.md" }])(
+    "keeps the structured file target when the question has prose (%j)",
+    (input) => {
+        const ask = event(2, "prompt", {
+            options: permissionOptions,
+            question: "Permission: Assistant wants to run Read\nPlease approve this read.",
+            permission: { tool: "Read", input },
+        });
+        expect(permissionCardDetails(ask)?.details).toContain(
+            typeof input === "string" ? input : JSON.stringify(input),
+        );
+    },
+);
+
+test.each([true, false])("shows the full [ ] command (structured input: %s)", (structured) => {
+    const ask = event(2, "prompt", {
+        options: permissionOptions,
+        question: "Permission: Assistant wants to run Bash\n[ ]",
+        permission: structured ? { tool: "Bash", input: "[ ]" } : undefined,
+    });
+    expect(permissionCardDetails(ask)?.command).toBe("[ ]");
+});
+
 test.each(["", "  ", "{}"])("omits a disclosure with empty input %j", (input) => {
     const ask = event(2, "prompt", {
         options: permissionOptions,

@@ -47,13 +47,15 @@ export function permissionCardDetails(event: JournalEvent) {
     if (!prompt) return;
     const { tool, input, rawInput } = prompt;
     const emptyInput = /^(?:\{\s*\}|\[\s*\])?$/;
-    const structured = asString(input);
-    const hasRaw = !emptyInput.test(rawInput.trim());
-    const hasStructured = !emptyInput.test(structured.trim());
+    const shell = isShellStep({ tool });
+    const text = asString(input);
+    const structured = isObject(input) || Array.isArray(input) ? JSON.stringify(input) : text;
+    const line = isObject(input) ? asString(input.command) : text;
+    const hasStructured = shell && typeof input === "string" ? !!text.trim() : !emptyInput.test(structured.trim());
     return {
         title: `Allow ${permissionToolName(tool, true) || "this request"}?`,
-        command: isShellStep({ tool }) ? (hasStructured ? structured : hasRaw ? rawInput : "") : "",
-        details: hasRaw ? asString(event.payload.question) : hasStructured ? structured : "",
+        command: shell ? (line.trim() ? line : rawInput.trim() ? rawInput : "") : "",
+        details: hasStructured ? structured : emptyInput.test(rawInput.trim()) ? "" : asString(event.payload.question),
     };
 }
 

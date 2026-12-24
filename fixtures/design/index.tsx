@@ -1990,7 +1990,15 @@ function mountChats(): void {
                 ts: CHATS_DEMO_NOW + i,
                 sender: i % 2 ? "agent:helper" : "user:operator",
                 type: "text",
-                payload: { body: `Review note ${i + 1}` },
+                payload: {
+                    body:
+                        `Review note ${i + 1}` +
+                        (params.has("wrappingNotes")
+                            ? " Please compare the time of each reported observation with the projected results of the other observations.".repeat(
+                                  (i % 4) + 1,
+                              )
+                            : ""),
+                },
             }));
             stub.conversationEvents = async (id: string): Promise<JournalEvent[]> =>
                 id === helperId
@@ -2873,6 +2881,7 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
             ["mcp__Work_Calendar__list_calendars", '{"pageSize":1}'],
             ["Bash", command],
             ["Glob", "{}"],
+            ["Bash", "[ ]"],
         ];
         return {
             events: tools.map(([tool, input], index) => ({
@@ -2882,7 +2891,9 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
                 sender: "agent:alice",
                 type: "prompt",
                 payload: {
-                    question: `Permission: Assistant wants to run ${tool}\n${input}`,
+                    question: `Permission: Assistant wants to run ${tool}\n${
+                        tool === "Read" && params.has("permissionProse") ? "Please approve this read." : input
+                    }`,
                     permission: { tool, input },
                     options: [
                         { label: "Allow once", value: `perm:01234567-89ab-cdef-0123-456789abcde${index}:allow` },

@@ -11174,7 +11174,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         <div
                             ref={chatAreaRef}
                             // Covered by the subagent pane, the chat stays mounted but out of reach.
-                            inert={!chatsSkin && helperCoversChat}
+                            inert={helperCoversChat}
                             className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) || addressNotFound ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
                         >
                             {addressNotFound ? (

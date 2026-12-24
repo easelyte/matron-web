@@ -19,7 +19,7 @@ try {
     const { context, page, errors } = await openPage(browser, {
         viewport,
         theme,
-        url: `${base}/?${query}&look.chats=new`,
+        url: `${base}/?${query}&look.chats=new&permissionProse=1`,
     });
     const card = (title) => page.locator(".mj_PromptCard").filter({ has: page.getByText(title, { exact: true }) });
     for (const [title, input] of [
@@ -47,11 +47,12 @@ try {
         await expect(prompt.getByRole("button", { name: "Allow once" })).toBeFocused();
     }
 
-    const command = card("Allow a command?").locator("pre:visible");
+    const command = page.locator('[data-event-id="3"] .mj_PromptCard pre:visible');
     await expect(command).toHaveText('printf "%s\\n" "' + "example-".repeat(12) + 'report"');
     await expect(command).toHaveCSS("white-space", "pre-wrap");
     await expect(command).toHaveCSS("overflow-wrap", "anywhere");
     await expect(card("Allow Glob?").locator("details, pre")).toHaveCount(0);
+    await expect(page.locator('[data-event-id="5"] .mj_PromptCard pre:visible')).toHaveText("[ ]");
     expect(errors).toEqual([]);
     await context.close();
 

@@ -176,14 +176,6 @@ export function SubChatPane({
             target?.focus();
         };
     }, []);
-    useLayoutEffect(() => {
-        const chat = host?.current;
-        if (!sheet || !chat) return;
-        chat.setAttribute("inert", "");
-        return () => {
-            chat.removeAttribute("inert");
-        };
-    }, [sheet, host]);
     useEffect(() => {
         if (covering) closeRef.current?.focus({ preventScroll: true });
     }, [covering]);
@@ -213,8 +205,12 @@ export function SubChatPane({
               })
             : undefined;
     const maxWidth =
-        placement?.width ??
-        (area ? Math.max(SIDE_PANEL_MIN, Math.min(SIDE_PANEL_MAX, area.room - CHAT_COLUMN_MIN_WIDTH)) : SIDE_PANEL_MAX);
+        placement?.mode === "over" && area
+            ? Math.min(placement.width, area.room)
+            : (placement?.width ??
+              (area
+                  ? Math.max(SIDE_PANEL_MIN, Math.min(SIDE_PANEL_MAX, area.room - CHAT_COLUMN_MIN_WIDTH))
+                  : SIDE_PANEL_MAX));
     const split = useSidePanelWidth(parentId, maxWidth);
     const shownWidth = Math.min(split.width, maxWidth);
 

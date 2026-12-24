@@ -252,7 +252,123 @@ async function checkPlacement() {
     }
 }
 
+async function withHelperPage(viewport, query, check, slow) {
+    const { page, context } = await openPage(browser, {
+        viewport,
+        theme: "light",
+        installed: true,
+        url: base + "/?screen=chats&look.shell=new&look.chats=new&helperLinks=1&" + query,
+        slow,
+    });
+    try {
+        await check(page, page.locator(".mj_SubChatPane"), page.locator(".mj_ChatView_wrapper"));
+    } finally {
+        await context.close();
+    }
+}
+
+async function checkOverlayWidth() {
+    await withHelperPage({ width: 1440, height: 900 }, "headerHelpers=3", async (page, pane, chat) => {
+        await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).click();
+        const grip = pane.getByRole("separator");
+        await grip.press("Home");
+        await expect(grip).toHaveAttribute("aria-valuenow", "520");
+        await page.setViewportSize({ width: 1000, height: 900 });
+        await expect(pane).toHaveAttribute("data-mode", "over");
+        await expect
+            .poll(async () => (await pane.boundingBox()).x - (await chat.boundingBox()).x, {
+                message: "1000: the saved Helper width must stay inside the chat",
+            })
+            .toBeGreaterThanOrEqual(-1);
+    });
+}
+
+async function checkShortWindow() {
+    await withHelperPage({ width: 1100, height: 260 }, "headerHelpers=12", async (_page, pane, chat) => {
+        await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).click();
+        await expect(pane.locator(".mn_HelperSwitch button")).toHaveCount(12);
+        const body = pane.locator(".mj_SubChatPane_body");
+        await expect.poll(() => body.evaluate((el) => el.clientHeight)).toBeGreaterThan(80);
+        const link = body.getByRole("link", { name: "read the notes" });
+        await link.scrollIntoViewIfNeeded();
+        await expect(link).toBeInViewport();
+    });
+}
+
+async function checkPhoneLoading() {
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    try {
+        await withHelperPage(
+            { width: 390, height: 844 },
+            "headerHelpers=3&platform=iphone",
+            async (_page, pane, chat) => {
+                await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).press("Enter");
+                await expect(pane).toHaveText(/Loading…/);
+                await expect(chat).toHaveAttribute("inert", "");
+                release();
+                await expect(pane).toHaveAttribute("aria-modal", "true");
+                await pane.locator(".mj_SubChatPane_close").press("Escape");
+                await expect(chat).not.toHaveAttribute("inert");
+            },
+            { marker: "Subagent transcript", until: () => held },
+        );
+    } finally {
+        release();
+    }
+}
+
+async function checkReadingOffset() {
+    const height = 860;
+    await withHelperPage({ width: 1100, height }, "headerHelpers=3&wrappingNotes=1", async (page, pane, chat) => {
+        await chat.getByRole("button", { name: /^Open subagent Review the notes/ }).click();
+        await expect(pane).toHaveAttribute("data-mode", "beside");
+        const scroller = chat.locator(".mj_ChatView_messagePanel");
+        await scroller.hover();
+        await page.mouse.wheel(0, -4500);
+        await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeLessThan(4000);
+        await scroller.evaluate((el) => (el.scrollTop = 2543));
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        const read = () =>
+            scroller.evaluate((el) => {
+                const y = el.getBoundingClientRect().top;
+                const row = [...el.querySelectorAll("[data-event-id]")].find(
+                    (row) => row.getBoundingClientRect().bottom > y,
+                );
+                return { id: row.dataset.eventId, offset: row.getBoundingClientRect().top - y };
+            });
+        const before = await read();
+        assert.ok(before.offset < 0, "the reader is partway into a message");
+        for (const [width, mode] of [
+            [1099, "over"],
+            [1000, "over"],
+            [999, "sheet"],
+            [1000, "over"],
+            [1100, "beside"],
+        ]) {
+            await page.setViewportSize({ width, height });
+            await expect(pane).toHaveAttribute("data-mode", mode);
+            await page.evaluate(async () => {
+                for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+            });
+            const after = await read();
+            assert.equal(after.id, before.id, `${width}: first visible message`);
+            assert.ok(
+                Math.abs(after.offset - before.offset) <= 1,
+                `${width}: reading offset ${after.offset} vs ${before.offset}`,
+            );
+        }
+    });
+}
+
 try {
+    for (const check of [checkOverlayWidth, checkShortWindow, checkPhoneLoading, checkReadingOffset]) {
+        try {
+            await check();
+        } catch (error) {
+            failures.push(`${check.name}: ${error.message}`);
+        }
+    }
     await checkPlacement();
     for (const width of [1280, 1440, 390]) {
         for (const theme of ["light", "dark"]) {
