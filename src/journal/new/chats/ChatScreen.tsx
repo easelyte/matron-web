@@ -450,7 +450,7 @@ function foldedHeaderRows({
             onClick={onUsage}
         >
             {phone ? <UsageGlyph /> : <GaugeGlyph />}
-            {phone ? "Usage" : "Session status"}
+            Session status
         </button>
     );
     const rooms = onRooms && (

@@ -86,7 +86,7 @@ try {
                     const trigger = row.locator("..").getByRole("button", { name: "Conversation options" });
                     await trigger.focus();
                     await trigger.tap();
-                    await page.getByRole("menuitem", { name: "Usage", exact: true }).tap();
+                    await page.getByRole("menuitem", { name: "Session status", exact: true }).tap();
                 } else {
                     // A phone chat's header has no status avatar: the sheet opens from the ⋯ menu.
                     await page.getByRole("button", { name: "Conversation actions", exact: true }).tap();

@@ -365,7 +365,7 @@ for (const width of [1280, 390])
         // Usage details: the gauge's popover, or the ⋯ menu's Usage on a phone.
         if (phone) {
             await page.click('.mj_ChatHeader [aria-label="Conversation actions"]');
-            await page.click('[role="menuitem"]:has-text("Usage")');
+            await page.click('[role="menuitem"]:has-text("Session status")');
         } else {
             await page.click('.mj_ChatHeader [aria-label="Session status"]');
         }

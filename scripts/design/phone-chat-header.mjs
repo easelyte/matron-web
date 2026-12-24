@@ -137,7 +137,8 @@ try {
                 await menu.waitFor();
                 const items = (await menu.getByRole("menuitem").allTextContents()).map((item) => item.trim());
                 console.log(width, "menu", JSON.stringify(items));
-                if (mode === "after") assert.deepEqual(items.slice(0, 3), ["Media", "Usage", "Tasks and decisions1"]);
+                if (mode === "after")
+                    assert.deepEqual(items.slice(0, 3), ["Media", "Session status", "Tasks and decisions1"]);
                 await capture(page, header, menu, "menu", width);
             }
             await context.close();
