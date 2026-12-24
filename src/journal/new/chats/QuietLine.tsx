@@ -129,8 +129,8 @@ export function quietFold(event: JournalEvent, client: MatronJournalClient, answ
 }
 
 /** Decorations for the shared expandable bridge notice. */
-export function quietNoticePresentation(event: JournalEvent, notice: SystemNotice, quietMode: boolean) {
-    const failed = quietNoticeFailure(event, true, quietMode);
+export function quietNoticePresentation(event: JournalEvent, notice: SystemNotice) {
+    const failed = quietNoticeFailure(event, true);
     return {
         className:
             "mj_SystemNotice" +

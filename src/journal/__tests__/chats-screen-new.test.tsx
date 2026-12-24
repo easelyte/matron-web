@@ -2626,6 +2626,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await render({ events: [...EVENTS, reminder], coordinatorConvoId: CONVERSATION.id });
         await toggleCoordinatorView();
         const row = body().querySelector('details[data-notice-kind="reminder"]')!;
+        expect(row.classList.contains("mj_QuietLine_failed")).toBe(false);
         expect(row.querySelector(".mj_SystemNotice_summary")?.textContent).toBe(summary);
         expect(row.querySelector(".mj_SystemNotice_body")?.textContent).toBe(line);
     });

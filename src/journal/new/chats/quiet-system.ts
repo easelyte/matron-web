@@ -113,7 +113,7 @@ function noticeStatus(event: JournalEvent): string {
 }
 
 /** A standalone tagged failure has no outcome card to supply its error tone. */
-export function quietNoticeFailure(event: JournalEvent, cutBackground = false, quietMode = true): boolean {
+export function quietNoticeFailure(event: JournalEvent, cutBackground = false): boolean {
     if (cutBackground && (recoveredNotice(event) || permissionReplyNotice(event))) return false;
     if (taggedTextFailure(event)) return true;
     const notice = systemNotice(event);
@@ -130,13 +130,12 @@ export function quietNoticeFailure(event: JournalEvent, cutBackground = false, q
     if (kind === "spawn" && event.type === "text") return /^\s*(?:❌|🚫|⌛)/u.test(body);
     if (kind === "error" || kind === "failure") return true;
     if (kind && !event.payload.quietStandalone && body.startsWith("❌")) return true;
-    // Outside Quiet retain the full-notice wording and tone of the shared row.
-    const status = quietMode ? noticeStatus(event) : body;
+    const status = noticeStatus(event);
     if (bridgeTextKind(status) === "error") return true;
     if (!notice) return false;
-    const failure = /\b(?:failed|failure|error|could not|cannot|not delivered|missed)\b/i;
-    if (!quietMode) return failure.test(body + " " + notice.summary);
-    return failure.test(status) || /\bcouldn['’]t (?:deliver|resume)\b/i.test(status);
+    return /\b(?:failed|failure|error|could not|cannot|not delivered|missed|couldn['’]t (?:deliver|resume))\b/i.test(
+        status,
+    );
 }
 
 /** Only remove a duplicate when its identity can be established from a visible card. */
@@ -680,7 +679,6 @@ export function groupSystemRows<
     events: readonly JournalEvent[],
     sessionRunning = false,
     structuredOnly = false,
-    quietMode = true,
 ): (T | SystemGroupRow)[] {
     const result: (T | SystemGroupRow)[] = [];
     let liveSeq: number | undefined;
@@ -772,7 +770,7 @@ export function groupSystemRows<
             row.event &&
             row.event.type !== "item" &&
             quietSystemEvent(row.event, structuredOnly);
-        const failedEvent = quiet && quietNoticeFailure(row.event!, structuredOnly, quietMode);
+        const failedEvent = quiet && quietNoticeFailure(row.event!, structuredOnly);
         if (
             !quiet ||
             !row.event ||
@@ -878,9 +876,8 @@ export function groupTimelineRows<T extends Parameters<typeof groupSystemRows>[0
     client: MatronJournalClient,
     sessionRunning = false,
     structuredOnly = false,
-    quietMode = true,
 ) {
-    return groupMediaRows(groupSystemRows(rows, visible, sessionRunning, structuredOnly, quietMode), original, (id) =>
+    return groupMediaRows(groupSystemRows(rows, visible, sessionRunning, structuredOnly), original, (id) =>
         client.isMediaExpired(id),
     );
 }

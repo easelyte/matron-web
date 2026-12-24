@@ -5831,7 +5831,7 @@ function SystemNoticeRow({
     const skin = useContext(ChatsLookContext);
     const quietMode = useContext(QuietTimeline);
     const presentation =
-        quietMode || !hasFailedNotice(event) ? skin?.quietNoticePresentation(event, notice, quietMode) : undefined;
+        quietMode || !hasFailedNotice(event) ? skin?.quietNoticePresentation(event, notice) : undefined;
     const summary = presentation?.summary ?? notice.summary;
     return (
         <details className={presentation?.className ?? "mj_SystemNotice"} data-notice-kind={notice.kind}>
@@ -8512,27 +8512,9 @@ function Timeline({
               })
             : unfoldedRows;
         return (
-            chatsSkin?.groupTimelineRows(
-                rows,
-                visibleEvents,
-                state.events,
-                client,
-                sessionRunning,
-                batchQuiet,
-                quietMode,
-            ) ?? rows
+            chatsSkin?.groupTimelineRows(rows, visibleEvents, state.events, client, sessionRunning, batchQuiet) ?? rows
         );
-    }, [
-        chatsSkin,
-        unfoldedRows,
-        quietPlan,
-        visibleEvents,
-        state.events,
-        client,
-        sessionRunning,
-        batchQuiet,
-        quietMode,
-    ]);
+    }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning, batchQuiet]);
     const latestAgentReply = useMemo(() => {
         if (!chatsSkin) return undefined;
         const eligible = (event: JournalEvent) => agentSender(event) && messageActionBody(chatsSkin, event, batchQuiet);
