@@ -82,18 +82,23 @@ function noticeStatus(event: JournalEvent): string {
     if (!notice) return body;
     const text = body.trim() || notice.summary;
     const heading = noticeText(text);
+    // Words up to the last quote belong to someone else; a clipped quote runs to the end.
+    const unquoted = text.replace(/["“][\s\S]*["”]|["“][\s\S]*$/, "");
     switch (notice.kind) {
         case "reminder":
             // Legacy timers report non-delivery after the entire (possibly multiline) quote.
-            if (event.payload.quietStandalone || !/^Timer #-?\d+ fired, but /i.test(heading)) return "";
-            return /["”] was not delivered\.$/.test(text) ? "Not delivered" : heading.split(/["“]/, 1)[0];
+            return /^(?:Timer #-?\d+|Wake) fired, but /i.test(heading) ? unquoted : "";
         case "routine":
-            return heading.split(/ · |: /, 1)[0];
+        case "alert":
+        case "control":
+            // The bridge names the routine, sender or request first, so only its glyph and own opening count.
+            if (/^\s*⚠/u.test(text)) return "failed";
+            return /^Routine (?:not delivered|missed)\b/i.exec(heading)?.[0] ?? "";
         case "queue":
-            // A queue failure may include a recovery link. A send lists the messages
-            // after its colon, including on the same line on older bridges.
-            if (/^(?:Sending \d+ queued|Queued —|Delivered \d+|No queued)/i.test(heading)) return "";
-            return text.split(/["“]|:\s/, 1)[0];
+            // A send lists the messages after its colon, including on the same line on older bridges.
+            return /^(?:Sending \d+ queued|Queued —|Delivered \d+|No queued)/i.test(heading) ? "" : unquoted;
+        case "resume":
+            return unquoted;
         case "slow_tool":
         case "spawn":
         case "room":
@@ -103,10 +108,7 @@ function noticeStatus(event: JournalEvent): string {
         case "invite":
         case "unseen":
         case "handoff":
-        case "resume":
-        case "alert":
-            if (heading.includes(" → ") || / raised an alert\b/.test(heading)) return "";
-            return heading.split(/["“]|: | · | — /, 1)[0];
+            return heading.includes(" → ") ? "" : heading.split(/["“]|: | · | — /, 1)[0];
         default:
             return text;
     }
@@ -129,7 +131,7 @@ export function quietNoticeFailure(event: JournalEvent, cutBackground = false): 
     // failed (caught above); older ones lead a failed, declined or expired outcome with its glyph.
     if (kind === "spawn" && event.type === "text") return /^\s*(?:❌|🚫|⌛)/u.test(body);
     if (kind === "error" || kind === "failure") return true;
-    if (kind && !event.payload.quietStandalone && body.startsWith("❌")) return true;
+    if (kind && kind !== "reminder" && body.startsWith("❌")) return true;
     const status = noticeStatus(event);
     if (bridgeTextKind(status) === "error") return true;
     if (!notice) return false;

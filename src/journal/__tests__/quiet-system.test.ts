@@ -247,7 +247,10 @@ test.each([
     ["slow_tool", "Reading error logs"],
     ["routine", "Routine fired · Check missed runs"],
     ["alert", "Usage limit reset · Review failed checks"],
-    ["alert", "Error monitor raised an alert"],
+    ["alert", "🔔 Error Monitor: All clear"],
+    ["alert", "🔔 Monitor: Disk check failed, see https://example.org/disk"],
+    ["routine", "🔔 Routine error-monitor: Check logs"],
+    ["control", "🛠 Coordinator: carry on: “fix what failed”"],
     ["queue", 'Sending 1 queued message: "delivery failed"'],
     ["routine", "Routine fired · Error monitor — try again"],
 ])("%s content cannot report a bridge failure (%s)", (kind, body) => {
@@ -265,11 +268,32 @@ test.each([
     ["queue", "Couldn't deliver 2 queued messages — the session ended"],
     ["routine", "Routine not delivered · Review · try again"],
     ["routine", "Routine missed · Review"],
+    ["routine", "⚠️ Routine daily: Review logs — refused: the session would not take a turn"],
+    ["alert", "⚠️ Monitor alert: Disk full — refused: the session would not take a turn"],
+    ["control", "⚠️ Coordinator: carry on — refused: the session would not take a turn"],
     ["resume", "The session couldn’t resume"],
 ])("legacy %s failure uses only the bridge wording (%s)", (kind, body) => {
     const row = bridgeNotice(1, kind, body);
     expect(quietNoticeFailure(row)).toBe(true);
     expect(needsUser(row)).toBe(kind === "resume");
+});
+
+test.each([
+    ["queue", "Delivery failed: try again"],
+    ["resume", "Resume failed — https://example.org/recover"],
+])("the bridge's own recovery instruction keeps a failed %s notice on its own row", (kind, body) => {
+    expect(needsUser(bridgeNotice(1, kind, body, { failed: true }))).toBe(true);
+});
+
+test("a legacy failed reminder is still red once it stands alone", () => {
+    const row = bridgeNotice(
+        1,
+        "reminder",
+        "⏰ Timer #5 fired, but this conversation's session can't be found or resumed — \"Check the build\" was not delivered.",
+    );
+    const [shown] = chatQuiet([row]).events;
+    expect(shown.payload.quietStandalone).toBe(true);
+    expect(quietNoticeFailure(shown)).toBe(true);
 });
 
 test("recovery instructions inside a queued message stay in the background", () => {
