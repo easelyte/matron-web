@@ -16,6 +16,7 @@ import { SPLIT_DETAIL_MIN } from "../shell/split";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ChatDocs } from "./context";
+import type { DocSummary } from "./source";
 import "./docs-panel.pcss";
 
 type ReaderBody = typeof import("./version-body").default;
@@ -37,6 +38,29 @@ export default function DocsPanel({
     const [placement, setPlacement] = useState<PreviewPlacement>();
     const [Reader, setReader] = useState<ReaderBody | null>();
     const open = selected !== undefined;
+    const [deleting, setDeleting] = useState<"confirm" | "pending" | "failed">();
+    const [attempt, retry] = useState(0);
+    const cancelButton = useRef<HTMLButtonElement>(null);
+    const deleteButton = useRef<HTMLButtonElement>(null);
+    const pending = useRef<DocSummary | undefined>(undefined);
+    useLayoutEffect(() => {
+        if (deleting === "confirm") cancelButton.current?.focus({ preventScroll: true });
+    }, [deleting]);
+    useLayoutEffect(() => {
+        pending.current = undefined;
+        setDeleting(docs.confirmDelete ? "confirm" : undefined);
+    }, [docs.confirmDelete, selected?.id, selected?.version]);
+    async function remove() {
+        if (!selected) return;
+        pending.current = selected;
+        setDeleting("pending");
+        try {
+            await source.remove(selected);
+            if (pending.current === selected) setDeleting(undefined);
+        } catch {
+            if (pending.current === selected) setDeleting("failed");
+        }
+    }
     useEffect(() => {
         if (!open) return;
         let active = true;
@@ -52,7 +76,7 @@ export default function DocsPanel({
         return () => {
             active = false;
         };
-    }, [open]);
+    }, [open, attempt]);
     const sizing = useSidePanelWidth(conversationId, placement?.width);
     useLayoutEffect(() => {
         const chat = host?.current;
@@ -79,10 +103,10 @@ export default function DocsPanel({
     }, [host, narrow]);
     useSidePanelEscape(() => docs.close(true), !narrow || docs.reading, panel);
     useEffect(() => {
-        if (open && docs.reading) closeButton.current?.focus({ preventScroll: true });
-    }, [open, docs.reading]);
+        if (open && docs.reading && !docs.confirmDelete) closeButton.current?.focus({ preventScroll: true });
+    }, [open, docs.reading, docs.confirmDelete]);
     if (!selected) return null;
-    const updated = new Date(selected.currentVersionAt);
+    const updated = new Date(selected.updated_at);
     const hasTime = Number.isFinite(updated.getTime());
     const closeControl = (
         <button
@@ -144,7 +168,7 @@ export default function DocsPanel({
             </div>
             <div className="mn_DocsPanel_version">
                 <span>
-                    v{selected.currentVersion} · {selected.actor.name}
+                    v{selected.version} · {docs.agent}
                     {hasTime && (
                         <>
                             {" "}
@@ -152,20 +176,80 @@ export default function DocsPanel({
                         </>
                     )}
                 </span>
+                <button
+                    ref={deleteButton}
+                    className="mn_DocsDelete"
+                    type="button"
+                    aria-label="Delete document"
+                    onClick={() => setDeleting("confirm")}
+                >
+                    Delete
+                </button>
                 {narrow && closeControl}
             </div>
+            {deleting && (
+                <div
+                    className="mn_DocsConfirm"
+                    role="alertdialog"
+                    aria-label="Delete document"
+                    onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                            event.stopPropagation();
+                            setDeleting(undefined);
+                            deleteButton.current?.focus();
+                        }
+                    }}
+                >
+                    <strong>Delete “{selected.title}”?</strong>
+                    <p>This cannot be undone.</p>
+                    {deleting === "failed" && <p role="alert">Couldn’t delete this document.</p>}
+                    <button
+                        ref={cancelButton}
+                        type="button"
+                        disabled={deleting === "pending"}
+                        onClick={() => {
+                            setDeleting(undefined);
+                            deleteButton.current?.focus();
+                        }}
+                    >
+                        Cancel
+                    </button>
+                    <button type="button" disabled={deleting === "pending"} onClick={() => void remove()}>
+                        {deleting === "failed" ? "Retry" : deleting === "pending" ? "Deleting…" : "Delete permanently"}
+                    </button>
+                </div>
+            )}
+            {source.notice && (
+                <p className="mn_DocsLoading" role="alert">
+                    {source.notice}
+                </p>
+            )}
+            {source.status === "failed" && (
+                <button type="button" onClick={source.retry}>
+                    Couldn’t refresh docs · Retry
+                </button>
+            )}
             {Reader ? (
                 <Reader
-                    key={JSON.stringify([conversationId, selected.id, selected.currentVersion])}
+                    key={selected.id}
                     source={source}
                     conversationId={conversationId}
-                    docId={selected.id}
-                    number={selected.currentVersion}
+                    summary={selected}
+                    visible={!narrow || docs.reading}
                     onTrackerLink={onTrackerLink}
                 />
             ) : (
                 <p className="mn_DocsLoading" role="status">
-                    {Reader === null ? "Couldn’t load the document" : "Loading document…"}
+                    {Reader === null ? (
+                        <>
+                            Couldn’t load the document{" "}
+                            <button type="button" onClick={() => retry(attempt + 1)}>
+                                Retry
+                            </button>
+                        </>
+                    ) : (
+                        "Loading document…"
+                    )}
                 </p>
             )}
         </aside>

@@ -22,7 +22,7 @@ import webpack from "webpack";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
-export default ({ docsStudy = false } = {}) => ({
+export default () => ({
     mode: "production",
     bail: true,
     devtool: false,
@@ -77,7 +77,6 @@ export default ({ docsStudy = false } = {}) => ({
         // The app build defines these; the fixtures page needs them too or it throws on load.
         new webpack.DefinePlugin({
             "process.env.MATRON_FIXTURES": JSON.stringify("true"),
-            "process.env.MATRON_DOCS": JSON.stringify(docsStudy ? "1" : ""),
             "process.env.VERSION": JSON.stringify("fixtures"),
             "process.env.PUBLIC_PATH": JSON.stringify("/"),
             "process.env.OFFLINE_SHELL_OFF": JSON.stringify(""),

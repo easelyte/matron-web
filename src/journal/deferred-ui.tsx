@@ -190,34 +190,41 @@ const preloadCoordinatorNewChat = (): Promise<void> =>
         () => undefined,
     );
 
-const CurrentCoordinatorChooserSheet = deferred<CoordinatorChooserProps>(
-    async () => {
-        const [module] = await Promise.all([import("./CoordinatorSheets"), preloadCoordinatorNewChat()]);
-        return module.CoordinatorChooserSheet;
-    },
-    (props, failed) => (
-        <SheetFrame
-            scrimClassName="mj_UploadConfirm_scrim"
-            sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_PinSheet"
-            label="Coordinator"
-            failed={failed}
-            onClose={props.onClose}
-        />
-    ),
-);
+// Only the design harness and tests can select the old shell. Exclude its
+// dialogs from the shipped dependency graph, including their idle preloads.
+const legacyShell = process.env.NODE_ENV === "test" || process.env.MATRON_FIXTURES === "true";
+const CurrentCoordinatorChooserSheet = legacyShell
+    ? deferred<CoordinatorChooserProps>(
+          async () => {
+              const [module] = await Promise.all([import("./CoordinatorSheets"), preloadCoordinatorNewChat()]);
+              return module.CoordinatorChooserSheet;
+          },
+          (props, failed) => (
+              <SheetFrame
+                  scrimClassName="mj_UploadConfirm_scrim"
+                  sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_PinSheet"
+                  label="Coordinator"
+                  failed={failed}
+                  onClose={props.onClose}
+              />
+          ),
+      )
+    : undefined;
 
-const CurrentRoutinesSheet = deferred<RoutinesSheetProps>(
-    () => import("./CoordinatorSheets").then((module) => module.RoutinesSheet),
-    (props, failed) => (
-        <SheetFrame
-            scrimClassName="mj_UploadConfirm_scrim"
-            sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_RoutinesSheet"
-            label="Routines"
-            failed={failed}
-            onClose={props.onClose}
-        />
-    ),
-);
+const CurrentRoutinesSheet = legacyShell
+    ? deferred<RoutinesSheetProps>(
+          () => import("./CoordinatorSheets").then((module) => module.RoutinesSheet),
+          (props, failed) => (
+              <SheetFrame
+                  scrimClassName="mj_UploadConfirm_scrim"
+                  sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_RoutinesSheet"
+                  label="Routines"
+                  failed={failed}
+                  onClose={props.onClose}
+              />
+          ),
+      )
+    : undefined;
 
 /*
  * The Coordinator sheets and the pin dialogs in the new look follow the new frame (look.shell):
@@ -283,12 +290,15 @@ const NewPinDialog = deferred<PinDialogProps>(
 );
 
 export function CoordinatorChooserSheet(props: CoordinatorChooserProps): React.ReactElement {
-    const Sheet = useLook("shell") === "new" ? NewCoordinatorChooserSheet : CurrentCoordinatorChooserSheet;
+    const Sheet =
+        useLook("shell") !== "new" && CurrentCoordinatorChooserSheet
+            ? CurrentCoordinatorChooserSheet
+            : NewCoordinatorChooserSheet;
     return <Sheet {...props} />;
 }
 
 export function RoutinesSheet(props: RoutinesSheetProps): React.ReactElement {
-    const Sheet = useLook("shell") === "new" ? NewRoutinesSheet : CurrentRoutinesSheet;
+    const Sheet = useLook("shell") !== "new" && CurrentRoutinesSheet ? CurrentRoutinesSheet : NewRoutinesSheet;
     return <Sheet {...props} />;
 }
 
@@ -778,5 +788,11 @@ prefetchSignedIn();
 export const PasskeyPrompt = deferred<ComponentProps<typeof import("./PasskeyPrompt").PasskeyPrompt>>(
     () => import("./PasskeyPrompt").then((module) => module.PasskeyPrompt),
     () => null,
+    false,
+);
+
+export const DocsController = deferred<ComponentProps<typeof import("./new/docs/controller").default>>(
+    () => import("./new/docs/controller").then((module) => module.default),
+    (_, failed) => (failed ? <span role="alert">Couldn’t load Docs</span> : null),
     false,
 );

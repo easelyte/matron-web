@@ -577,7 +577,7 @@ function documentComponentsFor(source: string, onTrackerLink?: TrackerLinkHandle
     return {
         ...shared,
         a({ node: _node, href, children }) {
-            if (process.env.MATRON_DOCS === "1" && onTrackerLink && href?.startsWith("matron://")) {
+            if (onTrackerLink && href?.startsWith("matron://")) {
                 const route = parseMatronHref(href);
                 if (route)
                     return (
@@ -813,7 +813,8 @@ class MarkdownErrorBoundary extends Component<MarkdownErrorBoundaryProps, Markdo
     }
 
     public componentDidCatch(err: Error): void {
-        console.error("[markdown] render failed", { label: this.props.label, err });
+        if (this.props.label !== "document")
+            console.error("[markdown] render failed", { label: this.props.label, err });
     }
 
     public componentDidUpdate(previous: MarkdownErrorBoundaryProps): void {
@@ -851,8 +852,7 @@ function MarkdownBodyComponent({
         return <div className="mj_MessageText mj_MarkdownRaw">{text}</div>;
     }
 
-    const urlTransform =
-        onTrackerLink && (!isDocument || process.env.MATRON_DOCS === "1") ? trackerUrlTransform : defaultUrlTransform;
+    const urlTransform = onTrackerLink ? trackerUrlTransform : defaultUrlTransform;
     const components = componentsFor(
         text,
         onTrackerLink,
@@ -864,15 +864,13 @@ function MarkdownBodyComponent({
         skin && chatMessage && !isDocument
             ? skin.withBlockedLinks(components, urlTransform)
             : {
-                  components: isDocument
-                      ? documentComponentsFor(text, process.env.MATRON_DOCS === "1" ? onTrackerLink : undefined)
-                      : components,
+                  components: isDocument ? documentComponentsFor(text, onTrackerLink) : components,
                   urlTransform,
               };
     return (
         <MarkdownErrorBoundary text={text} streaming={streaming} label={label}>
             <ReactMarkdown
-                skipHtml={process.env.MATRON_DOCS === "1" && isDocument && onTrackerLink !== undefined}
+                skipHtml={isDocument && onTrackerLink !== undefined}
                 remarkPlugins={onTrackerLink && !isDocument ? [renderGfm, remarkBareItemLinks] : [renderGfm]}
                 rehypePlugins={[
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),
@@ -896,7 +894,5 @@ export const MarkdownBody = memo(
         previous.label === next.label &&
         previous.variant === next.variant &&
         previous.chatMessage === next.chatMessage &&
-        (process.env.MATRON_DOCS !== "1" ||
-            previous.variant !== "document" ||
-            previous.onTrackerLink === next.onTrackerLink),
+        (previous.variant !== "document" || previous.onTrackerLink === next.onTrackerLink),
 );

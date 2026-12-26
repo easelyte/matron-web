@@ -1823,7 +1823,9 @@ export class JournalApi {
         }
     }
 
-    private async request(
+    /** Raw authenticated transport for deferred clients needing response headers
+     * or a successful empty response. JSON endpoints normally use json(). */
+    public async request(
         path: string,
         options: {
             method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -1833,6 +1835,7 @@ export class JournalApi {
             contentType?: string;
             signal?: AbortSignal;
             headers?: Record<string, string>;
+            cache?: RequestCache;
             onUploadProgress?: (fraction: number) => void;
         } = {},
     ): Promise<{ status: number; headers: Headers; body: ArrayBuffer }> {
@@ -1898,6 +1901,7 @@ export class JournalApi {
                         : await fetch(endpointUrl(this.serverUrl, path), {
                               method,
                               headers: requestHeaders,
+                              ...(options.cache && { cache: options.cache }),
                               body,
                               signal: options.signal,
                           });

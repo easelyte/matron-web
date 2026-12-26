@@ -145,12 +145,6 @@ export default (_environment, arguments_) => {
         },
         resolve: {
             extensions: [".js", ".json", ".ts", ".tsx"],
-            // Docs has no deployed journal adapter. Exclude its modules and styles even in development builds.
-            alias: {
-                "./new/docs/context$": false,
-                "./new/docs/entrances$": false,
-                "./new/docs/panel$": false,
-            },
         },
         optimization: {
             // Prefer shorter export names in production to trim the initial bundle.
@@ -183,7 +177,9 @@ export default (_environment, arguments_) => {
                         name: "shared-ui",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|routine-draft\.ts|routines\.ts|new-session\.ts|fitting-placeholder\.ts|ops[\\/]format\.ts|devices-settings\.pcss|new[\\/]settings[\\/]sheets\.pcss|tracker[\\/](?:SearchPage|ItemRow)\.tsx)$/,
-                        minChunks: 2,
+                        // The production shell drops the legacy chooser, leaving one
+                        // consumer of the routine draft. Keep its shared chunk stable.
+                        minChunks: 1,
                         minSize: 0,
                         priority: 10,
                     },
@@ -386,7 +382,6 @@ export default (_environment, arguments_) => {
                 "process.env.MATRON_FIXTURES": JSON.stringify("false"),
                 "process.env.VERSION": JSON.stringify(version),
                 "process.env.PUBLIC_PATH": JSON.stringify(publicPath),
-                "process.env.MATRON_DOCS": JSON.stringify(""),
                 // The off switch for the offline shell: sw.js clears its caches and unregisters,
                 // and pages stop registering it (shell-sw.ts, app-worker.ts).
                 "process.env.OFFLINE_SHELL_OFF": JSON.stringify(process.env.OFFLINE_SHELL_OFF === "1" ? "1" : ""),

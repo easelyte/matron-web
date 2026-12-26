@@ -208,6 +208,7 @@ export function decodeServerFrame(raw: unknown): FrameDecodeResult {
         case "unread_marks":
         case "notify":
         case "people":
+        case "docs":
         case "shared":
             return { ok: true, frame: raw as unknown as ServerFrame };
         default:

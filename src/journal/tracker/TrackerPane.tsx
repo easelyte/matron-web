@@ -233,7 +233,8 @@ export function TrackerPane({
 
     const body = ((): React.ReactElement => {
         if (newSearch) return <NewSearchScreen client={client} state={state} />;
-        if (view === "search") return <SearchPage client={client} state={state} />;
+        if (process.env.MATRON_FIXTURES !== "false" && view === "search")
+            return <SearchPage client={client} state={state} />;
         // A lookup may have succeeded earlier in the session, but the record can become
         // inaccessible before its detail is read. Never make that look like a network failure.
         const unavailable =
@@ -388,7 +389,12 @@ export function TrackerPane({
         // The memories view: the editor for the selected name ("" = a new memory) once the list is
         // loaded, else the list. A name that is no longer in the list (deleted elsewhere) falls back
         // to the list rather than an editor bound to a stale record.
-        if (view === "memories" && selectedMemoryName !== undefined && state.memories !== undefined) {
+        if (
+            process.env.MATRON_FIXTURES !== "false" &&
+            view === "memories" &&
+            selectedMemoryName !== undefined &&
+            state.memories !== undefined
+        ) {
             const found = selectedMemoryName === "" ? null : state.memories.find((m) => m.name === selectedMemoryName);
             // Deleted elsewhere while its editor is open: the editor stays, saying so, so no edit is
             // lost (a save creates it again).
@@ -441,7 +447,7 @@ export function TrackerPane({
                                 </button>
                             </div>
                         ) : null}
-                        {projectsLook === "new" ? (
+                        {process.env.MATRON_FIXTURES === "false" || projectsLook === "new" ? (
                             <ProjectMount
                                 client={client}
                                 detail={state.trackerProject}

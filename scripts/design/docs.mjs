@@ -32,7 +32,7 @@ async function fixture(width, enabled, check) {
         device: phone ? devices["iPhone 13"] : undefined,
         theme: "light",
         now,
-        url: enabled ? `${url}&docs=home` : url,
+        url: enabled ? `${url}&docs=${enabled === true ? "home" : enabled}` : url,
     });
     try {
         await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -66,10 +66,10 @@ try {
         await trigger.click();
         const menu = page.getByRole("menu", { name: "Docs in this chat" });
         await expect(menu.getByRole("menuitem").locator("strong")).toHaveText(titles);
-        await screenshot(page, "header-menu-mac");
+        await menu.screenshot({ path: path.join(shots, "header-menu-mac.png"), animations: "disabled" });
         await page.keyboard.press("Escape");
         await expect(trigger).toBeFocused();
-        await page.getByRole("button", { name: "Packing plan v2 · Claude" }).click();
+        await page.getByRole("button", { name: "Packing plan v2 · Claude", exact: false }).click();
         await expect(pane.getByRole("heading", { name: "Packing plan" })).toBeVisible();
         const chatBox = await chat.boundingBox();
         const paneBox = await pane.boundingBox();
@@ -77,6 +77,11 @@ try {
         assert.ok(Math.abs(paneBox.x + paneBox.width - 1440) <= 1, "the reader meets the right edge");
         assert.equal(Math.round(paneBox.width), 380);
         await screenshot(page, "panel-mac-1440");
+        await pane.getByRole("button", { name: "Delete document" }).click();
+        const confirm = pane.getByRole("alertdialog");
+        await expect(confirm).toContainText("cannot be undone");
+        await confirm.screenshot({ path: path.join(shots, "delete-confirmation.png"), animations: "disabled" });
+        await confirm.getByRole("button", { name: "Cancel" }).click();
         const grip = pane.getByRole("separator", { name: "Resize document panel" });
         await grip.focus();
         await page.keyboard.press("ArrowLeft");
@@ -85,13 +90,13 @@ try {
         await expect(pane.getByRole("heading", { name: "Budget" })).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(pane).toHaveCount(0);
-        await expect(page.getByRole("button", { name: "Packing plan v2 · Claude" })).toBeFocused();
+        await expect(page.getByRole("button", { name: "Packing plan v2 · Claude", exact: false })).toBeFocused();
 
         const tasks = page.getByRole("button", { name: /^Tasks and decisions/ });
         await tasks.click();
         await expect(page.locator(".mj_ChatTasks")).toBeVisible();
         await trigger.click();
-        await menu.getByRole("menuitem", { name: "Packing plan v2 · Claude" }).click();
+        await menu.getByRole("menuitem", { name: "Packing plan v2 · Claude", exact: false }).click();
         await expect(page.locator(".mj_ChatTasks")).toHaveCount(0);
         await expect(grip).toHaveAttribute("aria-valuenow", "390");
         await tasks.click();
@@ -111,7 +116,7 @@ try {
         const rows = sheet.getByRole("list", { name: "Documents" });
         await expect(rows.locator("strong")).toHaveText(titles);
         await screenshot(page, "tab-iphone");
-        await rows.getByRole("button", { name: "Packing plan v2 · Claude" }).click();
+        await rows.getByRole("button", { name: "Packing plan v2 · Claude", exact: false }).click();
         await expect(sheet).toHaveCount(0);
         const pane = page.getByRole("complementary", { name: "Document" });
         await expect(pane.getByRole("heading", { name: "Packing plan" })).toBeVisible();
@@ -133,8 +138,24 @@ try {
     await fixture(320, true, async (page) => {
         await expect(page.getByRole("button", { name: "Docs, 3 in this chat" })).toHaveCount(0);
         await page.getByRole("button", { name: "Conversation actions" }).click();
-        await page.getByRole("menuitem", { name: "Packing plan v2 · Claude" }).click();
+        await page.getByRole("menuitem", { name: "Packing plan v2 · Claude", exact: false }).click();
         await expect(page.getByRole("complementary", { name: "Document" })).toBeVisible();
+    });
+
+    await fixture(1440, "confirm", async (page) => {
+        await page.locator(".mn_DocCard").click();
+        const confirm = page.getByRole("alertdialog");
+        await expect(confirm).toBeVisible();
+        await confirm.getByRole("button", { name: "Delete permanently" }).click();
+        await expect(page.locator(".mn_DocsPanel")).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Docs, 2 in this chat" })).toBeVisible();
+    });
+    await fixture(390, "failed", async (page) => {
+        await page.locator(".mn_DocCard").click();
+        const retry = page.getByRole("button", { name: "Retry", exact: true });
+        await expect(retry).toBeVisible();
+        await retry.click();
+        await expect(retry).toBeVisible();
     });
 
     await fixture(390, false, async (page) => {

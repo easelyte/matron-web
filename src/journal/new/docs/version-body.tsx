@@ -9,46 +9,48 @@ import { useEffect, useState } from "react";
 
 import { MarkdownBody } from "../../markdown";
 import type { TrackerLinkHandler } from "../../types";
-import type { DocsSource, DocVersion } from "./source";
+import type { DocSummary, DocsSource, DocVersion } from "./source";
 
 export default function VersionBody({
     source,
     conversationId,
-    docId,
-    number,
+    summary,
+    visible = true,
     onTrackerLink,
 }: {
     source: DocsSource;
     conversationId: string;
-    docId: string;
-    number: number;
+    summary: DocSummary;
+    visible?: boolean;
     onTrackerLink?: TrackerLinkHandler;
 }) {
+    const { id: docId, version: number } = summary;
     const [version, setVersion] = useState<DocVersion | null>();
+    const [attempt, retry] = useState(0);
     useEffect(() => {
+        if (!visible) return;
+        setVersion((previous) => (previous?.version === number ? previous : undefined));
         const request = new AbortController();
-        void (async () => source.getVersion(conversationId, docId, number, request.signal))().then(
+        void source.getVersion(conversationId, docId, number, request.signal).then(
             (value) => {
                 if (request.signal.aborted) return;
-                setVersion(
-                    value?.docId === docId && value.number === number && value.format === "markdown-v1" ? value : null,
-                );
+                setVersion(value?.id === docId && value.version === number ? value : null);
             },
             () => {
                 if (!request.signal.aborted) setVersion(null);
             },
         );
         return () => request.abort();
-    }, [source, conversationId, docId, number]);
+    }, [source, conversationId, docId, number, attempt, summary, visible]);
     return (
         <div className="mn_DocsPanel_scroll" role="region" aria-label="Document content" tabIndex={0}>
-            {version ? (
+            {version && version.version === number ? (
                 <article className="mn_DocsPanel_paper">
                     <h1>{version.title}</h1>
                     <div className="mj_Markdown">
                         <MarkdownBody
-                            text={version.body}
-                            label={version.docId}
+                            text={version.markdown}
+                            label="document"
                             variant="document"
                             onTrackerLink={onTrackerLink}
                         />
@@ -56,7 +58,16 @@ export default function VersionBody({
                 </article>
             ) : (
                 <p className="mn_DocsLoading" role="status">
-                    {version === null ? "Document unavailable" : "Loading document…"}
+                    {version === null ? (
+                        <>
+                            Document unavailable{" "}
+                            <button type="button" onClick={() => retry(attempt + 1)}>
+                                Retry
+                            </button>
+                        </>
+                    ) : (
+                        "Loading document…"
+                    )}
                 </p>
             )}
         </div>

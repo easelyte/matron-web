@@ -459,7 +459,12 @@ export interface ChatSearchState {
     focusTick: number;
 }
 
+export type DocHome = { kind: "chat" | "mission"; id: string };
+export type DocsFrame =
+    | { kind: "docs"; op: "refresh" }
+    | { kind: "docs"; op: "changed"; home: DocHome; doc_id: string; version: number; deleted?: boolean };
 export interface JournalControlFrame {
+    features?: { docs?: boolean };
     kind: "control";
     op: string;
     seq?: number;
@@ -608,6 +613,7 @@ export interface JournalArchiveFrame {
 }
 
 export type ServerFrame =
+    | DocsFrame
     | JournalEvent
     | JournalControlFrame
     | JournalEphemeralFrame
@@ -810,6 +816,7 @@ export interface FocusTarget {
 }
 
 export interface ClientState {
+    docsEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
     config: MatronConfig;
     session?: Session;

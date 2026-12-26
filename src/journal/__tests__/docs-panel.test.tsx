@@ -15,27 +15,20 @@ import { noneDocsSource, type DocSummary } from "../new/docs/source";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 it("renders a read-only Markdown version without loading embedded content", async () => {
-    const env = jest.replaceProperty(process, "env", { ...process.env, MATRON_DOCS: "1" });
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     const open = jest.fn();
     const close = jest.fn();
+    const deleteDoc = jest.fn().mockRejectedValueOnce(Error()).mockResolvedValueOnce(undefined);
     const onTrackerLink = jest.fn();
-    const actor = { name: "Claude", kind: "agent" } as const;
     const doc: DocSummary = {
         id: "packing",
         title: "Packing plan",
-        home: { kind: "chat", conversationId: "trip" },
-        originConversationId: "trip",
-        originDeviceId: 1,
-        ownerId: 2,
-        private: false,
-        currentVersion: 2,
-        currentVersionAt: 0,
-        changeStamp: 3,
-        actor,
-        createdAt: 0,
-        updatedAt: 0,
+        home: { kind: "chat", id: "trip" },
+        version: 2,
+        updated_at: 0,
+        updated_by: "agent",
+        bytes: 12,
     };
     const body = [
         "## Road trip",
@@ -59,24 +52,21 @@ it("renders a read-only Markdown version without loading embedded content", asyn
         "[Unsafe](javascript:alert%281%29) [Data](data:text/html,test) [Relative](/somewhere) [Protocol relative](//example.com)",
         "[Invalid](matron://item/0)",
         "",
-        "![remote](https://example.com/remote.png)",
+        "![remote](https://example.com/remote.png) ![second][image]",
+        "",
+        "[image]: https://example.com/second.png",
         "",
         "<img src='https://example.com/raw.png'>",
         "<script>throw new Error('test')</script>",
     ].join("\n");
     const getVersion = jest.fn(async () => ({
-        docId: doc.id,
-        number: 2,
-        title: doc.title,
-        format: "markdown-v1" as const,
-        body,
-        actor,
-        createdAt: 0,
-        byteSize: body.length,
+        ...doc,
+        markdown: body,
     }));
-    const docs: ChatDocs = {
+    const docs = {
+        agent: "Claude",
         conversationId: "trip",
-        source: { ...noneDocsSource, getVersion },
+        source: { ...noneDocsSource, getVersion, remove: deleteDoc },
         documents: [doc, { ...doc, id: "budget", title: "Budget" }],
         selected: doc,
         reading: true,
@@ -84,7 +74,7 @@ it("renders a read-only Markdown version without loading embedded content", asyn
         open,
         close,
         setReading: jest.fn(),
-    };
+    } as unknown as ChatDocs;
     try {
         await act(async () => root.render(<DocsPanel docs={docs} narrow={false} onTrackerLink={onTrackerLink} />));
         expect(getVersion).toHaveBeenCalledWith("trip", "packing", 2, expect.any(AbortSignal));
@@ -106,8 +96,25 @@ it("renders a read-only Markdown version without loading embedded content", asyn
         const budget = [...container.querySelectorAll("button")].find((button) => button.textContent === "Budget")!;
         await act(async () => budget.click());
         expect(open).toHaveBeenCalledWith("budget", null);
+        expect(container.textContent).toContain("v2 · Claude");
+        const remove = container.querySelector<HTMLButtonElement>('[aria-label="Delete document"]')!;
+        await act(async () => remove.click());
+        expect(container.textContent).toContain("cannot be undone");
+        await act(async () =>
+            [...container.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click(),
+        );
         const closeButton = container.querySelector('[aria-label="Close document"]');
-        expect(document.activeElement).toBe(closeButton);
+        expect(deleteDoc).not.toHaveBeenCalled();
+        await act(async () => remove.click());
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('[role="alertdialog"] button:last-child')!.click(),
+        );
+        expect(container.textContent).toContain("Retry");
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('[role="alertdialog"] button:last-child')!.click(),
+        );
+        expect(deleteDoc).toHaveBeenCalledTimes(2);
+        expect(container.querySelector('[role="alertdialog"]')).toBeNull();
         await act(async () =>
             closeButton?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
         );
@@ -115,6 +122,5 @@ it("renders a read-only Markdown version without loading embedded content", asyn
     } finally {
         await act(async () => root.unmount());
         container.remove();
-        env.restore();
     }
 });

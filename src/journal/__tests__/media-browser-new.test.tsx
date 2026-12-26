@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { JournalApi } from "../api";
 import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
@@ -162,9 +163,8 @@ describe("media browser sheet look", () => {
 });
 
 it("shares the scoped Docs list between the header menu and MediaBrowser", async () => {
-    const env = jest.replaceProperty(process, "env", { ...process.env, MATRON_DOCS: "1" });
     const client = signedInClient();
-    const trip = { ...homeDocs("c1", 1_782_000_000_000), serverSnapshot: { capabilities: ["docs"] } };
+    const trip = { ...homeDocs("c1", 1_782_000_000_000), enabled: true };
     const list = jest.spyOn(trip.source, "listDocs");
     const version = jest.spyOn(trip.source, "getVersion");
     const events = jest.spyOn(client, "conversationEvents").mockResolvedValue([]);
@@ -207,12 +207,11 @@ it("shares the scoped Docs list between the header menu and MediaBrowser", async
         expect(container.querySelector(".mn_DocsPanel h1")?.textContent).toBe("Packing plan");
         expect(version).toHaveBeenCalledWith("c1", "packing", 2, expect.any(AbortSignal));
     } finally {
-        env.restore();
+        jest.restoreAllMocks();
     }
 });
 
-it.each(["build", "capability", "look"] as const)("keeps Docs dormant when the %s gate is off", async (gate) => {
-    const env = jest.replaceProperty(process, "env", { ...process.env, MATRON_DOCS: gate === "build" ? "" : "1" });
+it.each(["capability", "look"] as const)("keeps Docs dormant when the %s gate is off", async (gate) => {
     const client = signedInClient();
     const trip = homeDocs("c1", 1_782_000_000_000);
     const list = jest.spyOn(trip.source, "listDocs");
@@ -226,9 +225,7 @@ it.each(["build", "capability", "look"] as const)("keeps Docs dormant when the %
                 await loadChatsSkin();
             }
             root.render(
-                <DocsSourceContext.Provider
-                    value={{ ...trip, serverSnapshot: { capabilities: gate === "capability" ? [] : ["docs"] } }}
-                >
+                <DocsSourceContext.Provider value={{ ...trip, enabled: gate !== "capability" }}>
                     <MatronApp client={client} />
                 </DocsSourceContext.Provider>,
             );
@@ -244,12 +241,11 @@ it.each(["build", "capability", "look"] as const)("keeps Docs dormant when the %
         expect(subscribe).not.toHaveBeenCalled();
         expect(version).not.toHaveBeenCalled();
     } finally {
-        env.restore();
+        jest.restoreAllMocks();
     }
 });
 
 it("returns from the narrow reader and releases a pending read and subscription", async () => {
-    const env = jest.replaceProperty(process, "env", { ...process.env, MATRON_DOCS: "1" });
     const viewport = jest.replaceProperty(window, "innerWidth", 390);
     const client = signedInClient();
     client.getSnapshot().conversations.push({
@@ -264,7 +260,7 @@ it("returns from the narrow reader and releases a pending read and subscription"
     const version = jest.spyOn(trip.source, "getVersion").mockImplementation(() => new Promise(() => {}));
     const render = (capabilities: string[]) =>
         root.render(
-            <DocsSourceContext.Provider value={{ ...trip, serverSnapshot: { capabilities } }}>
+            <DocsSourceContext.Provider value={{ ...trip, enabled: capabilities.includes("docs") }}>
                 <MatronApp client={client} />
             </DocsSourceContext.Provider>,
         );
@@ -313,6 +309,46 @@ it("returns from the narrow reader and releases a pending read and subscription"
         expect(card.isConnected).toBe(false);
     } finally {
         viewport.restore();
-        env.restore();
+    }
+});
+
+it("loads from a supporting journal, clears on capability loss and never injects a timeline card", async () => {
+    const client = signedInClient();
+    const request = jest.spyOn(JournalApi.prototype, "request").mockResolvedValue({
+        status: 200,
+        headers: {} as Headers,
+        body: new TextEncoder().encode(
+            JSON.stringify({
+                docs: [
+                    {
+                        id: "plan",
+                        title: "Weekend",
+                        home: { kind: "chat", id: "c1" },
+                        version: 2,
+                        updated_at: 1200,
+                        updated_by: "agent",
+                        bytes: 30,
+                    },
+                ],
+            }),
+        ).buffer,
+    });
+    try {
+        await act(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+            root.render(<MatronApp client={client} />);
+        });
+        expect(request.mock.calls.filter(([url]) => url.startsWith("/docs"))).toEqual([]);
+        expect(container.querySelector(".mn_DocsHeader")).toBeNull();
+        await act(async () => client["patch"]({ docsEnabled: true }));
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 150)));
+        expect(request).toHaveBeenCalledWith("/docs?convo=c1", expect.anything());
+        expect(container.querySelector(".mn_DocCard")).toBeNull();
+        expect(container.querySelector(".mn_DocsTrigger")?.textContent).toBe("1");
+        await act(async () => client["patch"]({ docsEnabled: false }));
+        expect(container.querySelector(".mn_DocsHeader")).toBeNull();
+    } finally {
+        request.mockRestore();
     }
 });

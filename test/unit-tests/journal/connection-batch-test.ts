@@ -277,6 +277,7 @@ describe("JournalConnection resync loop guard", () => {
         connection.start();
         for (let i = 0; i < 2; i++) {
             await open(made[i]);
+            expect(hello(made[i]).features).toContain("docs");
             expect(hello(made[i]).max_replay).toBe(MAX_CLIENT_REPLAY);
             // The account outran the valve again while the previous snapshot was loading.
             deliver(made[i], { kind: "control", op: "hello_ok", seq: 100 + MAX_CLIENT_REPLAY + 1 });
