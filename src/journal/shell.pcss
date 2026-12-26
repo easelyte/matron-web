@@ -1742,9 +1742,32 @@ label.mj_SettingsSheet_row {
     font: inherit;
 }
 
-/* A zone name reads whole on a phone; the help text beside it wraps instead. */
+/* The zone reads as a button like its neighbours. The real select lies unseen on top, so a tap opens
+   the device's own picker; its 16px text stops iOS zooming in, and it takes taps across 44px. */
 .mj_SettingsSheet_zone {
+    position: relative;
+    display: inline-flex;
     flex: none;
+    align-items: center;
+    gap: var(--mj-space-1x);
+}
+
+.mj_SettingsSheet_zone > svg {
+    width: var(--mj-icon-sm);
+    height: var(--mj-icon-sm);
+}
+
+.mj_SettingsSheet_zone > select {
+    position: absolute;
+    z-index: 1; /* above the tap band row buttons draw on a phone */
+    inset-inline: 0;
+    top: 50%;
+    width: 100%;
+    height: max(100%, 44px);
+    opacity: 0;
+    font-size: var(--mj-font-size-md);
+    cursor: pointer;
+    translate: 0 -50%;
 }
 
 .mj_SettingsSheet_select:focus-visible {

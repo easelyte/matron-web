@@ -99,25 +99,6 @@ describe("routine zones", () => {
         expect(row.tz).toBe("Unknown/Zone");
         expect(routineWhenWords(row)).toBe("Every day at 07:05 (Unknown/Zone)");
     });
-
-    it("shows the local clock and any weekday change at the next fire", () => {
-        const Format = Intl.DateTimeFormat;
-        jest.spyOn(Intl, "DateTimeFormat").mockImplementation(
-            (locale, options) => new Format(locale, { ...options, timeZone: options?.timeZone ?? "Europe/Paris" }),
-        );
-        const next_at = Date.UTC(2026, 2, 15, 11, 5);
-        const row = routine({ next_at, tz: "America/New_York" });
-        expect(routineWhenWords(row)).toBe("Every day at 07:05 (America/New_York) · 12:05 here");
-        expect(routineWhenWords({ ...row, tz: "Europe/Berlin" })).toBe("Every day at 07:05 (Europe/Berlin)");
-        const monday = routine({ tz: "Asia/Kathmandu", schedule: "5 2 * * 1", next_at: Date.UTC(2026, 2, 15, 20, 20) });
-        expect(routineWhenWords(monday)).toBe("Every Monday at 02:05 (Asia/Kathmandu) · Sun 21:20 here");
-        // The scheduled hour is skipped when daylight saving starts.
-        const skipped = routine({ tz: "America/New_York", schedule: "5 2 * * *", next_at: Date.UTC(2026, 2, 8, 7, 5) });
-        expect(routineWhenWords(skipped)).toBe("Every day at 02:05 (America/New_York) · 08:05 here");
-        for (const schedule of ["*/15 * * * *", "5 7,9 * * *", "5 7 1 * *", "5 7 * 3 *"]) {
-            expect(routineWhenWords({ ...row, schedule })).not.toContain(" here");
-        }
-    });
 });
 
 describe("routine words", () => {

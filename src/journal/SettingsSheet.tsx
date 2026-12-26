@@ -58,7 +58,7 @@ import {
 import { COORDINATOR_LOCKED } from "./coordinator-consent";
 import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import { AVATAR_PICTURE_TYPES, prepareAvatarPicture } from "./avatar-image";
-import { PersonCheckIcon } from "./icons";
+import { ChevronDownIcon, PersonCheckIcon } from "./icons";
 import { displayTitle } from "./SessionTag";
 import { isValidZone } from "./routines";
 import { DISPLAY_MODES, useDisplayMode } from "./display-mode";
@@ -424,21 +424,25 @@ function HomeTimeZone({ value, save }: { value: string | null; save: (zone: stri
                 </span>
             </span>
             {zones ? (
-                <select
-                    className="mj_SettingsSheet_select mj_SettingsSheet_zone"
-                    data-setting="time_zone"
-                    value={value ?? ""}
-                    onChange={(event) => save(event.target.value)}
-                >
-                    {value === null && (
-                        <option value="" disabled>
-                            Choose…
-                        </option>
-                    )}
-                    {[...new Set(["UTC", ...zones, ...(value ? [value] : [])])].map((name) => (
-                        <option key={name}>{name}</option>
-                    ))}
-                </select>
+                <span className="mj_SettingsSheet_rowButton mj_SettingsSheet_zone">
+                    <span aria-hidden="true">{value?.split("/").pop()?.replaceAll("_", " ") ?? "Choose…"}</span>
+                    <ChevronDownIcon />
+                    <select
+                        aria-label="Home time zone"
+                        data-setting="time_zone"
+                        value={value ?? ""}
+                        onChange={(event) => save(event.target.value)}
+                    >
+                        {value === null && (
+                            <option value="" disabled>
+                                Choose…
+                            </option>
+                        )}
+                        {[...new Set(["UTC", ...zones, ...(value ? [value] : [])])].map((name) => (
+                            <option key={name}>{name}</option>
+                        ))}
+                    </select>
+                </span>
             ) : (
                 <input
                     key={value ?? ""}

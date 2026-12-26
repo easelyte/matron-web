@@ -48,7 +48,8 @@ Please see LICENSE files in the repository root for full details.
     opacity: 0.5;
 }
 
-.mj_SettingsSheet_rowButton:focus-visible {
+.mj_SettingsSheet_rowButton:focus-visible,
+.mj_SettingsSheet_rowButton:has(:focus-visible) {
     outline: 2px solid var(--mj-color-text-action-accent);
     outline-offset: 2px;
 }
