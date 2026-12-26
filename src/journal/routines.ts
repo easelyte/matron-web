@@ -14,8 +14,10 @@ Please see LICENSE files in the repository root for full details.
  * any request goes out (the journal answers a bare 400 for every one of them).
  */
 
-import { dateTimeFormat } from "./date-format";
+import { dateTimeFormat, deviceTimeZone, validTimeZone } from "./date-format";
 import { formatRelativeTime } from "./tracker/format";
+
+export { validTimeZone as isValidZone } from "./date-format";
 
 export type RoutineTriggerKind = "context_over" | "stalled" | "disk_under" | "allowance_expiring";
 
@@ -174,7 +176,7 @@ export function parseRoutine(raw: unknown): Routine | null {
         title,
         schedule,
         trigger,
-        tz: typeof value.tz === "string" && value.tz ? value.tz : RoutineRules.defaultZone,
+        tz: validTimeZone(value.tz) ? value.tz : RoutineRules.defaultZone,
         prompt,
         enabled: typeof value.enabled === "boolean" ? value.enabled : true,
         origin: typeof value.origin === "string" ? value.origin : "user",
@@ -379,10 +381,26 @@ export function cronWords(schedule: string): string | null {
 }
 
 /** What sets it off: "Every day at 07:05 (Europe/London)", or the trigger's sentence. */
-export function routineWhenWords(routine: Pick<Routine, "schedule" | "trigger" | "tz">): string {
+export function routineWhenWords(routine: Pick<Routine, "schedule" | "trigger" | "tz" | "next_at">): string {
     if (routine.trigger) return triggerWords(routine.trigger);
     if (!routine.schedule) return "";
-    return `${cronWords(routine.schedule) ?? `Cron ${routine.schedule}`} (${routine.tz})`;
+    const words = cronWords(routine.schedule);
+    const label = `${words ?? `Cron ${routine.schedule}`} (${routine.tz})`;
+    const clock = words && routine.schedule.trim().match(/^(\d+)\s+(\d+)\s+\*\s+\*\s+/);
+    if (!clock || !validTimeZone(routine.tz)) return label;
+
+    // Compare at the fire itself: two zones with the same offset today can diverge before then.
+    const at = routine.next_at ?? Date.now();
+    if (!Number.isFinite(new Date(at).getTime())) return label;
+    const offset = (timeZone?: string): number => {
+        const parts = dateTimeFormat("en", { timeZone, timeZoneName: "longOffset" }).formatToParts(at);
+        const match = parts.find((part) => part.type === "timeZoneName")?.value.match(/([+-]\d+):(\d+)/);
+        return match ? Math.sign(+match[1]) * (Math.abs(+match[1]) * 60 + +match[2]) : 0;
+    };
+    const difference = offset() - offset(routine.tz);
+    if (!difference) return label;
+    const local = new Date((Number(clock[2]) * 60 + Number(clock[1]) + difference) * 60_000);
+    return `${label} · ${local.toISOString().slice(11, 16)} here`;
 }
 
 /** The last fire's outcome in words: "Delivered", "Missed", "Failed: agent_unreachable"… */
@@ -452,14 +470,8 @@ export function isValidRoutineName(name: string): boolean {
     return /^[a-z0-9][a-z0-9-]{0,63}$/.test(name);
 }
 
-export function isValidZone(tz: string): boolean {
-    if (!tz || tz.length > 64) return false;
-    try {
-        new Intl.DateTimeFormat(undefined, { timeZone: tz });
-        return true;
-    } catch {
-        return false;
-    }
+export function routineDefaultZone(home?: string | null): string {
+    return validTimeZone(home) ? home : (deviceTimeZone() ?? RoutineRules.defaultZone);
 }
 
 /**
@@ -542,7 +554,7 @@ export function normalizeRoutinePrompt(prompt: string): string {
 }
 
 /** Why this form can't be saved, or null. */
-export function routineFormError(name: string, draft: RoutineDraft): string | null {
+export function routineFormError(name: string, draft: RoutineDraft, home?: string | null): string | null {
     if (!isValidRoutineName(name)) {
         return "The name must be lowercase letters, digits and dashes, start with a letter or digit, and be at most 64 characters.";
     }
@@ -558,7 +570,8 @@ export function routineFormError(name: string, draft: RoutineDraft): string | nu
         return `The prompt can be at most ${RoutineRules.promptMaxLength} characters.`;
     }
     if (draft.schedule !== undefined) {
-        if (!isValidZone(draft.tz)) return `"${draft.tz}" is not a time zone. Use a name such as Europe/London.`;
+        if (!validTimeZone(draft.tz))
+            return `"${draft.tz}" is not a time zone. Use a name such as ${routineDefaultZone(home)}.`;
         const problem = routineScheduleError(draft.schedule);
         if (problem) return problem;
     }

@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
 import {
     type Routine,
     type RoutineDraft,
-    RoutineRules,
+    routineDefaultZone,
     type RoutineTrigger,
     type RoutineTriggerKind,
     type AllowanceTier,
@@ -48,13 +48,13 @@ export function draftTrigger(draft: EditorDraft): RoutineTrigger {
         : { kind: draft.triggerKind, threshold: draft.threshold, ...draft.window };
 }
 
-export function initialDraft(routine: Routine | undefined): EditorDraft {
+export function initialDraft(routine: Routine | undefined, zone = routineDefaultZone()): EditorDraft {
     if (!routine) {
         return {
             name: "",
             title: "",
             prompt: "",
-            tz: RoutineRules.defaultZone,
+            tz: zone,
             mode: "schedule",
             cron: DEFAULT_CRON,
             triggerKind: "context_over",

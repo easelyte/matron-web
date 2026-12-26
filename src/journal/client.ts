@@ -4758,7 +4758,7 @@ export class MatronJournalClient {
         const isNew = existingId === undefined;
         if (isNew && !this.state.routines?.list) await this.loadRoutines();
         const { routineErrorMessage, routineFormError, routineRequestBody, RoutineRules, ROUTINES_UNSUPPORTED } = rules;
-        const problem = routineFormError(name, draft);
+        const problem = routineFormError(name, draft, this.state.userSettings?.time_zone);
         if (problem) return problem;
         const routines = this.state.routines;
         if (isNew) {

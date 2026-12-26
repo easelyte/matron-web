@@ -5,8 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { initialDraft } from "../../../src/journal/routine-draft";
 import {
     cronWords,
+    routineDefaultZone,
     normalizeRoutinePrompt,
     parseRoutine,
     parseRoutineList,
@@ -67,6 +69,47 @@ describe("cronWords", () => {
     });
 });
 
+describe("routine zones", () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it("defaults the draft and validation example to home, device, then the journal default", () => {
+        const options = new Intl.DateTimeFormat().resolvedOptions();
+        const zone = jest.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+        zone.mockReturnValue({ ...options, timeZone: "Asia/Tokyo" });
+        expect(routineDefaultZone("Europe/Paris")).toBe("Europe/Paris");
+        expect(initialDraft(undefined).tz).toBe("Asia/Tokyo");
+        expect(initialDraft(routine(), "Asia/Tokyo").tz).toBe("Europe/London");
+        const draft = { title: "Weekly", prompt: "Review", schedule: "0 9 * * 1", tz: "+01:00" };
+        expect(routineFormError("weekly", draft, "Asia/Kolkata")).toContain("Asia/Kolkata");
+        expect(routineFormError("weekly", draft, null)).toContain("Asia/Tokyo");
+        zone.mockReturnValue({ ...options, timeZone: "" });
+        expect(initialDraft(undefined).tz).toBe("Europe/London");
+        expect(routineFormError("weekly", draft)).toContain("Europe/London");
+    });
+
+    it("keeps the journal default on a stored row missing its zone", () => {
+        expect(parseRoutine({ ...routine(), tz: undefined })?.tz).toBe("Europe/London");
+        expect(parseRoutine({ ...routine(), tz: "bad/zone" })?.tz).toBe("Europe/London");
+    });
+
+    it("compares offsets at the next fire, including DST and fractional offsets", () => {
+        const Format = Intl.DateTimeFormat;
+        jest.spyOn(Intl, "DateTimeFormat").mockImplementation(
+            (locale, options) => new Format(locale, { ...options, timeZone: options?.timeZone ?? "Europe/Paris" }),
+        );
+        const next_at = Date.UTC(2026, 2, 15, 11, 5);
+        const row = routine({ next_at, tz: "America/New_York" });
+        expect(routineWhenWords(row)).toBe("Every day at 07:05 (America/New_York) · 12:05 here");
+        expect(routineWhenWords({ ...row, tz: "Europe/Berlin" })).toBe("Every day at 07:05 (Europe/Berlin)");
+        expect(routineWhenWords({ ...row, tz: "Asia/Kathmandu", schedule: "5 2 * * 1" })).toContain("21:20 here");
+        for (const schedule of ["*/15 * * * *", "5 7,9 * * *", "5 7 1 * *", "5 7 * 3 *"]) {
+            expect(routineWhenWords({ ...row, schedule })).not.toContain(" here");
+        }
+    });
+});
+
 describe("routine words", () => {
     it("says what sets a trigger off", () => {
         expect(triggerWords({ kind: "context_over", threshold: 40 })).toBe(
@@ -84,7 +127,7 @@ describe("routine words", () => {
     });
 
     it("names the zone after a schedule, and falls back to the raw cron", () => {
-        expect(routineWhenWords(routine({ schedule: "30 18 * * 1-5", tz: "America/New_York" }))).toBe(
+        expect(routineWhenWords(routine({ schedule: "30 18 * * 1-5", tz: "America/New_York" }))).toContain(
             "Monday to Friday at 18:30 (America/New_York)",
         );
         expect(routineWhenWords(routine({ schedule: "0 9 1 * 1" }))).toBe("Cron 0 9 1 * 1 (Europe/London)");
