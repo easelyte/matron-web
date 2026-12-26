@@ -321,9 +321,7 @@ describe("Settings rows in each look", () => {
             const select = find<HTMLSelectElement>('select[data-setting="time_zone"]')!;
             expect(select.value).toBe("UTC");
             expect(sheet().textContent).toContain("Home time zone");
-            expect(sheet().textContent).toContain(
-                "Routines run on this time. Everything else follows the device you're using.",
-            );
+            expect(sheet().textContent).toContain("New routines use this. Everything else follows your device.");
             const choose = async () => {
                 await act(async () => {
                     select.value = "Asia/Tokyo";

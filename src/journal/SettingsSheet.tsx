@@ -414,12 +414,12 @@ function HomeTimeZone({ value, save }: { value: string | null; save: (zone: stri
             <span className="mj_SettingsSheet_switchText">
                 <span>Home time zone</span>
                 <span className="mj_SettingsSheet_help">
-                    Routines run on this time. Everything else follows the device you're using.
+                    New routines use this. Everything else follows your device.
                 </span>
             </span>
             {zones ? (
                 <select
-                    className="mj_SettingsSheet_select"
+                    className="mj_SettingsSheet_select mj_SettingsSheet_zone"
                     data-setting="time_zone"
                     value={value ?? ""}
                     onChange={(event) => save(event.target.value)}
