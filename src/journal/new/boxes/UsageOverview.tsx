@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { DeviceZone } from "../../use-minute-clock";
 import { historyRows, type UsageHistory } from "./history";
 import {
     allowance,
@@ -43,6 +44,7 @@ export function UsageOverview({
     loadTokens?: () => Promise<unknown>;
     now: number;
 }): React.ReactElement {
+    const zone = useContext(DeviceZone);
     const [today] = useState(now);
     const [range, setRange] = useState<Range>("Week");
     const [group, setGroup] = useState<Group>("model");
@@ -88,7 +90,7 @@ export function UsageOverview({
     const [from, to] = dates;
     const data = useMemo(() => ranked(tokens, group, [from, to]), [tokens, group, from, to]);
     const bins = useMemo(() => allowance(history.data, [from, to], today), [history.data, from, to, today]);
-    const weeks = useMemo(() => (history.data ? historyRows(history.data, today) : []), [history.data, today]);
+    const weeks = useMemo(() => (history.data ? historyRows(history.data, today) : []), [history.data, today, zone]);
     const label = dateLabel(from) + (from === to ? "" : " – " + dateLabel(to));
     const incomplete = from < isoDay(today - 6 * DAY) || to > isoDay(today);
     const basis =

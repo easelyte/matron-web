@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { reportChunkError } from "../../chunk-error";
+import { formatClockTime } from "../../date-format";
 import { CloseIcon, FileIcon } from "../../icons";
 import type { TrackerLinkHandler } from "../../types";
 import { placePreview, previewRoom, type PreviewPlacement } from "../file-preview/place";
@@ -18,8 +19,6 @@ import type { ChatDocs } from "./context";
 import "./docs-panel.pcss";
 
 type ReaderBody = typeof import("./version-body").default;
-
-const timeOf = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 export default function DocsPanel({
     docs,
@@ -149,7 +148,7 @@ export default function DocsPanel({
                     {hasTime && (
                         <>
                             {" "}
-                            · <time dateTime={updated.toISOString()}>{timeOf.format(updated)}</time>
+                            · <time dateTime={updated.toISOString()}>{formatClockTime(updated.getTime())}</time>
                         </>
                     )}
                 </span>

@@ -127,7 +127,7 @@ describe("journal session status presentation", () => {
     it("formats nearby reset times as compact countdowns from ISO strings or epoch ms", () => {
         const now = Date.parse("2026-07-15T08:00:00Z");
         expect(resetDisplay("2026-07-15T08:00:30Z", undefined, now)).toBe("now");
-        expect(resetDisplay("2026-07-15T08:45:00Z", undefined, now)).toBe("45m");
+        expect(resetDisplay("2026-07-15T08:45:00Z", "server clock", now)).toBe("45m");
         expect(resetDisplay("2026-07-15T11:20:00Z", undefined, now)).toBe("3h20");
         expect(resetDisplay(undefined, "soon", now)).toBe("soon");
         // Epoch-ms (new bridge) is accepted identically to the ISO string above.
