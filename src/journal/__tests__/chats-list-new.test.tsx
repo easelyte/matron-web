@@ -681,6 +681,8 @@ describe("chats list, new look", () => {
             .spyOn(Intl, "DateTimeFormat")
             .mockImplementation((locale, options) => new Format(locale, { timeZone: zone, ...options }));
         try {
+            // Forget the machine's own zone, which earlier tests cached.
+            dateFormat.deviceZoneKey(true);
             const last_ts = new Date(Date.now() - 15 * 86_400_000).setUTCHours(10);
             await render(signedInClient([convo("alice", { last_ts })]));
             await turnOn();
