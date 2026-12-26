@@ -37,7 +37,7 @@ export function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): N
 const PHONE_HEADER_PRIORITY: readonly HeaderItemKey[] = [
     "find",
     "requests",
-    ...(process.env.MATRON_DOCS === "1" ? ["docs" as const] : []),
+    "docs",
     "media",
     "gauge",
     "tasks",
@@ -94,7 +94,7 @@ export const HEADER_PRIORITY: readonly HeaderItemKey[] = [
     "agent",
     "model",
     "folder",
-    ...(process.env.MATRON_DOCS === "1" ? ["docs" as const] : []),
+    "docs",
     "media",
     "quiet",
     "compact",

@@ -7554,6 +7554,8 @@ export class MatronJournalClient {
     private async handleReady(hello?: JournalControlFrame): Promise<void> {
         // The connection consumes hello_ok rather than routing it through handleFrame.
         // Listeners reconcile non-replayed notifications after each successful welcome.
+        const docsEnabled = hello?.features?.docs === true;
+        if (docsEnabled !== Boolean(this.state.docsEnabled)) this.patch({ docsEnabled });
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));

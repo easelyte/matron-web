@@ -340,7 +340,7 @@ export function FilePreviewRoot({
     }, [open, items, close]);
 
     // One panel in the slot: another opening closes this one.
-    const docsTookSlot = process.env.MATRON_DOCS === "1" && docsOpen === true;
+    const docsTookSlot = docsOpen === true;
     useEffect(() => {
         if (othersOpen || docsTookSlot) close();
     }, [othersOpen, docsTookSlot, close]);

@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { useCallback, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 
+import { formatClockTime } from "../../date-format";
 import { ChevronRightIcon, FileIcon } from "../../icons";
 import { useDismissablePopover } from "../../use-dismissable-popover";
 import { ChatDocsContext, type ChatDocs } from "./context";
@@ -19,8 +20,10 @@ export function DocRow({
     menu,
     card,
     onOpen,
+    agent,
 }: {
     doc: DocSummary;
+    agent?: string;
     menu?: boolean;
     card?: boolean;
     onOpen: (trigger: HTMLButtonElement) => void;
@@ -39,8 +42,7 @@ export function DocRow({
             <span className="mn_DocRow_text">
                 <strong>{doc.title}</strong>
                 <small>
-                    v{doc.currentVersion} · {doc.actor.name}
-                    {doc.home.kind === "mission" && ` · Mission: ${doc.home.title}`}
+                    v{doc.version} · {agent ?? "Agent"} · {formatClockTime(doc.updated_at)}
                 </small>
             </span>
             <ChevronRightIcon aria-hidden />
@@ -54,7 +56,7 @@ export function DocsHeader({ fit }: { fit?: { hidden?: boolean; "data-header-ite
     const opener = useRef<HTMLButtonElement>(null);
     const panel = useRef<HTMLDivElement>(null);
     const id = useId();
-    const available = Boolean(docs) && fit?.hidden !== true;
+    const available = Boolean(docs?.documents.length) && fit?.hidden !== true;
     const visible = available && open;
     const dismiss = useCallback(() => setOpen(false), []);
     useDismissablePopover(visible, dismiss, { openerRef: opener, panelRef: panel });
@@ -70,6 +72,15 @@ export function DocsHeader({ fit }: { fit?: { hidden?: boolean; "data-header-ite
         if (visible) (panel.current?.querySelector("button") ?? panel.current)?.focus({ preventScroll: true });
     }, [visible]);
     if (!docs) return null;
+
+    if (!docs.documents.length)
+        return docs.source.status === "failed" ? (
+            <button type="button" onClick={docs.source.retry}>
+                Docs unavailable · Retry
+            </button>
+        ) : docs.source.status ? (
+            <small role="status">Loading docs…</small>
+        ) : null;
     return (
         <div
             className="mn_DocsHeader"
@@ -126,10 +137,16 @@ export function DocsHeader({ fit }: { fit?: { hidden?: boolean; "data-header-ite
                     <div className="mn_DocsMenu_title" aria-hidden="true">
                         Docs in this chat
                     </div>
+                    {docs.source.status === "failed" && (
+                        <button type="button" onClick={docs.source.retry}>
+                            Couldn’t refresh docs · Retry
+                        </button>
+                    )}
                     {docs.documents.map((doc) => (
                         <DocRow
                             key={doc.id}
                             doc={doc}
+                            agent={docs.agent}
                             menu
                             onOpen={() => {
                                 setOpen(false);
@@ -137,11 +154,6 @@ export function DocsHeader({ fit }: { fit?: { hidden?: boolean; "data-header-ite
                             }}
                         />
                     ))}
-                    {!docs.documents.length && (
-                        <span role="presentation" className="mn_DocsMenu_title">
-                            No docs yet
-                        </span>
-                    )}
                 </div>
             )}
         </div>
@@ -153,7 +165,7 @@ export function DocsCard() {
     const card = docs?.card;
     return card ? (
         <li className="mn_DocCardRow">
-            <DocRow doc={card} card onOpen={(trigger) => docs.open(card.id, trigger)} />
+            <DocRow agent={docs.agent} doc={card} card onOpen={(trigger) => docs.open(card.id, trigger)} />
         </li>
     ) : null;
 }

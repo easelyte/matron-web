@@ -19,7 +19,7 @@ import fixtures from "./webpack.fixtures.mjs";
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 export default (env, argv) => {
-    const config = fixtures({ ...env, docsStudy: true }, argv);
+    const config = fixtures(env, argv);
     return {
         ...config,
         entry: "./fixtures/design/index.tsx",

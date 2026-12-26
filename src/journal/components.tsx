@@ -301,9 +301,8 @@ import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
 import { FilePreviewHost } from "./new/file-preview/host";
 import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
 import { ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
-import { ChatDocsContext, useChatDocs } from "./new/docs/context";
-import { DocRow, DocsCard, DocsHeader, DocsPhoneSwitch } from "./new/docs/entrances";
-import DocsPanel from "./new/docs/panel";
+import { ChatDocsContext, DocsSourceContext, type ChatDocs } from "./new/docs/context";
+import { DocsController } from "./deferred-ui";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -1175,7 +1174,8 @@ function ConversationListView({
     const routedSettings = state.trackerView?.open && state.trackerView.view === "settings";
     const inviteSheetLook = accountOpen || routedSettings ? settingsLook : chatsLook;
     const [newSessionOpen, setNewSessionOpen] = useState(false);
-    const shellLook = useLook("shell");
+    const shellVariant = useLook("shell");
+    const shellLook = process.env.MATRON_FIXTURES === "false" ? "new" : shellVariant;
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
     const moreNavigation = useContext(MoreNavigationContext);
     const listPanelRef = useRef<HTMLElement>(null);
@@ -3602,7 +3602,7 @@ function HeaderOverflowMenu({
             <chatsSkin.RequestsGlyph />
         </button>
     );
-    const docs = process.env.MATRON_DOCS === "1" ? useContext(ChatDocsContext) : undefined;
+    const docs = useContext(ChatDocsContext);
     const menuItems = (): React.ReactNode => {
         const requests = coordinator && chatsSkin && fitHidden?.includes("requests") && !row && requestsAvailable && (
             <button
@@ -3808,12 +3808,10 @@ function HeaderOverflowMenu({
                 folded?.usage || status,
                 folded?.tasks,
                 folded?.mission,
-                ...(process.env.MATRON_DOCS === "1" &&
-                !row &&
-                docs?.conversationId === id &&
-                fitHidden?.includes("docs")
+                ...(!row && docs?.conversationId === id && fitHidden?.includes("docs")
                     ? docs.documents.map((doc) => (
-                          <DocRow
+                          <docs.ui.DocRow
+                              agent={docs.agent}
                               key={doc.id}
                               doc={doc}
                               menu
@@ -4653,14 +4651,14 @@ function ChatHeader({
     const desktopFit = desktop ? (fit && fit.step === 0 ? fit : estimate) : undefined;
     const phoneFit = narrow && coordinatorChat && fit && fit.step > 0 ? fit : undefined;
     const hiddenItems = new Set<string>(desktopFit?.hidden ?? []);
-    const docsFolded = process.env.MATRON_DOCS === "1" ? useWindowAtMost(350) && windowAtMost(350, false) : false;
-    const docsFit =
-        process.env.MATRON_DOCS === "1" && skin
-            ? {
-                  "data-header-item": docsFolded ? undefined : "docs",
-                  hidden: docsFolded || (narrow ? phoneFit?.hidden.includes("docs") : hiddenItems.has("docs")),
-              }
-            : undefined;
+    const headerDocs = useContext(ChatDocsContext);
+    const docsFolded = useWindowAtMost(350) && windowAtMost(350, false);
+    const docsFit = skin
+        ? {
+              "data-header-item": docsFolded ? undefined : "docs",
+              hidden: docsFolded || (narrow ? phoneFit?.hidden.includes("docs") : hiddenItems.has("docs")),
+          }
+        : undefined;
     const phoneHidden: readonly string[] = phoneFit?.hidden ?? ["media", "gauge", "tasks", "compact"];
     const fitProps = (key: string): HeaderFitProps | undefined =>
         skin
@@ -4785,16 +4783,10 @@ function ChatHeader({
             mode="parent"
             elementRef={headerRef}
             onBack={
-                (process.env.MATRON_DOCS === "1" ? onDocumentBack : undefined) ??
+                onDocumentBack ??
                 (rootPage ? undefined : backToProject ? shellNavigation.back : () => client.clearSelection())
             }
-            backLabel={
-                process.env.MATRON_DOCS === "1" && onDocumentBack
-                    ? "Back to chat"
-                    : backToProject
-                      ? "Back to project"
-                      : "Back to conversations"
-            }
+            backLabel={onDocumentBack ? "Back to chat" : backToProject ? "Back to project" : "Back to conversations"}
             title={title}
             titleNode={
                 conversation && !skin ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined
@@ -4910,13 +4902,7 @@ function ChatHeader({
                         client={client}
                         conversation={conversation}
                         state={state}
-                        fitHidden={
-                            process.env.MATRON_DOCS === "1" && docsFolded
-                                ? [...phoneHidden, "docs"]
-                                : narrow
-                                  ? phoneHidden
-                                  : desktopFit?.hidden
-                        }
+                        fitHidden={docsFolded ? [...phoneHidden, "docs"] : narrow ? phoneHidden : desktopFit?.hidden}
                         phoneUsage={hasPhoneUsage ? fitProps("gauge") : undefined}
                         foldedTasksCount={narrow && phoneHidden.includes("tasks") ? tasksCount : 0}
                         phoneControls={
@@ -4951,9 +4937,7 @@ function ChatHeader({
                         }
                         glyph={skin && <skin.MoreGlyph />}
                     />,
-                    process.env.MATRON_DOCS === "1" && skin && (
-                        <DocsHeader key={`docs:${conversation.id}`} fit={docsFit} />
-                    ),
+                    skin && headerDocs && <headerDocs.ui.DocsHeader key={`docs:${conversation.id}`} fit={docsFit} />,
                 )
             }
             hideControlsWhenCompact
@@ -4990,7 +4974,7 @@ function headerControlsInOrder(
             {media}
             {compact}
             {rooms}
-            {process.env.MATRON_DOCS === "1" && docs}
+            {docs}
             {more}
         </>
     ) : (
@@ -9216,7 +9200,9 @@ function Timeline({
                                     : `Running ${state.activity.detail || "a tool"}`}
                             </li>
                         )}
-                    {process.env.MATRON_DOCS === "1" && chatsSkin && !isReadOnly && <DocsCard />}
+                    {(process.env.NODE_ENV === "test" || process.env.MATRON_FIXTURES === "true") &&
+                        chatsSkin &&
+                        !isReadOnly && <FixtureDocCard />}
                 </ol>
             </div>
             {chatsSkin ? (
@@ -10573,7 +10559,8 @@ const DeferredFeedbackToast = deferred(
 
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
     const [feedback, showFeedback] = useState<Feedback>();
-    const shellLook = useLook("shell");
+    const shellVariant = useLook("shell");
+    const shellLook = process.env.MATRON_FIXTURES === "false" ? "new" : shellVariant;
     const chatsLook = useLook("chats");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
     const installedWindow = useInstalledWindow();
@@ -10815,23 +10802,21 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // Per chat, the pane that was open comes back with the chat (new/side-panel/side-panel.ts).
     const sidePaneChat = chatOnScreen ? state.selectedConversationId : undefined;
     const chatAreaRef = useRef<HTMLDivElement>(null);
-    const docs =
-        process.env.MATRON_DOCS === "1"
-            ? useChatDocs(
-                  chatsSkin && !childMode && !addressNotFound && !shellHistory.more ? sidePaneChat : undefined,
-                  state.session,
-                  closePreviewNeighbours,
-                  Boolean(sidePane || inspectorOpen),
-                  chatAreaRef,
-              )
+    const fixtureDocs = useContext(DocsSourceContext);
+    const docsChat =
+        chatsSkin &&
+        selected &&
+        !childMode &&
+        !addressNotFound &&
+        !shellHistory.more &&
+        (state.docsEnabled || fixtureDocs?.enabled)
+            ? sidePaneChat
             : undefined;
-    const narrowDocs = process.env.MATRON_DOCS === "1" && docs?.narrow === true;
-    useChatSidePanelMemory(
-        client,
-        sidePaneChat,
-        sidePane,
-        inspectorOpen || (process.env.MATRON_DOCS === "1" && Boolean(docs?.selected)),
-    );
+    const [chatDocs, publishDocs] = useState<ChatDocs>();
+    const docs =
+        docsChat && chatDocs?.conversationId === docsChat && chatDocs?.account === state.session ? chatDocs : undefined;
+    const narrowDocs = docs?.narrow === true;
+    useChatSidePanelMemory(client, sidePaneChat, sidePane, inspectorOpen || Boolean(docs?.selected));
     // The chat's side pane opening takes the slot from the Markdown inspector and the file viewer.
     const sidePaneOpen = sidePane?.kind;
     useEffect(() => {
@@ -10992,19 +10977,16 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         },
         state.selectedConversationId,
     );
-    const closeDoc = process.env.MATRON_DOCS === "1" ? docs?.close : undefined;
-    const openDocLink =
-        process.env.MATRON_DOCS === "1"
-            ? useCallback<MatronJournalClient["openTrackerLink"]>(
-                  (kind, target) => {
-                      closeDoc?.();
-                      client.openTrackerLink(kind, target);
-                  },
-                  [client, closeDoc],
-              )
-            : undefined;
-    const docPanel = process.env.MATRON_DOCS === "1" && docs?.selected && (
-        <DocsPanel docs={docs} narrow={narrowDocs} host={chatAreaRef} onTrackerLink={openDocLink} />
+    const closeDoc = docs?.close;
+    const openDocLink = useCallback<MatronJournalClient["openTrackerLink"]>(
+        (kind, target) => {
+            closeDoc?.();
+            client.openTrackerLink(kind, target);
+        },
+        [client, closeDoc],
+    );
+    const docPanel = docs?.selected && (
+        <docs.Panel docs={docs} narrow={narrowDocs} host={chatAreaRef} onTrackerLink={openDocLink} />
     );
     const chatView = state.selectedConversationId ? (
         <div className={`mj_ChatView${drop.active ? " mj_ChatView_dragActive" : ""}`} {...drop.handlers}>
@@ -11028,15 +11010,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         state={state}
                         collapse={collapse}
                         onDocumentBack={
-                            process.env.MATRON_DOCS === "1" && narrowDocs && docs?.selected && docs.reading
-                                ? () => docs.close(true)
-                                : undefined
+                            narrowDocs && docs?.selected && docs.reading ? () => docs.close(true) : undefined
                         }
                     />
                 )}
-                {process.env.MATRON_DOCS === "1" && narrowDocs && docs?.selected && (
+                {narrowDocs && docs?.selected && (
                     <>
-                        <DocsPhoneSwitch docs={docs} />
+                        <docs.ui.DocsPhoneSwitch docs={docs} />
                         {docPanel}
                     </>
                 )}
@@ -11157,7 +11137,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             <VoiceNoteBar client={client} onOpen={openVoiceNoteTarget} />
                         </div>
                         {/* One slot beside the chat, shared by Docs, Tasks and helper sessions. */}
-                        {process.env.MATRON_DOCS === "1" && !narrowDocs && docPanel ? (
+                        {!narrowDocs && docPanel ? (
                             docPanel
                         ) : sidePane?.kind === "subchat" ? (
                             <SubChatPane
@@ -11189,14 +11169,14 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             split={Boolean(state.trackerView?.open)}
                             intercept={filePreviewIntercept}
                             items={Boolean(chatsSkin && chatOnScreen)}
-                            docsOpen={process.env.MATRON_DOCS === "1" && Boolean(docs?.selected)}
+                            docsOpen={Boolean(docs?.selected)}
                             othersOpen={Boolean(
                                 markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
                             )}
                             tasks={tasksBeneath}
                             convoId={sidePaneChat}
                             closeOthers={
-                                process.env.MATRON_DOCS === "1" && docs?.selected
+                                docs?.selected
                                     ? (keepTasks) => {
                                           docs.close();
                                           closePreviewNeighbours(keepTasks);
@@ -11231,11 +11211,33 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 <ShellHistoryContext.Provider value={shellHistoryArrows}>
                     <ChatsLookContext.Provider value={chatsSkin}>
                         <FeedbackContext.Provider value={showFeedback}>
-                            {process.env.MATRON_DOCS === "1" ? (
-                                <ChatDocsContext.Provider value={docs}>{app}</ChatDocsContext.Provider>
-                            ) : (
-                                app
-                            )}
+                            <ChatDocsContext.Provider value={docs}>
+                                {docsChat && state.session && chatsSkin && (
+                                    <DocsController
+                                        key={docsChat}
+                                        client={client}
+                                        conversationId={docsChat}
+                                        account={state.session}
+                                        agent={
+                                            selected?.agent_kind === "claude"
+                                                ? "Claude"
+                                                : selected?.agent_kind === "codex"
+                                                  ? "Codex"
+                                                  : chatsSkin.streamAgentName(state.events).replace(/^agent$/i, "Agent")
+                                        }
+                                        mission={
+                                            state.conversationMissions?.convoId === docsChat
+                                                ? state.conversationMissions.links.find((link) => link.current)?.id
+                                                : undefined
+                                        }
+                                        closeNeighbours={closePreviewNeighbours}
+                                        neighboursOpen={Boolean(sidePane || inspectorOpen)}
+                                        host={chatAreaRef}
+                                        publish={publishDocs}
+                                    />
+                                )}
+                                {app}
+                            </ChatDocsContext.Provider>
                             {phoneHomeScreen &&
                                 createPortal(
                                     <div aria-hidden="true" className="mn_ShellStatusEdge" data-look="new" />,
@@ -11317,4 +11319,9 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
             <SignedInApp client={client} state={state} />
         </DeviceZone>
     );
+}
+
+function FixtureDocCard() {
+    const docs = useContext(ChatDocsContext);
+    return docs?.card ? <docs.ui.DocsCard /> : null;
 }

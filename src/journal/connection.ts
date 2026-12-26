@@ -308,6 +308,7 @@ export class JournalConnection {
                     socket.send(
                         JSON.stringify({
                             op: "hello",
+                            features: ["docs"],
                             token: this.token,
                             cursor,
                             ...(valve ? { max_replay: MAX_CLIENT_REPLAY } : {}),

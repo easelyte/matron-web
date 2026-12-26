@@ -109,7 +109,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex: none;
     align-items: center;
-    justify-content: space-between;
+    gap: var(--matron-space-4);
     min-height: var(--matron-height-field);
     padding-inline: var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
@@ -184,5 +184,35 @@ Please see LICENSE files in the repository root for full details.
         flex: 1;
         border-inline-start: 0;
         border-block-start: var(--matron-border-hair) solid var(--matron-line-default);
+    }
+}
+
+[data-look="new"] .mn_DocsDelete {
+    margin-inline-start: auto;
+    background: transparent;
+    color: inherit;
+    border: 0;
+    font: inherit;
+    padding: var(--matron-space-3);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DocsPanel_version button {
+    flex: none;
+}
+
+[data-look="new"].mn_DocsConfirm .mn_Sheet_body {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocsPanel_version {
+        padding-block: var(--matron-space-2);
+    }
+
+    [data-look="new"] .mn_DocsPanel_version button,
+    [data-look="new"].mn_DocsConfirm .mn_PillButton {
+        min-height: var(--matron-height-glass);
+        min-width: var(--matron-height-glass);
     }
 }

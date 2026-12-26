@@ -14,15 +14,17 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
-[data-look="new"] .mn_DocsHeader .mn_DocsTrigger {
-    position: relative;
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mn_DocsTrigger {
+    min-width: max-content;
+    gap: var(--matron-space-1);
     overflow: visible;
 }
 
 [data-look="new"] .mn_DocsCount {
-    position: absolute;
-    top: 0;
-    inset-inline-end: 0;
+    align-self: flex-start;
+    margin-top: var(--matron-badge-chat-offset-y);
+    box-sizing: border-box;
+    pointer-events: none;
     min-width: var(--matron-height-badge);
     padding-inline: var(--matron-space-1);
     border-radius: var(--matron-radius-glass);
@@ -36,6 +38,12 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-badge);
     line-height: var(--matron-line-compact-ratio);
     text-align: center;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocsCount {
+        margin-top: calc(-1 * var(--matron-border-hair));
+    }
 }
 
 .mj_HeaderMenu.mn_DocsMenu[data-look="new"] {

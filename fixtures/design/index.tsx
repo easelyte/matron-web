@@ -1017,7 +1017,8 @@ function longThread(): JournalEvent[] {
  *  with every timeline card, media part or composer extra instead; &connection=offline shows the
  *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen; &media=1 grouped landscapes and clips. */
 function mountChats(): void {
-    const docsHome = params.get("docs") === "home";
+    const docsMode = params.get("docs");
+    const docsHome = docsMode === "home" || docsMode === "failed" || docsMode === "confirm";
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
     }
@@ -2711,7 +2712,11 @@ function mountChats(): void {
         >
             {docsHome ? (
                 <DocsSourceContext.Provider
-                    value={{ ...homeDocs(selected, CHATS_DEMO_NOW), serverSnapshot: { capabilities: ["docs"] } }}
+                    value={{
+                        ...homeDocs(selected, CHATS_DEMO_NOW, docsMode === "failed"),
+                        confirmDelete: docsMode === "confirm",
+                        enabled: true,
+                    }}
                 >
                     <MatronApp client={client} />
                 </DocsSourceContext.Provider>

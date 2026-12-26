@@ -378,6 +378,30 @@ describe("applyRoute", () => {
 });
 
 describe("ShellHistory", () => {
+    it("reuses the phone panel step when another chat replaces it", async () => {
+        goTo("/app/chats/c-1");
+        const client = new FakeClient();
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        const back = jest.spyOn(window.history, "back");
+        try {
+            await settle();
+            const cleanup = history.cover(jest.fn());
+            expect(window.history.state.shellIndex).toBe(1);
+            await client.selectConversation("a b/c");
+            cleanup();
+            expect(back).not.toHaveBeenCalled();
+            expect(window.history.state.shellIndex).toBe(1);
+            expect(window.location.pathname).toBe("/app/chats/a%20b%2Fc");
+            popTo("/app/chats/c-1", { shellIndex: 0 });
+            await settle();
+            expect(client.state.selectedConversationId).toBe("c-1");
+        } finally {
+            back.mockRestore();
+            stop();
+        }
+    });
+
     it("boots from the loaded address after sign-in restored the last chat", async () => {
         goTo("/app/projects");
         const client = new FakeClient();
