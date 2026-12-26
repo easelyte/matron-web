@@ -1749,29 +1749,25 @@ label.mj_SettingsSheet_row {
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: var(--matron-space-2);
+    gap: var(--mj-space-1x);
 }
 
 .mj_SettingsSheet_zone > svg {
-    width: 14px;
-    height: 14px;
+    width: var(--mj-icon-sm);
+    height: var(--mj-icon-sm);
 }
 
 .mj_SettingsSheet_zone > select {
     position: absolute;
+    z-index: 1; /* above the tap band row buttons draw on a phone */
     inset-inline: 0;
     top: 50%;
     width: 100%;
     height: max(100%, 44px);
     opacity: 0;
-    font-size: 16px;
+    font-size: var(--mj-font-size-md);
     cursor: pointer;
     translate: 0 -50%;
-}
-
-.mj_SettingsSheet_zone:has(:focus-visible) {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 1px;
 }
 
 .mj_SettingsSheet_select:focus-visible {
