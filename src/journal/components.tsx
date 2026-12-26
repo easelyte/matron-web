@@ -105,6 +105,7 @@ import {
     ChatTasksPane,
     CoordinatorChooserSheet,
     MediaBrowserSheet,
+    MessageSearchResults,
     MintedInviteSheet,
     BoxesPage,
     PasskeyPrompt,
@@ -133,9 +134,6 @@ import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landing
 import { foldVoiceNotes, isVoiceNote, voiceNotePayloadTranscript, type VoiceNoteFold } from "./voice-note-fold";
 import type { VoiceNoteLookups } from "./voice-note-lookups";
 import { NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
-import { renderSnippet } from "./snippet";
-
-export { renderSnippet };
 import { type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
 import { SlashPaletteRow } from "./SlashPaletteRow";
@@ -386,8 +384,6 @@ import {
     childSidebarPlacement,
     type ClientState,
     type ComposerAttachment,
-    type MessageSearchState,
-    type SearchHit,
     type Conversation,
     type DisplayMode,
     type ConversationMissionLink,
@@ -891,72 +887,6 @@ function SubRowStatus({ conversation }: { conversation: Conversation }): React.R
 
 // Debounce keystrokes before firing a message-content search request.
 const MESSAGE_SEARCH_DEBOUNCE_MS = 200;
-
-export function MessageSearchResults({
-    query,
-    search,
-    now,
-    onSelect,
-}: {
-    query: string;
-    search: MessageSearchState | undefined;
-    now: number;
-    onSelect: (hit: SearchHit) => void;
-}): React.ReactElement | null {
-    // Only surface the section for a live query. `search` can lag the box by a debounce interval
-    // or a stale query, so gate on the current box being non-empty AND the results being for it.
-    const chatsSkin = useContext(ChatsLookContext);
-    const trimmed = query.trim();
-    if (!trimmed || !search || search.query !== trimmed) return null;
-    const { hits, loading, failed } = search;
-    return (
-        <div className="mj_SearchResults" data-testid="message-search-results">
-            <div className="mj_SearchResults_heading" role="presentation">
-                Messages
-            </div>
-            {failed ? (
-                <p className="mj_ConversationListEmpty" role="status">
-                    Search is unavailable right now.
-                </p>
-            ) : hits.length === 0 ? (
-                // Hits are bound to their query, so an empty set while loading means the current
-                // query has no results yet — show a searching state, never a prior query's rows.
-                loading ? (
-                    <p className="mj_ConversationListEmpty" role="status">
-                        Searching…
-                    </p>
-                ) : (
-                    <p className="mj_ConversationListEmpty" role="status">
-                        No messages match your search.
-                    </p>
-                )
-            ) : (
-                <ul className="mj_SearchHitList" role="list" aria-label="Message search results">
-                    {hits.map((hit) => {
-                        const title =
-                            (chatsSkin ? chatsSkin.newRawChatTitle(hit.title ?? "") : hit.title) || "Untitled";
-                        return (
-                            <li key={`${hit.convo_id}:${hit.seq}`} role="listitem">
-                                <button
-                                    type="button"
-                                    className="mj_SearchHit"
-                                    onClick={() => onSelect(hit)}
-                                    aria-label={`Open conversation ${title}`}
-                                >
-                                    <span className="mj_SearchHit_top">
-                                        <span className="mj_SearchHit_title">{title}</span>
-                                        <span className="mj_SearchHit_time">{formatRelativeDay(hit.ts, now)}</span>
-                                    </span>
-                                    <span className="mj_SearchHit_snippet">{renderSnippet(hit.snippet)}</span>
-                                </button>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
-        </div>
-    );
-}
 
 /** What a sidebar row does when used; one stable object for the whole list, so a row's props
  *  only change when what it shows changes. */
@@ -2243,12 +2173,14 @@ function ConversationListView({
                     )}
                     {/* Inside the conversation list scroll container so the Messages section
                                         scrolls with the chat list — a long hit list stays reachable. */}
-                    <MessageSearchResults
-                        query={query}
-                        search={state.messageSearch}
-                        now={renderNow}
-                        onSelect={(hit) => client.openSearchHit(hit)}
-                    />
+                    {state.messageSearch && (
+                        <MessageSearchResults
+                            query={query}
+                            search={state.messageSearch}
+                            now={renderNow}
+                            onSelect={(hit) => client.openSearchHit(hit)}
+                        />
+                    )}
                 </div>
             </nav>
             {routedSettings ? settingsHost && createPortal(settingsPanel, settingsHost) : settingsPanel}

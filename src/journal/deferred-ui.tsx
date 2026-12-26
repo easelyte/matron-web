@@ -134,6 +134,19 @@ export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
     ),
 );
 
+/** The Messages section under the chat list, shown once a search has been sent to the journal. */
+export const MessageSearchResults = deferred<
+    ComponentProps<typeof import("./MessageSearchResults").MessageSearchResults>
+>(
+    () => import("./MessageSearchResults").then((module) => module.MessageSearchResults),
+    (_props, failed) =>
+        failed ? (
+            <p className="mj_ConversationListEmpty" role="status">
+                Search is unavailable right now.
+            </p>
+        ) : null,
+);
+
 export const SettingsSheet = deferred<SettingsSheetProps>(
     () => import("./SettingsSheet").then((module) => module.ConnectedSettingsSheet),
     (props, failed) =>

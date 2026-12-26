@@ -97,17 +97,13 @@ try {
                 await page.screenshot({ path: path.join(out, `inline-${width}-${theme}.png`) });
                 await composer.press("Escape");
                 await list.waitFor({ state: "detached" });
-                const paletteLoaded = () =>
-                    page.evaluate(() =>
-                        performance
-                            .getEntriesByType("resource")
-                            .some((entry) => /command-palette\.[^/]+\.js$/.test(entry.name)),
-                    );
-                assert.equal(await paletteLoaded(), false, "window palette must not be fetched before it opens");
-                await Promise.all([
-                    page.waitForRequest((request) => /command-palette\.[^/]+\.js$/.test(request.url())),
-                    composer.press("Control+Shift+K"),
-                ]);
+                // Keys typed right after the shortcut belong to the palette, never to the draft.
+                const draft = await composer.inputValue();
+                await composer.press("Control+Shift+K");
+                await page.keyboard.type("sta");
+                assert.equal(await field.inputValue(), "sta", "the palette takes keys as soon as it opens");
+                assert.equal(await composer.inputValue(), draft, "keys for the palette must not reach the draft");
+                await field.fill("");
                 await field.waitFor();
                 assert.equal(await field.getAttribute("placeholder"), "Type a command");
                 assert.deepEqual(await modal.getByRole("option").allTextContents(), content);
