@@ -60,7 +60,7 @@ import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import { AVATAR_PICTURE_TYPES, prepareAvatarPicture } from "./avatar-image";
 import { PersonCheckIcon } from "./icons";
 import { displayTitle } from "./SessionTag";
-import { validTimeZone } from "./date-format";
+import { isValidZone } from "./routines";
 import { DISPLAY_MODES, useDisplayMode } from "./display-mode";
 import { lookAttribute, useLook, useNewSettings } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
@@ -446,7 +446,7 @@ function HomeTimeZone({ value, save }: { value: string | null; save: (zone: stri
                     onBlur={(event) => {
                         const name = event.target.value.trim();
                         if (!name && value === null) return;
-                        const valid = validTimeZone(name);
+                        const valid = isValidZone(name);
                         setInvalid(!valid);
                         if (valid && name !== value) save(name);
                     }}

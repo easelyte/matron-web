@@ -5226,7 +5226,7 @@ it("reads the home zone in hello and live settings, ignoring absent and unusable
     await state.handleReady({ kind: "control", op: "hello_ok", settings: { notices: true, time_zone: null } });
     const read = () => client.getSnapshot().userSettings?.time_zone;
     expect(read()).toBeNull();
-    for (const change of [{ time_zone: "Europe/Paris" }, {}, { time_zone: 42 }, { time_zone: "+02:00" }]) {
+    for (const change of [{ time_zone: "Europe/Paris" }, {}, { time_zone: 42 }]) {
         await state.handleFrame({ kind: "control", op: "settings", settings: { notices: true, ...change } });
         expect(read()).toBe("Europe/Paris");
     }

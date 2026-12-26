@@ -5,7 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { validTimeZone } from "./date-format";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -3912,18 +3911,7 @@ export class MatronJournalClient {
         ++this.settingsGen;
         const keys = Object.keys(change) as (keyof UserSettings)[];
         const picked = keys.map((key) => ++this.settingsKeyGen[key]);
-        const errorKey =
-            "display_mode" in change
-                ? "displayModeError"
-                : "time_zone" in change
-                  ? "timeZoneError"
-                  : "auto_archive_days" in change
-                    ? "autoArchiveError"
-                    : "auto_approve_coordinator_spawns" in change
-                      ? "spawnApprovalError"
-                      : "coordinator_avatar" in change
-                        ? "coordinatorAvatarError"
-                        : "userSettingsError";
+        const errorKey = SETTING_ERRORS[keys[0]];
         this.patch({ userSettings: { ...previous, ...change }, [errorKey]: undefined });
         let heard = { ...this.settingsHeardGen };
         const write = this.settingsWrites.then(() => {
@@ -8566,14 +8554,18 @@ function inDoneOrder(rows: TrackerItem[]): TrackerItem[] {
 }
 
 /** A fresh per-setting generation counter set. */
-const zeroSettingGens = (): Record<keyof UserSettings, number> => ({
-    notices: 0,
-    display_mode: 0,
-    time_zone: 0,
-    auto_archive_days: 0,
-    auto_approve_coordinator_spawns: 0,
-    coordinator_avatar: 0,
-});
+/** Where a failed save of each setting shows its error. */
+const SETTING_ERRORS = {
+    notices: "userSettingsError",
+    display_mode: "displayModeError",
+    time_zone: "timeZoneError",
+    auto_archive_days: "autoArchiveError",
+    auto_approve_coordinator_spawns: "spawnApprovalError",
+    coordinator_avatar: "coordinatorAvatarError",
+} as const satisfies Record<keyof UserSettings, keyof ClientState>;
+
+const zeroSettingGens = (): Record<keyof UserSettings, number> =>
+    Object.fromEntries(Object.keys(SETTING_ERRORS).map((key) => [key, 0])) as Record<keyof UserSettings, number>;
 
 /** The label of a notice's one-tap answer; the journal closes the notice when it is tapped. */
 const SEEN_ACTION = "Seen";
@@ -8594,7 +8586,7 @@ function parseUserSettings(raw: unknown): UserSettings | null {
         notices,
         // Present but unknown reads as quiet; absent keeps whatever is already known.
         ...("display_mode" in raw ? { display_mode: parseDisplayMode(mode) } : {}),
-        ...(zone === null || validTimeZone(zone) ? { time_zone: zone } : {}),
+        ...(zone === null || typeof zone === "string" ? { time_zone: zone } : {}),
         ...(typeof spawns === "boolean" ? { auto_approve_coordinator_spawns: spawns } : {}),
         ...(typeof days === "number" && Number.isInteger(days) && days >= 0 ? { auto_archive_days: days } : {}),
         ...(avatar === null || (typeof avatar === "string" && avatar.trim()) ? { coordinator_avatar: avatar } : {}),

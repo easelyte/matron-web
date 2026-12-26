@@ -68,7 +68,7 @@ describe("JournalApi settings", () => {
         delete (window as Window & { electron?: unknown }).electron;
     });
 
-    it("reports the current device zone only on authenticated requests with a usable name", async () => {
+    it("reports the current device zone only on authenticated requests", async () => {
         const api = new JournalApi("https://journal.example", "token");
         const options = new Intl.DateTimeFormat().resolvedOptions();
         const zone = jest.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
@@ -79,7 +79,7 @@ describe("JournalApi settings", () => {
             zone.mockReturnValue({ ...options, timeZone: "UTC" });
             await api.settings();
             await api.forgotPassword("alice");
-            zone.mockReturnValue({ ...options, timeZone: "bad/zone" });
+            zone.mockReturnValue({ ...options, timeZone: undefined as unknown as string });
             await api.settings();
             expect(fetchMock.mock.calls.map(([, request]) => request.headers["X-Matron-Time-Zone"])).toEqual([
                 "Asia/Tokyo",

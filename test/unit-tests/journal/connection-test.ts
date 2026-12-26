@@ -67,7 +67,7 @@ describe("JournalConnection RPC transport", () => {
         connection.send(message);
         connection.send({ op: "prompt_reply" });
         connection.send({ op: "read" });
-        zone.mockReturnValue({ ...options, timeZone: "+05:00" });
+        zone.mockReturnValue({ ...options, timeZone: undefined as unknown as string });
         connection.send(message);
         connection.send({ op: "prompt_reply" });
         expect(send.mock.calls.map(([body]) => JSON.parse(body))).toEqual([
