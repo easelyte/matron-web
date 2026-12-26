@@ -674,6 +674,32 @@ describe("chats list, new look", () => {
         expect(row.getAttribute("aria-label")).not.toContain("last activity 25m");
     });
 
+    it("updates the time tooltip after a zone change when the row still says 2w", async () => {
+        const Format = Intl.DateTimeFormat;
+        let zone = "UTC";
+        const formatter = jest
+            .spyOn(Intl, "DateTimeFormat")
+            .mockImplementation((locale, options) => new Format(locale, { timeZone: zone, ...options }));
+        try {
+            const last_ts = new Date(Date.now() - 15 * 86_400_000).setUTCHours(10);
+            await render(signedInClient([convo("alice", { last_ts })]));
+            await turnOn();
+            const time = (): HTMLElement => panel().querySelector<HTMLElement>(".mn_ChatRow_time")!;
+            const title = (): string =>
+                new Format(undefined, { timeZone: zone, dateStyle: "medium", timeStyle: "short" }).format(last_ts);
+            expect(time().title).toBe(title());
+            zone = "Asia/Tokyo";
+            await act(async () => {
+                window.dispatchEvent(new Event("focus"));
+            });
+            expect(time().textContent).toBe("2w");
+            expect(time().title).toBe(title());
+        } finally {
+            formatter.mockRestore();
+            dateFormat.deviceZoneKey(true);
+        }
+    });
+
     it("only reformats rows when their displayed relative time or other props change", async () => {
         const start = Date.now();
         const clock = jest.spyOn(Date, "now").mockReturnValue(start);

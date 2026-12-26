@@ -305,6 +305,77 @@ describe("Settings rows in each look", () => {
             expect(update).toHaveBeenCalledWith(expect.objectContaining({ device_level: "off" }));
         });
 
+        it("saves the home zone and restores it on failure", async () => {
+            const patchSettings = jest.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({
+                notices: true,
+                time_zone: "Asia/Tokyo",
+            });
+            await open(
+                look,
+                "coordinator",
+                settingsClient({
+                    settings: jest.fn().mockResolvedValue({ notices: true, time_zone: "UTC" }),
+                    patchSettings,
+                }),
+            );
+            const select = find<HTMLSelectElement>('select[data-setting="time_zone"]')!;
+            expect(select.value).toBe("UTC");
+            expect(sheet().textContent).toContain("Home time zone");
+            expect(sheet().textContent).toContain("New routines use this. Everything else follows your device.");
+            const choose = async () => {
+                await act(async () => {
+                    select.value = "Asia/Tokyo";
+                    select.dispatchEvent(new Event("change", { bubbles: true }));
+                });
+            };
+            await choose();
+            expect(patchSettings).toHaveBeenCalledWith({ time_zone: "Asia/Tokyo" });
+            expect(select.value).toBe("UTC");
+            expect(sheet().textContent).toContain("offline");
+            await choose();
+            expect(select.value).toBe("Asia/Tokyo");
+            expect(sheet().textContent).not.toContain("offline");
+        });
+
+        it("accepts a zone by name without a zone list", async () => {
+            const list = Intl.supportedValuesOf;
+            Object.defineProperty(Intl, "supportedValuesOf", { value: undefined, configurable: true });
+            try {
+                const patchSettings = jest.fn().mockResolvedValue({ notices: true, time_zone: "UTC" });
+                await open(
+                    look,
+                    "coordinator",
+                    settingsClient({
+                        settings: jest.fn().mockResolvedValue({ notices: true, time_zone: null }),
+                        patchSettings,
+                    }),
+                );
+                const field = find<HTMLInputElement>('input[data-setting="time_zone"]')!;
+                expect(field.value).toBe("");
+                await act(async () => {
+                    field.value = "+01:00";
+                    field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+                });
+                expect(patchSettings).not.toHaveBeenCalled();
+                await act(async () => {
+                    field.value = "UTC";
+                    field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+                });
+                expect(patchSettings).toHaveBeenCalledWith({ time_zone: "UTC" });
+            } finally {
+                Object.defineProperty(Intl, "supportedValuesOf", { value: list, configurable: true });
+            }
+        });
+
+        it("hides the home zone on an older journal", async () => {
+            await open(
+                look,
+                "coordinator",
+                settingsClient({ settings: jest.fn().mockResolvedValue({ notices: true }) }),
+            );
+            expect(find('[data-setting="time_zone"]')).toBeNull();
+        });
+
         it(`Coordinator ${fresh ? "marks" : "leaves"} the approval-key notes, with the same states`, async () => {
             const lock = (): HTMLElement | null => find('[data-setting="approval-lock"]');
             const approvalKeys = jest

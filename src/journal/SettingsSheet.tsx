@@ -60,6 +60,7 @@ import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import { AVATAR_PICTURE_TYPES, prepareAvatarPicture } from "./avatar-image";
 import { PersonCheckIcon } from "./icons";
 import { displayTitle } from "./SessionTag";
+import { isValidZone } from "./routines";
 import { DISPLAY_MODES, useDisplayMode } from "./display-mode";
 import { lookAttribute, useLook, useNewSettings } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
@@ -411,6 +412,61 @@ function BoxesDefaults({ client }: { client: MatronJournalClient }): React.React
     );
 }
 
+function HomeTimeZone({ value, save }: { value: string | null; save: (zone: string) => void }) {
+    const [zones] = useState(() => Intl.supportedValuesOf?.("timeZone"));
+    const [invalid, setInvalid] = useState(false);
+    return (
+        <label className="mj_SettingsSheet_row">
+            <span className="mj_SettingsSheet_switchText">
+                <span>Home time zone</span>
+                <span className="mj_SettingsSheet_help">
+                    New routines use this. Everything else follows your device.
+                </span>
+            </span>
+            {zones ? (
+                <select
+                    className="mj_SettingsSheet_select mj_SettingsSheet_zone"
+                    data-setting="time_zone"
+                    value={value ?? ""}
+                    onChange={(event) => save(event.target.value)}
+                >
+                    {value === null && (
+                        <option value="" disabled>
+                            Choose…
+                        </option>
+                    )}
+                    {[...new Set(["UTC", ...zones, ...(value ? [value] : [])])].map((name) => (
+                        <option key={name}>{name}</option>
+                    ))}
+                </select>
+            ) : (
+                <input
+                    key={value ?? ""}
+                    className="mj_SettingsSheet_select mj_SettingsSheet_input"
+                    data-setting="time_zone"
+                    defaultValue={value ?? ""}
+                    aria-invalid={invalid}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                    onBlur={(event) => {
+                        const name = event.target.value.trim();
+                        if (!name && value === null) return;
+                        const valid = isValidZone(name);
+                        setInvalid(!valid);
+                        if (valid && name !== value) save(name);
+                    }}
+                />
+            )}
+            {invalid && (
+                <span className="mj_SettingsSheet_error" role="alert">
+                    Enter a time zone name.
+                </span>
+            )}
+        </label>
+    );
+}
+
 // Coordinator, as on the Mac: the Coordinator conversation with Change… and Clear (or Choose…
 // when none is set), the journal's consent-approval switch, and Routines…. The conversation row
 // shows once GET /coordinator answers; the switch is hidden on a journal without it. The chooser
@@ -432,6 +488,9 @@ function CoordinatorSettings({
     const userSettings = useSyncExternalStore(client.subscribe, () => client.getSnapshot().userSettings);
     const autoSpawns = userSettings?.auto_approve_coordinator_spawns;
     const picture = userSettings?.coordinator_avatar;
+    const unsupported = useSyncExternalStore(client.subscribe, () => client.getSnapshot().userSettingsUnsupported);
+    const zone = unsupported ? undefined : userSettings?.time_zone;
+    const zoneError = useSyncExternalStore(client.subscribe, () => client.getSnapshot().timeZoneError);
     const autoSpawnsError = useSyncExternalStore(client.subscribe, () => client.getSnapshot().spawnApprovalError);
     // The Coordinator and its approval switches stay disabled until the approval-key state is
     // known to be open: a change sent unsigned to an account with a key is refused anyway.
@@ -462,7 +521,14 @@ function CoordinatorSettings({
     const transfers = transferState?.enabled;
     const ownBox = ownBoxState?.enabled;
     const known = convoId !== undefined;
-    if (enabled === undefined && transfers === undefined && ownBox === undefined && !known && picture === undefined)
+    if (
+        enabled === undefined &&
+        transfers === undefined &&
+        ownBox === undefined &&
+        !known &&
+        picture === undefined &&
+        zone === undefined
+    )
         return null;
     const conversation = convoId ? conversations.find((candidate) => candidate.id === convoId) : undefined;
     const title = convoId ? (conversation ? displayTitle(conversation) : convoId) : undefined;
@@ -638,6 +704,9 @@ function CoordinatorSettings({
                         </button>
                     </p>
                 )}
+                {zone !== undefined && (
+                    <HomeTimeZone value={zone} save={(time_zone) => void client.patchUserSettings({ time_zone })} />
+                )}
                 {onOpenRoutines && (
                     <div className="mj_SettingsSheet_row">
                         <span>Routines</span>
@@ -672,6 +741,11 @@ function CoordinatorSettings({
                     Couldn't save: {autoSpawnsError}
                 </p>
             ) : null}
+            {zoneError && (
+                <p className="mj_SettingsSheet_error" role="alert">
+                    Couldn't save: {zoneError}
+                </p>
+            )}
             {saveError ? (
                 <p className="mj_SettingsSheet_error" role="alert">
                     {saveError}

@@ -341,15 +341,21 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         const createRoutine = jest.fn().mockResolvedValue({
             routine: routineRow({ id: "rt_9", name: "weekly", title: "Weekly", schedule: "0 9 * * 1-5" }),
         });
-        const client = signedInClient({
-            coordinator: jest.fn().mockResolvedValue({ convo_id: "c_coord", consent: true }),
-            routines: jest.fn().mockResolvedValue({ routines: [] }),
-            createRoutine,
-        });
+        const client = signedInClient(
+            {
+                coordinator: jest.fn().mockResolvedValue({ convo_id: "c_coord", consent: true }),
+                routines: jest.fn().mockResolvedValue({ routines: [] }),
+                createRoutine,
+            },
+            { userSettings: { notices: true, time_zone: "Asia/Tokyo" } },
+        );
         const save = jest.spyOn(client, "saveRoutine");
         const sheet = await openRoutines(client);
         await click(sheet.querySelector('button[data-action="new-routine"]'));
         expect(sheet.querySelector("h2")!.textContent).toBe("New routine");
+        const zone = sheet.querySelector<HTMLInputElement>("#mj-routine-tz")!;
+        expect(zone.value).toBe("Asia/Tokyo");
+        expect(zone.placeholder).toBe("Asia/Tokyo");
         await type(sheet.querySelector("#mj-routine-name"), "weekly");
         await type(sheet.querySelector("#mj-routine-title"), "Weekly");
         await type(sheet.querySelector("#mj-routine-prompt"), "Review the week.");
@@ -372,7 +378,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         expect(save).toHaveBeenLastCalledWith(undefined, "weekly", {
             title: "Weekly",
             prompt: "Review the week.",
-            tz: "Europe/London",
+            tz: "Asia/Tokyo",
             schedule: "0 9 * * 1-5",
             enabled: false,
         });
@@ -381,7 +387,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
             title: "Weekly",
             prompt: "Review the week.",
             schedule: "0 9 * * 1-5",
-            tz: "Europe/London",
+            tz: "Asia/Tokyo",
             enabled: false,
         });
         expect(sheet.querySelector('[data-routine="weekly"]')).not.toBeNull();
@@ -501,7 +507,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
                     { unused_pct: 10, hours_left: 1 },
                 ],
             },
-            tz: "Europe/London",
+            tz: new Intl.DateTimeFormat().resolvedOptions().timeZone,
             enabled: true,
         });
     });

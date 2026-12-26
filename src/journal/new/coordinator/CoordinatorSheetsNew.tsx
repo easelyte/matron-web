@@ -36,6 +36,7 @@ import { type PinDialogTarget, useConversationChooser } from "../../PinDialogs";
 import { useSheetLifecycle } from "../../sheet-parts";
 import { clampPinLabel, PIN_LABEL_MAX, pinGlyph, pinLabelFromTitle } from "../../pins";
 import { CRON_LABELS, draftTrigger, type EditorDraft, editorRoutineDraft, initialDraft } from "../../routine-draft";
+import { useMinuteClock } from "../../use-minute-clock";
 import {
     type AllowanceTier,
     AllowanceTierRules,
@@ -43,6 +44,7 @@ import {
     normalizeRoutinePrompt,
     type Routine,
     ROUTINE_TRIGGER_KINDS,
+    routineDefaultZone,
     routineLastFireFailed,
     routineOutcomeWords,
     RoutineRules,
@@ -352,7 +354,7 @@ export function RoutinesSheetNew({
     const routines = useSyncExternalStore(client.subscribe, () => client.getSnapshot().routines);
     const [editing, setEditing] = useState<EditorTarget | null>(null);
     const [message, setMessage] = useState<Feedback>();
-    const [now, setNow] = useState(() => Date.now());
+    const now = useMinuteClock();
     const [returnTo, setReturnTo] = useState<string>();
     const sheetRef = useRef<HTMLDivElement>(null);
     // Escape steps back out of the editor before it closes the sheet.
@@ -369,11 +371,6 @@ export function RoutinesSheetNew({
     }, [editing, returnTo]);
 
     useEffect(() => client.watchRoutines(), [client]);
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-        return () => window.clearInterval(timer);
-    }, []);
-
     const list = routines?.list;
     const supported = routines?.unsupported !== true;
     const busy = routines?.busyIds ?? new Set<string>();
@@ -677,7 +674,8 @@ function RoutineEditorNew({
     onDone: () => void;
 }): React.ReactElement {
     const isNew = routine === undefined;
-    const [draft, setDraft] = useState<EditorDraft>(() => initialDraft(routine));
+    const [zone] = useState(() => routineDefaultZone(client.getSnapshot().userSettings?.time_zone));
+    const [draft, setDraft] = useState<EditorDraft>(() => initialDraft(routine, zone));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
     const [note, setNote] = useState<Feedback>();
@@ -826,7 +824,7 @@ function RoutineEditorNew({
                                     type="text"
                                     className="mn_Cs_input"
                                     value={draft.tz}
-                                    placeholder={RoutineRules.defaultZone}
+                                    placeholder={zone}
                                     spellCheck={false}
                                     onChange={(event) => update({ tz: event.target.value })}
                                 />

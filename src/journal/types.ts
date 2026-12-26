@@ -976,6 +976,7 @@ export interface ClientState {
     autoArchiveError?: string;
     /** The last failed save of the display mode (the value has already reverted). */
     displayModeError?: string;
+    timeZoneError?: string;
     /** The last failed save of the Coordinator spawn auto-approval setting. */
     spawnApprovalError?: string;
     coordinatorAvatarSaving?: boolean;
@@ -1085,6 +1086,8 @@ export interface UserSettings {
     notices: boolean;
     /** Absent on a journal without the setting; read it through `parseDisplayMode` (absent = quiet). */
     display_mode?: DisplayMode;
+    /** Home zone for new routines. Null until set, absent on older journals. */
+    time_zone?: string | null;
     /** Auto-archive idle conversations after this many days (0 = off); absent on an older journal. */
     auto_archive_days?: number;
     /** Start sessions the Coordinator requests on the user's own online boxes without a consent card
