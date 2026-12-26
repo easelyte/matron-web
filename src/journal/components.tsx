@@ -104,9 +104,10 @@ import {
     AcceptInviteSheet,
     ChatTasksPane,
     CoordinatorChooserSheet,
-    MintedInviteSheet,
     MediaBrowserSheet,
+    MintedInviteSheet,
     BoxesPage,
+    PasskeyPrompt,
     RoutinesSheet,
     SettingsSheet,
     TrackerPane,
@@ -123,7 +124,6 @@ import {
     NewWelcomeScreen,
     PinDialog,
     GoToNumberDialog,
-    CommandPalette,
     preloadSignedInSkins,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
@@ -137,6 +137,7 @@ import { renderSnippet } from "./snippet";
 
 export { renderSnippet };
 import { type PinDialogTarget } from "./PinDialogs";
+import { CommandPalette } from "./CommandPalette";
 import { SlashPaletteRow } from "./SlashPaletteRow";
 import {
     dispatchShortcutCommand,
@@ -208,12 +209,6 @@ import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
-// The passkey offer is a banner some sign-ins never see: its code stays out of the first load.
-const PasskeyPrompt = deferred(
-    () => import("./PasskeyPrompt").then((m) => m.PasskeyPrompt),
-    () => null,
-    false,
-);
 const FindInChatBar = deferred(
     () => import("./find-in-chat").then((m) => m.FindInChatBar),
     () => null,
@@ -809,8 +804,8 @@ function hostLabel(url: string): string {
     }
 }
 
-/** "New coordinator chat…" starts the session on this model, as on the Mac. */
-const COORDINATOR_NEW_CHAT_MODEL = "opus[1m]";
+/** "New coordinator chat…" starts the session on this model. Must be one a box offers: others are dropped. */
+const COORDINATOR_NEW_CHAT_MODEL = "opus";
 
 export function markForKind(kind: string | null | undefined, className?: string): React.ReactElement | null {
     const classes = [className, kind === "codex" ? "mj_OpenAIMark" : "mj_AnthropicMark"].filter(Boolean).join(" ");

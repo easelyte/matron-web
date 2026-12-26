@@ -157,6 +157,14 @@ export default (_environment, arguments_) => {
             mangleExports: development ? false : "size",
             splitChunks: {
                 cacheGroups: {
+                    // pdf.js and the one module that drives it load together, only when a PDF
+                    // opens. One named chunk lets the perf budget count it apart from our code.
+                    pdfViewer: {
+                        test: /[\\/](?:journal[\\/]pdf-render\.ts$|node_modules[\\/]pdfjs-dist[\\/])/,
+                        chunks: "async",
+                        name: "pdf-viewer",
+                        enforce: true,
+                    },
                     // The row menu and new chat skin both copy messages. Load one serializer
                     // with either UI so a clipboard write can start immediately on click. Share
                     // the Reply glyph between the row menu, reply card and chat skin too.

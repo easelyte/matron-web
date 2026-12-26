@@ -46,7 +46,7 @@ import {
 import { type Look, lookAttribute, useLook, useNewSettings } from "./look";
 import "./devices-settings.pcss";
 import "./new/settings/sheets.pcss";
-import { SheetHead } from "./PinDialogs";
+import { SheetHead } from "./sheet-parts";
 import type { DeviceDTO, Session } from "./types";
 
 /** How often Add Agent checks the roster for the box that collected its token. */

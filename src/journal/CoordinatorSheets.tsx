@@ -28,7 +28,8 @@ import { createPortal } from "react-dom";
 
 import type { MatronJournalClient } from "./client";
 import { AlarmIcon, ComposeIcon, PlusCircleIcon, RefreshIcon, WarningTriangleIcon } from "./icons";
-import { ConversationChooserFilter, SheetHead, useConversationChooser, useSheetLifecycle } from "./PinDialogs";
+import { ConversationChooserFilter, useConversationChooser } from "./PinDialogs";
+import { SheetHead, useSheetLifecycle } from "./sheet-parts";
 import {
     type AllowanceTier,
     AllowanceTierRules,

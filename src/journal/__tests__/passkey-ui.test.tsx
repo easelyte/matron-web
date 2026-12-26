@@ -11,7 +11,9 @@ Please see LICENSE files in the repository root for full details.
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { MatronJournalClient } from "../client";
+import { MatronJournalClient } from "../client";
+import { MatronApp } from "../components";
+import { PasskeyPrompt as DeferredPasskeyPrompt } from "../deferred-ui";
 import { PasskeyPrompt } from "../PasskeyPrompt";
 import { defaultPasskeyName, PasskeySettings } from "../PasskeySettings";
 import type { PasskeyView } from "../passkeys";
@@ -19,6 +21,8 @@ import { ItemDetail } from "../tracker/ItemDetail";
 import { APPROVE_ON_DEVICE } from "../tracker/format";
 import type { ClientState, TrackerItem } from "../types";
 import { fakeSeen, trackerComment, trackerItem } from "./tracker-fixtures";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
 async function mount(element: React.ReactElement): Promise<HTMLDivElement> {
     const container = document.createElement("div");
@@ -297,5 +301,34 @@ describe("defaultPasskeyName", () => {
         expect(defaultPasskeyName("Mozilla/5.0 Firefox/140.0", "Linux x86_64")).toBe("Firefox on Linux");
         expect(defaultPasskeyName("Mozilla/5.0 Chrome/140.0 Edg/140.0", "Win32")).toBe("Edge on Windows");
         expect(defaultPasskeyName("x", "")).toBe("Browser");
+    });
+});
+
+describe("the offer in the app, which loads on demand", () => {
+    const session = { serverUrl: "https://journal.example", token: "t", deviceId: 12, userId: 4, username: "alice" };
+
+    async function app(passkey: PasskeyView): Promise<HTMLDivElement> {
+        const client = new MatronJournalClient();
+        (client as unknown as { state: ClientState }).state = {
+            ...client.getSnapshot(),
+            phase: "signed-in",
+            session,
+            connection: "online",
+            passkey,
+        };
+        await act(async () => void (await DeferredPasskeyPrompt.preload()));
+        return mount(<MatronApp client={client} />);
+    }
+
+    beforeEach(() => localStorage.clear());
+
+    it("shows the offer while the passkey waits to be set up on this sign-in", async () => {
+        expect(find(await app(view("needs_attach")), "Use Passkey")).toBeDefined();
+        expect((await app(view("awaiting_attach"))).querySelector('[data-passkey="awaiting-attach"]')).not.toBeNull();
+    });
+
+    it("mounts nothing for a passkey that is ready or absent", async () => {
+        expect((await app(view("ready"))).querySelector(".mj_PasskeyPrompt")).toBeNull();
+        expect((await app(view("none"))).querySelector(".mj_PasskeyPrompt")).toBeNull();
     });
 });

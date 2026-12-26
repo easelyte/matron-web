@@ -17,7 +17,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { SlashPaletteRow } from "./SlashPaletteRow";
-import { useSheetLifecycle } from "./PinDialogs";
+import { useSheetLifecycle } from "./sheet-lifecycle";
 import { isMacPlatform, matchShortcut } from "./shortcuts";
 import { type BotCommand, CLAUDE_BRIDGE_COMMANDS, filterCommands } from "./slash-palette";
 

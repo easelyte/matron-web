@@ -195,12 +195,15 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
             folders: [],
             agentOptions: [],
             defaultAgent: null,
-            modelOptions: [],
-            defaultModel: null,
+            modelOptions: [
+                { value: "opus", label: "Opus" },
+                { value: "sonnet", label: "Sonnet" },
+            ],
+            defaultModel: "sonnet",
             effortOptions: [],
             defaultEffort: null,
         });
-        jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "c_new" });
+        const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "c_new" });
         jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
         await render(client);
         await act(async () => railCoordinator().click());
@@ -210,6 +213,8 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
             .closest<HTMLElement>(".mj_NewSessionSheet")!;
         expect(sheet.contains(document.activeElement)).toBe(true);
         await act(async () => button(sheet, "Start").click());
+        // Not the box's default: the sheet's own pick is one this box offers.
+        expect(start.mock.calls[0][3]).toEqual({ model: "opus" });
         expect(putCoordinator).toHaveBeenCalledWith("c_new");
         expect(document.querySelector("#mj-new-session-title")).toBeNull();
         expect(chooser()).toBeNull();

@@ -19,7 +19,7 @@ import { createPortal } from "react-dom";
 import { useRowContextMenu } from "../context-menu";
 import { lookAttribute, useLook } from "../look";
 import { CheckIcon } from "../icons";
-import { SheetHead, useSheetLifecycle } from "../PinDialogs";
+import { SheetHead, useSheetLifecycle } from "../sheet-parts";
 import type { Project } from "../types";
 import { useFocusTrap } from "../use-focus-trap";
 
