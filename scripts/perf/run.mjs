@@ -84,12 +84,16 @@ function bundleSizes() {
     const assets = path.join(WEBAPP, "assets");
     const html = fs.readFileSync(path.join(WEBAPP, "index.html"), "utf8");
     const assetFiles = fs.readdirSync(assets).filter((f) => /\.(m?js|css)$/.test(f));
-    // pdf.js's worker ships prebuilt and minified, our build only copies it, and it loads only when
-    // a PDF is opened. It has a budget of its own, so it can neither hide growth in our code nor
-    // hand out its own size as room for it.
+    // pdf.js loads only when a PDF is opened, and neither of its two files is ours to trim: the
+    // worker ships prebuilt and minified and the build only copies it, and the viewer chunk
+    // ("pdf-viewer") is the pdf.js library plus the small module that drives it. Each has a budget
+    // of its own, so pdf.js can neither hide growth in our code nor hand out its size as room for
+    // it, and an upgrade that grows either file shows up by itself.
     const isPdfWorker = (f) => /^pdf\.worker\b.*\.mjs$/.test(f);
-    const files = assetFiles.filter((f) => !isPdfWorker(f));
+    const isPdfViewer = (f) => /^pdf-viewer\.[0-9a-f]+\.js$/.test(f);
+    const files = assetFiles.filter((f) => !isPdfWorker(f) && !isPdfViewer(f));
     const pdfWorkerFiles = assetFiles.filter(isPdfWorker);
+    const pdfViewerFiles = assetFiles.filter(isPdfViewer);
     const entry = files.filter((f) => html.includes(f));
     // These interaction-only modules must not move back into the entry or the signed-in skins.
     // Check the production source maps, not minified symbol names or the chunk IDs (which change).
@@ -272,12 +276,14 @@ function bundleSizes() {
     const all = sizeOf(files);
     const initial = sizeOf(entry);
     const pdfWorker = sizeOf(pdfWorkerFiles);
+    const pdfViewer = sizeOf(pdfViewerFiles);
     return {
         initialJsCssKB: KB(initial.raw),
         initialGzipKB: KB(initial.gzip),
         initialBrotliKB: KB(initial.brotli),
         totalJsCssKB: KB(all.raw),
         totalGzipKB: KB(all.gzip),
+        pdfViewerGzipKB: pdfViewerFiles.length ? KB(pdfViewer.gzip) : undefined,
         pdfWorkerJsKB: KB(pdfWorker.raw),
         pdfWorkerGzipKB: pdfWorkerFiles.length ? KB(pdfWorker.gzip) : undefined,
         chunks: files.length,

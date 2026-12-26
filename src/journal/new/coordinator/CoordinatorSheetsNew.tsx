@@ -32,7 +32,8 @@ import {
     WarningTriangleIcon,
 } from "../../icons";
 import { lookAttribute } from "../../look";
-import { type PinDialogTarget, useConversationChooser, useSheetLifecycle } from "../../PinDialogs";
+import { type PinDialogTarget, useConversationChooser } from "../../PinDialogs";
+import { useSheetLifecycle } from "../../sheet-parts";
 import { clampPinLabel, PIN_LABEL_MAX, pinGlyph, pinLabelFromTitle } from "../../pins";
 import { CRON_LABELS, draftTrigger, type EditorDraft, editorRoutineDraft, initialDraft } from "../../routine-draft";
 import { useMinuteClock } from "../../use-minute-clock";

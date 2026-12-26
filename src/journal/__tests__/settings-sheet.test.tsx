@@ -1098,16 +1098,7 @@ describe("Settings sheet: New chats defaults", () => {
         expect(select("default_model").disabled).toBe(false);
         expect(select("default_effort").value).toBe("");
         expect(select("default_effort").selectedOptions[0].textContent).toBe("Box default");
-        expect(optionValues("default_model")).toEqual([
-            "",
-            "opus",
-            "opus[1m]",
-            "sonnet",
-            "sonnet[1m]",
-            "haiku",
-            "opusplan",
-            "fable",
-        ]);
+        expect(optionValues("default_model")).toEqual(["", "opus", "sonnet", "haiku", "opusplan", "fable"]);
         expect(optionValues("default_effort")).toEqual(["", "low", "medium", "high", "xhigh", "max"]);
         expect(document.querySelector(".mj_SettingsSheet")!.textContent).toContain(
             "Used when a new chat starts without a choice of its own. Box default uses each box's setting.",
@@ -1127,9 +1118,9 @@ describe("Settings sheet: New chats defaults", () => {
         const { client, api } = clientWithDefaults({ default_model: "opus", default_effort: "high" });
         await openSettings(client);
 
-        await choose("default_model", "opus[1m]");
-        expect(api.putDefaults).toHaveBeenLastCalledWith({ default_model: "opus[1m]" });
-        expect(select("default_model").value).toBe("opus[1m]");
+        await choose("default_model", "sonnet");
+        expect(api.putDefaults).toHaveBeenLastCalledWith({ default_model: "sonnet" });
+        expect(select("default_model").value).toBe("sonnet");
 
         await choose("default_effort", "xhigh");
         expect(api.putDefaults).toHaveBeenLastCalledWith({ default_effort: "xhigh" });
@@ -1170,6 +1161,15 @@ describe("Settings sheet: New chats defaults", () => {
         });
         expect(select("default_model").value).toBe("fable");
         expect(select("default_effort").value).toBe("max");
+    });
+
+    it("keeps a stored 1M model, which the list no longer offers, under its readable name", async () => {
+        const { client } = clientWithDefaults({ default_model: "opus[1m]", default_effort: null });
+        await openSettings(client);
+
+        expect(select("default_model").value).toBe("opus[1m]");
+        expect(select("default_model").selectedOptions[0].textContent).toBe("Opus 1M");
+        expect(optionValues("default_model")).not.toContain("sonnet[1m]");
     });
 
     it("shows a stored model outside the list as an extra option", async () => {
@@ -1336,16 +1336,7 @@ describe("Settings sheet: Boxes defaults", () => {
         await openSettings(client);
 
         expect(field(11, "model").tagName).toBe("SELECT");
-        expect(optionValues(11, "model")).toEqual([
-            "",
-            "opus",
-            "opus[1m]",
-            "sonnet",
-            "sonnet[1m]",
-            "haiku",
-            "opusplan",
-            "fable",
-        ]);
+        expect(optionValues(11, "model")).toEqual(["", "opus", "sonnet", "haiku", "opusplan", "fable"]);
         expect(field(11, "model").value).toBe("opus");
         expect(optionValues(11, "effort")).toEqual(["", "low", "medium", "high", "xhigh", "max"]);
         expect(field(11, "effort").value).toBe("");

@@ -32,7 +32,6 @@ import { getLook, lookAttribute, useLook } from "./look";
 import type { SignInView } from "./new/signin/types";
 import "./new/signin/signin-frame.pcss";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
-import { isMacPlatform, matchShortcut } from "./shortcuts";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
 type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").ConnectedSettingsSheet>;
@@ -119,40 +118,6 @@ export function SheetFrame({
     );
 }
 
-type CommandPaletteProps = ComponentProps<typeof import("./CommandPalette").CommandPalette>;
-
-function CommandPaletteFrame({
-    onClose,
-    newLook,
-    failed,
-}: CommandPaletteProps & { failed: boolean }): React.ReactElement {
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent): void => {
-            if (matchShortcut(event, isMacPlatform())?.kind !== "commandPalette") return;
-            event.preventDefault();
-            if (!event.repeat) onClose();
-        };
-        document.addEventListener("keydown", onKeyDown);
-        return () => document.removeEventListener("keydown", onKeyDown);
-    }, [onClose]);
-    return (
-        <SheetFrame
-            scrimClassName="mj_UploadConfirm_scrim mj_CommandPalette_scrim"
-            sheetClassName="mj_CommandPalette"
-            label="Slash commands"
-            newLook={newLook}
-            failed={failed}
-            onClose={onClose}
-        />
-    );
-}
-
-export const CommandPalette = deferred<CommandPaletteProps>(
-    () => import(/* webpackChunkName: "command-palette" */ "./CommandPalette").then((module) => module.CommandPalette),
-    (props, failed) => <CommandPaletteFrame {...props} failed={failed} />,
-    false,
-);
-
 type MediaBrowserSheetProps = ComponentProps<typeof import("./media-browser").MediaBrowserSheet>;
 
 export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
@@ -167,6 +132,19 @@ export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
             onClose={props.onClose}
         />
     ),
+);
+
+/** The Messages section under the chat list, shown once a search has been sent to the journal. */
+export const MessageSearchResults = deferred<
+    ComponentProps<typeof import("./MessageSearchResults").MessageSearchResults>
+>(
+    () => import("./MessageSearchResults").then((module) => module.MessageSearchResults),
+    (_props, failed) =>
+        failed ? (
+            <p className="mj_ConversationListEmpty" role="status">
+                Search is unavailable right now.
+            </p>
+        ) : null,
 );
 
 export const SettingsSheet = deferred<SettingsSheetProps>(
@@ -795,3 +773,10 @@ export function prefetchSignedIn(preload: () => Promise<unknown> = preloadSigned
     return true;
 }
 prefetchSignedIn();
+
+/** The passkey offer is a banner some sign-ins never see: nothing shows while its code loads. */
+export const PasskeyPrompt = deferred<ComponentProps<typeof import("./PasskeyPrompt").PasskeyPrompt>>(
+    () => import("./PasskeyPrompt").then((module) => module.PasskeyPrompt),
+    () => null,
+    false,
+);

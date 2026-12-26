@@ -103,12 +103,17 @@ const NOT_LOADED = "not-loaded";
 const MODEL_CHOICES: ReadonlyArray<Choice> = [
     { value: BOX_DEFAULT, label: "Box default" },
     { value: "opus", label: "Opus" },
-    { value: "opus[1m]", label: "Opus 1M" },
     { value: "sonnet", label: "Sonnet" },
-    { value: "sonnet[1m]", label: "Sonnet 1M" },
     { value: "haiku", label: "Haiku" },
     { value: "opusplan", label: "Opus Plan" },
     { value: "fable", label: "Fable" },
+];
+
+// Not offered: Opus and Sonnet already run with a 1M context window, so these would be the same
+// models twice. Still a valid stored default, so they keep a readable name.
+const UNLISTED_MODEL_CHOICES: ReadonlyArray<Choice> = [
+    { value: "opus[1m]", label: "Opus 1M" },
+    { value: "sonnet[1m]", label: "Sonnet 1M" },
 ];
 
 const DEFAULT_EFFORT_CHOICES: ReadonlyArray<Choice> = [
@@ -148,12 +153,13 @@ const BOX_CODEX_EFFORT_CHOICES: ReadonlyArray<Choice> = [
     ...EFFORT_CHOICES.filter((choice) => choice.value !== "max"),
 ];
 
-// A stored value outside the list (a full claude-* name another app or an agent wrote) is kept
-// as an extra option under its own name, so the select shows what is really set.
+// A stored value outside the list (a full claude-* name another app or an agent wrote, or a model
+// no longer offered) is kept as an extra option, so the select shows what is really set.
 function choicesFor(choices: ReadonlyArray<Choice>, stored: string | null): ReadonlyArray<Choice> {
     const selected = stored ?? BOX_DEFAULT;
     if (choices.some((choice) => choice.value === selected)) return choices;
-    return [...choices, { value: selected, label: selected }];
+    const unlisted = UNLISTED_MODEL_CHOICES.find((choice) => choice.value === selected);
+    return [...choices, unlisted ?? { value: selected, label: selected }];
 }
 
 function NewChatDefaults({

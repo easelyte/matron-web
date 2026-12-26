@@ -10,7 +10,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
-import { MessageSearchResults, renderSnippet } from "../../../src/journal/components";
+import { MessageSearchResults } from "../../../src/journal/MessageSearchResults";
+import { renderSnippet } from "../../../src/journal/snippet";
 import type { MessageSearchState, SearchHit } from "../../../src/journal/types";
 
 const NOW = 1_700_000_000_000;

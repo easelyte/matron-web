@@ -13,11 +13,11 @@ Please see LICENSE files in the repository root for full details.
  * can never clip the scrim.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { MatronJournalClient } from "./client";
-import { CloseIcon } from "./icons";
+import { SheetHead, useSheetLifecycle } from "./sheet-parts";
 import { clampPinLabel, PIN_LABEL_MAX, pinChooserView, pinLabelFromTitle } from "./pins";
 import { displayTitle } from "./SessionTag";
 import { type ClientState, type Conversation, conversationTitle } from "./types";
@@ -44,56 +44,6 @@ export function PinDialog({
             <MovePinSheet client={client} state={state} convoId={target.convoId} onClose={onClose} />
         );
     return createPortal(sheet, document.body);
-}
-
-export function SheetHead({
-    id,
-    title,
-    onClose,
-    action,
-    showClose = true,
-}: {
-    id: string;
-    title: string;
-    onClose: () => void;
-    /** A button between the title and the close button (the new look's Pin / Save). */
-    action?: React.ReactNode;
-    showClose?: boolean;
-}): React.ReactElement {
-    return (
-        <div className="mj_NewSessionSheet_head">
-            <h2 className="mj_UploadConfirm_title" id={id}>
-                {title}
-            </h2>
-            {action}
-            {showClose && (
-                <button type="button" className="mj_NewSessionSheet_close" aria-label="Close" onClick={onClose}>
-                    <CloseIcon width="16" height="16" strokeWidth="2" />
-                </button>
-            )}
-        </div>
-    );
-}
-
-/** Escape closes the sheet; the mounted flag keeps a late response from touching an unmounted sheet. */
-export function useSheetLifecycle(onClose: () => void): React.RefObject<boolean> {
-    const mountedRef = useRef(true);
-    const onCloseRef = useRef(onClose);
-    onCloseRef.current = onClose;
-    useEffect(() => {
-        mountedRef.current = true;
-        const onKeyDown = (event: KeyboardEvent): void => {
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            onCloseRef.current();
-        };
-        document.addEventListener("keydown", onKeyDown);
-        return () => {
-            mountedRef.current = false;
-            document.removeEventListener("keydown", onKeyDown);
-        };
-    }, []);
-    return mountedRef;
 }
 
 /** A conversation chooser's search text, box filter and filtered view; both chooser sheets share it. */
