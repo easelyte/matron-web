@@ -305,11 +305,14 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
         const createRoutine = jest.fn().mockResolvedValue({
             routine: routineRow({ id: "rt_9", name: "weekly", title: "Weekly", schedule: "0 9 * * 1-5" }),
         });
-        const client = signedInClient({
-            coordinator: jest.fn().mockResolvedValue({ convo_id: "c_coord", consent: true }),
-            routines: jest.fn().mockResolvedValue({ routines: [] }),
-            createRoutine,
-        });
+        const client = signedInClient(
+            {
+                coordinator: jest.fn().mockResolvedValue({ convo_id: "c_coord", consent: true }),
+                routines: jest.fn().mockResolvedValue({ routines: [] }),
+                createRoutine,
+            },
+            { userSettings: { notices: true, time_zone: "Asia/Tokyo" } },
+        );
         await render(client);
         await act(async () => container.querySelector<HTMLButtonElement>(".mj_NavRail_settings")!.click());
         await act(async () =>
@@ -328,6 +331,9 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
             });
         };
         const sheet = routinesSheet()!;
+        const zone = sheet.querySelector<HTMLInputElement>("#mj-routine-tz")!;
+        expect(zone.value).toBe("Asia/Tokyo");
+        expect(zone.placeholder).toBe("Asia/Tokyo");
         await type(sheet.querySelector<HTMLInputElement>("#mj-routine-name")!, "weekly");
         await type(sheet.querySelector<HTMLInputElement>("#mj-routine-title")!, "Weekly");
         await type(sheet.querySelector<HTMLTextAreaElement>("#mj-routine-prompt")!, "Review the week.");
@@ -350,7 +356,7 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
             title: "Weekly",
             prompt: "Review the week.",
             schedule: "0 9 * * 1-5",
-            tz: "Europe/London",
+            tz: "Asia/Tokyo",
             enabled: true,
         });
         expect(routinesSheet()!.querySelector('[data-routine="weekly"]')).not.toBeNull();
@@ -439,7 +445,7 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
             title: "Context",
             prompt: "Look at it.",
             trigger: { kind: "context_over", pct: 42 },
-            tz: "Europe/London",
+            tz: new Intl.DateTimeFormat().resolvedOptions().timeZone,
             enabled: true,
         });
     });
@@ -506,7 +512,7 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
                     { unused_pct: 10, hours_left: 1 },
                 ],
             },
-            tz: "Europe/London",
+            tz: new Intl.DateTimeFormat().resolvedOptions().timeZone,
             enabled: true,
         });
     });

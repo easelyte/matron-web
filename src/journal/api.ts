@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { deviceTimeZone } from "./date-format";
 import {
     asString,
     isObject,
@@ -1841,7 +1842,10 @@ export class JournalApi {
 
         const jsonBody = options.rawBody === undefined && options.body ? JSON.stringify(options.body) : undefined;
         const body = options.rawBody ?? jsonBody;
-        const extraHeaders = authenticated ? { ...ITEM_KINDS_HEADER, ...options.headers } : options.headers;
+        const zone = authenticated && deviceTimeZone();
+        const extraHeaders = authenticated
+            ? { ...ITEM_KINDS_HEADER, ...(zone && { "X-Matron-Time-Zone": zone }), ...options.headers }
+            : options.headers;
         const electron = electronBridge();
         if (electron && options.rawBody !== undefined) {
             throw new JournalApiError(

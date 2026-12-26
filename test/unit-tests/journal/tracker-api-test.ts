@@ -288,17 +288,25 @@ describe("JournalApi tracker routes", () => {
         expect(JSON.parse(init().body ?? "{}")).toEqual({ action: "Seen", body: "Seen" });
     });
 
-    it("forwards the item-kinds header through the desktop bridge", async () => {
+    it("forwards the item and device zone headers through the desktop bridge", async () => {
         const journalRequest = jest.fn().mockResolvedValue({
             status: 200,
             headers: {},
             body: new NodeTextEncoder().encode(JSON.stringify({ items: [], next_cursor: null })).buffer,
         });
         (window as Window & { electron?: unknown }).electron = { journalRequest };
-        await api().items();
+        const options = new Intl.DateTimeFormat().resolvedOptions();
+        const zone = jest.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+        try {
+            zone.mockReturnValue({ ...options, timeZone: "Asia/Tokyo" });
+            await api().items();
+        } finally {
+            zone.mockRestore();
+        }
         expect(journalRequest.mock.calls[0][0].headers).toEqual({
             "X-Matron-Item-Kinds": "notice",
             "X-Matron-Item-Inline": "attachments",
+            "X-Matron-Time-Zone": "Asia/Tokyo",
         });
     });
 

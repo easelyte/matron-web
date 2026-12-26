@@ -19,6 +19,7 @@ import { workerKind } from "../../client";
 import { dateTimeFormat } from "../../date-format";
 import type { ConversationRowActions } from "../../components";
 import { trackOpeningPointer } from "../../use-dismissable-popover";
+import { DeviceZone } from "../../use-minute-clock";
 import { BranchIcon, ChevronLeftIcon, ChevronRightIcon, Icon, KebabIcon, PinIcon } from "../../icons";
 import { chatRowTitle, newRawChatTitle } from "./titles";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
@@ -80,6 +81,7 @@ export function ChatRow({
     coordinator,
     actions,
 }: ChatRowProps): React.ReactElement {
+    React.useContext(DeviceZone);
     const room = isRoomConversation(conversation);
     const boxName =
         room && !coordinator

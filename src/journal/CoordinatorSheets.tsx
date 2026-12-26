@@ -36,6 +36,7 @@ import {
     type Routine,
     ROUTINE_TRIGGER_KINDS,
     normalizeRoutinePrompt,
+    routineDefaultZone,
     routineLastFireFailed,
     routineOutcomeWords,
     RoutineRules,
@@ -50,6 +51,7 @@ import {
     triggerWords,
 } from "./routines";
 import { CRON_LABELS, draftTrigger, type EditorDraft, editorRoutineDraft, initialDraft } from "./routine-draft";
+import { useMinuteClock } from "./use-minute-clock";
 import { displayTitle } from "./SessionTag";
 import type { ClientState, Conversation } from "./types";
 
@@ -220,7 +222,7 @@ export function RoutinesSheet({
     const routines = useSyncExternalStore(client.subscribe, () => client.getSnapshot().routines);
     const [editing, setEditing] = useState<EditorTarget | null>(null);
     const [message, setMessage] = useState<string>();
-    const [now, setNow] = useState(() => Date.now());
+    const now = useMinuteClock();
     // The row an editor was opened from gets focus back when the editor closes.
     const [returnTo, setReturnTo] = useState<string>();
     const sheetRef = useRef<HTMLDivElement>(null);
@@ -239,11 +241,6 @@ export function RoutinesSheet({
 
     useEffect(() => client.watchRoutines(), [client]);
     // "Next: today at 18:30" and "Last: 5m ago" move on while the sheet is open.
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-        return () => window.clearInterval(timer);
-    }, []);
-
     const list = routines?.list;
     const supported = routines?.unsupported !== true;
     const busy = routines?.busyIds ?? new Set<string>();
@@ -523,7 +520,8 @@ function RoutineEditor({
     onDone: () => void;
 }): React.ReactElement {
     const isNew = routine === undefined;
-    const [draft, setDraft] = useState<EditorDraft>(() => initialDraft(routine));
+    const [zone] = useState(() => routineDefaultZone(client.getSnapshot().userSettings?.time_zone));
+    const [draft, setDraft] = useState<EditorDraft>(() => initialDraft(routine, zone));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
     const [note, setNote] = useState<string>();
@@ -670,7 +668,7 @@ function RoutineEditor({
                             id="mj-routine-tz"
                             type="text"
                             value={draft.tz}
-                            placeholder={RoutineRules.defaultZone}
+                            placeholder={zone}
                             spellCheck={false}
                             onChange={(event) => update({ tz: event.target.value })}
                         />

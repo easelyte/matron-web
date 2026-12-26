@@ -459,6 +459,19 @@ describe("Coordinator routines", () => {
         expect(client.getSnapshot().routines?.list?.map((routine) => routine.name)).toEqual(["daily-sweep", "weekly"]);
     });
 
+    it("allows an unknown zone only when the edit keeps the stored zone", async () => {
+        const { client, internals } = makeClient();
+        const tz = "Unknown/Zone";
+        const stored = row({ tz });
+        internals.api!.routines.mockResolvedValue({ routines: [stored] });
+        await client.loadRoutines();
+        const { id, name } = client.getSnapshot().routines!.list![0];
+        internals.api!.patchRoutine.mockResolvedValue({ routine: stored });
+        await expect(client.saveRoutine(id, name, { ...draft, tz: "Unknown/Other" })).resolves.toMatch(/time zone/);
+        await expect(client.saveRoutine(id, name, { ...draft, tz })).resolves.toBeUndefined();
+        expect(internals.api!.patchRoutine).toHaveBeenCalledWith(id, { ...draft, tz });
+    });
+
     it("edits with PATCH and maps a 409 cap to its message", async () => {
         const { client, internals } = makeClient();
         internals.api!.routines.mockResolvedValue({ routines: [row()] });

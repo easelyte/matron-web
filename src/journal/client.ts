@@ -3911,16 +3911,7 @@ export class MatronJournalClient {
         ++this.settingsGen;
         const keys = Object.keys(change) as (keyof UserSettings)[];
         const picked = keys.map((key) => ++this.settingsKeyGen[key]);
-        const errorKey =
-            "display_mode" in change
-                ? "displayModeError"
-                : "auto_archive_days" in change
-                  ? "autoArchiveError"
-                  : "auto_approve_coordinator_spawns" in change
-                    ? "spawnApprovalError"
-                    : "coordinator_avatar" in change
-                      ? "coordinatorAvatarError"
-                      : "userSettingsError";
+        const errorKey = SETTING_ERRORS[keys[0]];
         this.patch({ userSettings: { ...previous, ...change }, [errorKey]: undefined });
         let heard = { ...this.settingsHeardGen };
         const write = this.settingsWrites.then(() => {
@@ -4755,9 +4746,10 @@ export class MatronJournalClient {
         const isNew = existingId === undefined;
         if (isNew && !this.state.routines?.list) await this.loadRoutines();
         const { routineErrorMessage, routineFormError, routineRequestBody, RoutineRules, ROUTINES_UNSUPPORTED } = rules;
-        const problem = routineFormError(name, draft);
-        if (problem) return problem;
         const routines = this.state.routines;
+        const storedZone = routines?.list?.find((routine) => routine.id === existingId)?.tz;
+        const problem = routineFormError(name, draft, this.state.userSettings?.time_zone, storedZone);
+        if (problem) return problem;
         if (isNew) {
             if (!routines?.list) {
                 return routines?.unsupported
@@ -8563,13 +8555,18 @@ function inDoneOrder(rows: TrackerItem[]): TrackerItem[] {
 }
 
 /** A fresh per-setting generation counter set. */
-const zeroSettingGens = (): Record<keyof UserSettings, number> => ({
-    notices: 0,
-    display_mode: 0,
-    auto_archive_days: 0,
-    auto_approve_coordinator_spawns: 0,
-    coordinator_avatar: 0,
-});
+/** Where a failed save of each setting shows its error. */
+const SETTING_ERRORS = {
+    notices: "userSettingsError",
+    display_mode: "displayModeError",
+    time_zone: "timeZoneError",
+    auto_archive_days: "autoArchiveError",
+    auto_approve_coordinator_spawns: "spawnApprovalError",
+    coordinator_avatar: "coordinatorAvatarError",
+} as const satisfies Record<keyof UserSettings, keyof ClientState>;
+
+const zeroSettingGens = (): Record<keyof UserSettings, number> =>
+    Object.fromEntries(Object.keys(SETTING_ERRORS).map((key) => [key, 0])) as Record<keyof UserSettings, number>;
 
 /** The label of a notice's one-tap answer; the journal closes the notice when it is tapped. */
 const SEEN_ACTION = "Seen";
@@ -8583,12 +8580,14 @@ function parseUserSettings(raw: unknown): UserSettings | null {
         auto_approve_coordinator_spawns: spawns,
         coordinator_avatar: avatar,
         display_mode: mode,
+        time_zone: zone,
     } = raw as Partial<Record<keyof UserSettings, unknown>>;
     if (typeof notices !== "boolean") return null;
     return {
         notices,
         // Present but unknown reads as quiet; absent keeps whatever is already known.
         ...("display_mode" in raw ? { display_mode: parseDisplayMode(mode) } : {}),
+        ...(zone === null || typeof zone === "string" ? { time_zone: zone } : {}),
         ...(typeof spawns === "boolean" ? { auto_approve_coordinator_spawns: spawns } : {}),
         ...(typeof days === "number" && Number.isInteger(days) && days >= 0 ? { auto_archive_days: days } : {}),
         ...(avatar === null || (typeof avatar === "string" && avatar.trim()) ? { coordinator_avatar: avatar } : {}),

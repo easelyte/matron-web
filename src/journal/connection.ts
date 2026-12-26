@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { deviceTimeZone } from "./date-format";
 import { decodeServerFrame } from "./frame-decode";
 import {
     type ConnectionState,
@@ -148,6 +149,9 @@ export class JournalConnection {
     public send(operation: Record<string, unknown>): boolean {
         if (!this.welcomed || this.socket?.readyState !== WebSocket.OPEN) return false;
         try {
+            if (operation.op === "send" || operation.op === "prompt_reply") {
+                operation = { ...operation, tz: deviceTimeZone() };
+            }
             this.socket.send(JSON.stringify(operation));
             return true;
         } catch {

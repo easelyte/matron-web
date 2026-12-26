@@ -5,7 +5,18 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { dateTimeFormat } from "../../../src/journal/date-format";
+import { dateTimeFormat, deviceTimeZone } from "../../../src/journal/date-format";
+
+it("omits the device zone when Intl cannot read it", () => {
+    const zone = jest.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(() => {
+        throw new Error("Zone unavailable");
+    });
+    try {
+        expect(deviceTimeZone()).toBeUndefined();
+    } finally {
+        zone.mockRestore();
+    }
+});
 
 describe("dateTimeFormat", () => {
     const when = new Date(Date.UTC(2026, 8, 14, 15, 30));
