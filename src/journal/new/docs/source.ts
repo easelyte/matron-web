@@ -29,9 +29,8 @@ export interface DocsSource {
         signal?: AbortSignal,
     ): Promise<DocVersion | undefined>;
     subscribe(conversationId: string, onChange: () => void): () => void;
-    remove(doc: DocSummary): Promise<void>;
+    remove(doc: DocSummary): Promise<"stale" | void>;
     retry(): void;
-    notice?: string;
     status?: "loading" | "failed";
 }
 

@@ -552,6 +552,8 @@ export class ShellHistory {
     private onlineAt: number | undefined;
     /** What the current entry shows, as routeFromState put it; null writes the next one by replace. */
     private shown: ShellLocation | null = null;
+    private coverClose?: () => void;
+    private coveredIndex?: number;
     private tab: string | undefined;
     /** The client destination retained behind the phone More page. */
     private moreBase: string | undefined;
@@ -578,6 +580,22 @@ export class ShellHistory {
     };
 
     public readonly getSnapshot = (): ShellHistorySnapshot => this.snapshot;
+
+    /** A covering panel takes one step at the current address, regardless of its contents. */
+    public readonly cover = (close: () => void): (() => void) => {
+        if (!this.shown) return () => {};
+        if (!this.coverClose) {
+            this.write("push", this.shown);
+            this.coveredIndex = this.index - 1;
+            this.setSnapshot(null, this.snapshot.addressTab);
+        }
+        this.coverClose = close;
+        return () => {
+            if (this.coverClose !== close) return;
+            this.coverClose = undefined;
+            this.back();
+        };
+    };
 
     public readonly back = (): void => {
         if (this.snapshot.canBack) {
@@ -794,8 +812,22 @@ export class ShellHistory {
     private readonly onPopState = (event: PopStateEvent): void => {
         this.client.cancelLinkedNumber();
         const entry = entryState(event.state);
+        const close = this.coverClose;
+        this.coverClose = undefined;
+        close?.();
         if (entry) this.index = entry.shellIndex;
         this.max = Math.max(this.max, this.index);
+        const covered = this.coveredIndex;
+        this.coveredIndex = undefined;
+        if (
+            covered !== undefined &&
+            covered === entry?.shellIndex &&
+            this.shown &&
+            joinPath(this.base, this.shown.path) === this.currentPath()
+        ) {
+            this.setSnapshot(null, this.snapshot.addressTab);
+            return;
+        }
         const user = this.username();
         if (this.phase !== "live" || !user) {
             this.setSnapshot(this.snapshot.unresolved, this.snapshot.addressTab);
@@ -942,6 +974,12 @@ export class ShellHistory {
 
     private write(how: HistoryWrite, next: ShellLocation): void {
         if (how === "none") return;
+        // A move away takes the panel's slot, leaving the original chat one step back.
+        if (this.coveredIndex !== undefined && how === "push") {
+            this.coverClose = undefined;
+            this.coveredIndex = undefined;
+            how = "replace";
+        }
         if (how === "push") {
             this.index += 1;
             this.max = this.index;
@@ -1028,6 +1066,7 @@ export class ShellHistory {
 }
 
 export interface ShellHistoryControls extends ShellHistorySnapshot {
+    cover?(close: () => void): () => void;
     back(): void;
     forward(): void;
     openMore(): void;
@@ -1052,6 +1091,7 @@ export function useShellHistory(client: ShellClient, tab?: string, enabled = tru
     return useMemo(
         () => ({
             ...snapshot,
+            cover: history.cover,
             back: history.back,
             forward: history.forward,
             openMore: history.openMore,

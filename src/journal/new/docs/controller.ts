@@ -17,6 +17,7 @@ import {
     type RefObject,
 } from "react";
 
+import { MoreNavigationContext } from "../shell/routes";
 import { useBelowSidePanelWidth } from "../side-panel/use-side-panel";
 import type { Session } from "../../types";
 import type { MatronJournalClient } from "../../client";
@@ -65,9 +66,12 @@ export default function DocsController({
     const source = useMemo(
         () =>
             fixture?.source ??
-            new JournalDocs(new JournalApi(account.serverUrl, account.token), conversationId, mission, onGone),
-        [fixture?.source, account, conversationId, mission, onGone],
+            new JournalDocs(new JournalApi(account.serverUrl, account.token), conversationId, undefined, onGone),
+        [fixture?.source, account, conversationId, onGone],
     );
+    useLayoutEffect(() => {
+        if (source instanceof JournalDocs) source.mission = mission;
+    }, [source, mission]);
     useLayoutEffect(() => {
         if (!(source instanceof JournalDocs)) return;
         const stop = client.addLiveListener({ frame: source.frame });
@@ -119,19 +123,24 @@ export default function DocsController({
             ? documents.find((doc) => doc.id === selection?.docId)
             : undefined;
     useEffect(() => {
-        if (selection && !selected) close();
-    }, [selection, selected, close]);
+        if (selection && !selected) close(selection.source === source && !neighboursOpen);
+    }, [selection, selected, source, neighboursOpen, close]);
 
     useLayoutEffect(() => {
         current.current = selected?.id;
     }, [selected]);
+    const cover = useContext(MoreNavigationContext)?.cover;
+    const covering = narrow && reading && !!selected;
+    useLayoutEffect(() => {
+        if (covering && cover) return cover(() => close(true));
+    }, [covering, cover, close]);
     const showing = selected !== undefined;
     useEffect(() => {
-        if (!showing) return;
+        if (!showing || cover) return;
         const onPopState = () => close();
         window.addEventListener("popstate", onPopState);
         return () => window.removeEventListener("popstate", onPopState);
-    }, [showing, close]);
+    }, [showing, close, cover]);
 
     // The app owns the header, timeline and side panel slots. Give them one
     // consistent snapshot before paint without remounting the chat when the chunk arrives.

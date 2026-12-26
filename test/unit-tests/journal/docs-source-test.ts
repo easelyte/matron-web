@@ -73,6 +73,35 @@ it("loads only the active head and revalidates its private ETag", async () => {
     expect(source.listDocs("a b")).toEqual([]);
     expect(await source.getVersion("a b", doc.id, 2)).toBeUndefined();
 });
+it("accepts live mission changes after lookup without restarting the chat", async () => {
+    await flush();
+    source.mission = undefined;
+    const frame = { ...changed, home: { kind: "mission" as const, id: "spring" } };
+    source.frame(frame);
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+    source.mission = "spring";
+    source.frame(frame);
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a pending body read through an unrelated list refresh", async () => {
+    await flush();
+    let finish!: (response: unknown) => void;
+    request.mockImplementationOnce(
+        () =>
+            new Promise((resolve) => {
+                finish = resolve;
+            }),
+    );
+    const body = source.getVersion("a b", doc.id, doc.version);
+    source.frame({ ...changed, doc_id: "budget" });
+    await flush();
+    finish(reply({ ...doc, markdown: "Packing list" }));
+    await expect(body).resolves.toMatchObject({ markdown: "Packing list" });
+});
+
 it("filters homes, coalesces bursts, refreshes after reconnect and aborts on hide", async () => {
     await flush();
     source.frame({ ...changed, home: { kind: "mission" as const, id: "other" } });
@@ -136,8 +165,7 @@ it("retries the same deletion and removes missing documents", async () => {
 it("refreshes conflicts and reports deletion during a read", async () => {
     await flush();
     request.mockRejectedValueOnce(new JournalApiError("", 409, "stale_version"));
-    await source.remove(source.listDocs("a b")[0]);
-    expect(source.notice).toMatch(/changed/);
+    await expect(source.remove(source.listDocs("a b")[0])).resolves.toBe("stale");
     await flush();
     expect(request).toHaveBeenCalledTimes(3);
     request.mockRejectedValueOnce(new JournalApiError("", 404));

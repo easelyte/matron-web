@@ -40,6 +40,9 @@ export default function DocsPanel({
     const [Reader, setReader] = useState<ReaderBody | null>();
     const open = selected !== undefined;
     const [deleting, setDeleting] = useState<"confirm" | "pending" | "failed">();
+    const [stale, setStale] = useState(false);
+    const deleteButton = useRef<HTMLButtonElement>(null);
+    useLayoutEffect(() => setStale(false), [selected?.id]);
     const [attempt, retry] = useState(0);
     const busy = deleting === "pending";
     const pending = useRef<DocSummary | undefined>(undefined);
@@ -53,8 +56,13 @@ export default function DocsPanel({
         pending.current = selected;
         setDeleting("pending");
         try {
-            await source.remove(selected);
-            if (pending.current === selected) setDeleting(undefined);
+            const result = await source.remove(selected);
+            if (pending.current !== selected) return;
+            setDeleting(undefined);
+            if (result === "stale") {
+                setStale(true);
+                deleteButton.current?.focus({ preventScroll: true });
+            }
         } catch {
             if (pending.current === selected) setDeleting("failed");
         }
@@ -175,6 +183,7 @@ export default function DocsPanel({
                     )}
                 </span>
                 <button
+                    ref={deleteButton}
                     className="mn_DocsDelete"
                     type="button"
                     aria-label="Delete document"
@@ -206,9 +215,9 @@ export default function DocsPanel({
                     {deleting === "failed" && <p role="alert">Couldn’t delete this document.</p>}
                 </Sheet>
             )}
-            {source.notice && (
+            {stale && (
                 <p className="mn_DocsLoading" role="alert">
-                    {source.notice}
+                    The document changed. Review it before deleting.
                 </p>
             )}
             {source.status === "failed" && (

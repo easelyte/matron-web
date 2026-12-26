@@ -20,13 +20,12 @@ export class JournalDocs implements DocsSource {
     private notify?: () => void;
     private mutation?: { base_version: number; mutation_key: string };
     private target?: string;
-    public notice?: string;
     public status?: "loading" | "failed" = "loading";
 
     public constructor(
         private api: JournalApi,
         private chat: string,
-        private mission?: string,
+        public mission?: string,
         private onGone?: (id: string) => void,
     ) {}
 
@@ -44,12 +43,14 @@ export class JournalDocs implements DocsSource {
     private cancel = () => {
         window.clearTimeout(this.timer);
         this.list?.abort();
-        this.read?.abort();
     };
 
     private visibility = () => {
         if (this.visible) this.retry();
-        else this.cancel();
+        else {
+            this.cancel();
+            this.read?.abort();
+        }
     };
 
     public subscribe = (chat: string, notify: () => void) => {
@@ -62,6 +63,7 @@ export class JournalDocs implements DocsSource {
 
     public clear = () => {
         this.cancel();
+        this.read?.abort();
         document.removeEventListener("visibilitychange", this.visibility);
         this.removing?.abort();
         this.notify = undefined;
@@ -72,7 +74,6 @@ export class JournalDocs implements DocsSource {
         this.head = undefined;
         this.mutation = undefined;
         this.target = undefined;
-        this.notice = undefined;
     };
 
     public frame = (frame: ServerFrame) => {
@@ -154,7 +155,6 @@ export class JournalDocs implements DocsSource {
         this.list?.abort();
         if (this.head?.value.id === id) this.head = undefined;
         if (this.target === id) {
-            this.notice = undefined;
             this.target = undefined;
             this.mutation = undefined;
         }
@@ -211,10 +211,9 @@ export class JournalDocs implements DocsSource {
         }
     }
 
-    public async remove(doc: DocSummary) {
+    public async remove(doc: DocSummary): Promise<"stale" | void> {
         if (!this.visible || !this.docs.some((item) => item.id === doc.id && item.version === doc.version))
             throw Error();
-        this.notice = undefined;
         // A lost response leaves the outcome unknown. Retrying this exact
         // head must replay the original deletion, including its mutation key.
         if (this.target !== doc.id || this.mutation?.base_version !== doc.version) {
@@ -233,10 +232,8 @@ export class JournalDocs implements DocsSource {
             if (!(error instanceof JournalApiError)) throw Error();
             if (pending.signal.aborted) return;
             if (error.status === 409 && error.code === "stale_version") {
-                this.notice = "The document changed. Review it before deleting.";
                 this.retry();
-                this.publish([...this.docs]);
-                return;
+                return "stale";
             }
             if (error.status !== 404) throw Error();
         }

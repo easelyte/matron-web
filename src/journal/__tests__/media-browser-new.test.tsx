@@ -15,7 +15,7 @@ import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
 import { DocsSourceContext } from "../new/docs/context";
 import { homeDocs } from "../../../fixtures/design/docs";
-import type { ClientState, Conversation, Session } from "../types";
+import type { ClientState, Conversation, ConversationMissionLink, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
@@ -350,5 +350,80 @@ it("loads from a supporting journal, clears on capability loss and never injects
         expect(container.querySelector(".mn_DocsHeader")).toBeNull();
     } finally {
         request.mockRestore();
+    }
+});
+
+it("keeps the document open when the mission arrives", async () => {
+    const client = signedInClient();
+    const request = jest.spyOn(JournalApi.prototype, "request").mockResolvedValue({
+        status: 200,
+        headers: new Headers(),
+        body: new TextEncoder().encode(
+            JSON.stringify({ docs: homeDocs("c1", 1_782_000_000_000).source.listDocs("c1") }),
+        ).buffer,
+    });
+    try {
+        await act(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+            client["patch"]({ docsEnabled: true });
+            root.render(<MatronApp client={client} />);
+        });
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 150)));
+        await act(async () => container.querySelector<HTMLButtonElement>(".mn_DocsTrigger")!.click());
+        await act(async () => document.querySelector<HTMLButtonElement>('.mn_DocsMenu [role="menuitem"]')!.click());
+        expect(container.querySelector(".mn_DocsPanel")).not.toBeNull();
+        await act(async () =>
+            client["patch"]({
+                conversationMissions: {
+                    convoId: "c1",
+                    links: [{ id: "spring", current: true } as ConversationMissionLink],
+                },
+            }),
+        );
+        expect(container.querySelector(".mn_DocsPanel")).not.toBeNull();
+    } finally {
+        request.mockRestore();
+    }
+});
+
+it.each(["back", "delete"])("keeps phone navigation and focus in the chat after %s", async (action) => {
+    const viewport = jest.replaceProperty(window, "innerWidth", 390);
+    window.history.replaceState(null, "", "/");
+    const client = signedInClient();
+    const trip = homeDocs("c1", 1_782_000_000_000);
+    try {
+        await act(async () => {
+            setLook("shell", "new");
+            setLook("chats", "new");
+            await loadChatsSkin();
+            root.render(
+                <DocsSourceContext.Provider value={{ ...trip, enabled: true }}>
+                    <MatronApp client={client} />
+                </DocsSourceContext.Provider>,
+            );
+        });
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+        const index = window.history.state.shellIndex;
+        const opener = container.querySelector<HTMLButtonElement>(".mn_DocCard")!;
+        await act(async () => opener.click());
+        if (action === "back") {
+            expect(window.history.state.shellIndex).toBe(index + 1);
+            await act(async () => {
+                window.history.back();
+                await new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+            });
+            expect(container.querySelector(".mn_DocsPanel")).toBeNull();
+            expect(client.getSnapshot().selectedConversationId).toBe("c1");
+        } else {
+            await act(async () => container.querySelector<HTMLButtonElement>(".mn_DocsDelete")!.click());
+            await act(async () =>
+                document.querySelector<HTMLButtonElement>(".mn_DocsConfirm .mn_PillButton_danger")!.click(),
+            );
+            await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+            expect(document.activeElement).toBe(container.querySelector(".mj_HeaderOverflowTrigger"));
+        }
+    } finally {
+        viewport.restore();
     }
 });

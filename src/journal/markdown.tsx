@@ -286,6 +286,7 @@ interface MarkdownBodyProps {
     // (they show as their alt text), and only http(s)/mailto links are live — relative paths,
     // fragments and every other scheme render as inert text.
     variant?: "message" | "document";
+    skipHtml?: boolean;
 }
 
 /**
@@ -841,6 +842,7 @@ function MarkdownBodyComponent({
     label,
     onTrackerLink,
     variant = "message",
+    skipHtml,
     chatMessage = false,
 }: MarkdownBodyProps): React.ReactElement {
     const isDocument = variant === "document";
@@ -870,7 +872,7 @@ function MarkdownBodyComponent({
     return (
         <MarkdownErrorBoundary text={text} streaming={streaming} label={label}>
             <ReactMarkdown
-                skipHtml={isDocument && onTrackerLink !== undefined}
+                skipHtml={skipHtml ?? (isDocument && onTrackerLink !== undefined)}
                 remarkPlugins={onTrackerLink && !isDocument ? [renderGfm, remarkBareItemLinks] : [renderGfm]}
                 rehypePlugins={[
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),
@@ -892,6 +894,7 @@ export const MarkdownBody = memo(
         previous.text === next.text &&
         previous.streaming === next.streaming &&
         previous.label === next.label &&
+        previous.skipHtml === next.skipHtml &&
         previous.variant === next.variant &&
         previous.chatMessage === next.chatMessage &&
         (previous.variant !== "document" || previous.onTrackerLink === next.onTrackerLink),

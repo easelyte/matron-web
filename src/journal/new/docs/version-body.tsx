@@ -29,22 +29,34 @@ export default function VersionBody({
     const [attempt, retry] = useState(0);
     useEffect(() => {
         if (!visible) return;
-        setVersion((previous) => (previous?.version === number ? previous : undefined));
+        setVersion((previous) => (previous?.id === docId && previous.version === number ? previous : undefined));
         const request = new AbortController();
+        let loaded = false;
         void source.getVersion(conversationId, docId, number, request.signal).then(
             (value) => {
                 if (request.signal.aborted) return;
+                loaded = !!value;
                 setVersion(value?.id === docId && value.version === number ? value : null);
             },
             () => {
                 if (!request.signal.aborted) setVersion(null);
             },
         );
-        return () => request.abort();
-    }, [source, conversationId, docId, number, attempt, summary, visible]);
+        // Retry an interrupted read when the page returns.
+        let interrupted = false;
+        const resume = () => {
+            if (document.visibilityState === "hidden") interrupted = !loaded;
+            if (document.visibilityState === "visible" && interrupted) retry((count) => count + 1);
+        };
+        document.addEventListener("visibilitychange", resume);
+        return () => {
+            document.removeEventListener("visibilitychange", resume);
+            request.abort();
+        };
+    }, [source, conversationId, docId, number, attempt, visible]);
     return (
         <div className="mn_DocsPanel_scroll" role="region" aria-label="Document content" tabIndex={0}>
-            {version && version.version === number ? (
+            {version?.id === docId && version.version === number ? (
                 <article className="mn_DocsPanel_paper">
                     <h1>{version.title}</h1>
                     <div className="mj_Markdown">
@@ -52,6 +64,7 @@ export default function VersionBody({
                             text={version.markdown}
                             label="document"
                             variant="document"
+                            skipHtml={false}
                             onTrackerLink={onTrackerLink}
                         />
                     </div>

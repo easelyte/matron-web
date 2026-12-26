@@ -14,7 +14,7 @@ import { noneDocsSource, type DocSummary } from "../new/docs/source";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-it("renders a read-only Markdown version without loading embedded content", async () => {
+it("renders safe Markdown, reuses the active version and scopes delete conflicts to one reading", async () => {
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     const open = jest.fn();
@@ -56,6 +56,8 @@ it("renders a read-only Markdown version without loading embedded content", asyn
         "",
         "[image]: https://example.com/second.png",
         "",
+        "<b>Raw text</b>",
+        "",
         "<img src='https://example.com/raw.png'>",
         "<script>throw new Error('test')</script>",
     ].join("\n");
@@ -90,7 +92,16 @@ it("renders a read-only Markdown version without loading embedded content", asyn
             "mailto:alice@example.com",
         ]);
         expect(container.querySelector("img, script")).toBeNull();
-        expect(container.textContent).not.toContain("throw new Error");
+
+        expect(container.textContent).toContain("<b>Raw text</b>");
+        expect(container.textContent).toContain("<script>throw new Error('test')</script>");
+
+        await act(async () =>
+            root.render(
+                <DocsPanel docs={{ ...docs, selected: { ...doc } }} narrow={false} onTrackerLink={onTrackerLink} />,
+            ),
+        );
+        expect(getVersion).toHaveBeenCalledTimes(1);
         container.querySelector<HTMLButtonElement>(".mn_DocsRoute")!.click();
         expect(onTrackerLink).toHaveBeenCalledWith("convo", "trip");
         const budget = [...container.querySelectorAll("button")].find((button) => button.textContent === "Budget")!;
@@ -111,6 +122,16 @@ it("renders a read-only Markdown version without loading embedded content", asyn
         await act(async () => action("Retry").click());
         expect(deleteDoc).toHaveBeenCalledTimes(2);
         expect(dialog()).toBeNull();
+        await act(async () => remove.click());
+        deleteDoc.mockReset().mockResolvedValue("stale");
+        await act(async () => action("Delete permanently").click());
+        expect(container.querySelector('[role="alert"]')?.textContent).toContain("document changed");
+        await act(async () =>
+            root.render(<DocsPanel docs={{ ...docs, selected: docs.documents[1] }} narrow={false} />),
+        );
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+        await act(async () => root.render(<DocsPanel docs={docs} narrow={false} />));
+        expect(container.querySelector('[role="alert"]')).toBeNull();
         await act(async () =>
             closeButton?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
         );
