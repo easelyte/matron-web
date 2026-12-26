@@ -390,36 +390,10 @@ export function cronWords(schedule: string): string | null {
 }
 
 /** What sets it off: "Every day at 07:05 (Europe/London)", or the trigger's sentence. */
-export function routineWhenWords(routine: Pick<Routine, "schedule" | "trigger" | "tz" | "next_at">): string {
+export function routineWhenWords(routine: Pick<Routine, "schedule" | "trigger" | "tz">): string {
     if (routine.trigger) return triggerWords(routine.trigger);
     if (!routine.schedule) return "";
-    const words = cronWords(routine.schedule);
-    const label = `${words ?? `Cron ${routine.schedule}`} (${routine.tz})`;
-    const clock = words && routine.schedule.trim().match(/^(\d+)\s+(\d+)\s+\*\s+\*\s+/);
-    if (!clock || !isValidZone(routine.tz)) return label;
-
-    const at = routine.next_at ?? Date.now();
-    if (!Number.isFinite(new Date(at).getTime())) return label;
-    if (routine.next_at !== null) {
-        const day = (timeZone?: string): string => dateTimeFormat("en", { timeZone, weekday: "short" }).format(at);
-        const time = (timeZone?: string): string =>
-            dateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" }).format(at);
-        const localDay = day();
-        const localTime = time();
-        if (localDay !== day(routine.tz)) return `${label} · ${localDay} ${localTime} here`;
-        return localTime === time(routine.tz) ? label : `${label} · ${localTime} here`;
-    }
-
-    // Without a next fire, estimate the clock time using today's offsets.
-    const offset = (timeZone?: string): number => {
-        const parts = dateTimeFormat("en", { timeZone, timeZoneName: "longOffset" }).formatToParts(at);
-        const match = parts.find((part) => part.type === "timeZoneName")?.value.match(/([+-]\d+):(\d+)/);
-        return match ? Math.sign(+match[1]) * (Math.abs(+match[1]) * 60 + +match[2]) : 0;
-    };
-    const difference = offset() - offset(routine.tz);
-    if (!difference) return label;
-    const local = new Date((Number(clock[2]) * 60 + Number(clock[1]) + difference) * 60_000);
-    return `${label} · ${local.toISOString().slice(11, 16)} here`;
+    return `${cronWords(routine.schedule) ?? `Cron ${routine.schedule}`} (${routine.tz})`;
 }
 
 /** The last fire's outcome in words: "Delivered", "Missed", "Failed: agent_unreachable"… */
