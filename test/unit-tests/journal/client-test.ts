@@ -5217,6 +5217,21 @@ describe("new-chat defaults", () => {
     });
 });
 
+it("reads the home zone in hello and live settings, ignoring absent and unusable names", async () => {
+    const client = new MatronJournalClient();
+    const state = internals(client);
+    state.state = signedInState(client);
+    state.database = fakeDatabase();
+    state.connection = { send: jest.fn().mockReturnValue(true) };
+    await state.handleReady({ kind: "control", op: "hello_ok", settings: { notices: true, time_zone: null } });
+    const read = () => client.getSnapshot().userSettings?.time_zone;
+    expect(read()).toBeNull();
+    for (const change of [{ time_zone: "Europe/Paris" }, {}, { time_zone: 42 }, { time_zone: "+02:00" }]) {
+        await state.handleFrame({ kind: "control", op: "settings", settings: { notices: true, ...change } });
+        expect(read()).toBe("Europe/Paris");
+    }
+});
+
 describe("Coordinator avatar settings", () => {
     it("reads hello and live settings, keeping the picture on an absent or invalid field", async () => {
         const client = new MatronJournalClient();

@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { validTimeZone } from "./date-format";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -3914,13 +3915,15 @@ export class MatronJournalClient {
         const errorKey =
             "display_mode" in change
                 ? "displayModeError"
-                : "auto_archive_days" in change
-                  ? "autoArchiveError"
-                  : "auto_approve_coordinator_spawns" in change
-                    ? "spawnApprovalError"
-                    : "coordinator_avatar" in change
-                      ? "coordinatorAvatarError"
-                      : "userSettingsError";
+                : "time_zone" in change
+                  ? "timeZoneError"
+                  : "auto_archive_days" in change
+                    ? "autoArchiveError"
+                    : "auto_approve_coordinator_spawns" in change
+                      ? "spawnApprovalError"
+                      : "coordinator_avatar" in change
+                        ? "coordinatorAvatarError"
+                        : "userSettingsError";
         this.patch({ userSettings: { ...previous, ...change }, [errorKey]: undefined });
         let heard = { ...this.settingsHeardGen };
         const write = this.settingsWrites.then(() => {
@@ -8566,6 +8569,7 @@ function inDoneOrder(rows: TrackerItem[]): TrackerItem[] {
 const zeroSettingGens = (): Record<keyof UserSettings, number> => ({
     notices: 0,
     display_mode: 0,
+    time_zone: 0,
     auto_archive_days: 0,
     auto_approve_coordinator_spawns: 0,
     coordinator_avatar: 0,
@@ -8583,12 +8587,14 @@ function parseUserSettings(raw: unknown): UserSettings | null {
         auto_approve_coordinator_spawns: spawns,
         coordinator_avatar: avatar,
         display_mode: mode,
+        time_zone: zone,
     } = raw as Partial<Record<keyof UserSettings, unknown>>;
     if (typeof notices !== "boolean") return null;
     return {
         notices,
         // Present but unknown reads as quiet; absent keeps whatever is already known.
         ...("display_mode" in raw ? { display_mode: parseDisplayMode(mode) } : {}),
+        ...(zone === null || validTimeZone(zone) ? { time_zone: zone } : {}),
         ...(typeof spawns === "boolean" ? { auto_approve_coordinator_spawns: spawns } : {}),
         ...(typeof days === "number" && Number.isInteger(days) && days >= 0 ? { auto_archive_days: days } : {}),
         ...(avatar === null || (typeof avatar === "string" && avatar.trim()) ? { coordinator_avatar: avatar } : {}),
