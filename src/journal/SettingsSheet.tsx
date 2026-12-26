@@ -412,9 +412,42 @@ function BoxesDefaults({ client }: { client: MatronJournalClient }): React.React
     );
 }
 
+// For a browser that cannot list its zones. Keyed by the saved zone, so a change from another
+// device clears the text and its error together.
+function ZoneNameInput({ value, save }: { value: string | null; save: (zone: string) => void }): React.ReactElement {
+    const [invalid, setInvalid] = useState(false);
+    return (
+        <>
+            <input
+                className="mj_SettingsSheet_select mj_SettingsSheet_input"
+                data-setting="time_zone"
+                defaultValue={value ?? ""}
+                aria-invalid={invalid}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                }}
+                onBlur={(event) => {
+                    const name = event.target.value.trim();
+                    if (!name && value === null) {
+                        setInvalid(false);
+                        return;
+                    }
+                    const valid = isValidZone(name);
+                    setInvalid(!valid);
+                    if (valid && name !== value) save(name);
+                }}
+            />
+            {invalid && (
+                <span className="mj_SettingsSheet_error" role="alert">
+                    Enter a time zone name.
+                </span>
+            )}
+        </>
+    );
+}
+
 function HomeTimeZone({ value, save }: { value: string | null; save: (zone: string) => void }) {
     const [zones] = useState(() => Intl.supportedValuesOf?.("timeZone"));
-    const [invalid, setInvalid] = useState(false);
     return (
         <label className="mj_SettingsSheet_row">
             <span className="mj_SettingsSheet_switchText">
@@ -440,28 +473,7 @@ function HomeTimeZone({ value, save }: { value: string | null; save: (zone: stri
                     ))}
                 </select>
             ) : (
-                <input
-                    key={value ?? ""}
-                    className="mj_SettingsSheet_select mj_SettingsSheet_input"
-                    data-setting="time_zone"
-                    defaultValue={value ?? ""}
-                    aria-invalid={invalid}
-                    onKeyDown={(event) => {
-                        if (event.key === "Enter") event.currentTarget.blur();
-                    }}
-                    onBlur={(event) => {
-                        const name = event.target.value.trim();
-                        if (!name && value === null) return;
-                        const valid = isValidZone(name);
-                        setInvalid(!valid);
-                        if (valid && name !== value) save(name);
-                    }}
-                />
-            )}
-            {invalid && (
-                <span className="mj_SettingsSheet_error" role="alert">
-                    Enter a time zone name.
-                </span>
+                <ZoneNameInput key={value ?? ""} value={value} save={save} />
             )}
         </label>
     );

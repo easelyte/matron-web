@@ -367,6 +367,35 @@ describe("Settings rows in each look", () => {
             }
         });
 
+        it("clears a typed zone's error when another device saves a zone", async () => {
+            const list = Intl.supportedValuesOf;
+            Object.defineProperty(Intl, "supportedValuesOf", { value: undefined, configurable: true });
+            try {
+                const client = settingsClient({
+                    settings: jest.fn().mockResolvedValue({ notices: true, time_zone: null }),
+                });
+                await open(look, "coordinator", client);
+                const field = () => find<HTMLInputElement>('input[data-setting="time_zone"]')!;
+                await act(async () => {
+                    field().value = "+01:00";
+                    field().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+                });
+                expect(field().getAttribute("aria-invalid")).toBe("true");
+                await act(async () => {
+                    await (client as unknown as { handleFrame(frame: unknown): Promise<void> }).handleFrame({
+                        kind: "control",
+                        op: "settings",
+                        settings: { notices: true, time_zone: "Asia/Tokyo" },
+                    });
+                });
+                expect(field().value).toBe("Asia/Tokyo");
+                expect(field().getAttribute("aria-invalid")).toBe("false");
+                expect(sheet().textContent).not.toContain("Enter a time zone name.");
+            } finally {
+                Object.defineProperty(Intl, "supportedValuesOf", { value: list, configurable: true });
+            }
+        });
+
         it("hides the home zone on an older journal", async () => {
             await open(
                 look,
