@@ -533,13 +533,10 @@ export function formatRelativeDay(timestamp: number, now: number = Date.now()): 
 
 // formatRelativeDay for the sidebar, which labels every row on each render: a label depends only
 // on the timestamp, today's date and the local zone (including its rules for older dates).
-const relativeDayLabels = { day: NaN, zone: "", labels: new Map<number, string>() };
+const relativeDayLabels = { day: "", labels: new Map<number, string>() };
 export function relativeDayLabel(timestamp: number, now: number): string {
-    const today = new Date(now);
-    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-    const zone = deviceZoneKey();
-    if (day !== relativeDayLabels.day || zone !== relativeDayLabels.zone) {
-        relativeDayLabels.zone = zone;
+    const day = new Date(now).toDateString() + deviceZoneKey();
+    if (day !== relativeDayLabels.day) {
         relativeDayLabels.day = day;
         relativeDayLabels.labels.clear();
     }
