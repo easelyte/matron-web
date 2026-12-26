@@ -91,10 +91,16 @@ describe("routine zones", () => {
 
     it("keeps the journal default on a stored row missing its zone", () => {
         expect(parseRoutine({ ...routine(), tz: undefined })?.tz).toBe("Europe/London");
-        expect(parseRoutine({ ...routine(), tz: "bad/zone" })?.tz).toBe("Europe/London");
+        expect(parseRoutine({ ...routine(), tz: "" })?.tz).toBe("Europe/London");
     });
 
-    it("compares offsets at the next fire, including DST and fractional offsets", () => {
+    it("keeps a stored zone the browser does not know and skips the local time", () => {
+        const row = parseRoutine(routine({ tz: "Unknown/Zone", next_at: NOW }))!;
+        expect(row.tz).toBe("Unknown/Zone");
+        expect(routineWhenWords(row)).toBe("Every day at 07:05 (Unknown/Zone)");
+    });
+
+    it("shows the local clock and any weekday change at the next fire", () => {
         const Format = Intl.DateTimeFormat;
         jest.spyOn(Intl, "DateTimeFormat").mockImplementation(
             (locale, options) => new Format(locale, { ...options, timeZone: options?.timeZone ?? "Europe/Paris" }),
@@ -103,7 +109,11 @@ describe("routine zones", () => {
         const row = routine({ next_at, tz: "America/New_York" });
         expect(routineWhenWords(row)).toBe("Every day at 07:05 (America/New_York) · 12:05 here");
         expect(routineWhenWords({ ...row, tz: "Europe/Berlin" })).toBe("Every day at 07:05 (Europe/Berlin)");
-        expect(routineWhenWords({ ...row, tz: "Asia/Kathmandu", schedule: "5 2 * * 1" })).toContain("21:20 here");
+        const monday = routine({ tz: "Asia/Kathmandu", schedule: "5 2 * * 1", next_at: Date.UTC(2026, 2, 15, 20, 20) });
+        expect(routineWhenWords(monday)).toBe("Every Monday at 02:05 (Asia/Kathmandu) · Sun 21:20 here");
+        // The scheduled hour is skipped when daylight saving starts.
+        const skipped = routine({ tz: "America/New_York", schedule: "5 2 * * *", next_at: Date.UTC(2026, 2, 8, 7, 5) });
+        expect(routineWhenWords(skipped)).toBe("Every day at 02:05 (America/New_York) · 08:05 here");
         for (const schedule of ["*/15 * * * *", "5 7,9 * * *", "5 7 1 * *", "5 7 * 3 *"]) {
             expect(routineWhenWords({ ...row, schedule })).not.toContain(" here");
         }

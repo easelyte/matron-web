@@ -22,7 +22,13 @@ const ZONE_RECHECK_MS = 60_000;
 let zone = { name: "", checkedAt: -Infinity };
 
 /** The device's own zone. The journal checks the name, so it is not validated here. */
-export const deviceTimeZone = (): string | undefined => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+export function deviceTimeZone(): string | undefined {
+    try {
+        return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+        return undefined;
+    }
+}
 
 export function deviceZoneKey(refresh = false): string {
     const now = Date.now();

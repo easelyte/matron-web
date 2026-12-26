@@ -4746,9 +4746,10 @@ export class MatronJournalClient {
         const isNew = existingId === undefined;
         if (isNew && !this.state.routines?.list) await this.loadRoutines();
         const { routineErrorMessage, routineFormError, routineRequestBody, RoutineRules, ROUTINES_UNSUPPORTED } = rules;
-        const problem = routineFormError(name, draft, this.state.userSettings?.time_zone);
-        if (problem) return problem;
         const routines = this.state.routines;
+        const storedZone = routines?.list?.find((routine) => routine.id === existingId)?.tz;
+        const problem = routineFormError(name, draft, this.state.userSettings?.time_zone, storedZone);
+        if (problem) return problem;
         if (isNew) {
             if (!routines?.list) {
                 return routines?.unsupported
