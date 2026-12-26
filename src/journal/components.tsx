@@ -99,7 +99,7 @@ import {
     systemNotice,
     type SystemNotice,
 } from "./system-notice";
-import { dateTimeFormat, formatClockTime } from "./date-format";
+import { dateTimeFormat, deviceZoneKey, formatClockTime } from "./date-format";
 import {
     AcceptInviteSheet,
     ChatTasksPane,
@@ -202,7 +202,7 @@ import {
 import { convoNotifyState, notificationsFor, unreadChats, unreadTotal as countUnread } from "./notifications";
 import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationRooms } from "./ChatHeaderRooms";
 import { openingTap, type OpeningTap, trackOpeningPointer, useDismissablePopover } from "./use-dismissable-popover";
-import { useMinuteClock } from "./use-minute-clock";
+import { DeviceZone, useDeviceZone, useMinuteClock } from "./use-minute-clock";
 import { useSessionStatusSheet } from "./new/chats/use-session-status-sheet";
 import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
@@ -532,11 +532,10 @@ export function formatRelativeDay(timestamp: number, now: number = Date.now()): 
 }
 
 // formatRelativeDay for the sidebar, which labels every row on each render: a label depends only
-// on the timestamp and today's date, so labels are kept until the day changes.
-const relativeDayLabels = { day: NaN, labels: new Map<number, string>() };
+// on the timestamp, today's date and the local zone (including its rules for older dates).
+const relativeDayLabels = { day: "", labels: new Map<number, string>() };
 export function relativeDayLabel(timestamp: number, now: number): string {
-    const today = new Date(now);
-    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    const day = new Date(now).toDateString() + deviceZoneKey();
     if (day !== relativeDayLabels.day) {
         relativeDayLabels.day = day;
         relativeDayLabels.labels.clear();
@@ -1219,6 +1218,7 @@ function ConversationListView({
     width: number;
     settingsHost?: HTMLDivElement | null;
 }): React.ReactElement {
+    useContext(DeviceZone);
     const [offerPinSuccessor] = usePinSuccessorHint(state.session);
     const displayMode = useDisplayMode(client);
     const developerView = showsTheWork(displayMode);
@@ -6984,6 +6984,7 @@ function EventRow({
     voiceNoteWords?: string;
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
+    useContext(DeviceZone);
     const skin = useContext(ChatsLookContext);
     const structuredOnly = useContext(StructuredChatEvents);
     const quietMode = useContext(QuietTimeline);
@@ -8243,6 +8244,7 @@ function Timeline({
     );
     // One entry per element in the list: a day divider before the first row of each calendar day,
     // then the row. Windowing mounts a slice of these.
+    const zone = useContext(DeviceZone);
     const eventRows = useMemo(() => {
         const conversation = state.selectedConversationId ?? "";
         const out: TimelineRow[] = [];
@@ -8268,7 +8270,7 @@ function Timeline({
             }
         });
         return out;
-    }, [timeline, state.selectedConversationId]);
+    }, [timeline, state.selectedConversationId, zone]);
     const queueEvents = state.events;
     const sessionRunning = client.selectedConversation()?.session_state === "running";
     // Inside a helper's own thread the turn's steps read as headlines (AgentTurnRow).
@@ -11331,6 +11333,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 }
 
 export function MatronApp({ client }: { client: MatronJournalClient }): React.ReactElement {
+    const zone = useDeviceZone();
     const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
     // /app/reset-password#token=…: the page for a reset link, signed in or not.
     const [resetLink, setResetLink] = useState(takeResetLink);
@@ -11382,5 +11385,9 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
                 initialServer={afterReset?.server}
             />
         );
-    return <SignedInApp client={client} state={state} />;
+    return (
+        <DeviceZone value={zone}>
+            <SignedInApp client={client} state={state} />
+        </DeviceZone>
+    );
 }

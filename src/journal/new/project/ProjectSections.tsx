@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
+import { dateTimeFormat } from "../../date-format";
 import { ErrorView } from "../../error-view";
 import { mediaRenderKind, useMediaViewerState, type MediaItem } from "../../media-viewer";
 import { oneLine } from "../../tracker/format";
@@ -41,8 +42,6 @@ export interface ProjectSectionsProps {
 }
 
 const weekMs = 7 * 86_400_000;
-const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long" });
-const milestoneDate = new Intl.DateTimeFormat("en-US", { dateStyle: "short" });
 interface HistoryRead {
     client: MatronJournalClient;
     session?: Session;
@@ -169,7 +168,9 @@ function History({ client, session, detail, thumbUrl, now }: ProjectSectionsProp
                                     onClick={() => void client.focusMessage(milestone.convo_id, milestone.seq)}
                                 >
                                     <span>{milestone.title}</span>
-                                    <small>{weekday.format(milestone.created_at)}</small>
+                                    <small>
+                                        {dateTimeFormat("en-US", { weekday: "long" }).format(milestone.created_at)}
+                                    </small>
                                 </button>
                             ))}
                             {week.more_milestones > 0 && (
@@ -225,7 +226,7 @@ function sortMissions(detail: ProjectDetail, now: number): Mission[] {
 }
 
 function milestoneAge(at: number, now: number): string {
-    if (now - at >= weekMs) return `on ${milestoneDate.format(at)}`;
+    if (now - at >= weekMs) return `on ${dateTimeFormat("en-US", { dateStyle: "short" }).format(at)}`;
     const age = shortAge(at, now);
     return age === "now" ? "just now" : `${age} ago`;
 }

@@ -21,17 +21,20 @@ const cache = new Map<string, Intl.DateTimeFormat>();
 const ZONE_RECHECK_MS = 60_000;
 let zone = { name: "", checkedAt: -Infinity };
 
-function zoneName(): string {
+/** The device's own zone. The journal checks the name, so it is not validated here. */
+export const deviceTimeZone = (): string | undefined => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export function deviceZoneKey(refresh = false): string {
     const now = Date.now();
-    if (now - zone.checkedAt >= ZONE_RECHECK_MS) {
-        zone = { name: new Intl.DateTimeFormat().resolvedOptions().timeZone, checkedAt: now };
+    if (refresh || now - zone.checkedAt >= ZONE_RECHECK_MS || now < zone.checkedAt) {
+        zone = { name: deviceTimeZone() ?? "", checkedAt: now };
     }
-    return zone.name;
+    return zone.name + "|" + new Date().getTimezoneOffset();
 }
 
 /** A cached `new Intl.DateTimeFormat(locale, options)`. */
 export function dateTimeFormat(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-    const key = `${locale ?? ""}|${new Date().getTimezoneOffset()}|${zoneName()}|${JSON.stringify(options)}`;
+    const key = `${locale ?? ""}|${deviceZoneKey()}|${JSON.stringify(options)}`;
     let format = cache.get(key);
     if (!format) {
         format = new Intl.DateTimeFormat(locale, options);

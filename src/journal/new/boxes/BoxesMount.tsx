@@ -15,7 +15,8 @@ Please see LICENSE files in the repository root for full details.
  * time it is opened (the client answers from a short cache; Try again bypasses it).
  */
 
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useContext, useMemo } from "react";
+import { DeviceZone } from "../../use-minute-clock";
 
 import type { MatronJournalClient } from "../../client";
 import { JournalApiError } from "../../api";
@@ -65,6 +66,7 @@ export function BoxesMount({
     // Settings → Boxes holds the freshest defaults (unsaved picks included) once loaded; otherwise
     // the roster's own copy.
     const stored = state.boxDefaults?.boxes;
+    const zone = useContext(DeviceZone);
     const rows = useMemo(() => {
         const defaults = new Map<number, BoxDefaults>((stored ?? []).map((box) => [box.device_id, box.defaults]));
         return boxRows(
@@ -73,7 +75,7 @@ export function BoxesMount({
             (id) => defaults.get(id),
             now,
         );
-    }, [devices, live, stored, now]);
+    }, [devices, live, stored, now, zone]);
 
     const notice = error
         ? { text: devices ? `Couldn't refresh the boxes: ${error}` : error, tone: "error" as const }
