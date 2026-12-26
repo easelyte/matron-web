@@ -109,7 +109,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex: none;
     align-items: center;
-    justify-content: space-between;
+    gap: var(--matron-space-4);
     min-height: var(--matron-height-field);
     padding-inline: var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
@@ -187,8 +187,8 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-[data-look="new"] .mn_DocsDelete,
-[data-look="new"] .mn_DocsConfirm button {
+[data-look="new"] .mn_DocsDelete {
+    margin-inline-start: auto;
     background: transparent;
     color: inherit;
     border: 0;
@@ -196,27 +196,23 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-3);
     cursor: pointer;
 }
-[data-look="new"] .mn_DocsConfirm {
-    max-height: 50%;
-    overflow: auto;
-
-    padding: var(--matron-space-6);
-    background: var(--matron-surface-card);
-    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
-    overflow-wrap: anywhere;
-}
-[data-look="new"] .mn_DocsConfirm button:last-child {
-    color: var(--matron-text-primary);
-    font-weight: 600;
-    border: var(--matron-border-hair) solid currentColor;
-    border-radius: var(--matron-radius-card);
-}
-
-[data-look="new"] .mn_DocsConfirm p {
-    margin: var(--matron-space-3) 0;
-    color: var(--matron-text-secondary);
-}
 
 [data-look="new"] .mn_DocsPanel_version button {
     flex: none;
+}
+
+[data-look="new"].mn_DocsConfirm .mn_Sheet_body {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocsPanel_version {
+        padding-block: var(--matron-space-2);
+    }
+
+    [data-look="new"] .mn_DocsPanel_version button,
+    [data-look="new"].mn_DocsConfirm .mn_PillButton {
+        min-height: var(--matron-height-glass);
+        min-width: var(--matron-height-glass);
+    }
 }

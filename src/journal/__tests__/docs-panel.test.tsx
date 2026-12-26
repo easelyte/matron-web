@@ -99,22 +99,18 @@ it("renders a read-only Markdown version without loading embedded content", asyn
         expect(container.textContent).toContain("v2 · Claude");
         const remove = container.querySelector<HTMLButtonElement>('[aria-label="Delete document"]')!;
         await act(async () => remove.click());
-        expect(container.textContent).toContain("cannot be undone");
-        await act(async () =>
-            [...container.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click(),
-        );
+        const dialog = () => document.querySelector('[role="dialog"]');
+        const action = (name: string) => [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === name)!;
+        expect(dialog()?.textContent).toContain("cannot be undone");
+        await act(async () => action("Cancel").click());
         const closeButton = container.querySelector('[aria-label="Close document"]');
         expect(deleteDoc).not.toHaveBeenCalled();
         await act(async () => remove.click());
-        await act(async () =>
-            container.querySelector<HTMLButtonElement>('[role="alertdialog"] button:last-child')!.click(),
-        );
-        expect(container.textContent).toContain("Retry");
-        await act(async () =>
-            container.querySelector<HTMLButtonElement>('[role="alertdialog"] button:last-child')!.click(),
-        );
+        await act(async () => action("Delete permanently").click());
+        expect(dialog()?.textContent).toContain("Retry");
+        await act(async () => action("Retry").click());
         expect(deleteDoc).toHaveBeenCalledTimes(2);
-        expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+        expect(dialog()).toBeNull();
         await act(async () =>
             closeButton?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
         );

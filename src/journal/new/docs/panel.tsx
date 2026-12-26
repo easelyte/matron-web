@@ -12,6 +12,7 @@ import { formatClockTime } from "../../date-format";
 import { CloseIcon, FileIcon } from "../../icons";
 import type { TrackerLinkHandler } from "../../types";
 import { placePreview, previewRoom, type PreviewPlacement } from "../file-preview/place";
+import { PillButton, Sheet } from "../primitives/primitives";
 import { SPLIT_DETAIL_MIN } from "../shell/split";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
@@ -40,12 +41,9 @@ export default function DocsPanel({
     const open = selected !== undefined;
     const [deleting, setDeleting] = useState<"confirm" | "pending" | "failed">();
     const [attempt, retry] = useState(0);
-    const cancelButton = useRef<HTMLButtonElement>(null);
-    const deleteButton = useRef<HTMLButtonElement>(null);
+    const busy = deleting === "pending";
     const pending = useRef<DocSummary | undefined>(undefined);
-    useLayoutEffect(() => {
-        if (deleting === "confirm") cancelButton.current?.focus({ preventScroll: true });
-    }, [deleting]);
+    const cancel = () => setDeleting(undefined);
     useLayoutEffect(() => {
         pending.current = undefined;
         setDeleting(docs.confirmDelete ? "confirm" : undefined);
@@ -177,7 +175,6 @@ export default function DocsPanel({
                     )}
                 </span>
                 <button
-                    ref={deleteButton}
                     className="mn_DocsDelete"
                     type="button"
                     aria-label="Delete document"
@@ -188,36 +185,26 @@ export default function DocsPanel({
                 {narrow && closeControl}
             </div>
             {deleting && (
-                <div
+                <Sheet
+                    confirmation
                     className="mn_DocsConfirm"
-                    role="alertdialog"
-                    aria-label="Delete document"
-                    onKeyDown={(event) => {
-                        if (event.key === "Escape") {
-                            event.stopPropagation();
-                            setDeleting(undefined);
-                            deleteButton.current?.focus();
-                        }
-                    }}
+                    title="Delete document?"
+                    busy={busy}
+                    onClose={cancel}
+                    footer={
+                        <>
+                            <PillButton variant="outline" disabled={busy} onClick={cancel}>
+                                Cancel
+                            </PillButton>
+                            <PillButton className="mn_PillButton_danger" disabled={busy} onClick={() => void remove()}>
+                                {deleting === "failed" ? "Retry" : busy ? "Deleting…" : "Delete permanently"}
+                            </PillButton>
+                        </>
+                    }
                 >
-                    <strong>Delete “{selected.title}”?</strong>
-                    <p>This cannot be undone.</p>
+                    <p className="mn_SheetText">Deleting “{selected.title}” cannot be undone.</p>
                     {deleting === "failed" && <p role="alert">Couldn’t delete this document.</p>}
-                    <button
-                        ref={cancelButton}
-                        type="button"
-                        disabled={deleting === "pending"}
-                        onClick={() => {
-                            setDeleting(undefined);
-                            deleteButton.current?.focus();
-                        }}
-                    >
-                        Cancel
-                    </button>
-                    <button type="button" disabled={deleting === "pending"} onClick={() => void remove()}>
-                        {deleting === "failed" ? "Retry" : deleting === "pending" ? "Deleting…" : "Delete permanently"}
-                    </button>
-                </div>
+                </Sheet>
             )}
             {source.notice && (
                 <p className="mn_DocsLoading" role="alert">

@@ -25,6 +25,14 @@ async function screenshot(page, name) {
     await page.screenshot({ path: path.join(shots, `${name}.png`), animations: "disabled", caret: "hide" });
 }
 
+async function checkCount(trigger) {
+    const icon = await trigger.locator("svg").boundingBox();
+    const count = await trigger.locator(".mn_DocsCount").boundingBox();
+    assert.ok(icon.x + icon.width <= count.x, "the count clears the document icon");
+    await expect(trigger.locator(".mn_DocsCount")).toBeInViewport({ ratio: 1 });
+    await expect(trigger.locator("svg")).toBeInViewport({ ratio: 1 });
+}
+
 async function fixture(width, enabled, check) {
     const phone = width < 600;
     const { page, context, errors, blocked } = await openPage(browser, {
@@ -58,6 +66,7 @@ try {
         const chat = page.locator(".mj_ChatView_wrapper");
         const trigger = page.getByRole("button", { name: "Docs, 3 in this chat" });
         await expect(trigger).toHaveText("3");
+        await checkCount(trigger);
         assert.ok(
             !(await page.evaluate(() =>
                 performance.getEntriesByType("resource").some(({ name }) => name.includes("docs-reader.")),
@@ -78,10 +87,14 @@ try {
         assert.equal(Math.round(paneBox.width), 380);
         await screenshot(page, "panel-mac-1440");
         await pane.getByRole("button", { name: "Delete document" }).click();
-        const confirm = pane.getByRole("alertdialog");
+        const confirm = page.getByRole("dialog", { name: "Delete document?" });
         await expect(confirm).toContainText("cannot be undone");
-        await confirm.screenshot({ path: path.join(shots, "delete-confirmation.png"), animations: "disabled" });
-        await confirm.getByRole("button", { name: "Cancel" }).click();
+        await confirm
+            .locator(".mn_Sheet")
+            .screenshot({ path: path.join(shots, "delete-confirmation.png"), animations: "disabled" });
+        await page.keyboard.press("Escape");
+        await expect(confirm).toBeHidden();
+        await expect(pane.getByRole("button", { name: "Delete document" })).toBeFocused();
         const grip = pane.getByRole("separator", { name: "Resize document panel" });
         await grip.focus();
         await page.keyboard.press("ArrowLeft");
@@ -107,6 +120,7 @@ try {
     await fixture(390, true, async (page) => {
         const header = page.getByRole("button", { name: "Docs, 3 in this chat" });
         await expect(header).toBeVisible();
+        await checkCount(header);
         const overflow = page.getByRole("button", { name: "Conversation actions" });
         await overflow.click();
         await page.getByRole("menuitem", { name: "Media", exact: true }).click();
@@ -127,6 +141,24 @@ try {
         );
         await expect(page.getByTestId("timeline")).toBeHidden();
         await screenshot(page, "doc-iphone");
+        const remove = pane.getByRole("button", { name: "Delete document" });
+        const close = pane.getByRole("button", { name: "Close document" });
+        const deleteBox = await remove.boundingBox();
+        const closeBox = await close.boundingBox();
+        const gap = closeBox.x - deleteBox.x - deleteBox.width;
+        assert.ok(gap >= 4 && gap <= 12, `Delete and Close are ${gap}px apart`);
+        assert.ok(deleteBox.width >= 44 && deleteBox.height >= 44 && closeBox.width >= 44 && closeBox.height >= 44);
+        await remove.click();
+        const confirm = page.getByRole("dialog", { name: "Delete document?" });
+        const cancel = confirm.getByRole("button", { name: "Cancel" });
+        const destroy = confirm.getByRole("button", { name: "Delete permanently" });
+        assert.ok((await cancel.boundingBox()).height >= 44 && (await destroy.boundingBox()).height >= 44);
+        await confirm.locator(".mn_Sheet").screenshot({
+            path: path.join(shots, "delete-confirmation-iphone.png"),
+            animations: "disabled",
+        });
+        await cancel.click();
+        await expect(remove).toBeFocused();
         await switcher.getByRole("button", { name: "Chat" }).click();
         await expect(page.getByTestId("timeline")).toBeVisible();
         await expect(pane).toBeHidden();
@@ -144,7 +176,7 @@ try {
 
     await fixture(1440, "confirm", async (page) => {
         await page.locator(".mn_DocCard").click();
-        const confirm = page.getByRole("alertdialog");
+        const confirm = page.getByRole("dialog", { name: "Delete document?" });
         await expect(confirm).toBeVisible();
         await confirm.getByRole("button", { name: "Delete permanently" }).click();
         await expect(page.locator(".mn_DocsPanel")).toHaveCount(0);
