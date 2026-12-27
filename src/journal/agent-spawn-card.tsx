@@ -162,6 +162,16 @@ function spawnRunsLabel(payload: EventPayload): string {
         .join(" · ");
 }
 
+// The chip after the "Runs" line — "opus — Fable limit reached" — when the ask named no model and
+// the target box is out of its default's allowance, so the child starts on another (journal
+// protocol.md "Fable-limit fallback"). A named model always wins. A reason this client doesn't
+// know is left out: the model is still what will run.
+function spawnFallbackLabel(payload: EventPayload): string {
+    const model = asString(payload.fallback_model).trim();
+    if (!model || asString(payload.model).trim()) return "";
+    return payload.fallback_reason === "fable_limit" ? `${model} — Fable limit reached` : model;
+}
+
 export function AgentSpawnCard({
     event,
     outcome,
@@ -216,6 +226,7 @@ export function AgentSpawnCard({
     const targetName = asString(payload.target_name);
     const workdir = asString(payload.workdir);
     const runs = spawnRunsLabel(payload);
+    const fallback = spawnFallbackLabel(payload);
     const resolved = outcome !== null;
     const kind = resolved ? spawnOutcomeKind(outcome) : undefined;
     const roomId = resolved ? asString(outcome.room_id) : "";
@@ -420,10 +431,13 @@ export function AgentSpawnCard({
                     <span className="mj_SpawnDetail_label">Folder</span>
                     <span className="mj_SpawnDetail_value">{workdir}</span>
                 </div>
-                {runs && (
+                {(runs || fallback) && (
                     <div className="mj_SpawnDetail mj_SpawnDetail_runs">
                         <span className="mj_SpawnDetail_label">Runs</span>
-                        <span className="mj_SpawnDetail_value">{runs}</span>
+                        <span className="mj_SpawnDetail_runsValues">
+                            {runs && <span className="mj_SpawnDetail_value">{runs}</span>}
+                            {fallback && <span className="mj_SpawnDetail_fallback">{fallback}</span>}
+                        </span>
                     </div>
                 )}
             </div>

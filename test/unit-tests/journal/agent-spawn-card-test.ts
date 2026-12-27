@@ -221,6 +221,52 @@ describe("agent_spawn card dispatch", () => {
         );
     });
 
+    it("shows the fallback model as a chip beside what will run", async () => {
+        rendered = await renderClient(
+            signedInClient({
+                events: [
+                    spawnCardEvent({
+                        agent: "claude",
+                        agent_source: "box_default",
+                        effort: "high",
+                        effort_source: "box_default",
+                        fallback_model: "opus",
+                        fallback_reason: "fable_limit",
+                    }),
+                ],
+            }),
+        );
+
+        const runs = rendered.container.querySelector(".mj_SpawnDetail_runs");
+        expect(runs?.querySelector(".mj_SpawnDetail_value")?.textContent).toBe("Claude (box default) · high");
+        expect(runs?.querySelector(".mj_SpawnDetail_fallback")?.textContent).toBe("opus — Fable limit reached");
+    });
+
+    it("shows the fallback alone, without a reason it does not know", async () => {
+        rendered = await renderClient(
+            signedInClient({
+                events: [spawnCardEvent({ fallback_model: "opus", fallback_reason: "something_new" })],
+            }),
+        );
+
+        const runs = rendered.container.querySelector(".mj_SpawnDetail_runs");
+        expect(runs?.querySelector(".mj_SpawnDetail_value")).toBeNull();
+        expect(runs?.querySelector(".mj_SpawnDetail_fallback")?.textContent).toBe("opus");
+    });
+
+    it("shows no fallback chip when the ask named a model", async () => {
+        rendered = await renderClient(
+            signedInClient({
+                events: [spawnCardEvent({ model: "fable", fallback_model: "opus", fallback_reason: "fable_limit" })],
+            }),
+        );
+
+        expect(rendered.container.querySelector(".mj_SpawnDetail_fallback")).toBeNull();
+        expect(rendered.container.querySelector(".mj_SpawnDetail_runs .mj_SpawnDetail_value")?.textContent).toBe(
+            "fable",
+        );
+    });
+
     it("falls back to the first line of the task when topic is absent", async () => {
         rendered = await renderClient(
             signedInClient({ events: [spawnCardEvent({ topic: undefined, task: "Line one\nLine two" })] }),

@@ -2038,6 +2038,20 @@ describe("MatronJournalClient notices and user settings", () => {
         expect(client.getSnapshot().userSettings).toEqual({ notices: true, auto_approve_coordinator_spawns: true });
     });
 
+    it("keeps the home zone across settings frames with missing or unusable names", async () => {
+        const { client, state } = makeClient();
+        const internal = state as SettingsInternals;
+        const read = () => client.getSnapshot().userSettings?.time_zone;
+        const update = (change: Record<string, unknown>) =>
+            internal.handleFrame({ kind: "control", op: "settings", settings: { notices: true, ...change } });
+        await update({ time_zone: null });
+        expect(read()).toBeNull();
+        for (const change of [{ time_zone: "Europe/Berlin" }, {}, { time_zone: 42 }, { time_zone: "Unknown/Zone" }]) {
+            await update(change);
+            expect(read()).toBe("Europe/Berlin");
+        }
+    });
+
     it("applies the settings control frame live and ignores a malformed one", async () => {
         const { client, state } = makeClient({ userSettings: { notices: true } });
         const internal = state as SettingsInternals;
@@ -2066,11 +2080,15 @@ describe("MatronJournalClient notices and user settings", () => {
         await internal.handleReady({
             kind: "control",
             op: "hello_ok",
-            settings: { notices: false, auto_approve_coordinator_spawns: false },
+            settings: { notices: false, auto_approve_coordinator_spawns: false, time_zone: "UTC" },
         });
         await flush();
 
-        expect(client.getSnapshot().userSettings).toEqual({ notices: false, auto_approve_coordinator_spawns: false });
+        expect(client.getSnapshot().userSettings).toEqual({
+            notices: false,
+            auto_approve_coordinator_spawns: false,
+            time_zone: "UTC",
+        });
         expect(internal.api.items).toHaveBeenCalledWith({ state: "open", limit: 500 });
         expect(client.getSnapshot().inboxItems).toHaveLength(1);
     });
