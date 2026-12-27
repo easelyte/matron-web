@@ -463,6 +463,11 @@ Please see LICENSE files in the repository root for full details.
     padding-inline-end: calc(var(--mn-subs-width) + var(--matron-space-2) - var(--matron-space-3));
 }
 
+/* Beside badges the count ends inside the text column, so the line reserves its full width. */
+[data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow_subs_besideBadges) .mn_ChatRow_meta {
+    padding-inline-end: calc(var(--mn-subs-width) + var(--matron-space-2));
+}
+
 /* When the side is taller than a short, preview-less text stack, align its last line
    to the bottom too, without adding height to the row. */
 [data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow_subs_noPreview) .mn_ChatRow_text {

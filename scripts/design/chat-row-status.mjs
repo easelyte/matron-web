@@ -106,6 +106,11 @@ try {
                             probe.remove();
                             return value;
                         };
+                        const textRight = (node) => {
+                            const range = document.createRange();
+                            range.selectNodeContents(node);
+                            return range.getBoundingClientRect().right;
+                        };
                         return {
                             height: el.getBoundingClientRect().height,
                             rowTop: el.getBoundingClientRect().top,
@@ -137,6 +142,7 @@ try {
                             badgeChildren: badges ? [...badges.children].map((n) => n.className) : [],
                             time: bounds(get("time")),
                             count: bounds(sub),
+                            countTextRight: sub && textRight(sub),
                             sibling: sub?.parentElement === el.parentElement && !el.contains(sub),
                             preview: Boolean(get("preview")),
                             last: bounds(last),
@@ -215,8 +221,8 @@ try {
                             assert(actual.count.right <= actual.badges.left, "count does not cover badges");
                         } else {
                             assert(
-                                near(actual.count.right, (actual.badges || actual.time).right),
-                                "right edge aligned to badges/time",
+                                near(actual.countTextRight, (actual.badges || actual.time).right, 0.5),
+                                "count ends on the badges' and time's right edge",
                             );
                         }
                         assert(
