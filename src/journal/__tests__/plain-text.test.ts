@@ -70,6 +70,12 @@ describe("rowPreviewText (list rows)", () => {
         ["#12 is next", "#12 is next"],
         ["© Example notes", "© Example notes"],
         ["👍", "👍"],
+        ["1️⃣ Review the notes", "Review the notes"],
+        ["↔\uFE0E Sync the notes", "↔\uFE0E Sync the notes"],
+        [
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+        ],
         ["", ""],
     ])("reads %j as %j", (source, expected) => {
         expect(rowPreviewText(source)).toBe(expected);
