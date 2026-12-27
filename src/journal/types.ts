@@ -983,6 +983,7 @@ export interface ClientState {
     autoArchiveError?: string;
     /** The last failed save of the display mode (the value has already reverted). */
     displayModeError?: string;
+    /** The last failed save of the home time zone. */
     timeZoneError?: string;
     /** The last failed save of the Coordinator spawn auto-approval setting. */
     spawnApprovalError?: string;

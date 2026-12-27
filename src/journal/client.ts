@@ -64,6 +64,7 @@ import {
     type TapTarget,
 } from "./passkeys";
 import type { Routine, RoutineDraft } from "./routines";
+import { isValidZone } from "./date-format";
 import { newestOwnMessageSeq } from "./jump-to-message";
 import { VoiceNoteLookups } from "./voice-note-lookups";
 import { othersLinkMessage, parseOwnTrackerUrl, parseTrackerLinkPath, type TrackerLinkPath } from "./link-path";
@@ -8573,7 +8574,8 @@ const zeroSettingGens = (): Record<keyof UserSettings, number> =>
 /** The label of a notice's one-tap answer; the journal closes the notice when it is tapped. */
 const SEEN_ACTION = "Seen";
 
-/** Settings views carry a boolean `notices`; optional fields are read when present and valid. */
+/** GET/PATCH /settings or a settings frame. Only a boolean `notices` may flip the switch.
+ *  Older journals omit optional fields, so a missing key leaves its last known value alone. */
 function parseUserSettings(raw: unknown): UserSettings | null {
     if (typeof raw !== "object" || raw === null) return null;
     const {
@@ -8589,7 +8591,7 @@ function parseUserSettings(raw: unknown): UserSettings | null {
         notices,
         // Present but unknown reads as quiet; absent keeps whatever is already known.
         ...("display_mode" in raw ? { display_mode: parseDisplayMode(mode) } : {}),
-        ...(zone === null || typeof zone === "string" ? { time_zone: zone } : {}),
+        ...(zone === null || isValidZone(zone) ? { time_zone: zone } : {}),
         ...(typeof spawns === "boolean" ? { auto_approve_coordinator_spawns: spawns } : {}),
         ...(typeof days === "number" && Number.isInteger(days) && days >= 0 ? { auto_archive_days: days } : {}),
         ...(avatar === null || (typeof avatar === "string" && avatar.trim()) ? { coordinator_avatar: avatar } : {}),

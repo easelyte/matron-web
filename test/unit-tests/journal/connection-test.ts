@@ -60,22 +60,25 @@ describe("JournalConnection RPC transport", () => {
         internal.socket = { readyState: WebSocket.OPEN, send } as unknown as WebSocket;
         const options = new Intl.DateTimeFormat().resolvedOptions();
         const zone = jest.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
-        const message = { op: "send", text: "hello" };
+        const message = { op: "send", payload: { body: "hello" } };
         zone.mockReturnValue({ ...options, timeZone: "UTC" });
         connection.send(message);
         zone.mockReturnValue({ ...options, timeZone: "Asia/Tokyo" });
         connection.send(message);
         connection.send({ op: "prompt_reply" });
         connection.send({ op: "read" });
-        zone.mockReturnValue({ ...options, timeZone: undefined as unknown as string });
-        connection.send(message);
+        zone.mockReturnValue({ ...options, timeZone: "+05:00" });
+        expect(connection.send(message)).toBe(true);
+        zone.mockImplementation(() => {
+            throw new Error("Zone unavailable");
+        });
         connection.send({ op: "prompt_reply" });
         expect(send.mock.calls.map(([body]) => JSON.parse(body))).toEqual([
             { ...message, tz: "UTC" },
             { ...message, tz: "Asia/Tokyo" },
             { op: "prompt_reply", tz: "Asia/Tokyo" },
             { op: "read" },
-            { op: "send", text: "hello" },
+            { op: "send", payload: { body: "hello" } },
             { op: "prompt_reply" },
         ]);
     });

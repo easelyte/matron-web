@@ -14,19 +14,10 @@ Please see LICENSE files in the repository root for full details.
  * any request goes out (the journal answers a bare 400 for every one of them).
  */
 
-import { dateTimeFormat, deviceTimeZone } from "./date-format";
+import { dateTimeFormat, deviceTimeZone, isValidZone } from "./date-format";
 import { formatRelativeTime } from "./tracker/format";
 
-/** A named IANA zone this browser knows; the journal refuses bare offsets such as "+05:00". */
-export function isValidZone(name: unknown): name is string {
-    if (typeof name !== "string" || name.length > 64 || /^[+-]/.test(name) || !/[a-z]/i.test(name)) return false;
-    try {
-        new Intl.DateTimeFormat(undefined, { timeZone: name });
-        return true;
-    } catch {
-        return false;
-    }
-}
+export { isValidZone };
 
 export type RoutineTriggerKind = "context_over" | "stalled" | "disk_under" | "allowance_expiring";
 
@@ -464,7 +455,7 @@ export function isValidRoutineName(name: string): boolean {
 }
 
 export function routineDefaultZone(home?: string | null): string {
-    return [home, deviceTimeZone()].find(isValidZone) ?? RoutineRules.defaultZone;
+    return isValidZone(home) ? home : (deviceTimeZone() ?? RoutineRules.defaultZone);
 }
 
 /**
@@ -568,8 +559,9 @@ export function routineFormError(
         return `The prompt can be at most ${RoutineRules.promptMaxLength} characters.`;
     }
     if (draft.schedule !== undefined) {
-        if (draft.tz !== storedZone && !isValidZone(draft.tz))
+        if (draft.tz !== storedZone && !isValidZone(draft.tz)) {
             return `"${draft.tz}" is not a time zone. Use a name such as ${routineDefaultZone(home)}.`;
+        }
         const problem = routineScheduleError(draft.schedule);
         if (problem) return problem;
     }

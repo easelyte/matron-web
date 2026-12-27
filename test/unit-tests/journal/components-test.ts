@@ -4873,6 +4873,49 @@ describe("conversation timestamp midnight invalidation", () => {
         }
     });
 
+    it("updates a mounted sidebar clock when the device changes zone during the day", async () => {
+        const at = new Date(2026, 6, 1, 12).getTime();
+        jest.setSystemTime(at);
+        const offset = jest.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(0);
+        const Format = Intl.DateTimeFormat;
+        let zone = "UTC";
+        const format = jest
+            .spyOn(Intl, "DateTimeFormat")
+            .mockImplementation((locale, options) => new Format(locale, { timeZone: zone, ...options }));
+        try {
+            favoriteStore.write(SESSION, new Set([CONVERSATION.id]));
+            const client = signedInWithRooms([{ ...CONVERSATION, created_at: at, last_ts: at }]);
+            internals(client).state = { ...client.getSnapshot(), selectedConversationId: undefined };
+            rendered = await renderClient(client);
+            const label = () => rendered!.container.querySelector(".mj_ConversationListTime")!.textContent;
+            const clock = () =>
+                new Format(undefined, { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(at);
+            await act(async () => {
+                window.dispatchEvent(new Event("focus"));
+            });
+            expect(label()).toBe(clock());
+            zone = "Europe/London";
+            await act(async () => {
+                document.dispatchEvent(new Event("visibilitychange"));
+            });
+            expect(label()).toBe(clock());
+            offset.mockReturnValue(-60);
+            const before = format.mock.calls.length;
+            await act(async () => {
+                window.dispatchEvent(new Event("focus"));
+            });
+            expect(format.mock.calls.length).toBeGreaterThan(before);
+            zone = "Asia/Tokyo";
+            await act(async () => {
+                jest.advanceTimersByTime(60_000);
+            });
+            expect(label()).toBe(clock());
+        } finally {
+            format.mockRestore();
+            offset.mockRestore();
+        }
+    });
+
     it("reclassifies at midnight, re-arms each day, and clears its timer on unmount", async () => {
         const lastTimestamp = Date.now();
         favoriteStore.write(SESSION, new Set([CONVERSATION.id]));

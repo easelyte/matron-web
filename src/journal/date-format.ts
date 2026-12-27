@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * `toLocaleDateString`/`toLocaleTimeString` with options build one per call too.
  *
  * A formatter fixes the time zone when it is built, so the key carries the current zone: the UTC
- * offset, read on every call, and the zone's name, re-read at most once a minute because reading
+ * offset, read on every call, and the zone's name, normally re-read once a minute because reading
  * it builds a formatter. After the machine's zone changes (travel, a DST switch) the next call, or
  * one within the minute when the new zone has the same offset, builds a fresh formatter.
  */
@@ -21,12 +21,23 @@ const cache = new Map<string, Intl.DateTimeFormat>();
 const ZONE_RECHECK_MS = 60_000;
 let zone = { name: "", checkedAt: -Infinity };
 
-/** The device's own zone. The journal checks the name, so it is not validated here. */
+/** Read afresh for each send. A missing or invalid zone must never prevent delivery. */
 export function deviceTimeZone(): string | undefined {
     try {
-        return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const name = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return isValidZone(name) ? name : undefined;
     } catch {
         return undefined;
+    }
+}
+
+export function isValidZone(name: unknown): name is string {
+    if (typeof name !== "string" || name.length > 64 || /^[+-]/.test(name) || !/[a-z]/i.test(name)) return false;
+    try {
+        new Intl.DateTimeFormat(undefined, { timeZone: name });
+        return true;
+    } catch {
+        return false;
     }
 }
 

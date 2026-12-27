@@ -2154,10 +2154,11 @@ if (trackerMode === "inbox" || trackerMode === "item") {
                 ],
             };
         }
-        // ?consent=waiting|missing|started|elsewhere: a spawn consent item with the ask's card
-        // answerable inside it, its card not synced yet, started (closed, with the outcome), or
-        // closed with no outcome here (answered on another device). Approve never settles, so a
-        // click shows the sending state.
+        // ?consent=waiting|fallback|missing|started|elsewhere: a spawn consent item with the ask's
+        // card answerable inside it, the same onto a box that is out of Fable (it starts on the
+        // fallback model), its card not synced yet, started (closed, with the outcome), or closed
+        // with no outcome here (answered on another device). Approve never settles, so a click
+        // shows the sending state.
         const consentParam = fixtureParams.get("consent");
         if (consentParam) {
             const closed = consentParam === "started" || consentParam === "elsewhere";
@@ -2212,7 +2213,9 @@ if (trackerMode === "inbox" || trackerMode === "item") {
                     topic: "Run the suite and fix flakes",
                     task: "Run the full test suite on box-a, find the three flaky tests in the sync module and fix them.\nOpen a pull request with the fixes.",
                     agent: "claude",
-                    model: "opus",
+                    ...(consentParam === "fallback"
+                        ? { fallback_model: "opus", fallback_reason: "fable_limit" }
+                        : { model: "opus" }),
                     effort: "high",
                     effort_source: "box_default",
                 },

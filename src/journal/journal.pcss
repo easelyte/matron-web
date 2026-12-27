@@ -3124,6 +3124,23 @@ li.mj_AttachmentChip_error {
     color: var(--mj-color-text-primary);
 }
 
+/* What will run, then the fallback model's chip, which drops to its own line on a narrow card. */
+.mj_SpawnDetail_runsValues {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mj-space-1x) var(--mj-space-2x);
+    min-width: 0;
+}
+
+.mj_SpawnDetail_fallback {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--mj-color-usage-medium) 18%, transparent);
+    color: var(--mj-color-text-primary);
+    padding: 0 var(--mj-space-2x);
+    font: 500 12px/20px var(--mj-font-family-ui);
+}
+
 .mj_SpawnTask {
     margin: 0;
     max-height: 220px;
