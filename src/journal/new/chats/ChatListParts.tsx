@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * keeps the state and the rules and hands them in.
  */
 
-import { snippetText } from "../../plain-text";
+import { rowPreviewText } from "../../plain-text";
 import React from "react";
 
 import { conversationBox } from "../../boxes";
@@ -97,7 +97,7 @@ export function ChatRow({
     const missionName =
         snapshotTitle !== rowTitle && (missionNum || (!room && !pin && !coordinator)) ? snapshotTitle : "";
     const previewText =
-        pin && !missionName && snapshotTitle && snapshotTitle !== rowTitle ? snapshotTitle : snippetText(preview);
+        pin && !missionName && snapshotTitle && snapshotTitle !== rowTitle ? snapshotTitle : rowPreviewText(preview);
     const hasPreview = Boolean(previewText);
     const hasMeta = Boolean(boxName || missionName || agent || (subagentCount > 0 && !hasPreview));
     const pinEmoji = pin?.emoji.trim();

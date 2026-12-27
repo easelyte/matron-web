@@ -1865,6 +1865,10 @@ function mountChats(): void {
             session_state: i === 4 || i === 8 ? "done" : i === 0 || i === 5 || i === 6 || i === 7 ? "running" : "idle",
             agent_device_name: "box-a",
         }));
+        rows[0].snippet = "↪️ Your assistant will see this after its current step.";
+        rows[2].snippet = "⏳ Waiting. Your assistant is busy.";
+        rows[3].snippet = "The notes are ready 🎉 for review.";
+        rows[4].snippet = "📌 New task: Review the notes";
         const longBox = "box-a-extraordinarily-long-build-and-review-workspace-with-a-very-long-name";
         const longModel = "model-a-extraordinarily-long-experimental-review-model-with-a-very-long-name";
         for (const row of rows.slice(5, 7)) {
