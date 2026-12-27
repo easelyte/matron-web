@@ -1,5 +1,5 @@
 {
-    "build_sha256": "555eb8da385800b7ee0a2121d48b711353254d92d66a724c4931e9df0df1b9bd",
+    "build_sha256": "fa2158c2ca3f022bdda8d6f25ffc9ea88055e2442b5db1e015c453c4233ee54b",
     "format": 1,
     "screens": {
         "chats": {
@@ -32,7 +32,7 @@
                         "statusOrder": ["state", "box", "separator", "mission"]
                     },
                     "chat-subagent-count": {
-                        "countPosition": [0, 0.008],
+                        "countPosition": [6, 0.008],
                         "fontSize": 11,
                         "fontWeight": 400,
                         "height": 18,
@@ -107,7 +107,7 @@
                         "statusOrder": ["state", "box", "separator", "mission"]
                     },
                     "chat-subagent-count": {
-                        "countPosition": [0, 0.008],
+                        "countPosition": [6, 0.008],
                         "fontSize": 11,
                         "fontWeight": 400,
                         "height": 18,
@@ -184,7 +184,7 @@
                         "statusOrder": ["state", "box", "separator", "mission"]
                     },
                     "chat-subagent-count": {
-                        "countPosition": [0, 0.008],
+                        "countPosition": [6, 0.008],
                         "fontSize": 11,
                         "fontWeight": 400,
                         "height": 18,
@@ -256,7 +256,7 @@
                         "statusOrder": ["state", "box", "separator", "mission"]
                     },
                     "chat-subagent-count": {
-                        "countPosition": [0, 0.008],
+                        "countPosition": [6, 0.008],
                         "fontSize": 11,
                         "fontWeight": 400,
                         "height": 18,
