@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { chatRowTitle, newRawChatTitle } from "../chats/titles";
-import { snippetText } from "../../plain-text";
+import { rowPreviewText } from "../../plain-text";
 import { snippetBeyondTitle } from "../../tracker/SearchPage";
 import type {
     Conversation,
@@ -134,7 +134,7 @@ export function conversationRow(conversation: Conversation, coordinatorId?: stri
         key: `conversation:${conversation.id}`,
         icon: "chat",
         title: { plain: chatRowTitle(conversation, undefined, conversation.id === coordinatorId) },
-        meta: conversation.snippet ? { plain: snippetText(conversation.snippet) } : null,
+        meta: conversation.snippet ? { plain: rowPreviewText(conversation.snippet) } : null,
         why: null,
         target: { kind: "conversation", id: conversation.id },
     };

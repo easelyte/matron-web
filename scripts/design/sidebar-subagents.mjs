@@ -55,6 +55,35 @@ try {
                     "equal row height",
                 );
                 check(Math.abs(next.y - plain.y) <= 1, "next row position");
+                const previews = await page.locator(".mn_ChatRow").evaluateAll((rows) =>
+                    rows.flatMap((el) => {
+                        const preview = el.querySelector(".mn_ChatRow_preview");
+                        if (!preview) return [];
+                        const range = document.createRange();
+                        range.selectNodeContents(preview);
+                        const title = el.querySelector(".mn_ChatRow_titleLabel").getBoundingClientRect();
+                        const glyph = el.querySelector(".mn_ChatRow_glyph");
+                        return {
+                            text: preview.textContent,
+                            offset:
+                                range.getBoundingClientRect().left -
+                                (glyph ?? el.querySelector(".mn_ChatRow_title")).getBoundingClientRect().left,
+                            titleShown: title.width > 0,
+                            height: preview.getBoundingClientRect().height,
+                        };
+                    }),
+                );
+                check(
+                    previews.length > 5 &&
+                        previews.every((p) => p.titleShown && Math.abs(p.offset) <= 0.5) &&
+                        previews.every((p) => !/^\p{Extended_Pictographic}/u.test(p.text)),
+                    "previews start on the title's left edge, without a leading emoji",
+                );
+                check(
+                    previews.some((p) => p.text.includes("🎉")) &&
+                        previews.every((p) => Math.abs(p.height - previews[0].height) <= 0.1),
+                    "an emoji inside a preview keeps the line height",
+                );
                 for (const name of ["Long metadata", "Long metadata with helpers"]) {
                     const longRow = row(name);
                     check(
@@ -181,7 +210,10 @@ try {
                     check(near(metrics.gap, 2), "2px icon/count gap");
                     check(near(metrics.inset, 6), "6px end inset");
                     const time = await parent.locator(".mn_ChatRow_time").boundingBox();
-                    check(near(b.x + b.width, time.x + time.width), "button aligned to time");
+                    check(
+                        Math.abs(b.x + b.width - metrics.inset - time.x - time.width) <= 0.5,
+                        "count ends on the time's right edge",
+                    );
                     check(
                         near((await parent.boundingBox()).height, width === 390 ? 73.89 : 71.28),
                         "drawing row height",
@@ -190,7 +222,7 @@ try {
                     const badges = await parent.locator(".mn_ChatRow_badges").boundingBox();
                     const preview = await parent.locator(".mn_ChatRow_preview").boundingBox();
                     check(
-                        Math.abs(b.x + b.width - badges.x - badges.width) <= 1 &&
+                        Math.abs(b.x + b.width - metrics.inset - badges.x - badges.width) <= 1 &&
                             Math.abs(b.y + b.height / 2 - preview.y - preview.height / 2) <= 1,
                         "right end of preview line",
                     );

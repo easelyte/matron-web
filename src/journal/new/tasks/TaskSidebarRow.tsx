@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
-import { snippetText } from "../../plain-text";
+import { rowPreviewText } from "../../plain-text";
 import { contributorWords, itemProvenance, itemStatusText, kindLabel, needsApprovalKey } from "../../tracker/format";
 import { inlineRefsToText } from "../../tracker/inline-attachments";
 import type { TrackerItem } from "../../types";
@@ -64,7 +64,7 @@ export const TaskSidebarRow = React.memo(function TaskSidebarRow({
         by,
         itemStatusText(item),
         row.time,
-        snippetText(row.latestMessage),
+        rowPreviewText(row.latestMessage),
         row.box,
         row.comments && `${row.comments} comments`,
         row.mission,

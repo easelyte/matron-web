@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React from "react";
 
 import { ProjectsIcon } from "../../icons";
-import { snippetText } from "../../plain-text";
+import { rowPreviewText } from "../../plain-text";
 import { KindGlyph, PillButton } from "../primitives/primitives";
 import type { ForYouRow } from "./model";
 import "./for-you-row.pcss";
@@ -57,7 +57,7 @@ export const ItemListRow = React.memo(function ItemListRow({
                     <span className="mn_FyRow_title">{row.title}</span>
                     <span className="mn_FyRow_time">{row.time}</span>
                 </span>
-                <span className="mn_FyRow_summary">{snippetText(row.latestMessage)}</span>
+                <span className="mn_FyRow_summary">{rowPreviewText(row.latestMessage)}</span>
                 <span className="mn_FyRow_metadata">
                     <span className="mn_FyRow_meta">
                         <span className="mn_FyRow_num">#{row.num}</span>

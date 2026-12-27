@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { snippetText } from "../plain-text";
+import { rowPreviewText, snippetText } from "../plain-text";
 
 describe("snippetText (sidebar previews)", () => {
     it("reads as prose: bold, code, links and headings lose their markers", () => {
@@ -50,5 +50,28 @@ describe("Markdown list previews", () => {
         ["**long**\n".repeat(10000), "long ".repeat(10000).trim()],
     ])("flattens case %#", (source, expected) => {
         expect(snippetText(source)).toBe(expected);
+    });
+});
+
+describe("rowPreviewText (list rows)", () => {
+    it.each([
+        [
+            "↪️ Your assistant will see this after its current step.",
+            "Your assistant will see this after its current step.",
+        ],
+        ["⏳ Waiting. Your assistant is busy.", "Waiting. Your assistant is busy."],
+        ["📌 New task #12: Review the notes", "New task #12: Review the notes"],
+        ["🗜️ **Compacting** this chat", "Compacting this chat"],
+        ["✅🎉 Done", "Done"],
+        ["👩🏽‍💻 At the desk", "At the desk"],
+        ["🇫🇷 Paris notes", "Paris notes"],
+        ["The notes are ready 🎉 for review", "The notes are ready 🎉 for review"],
+        ["2 of 3 done", "2 of 3 done"],
+        ["#12 is next", "#12 is next"],
+        ["© Example notes", "© Example notes"],
+        ["👍", "👍"],
+        ["", ""],
+    ])("reads %j as %j", (source, expected) => {
+        expect(rowPreviewText(source)).toBe(expected);
     });
 });
