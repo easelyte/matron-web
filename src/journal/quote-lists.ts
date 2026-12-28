@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { useSyncExternalStore } from "react";
-import { MAX_QUOTES, type Quote, type QuotedSend, quoteLists } from "./quote-reply";
+import { MAX_QUOTES, type MessageQuote, type Quote, type QuotedSend, quoteLists } from "./quote-reply";
 
 /** A whole message quotes at most this many characters; a selected passage quotes as selected. */
 export const WHOLE_MESSAGE_CHARS = 280;
@@ -26,10 +26,15 @@ export function quoteExcerpt(text: string, max: number): string {
         .replace(/[^\S\n]+\n/g, "\n")
         .replace(/\n{3,}/g, "\n\n")
         .trim();
+    return clipPassage(clean, max);
+}
+
+/** Documents retain the selected whitespace, even across several blank lines. */
+export function clipPassage(clean: string, max: number): string {
     if (clean.length <= max) return clean;
     const cut = clean.slice(0, max);
     const space = cut.search(/\s\S*$/);
-    return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, "")}…`;
+    return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:\uD800-\uDBFF]+$/, "")}…`;
 }
 
 /** The link to a message the agent can read: its conversation and its sequence number. */
@@ -46,8 +51,8 @@ const BARE_URL = /(?:https?:\/\/|www\.)[^\s<>]+/gi;
  * ASCII punctuation be backslash-escaped, so all of it is, outside bare web addresses (which link,
  * as they did in the message). Leading spaces go, so an indent never turns into a code block.
  */
-export function escapeQuoteLine(line: string): string {
-    const text = line.trim();
+export function escapeQuoteLine(line: string, preserveWhitespace = false): string {
+    const text = preserveWhitespace ? line : line.trim();
     // `>` as an entity: right after an address a backslash would join the link, an entity does not.
     const escape = (part: string): string =>
         part.replace(/[!-/:-@[-`{-~]/g, (char) => (char === ">" ? "&gt;" : `\\${char}`));
@@ -68,7 +73,7 @@ const linkText = (text: string): string =>
         .trim();
 
 /** A quote's markdown block: the linked attribution, a blank quote line, the escaped text. */
-function quoteBlock(quote: Omit<Quote, "key" | "block">): string {
+function quoteBlock(quote: Omit<MessageQuote, "key" | "block">): string {
     const lines = quote.text.split("\n").map((line) => (line.trim() ? `> ${escapeQuoteLine(line)}` : ">"));
     const head = `> [${linkText(`${quote.author}, ${quote.time}`)}](${quoteLink(quote.convoId, quote.seq)})`;
     return [head, ">", ...lines].join("\n");
@@ -83,7 +88,9 @@ export function joinQuoted(quotes: readonly Quote[], body: string): string {
 /** The message text a send carries (joinQuoted), by its older name. */
 export const formatQuotedMessage = joinQuoted;
 
-export function makeQuote(fields: Omit<Quote, "key" | "text" | "block"> & { text: string }): Quote | null {
+export function makeQuote(
+    fields: Omit<MessageQuote, "key" | "text" | "block"> & { text: string },
+): MessageQuote | null {
     const text = quoteExcerpt(fields.text, fields.passage ? PASSAGE_CHARS : WHOLE_MESSAGE_CHARS);
     if (!text) return null;
     const quote = { ...fields, text };

@@ -9,6 +9,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { ChatDocs } from "../new/docs/context";
+import { documentQuote, markdownFile } from "../new/docs/document";
+import { addQuote, resetQuotesForTests } from "../quote-lists";
+import { quotedSend } from "../quote-reply";
 import DocsPanel from "../new/docs/panel";
 import { noneDocsSource, type DocSummary } from "../new/docs/source";
 
@@ -80,6 +83,7 @@ it("renders safe Markdown, reuses the active version and scopes delete conflicts
     try {
         await act(async () => root.render(<DocsPanel docs={docs} narrow={false} onTrackerLink={onTrackerLink} />));
         expect(getVersion).toHaveBeenCalledWith("trip", "packing", 2, expect.any(AbortSignal));
+        expect(container.querySelector<HTMLButtonElement>('[aria-label="Download document"]')?.disabled).toBe(false);
         expect(container.querySelector("h1")?.textContent).toBe("Packing plan");
         expect(container.querySelector("h2")?.textContent).toBe("Road trip");
         expect(container.querySelectorAll('input[type="checkbox"][disabled]')).toHaveLength(2);
@@ -139,5 +143,36 @@ it("renders safe Markdown, reuses the active version and scopes delete conflicts
     } finally {
         await act(async () => root.unmount());
         container.remove();
+    }
+});
+
+it("exports UTF-8 Markdown with a single title and a safe filename", () => {
+    const file = (title: string, markdown: string) => markdownFile({ title, markdown });
+    expect(file("Été / 旅行", "## List")).toEqual({ filename: "Été _ 旅行.md", body: "# Été / 旅行\n\n## List" });
+    for (const body of ["# Trip\nText", "\n# Trip ###\r\nText", "Trip\n====\nText"])
+        expect(file("Trip", body).body).toBe(body);
+    expect(file("..", "").filename).toBe("Document.md");
+    expect(file("CON", "").filename).toBe("_CON.md");
+    expect(file("🧳".repeat(90), "").filename.length).toBeLessThan(128);
+});
+
+it("keeps the document reference and escaped selection through a failed queue and retry", () => {
+    const summary = { id: "plan", title: "Trip", version: 2 };
+    const make = (text: string) => documentQuote(summary, "draft", "chat", "Bag", text);
+    resetQuotesForTests();
+    try {
+        const first = make("A *pair*\n\n> [link](file)");
+        expect(first.block).toBe("> Trip · v2 · Bag\n>\n> A \\*pair\\*\n>\n> &gt; \\[link\\]\\(file\\)");
+        expect(make("x".repeat(1998) + "🎒xyz").text).toBe("x".repeat(1998) + "…");
+        expect(make("a  b\n\n\n c").text).toBe("a  b\n\n\n c");
+        addQuote(first);
+        const failed = quotedSend("draft", "Why?");
+        expect(failed.text).toBe(first.block + "\n\nWhy?");
+        const retry = quotedSend("draft", "Why?");
+        expect(retry.text).toBe(failed.text);
+        retry.drop();
+        expect(quotedSend("draft", "Next").text).toBe("Next");
+    } finally {
+        resetQuotesForTests();
     }
 });

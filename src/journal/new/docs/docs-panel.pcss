@@ -187,14 +187,26 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-[data-look="new"] .mn_DocsDelete {
-    margin-inline-start: auto;
+[data-look="new"] .mn_DocsPanel_version > span {
+    margin-inline-end: auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_DocsAction {
     background: transparent;
     color: inherit;
     border: 0;
     font: inherit;
     padding: var(--matron-space-3);
     cursor: pointer;
+}
+
+[data-look="new"] .mn_DocsAction:disabled {
+    opacity: var(--matron-opacity-disabled-ratio);
+    cursor: default;
 }
 
 [data-look="new"] .mn_DocsPanel_version button {

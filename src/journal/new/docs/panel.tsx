@@ -27,9 +27,11 @@ export default function DocsPanel({
     narrow,
     onTrackerLink,
     host,
+    writable = false,
 }: {
     docs: ChatDocs;
     narrow: boolean;
+    writable?: boolean;
     host?: RefObject<HTMLElement | null>;
     onTrackerLink?: TrackerLinkHandler;
 }) {
@@ -41,6 +43,7 @@ export default function DocsPanel({
     const open = selected !== undefined;
     const [deleting, setDeleting] = useState<"confirm" | "pending" | "failed">();
     const [stale, setStale] = useState(false);
+    const [download, setDownload] = useState<{ summary: DocSummary; save: () => void }>();
     const deleteButton = useRef<HTMLButtonElement>(null);
     useLayoutEffect(() => setStale(false), [selected?.id]);
     const [attempt, retry] = useState(0);
@@ -183,8 +186,18 @@ export default function DocsPanel({
                     )}
                 </span>
                 <button
+                    className="mn_DocsAction"
+                    type="button"
+                    aria-label="Download document"
+                    title="Download Markdown"
+                    disabled={download?.summary.id !== selected.id || download.summary.version !== selected.version}
+                    onClick={download?.save}
+                >
+                    Download
+                </button>
+                <button
                     ref={deleteButton}
-                    className="mn_DocsDelete"
+                    className="mn_DocsAction"
                     type="button"
                     aria-label="Delete document"
                     onClick={() => setDeleting("confirm")}
@@ -227,7 +240,10 @@ export default function DocsPanel({
             )}
             {Reader ? (
                 <Reader
-                    key={selected.id}
+                    key={JSON.stringify([selected.id, selected.version])}
+                    onDownload={setDownload}
+                    ask={writable && !deleting ? docs : undefined}
+                    host={host}
                     source={source}
                     conversationId={conversationId}
                     summary={selected}

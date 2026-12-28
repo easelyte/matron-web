@@ -2197,15 +2197,17 @@ function mountChats(): void {
         );
     }
     // Opt-in send fixture: a long chat whose composer appends the sent message, and a reply on demand.
-    if (params.has("stay")) {
-        const events: JournalEvent[] = Array.from({ length: 64 }, (_, index) => ({
-            seq: index + 1,
-            convo_id: selected,
-            ts: CHATS_DEMO_NOW - (64 - index) * 1000,
-            sender: index % 2 ? "agent:ash" : "user:alice",
-            type: "text",
-            payload: { body: index % 2 ? "The example is ready for review." : "Please check the next example." },
-        }));
+    if (params.has("stay") || docsHome) {
+        const events: JournalEvent[] = docsHome
+            ? [...state.events]
+            : Array.from({ length: 64 }, (_, index) => ({
+                  seq: index + 1,
+                  convo_id: selected,
+                  ts: CHATS_DEMO_NOW - (64 - index) * 1000,
+                  sender: index % 2 ? "agent:ash" : "user:alice",
+                  type: "text",
+                  payload: { body: index % 2 ? "The example is ready for review." : "Please check the next example." },
+              }));
         state.events = [...events];
         const patch = (changes: Partial<ClientState>): void =>
             (client as unknown as { patch(p: Partial<ClientState>): void }).patch(changes);

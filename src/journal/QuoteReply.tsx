@@ -19,18 +19,17 @@ Please see LICENSE files in the repository root for full details.
  * The floating controls and swipes resolve their events from the rendered rows (`[data-event-id]`).
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CloseIcon } from "./icons";
 import { ReplyIcon } from "./reply-icon";
 import type { ChatsSkin } from "./chats-look";
-import { clampToViewport } from "./context-menu";
+import { SelectionChip } from "./SelectionChip";
 import { type Feedback, useFeedback } from "./feedback";
 import { markdownToPlainText } from "./markdown";
 import { addQuote, makeQuote, removeQuote, useQuotes } from "./quote-lists";
 import { MAX_QUOTES, quoteDraftKey, quoteLists } from "./quote-reply";
 import { formatMessageTime } from "./room-sender";
 import { asString, displaySender, type JournalEvent, type Session } from "./types";
-import "./quote-reply.pcss";
 
 /** The text messages a quote can come from. */
 export function quotableEvent(event: JournalEvent | undefined): event is JournalEvent {
@@ -238,24 +237,6 @@ export function QuoteReplyLayer({
             document.removeEventListener("selectionchange", onChange);
         };
     }, [readSelection]);
-    const selectionRef = useRef<HTMLDivElement>(null);
-    // Keep the button on screen once its width is known.
-    useLayoutEffect(() => {
-        const button = selectionRef.current;
-        if (!button || !selection) return;
-        const width = button.offsetWidth;
-        const height = button.offsetHeight;
-        const { left, top } = clampToViewport(
-            selection.left - width / 2,
-            selection.below ? selection.top + 6 : selection.top - height - 6,
-            width,
-            height,
-            window.innerWidth,
-            window.innerHeight,
-        );
-        button.style.left = `${left}px`;
-        button.style.top = `${top}px`;
-    }, [selection]);
 
     // ---- a swipe right on a touch screen. Touch events, so the page can keep the gesture from the
     // scroller once it reads as sideways; a mostly vertical move stays a scroll.
@@ -350,39 +331,25 @@ export function QuoteReplyLayer({
                 </button>
             )}
             {selection && (
-                // The message menu's look (a one-item menu), so it needs no styles of its own.
-                <div
-                    ref={selectionRef}
-                    className="mj_HeaderMenu mj_QuoteReplySelection"
-                    data-look={newLook ? "new" : undefined}
-                    role="toolbar"
-                    aria-label="Selected text"
-                >
-                    <button
-                        type="button"
-                        className="mj_ConversationMenu_item"
-                        aria-label="Reply with the selected text"
-                        // Keep the selection while the button is pressed.
-                        onPointerDown={(pointer) => pointer.preventDefault()}
-                        onMouseDown={(mouse) => mouse.preventDefault()}
-                        onClick={() => {
-                            // What is selected now, not what was when the button appeared: it must
-                            // still be the same message of the same chat.
-                            const live = readSelection();
-                            setSelection(undefined);
-                            const event =
-                                live && live.seq === selection.seq && live.convoId === selection.convoId
-                                    ? eventIn(live)
-                                    : undefined;
-                            if (!event || !live) return;
-                            document.getSelection()?.removeAllRanges();
-                            onQuote(event, live.text);
-                        }}
-                    >
-                        <ReplyIcon aria-hidden />
-                        <span>Reply</span>
-                    </button>
-                </div>
+                <SelectionChip
+                    selection={selection}
+                    newLook={newLook}
+                    action="Reply"
+                    label="Reply with the selected text"
+                    onClick={() => {
+                        // What is selected now, not what was when the button appeared: it must
+                        // still be the same message of the same chat.
+                        const live = readSelection();
+                        setSelection(undefined);
+                        const event =
+                            live && live.seq === selection.seq && live.convoId === selection.convoId
+                                ? eventIn(live)
+                                : undefined;
+                        if (!event || !live) return;
+                        document.getSelection()?.removeAllRanges();
+                        onQuote(event, live.text);
+                    }}
+                />
             )}
             {swipe && (
                 <span

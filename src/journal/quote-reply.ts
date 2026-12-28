@@ -40,18 +40,20 @@ export interface Quote {
     /** The list it belongs to: the account and the conversation (quoteDraftKey). */
     draft: string;
     convoId: string;
-    seq: number;
-    /** Who wrote the message, as the sent text names them. */
-    author: string;
-    /** Who wrote it, as the chip shows it ("You" for your own messages). */
+    /** Source shown in the chip ("You" for your own messages). */
     label: string;
-    /** When it was written, as the timeline shows it. */
+    /** Message time or document version and section. */
     time: string;
     /** The quoted text: the passage, or the start of the whole message. */
     text: string;
     passage: boolean;
     /** The quote as the sent text carries it: its markdown quote block (quote-lists.ts). */
     block: string;
+}
+
+export interface MessageQuote extends Quote {
+    seq: number;
+    author: string;
 }
 
 export const MAX_QUOTES = 3;

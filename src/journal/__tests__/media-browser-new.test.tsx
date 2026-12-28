@@ -416,7 +416,9 @@ it.each(["back", "delete"])("keeps phone navigation and focus in the chat after 
             expect(container.querySelector(".mn_DocsPanel")).toBeNull();
             expect(client.getSnapshot().selectedConversationId).toBe("c1");
         } else {
-            await act(async () => container.querySelector<HTMLButtonElement>(".mn_DocsDelete")!.click());
+            await act(async () =>
+                container.querySelector<HTMLButtonElement>('.mn_DocsAction[aria-label="Delete document"]')!.click(),
+            );
             await act(async () =>
                 document.querySelector<HTMLButtonElement>(".mn_DocsConfirm .mn_PillButton_danger")!.click(),
             );
