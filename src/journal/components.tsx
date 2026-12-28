@@ -127,6 +127,7 @@ import {
     NewWelcomeScreen,
     PinDialog,
     GoToNumberDialog,
+    MarkdownPreviewPanel,
     preloadSignedInSkins,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
@@ -295,7 +296,6 @@ import { ActivityDots } from "./tracker/working";
 import {
     isPreviewableMarkdown,
     MarkdownPreviewContext,
-    MarkdownPreviewPanel,
     useMarkdownPreview,
     useMarkdownPreviewPanel,
 } from "./markdown-preview";

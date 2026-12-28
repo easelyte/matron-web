@@ -32,6 +32,7 @@ import { getLook, lookAttribute, useLook } from "./look";
 import type { SignInView } from "./new/signin/types";
 import "./new/signin/signin-frame.pcss";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
+import { PREVIEW_ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
 type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").ConnectedSettingsSheet>;
@@ -339,6 +340,50 @@ const NewGoToNumberDialog = deferred<GoToNumberDialogProps>(
 export function GoToNumberDialog(props: GoToNumberDialogProps): React.ReactElement {
     const Dialog = useLook("shell") === "new" ? NewGoToNumberDialog : CurrentGoToNumberDialog;
     return <Dialog {...props} />;
+}
+
+type MarkdownPreviewPanelProps = ComponentProps<typeof import("./markdown-preview-panel").MarkdownPreviewPanel>;
+
+export const MarkdownPreviewPanel = deferred<MarkdownPreviewPanelProps>(
+    () => import("./markdown-preview-panel").then((module) => module.MarkdownPreviewPanel),
+    (props, failed) => <MarkdownPreviewFrame {...props} failed={failed} />,
+);
+
+/** The preview's header, with its close button: on a phone the panel covers the whole view. */
+function MarkdownPreviewFrame({
+    target,
+    onClose,
+    failed,
+}: MarkdownPreviewPanelProps & { failed: boolean }): React.ReactElement {
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent): void => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            if (document.querySelector(PREVIEW_ESCAPE_OWNERS)) return;
+            event.preventDefault();
+            onClose();
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [onClose]);
+    return (
+        <aside className="mj_MdPreview" aria-label={`Preview of ${target.name}`} aria-busy={!failed}>
+            <header className="mj_MdPreview_header">
+                <span className="mj_MdPreview_name">{target.name}</span>
+                <div className="mj_MdPreview_actions">
+                    <button type="button" className="mj_MdPreview_close" aria-label="Close preview" onClick={onClose}>
+                        <CloseIcon aria-hidden />
+                    </button>
+                </div>
+            </header>
+            <div className="mj_MdPreview_body">
+                {failed ? (
+                    <p className="mj_DeferredFailed" role="alert">
+                        {LOAD_FAILED}
+                    </p>
+                ) : null}
+            </div>
+        </aside>
+    );
 }
 
 export const ChatTasksPane = deferred<ChatTasksPaneProps>(
