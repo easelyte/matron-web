@@ -498,6 +498,30 @@ test("shows a faithful legacy target", () => {
 });
 
 test.each([
+    ["pattern", "\u00a0", "\\u00a0"],
+    ["path", "\u2009", "\\u2009"],
+    ["glob", "\u3000", "\\u3000"],
+])("shows the raw input when a search's %s contains the unusual space %j", (field, space, escaped) => {
+    const ask = event(2, "prompt", {
+        options: permissionOptions,
+        permission: { tool: "Grep", input: { pattern: "foo", [field]: `foo${space}in${space}src` } },
+    });
+    expect(permissionCardDetails(ask)).toMatchObject({
+        target: "",
+        details: expect.stringContaining(`foo${escaped}in${escaped}src`),
+        showRaw: true,
+    });
+});
+
+test("still names a file whose path contains an unusual space", () => {
+    const ask = event(2, "prompt", {
+        options: permissionOptions,
+        permission: { tool: "Read", input: { file_path: "my\u00a0notes.md" } },
+    });
+    expect(permissionCardDetails(ask)).toMatchObject({ target: "my\u00a0notes.md", showRaw: false });
+});
+
+test.each([
     ["no\rtes.md", "no\\rtes.md"],
     ["no\ntes.md", "no\\ntes.md"],
     ["no\u0085tes.md", "no\\u0085tes.md"],
