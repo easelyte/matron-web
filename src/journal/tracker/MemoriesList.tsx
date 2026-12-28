@@ -16,6 +16,7 @@ import React from "react";
 import type { Memory, MemoryType } from "../types";
 import { formatRelativeTime, oneLine } from "./format";
 import { memoryScope, scopeSummary } from "./memory-scope";
+import "./memories-list.pcss";
 
 export function memoryTypeLabel(type: MemoryType): string {
     switch (type) {

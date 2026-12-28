@@ -15,6 +15,7 @@ import { formatSampleAge } from "./status";
 import type { DeviceDTO, NewSessionOffer, StartOption, StartSessionPicks } from "./types";
 import { useFocusTrap } from "./use-focus-trap";
 import { useMinuteClock } from "./use-minute-clock";
+import "./new-session-sheet.pcss";
 
 type SheetState =
     | { step: "loading-agents" }

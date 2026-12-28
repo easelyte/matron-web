@@ -31,6 +31,7 @@ import {
 import { MarkdownPreviewContext, type MarkdownPreviewContextValue, useMarkdownPreview } from "./markdown-preview";
 import { formatRelativeTime } from "./tracker/format";
 import { ChatDocsContext } from "./new/docs/context";
+import "./media-browser.pcss";
 
 export type MediaBrowserTab = "media" | "files" | "links" | "docs";
 const TABS: readonly { id: MediaBrowserTab; label: string }[] = [

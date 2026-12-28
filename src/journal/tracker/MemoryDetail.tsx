@@ -55,6 +55,7 @@ export {
     NO_PLACES_ERROR,
     SOME_SESSIONS_FOOTER,
 } from "./memory-draft";
+import "./memory-detail.pcss";
 
 const NO_SUGGESTIONS: ScopeSuggestions = { box: [], repo: [] };
 

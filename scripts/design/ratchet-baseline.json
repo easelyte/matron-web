@@ -27,13 +27,33 @@
         "colour": 0,
         "spacing": 13
     },
+    "src/journal/event-source-sheet.pcss": {
+        "colour": 0,
+        "spacing": 20
+    },
+    "src/journal/find-in-chat.pcss": {
+        "colour": 0,
+        "spacing": 3
+    },
     "src/journal/journal.pcss": {
-        "colour": 5,
-        "spacing": 263
+        "colour": 4,
+        "spacing": 228
+    },
+    "src/journal/media-browser.pcss": {
+        "colour": 0,
+        "spacing": 5
+    },
+    "src/journal/media-viewer-panel.pcss": {
+        "colour": 1,
+        "spacing": 0
     },
     "src/journal/mobile.pcss": {
         "colour": 0,
         "spacing": 4
+    },
+    "src/journal/new-session-sheet.pcss": {
+        "colour": 0,
+        "spacing": 7
     },
     "src/journal/number-lookup.tsx": {
         "colour": 1,
@@ -56,8 +76,24 @@
         "spacing": 0
     },
     "src/journal/tracker.pcss": {
-        "colour": 2,
-        "spacing": 74
+        "colour": 0,
+        "spacing": 42
+    },
+    "src/journal/tracker/item-detail-body.pcss": {
+        "colour": 0,
+        "spacing": 12
+    },
+    "src/journal/tracker/memories-list.pcss": {
+        "colour": 1,
+        "spacing": 10
+    },
+    "src/journal/tracker/memory-detail.pcss": {
+        "colour": 1,
+        "spacing": 9
+    },
+    "src/journal/tracker/mission-detail.pcss": {
+        "colour": 0,
+        "spacing": 1
     },
     "src/journal/tracker/projects.pcss": {
         "colour": 8,
