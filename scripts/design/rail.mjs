@@ -80,12 +80,12 @@ const SELECTORS = {
         glyph: ".mj_NavRail_icon > svg",
         label: ".mj_NavRail_label",
         badge: ".mj_NavRail_badge, .mn_ShellBadge",
-        // Amber: an entry's needs-you count (every entry's but Chats' and the
-        // Coordinator's unread), and an avatar's top-left count.
+        // Amber: an entry's needs-you count (every entry's but the Coordinator's
+        // unread), and an avatar's top-left count.
         needs: [
             ".mj_NavRail_badge_needs",
             ".mn_RailPin_needs",
-            '.mj_NavRail_entry:not([data-nav="conversations"]):not([data-nav="coordinator"]) > .mj_NavRail_icon > .mj_NavRail_badge',
+            '.mj_NavRail_entry:not([data-nav="coordinator"]) > .mj_NavRail_icon > .mj_NavRail_badge',
         ].join(", "),
         open: '.mn_RailPin[data-open="true"]',
         running: ".mn_RailPin_running",
@@ -594,6 +594,10 @@ async function responsiveRail(browser, base, width, theme, installed, outDir) {
         const tabShown = await tabBar.isVisible();
         if (railShown !== !phone || tabShown !== phone)
             problems.push(`rail visible=${railShown}, tab bar visible=${tabShown}`);
+        const chats = phone ? tabBar.locator('[data-tab="chats"]') : rail.locator('[data-nav="conversations"]');
+        if (!(await chats.isVisible()) || (await chats.getAttribute("aria-label")) !== "Chats")
+            problems.push("missing Chats button with a plain accessible name");
+        if (await chats.locator(".mj_NavRail_badge, .mn_ShellBadge").count()) problems.push("unexpected Chats badge");
         if (phone || !railShown) return problems;
         const railWidth = (await rail.boundingBox()).width;
         if (Math.abs(railWidth - 82) > 1) problems.push(`rail width ${railWidth} (want 82)`);
@@ -618,7 +622,6 @@ async function responsiveRail(browser, base, width, theme, installed, outDir) {
             "Ops, 4 unread, working",
             "Projects, 1 need you",
             "For you, 4 need you",
-            "Chats, 10 unread",
         ]) {
             if (!tiles.some((tile) => tile.name === name && tile.badges.length))
                 problems.push(`missing badge role: ${name}`);

@@ -133,40 +133,14 @@ describe("NavRail", () => {
         expect(entry("conversations").getAttribute("aria-current")).toBe("page");
     });
 
-    it("badges Conversations with the unread total, excluding archived rows", async () => {
-        await render(
-            signedInClient(
-                [
-                    convo("c1", { unread_count: 3, read_up_to_seq: 2 }),
-                    convo("c2", { unread_count: 2, read_up_to_seq: 3 }),
-                    convo("c3"),
-                ],
-                ["c2"],
-            ),
-        );
-        expect(entry("conversations").querySelector(".mj_NavRail_badge")?.textContent).toBe("3");
-        expect(entry("conversations").getAttribute("aria-label")).toBe("Conversations, 3 unread");
-        expect(entry("projects").querySelector(".mj_NavRail_badge")).toBeNull();
-    });
-
-    it("badges Conversations with the number of chats with unread in Quiet", async () => {
-        await render(
-            signedInClient(
-                [
-                    convo("c1", { unread_count: 3, read_up_to_seq: 2 }),
-                    convo("c2", { unread_count: 2, read_up_to_seq: 3 }),
-                    convo("c3", { unread_count: 4, read_up_to_seq: 1 }),
-                ],
-                ["c2"],
-                "quiet",
-            ),
-        );
-        expect(entry("conversations").querySelector(".mj_NavRail_badge")?.textContent).toBe("2");
-        expect(entry("conversations").getAttribute("aria-label")).toBe("Conversations, 2 unread");
+    it.each(["standard", "quiet"] as const)("keeps Conversations plain with unread chats in %s mode", async (mode) => {
+        await render(signedInClient([convo("c1", { unread_count: 3, read_up_to_seq: 2 })], [], mode));
+        expect(entry("conversations").querySelector(".mj_NavRail_badge")).toBeNull();
+        expect(entry("conversations").getAttribute("aria-label")).toBe("Conversations");
     });
 
     it("badges For you with the open items awaiting the user", async () => {
-        const client = signedInClient([convo("c1")]);
+        const client = signedInClient([convo("c1", { unread_count: 2 })]);
         (client as unknown as { state: ClientState }).state.inboxItems = [
             trackerItem({ id: "it_1", num: 1, kind: "question", awaiting: "user" }),
             trackerItem({ id: "it_2", num: 2, kind: "notice", awaiting: "user" }),

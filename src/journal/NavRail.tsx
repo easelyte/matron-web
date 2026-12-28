@@ -32,6 +32,8 @@ import {
 
 export type NavKey = "search" | "projects" | "decisions" | "conversations" | "memories" | "ops";
 
+export type NavCounts = Partial<Record<Exclude<NavKey, "conversations">, number>>;
+
 /** Width of the rail in CSS px; the list panel's resizer subtracts it. */
 export const NAV_RAIL_WIDTH = 72;
 
@@ -39,16 +41,14 @@ const ENTRIES: ReadonlyArray<{
     key: NavKey;
     label: string;
     Icon: (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
-    /** Noun for the badge in the accessible name: "3 unread" / "3 need you". */
-    countNoun: string;
 }> = [
-    { key: "projects", label: "Projects", Icon: ProjectsIcon, countNoun: "need you" },
+    { key: "projects", label: "Projects", Icon: ProjectsIcon },
     // "For you" (was "Decisions"): questions, things to read and secret requests. The key stays.
-    { key: "decisions", label: "For you", Icon: DecisionsIcon, countNoun: "need you" },
-    { key: "conversations", label: "Conversations", Icon: ConversationsIcon, countNoun: "unread" },
-    { key: "memories", label: "Memories", Icon: MemoriesIcon, countNoun: "need you" },
+    { key: "decisions", label: "For you", Icon: DecisionsIcon },
+    { key: "conversations", label: "Conversations", Icon: ConversationsIcon },
+    { key: "memories", label: "Memories", Icon: MemoriesIcon },
     // Host health and usage.
-    { key: "ops", label: "Ops", Icon: PulseIcon, countNoun: "" },
+    { key: "ops", label: "Ops", Icon: PulseIcon },
 ];
 
 /** A rail entry's keyboard shortcut: shown in its tooltip ("⌥3") and named for assistive tech ("Alt+3"). */
@@ -115,7 +115,7 @@ export function NavRail({
     active: NavKey | "settings";
     /** Per-entry label overrides (the new frame calls Conversations "Chats"). */
     labels?: Partial<Record<NavKey, string>>;
-    counts: Partial<Record<NavKey, number>>;
+    counts: NavCounts;
     onSelect: (key: NavKey) => void;
     coordinator?: NavRailCoordinator;
     footer?: React.ReactNode;
@@ -167,12 +167,12 @@ export function NavRail({
                 </button>
             )}
             {pins}
-            {ENTRIES.map(({ key, label: defaultLabel, Icon, countNoun }) => {
+            {ENTRIES.map(({ key, label: defaultLabel, Icon }) => {
                 const label = labels?.[key] ?? defaultLabel;
-                const count = counts[key] ?? 0;
+                const count = key === "conversations" ? 0 : (counts[key] ?? 0);
                 // The Coordinator's conversation is under Conversations, but its own entry is current.
                 const selected = key === active && !(key === "conversations" && coordinator?.selected);
-                const name = count > 0 ? `${label}, ${count} ${countNoun}` : label;
+                const name = count > 0 ? `${label}, ${count} need you` : label;
                 const hint = entryHint(shortcuts ? name : label, shortcuts?.[key]);
                 const Glyph = icons?.[key] ?? Icon;
                 return (
