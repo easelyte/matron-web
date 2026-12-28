@@ -22,7 +22,7 @@ import {
 import { permissionCardDetails, plainNotice, runningLabel, slowTool } from "../new/chats/event-labels";
 import { QuietFold } from "../new/chats/SystemCards";
 import { assembleTurns } from "../turn-assembly";
-import type { JournalEvent } from "../types";
+import type { Conversation, JournalEvent } from "../types";
 
 function event(seq: number, type: string, payload: JournalEvent["payload"]): JournalEvent {
     return { seq, type, payload, convo_id: "example", sender: "agent:alice", ts: seq };
@@ -754,6 +754,44 @@ test("Coordinator Quiet uses causes before the legacy input heuristic", () => {
     expect([...plan.folded.keys()]).toEqual([3, 5, 6, 7, 8, 9, 10, 12, 13, 20, 21]);
     expect(plan.folded.get(9)?.map((row) => row.seq)).toEqual([5, 6, 7, 8, 9, 10]);
     expect(plan.folded.get(12)?.map((row) => row.seq)).toEqual([12, 13]);
+});
+
+test("Coordinator Quiet shows what the agent writes after its own helper reports back", () => {
+    const main = "example";
+    const chat = (id: string, created_at: number, participant_convos?: string[]) =>
+        ({ id, created_at, participant_convos }) as Conversation;
+    const conversations = [
+        chat(main, 1),
+        chat("old-chat", 2),
+        chat("helper-room", 10, [main, "helper"]),
+        chat("helper", 10),
+        chat("peer-room", 10, [main, "old-chat"]),
+        chat("other-room", 10, ["old-chat", "other-helper", main]),
+        chat("other-helper", 11),
+        chat("unknown-room", 10, [main, "not-loaded"]),
+    ];
+    const reply = (seq: number, ...refs: string[]) =>
+        event(seq, "text", { body: "Reply", turn_causes: refs.map((ref) => ({ kind: "room_message", ref })) });
+    const report = event(1, "text", {
+        body: "Report",
+        notice: { kind: "room", summary: "Helper: done" },
+        silent: true,
+    });
+    const transcript = [
+        report,
+        reply(2, "room:helper-room@5"),
+        reply(3, "room:helper-room#message-key"),
+        reply(4, "room:helper-room"),
+        reply(5, "room:peer-room@5", "room:helper-room@6-8"),
+        reply(6, "room:peer-room@5"),
+        reply(7, "room:other-room@5"),
+        reply(8, "room:unknown-room@5"),
+        event(9, "text", { body: "Reply", turn_causes: [{ kind: "routine", ref: "room:helper-room" }] }),
+        event(10, "text", { body: "Reply", turn_causes: [{ kind: "room_message" }] }),
+    ];
+    const plan = coordinatorQuiet(transcript, "alice", false, transcript, undefined, conversations);
+    expect([...plan.folded.keys()]).toEqual([1, 6, 7, 8, 9, 10]);
+    expect([...coordinatorQuiet(transcript, "alice").folded.keys()]).toEqual(transcript.map((row) => row.seq));
 });
 
 test("Coordinator Quiet keeps action cards and actionable failures between folds", () => {
