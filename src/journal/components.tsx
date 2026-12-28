@@ -8137,11 +8137,27 @@ function Timeline({
     const quietPlan = useMemo(
         () =>
             quietCoordinator
-                ? chatsSkin.coordinatorQuiet(transcript, username, batchQuiet, state.events, answeredPromptReplies)
+                ? chatsSkin.coordinatorQuiet(
+                      transcript,
+                      username,
+                      batchQuiet,
+                      state.events,
+                      answeredPromptReplies,
+                      state.conversations,
+                  )
                 : batchQuiet
                   ? chatsSkin.chatQuiet(transcript, state.events, answeredPromptReplies)
                   : undefined,
-        [quietCoordinator, batchQuiet, chatsSkin, transcript, username, state.events, answeredPromptReplies],
+        [
+            quietCoordinator,
+            batchQuiet,
+            chatsSkin,
+            transcript,
+            username,
+            state.events,
+            answeredPromptReplies,
+            state.conversations,
+        ],
     );
     const visibleEvents = quietPlan?.events ?? transcript;
     const timeline = useMemo(

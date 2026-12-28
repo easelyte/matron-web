@@ -18,7 +18,7 @@ import {
     threadRows,
     liveTurnOf,
 } from "../../turn-assembly";
-import { asNumber, asString, isObject, spawnOutcomeKind, type JournalEvent } from "../../types";
+import { asNumber, asString, isObject, spawnOutcomeKind, type Conversation, type JournalEvent } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { groupMediaRows, mediaMessage } from "./media-groups";
 import {
@@ -532,7 +532,9 @@ export function coordinatorQuiet(
     cutBackground = false,
     all: readonly JournalEvent[] = transcript,
     answered?: PromptAnswers,
+    conversations: readonly Conversation[] = [],
 ) {
+    const helpers = helperRooms(conversations, transcript[0]?.convo_id);
     const ownSender = `user:${username}`;
     // A window can start mid-turn, with no preceding input loaded yet.
     let lastInputWasUser = true;
@@ -564,7 +566,7 @@ export function coordinatorQuiet(
         return !(
             own ||
             (cutBackground && operator) ||
-            (reply && (userTurn(event.payload.turn_causes) ?? lastInputWasUser)) ||
+            (reply && (userTurn(event.payload.turn_causes, helpers) ?? lastInputWasUser)) ||
             // A briefing (briefing_publish) is written for the user: never folded, whatever started the turn.
             (reply && !!asString(event.payload.briefing_id)) ||
             event.type === "prompt" ||
@@ -576,14 +578,34 @@ export function coordinatorQuiet(
     return foldBackground(transcript, shouldFold, cutBackground, all, answered);
 }
 
+/**
+ * The rooms where helpers this chat started report back: it owns the room, and a member's chat is
+ * no older than the room, so it was opened for it. A room with an existing chat is not one.
+ */
+function helperRooms(conversations: readonly Conversation[], owner?: string): ReadonlySet<string> {
+    const rooms = conversations.filter((c) => owner && c.participant_convos?.[0] === owner);
+    if (!rooms.length) return new Set();
+    const created = new Map(conversations.map((c) => [c.id, c.created_at]));
+    return new Set(
+        rooms
+            .filter((room) =>
+                room.participant_convos!.some((id) => id !== owner && created.get(id)! >= room.created_at),
+            )
+            .map((room) => room.id),
+    );
+}
+
 // A valid tag takes precedence over position. Older bridges and malformed lists have no tag.
-function userTurn(value: unknown): boolean | undefined {
+// What the agent writes after a helper reports back answers the person's own request.
+function userTurn(value: unknown, helpers: ReadonlySet<string>): boolean | undefined {
     if (!Array.isArray(value)) return;
     let tagged: boolean | undefined;
     for (const entry of value.slice(0, 16)) {
         const kind: unknown = entry?.kind;
         if (typeof kind !== "string" || !kind.length || kind.length > 64) continue;
         if (kind === "user_message" || kind === "item_reply" || kind === "item_tap") return true;
+        // `room:<id>`, then `@<seqs>` or `#<message key>` when known.
+        if (kind === "room_message" && helpers.has(/^room:([^@#]+)/.exec(asString(entry.ref))?.[1] ?? "")) return true;
         tagged = false;
     }
     return tagged;
