@@ -223,7 +223,9 @@ export function resetDisplay(
         if (!Number.isFinite(ms) || !Number.isFinite(new Date(ms).getTime())) continue;
         return renderReset(ms, now);
     }
-    return fallback ?? "";
+    // Raw text from the bridge, e.g. "Jan 2, 2027, 4am (America/New_York)": the year and the
+    // zone name push a usage row onto a second line.
+    return fallback?.replace(/^(\w+ \d+)(?:, \d{4})?(.+) \(.+\)$/, "$1$2") ?? "";
 }
 
 /**

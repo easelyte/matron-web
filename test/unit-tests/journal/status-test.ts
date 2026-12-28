@@ -138,6 +138,13 @@ describe("journal session status presentation", () => {
         expect(resetDisplay(Number.NaN, "later", now)).toBe("later");
     });
 
+    it("shortens the bridge's own reset text so the row stays on one line", () => {
+        const now = Date.parse("2026-07-15T08:00:00Z");
+        expect(resetDisplay(undefined, "Jan 2, 2027, 4am (America/New_York)", now)).toBe("Jan 2, 4am");
+        expect(resetDisplay(undefined, "Jan 2, 2027 at 4:30pm (UTC)", now)).toBe("Jan 2 at 4:30pm");
+        expect(resetDisplay(undefined, "Jul 20 at 9:59pm (Europe/London)", now)).toBe("Jul 20 at 9:59pm");
+    });
+
     it("prefers the resets_at_ms epoch-ms field over the resets_at ISO string", () => {
         const now = Date.parse("2026-07-15T08:00:00Z");
         const ms = Date.parse("2026-07-15T08:45:00Z"); // → 45m
