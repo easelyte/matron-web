@@ -1939,7 +1939,7 @@ describe("MatronJournalClient notices and user settings", () => {
         await Promise.resolve();
         finish({ notices: false, auto_approve_coordinator_spawns: true });
         await expect(saving).resolves.toBe(true);
-        expect(patchSettings).toHaveBeenCalledWith({ auto_approve_coordinator_spawns: true });
+        expect(patchSettings).toHaveBeenCalledWith({ auto_approve_coordinator_spawns: true }, expect.any(AbortSignal));
         // The save shows only the key it owns; the answer's other keys are recorded as confirmed.
         expect(client.getSnapshot().userSettings).toEqual({ notices: true, auto_approve_coordinator_spawns: true });
 
@@ -1998,7 +1998,7 @@ describe("MatronJournalClient notices and user settings", () => {
 
         await expect(client.patchUserSettings({ auto_approve_coordinator_spawns: true })).resolves.toBe(true);
 
-        expect(patchSettings).toHaveBeenCalledWith({ auto_approve_coordinator_spawns: true });
+        expect(patchSettings).toHaveBeenCalledWith({ auto_approve_coordinator_spawns: true }, expect.any(AbortSignal));
         expect(client.getSnapshot().userSettings).toEqual({
             notices: true,
             auto_archive_days: 30,
@@ -2114,7 +2114,7 @@ describe("MatronJournalClient notices and user settings", () => {
         await off;
 
         expect(patchSettings.mock.calls).toEqual([
-            [{ auto_approve_coordinator_spawns: true }],
+            [{ auto_approve_coordinator_spawns: true }, expect.any(AbortSignal)],
             [{ auto_approve_coordinator_spawns: false }],
         ]);
         expect(client.getSnapshot().userSettings).toBeUndefined();

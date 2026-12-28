@@ -42,6 +42,7 @@ type InviteAskSectionProps = ComponentProps<typeof import("./invite-ask").Invite
 type CoordinatorChooserProps = ComponentProps<typeof import("./CoordinatorSheets").CoordinatorChooserSheet>;
 type RoutinesSheetProps = ComponentProps<typeof import("./CoordinatorSheets").RoutinesSheet>;
 type PinDialogProps = ComponentProps<typeof import("./PinDialogs").PinDialog>;
+type SignOutUnsavedProps = ComponentProps<typeof import("./SignOutPrompt").SignOutUnsavedSheet>;
 type ChatTasksPaneProps = ComponentProps<typeof import("./tracker/ChatTasksPane").ChatTasksPane>;
 type TrackerPaneProps = ComponentProps<typeof import("./tracker/TrackerPane").TrackerPane>;
 type BoxesPageProps = ComponentProps<typeof import("./new/boxes/BoxesPage").BoxesPage>;
@@ -132,6 +133,11 @@ export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
             onClose={props.onClose}
         />
     ),
+);
+
+export const SignOutUnsavedSheet = deferred<SignOutUnsavedProps>(
+    () => import("./SignOutPrompt").then((module) => module.SignOutUnsavedSheet),
+    () => null,
 );
 
 /** The Messages section under the chat list, shown once a search has been sent to the journal. */
