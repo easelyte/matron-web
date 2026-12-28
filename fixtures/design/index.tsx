@@ -28,6 +28,7 @@ Please see LICENSE files in the repository root for full details.
  *                                                          follow the app's own ?look.for-you= switch
  *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
  *   &view=list                                             For you with no item open, at any width
+ *   &detail-spawn=waiting|auto-approved|started|declined|expired|failed    open a spawn approval
  *   &detail-question-body=long|permalink                   long question in For you or through its item URL
  *   &view=chats                                            the Chats list: no tracker view, no chat open
  *   &pins=N                                                N journal pins on the fixture's conversations
@@ -401,7 +402,10 @@ function spawnRequestId(num: number): string {
 }
 
 /** The spawn request behind each fixture approval, as the journal's permission_request event. */
-function stubSpawnRequests(client: MatronJournalClient, data: DesignItems): void {
+function stubSpawnRequests(client: MatronJournalClient, data: DesignItems, state: string | null): void {
+    const automatic = state === "auto-approved";
+    const outcome = automatic ? "started" : state;
+    if (automatic) client.sendMessage = async () => true;
     const byId = new Map(data.items.filter((d) => d.approval).map((d) => [spawnRequestId(d.id), d]));
     client.spawnConsentRows = async (convoId: string, requestId: string) => {
         const d = byId.get(requestId);
@@ -425,7 +429,11 @@ function stubSpawnRequests(client: MatronJournalClient, data: DesignItems): void
                     from_name: a.asker,
                 },
             },
-            outcome: null,
+            outcome:
+                outcome && outcome !== "waiting" ? { outcome, child_convo_id: automatic ? "child" : undefined } : null,
+            coordinatorDecision: automatic
+                ? { kind: "spawn", approved: true, reason: "The task follows the project rules.", askId: requestId }
+                : undefined,
         };
     };
 }
@@ -3224,6 +3232,12 @@ async function mountScreen(): Promise<void> {
         data.items = data.items.filter(({ status }) => status !== "needs-you" && status !== "read");
         st.selected_id = null;
     }
+    const spawnState = screen === "for-you" ? params.get("detail-spawn") : null;
+    const approval = spawnState && data.items.find((item) => item.approval);
+    if (approval) {
+        st.selected_id = approval.id;
+        if (spawnState !== "waiting") approval.status = "done";
+    }
     const questionBody = screen === "for-you" ? params.get("detail-question-body") : null;
     const longQuestion = questionBody === "long" || questionBody === "permalink";
     if (longQuestion) {
@@ -3294,7 +3308,7 @@ async function mountScreen(): Promise<void> {
     }
     const client = new MatronJournalClient();
     stubClient(client);
-    stubSpawnRequests(client, data);
+    stubSpawnRequests(client, data, spawnState);
     if (approvalSetupMode) {
         const enabled = approvalSetupMode !== "no-2fa";
         client.twoFactorStatus = async () => ({

@@ -8,6 +8,55 @@ import assert from "node:assert/strict";
 import { chromium, webkit } from "@playwright/test";
 import { DESIGN, ensureDesign, openPage, readJson, serve } from "./lib.mjs";
 
+async function checkSpawn(browser, platform, width, height, theme) {
+    const { page, context } = await openPage(browser, {
+        viewport: { width, height },
+        device: platform === "iphone" ? { hasTouch: true } : undefined,
+        theme,
+        now: clock.now,
+        url: `${base}/?screen=for-you&state=detail-question&detail-spawn=auto-approved&look.for-you=new&look.shell=new&platform=${platform}&theme=${theme}`,
+    });
+    try {
+        const card = page.locator(".mn_FyDetail .mj_PromptCard_spawn");
+        await card.locator(".mj_CoordinatorBadge_stopButton").waitFor();
+        const { edges, gap } = await card.evaluate((root) => {
+            const rect = (selector) => root.querySelector(selector).getBoundingClientRect();
+            const stop = rect(".mj_CoordinatorBadge_stopButton");
+            const status = rect(".mj_PromptResolved");
+            const edges = [
+                ...Array.from(root.querySelectorAll(".mj_SpawnDetail_label"))
+                    .filter((label) => label.getClientRects().length)
+                    .map((label) => label.getBoundingClientRect().left),
+                rect(".mj_SpawnTask").left,
+                rect(".mj_CoordinatorBadge_line").left,
+                stop.left,
+                rect(".mj_Answered").left,
+            ];
+            return { edges, gap: status.top - stop.bottom };
+        });
+        const label = `${width} ${theme} auto-approved spawn`;
+        assert.ok(Math.max(...edges) - Math.min(...edges) <= 0.5, `${label}: left edges ${edges}, stop gap ${gap}`);
+        assert.ok(gap > 0, `${label}: Stop chat needs space above the divider`);
+        // The icon and dot can supply a flex baseline of their own. Compare the first line of text.
+        const offsets = await page.locator(".mn_FyDetail .mj_TrackerFields_row").evaluateAll((rows) => {
+            const bottom = (cell) => {
+                const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode();
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                return range.getClientRects()[0].bottom;
+            };
+            return rows.map((row) => bottom(row.querySelector("dt")) - bottom(row.querySelector("dd")));
+        });
+        assert.ok(
+            offsets.length >= 2 && offsets.every((offset) => Math.abs(offset) <= 0.5),
+            `${label}: field offsets ${offsets}`,
+        );
+        console.log(`${label}: left ${edges[0]}, stop gap ${gap}`);
+    } finally {
+        await context.close();
+    }
+}
+
 ensureDesign();
 const { clock, selected_id: number } = readJson(`${DESIGN}/fixtures/for-you/state-detail-question.json`);
 const { server, base } = await serve();
@@ -20,6 +69,9 @@ try {
         const phone = platform === "iphone";
         const browser = await (phone ? webkit : chromium).launch();
         try {
+            if (width === 1280 || phone) {
+                for (const theme of ["light", "dark"]) await checkSpawn(browser, platform, width, height, theme);
+            }
             for (const entry of ["long", "permalink"]) {
                 const { page, context } = await openPage(browser, {
                     viewport: { width, height },
