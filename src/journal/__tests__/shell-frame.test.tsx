@@ -371,13 +371,15 @@ describe("leaving Chats for a page that hides the list", () => {
 });
 
 describe("the phone tab bar", () => {
-    it("switches destinations and badges For you and Chats with their counts", async () => {
+    it("switches destinations and badges only For you when chats are unread", async () => {
         setLook("shell", "new");
         const client = signedInClient([convo("c1", { unread_count: 2, read_up_to_seq: 3 })], {
             inboxItems: [trackerItem({ num: 7, state: "open", awaiting: "user" })],
         });
         await render(client);
-        expect(tab("chats").getAttribute("aria-label")).toBe("Chats, 2 unread");
+        expect(tab("chats").querySelector(".mn_ShellBadge")).toBeNull();
+        expect(tab("chats").getAttribute("aria-label")).toBe("Chats");
+        expect(tab("for-you").querySelector(".mn_ShellBadge")?.textContent).toBe("1");
         expect(tab("for-you").getAttribute("aria-label")).toBe("For you, 1 need you");
         await act(async () => tab("for-you").click());
         expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "inbox" });
@@ -658,7 +660,7 @@ describe("the rail's shortcut tooltips", () => {
         expect(tip("coordinator")).toBe("Coordinator (Alt+1)");
         expect(tip("projects")).toBe("Projects (Alt+2)");
         expect(tip("decisions")).toBe("For you (Alt+3)");
-        expect(tip("conversations")).toBe("Chats, 2 unread (Alt+4)");
+        expect(tip("conversations")).toBe("Chats (Alt+4)");
         expect(tip("memories")).toBe("Memories (Alt+5)");
         // The Ops page's boxes, named Boxes on the rail, with the box glyph.
         expect(tip("ops")).toBe("Boxes (Alt+6)");
@@ -668,7 +670,7 @@ describe("the rail's shortcut tooltips", () => {
         expect(settings().classList.contains("mj_NavRail_entry")).toBe(true);
         expect(settings().querySelector(".mj_NavRail_label")?.textContent).toBe("Settings");
         expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Alt+3");
-        expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 2 unread");
+        expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats");
         // The key reaches assistive tech once: not in the name, and no title to become a description.
         expect(railEntry("coordinator").getAttribute("aria-label")).toBe("Coordinator");
         expect(railEntry("coordinator").getAttribute("aria-keyshortcuts")).toBe("Alt+1");
@@ -677,7 +679,7 @@ describe("the rail's shortcut tooltips", () => {
         expect(settings().title).toBe("Settings · connected");
     });
 
-    it("includes script posts in the capped Chats unread badge", async () => {
+    it("keeps Chats unbadged with unread messages and script posts", async () => {
         platform("Linux x86_64");
         setLook("shell", "new");
         await render(
@@ -686,9 +688,9 @@ describe("the rail's shortcut tooltips", () => {
                 convo("ch1", { kind: "channel", unread_count: 47 }),
             ]),
         );
-        expect(railEntry("conversations").querySelector(".mj_NavRail_badge")?.textContent).toBe("99+");
-        expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 170 unread");
-        expect(tip("conversations")).toBe("Chats, 170 unread (Alt+4)");
+        expect(railEntry("conversations").querySelector(".mj_NavRail_badge")).toBeNull();
+        expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats");
+        expect(tip("conversations")).toBe("Chats (Alt+4)");
     });
 
     it("shows Option digits in a browser tab on a Mac", async () => {

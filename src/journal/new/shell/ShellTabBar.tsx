@@ -17,7 +17,7 @@ Please see LICENSE files in the repository root for full details.
 import { PrototypeIcon } from "../prototype-icon";
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { NavKey } from "../../NavRail";
+import type { NavCounts, NavKey } from "../../NavRail";
 import type { MatronJournalClient } from "../../client";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import {
@@ -45,7 +45,7 @@ export interface ShellTabBarProps {
     tab: ShellTab;
     /** Whether the bar is on screen: its page shows it and the window is phone-wide. */
     visible: boolean;
-    counts: Partial<Record<NavKey, number>>;
+    counts: NavCounts;
     coordinatorUnread: number;
     /** Whether the Coordinator tab is offered (the rail's rule: only with a Coordinator chat or chooser). */
     coordinator: boolean;
@@ -68,7 +68,7 @@ function named(label: string, count: number, noun: string): string {
     return count > 0 ? `${label}, ${count} ${noun}` : label;
 }
 
-type MoreRow = { key: NavKey; label: string; Icon: IconComponent; noun: string; tone: "needs-you" | "unread" };
+type MoreRow = { key: keyof NavCounts; label: string; Icon: IconComponent; noun: string; tone: "needs-you" | "unread" };
 
 const MORE_ROWS: ReadonlyArray<MoreRow> = [
     { key: "projects", label: "Projects", Icon: LayersIcon, noun: "need you", tone: "needs-you" },
@@ -177,17 +177,15 @@ export function ShellTabBar({
         key: ShellTab,
         label: string,
         icon: React.ReactNode,
-        count: number,
-        noun: string,
-        tone: "needs-you" | "unread",
         onClick: () => void,
+        badge?: { count: number; noun: string; tone: "needs-you" | "unread" },
     ): React.ReactElement => (
         <button
             type="button"
             className="mn_ShellTab"
             data-tab={key}
             aria-current={activeTab === key ? "page" : undefined}
-            aria-label={named(label, count, noun)}
+            aria-label={badge ? named(label, badge.count, badge.noun) : label}
             onClick={(event) => {
                 if (pageOpen) event.currentTarget.focus();
                 onClick();
@@ -195,7 +193,7 @@ export function ShellTabBar({
         >
             <span className="mn_ShellTab_icon" aria-hidden="true">
                 {icon}
-                <Badge count={count} tone={tone} />
+                {badge && <Badge count={badge.count} tone={badge.tone} />}
             </span>
             <span className="mn_ShellTab_label" aria-hidden="true">
                 {label}
@@ -260,29 +258,15 @@ export function ShellTabBar({
                             "coordinator",
                             "Coordinator",
                             <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />,
-                            coordinatorUnread,
-                            "unread",
-                            "unread",
                             () => choose(onCoordinator),
+                            { count: coordinatorUnread, noun: "unread", tone: "unread" },
                         )}
-                    {tabButton(
-                        "for-you",
-                        "For you",
-                        <InboxTrayIcon />,
-                        counts.decisions ?? 0,
-                        "need you",
-                        "needs-you",
-                        () => choose(() => onSelect("decisions")),
-                    )}
-                    {tabButton(
-                        "chats",
-                        "Chats",
-                        <ChatBubbleIcon />,
-                        counts.conversations ?? 0,
-                        "unread",
-                        "unread",
-                        () => choose(() => onSelect("conversations")),
-                    )}
+                    {tabButton("for-you", "For you", <InboxTrayIcon />, () => choose(() => onSelect("decisions")), {
+                        count: counts.decisions ?? 0,
+                        noun: "need you",
+                        tone: "needs-you",
+                    })}
+                    {tabButton("chats", "Chats", <ChatBubbleIcon />, () => choose(() => onSelect("conversations")))}
                     <button
                         ref={moreButton}
                         type="button"

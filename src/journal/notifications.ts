@@ -28,7 +28,7 @@ Please see LICENSE files in the repository root for full details.
  * behind.
  *
  * The document title carries the unread total ("(3) Matron") and so does the app badge where
- * the browser has one (navigator.setAppBadge), counted like the nav rail's badge.
+ * the browser supports it (navigator.setAppBadge).
  */
 
 import { JournalApi, JournalApiError } from "./api";
@@ -467,7 +467,7 @@ export function notificationBody(event: JournalEvent): string {
 // ── Unread badge ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * The unread total the nav rail, the title and the app badge show: every conversation's unread
+ * The unread total the title and the app badge show: every conversation's unread
  * count, archived ones excluded; a conversation marked unread by hand counts once.
  */
 export function unreadTotal(
@@ -483,19 +483,6 @@ export function unreadTotal(
 }
 
 const TITLE_COUNT = /^\(\d+\) /;
-
-/** How many chats have something unread (the same chats `unreadTotal` counts, each once). */
-export function unreadChats(
-    conversations: ReadonlyArray<Pick<Conversation, "id" | "unread_count">>,
-    archivedIds: ReadonlySet<string>,
-    unreadOverrideIds: Set<string>,
-): number {
-    return conversations.filter(
-        (conversation) =>
-            !archivedIds.has(conversation.id) &&
-            (conversation.unread_count > 0 || effectiveUnread(conversation, unreadOverrideIds)),
-    ).length;
-}
 
 /** "(3) Matron"; the bare title at zero. */
 export function titleWithUnread(base: string, count: number): string {
