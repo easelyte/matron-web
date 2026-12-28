@@ -22,7 +22,7 @@ import { formatClockTime } from "../../date-format";
 import { buildTrackerMediaCorpus, InlineBody } from "../../tracker/ItemAttachments";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { useMediaViewerState, MediaViewerContext } from "../../media-viewer";
-import { closedStatusLabel, needsApprovalKey, newestActionSet } from "../../tracker/format";
+import { closedStatusLabel, keepsAnswersAfterReply, needsApprovalKey, newestActionSet } from "../../tracker/format";
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
 import { MediaTile } from "./ChatMedia";
 import { TrackerGlyph } from "../../tracker/glyphs";
@@ -121,7 +121,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     const answered =
         sent ??
         (comment
-            ? answeredLabel(comment, detail?.comments ?? [])
+            ? answeredLabel(comment, detail?.comments ?? [], detail?.item)
             : (Array.isArray(marker.chosen_actions) ? marker.chosen_actions.join(", ") : "") ||
               asString(marker.chosen_action) ||
               (payload.by === "user" && !payload.person && payload.action !== "reopened"
@@ -174,7 +174,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
             }
             if (fresh.item.state === "closed") return;
             const target = fresh.comments.find((entry) => entry.id === id);
-            if (target && answeredLabel(target, fresh.comments)) return;
+            if (target && answeredLabel(target, fresh.comments, fresh.item)) return;
             if (label) {
                 if (
                     !target ||
@@ -196,7 +196,11 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                 : await client.postTrackerComment(num, write, retry.current.key);
             if (!mounted.current) return;
             if (outcome.ok) {
-                setSent(label ?? "Replied");
+                if (!label && target?.actions?.length && keepsAnswersAfterReply(fresh.item, target)) {
+                    // The question went; the request itself still waits for a tap.
+                    setDraft("");
+                    setReply(false);
+                } else setSent(label ?? "Replied");
                 retry.current = undefined;
             } else setError("Could not send. Try again.");
         } catch {

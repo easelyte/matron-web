@@ -7,8 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../client";
-import type { TrackerComment } from "../types";
-import { newestActionSet } from "./format";
+import type { TrackerComment, TrackerItem } from "../types";
+import { keepsAnswersAfterReply, newestActionSet } from "./format";
 
 export type ItemDetail = Awaited<ReturnType<MatronJournalClient["readItem"]>>;
 type CachedRead = { revision: string; promise: Promise<ItemDetail>; fetchedAt?: number };
@@ -55,7 +55,11 @@ export function readCardItem(client: MatronJournalClient, num: number, revision:
     return entry.promise;
 }
 
-export function answeredLabel(comment: TrackerComment, thread: readonly TrackerComment[]): string | undefined {
+export function answeredLabel(
+    comment: TrackerComment,
+    thread: readonly TrackerComment[],
+    item?: TrackerItem,
+): string | undefined {
     if (comment.chosen_actions?.length) return comment.chosen_actions.join(", ");
     if (comment.chosen_action) return comment.chosen_action;
     if (comment.retired) return "Replied";
@@ -70,6 +74,7 @@ export function answeredLabel(comment: TrackerComment, thread: readonly TrackerC
                 entry.reply_to === comment.id && entry.author === "user" && !entry.contributor && !entry.attribution,
         );
     if (tap) return tap.selected?.join(", ") || tap.action || "Replied";
+    if (item && comment.actions?.length && keepsAnswersAfterReply(item, comment)) return undefined;
     if (
         later.some(
             (entry) =>
@@ -86,7 +91,8 @@ export function answeredLabel(comment: TrackerComment, thread: readonly TrackerC
 }
 
 export function liveReplyActions(detail: ItemDetail, comment: TrackerComment | undefined) {
-    if (!detail || detail.item.state !== "open" || !comment || answeredLabel(comment, detail.comments)) return;
+    if (!detail || detail.item.state !== "open" || !comment || answeredLabel(comment, detail.comments, detail.item))
+        return;
     const actions = newestActionSet(detail.item, [], detail.comments);
     return actions?.commentId === comment.id ? actions : undefined;
 }

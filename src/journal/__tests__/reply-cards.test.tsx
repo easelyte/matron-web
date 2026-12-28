@@ -102,6 +102,54 @@ test.each(["Approve", "Reply", "Step-up"])("card handles %s through the tracker 
     }
 });
 
+test("a typed question answers an ordinary follow-up, not an approval's", () => {
+    const thread = [question, trackerComment({ author: "user", body: "What is this?" })];
+    expect(answeredLabel(question, thread, item)).toBe("Replied");
+    expect(answeredLabel(question, thread, { ...item, consent: "mission_share" })).toBeUndefined();
+    expect(answeredLabel(question, thread, { ...item, labels: ["consent"] })).toBeUndefined();
+    expect(answeredLabel({ ...question, step_up: true }, thread, item)).toBeUndefined();
+});
+
+test("a card keeps an approval's buttons after a question typed on it", async () => {
+    const client = {
+        subscribe: () => () => undefined,
+        getSnapshot: () => ({}),
+        trackerItemRevision: () => "0:0",
+        readItem: jest.fn().mockResolvedValue({ item: { ...item, consent: "mission_share" }, comments: [question] }),
+        commentItem: jest.fn().mockResolvedValue(true),
+        postTrackerComment: jest.fn().mockResolvedValue({ ok: true }),
+        openTrackerLink: jest.fn(),
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        await act(async () =>
+            root.render(<ReplyCard client={client as unknown as MatronJournalClient} event={cardEvent(41, 1)} />),
+        );
+        const button = (name: string): HTMLButtonElement | undefined =>
+            [...host.querySelectorAll("button")].find((b) => b.textContent === name);
+        await act(async () => button("Reply")!.click());
+        const input = host.querySelector("input")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "What is this?");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => button("Send")!.click());
+        expect(client.postTrackerComment).toHaveBeenCalledTimes(1);
+        expect(host.querySelector("input")).toBeNull();
+        await act(async () => button("Approve")!.click());
+        expect(client.commentItem).toHaveBeenCalledWith(
+            41,
+            { action: "Approve", reply_to: question.id },
+            expect.any(String),
+        );
+    } finally {
+        act(() => root.unmount());
+        host.remove();
+    }
+});
+
 function cardEvent(num: number, seq: number): JournalEvent {
     return {
         seq,
