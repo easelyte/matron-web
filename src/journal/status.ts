@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { dateTimeFormat } from "./date-format";
+import { dateTimeFormat, deviceTimeZone } from "./date-format";
 import { type SessionStatus, type SessionStatusOption } from "./types";
 
 export const EFFORT_CHOICES = [
@@ -223,7 +223,16 @@ export function resetDisplay(
         if (!Number.isFinite(ms) || !Number.isFinite(new Date(ms).getTime())) continue;
         return renderReset(ms, now);
     }
-    return fallback ?? "";
+    // Raw text from the bridge, e.g. "Jan 2, 2027, 4am (America/New_York)", is too long for a
+    // usage row: drop the year, and shorten the zone to its city, or to nothing when it is the
+    // viewer's own (every other reset is shown in local time).
+    return (
+        fallback?.replace(
+            /^(\w+ \d+)(?:, \d{4})?(.+) \((.+)\)$/,
+            (_, day, time, zone) =>
+                day + time + (zone === deviceTimeZone() ? "" : ` ${zone.split("/").pop().replaceAll("_", " ")}`),
+        ) ?? ""
+    );
 }
 
 /**

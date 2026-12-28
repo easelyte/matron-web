@@ -138,6 +138,27 @@ describe("journal session status presentation", () => {
         expect(resetDisplay(Number.NaN, "later", now)).toBe("later");
     });
 
+    describe("with only the bridge's own reset text", () => {
+        const now = Date.parse("2026-12-28T17:00:00Z");
+        const viewerIn = (timeZone: string): void => {
+            const options = new Intl.DateTimeFormat().resolvedOptions();
+            jest.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone });
+        };
+        afterEach(() => jest.restoreAllMocks());
+
+        it("drops the year and the viewer's own zone", () => {
+            viewerIn("America/New_York");
+            expect(resetDisplay(undefined, "Jan 2, 2027, 4am (America/New_York)", now)).toBe("Jan 2, 4am");
+            expect(resetDisplay(undefined, "Jan 2 at 4:30pm (America/New_York)", now)).toBe("Jan 2 at 4:30pm");
+        });
+
+        it("keeps the city of a zone that is not the viewer's", () => {
+            viewerIn("Europe/Paris");
+            expect(resetDisplay(undefined, "Jan 2, 2027, 4am (America/New_York)", now)).toBe("Jan 2, 4am New York");
+            expect(resetDisplay(undefined, "Dec 30 at 9:59pm (UTC)", now)).toBe("Dec 30 at 9:59pm UTC");
+        });
+    });
+
     it("prefers the resets_at_ms epoch-ms field over the resets_at ISO string", () => {
         const now = Date.parse("2026-07-15T08:00:00Z");
         const ms = Date.parse("2026-07-15T08:45:00Z"); // → 45m
