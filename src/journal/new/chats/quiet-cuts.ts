@@ -148,6 +148,22 @@ export interface AskAnswers {
     canStop?: boolean;
 }
 
+const HELPER_TITLE_MAX = 80;
+
+/**
+ * A helper's short name: its topic, else its mission, else the start of its task. A task's first
+ * line is often a whole paragraph of instructions to the helper, so it is cut at a word.
+ */
+function helperTitle(p: JournalEvent["payload"]): string {
+    const named = asString(p.topic).trim() || asString(p.mission_title).trim();
+    if (named) return named;
+    const line = asString(p.task).trim().split("\n", 1)[0].trim();
+    if (line.length <= HELPER_TITLE_MAX) return line || "New chat request";
+    const cut = line.slice(0, HELPER_TITLE_MAX);
+    const space = cut.lastIndexOf(" ");
+    return `${(space > HELPER_TITLE_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, "")}…`;
+}
+
 /**
  * Quiet only: what a spawn or agent-chat ask shows once it is approved (by the Coordinator's
  * standing approval or a tap). `collapse` means it goes into the collapsed background line, with
@@ -184,7 +200,7 @@ export function foldedAsk(
     if (asString(p.kind) !== "agent_spawn") return undefined;
     const outcome = answers.spawnOutcomes.get(asString(p.request_id));
     const kind = outcome ? spawnOutcomeKind(outcome) : undefined;
-    const title = asString(p.topic) || asString(p.task).split("\n", 1)[0] || "New chat request";
+    const title = helperTitle(p);
     if (includeTerminal && (kind === "declined" || kind === "expired")) {
         const status = kind === "declined" ? "Declined" : "Expired";
         return { text: `${status} helper request: ${title}`, collapse: true };

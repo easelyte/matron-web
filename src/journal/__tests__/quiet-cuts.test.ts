@@ -163,6 +163,21 @@ describe("foldedAsk", () => {
         expect(foldedAsk(spawn, { ...none, coordinatorDecisions: decision(spawn, false) })).toBeUndefined();
     });
 
+    test("a spawn without a topic is named by its mission, else by a short start of its task", () => {
+        const long =
+            "Write a one-page brief for a three-photo shoot and save it in an editable document. Give each photo a job.";
+        const text = (payload: JournalEvent["payload"]) => {
+            const row = ev("permission_request", { kind: "agent_spawn", request_id: "r1", topic: "", ...payload });
+            return foldedAsk(row, { ...none, coordinatorDecisions: decision(row, true) })?.text;
+        };
+        expect(text({ task: long, mission_title: "Shoot brief" })).toBe("Assistant · Shoot brief · Approved");
+        expect(text({ task: long })).toBe(
+            "Assistant · Write a one-page brief for a three-photo shoot and save it in an editable… · Approved",
+        );
+        expect(text({ task: "Draw a dog.\nThen a cat." })).toBe("Assistant · Draw a dog. · Approved");
+        expect(text({ task: "x".repeat(200) })).toBe(`Assistant · ${"x".repeat(80)}… · Approved`);
+    });
+
     test("a started spawn folds and opens its room; declined and failed ones keep the card", () => {
         const outcome = (value: string) => new Map([["r1", { outcome: value, room_id: "!child" }]]);
         const started = foldedAsk(spawn, { ...none, spawnOutcomes: outcome("started") });
