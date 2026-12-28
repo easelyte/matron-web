@@ -18,7 +18,7 @@ import { rowPreviewText } from "../plain-text";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
-import { canOpen, NumberSearchResult, parseTrackerNumber } from "../goto-number";
+import { canOpen, NumberSearchResult, parseTrackerNumber } from "../number-lookup";
 import { SEARCH_PLACEHOLDERS, useFittingPlaceholder } from "../fitting-placeholder";
 import { SearchField } from "../search-field";
 import { ConversationsIcon, DecisionsIcon, MemoriesIcon, ProjectsIcon } from "../icons";

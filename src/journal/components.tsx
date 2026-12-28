@@ -107,6 +107,7 @@ import {
     MediaBrowserSheet,
     MessageSearchResults,
     MintedInviteSheet,
+    NumberSearchResult,
     BoxesPage,
     PasskeyPrompt,
     RoutinesSheet,
@@ -133,7 +134,7 @@ import { failedSends, newlyFailed, repliesSince, sentAnnouncement, type SendPoin
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { foldVoiceNotes, isVoiceNote, voiceNotePayloadTranscript, type VoiceNoteFold } from "./voice-note-fold";
 import type { VoiceNoteLookups } from "./voice-note-lookups";
-import { NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
+import { useGoToNumberShortcut } from "./goto-number";
 import { type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
 import { SlashPaletteRow } from "./SlashPaletteRow";
@@ -2070,7 +2071,7 @@ function ConversationListView({
                     </span>
                 )}
                 <div className="mj_ConversationList" data-testid="conversation-list">
-                    <NumberSearchResult client={client} query={query} />
+                    {query && <NumberSearchResult client={client} query={query} />}
                     {/* Active/Favorites render each parent row, then splice
                                         its NON-ARCHIVED subagent children in beneath (indented) —
                                         archiving a child removes it from these tabs. The Archived
