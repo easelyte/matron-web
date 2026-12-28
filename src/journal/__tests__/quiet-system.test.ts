@@ -772,7 +772,11 @@ test("Coordinator Quiet shows what the agent writes after its own helper reports
     ];
     const reply = (seq: number, ...refs: string[]) =>
         event(seq, "text", { body: "Reply", turn_causes: refs.map((ref) => ({ kind: "room_message", ref })) });
-    const report = event(1, "text", { body: "Report", notice: { kind: "room", summary: "Helper: done" }, silent: true });
+    const report = event(1, "text", {
+        body: "Report",
+        notice: { kind: "room", summary: "Helper: done" },
+        silent: true,
+    });
     const transcript = [
         report,
         reply(2, "room:helper-room@5"),
