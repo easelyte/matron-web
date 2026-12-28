@@ -1,0 +1,115 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Styles for NewSessionSheet.tsx, which loads on demand: they arrive with its chunk, not the first load. */
+
+/* An agent row is a card holding two controls side by side: the box itself, and for an
+   offline box a Wake button. The card keeps the list item's border; the box button fills it. */
+.mj_NewSessionSheet [role="listitem"].mj_NewSessionSheet_agentRow {
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    padding: 0;
+    cursor: default;
+}
+
+.mj_NewSessionSheet [role="listitem"].mj_NewSessionSheet_agentRow:hover {
+    background: transparent;
+}
+
+.mj_NewSessionSheet_agent {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    padding: 8px 12px;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.mj_NewSessionSheet_agent:hover:not(:disabled) {
+    background: var(--mj-color-bg-subtle-primary);
+}
+
+.mj_NewSessionSheet_agent:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+/* Outlined secondary, like the upload dialog's Skip. Full strength beside its dimmed row. */
+.mj_NewSessionSheet_wake {
+    flex: 0 0 auto;
+    margin-right: 8px;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+    background: transparent;
+    color: var(--mj-color-text-primary);
+    padding: var(--mj-space-1x) var(--mj-space-3x);
+    font: 500 12.5px/16px var(--mj-font-family-ui);
+    cursor: pointer;
+}
+
+.mj_NewSessionSheet_wake:hover {
+    background: var(--mj-color-bg-subtle-primary);
+}
+
+.mj_NewSessionSheet_agent:focus-visible,
+.mj_NewSessionSheet_wake:focus-visible {
+    outline: 2px solid var(--mj-color-text-action-accent);
+    outline-offset: 2px;
+}
+
+.mj_NewSessionSheet_waking {
+    flex: 0 0 auto;
+    margin-right: 12px;
+}
+
+/* A recent folder: its path, then how long since a session last started there. */
+.mj_NewSessionSheet [role="listitem"].mj_NewSessionSheet_folder {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.mj_NewSessionSheet_folderPath {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    font-family: var(--mj-font-family-mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_NewSessionSheet_folderUsed {
+    flex: 0 0 auto;
+    color: var(--mj-color-text-secondary);
+    font-size: 12px;
+}
+
+/* Agent switch (Claude / Codex): the segmented control at its own width. */
+.mj_NewSessionSheet_agentSwitch {
+    align-self: flex-start;
+}
+
+/* Model and effort pickers side by side, each label above its select. */
+.mj_NewSessionSheet_picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.mj_NewSessionSheet_pick {
+    min-width: 0;
+    flex: 1 1 160px;
+}

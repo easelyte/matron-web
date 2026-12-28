@@ -17,6 +17,7 @@ import type { ChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, SearchIcon } from "./icons";
 import type { ChatSearchState } from "./types";
+import "./find-in-chat.pcss";
 
 /** The bar's "3 of 12" / "No matches" verdict; empty while nothing has been searched yet. */
 export function findPositionLabel(search: ChatSearchState): string {

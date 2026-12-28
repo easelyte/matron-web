@@ -41,6 +41,7 @@ import { MissionsList } from "./MissionsList";
 import { ProjectPage } from "./ProjectPage";
 import { ProjectsDashboard } from "./ProjectsDashboard";
 import { SearchPage } from "./SearchPage";
+import "./tracker-pane.pcss";
 
 // The new Memories screen loads only when its look is on, so the current look never fetches it.
 const MemoriesMount = lazy(() => import("../new/memories/MemoriesMount"));

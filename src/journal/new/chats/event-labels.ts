@@ -43,6 +43,9 @@ function permissionToolName(tool: string, includeAction: boolean): string {
 }
 
 const invisibleInput = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
+// A space that looks like the ordinary one, so " in " in a value could pass for the joining word.
+const oddSpace = /(?! )\p{Zs}/u;
+const unseenInput = new RegExp(`${invisibleInput.source}|${oddSpace.source}`, "gu");
 const fileTools = new Set(["Read", "Write", "Edit", "NotebookEdit"]);
 const pathFields = ["file_path", "path", "notebook_path"];
 
@@ -85,7 +88,9 @@ function permissionTarget(fields: Record<string, unknown>, search: boolean): str
     const { pattern, path, glob } = fields;
     if (
         !plainField(pattern) ||
-        Object.keys(fields).some((key) => !["pattern", "path", "glob"].includes(key) || !plainField(fields[key])) ||
+        Object.entries(fields).some(
+            ([key, value]) => !["pattern", "path", "glob"].includes(key) || !plainField(value) || oddSpace.test(value),
+        ) ||
         patternJoin.test(pattern) ||
         (typeof path === "string" && pathJoin.test(path))
     )
@@ -94,7 +99,7 @@ function permissionTarget(fields: Record<string, unknown>, search: boolean): str
 }
 
 function visibleRawInput(input: string): string {
-    return input.replace(new RegExp(invisibleInput.source, "gu"), (value) =>
+    return input.replace(unseenInput, (value) =>
         value
             .split("")
             .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)

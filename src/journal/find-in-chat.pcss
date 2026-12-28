@@ -1,0 +1,72 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Styles for find-in-chat.tsx, which loads on demand: they arrive with its chunk, not the first load. */
+
+/* Find in chat: a strip over the timeline, under the header and subagent strip. */
+.mj_FindInChat {
+    display: flex;
+    min-width: 0;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    border-bottom: 1px solid var(--mj-color-border-disabled);
+    background: var(--mj-color-bg-canvas-default);
+    padding: 6px 14px;
+}
+
+.mj_FindInChat_input {
+    min-width: 0;
+    flex: 1 1 auto;
+    border: 0;
+    background: transparent;
+    color: var(--mj-color-text-primary);
+    font: inherit;
+    /* The sidebar search field's size. */
+    font-size: 13px;
+    outline: none;
+    padding: 4px 0;
+}
+
+.mj_FindInChat_input::placeholder {
+    color: var(--mj-color-text-placeholder);
+}
+
+.mj_FindInChat_position {
+    min-width: 72px;
+    flex: 0 0 auto;
+    color: var(--mj-color-text-secondary);
+    font-size: var(--mj-font-size-xs);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.mj_FindInChat_button {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--mj-color-text-primary);
+    cursor: pointer;
+    font-size: var(--mj-font-size-md);
+}
+
+.mj_FindInChat_button:hover:not(:disabled) {
+    background: var(--mj-color-bg-subtle-primary);
+}
+
+.mj_FindInChat_button:focus-visible {
+    outline: 2px solid var(--mj-color-icon-accent-primary);
+    outline-offset: 1px;
+}

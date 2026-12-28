@@ -46,6 +46,7 @@ import {
 import { JumpGlyph, MilestoneGlyph, TrackerGlyph } from "./glyphs";
 import { MoveToProjectSheet, moveTargets } from "./ProjectFiling";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
+import "./mission-detail.pcss";
 
 function MilestoneRow({
     milestone,

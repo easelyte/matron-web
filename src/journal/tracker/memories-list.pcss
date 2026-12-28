@@ -1,0 +1,83 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Styles for tracker/MemoriesList.tsx, which loads on demand: they arrive with its chunk, not the first load. */
+
+/* ── Memories (spec 2026-09-27 memories) ─────────────────────────────────────── */
+.mj_TrackerMemoriesHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+}
+
+.mj_TrackerMemoriesHead .mj_TrackerButton {
+    flex: none;
+    white-space: nowrap;
+}
+
+.mj_TrackerMemoryRow {
+    display: flex;
+    width: 100%;
+    gap: 10px;
+    box-sizing: border-box;
+    padding: 6px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.mj_TrackerMemoryRow:hover {
+    background: var(--mj-state-hover);
+}
+
+.mj_TrackerMemoryRow:focus-visible {
+    outline: 2px solid var(--mj-color-text-action-accent);
+    outline-offset: -2px;
+}
+
+.mj_TrackerMemoryRow_main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.mj_TrackerMemoryRow_head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+/* Mac memory row: name in mono 13pt medium, a capsule type chip, 13pt description, 10pt byline. */
+.mj_TrackerMemoryRow_name {
+    font: 500 13px/17px var(--mj-font-family-mono);
+}
+
+.mj_TrackerMemoryRow_type {
+    padding: 1px 6px;
+    border-radius: var(--mj-radius-pill);
+    background: rgb(128 128 128 / 0.15);
+    color: var(--mj-color-text-secondary);
+    font: 500 10px/14px var(--mj-font-family-ui);
+}
+
+.mj_TrackerMemoryRow_desc {
+    font: 400 13px/17px var(--mj-font-family-ui);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_TrackerMemoryRow_meta {
+    font: 400 10px/14px var(--mj-font-family-ui);
+    color: var(--mj-color-text-secondary);
+}

@@ -43,6 +43,7 @@ import {
     useObjectUrl,
     useRenderableObjectUrl,
 } from "./media-viewer";
+import "./media-viewer-panel.pcss";
 
 const mediaMeta = (item: MediaItem): string =>
     [mediaTypeLabel(item), formatMediaSize(item.size)].filter(Boolean).join(" · ");
