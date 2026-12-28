@@ -2019,6 +2019,107 @@ describe("MatronJournalClient notices and user settings", () => {
         expect(client.getSnapshot().userSettingsError).toBeUndefined();
     });
 
+    it("turns spawn auto-approval off at once while another setting is still saving", async () => {
+        const { client, state } = makeClient({
+            userSettings: { notices: true, auto_approve_coordinator_spawns: true },
+        });
+        let answerNotices: (value: unknown) => void = () => undefined;
+        const patchSettings = jest
+            .fn()
+            .mockReturnValueOnce(new Promise((resolve) => (answerNotices = resolve)))
+            .mockResolvedValueOnce({ notices: false, auto_approve_coordinator_spawns: false })
+            .mockRejectedValueOnce(new Error("offline"));
+        (state as SettingsInternals).api = { patchSettings };
+
+        const notices = client.setNoticesSetting(false);
+        await expect(client.patchUserSettings({ auto_approve_coordinator_spawns: false })).resolves.toBe(true);
+        expect(patchSettings.mock.calls).toEqual([[{ notices: false }], [{ auto_approve_coordinator_spawns: false }]]);
+
+        // The slow answer was written before the switch went off: it must not become the value a
+        // failed save goes back to.
+        answerNotices({ notices: false, auto_approve_coordinator_spawns: true });
+        await expect(notices).resolves.toBe(true);
+        await expect(client.patchUserSettings({ auto_approve_coordinator_spawns: true })).resolves.toBe(false);
+        expect(client.getSnapshot().userSettings).toEqual({ notices: false, auto_approve_coordinator_spawns: false });
+    });
+
+    it("saves a change to auto-approval and another setting as one request per queue", async () => {
+        const { client, state } = makeClient({
+            userSettings: { notices: true, auto_approve_coordinator_spawns: true },
+        });
+        const patchSettings = jest
+            .fn()
+            .mockResolvedValueOnce({ notices: true, auto_approve_coordinator_spawns: false })
+            .mockResolvedValueOnce({ notices: false, auto_approve_coordinator_spawns: false })
+            .mockRejectedValueOnce(new Error("offline"));
+        (state as SettingsInternals).api = { patchSettings };
+
+        await expect(
+            client.patchUserSettings({ notices: false, auto_approve_coordinator_spawns: false }),
+        ).resolves.toBe(true);
+        expect(patchSettings.mock.calls).toEqual([[{ auto_approve_coordinator_spawns: false }], [{ notices: false }]]);
+
+        // Both saved values are confirmed: a later save that fails goes back to them.
+        await expect(client.setNoticesSetting(true)).resolves.toBe(false);
+        expect(client.getSnapshot().userSettings).toEqual({ notices: false, auto_approve_coordinator_spawns: false });
+    });
+
+    it("a setting still saving at sign-out neither delays the next session nor sends what waited", async () => {
+        const { client, state } = makeClient({
+            userSettings: { notices: true, auto_approve_coordinator_spawns: true },
+        });
+        let answerOld: (value: unknown) => void = () => undefined;
+        const oldPatch = jest.fn().mockReturnValue(new Promise((resolve) => (answerOld = resolve)));
+        (state as SettingsInternals).api = { patchSettings: oldPatch };
+        const sending = client.patchUserSettings({ auto_approve_coordinator_spawns: false });
+        const waiting = client.patchUserSettings({ auto_approve_coordinator_spawns: true });
+        await flush();
+        expect(oldPatch).toHaveBeenCalledTimes(1);
+
+        await client.logout();
+        const newPatch = jest.fn().mockResolvedValue({ notices: true, auto_approve_coordinator_spawns: false });
+        (state as SettingsInternals).api = { patchSettings: newPatch };
+        state.state = {
+            ...client.getSnapshot(),
+            phase: "signed-in",
+            userSettings: { notices: true, auto_approve_coordinator_spawns: true },
+        };
+        await expect(client.patchUserSettings({ auto_approve_coordinator_spawns: false })).resolves.toBe(true);
+        expect(newPatch).toHaveBeenCalledTimes(1);
+
+        answerOld({ notices: true, auto_approve_coordinator_spawns: false });
+        await sending;
+        await expect(waiting).resolves.toBe(false);
+        expect(oldPatch).toHaveBeenCalledTimes(1);
+        expect(client.getSnapshot().userSettings?.auto_approve_coordinator_spawns).toBe(false);
+    });
+
+    it("still sends a waiting auto-approval off after sign-out", async () => {
+        const { client, state } = makeClient({
+            userSettings: { notices: true, auto_approve_coordinator_spawns: false },
+        });
+        let answerOn: (value: unknown) => void = () => undefined;
+        const patchSettings = jest
+            .fn()
+            .mockReturnValueOnce(new Promise((resolve) => (answerOn = resolve)))
+            .mockResolvedValueOnce({ notices: true, auto_approve_coordinator_spawns: false });
+        (state as SettingsInternals).api = { patchSettings };
+        const on = client.patchUserSettings({ auto_approve_coordinator_spawns: true });
+        const off = client.patchUserSettings({ auto_approve_coordinator_spawns: false });
+        await flush();
+
+        await client.logout();
+        answerOn({ notices: true, auto_approve_coordinator_spawns: true });
+        await on;
+        await off;
+
+        expect(patchSettings.mock.calls).toEqual([
+            [{ auto_approve_coordinator_spawns: true }],
+            [{ auto_approve_coordinator_spawns: false }],
+        ]);
+        expect(client.getSnapshot().userSettings).toBeUndefined();
+    });
+
     it("reads the spawn setting only when it is a boolean, so an older journal leaves it absent", async () => {
         const { client, state } = makeClient({ userSettings: { notices: true } });
         const internal = state as SettingsInternals;
@@ -2091,6 +2192,99 @@ describe("MatronJournalClient notices and user settings", () => {
         });
         expect(internal.api.items).toHaveBeenCalledWith({ state: "open", limit: 500 });
         expect(client.getSnapshot().inboxItems).toHaveLength(1);
+    });
+
+    it("on (re)connect reads the open item and the open mission again", async () => {
+        const { state } = makeClient({
+            trackerView: { open: true, view: "inbox", selectedItemId: 7, selectedMissionId: 5 },
+            trackerItem: { item: item({ num: 7 }), comments: [] },
+            trackerMission: missionDetail({ num: 5 }),
+        });
+        const internal = state as SettingsInternals;
+        internal.database = {
+            outbox: jest.fn().mockResolvedValue([]),
+            conversations: jest.fn().mockResolvedValue([]),
+            cursor: jest.fn().mockResolvedValue(undefined),
+        };
+        internal.connection = { send: jest.fn() };
+        internal.api = {
+            items: jest.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            item: jest.fn().mockResolvedValue({ item: item({ num: 7, title: "Newer" }), comments: [] }),
+            mission: jest.fn().mockResolvedValue(missionDetail({ num: 5 })),
+        };
+
+        await internal.handleReady({ kind: "control", op: "hello_ok" });
+        await flush();
+
+        expect(internal.api.item).toHaveBeenCalledWith(7);
+        expect(internal.api.mission).toHaveBeenCalledWith(5);
+        expect(internal.state.trackerItem?.item.title).toBe("Newer");
+    });
+
+    it("on (re)connect reads the open item and mission again when their last load failed", async () => {
+        const { state } = makeClient({
+            trackerView: { open: true, view: "inbox", selectedItemId: 7, selectedMissionId: 5 },
+            itemLoadError: { id: "7", message: "offline" },
+            missionLoadError: { id: "5", message: "offline" },
+        });
+        const internal = state as SettingsInternals;
+        internal.database = {
+            outbox: jest.fn().mockResolvedValue([]),
+            conversations: jest.fn().mockResolvedValue([]),
+            cursor: jest.fn().mockResolvedValue(undefined),
+        };
+        internal.connection = { send: jest.fn() };
+        internal.api = {
+            items: jest.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            item: jest.fn().mockResolvedValue({ item: item({ num: 7 }), comments: [] }),
+            mission: jest.fn().mockResolvedValue(missionDetail({ num: 5 })),
+        };
+
+        await internal.handleReady({ kind: "control", op: "hello_ok" });
+        await flush();
+
+        expect(internal.api.item).toHaveBeenCalledWith(7);
+        expect(internal.api.mission).toHaveBeenCalledWith(5);
+        expect(internal.state.itemLoadError).toBeUndefined();
+        expect(internal.state.missionLoadError).toBeUndefined();
+    });
+
+    it("on (re)connect reads no item or mission that is not open", async () => {
+        // A detail left from an earlier selection, a closed tracker, and a selection still loading.
+        for (const overrides of [
+            {
+                trackerView: { open: true, view: "inbox" as const, selectedItemId: 8 },
+                trackerItem: { item: item({ num: 7 }), comments: [] },
+            },
+            { trackerItem: { item: item({ num: 7 }), comments: [] }, trackerMission: missionDetail({ num: 5 }) },
+            { trackerView: { open: true, view: "inbox" as const, selectedItemId: 7, selectedMissionId: 5 } },
+            // A failed load of something no longer selected.
+            {
+                trackerView: { open: true, view: "inbox" as const, selectedItemId: 7, selectedMissionId: 5 },
+                itemLoadError: { id: "8", message: "offline" },
+                missionLoadError: { id: "6", message: "offline" },
+            },
+        ]) {
+            const { state } = makeClient(overrides);
+            const internal = state as SettingsInternals;
+            internal.database = {
+                outbox: jest.fn().mockResolvedValue([]),
+                conversations: jest.fn().mockResolvedValue([]),
+                cursor: jest.fn().mockResolvedValue(undefined),
+            };
+            internal.connection = { send: jest.fn() };
+            internal.api = {
+                items: jest.fn().mockResolvedValue({ items: [], next_cursor: null }),
+                item: jest.fn(),
+                mission: jest.fn(),
+            };
+
+            await internal.handleReady({ kind: "control", op: "hello_ok" });
+            await flush();
+
+            expect(internal.api.item).not.toHaveBeenCalled();
+            expect(internal.api.mission).not.toHaveBeenCalled();
+        }
     });
 });
 

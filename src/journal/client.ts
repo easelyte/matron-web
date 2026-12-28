@@ -905,8 +905,9 @@ export class MatronJournalClient {
     private briefingGen = 0;
     private settingsGen = 0;
     // PATCH /settings writes run one at a time, in the order chosen, so the journal ends on the
-    // latest pick even when an earlier request is slow.
-    private settingsWrites: Promise<unknown> = Promise.resolve();
+    // latest pick even when an earlier request is slow. Auto-approval is a safety control, so it has
+    // a queue of its own: no other setting can delay turning it off.
+    private settingsWrites = emptySettingsWrites();
     // The settings as the journal last confirmed them (GET, PATCH answer, frame or hello): what a
     // failed save goes back to, rather than an earlier optimistic value that may never have landed.
     private settingsConfirmed: UserSettings | undefined;
@@ -1300,6 +1301,7 @@ export class MatronJournalClient {
         this.coordinatorConsentWrite = Promise.resolve();
         this.coordinatorTransferWrite = Promise.resolve();
         this.coordinatorOwnBoxWrite = Promise.resolve();
+        this.settingsWrites = emptySettingsWrites();
         this.coordinatorConsentPending = 0;
         this.coordinatorTransferPending = 0;
         this.coordinatorOwnBoxPending = 0;
@@ -3909,26 +3911,41 @@ export class MatronJournalClient {
         if (!api || !previous) return false;
         const gen = this.sessionGen;
         const current = (): boolean => this.api === api && this.sessionGen === gen;
+        const { auto_approve_coordinator_spawns: spawns, ...others } = change;
+        if (spawns !== undefined && Object.keys(others).length) {
+            // One request per queue, so each setting keeps its own order and confirmation.
+            const saved = await Promise.all([
+                this.patchUserSettings({ auto_approve_coordinator_spawns: spawns }),
+                this.patchUserSettings(others),
+            ]);
+            return saved.every(Boolean);
+        }
         ++this.settingsGen;
         const keys = Object.keys(change) as (keyof UserSettings)[];
         const picked = keys.map((key) => ++this.settingsKeyGen[key]);
         const errorKey = SETTING_ERRORS[keys[0]];
         this.patch({ userSettings: { ...previous, ...change }, [errorKey]: undefined });
         let heard = { ...this.settingsHeardGen };
-        const write = this.settingsWrites.then(() => {
-            if (!current()) return;
+        const spawnApproval = "auto_approve_coordinator_spawns" in change;
+        const queue = spawnApproval ? "spawnApproval" : "other";
+        const write = this.settingsWrites[queue].then(() => {
+            // Signed out while this waited its turn: the change belongs to the old session. Turning
+            // auto-approval off still goes out, or an earlier "on" would stay in force.
+            if (!current() && change.auto_approve_coordinator_spawns !== false) throw new Error("Signed out");
             heard = { ...this.settingsHeardGen };
             return api.patchSettings(change);
         });
-        this.settingsWrites = write.catch(() => undefined);
+        this.settingsWrites[queue] = write.catch(() => undefined);
         const ours = (key: keyof UserSettings, i: number): boolean => this.settingsKeyGen[key] === picked[i];
         try {
             const settings = parseUserSettings(await write);
             if (current() && settings) {
                 // Confirmed unless the journal has said something newer since this was sent; shown
-                // only for the keys this pick still owns.
+                // only for the keys this pick still owns. The two queues can cross, so an answer
+                // confirms only the keys of its own queue.
                 const confirmed = { ...this.settingsConfirmed } as Partial<UserSettings>;
                 for (const key of Object.keys(settings) as (keyof UserSettings)[]) {
+                    if ((key === "auto_approve_coordinator_spawns") !== spawnApproval) continue;
                     if (this.settingsHeardGen[key] === heard[key]) Object.assign(confirmed, { [key]: settings[key] });
                 }
                 this.settingsConfirmed = confirmed as UserSettings;
@@ -5698,6 +5715,32 @@ export class MatronJournalClient {
             // memoriesError only: the pane-wide banner would follow the user to the Inbox and
             // Missions tabs, and against a journal that predates /memories the 404 is expected.
             this.patch({ memoriesError: errorMessage(error), trackerLoading: false });
+        }
+    }
+
+    /**
+     * The item or mission that is open is read again on every (re)connect. Its changes while this
+     * tab was offline otherwise reach it only when the replay gets to their markers, and after a
+     * snapshot resync, which replays nothing, not at all. One whose last load failed is read
+     * again too: being offline is the likeliest reason it failed. Nothing is read for a detail
+     * that is still loading for the first time: the pane's own load is already on its way.
+     */
+    #reloadOpenTrackerDetail(): void {
+        const view = this.state.trackerView;
+        if (!view?.open) return;
+        const item = view.selectedItemId;
+        if (
+            item != null &&
+            (this.state.trackerItem?.item.num === item || this.state.itemLoadError?.id === String(item))
+        ) {
+            void this.loadItem(item);
+        }
+        const mission = view.selectedMissionId;
+        if (
+            mission != null &&
+            (this.state.trackerMission?.mission?.num === mission || this.state.missionLoadError?.id === String(mission))
+        ) {
+            void this.loadMission(mission);
         }
     }
 
@@ -7585,6 +7628,7 @@ export class MatronJournalClient {
         // The For you badge counts open items awaiting the user, so the inbox loads on every
         // (re)connect, not only when the tracker opens: markers missed while offline never replay.
         void this.loadInbox();
+        this.#reloadOpenTrackerDetail();
         if (this.state.inboxDone) void this.loadInboxDone();
 
         // A briefing frame missed while offline is never replayed: refetch the card on (re)connect.
@@ -8570,6 +8614,12 @@ const SETTING_ERRORS = {
 
 const zeroSettingGens = (): Record<keyof UserSettings, number> =>
     Object.fromEntries(Object.keys(SETTING_ERRORS).map((key) => [key, 0])) as Record<keyof UserSettings, number>;
+
+/** The PATCH /settings queues with nothing waiting. */
+const emptySettingsWrites = (): Record<"spawnApproval" | "other", Promise<unknown>> => ({
+    spawnApproval: Promise.resolve(),
+    other: Promise.resolve(),
+});
 
 /** The label of a notice's one-tap answer; the journal closes the notice when it is tapped. */
 const SEEN_ACTION = "Seen";
