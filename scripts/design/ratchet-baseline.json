@@ -27,10 +27,6 @@
         "colour": 0,
         "spacing": 13
     },
-    "src/journal/goto-number.tsx": {
-        "colour": 1,
-        "spacing": 0
-    },
     "src/journal/journal.pcss": {
         "colour": 5,
         "spacing": 263
@@ -38,6 +34,10 @@
     "src/journal/mobile.pcss": {
         "colour": 0,
         "spacing": 4
+    },
+    "src/journal/number-lookup.tsx": {
+        "colour": 1,
+        "spacing": 0
     },
     "src/journal/shell.pcss": {
         "colour": 3,

@@ -9,7 +9,7 @@ import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { MatronJournalClient } from "./client";
-import { canOpen, NumberHitRow, parseTrackerNumber, useNumberLookup } from "./goto-number";
+import { canOpen, NumberHitRow, parseTrackerNumber, useNumberLookup } from "./number-lookup";
 import { SheetHead, useSheetLifecycle } from "./sheet-parts";
 import type { NumberLookup, NumberLookupOutcome } from "./types";
 import { useFocusTrap } from "./use-focus-trap";

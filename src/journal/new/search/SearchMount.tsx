@@ -16,7 +16,7 @@ import React, { useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { chatRowTitle } from "../chats/titles";
-import { canOpen, parseTrackerNumber, useNumberLookup } from "../../goto-number";
+import { canOpen, parseTrackerNumber, useNumberLookup } from "../../number-lookup";
 import { GLOBAL_SEARCH_DEBOUNCE_MS, goToNumber, matchingConversations } from "../../tracker/SearchPage";
 import type { ClientState, GlobalSearchChat, GlobalSearchResult } from "../../types";
 import { ShellHistoryArrows, TrackerHeadArrows } from "../shell/HistoryArrows";

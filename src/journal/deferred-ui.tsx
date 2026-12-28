@@ -147,6 +147,12 @@ export const MessageSearchResults = deferred<
         ) : null,
 );
 
+/** The item, mission or project a number typed into the chat search names, above the chat list. */
+export const NumberSearchResult = deferred<ComponentProps<typeof import("./number-lookup").NumberSearchResult>>(
+    () => import("./number-lookup").then((module) => module.NumberSearchResult),
+    () => null,
+);
+
 export const SettingsSheet = deferred<SettingsSheetProps>(
     () => import("./SettingsSheet").then((module) => module.ConnectedSettingsSheet),
     (props, failed) =>

@@ -12,13 +12,8 @@ import { GoToNumberDialog } from "../GoToNumberDialog";
 import { GoToNumberDialog as LookDialog } from "../deferred-ui";
 import { setLook, reloadLooks } from "../look";
 import type { MatronJournalClient } from "../client";
-import {
-    isGoToNumberShortcut,
-    NUMBER_SEARCH_DEBOUNCE_MS,
-    NumberSearchResult,
-    parseTrackerNumber,
-    useGoToNumberShortcut,
-} from "../goto-number";
+import { isGoToNumberShortcut, useGoToNumberShortcut } from "../goto-number";
+import { NUMBER_SEARCH_DEBOUNCE_MS, NumberSearchResult, parseTrackerNumber } from "../number-lookup";
 import type { NumberLookupOutcome } from "../types";
 
 interface FakeClient {

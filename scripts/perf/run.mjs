@@ -99,6 +99,7 @@ function bundleSizes() {
     // Check the production source maps, not minified symbol names or the chunk IDs (which change).
     const deferredModules = [
         "/src/journal/find-in-chat.tsx",
+        "/src/journal/number-lookup.tsx",
         "/src/journal/PinDialogs.tsx",
         "/src/journal/files/preview/FilePreview.tsx",
         "/src/journal/SettingsSheet.tsx",
