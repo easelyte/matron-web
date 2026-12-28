@@ -1,0 +1,399 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Styles for media-viewer-panel.tsx, which loads on demand: they arrive with its chunk, not the first load. */
+
+/* "4 / 8" index — machine string, Fira Code, tertiary ink. */
+.mj_MediaViewer_count {
+    flex: 0 0 auto;
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-sm-regular);
+    font-family: var(--mj-font-family-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.mj_MediaViewer_meta {
+    flex: 0 0 auto;
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-xs-regular);
+    font-family: var(--mj-font-family-mono);
+    white-space: nowrap;
+}
+
+.mj_MediaViewer_download {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--mj-space-1x);
+    box-sizing: border-box;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-canvas-raised);
+    color: var(--mj-color-text-primary);
+    font: var(--mj-font-body-sm-regular);
+    padding: var(--mj-space-1x) var(--mj-space-3x);
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background var(--mj-dur-fast) var(--mj-ease),
+        border-color var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_MediaViewer_download svg {
+    width: 15px;
+    height: 15px;
+}
+
+/* Take a file that has not been sent out of the message. */
+.mj_MediaViewer_remove {
+    color: var(--mj-color-text-critical-primary);
+}
+
+.mj_MediaViewer_download:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.mj_MediaViewer_nav {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    display: inline-flex;
+    width: var(--mj-control-h-lg);
+    height: var(--mj-control-h-lg);
+    align-items: center;
+    justify-content: center;
+    transform: translateY(-50%);
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-bg-canvas-raised);
+    color: var(--mj-color-text-primary);
+    cursor: pointer;
+    transition:
+        background var(--mj-dur-fast) var(--mj-ease),
+        opacity var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_MediaViewer_nav:hover:not(:disabled) {
+    background: var(--mj-color-bg-subtle-primary);
+}
+
+.mj_MediaViewer_nav:disabled {
+    cursor: default;
+    opacity: 0.35;
+}
+
+.mj_MediaViewer_nav svg {
+    width: 18px;
+    height: 18px;
+}
+
+.mj_MediaViewer_nav_prev {
+    left: var(--mj-space-3x);
+}
+
+.mj_MediaViewer_nav_next {
+    right: var(--mj-space-3x);
+}
+
+.mj_MediaViewer_body {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+.mj_MediaViewer_center {
+    align-items: center;
+    justify-content: center;
+}
+
+/* Zoom/pan stage — clips the transformed content, centres it. */
+.mj_MediaViewer_stage {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--mj-color-bg-canvas-raised);
+    touch-action: none;
+}
+
+.mj_MediaViewer_stage[data-zoomed="true"] {
+    cursor: grab;
+}
+
+.mj_MediaViewer_img,
+.mj_MediaViewer_canvas {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: var(--mj-radius-sm);
+    object-fit: contain;
+    transform-origin: center center;
+    user-select: none;
+    /* No transform transition — zoom/pan is driven directly by pointer + wheel, so an
+       animated transform would make dragging feel laggy. Discrete surface motion lives on
+       the chrome (buttons, chevrons), not the panned content. */
+}
+
+.mj_MediaViewer_video {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: var(--mj-radius-sm);
+    background: #000;
+}
+
+.mj_MediaViewer_note {
+    color: var(--mj-color-text-tertiary);
+    font: var(--mj-font-body-sm-regular);
+}
+
+/* Floating zoom controls, bottom-centre over the stage. */
+.mj_MediaViewer_zoom {
+    position: absolute;
+    bottom: var(--mj-space-4x);
+    left: 50%;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-1x);
+    transform: translateX(-50%);
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-bg-canvas-default);
+    box-shadow: var(--mj-shadow-lg);
+    padding: var(--mj-space-1x) var(--mj-space-2x);
+}
+
+.mj_MediaViewer_zoomBtn {
+    /* Tell WebKit these are immediate tap targets, not page double-tap zoom targets. */
+    touch-action: manipulation;
+    display: inline-flex;
+    width: 28px;
+    height: var(--mj-control-h-sm);
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--mj-radius-md);
+    background: transparent;
+    color: var(--mj-color-icon-secondary);
+    cursor: pointer;
+    transition: background var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_MediaViewer_zoomBtn:hover {
+    background: var(--mj-color-bg-subtle-primary);
+    color: var(--mj-color-text-primary);
+}
+
+.mj_MediaViewer_zoomBtn svg {
+    width: 15px;
+    height: 15px;
+}
+
+.mj_MediaViewer_zoomPct {
+    min-width: 46px;
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-xs-regular);
+    font-family: var(--mj-font-family-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.mj_MediaViewer_zoomSep {
+    width: 1px;
+    height: 18px;
+    background: var(--mj-color-border-subtle);
+}
+
+/* PDF body: vertical page rail + stage. */
+.mj_MediaViewer_pdf {
+    flex-direction: row;
+}
+
+.mj_MediaViewer_pageRail {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: var(--mj-space-1x);
+    width: 56px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    border-right: 1px solid var(--mj-color-border-subtle);
+    background: var(--mj-color-bg-canvas-default);
+    padding: var(--mj-space-2x);
+    scrollbar-width: thin;
+    scrollbar-color: var(--mj-scrollbar) transparent;
+}
+
+.mj_MediaViewer_pageThumb {
+    flex: 0 0 auto;
+    height: 34px;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-canvas-raised);
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-xs-regular);
+    font-family: var(--mj-font-family-mono);
+    cursor: pointer;
+}
+
+.mj_MediaViewer_pageThumb[aria-current="true"] {
+    border: 2px solid var(--mj-color-text-action-accent);
+    color: var(--mj-color-text-primary);
+}
+
+/* Download-only card (HTML / unknown types — never inline). */
+.mj_MediaViewer_downloadCard {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    box-sizing: border-box;
+    max-width: 420px;
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-card);
+    background: var(--mj-color-bg-canvas-raised);
+    padding: var(--mj-space-8x) var(--mj-space-6x);
+    text-align: center;
+}
+
+.mj_MediaViewer_downloadGlyph {
+    width: 40px;
+    height: 40px;
+    color: var(--mj-color-icon-secondary);
+}
+
+.mj_MediaViewer_downloadName {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--mj-color-text-primary);
+    font: var(--mj-font-body-sm-regular);
+    font-family: var(--mj-font-family-mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_MediaViewer_downloadMeta {
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-xs-regular);
+    font-family: var(--mj-font-family-mono);
+}
+
+.mj_MediaViewer_audio {
+    width: min(360px, 70vw);
+    margin-top: var(--mj-space-2x);
+}
+
+.mj_MediaViewer_downloadNote {
+    color: var(--mj-color-text-tertiary);
+    font: var(--mj-font-body-sm-regular);
+}
+
+.mj_MediaViewer_downloadBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mj-space-1x);
+    margin-top: var(--mj-space-2x);
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-canvas-default);
+    color: var(--mj-color-text-primary);
+    font: var(--mj-font-body-sm-regular);
+    padding: var(--mj-space-2x) var(--mj-space-5x);
+    text-decoration: none;
+}
+
+.mj_MediaViewer_downloadBtn svg {
+    width: 15px;
+    height: 15px;
+}
+
+.mj_MediaViewer_downloadBtn:hover {
+    background: var(--mj-color-bg-subtle-primary);
+}
+
+.mj_MediaViewer_caption {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    border-top: 1px solid var(--mj-color-border-subtle);
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-sm-regular);
+    padding: var(--mj-space-2x) var(--mj-space-4x);
+}
+
+.mj_MediaViewer_thumb {
+    display: inline-flex;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-canvas-raised);
+    color: var(--mj-color-icon-secondary);
+    padding: 0;
+    cursor: pointer;
+    transition: border-color var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_MediaViewer_thumb svg {
+    width: 16px;
+    height: 16px;
+}
+
+.mj_MediaViewer_thumb_active {
+    border: 2px solid var(--mj-color-text-action-accent);
+}
+
+/* Sized wrapper so the lazily-mounted thumbImg still fills the 38px tile. */
+.mj_MediaViewer_thumbHolder {
+    display: inline-flex;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+}
+
+.mj_MediaViewer_thumbImg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Visually-hidden live region for item/page announcements. */
+.mj_MediaViewer_live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mj_MediaViewer_img,
+    .mj_MediaViewer_canvas,
+    .mj_MediaViewer_download,
+    .mj_MediaViewer_nav,
+    .mj_MediaViewer_zoomBtn,
+    .mj_MediaViewer_thumb {
+        transition: none;
+    }
+}
+
+@media (max-width: 700px) {
+    .mj_MediaViewer_meta {
+        display: none;
+    }
+}

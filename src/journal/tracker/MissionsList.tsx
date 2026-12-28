@@ -17,6 +17,7 @@ import React, { useMemo, useState } from "react";
 import type { Mission } from "../types";
 import { formatRelativeTime, missionLabel, oneLine } from "./format";
 import { MilestoneGlyph, MissionGlyph, NeedsYouBadge } from "./glyphs";
+import "./missions-list.pcss";
 
 function MissionRow({ mission, onOpen }: { mission: Mission; onOpen: (num: number) => void }): React.ReactElement {
     const closed = mission.state === "closed";

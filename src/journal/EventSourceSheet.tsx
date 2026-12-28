@@ -11,6 +11,7 @@ import { copyFeedback, useFeedback } from "./feedback";
 import { ClipboardIcon, CloseIcon, CodeBracketsIcon } from "./icons";
 import { lookAttribute } from "./look";
 import type { JournalEvent } from "./types";
+import "./event-source-sheet.pcss";
 import "./new/chats/event-source.pcss";
 
 export function EventSourceSheet({

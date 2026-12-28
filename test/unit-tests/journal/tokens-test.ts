@@ -8,12 +8,28 @@ Please see LICENSE files in the repository root for full details.
 import { readdirSync, readFileSync } from "node:fs";
 
 const SHELL = readFileSync("src/journal/shell.pcss", "utf8");
+// A screen that loads on demand keeps its rules in its own stylesheet; read each with the sheet it came from.
 const SHEETS = [
-    "src/journal/shell.pcss",
-    "src/journal/journal.pcss",
-    "src/journal/tracker.pcss",
-    "src/journal/tracker/projects.pcss",
-].map((p) => [p, readFileSync(p, "utf8")] as const);
+    ["src/journal/shell.pcss"],
+    [
+        "src/journal/journal.pcss",
+        "src/journal/media-viewer-panel.pcss",
+        "src/journal/media-browser.pcss",
+        "src/journal/event-source-sheet.pcss",
+        "src/journal/new-session-sheet.pcss",
+        "src/journal/find-in-chat.pcss",
+    ],
+    [
+        "src/journal/tracker.pcss",
+        "src/journal/tracker/item-detail-body.pcss",
+        "src/journal/tracker/memories-list.pcss",
+        "src/journal/tracker/memory-detail.pcss",
+        "src/journal/tracker/mission-detail.pcss",
+        "src/journal/tracker/missions-list.pcss",
+        "src/journal/tracker/tracker-pane.pcss",
+    ],
+    ["src/journal/tracker/projects.pcss"],
+].map((paths) => [paths[0], paths.map((p) => readFileSync(p, "utf8")).join("\n")] as const);
 
 /** Comments stripped, so a selector mentioned in a comment can never anchor a block. */
 function stripComments(css: string): string {

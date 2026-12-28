@@ -1,0 +1,154 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Styles for media-browser.tsx, which loads on demand: they arrive with its chunk, not the first load. */
+
+.mj_MediaBrowser_head {
+    position: relative;
+    display: flex;
+    height: 52px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--mj-space-4x);
+}
+
+.mj_MediaBrowser_tabs {
+    display: inline-flex;
+    gap: 2px;
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-subtle-primary);
+    padding: 2px;
+}
+
+.mj_MediaBrowser_tab {
+    min-width: 72px;
+    border: 0;
+    border-radius: calc(var(--mj-radius-md) - 2px);
+    background: transparent;
+    color: var(--mj-color-text-secondary);
+    cursor: pointer;
+    font: var(--mj-font-body-sm-regular);
+    padding: 3px var(--mj-space-3x);
+}
+
+.mj_MediaBrowser_done {
+    position: absolute;
+    right: var(--mj-space-4x);
+    border: 0;
+    background: transparent;
+    color: var(--mj-color-text-action-accent);
+    cursor: pointer;
+    font: 600 13px/17px var(--mj-font-family-ui);
+}
+
+.mj_MediaBrowser_grid {
+    display: grid;
+    gap: 2px;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+}
+
+.mj_MediaBrowser_thumb {
+    display: flex;
+    overflow: hidden;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    border: 0;
+    background: var(--mj-color-bg-subtle-secondary);
+    color: var(--mj-color-icon-tertiary);
+    cursor: pointer;
+    padding: 0;
+}
+
+.mj_MediaBrowser_thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.mj_MediaBrowser_thumb svg {
+    width: 24px;
+    height: 24px;
+}
+
+.mj_MediaBrowser_thumb_expired {
+    cursor: default;
+}
+
+.mj_MediaBrowser_list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mj_MediaBrowser_file {
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    padding: var(--mj-space-2x) var(--mj-space-4x);
+}
+
+.mj_MediaBrowser_link {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    color: inherit;
+    padding: var(--mj-space-2x) var(--mj-space-4x);
+    text-decoration: none;
+}
+
+.mj_MediaBrowser_link:hover {
+    background: var(--mj-state-hover);
+}
+
+.mj_MediaBrowser_linkUrl,
+.mj_MediaBrowser_linkContext {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_MediaBrowser_linkUrl {
+    color: var(--mj-color-text-action-accent);
+    font: var(--mj-font-body-sm-regular);
+}
+
+.mj_MediaBrowser_linkContext {
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-xs-regular);
+}
+
+.mj_MediaBrowser_linkTime {
+    color: var(--mj-color-text-tertiary);
+    font: var(--mj-font-body-xs-regular);
+}
+
+.mj_MediaBrowser_empty,
+.mj_MediaBrowser_loading {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--mj-space-2x);
+    margin: 0;
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_MediaBrowser_empty svg {
+    width: 32px;
+    height: 32px;
+    color: var(--mj-color-icon-tertiary);
+}
+
+.mj_MediaBrowser_empty p {
+    margin: 0;
+    font: var(--mj-font-body-strong);
+}

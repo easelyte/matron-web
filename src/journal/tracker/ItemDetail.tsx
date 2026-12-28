@@ -66,6 +66,7 @@ import { PillButton, Sheet } from "../new/primitives/primitives";
 import { deferred } from "../lazy";
 import { isHttpsSecretHref, isSecretRequest, secretRequestLink, trustedSecretUrl } from "./secret-request-link";
 import type { SecretEntryProps } from "./SecretEntrySheet";
+import "./item-detail-body.pcss";
 import "./secret-entry-frame.pcss";
 import { itemLink, parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";

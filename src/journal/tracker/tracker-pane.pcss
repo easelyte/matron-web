@@ -1,0 +1,48 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Styles for tracker/TrackerPane.tsx, which loads on demand: they arrive with its chunk, not the first load. */
+
+.mj_TrackerViewSwitch {
+    margin-left: auto;
+}
+
+.mj_TrackerPane_body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-color: var(--mj-scrollbar) transparent;
+}
+
+@media (max-width: 760px) {
+    .mj_TrackerViewSwitch {
+        margin-left: auto;
+    }
+}
+
+/* Upstream rules the fork had moved or removed. */
+.mj_TrackerViewSwitch_tab {
+    border: 0;
+    background: transparent;
+    padding: var(--mj-space-1x) var(--mj-space-3x);
+    border-radius: var(--mj-radius-pill);
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-sm-regular);
+    cursor: pointer;
+}
+
+.mj_TrackerViewSwitch_tab_active {
+    background: var(--mj-color-bg-canvas-default);
+    color: var(--mj-color-text-primary);
+    font-weight: 600;
+    box-shadow: var(--mj-shadow-sm);
+}
+
+.mj_TrackerViewSwitch_tab:focus-visible {
+    outline: 2px solid var(--mj-color-icon-accent-primary);
+    outline-offset: 1px;
+}
