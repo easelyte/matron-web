@@ -72,6 +72,10 @@ function plainField(value: unknown): value is string {
     return typeof value === "string" && !!value && value === value.trim() && !invisibleInput.test(value);
 }
 
+// Wording that joins a search's parts, inside a value or at its end (where the next join completes it).
+const patternJoin = / in(?: |$)| \(glob(?: |$)/;
+const pathJoin = / \(glob(?: |$)/;
+
 function permissionTarget(fields: Record<string, unknown>, search: boolean): string {
     if (!search) {
         const paths = pathFields.filter((key) => Object.hasOwn(fields, key));
@@ -82,9 +86,8 @@ function permissionTarget(fields: Record<string, unknown>, search: boolean): str
     if (
         !plainField(pattern) ||
         Object.keys(fields).some((key) => !["pattern", "path", "glob"].includes(key) || !plainField(fields[key])) ||
-        pattern.includes(" in ") ||
-        pattern.includes(" (glob ") ||
-        (typeof path === "string" && path.includes(" (glob "))
+        patternJoin.test(pattern) ||
+        (typeof path === "string" && pathJoin.test(path))
     )
         return "";
     return pattern + (path ? ` in ${path}` : "") + (glob ? ` (glob ${glob})` : "");
