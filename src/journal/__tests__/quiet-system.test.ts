@@ -524,6 +524,9 @@ test.each([
     ["Grep", '{"pattern":"release.*","path":" docs"}'],
     ["Grep", '{"pattern":"release.*","glob":"*.md "}'],
     ["Glob", '{"pattern":"**/*.md","exclude":["drafts"]}'],
+    ["Grep", '{"pattern":"foo in","path":"src"}'],
+    ["Grep", '{"pattern":"foo (glob","glob":"*.ts"}'],
+    ["Grep", '{"pattern":"foo","path":"src (glob","glob":"*.ts"}'],
     ["Read", '{"file_path":" ","path":"docs/notes.md"}'],
     ["Read", '{"file_path":"docs/notes.md","file_path":"docs/draft.md"}'],
     ["Edit", '{"old_string":"draft","new_string":"final"}'],
@@ -531,6 +534,23 @@ test.each([
 ])("shows the complete raw input for %s with %j", (tool, input) => {
     const ask = event(2, "prompt", { options: permissionOptions, permission: { tool, input } });
     expect(permissionCardDetails(ask)).toMatchObject({ target: "", details: input, showRaw: true });
+});
+
+test("never shows two different searches as the same target", () => {
+    const words = ["foo", "in", "(glob", "x)", "src"];
+    const values = [...words, ...words.flatMap((first) => words.map((second) => `${first} ${second}`))];
+    const seen = new Map<string, string>();
+    for (const pattern of values)
+        for (const path of [undefined, ...values])
+            for (const glob of [undefined, ...values]) {
+                const input = JSON.stringify({ pattern, path, glob });
+                const ask = event(2, "prompt", { options: permissionOptions, permission: { tool: "Grep", input } });
+                const target = permissionCardDetails(ask)?.target;
+                if (!target) continue;
+                if (seen.has(target)) throw new Error(`${seen.get(target)} and ${input} both show "${target}"`);
+                seen.set(target, input);
+            }
+    expect(seen.size).toBeGreaterThan(1000);
 });
 
 test.each(["Delete", "CustomRead", permissionTool])("keeps details folded for %s", (tool) => {
