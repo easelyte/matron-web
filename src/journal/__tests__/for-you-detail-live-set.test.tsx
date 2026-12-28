@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
 import { DetailVariantContext, type DetailVariant } from "../tracker/detail-variant";
+import { newestActionSet } from "../tracker/format";
 import { ItemDetail } from "../tracker/ItemDetail";
 import type { TrackerComment, TrackerItem } from "../types";
 import { fakeSeen, trackerComment, trackerItem } from "./tracker-fixtures";
@@ -306,6 +307,49 @@ describe("the new look's item detail keeps one set of answers live", () => {
         expect(sets()).toHaveLength(1);
         await act(async () => container.querySelector<HTMLButtonElement>(".mj_TrackerAction")!.click());
         expect(client.commentItem.mock.calls[0]).toEqual(client.commentItem.mock.calls[1]);
+        expect(sets()).toEqual([]);
+    });
+});
+
+describe("a typed question keeps the buttons it does not answer", () => {
+    const reply = trackerComment({ id: "ic_reply", author: "user", body: "What is this?", created_at: 10 });
+    const kept: Array<[string, TrackerItem, TrackerComment[]]> = [
+        ["an approval card", openQuestion({ consent: "mission_share" }), []],
+        ["a notice", openQuestion({ kind: "notice", actions: ["Seen"] }), []],
+        ["a Face ID question", openQuestion({ step_up: true }), []],
+        ["a Face ID follow-up", openQuestion({ actions: [] }), [followUp({ step_up: true })]],
+    ];
+
+    it.each(kept)("keeps them on %s, while sending and once echoed", async (_name, item, comments) => {
+        const client = await mount("new", item, comments);
+        const before = sets();
+        expect(before).toHaveLength(1);
+        const field = container.querySelector<HTMLTextAreaElement>(".mj_TrackerComposer_input")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(
+                field,
+                reply.body,
+            );
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_TrackerComposer_send")!.click());
+        expect(client.postTrackerComment).toHaveBeenCalled();
+        expect(sets()).toEqual(before);
+        await act(async () => root.unmount());
+        container.remove();
+        await mount("new", item, [...comments, reply]);
+        expect(sets()).toEqual(before);
+        expect(newestActionSet(item, item.actions ?? [], [...comments, reply])?.answered).toBe(false);
+    });
+
+    it("still retires them once tapped", async () => {
+        const tap = { ...reply, action: "Keep it", body: "Keep it" };
+        await mount("new", openQuestion({ consent: "mission_share" }), [tap]);
+        expect(sets()).toEqual([]);
+    });
+
+    it("retires an ordinary follow-up on a Face ID item", async () => {
+        await mount("new", openQuestion({ step_up: true }), [followUp(), reply]);
         expect(sets()).toEqual([]);
     });
 });

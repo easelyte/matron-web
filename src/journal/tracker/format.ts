@@ -196,26 +196,41 @@ export function answeredSet(set: {
     return !!set.retired || !!set.chosen_action || (set.chosen_actions?.length ?? 0) > 0;
 }
 
-/** A reply retires the outstanding question, even if it did not use an offered label.
+/** Whether a set of answers stays live after a typed reply, by the journal's own rule: an approval
+ * card, a notice and a Face ID question keep their buttons, since asking about a request does not
+ * answer it. `set` is the item itself, or the comment that offers the answers.
+ */
+export function keepsAnswersAfterReply(
+    item: Pick<TrackerItem, "kind" | "consent">,
+    set: Pick<TrackerComment, "step_up"> | undefined,
+): boolean {
+    return !!item.consent || item.kind === "notice" || set?.step_up === true;
+}
+
+/** A reply retires the outstanding question, even if it did not use an offered label, unless that
+ * set stays live after a typed reply (`keepsAnswersAfterReply`).
  * A targeted tap retires its own question, not a newer one. Status transitions are not replies.
  * The thread is in display order (oldest first).
  */
 export function retiredActionSets(
-    item: Pick<TrackerItem, "id" | "chosen_action" | "chosen_actions" | "retired">,
+    item: Pick<TrackerItem, "id" | "kind" | "consent" | "step_up" | "chosen_action" | "chosen_actions" | "retired">,
     thread: readonly TrackerComment[],
     withdrawn?: Map<string, number>,
 ): Set<string> {
     const retired = new Set<string>();
     if (answeredSet(item)) retired.add(item.id);
     let current = item.id;
+    let keepsCurrent = keepsAnswersAfterReply(item, item);
     for (const entry of thread) {
-        if (entry.author === "user" && entry.kind === "comment") {
-            const id = entry.reply_to ?? (entry.action || entry.selected?.length ? item.id : current);
+        const tapped = !!entry.reply_to || !!entry.action || !!entry.selected?.length;
+        if (entry.author === "user" && entry.kind === "comment" && (tapped || !keepsCurrent)) {
+            const id = entry.reply_to ?? (tapped ? item.id : current);
             if (entry.withdrawn_at == null) retired.add(id);
             else if (withdrawn) withdrawn.set(id, Math.max(withdrawn.get(id) ?? 0, entry.withdrawn_at));
         }
         if (entry.actions?.length) {
             current = entry.id;
+            keepsCurrent = keepsAnswersAfterReply(item, entry);
             if (answeredSet(entry)) retired.add(current);
         }
     }
@@ -244,7 +259,15 @@ export interface NewestActionSet {
 export function newestActionSet(
     item: Pick<
         TrackerItem,
-        "id" | "multi_select" | "chosen_action" | "chosen_actions" | "retired" | "recommended_action"
+        | "id"
+        | "kind"
+        | "consent"
+        | "step_up"
+        | "multi_select"
+        | "chosen_action"
+        | "chosen_actions"
+        | "retired"
+        | "recommended_action"
     >,
     itemActions: string[],
     thread: readonly TrackerComment[],

@@ -104,6 +104,7 @@ import {
     needsUser,
     offeredItemActions,
     retiredActionSets,
+    keepsAnswersAfterReply,
     newestActionSet,
     resolveActionLabel,
     ROUTE_ELSEWHERE_LABEL,
@@ -1866,7 +1867,8 @@ function ItemThread({
         if (refocusAfter) refocusReplyRef.current = item.id;
         const finishSend = sends.startTyped();
         setReplyFailure(null);
-        const retire = beginRetirement(liveSet);
+        const asking = liveSet === item.id ? item : thread.find((entry) => entry.id === liveSet);
+        const retire = beginRetirement(keepsAnswersAfterReply(item, asking) ? null : liveSet);
         let delivered = false;
         try {
             let sentFiles = 0;
