@@ -201,10 +201,11 @@ export function answeredSet(set: {
  * answer it. `set` is the item itself, or the comment that offers the answers.
  */
 export function keepsAnswersAfterReply(
-    item: Pick<TrackerItem, "kind" | "consent">,
+    item: Pick<TrackerItem, "kind" | "consent" | "labels">,
     set: Pick<TrackerComment, "step_up"> | undefined,
 ): boolean {
-    return !!item.consent || item.kind === "notice" || set?.step_up === true;
+    // A journal that predates `consent` marks its approvals with the label alone.
+    return !!item.consent || item.labels.includes(CONSENT_LABEL) || item.kind === "notice" || set?.step_up === true;
 }
 
 /** A reply retires the outstanding question, even if it did not use an offered label, unless that
@@ -213,7 +214,10 @@ export function keepsAnswersAfterReply(
  * The thread is in display order (oldest first).
  */
 export function retiredActionSets(
-    item: Pick<TrackerItem, "id" | "kind" | "consent" | "step_up" | "chosen_action" | "chosen_actions" | "retired">,
+    item: Pick<
+        TrackerItem,
+        "id" | "kind" | "consent" | "labels" | "step_up" | "chosen_action" | "chosen_actions" | "retired"
+    >,
     thread: readonly TrackerComment[],
     withdrawn?: Map<string, number>,
 ): Set<string> {
@@ -262,6 +266,7 @@ export function newestActionSet(
         | "id"
         | "kind"
         | "consent"
+        | "labels"
         | "step_up"
         | "multi_select"
         | "chosen_action"
