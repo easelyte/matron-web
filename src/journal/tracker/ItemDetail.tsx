@@ -137,7 +137,7 @@ import {
 } from "./item-context";
 import { buildTrackerMediaCorpus, InlineBody } from "./ItemAttachments";
 import { hidingReplacedComments } from "./replaced-comments";
-import { hidingAutoApprovedReplies } from "./auto-approved";
+import { hidingAutoApprovedReplies, withoutRepeatedApproval } from "./auto-approved";
 import { useDisplayMode } from "../display-mode";
 import { useWorkingLabel, WorkingIndicator } from "./working";
 import { DetailBack } from "../new/shell/BackHistory";
@@ -1514,10 +1514,12 @@ function ItemThread({
     // edit stands alone in its place. Quiet and Standard also leave out the agent's replies on a
     // request the Coordinator approved by itself, unless it failed.
     const displayMode = useDisplayMode(client);
-    const thread = useMemo(
-        () => hidingAutoApprovedReplies(hidingReplacedComments(comments), displayMode, spawnRows),
-        [comments, displayMode, spawnRows],
-    );
+    const thread = useMemo(() => {
+        const visible = hidingAutoApprovedReplies(hidingReplacedComments(comments), displayMode, spawnRows);
+        const decision = variant === "new" && spawnRows?.request ? spawnRows.coordinatorDecision : undefined;
+        if (!decision?.approved || !decision.reason) return visible;
+        return visible.map((comment) => withoutRepeatedApproval(comment, decision));
+    }, [comments, displayMode, spawnRows, variant]);
     const threadRef = useRef(thread);
     threadRef.current = thread;
     // The replies in the thread, and whether the reader is away from its foot (see the jump button).

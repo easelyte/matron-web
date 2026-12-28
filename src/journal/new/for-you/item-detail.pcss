@@ -304,7 +304,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyDetail .mj_TrackerFields_link {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--matron-space-3);
     max-width: 100%;
     margin: 0;
@@ -320,7 +320,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyDetail .mj_TrackerFields_box {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: calc(var(--matron-space-2) + var(--matron-space-1) / 2);
     color: var(--matron-text-tertiary);
     text-decoration: underline;
@@ -795,13 +795,20 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
+[data-look="new"]
+    .mn_FyDetail
+    .mj_TrackerConsent
+    :is(.mj_SpawnDetails, .mj_SpawnTaskHead, .mj_SpawnTask, .mj_CoordinatorBadge, .mj_TrackerConsent_note) {
+    margin-inline: var(--matron-space-5);
+}
+
 /* The Chats look styles the same card at equal weight and may load later; the consent wrapper in
    these selectors keeps For you's skin ahead of it. */
 [data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnDetails {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     gap: var(--matron-space-2) var(--matron-space-6);
-    padding: var(--matron-space-4) var(--matron-space-5) 0;
+    padding-top: var(--matron-space-4);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnDetail {
@@ -830,7 +837,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--matron-space-3) var(--matron-space-5) 0;
+    padding-top: var(--matron-space-3);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnTaskHead_copy {
@@ -849,7 +856,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnTask {
     max-height: none;
-    margin: var(--matron-space-3) var(--matron-space-5) var(--matron-space-4);
+    margin-block: var(--matron-space-3) var(--matron-space-4);
     padding: var(--matron-space-3) calc(var(--matron-space-4) + var(--matron-border-hair));
     border-radius: var(--matron-space-3);
     background: var(--matron-surface-card);
@@ -857,12 +864,19 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
-/* The footer: Approve (filled) then Decline (outline), at the bubbles' indent. */
+/* Keep the divider full width. Only the chat card reserves a leading glyph column. */
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptResolved .mj_PromptGlyph {
+    display: none;
+}
+
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_CoordinatorBadge {
+    padding-bottom: var(--matron-space-4);
+}
+
 [data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptOptions,
 [data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptResolved {
     gap: var(--matron-space-3);
-    padding: calc(var(--matron-space-3) + var(--matron-border-hair)) var(--matron-space-5)
-        calc(var(--matron-space-3) + var(--matron-border-hair)) var(--mn-fy-indent);
+    padding: calc(var(--matron-space-3) + var(--matron-border-hair)) var(--matron-space-5);
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
