@@ -112,6 +112,7 @@ import {
     PasskeyPrompt,
     RoutinesSheet,
     SettingsSheet,
+    SignOutUnsavedSheet,
     TrackerPane,
     TwoFactorSignIn,
     ForgotPasswordForm,
@@ -126,6 +127,7 @@ import {
     NewWelcomeScreen,
     PinDialog,
     GoToNumberDialog,
+    MarkdownPreviewPanel,
     preloadSignedInSkins,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
@@ -294,7 +296,6 @@ import { ActivityDots } from "./tracker/working";
 import {
     isPreviewableMarkdown,
     MarkdownPreviewContext,
-    MarkdownPreviewPanel,
     useMarkdownPreview,
     useMarkdownPreviewPanel,
 } from "./markdown-preview";
@@ -2185,6 +2186,7 @@ function ConversationListView({
                 </div>
             </nav>
             {routedSettings ? settingsHost && createPortal(settingsPanel, settingsHost) : settingsPanel}
+            {state.signOutUnsaved && <SignOutUnsavedSheet client={client} switches={state.signOutUnsaved} />}
             {newSessionOpen && <NewSessionSheetNew client={client} onClose={() => setNewSessionOpen(false)} />}
             {coordinatorSheet?.kind === "chooser" && (
                 <CoordinatorChooserSheet

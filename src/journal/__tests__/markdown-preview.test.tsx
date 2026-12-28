@@ -16,11 +16,11 @@ import {
     loadMarkdownText,
     MARKDOWN_PREVIEW_MAX_BYTES,
     MarkdownPreviewContext,
-    MarkdownPreviewPanel,
     markdownPreviewReducer,
     type MarkdownPreviewTarget,
     useMarkdownPreviewPanel,
 } from "../markdown-preview";
+import { MarkdownPreviewPanel } from "../markdown-preview-panel";
 import { AttachmentChip } from "../tracker/ItemAttachments";
 
 let root: Root | undefined;
