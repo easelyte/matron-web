@@ -401,6 +401,8 @@ function spawnRequestId(num: number): string {
     return `sr_fixture_${num}`;
 }
 
+const SPAWN_REASON = "The task follows the project rules.";
+
 /** The spawn request behind each fixture approval, as the journal's permission_request event. */
 function stubSpawnRequests(client: MatronJournalClient, data: DesignItems, state: string | null): void {
     const automatic = state === "auto-approved";
@@ -432,7 +434,7 @@ function stubSpawnRequests(client: MatronJournalClient, data: DesignItems, state
             outcome:
                 outcome && outcome !== "waiting" ? { outcome, child_convo_id: automatic ? "child" : undefined } : null,
             coordinatorDecision: automatic
-                ? { kind: "spawn", approved: true, reason: "The task follows the project rules.", askId: requestId }
+                ? { kind: "spawn", approved: true, reason: SPAWN_REASON, askId: requestId }
                 : undefined,
         };
     };
@@ -3434,12 +3436,25 @@ async function mountScreen(): Promise<void> {
         // to the opening message and the latest message.
         const opened = longQuestion ? undefined : fixtureTrackerItem(data as unknown as FixtureItems, selectedItem.num);
         const source = data.items.find((d) => d.id === selectedItem.num);
-        const threaded = (opened?.comments ?? []).map((comment) => ({
+        const threaded: TrackerComment[] = (opened?.comments ?? []).map((comment) => ({
             ...comment,
             item_id: selectedItem.id,
             device_id: comment.author === "agent" ? selectedItem.origin_device_id : 0,
             meta: null,
         }));
+        if (spawnState === "auto-approved" && source?.approval) {
+            threaded.push({
+                id: "cm_approval",
+                item_id: selectedItem.id,
+                author: "agent",
+                device_id: selectedItem.origin_device_id,
+                kind: "status",
+                body: `Approved automatically: ${SPAWN_REASON}. Starting the new chat on ${source.approval.box}. If that computer is asleep, it is woken first, which can take a few minutes.`,
+                attachments: [],
+                meta: { to: { state: "closed", resolution: "decided", awaiting: null } },
+                created_at: now - 60_000,
+            });
+        }
         const comments = params.has("olMarkers")
             ? [
                   {

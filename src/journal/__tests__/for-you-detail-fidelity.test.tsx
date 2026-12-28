@@ -213,35 +213,117 @@ describe("the new look's item detail", () => {
         expect(container!.querySelector(".mj_TrackerComposer_attach .mn_BarGlyph")).not.toBeNull();
     });
 
+    const spawn = {
+        request: {
+            seq: 1,
+            convo_id: "c1",
+            ts: NOW - 60_000,
+            sender: "agent",
+            type: "permission_request",
+            payload: { kind: "agent_spawn", request_id: "sr_1", task: "Run the trace.", target_name: "box-a" },
+        },
+        outcome: null,
+    };
+    const approval = question({
+        labels: ["consent"],
+        actions: ["Approve", "Decline"],
+        consent: "spawn",
+        links: [{ url: "matron://consent/spawn/sr_1" }],
+        origin_convo_id: "c1",
+    } as Partial<TrackerItem>);
+
     it("draws a session-start approval's card with a Task head and Decline, and no consent link", async () => {
-        const spawn = {
-            request: {
-                seq: 1,
-                convo_id: "c1",
-                ts: NOW - 60_000,
-                sender: "agent",
-                type: "permission_request",
-                payload: { kind: "agent_spawn", request_id: "sr_1", task: "Run the trace.", target_name: "box-a" },
-            },
-            outcome: null,
-        };
-        await mount(
-            "new",
-            question({
-                labels: ["consent"],
-                actions: ["Approve", "Decline"],
-                consent: "spawn",
-                links: [{ url: "matron://consent/spawn/sr_1" }],
-                origin_convo_id: "c1",
-            } as Partial<TrackerItem>),
-            [],
-            fakeClient(spawn),
-        );
+        await mount("new", approval, [], fakeClient(spawn));
         expect(text(".mj_SpawnTaskHead .mj_SpawnDetail_label")).toBe("Task");
         expect(text(".mj_SpawnTaskHead_copy")).toBe("Copy");
         const buttons = [...container!.querySelectorAll(".mj_PromptOptions button")].map((b) => b.textContent);
         expect(buttons).toEqual(["Decline", "Approve"]);
         expect(container!.querySelector(".mj_TrackerLinks")).toBeNull();
+    });
+
+    const decision = { kind: "spawn", approved: true, reason: "Matches the project rules.", askId: "sr_1" };
+    const prefix = `Approved automatically: ${decision.reason}. `;
+    const remainder = "Starting the new chat on box-a.";
+    const closing = trackerComment({
+        author: "agent",
+        kind: "status",
+        meta: { to: { state: "closed", resolution: "decided", awaiting: null } },
+        body: prefix + remainder,
+    });
+    const automatic = { ...spawn, coordinatorDecision: decision };
+
+    it("shows the reason only on the card and copies the remaining closing note", async () => {
+        await mount("new", approval, [closing], fakeClient(automatic));
+        expect(text(".mj_CoordinatorBadge")).toContain(decision.reason);
+        expect(text(".mj_TrackerComment")).not.toContain(decision.reason);
+        expect(text(".mj_TrackerComment")).toContain(remainder);
+        const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+        const writeText = jest.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        try {
+            await act(async () => container!.querySelector<HTMLButtonElement>(".mj_TrackerComment_copy")!.click());
+            expect(writeText).toHaveBeenCalledWith(remainder);
+        } finally {
+            if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+            else Reflect.deleteProperty(navigator, "clipboard");
+        }
+        expect(closing.body).toBe(prefix + remainder);
+    });
+
+    it("also matches a journal that keeps the reason's own full stop", async () => {
+        const body = `Approved automatically: ${decision.reason} ${remainder}`;
+        await mount("new", approval, [trackerComment({ ...closing, body })], fakeClient(automatic));
+        expect(text(".mj_TrackerComment")).not.toContain(decision.reason);
+        expect(text(".mj_TrackerComment")).toContain(remainder);
+    });
+
+    it("matches the whole reason including internal full stops", async () => {
+        const reason = "Review only. No edits";
+        const body = `Approved automatically: ${reason}. ${remainder}`;
+        await mount(
+            "new",
+            approval,
+            [trackerComment({ ...closing, body })],
+            fakeClient({ ...spawn, coordinatorDecision: { ...decision, reason } }),
+        );
+        expect(text(".mj_TrackerComment")).not.toContain(reason);
+        expect(text(".mj_TrackerComment")).toContain(remainder);
+    });
+
+    it.each([
+        ["user", { author: "user" }],
+        ["agent", { kind: "comment" }],
+        ["agent session", { convo_id: "c2" }],
+        ["other decision", { body: "Declined automatically: " + decision.reason + ". " + remainder }],
+        ["other reason", { body: "Approved automatically: Different. " + remainder }],
+        ["empty remainder", { body: prefix.trim() }],
+    ] as const)("keeps the full %s note", async (_, changes) => {
+        const comment = { ...closing, ...changes };
+        const client = fakeClient(automatic);
+        client.getSnapshot = () => ({ conversations: [], userSettings: { display_mode: "developer" } });
+        await mount("new", approval, [comment], client);
+        expect(text(".mj_TrackerComment")).toContain(comment.body);
+    });
+
+    it("keeps the note when the badge has no reason", async () => {
+        const body = "Approved automatically. " + remainder;
+        await mount(
+            "new",
+            approval,
+            [{ ...closing, body }],
+            fakeClient({ ...spawn, coordinatorDecision: { ...decision, reason: "" } }),
+        );
+        expect(text(".mj_TrackerComment")).toContain(body);
+    });
+
+    it("keeps the note when the request card is missing", async () => {
+        await mount("new", approval, [closing], fakeClient({ ...automatic, request: null }));
+        expect(text(".mj_TrackerComment")).toContain(closing.body);
+    });
+
+    it("keeps the full note in the current look", async () => {
+        await mount("current", approval, [closing], fakeClient(automatic));
+        expect(text(".mj_TrackerComment")).toContain(closing.body);
     });
 });
 
