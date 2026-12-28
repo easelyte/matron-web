@@ -983,6 +983,8 @@ export interface ClientState {
     autoArchiveError?: string;
     /** The last failed save of the display mode (the value has already reverted). */
     displayModeError?: string;
+    /** Sign out stopped: turning these Coordinator approval switches off was not saved. */
+    signOutUnsaved?: ApprovalSwitch[];
     /** The last failed save of the home time zone. */
     timeZoneError?: string;
     /** The last failed save of the Coordinator spawn auto-approval setting. */
@@ -2302,3 +2304,6 @@ export function enforceToolLogTtl(event: JournalEvent, now = Date.now()): Journa
     delete payload.snippet;
     return { ...event, payload };
 }
+
+/** A Coordinator approval switch in Settings: Sign out waits for one that is still saving. */
+export type ApprovalSwitch = "consent" | "transfers" | "spawnApproval";

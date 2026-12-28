@@ -189,7 +189,7 @@ describe("Settings in the new look", () => {
             consent.closest(".mj_SettingsSheet_row"),
         );
         await act(async () => transfer.click());
-        expect(putCoordinatorTransferConsent).toHaveBeenCalledWith(true);
+        expect(putCoordinatorTransferConsent).toHaveBeenCalledWith(true, expect.any(AbortSignal));
         expect(putCoordinatorConsent).toHaveBeenCalledTimes(1);
         expect(transfer.getAttribute("aria-checked")).toBe("true");
         expect(consent.getAttribute("aria-checked")).toBe("false");

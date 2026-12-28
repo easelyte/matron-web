@@ -237,7 +237,7 @@ describe("Coordinator transfer consent", () => {
         });
         internals.api!.putCoordinatorTransferConsent.mockResolvedValue({ consent: true, transfer_consent: true });
         await client.setCoordinatorTransferConsent(true);
-        expect(internals.api!.putCoordinatorTransferConsent).toHaveBeenCalledWith(true);
+        expect(internals.api!.putCoordinatorTransferConsent).toHaveBeenCalledWith(true, expect.any(AbortSignal));
         expect(internals.api!.putCoordinatorConsent).not.toHaveBeenCalled();
         expect(client.getSnapshot().coordinatorTransferConsent).toEqual({ enabled: true });
         expect(client.getSnapshot().coordinatorConsent).toEqual({ enabled: true });
@@ -356,7 +356,7 @@ describe("Coordinator consent switches: reads racing writes", () => {
             internals.state = { ...client.getSnapshot(), phase: "signed-in", [c.key]: { enabled: false } };
             nextInternals.api![c.put].mockResolvedValue({ [c.field]: true });
             await client[c.set](true);
-            expect(nextInternals.api![c.put]).toHaveBeenCalledWith(true);
+            expect(nextInternals.api![c.put]).toHaveBeenCalledWith(true, expect.any(AbortSignal));
             expect(client.getSnapshot()[c.key]).toEqual({ enabled: true });
         });
     }
