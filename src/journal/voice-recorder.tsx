@@ -31,7 +31,6 @@ import { ArrowUpCircleIcon, CloseIcon, MicOnIcon, StopIcon, TrashIcon, WarningTr
 import {
     type VoiceNoteDeliver,
     type VoiceNoteSnapshot,
-    type VoiceRecordingContext,
     type VoiceSessionClient,
     type VoiceState,
     type VoiceStopDisposition,
@@ -106,7 +105,7 @@ export function useVoiceRecorder({
     /** The session generation binds a recording to the session it began in. */
     client: VoiceSessionClient;
     /** A recording committed with "send" that holds audio, made in the still-current session. */
-    onRecorded: (blob: Blob, context: VoiceRecordingContext) => void;
+    onRecorded: VoiceNoteDeliver;
     /** What the place is: "conversation" or "item". Names the surface to the session. */
     kind: string;
     /** What the place is called, for the app-wide indicator and a refused second note. */
@@ -457,6 +456,16 @@ export function VoiceNoteBar({
     const session = voiceNoteSessionFor(client);
     const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
     const chatsSkin = useContext(ChatsLookContext);
+    useEffect(() => {
+        // Closing or reloading the tab would lose a note being made, or one that has not been saved yet.
+        const guard = (event: BeforeUnloadEvent): void => {
+            if (!session.shouldConfirmReload) return;
+            event.preventDefault();
+            event.returnValue = "";
+        };
+        window.addEventListener("beforeunload", guard);
+        return () => window.removeEventListener("beforeunload", guard);
+    }, [session]);
     const live = snapshot.showsIndicator ? snapshot.target : null;
     const sending = live ? null : snapshot.sending;
     if (!live && !sending && snapshot.failures.length === 0) return null;

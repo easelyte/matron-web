@@ -20,7 +20,7 @@ export function ErrorView({
     page?: boolean;
     retry: () => void;
     connection?: boolean;
-    problem?: "storage";
+    problem?: "older-tab" | "storage";
 }): React.ReactElement {
     useLayoutEffect(() => {
         if (page) dismissBootSplash();
@@ -30,20 +30,24 @@ export function ErrorView({
             <div className="mn_ErrorContent" role="alert">
                 <RefreshIcon width={28} height={28} aria-hidden="true" />
                 <strong>
-                    {problem
-                        ? "Couldn't open this browser's storage"
-                        : page
-                          ? "Something went wrong"
-                          : "Couldn't load this part"}
+                    {problem === "older-tab"
+                        ? "Close your other Matron tabs"
+                        : problem
+                          ? "Couldn't open this browser's storage"
+                          : page
+                            ? "Something went wrong"
+                            : "Couldn't load this part"}
                 </strong>
                 <span>
-                    {problem
-                        ? "You're still signed in. Check that the device has free space, then reload."
-                        : page
-                          ? "Reload to try again."
-                          : connection
-                            ? "Check your connection and try again."
-                            : "Try again."}
+                    {problem === "older-tab"
+                        ? "One of them runs an older version. Close it, and this one opens by itself."
+                        : problem
+                          ? "You're still signed in. Check that the device has free space, then reload."
+                          : page
+                            ? "Reload to try again."
+                            : connection
+                              ? "Check your connection and try again."
+                              : "Try again."}
                 </span>
                 <button className="mn_ErrorButton" type="button" onClick={retry}>
                     {page ? "Reload" : "Retry"}

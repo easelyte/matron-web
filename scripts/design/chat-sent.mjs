@@ -77,7 +77,8 @@ try {
                 }
             }
             const pending = await page.locator(".mj_EventTile_sending .mj_SendingLabel").textContent();
-            check(`${tag} pending status`, pending === (offline ? "Queued" : "Sending…"), pending);
+            // Waiting for the connection, it can still be cancelled.
+            check(`${tag} pending status`, pending === (offline ? "QueuedCancel" : "Sending…"), pending);
             const failed = page.locator("li.mj_AttachmentChip_error");
             check(
                 `${tag} failed attachment`,

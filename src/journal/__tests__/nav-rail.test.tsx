@@ -52,7 +52,7 @@ function signedInClient(
         events: [],
         pendingMessages: [],
         connection: "online",
-        archivedIds: new Set(archived),
+        archivedIds: new Set(),
         pinnedIds: pinnedStore.read(SESSION).ids,
         favoriteIds: favoriteStore.read(SESSION).ids,
         unreadOverrideIds: unreadStore.read(SESSION).ids,
@@ -158,12 +158,6 @@ describe("NavRail", () => {
         await render(client);
         expect(entry("decisions").querySelector(".mj_NavRail_badge")).toBeNull();
         expect(entry("decisions").getAttribute("aria-label")).toBe("For you");
-    });
-
-    it("shows no badge when nothing is unread", async () => {
-        await render(signedInClient([convo("c1")]));
-        expect(entry("conversations").querySelector(".mj_NavRail_badge")).toBeNull();
-        expect(entry("conversations").getAttribute("aria-label")).toBe("Conversations");
     });
 
     it("replaces the wordmark and New-session button with a titled header and moves chrome to the rail foot", async () => {

@@ -9,7 +9,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 
 import { JournalDatabase } from "../../../src/journal/database";
-import { type JournalEvent, TOOL_LOG_TTL_MS } from "../../../src/journal/types";
+import { type JournalEvent, type PendingMessage, TOOL_LOG_TTL_MS } from "../../../src/journal/types";
 
 function event(
     seq: number,
@@ -473,6 +473,30 @@ describe("JournalDatabase", () => {
         database.close();
     });
 
+    it("clears a text row whose message is found among stored events, and leaves the others", async () => {
+        const database = await JournalDatabase.open("https://journal.example", 7, "alice");
+        await database.replaceWithSnapshot({ seq: 0, conversations: [] });
+        const text = (localId: string, createdAt: number) => ({ localId, convoId: "c1", body: localId, createdAt });
+        await database.addToOutbox(text("arrived", 1));
+        await database.addToOutbox(text("still-waiting", 2));
+        // Same id, but in another chat and from someone else: neither is this device's message.
+        await database.addToOutbox({ ...text("other-chat", 3), convoId: "c2" });
+        await database.addToOutbox(text("someone-else", 4));
+        await database.putHistory([
+            event(10, "user:alice", "text", { body: "arrived", local_id: "arrived" }),
+            event(11, "user:alice", "text", { body: "other-chat", local_id: "other-chat" }),
+            event(12, "user:bob", "text", { body: "someone-else", local_id: "someone-else" }),
+        ]);
+
+        expect(await database.reconcilePersistedOwnMessages()).toEqual(["arrived"]);
+        expect((await database.outbox()).map((row) => row.localId)).toEqual([
+            "still-waiting",
+            "other-chat",
+            "someone-else",
+        ]);
+        database.close();
+    });
+
     it("durably deletes a dismissed attachment outbox row", async () => {
         const serverUrl = "https://journal.example";
         const userId = 7;
@@ -488,7 +512,7 @@ describe("JournalDatabase", () => {
             errorKind: "upload_failed",
         });
 
-        await database.deleteOutboxRow("dismissed-file");
+        await database.discardOutboxRow("dismissed-file", new Set());
         database.close();
 
         const reopened = await JournalDatabase.open(serverUrl, userId, "alice");
@@ -753,6 +777,231 @@ describe("JournalDatabase", () => {
         it("finishes on an empty store", async () => {
             const database = await JournalDatabase.open("https://journal.example", 23, "alice");
             await expect(database.expireToolLogs(Date.now(), 2)).resolves.toBeUndefined();
+            database.close();
+        });
+    });
+
+    describe("queued attachments", () => {
+        const SERVER = "https://journal.example";
+        const queued = (localId: string, extra: Partial<PendingMessage> = {}): PendingMessage => ({
+            localId,
+            convoId: "c1",
+            body: "",
+            createdAt: 1,
+            kind: "file",
+            filename: `${localId}.bin`,
+            blobRef: null,
+            attachState: "uploading",
+            ...extra,
+        });
+        const bytes = (...values: number[]): ArrayBuffer => new Uint8Array(values).buffer;
+        const read = async (database: JournalDatabase, localId: string): Promise<number[] | undefined> => {
+            const stored = await database.mediaBytes(localId);
+            return stored && [...new Uint8Array(stored)];
+        };
+        const snapshotWith = (...ids: string[]) => ({
+            seq: 0,
+            conversations: ids.map((id) => ({
+                id,
+                title: id,
+                session_state: "running",
+                session_outcome: null,
+                last_seq: 0,
+                unread_count: 0,
+                snippet: "",
+                created_at: 1,
+                parent_convo_id: null,
+            })),
+        });
+
+        it("keeps a queued attachment and its bytes across a reload", async () => {
+            const database = await JournalDatabase.open(SERVER, 7, "alice");
+            await database.replaceWithSnapshot(snapshotWith("c1"));
+            await database.queueMedia([{ message: queued("note", { caption: "listen" }), bytes: bytes(1, 2, 3) }]);
+            database.close();
+
+            const reopened = await JournalDatabase.open(SERVER, 7, "alice");
+            expect(await reopened.outbox("c1")).toEqual([queued("note", { caption: "listen" })]);
+            expect(await read(reopened, "note")).toEqual([1, 2, 3]);
+            expect(await reopened.storedMediaIds()).toEqual(new Set(["note"]));
+            reopened.close();
+        });
+
+        it("stores a batch whole or not at all", async () => {
+            const database = await JournalDatabase.open(SERVER, 7, "alice");
+            const unstorable = (() => undefined) as unknown as ArrayBuffer;
+
+            await expect(
+                database.queueMedia([
+                    { message: queued("a"), bytes: bytes(1) },
+                    { message: queued("b"), bytes: unstorable },
+                ]),
+            ).rejects.toBeDefined();
+
+            expect(await database.outbox()).toEqual([]);
+            expect(await database.storedMediaIds()).toEqual(new Set());
+            database.close();
+        });
+
+        it("drops the bytes, and only the bytes, once the upload has an id", async () => {
+            const database = await JournalDatabase.open(SERVER, 7, "alice");
+            await database.queueMedia([{ message: queued("note"), bytes: bytes(1) }]);
+
+            await database.markMediaUploaded(queued("note", { blobRef: "media-1", attachState: "sending" }));
+
+            expect(await database.outbox()).toEqual([queued("note", { blobRef: "media-1", attachState: "sending" })]);
+            expect(await database.mediaBytes("note")).toBeUndefined();
+            database.close();
+        });
+
+        it("keeps the batch place and caption a discard gave the row while it uploaded", async () => {
+            const database = await JournalDatabase.open(SERVER, 7, "alice");
+            const place = (index: number, total: number) => ({ batch: { id: "batch", index, total } });
+            const first = queued("a", { caption: "look", ...place(1, 2) });
+            const second = queued("b", { createdAt: 2, ...place(2, 2) });
+            await database.queueMedia([
+                { message: first, bytes: bytes(1) },
+                { message: second, bytes: bytes(2) },
+            ]);
+
+            expect(await database.discardOutboxRow("a", new Set())).toEqual(first);
+            // `second` is the row as it was read before the discard.
+            await database.markMediaUploaded({ ...second, blobRef: "media-2", attachState: "sending" });
+
+            expect(await database.outbox()).toEqual([
+                queued("b", { createdAt: 2, caption: "look", blobRef: "media-2", attachState: "sending" }),
+            ]);
+            database.close();
+        });
+
+        it("does not bring back a row discarded while it uploaded", async () => {
+            const database = await JournalDatabase.open(SERVER, 7, "alice");
+            await database.queueMedia([{ message: queued("note"), bytes: bytes(1) }]);
+            await database.discardOutboxRow("note", new Set());
+
+            await database.markMediaUploaded(queued("note", { blobRef: "media-1" }));
+            await database.markMediaRefused(queued("note", { attachState: "error", errorKind: "upload_failed" }));
+
+            expect(await database.outbox()).toEqual([]);
+            database.close();
+        });
+
+        it("marks a failed upload, unless another tab has finished it", async () => {
+            const database = await JournalDatabase.open(SERVER, 7, "alice");
+            await database.queueMedia([
+                { message: queued("refused"), bytes: bytes(1) },
+                { message: queued("elsewhere", { createdAt: 2 }), bytes: bytes(2) },
+            ]);
+            const failed: Partial<PendingMessage> = { attachState: "error", errorKind: "upload_failed" };
+            const uploaded = queued("elsewhere", { createdAt: 2, blobRef: "media-2", attachState: "sending" });
+            await database.markMediaUploaded(uploaded);
+
+            await database.markMediaRefused(queued("refused", failed));
+            await database.markMediaRefused(queued("elsewhere", { createdAt: 2, ...failed }));
+
+            expect(await database.outbox()).toEqual([queued("refused", failed), uploaded]);
+            database.close();
+        });
+
+        it("discards two files of a batch at once, leaving the third on its own with the text", async () => {
+            const database = await JournalDatabase.open(SERVER, 7, "alice");
+            await database.queueMedia(
+                ["a", "b", "c"].map((id, index) => ({
+                    message: queued(id, {
+                        createdAt: index + 1,
+                        batch: { id: "batch", index: index + 1, total: 3 },
+                        ...(index === 0 ? { caption: "look" } : {}),
+                    }),
+                    bytes: bytes(index),
+                })),
+            );
+
+            await Promise.all([database.discardOutboxRow("a", new Set()), database.discardOutboxRow("b", new Set())]);
+
+            expect(await database.outbox()).toEqual([queued("c", { createdAt: 3, caption: "look" })]);
+            expect(await database.storedMediaIds()).toEqual(new Set(["c"]));
+            database.close();
+        });
+
+        it("leaves the tags of a batch that has started to go", async () => {
+            const database = await JournalDatabase.open(SERVER, 7, "alice");
+            const second = queued("b", { createdAt: 2, batch: { id: "batch", index: 2, total: 2 } });
+            await database.queueMedia([
+                { message: queued("a", { batch: { id: "batch", index: 1, total: 2 } }), bytes: bytes(1) },
+                { message: second, bytes: bytes(2) },
+            ]);
+
+            await database.discardOutboxRow("a", new Set(["b"]));
+
+            expect(await database.outbox()).toEqual([second]);
+            database.close();
+        });
+
+        it("removes the bytes with the row: on its own echo, on discard, with its conversation and at sign-out", async () => {
+            const database = await JournalDatabase.open(SERVER, 7, "alice");
+            await database.replaceWithSnapshot(snapshotWith("c1", "c2"));
+            await database.queueMedia([
+                { message: queued("echoed", { blobRef: "media-1", attachState: "sending" }), bytes: bytes(1) },
+                { message: queued("discarded"), bytes: bytes(2) },
+                { message: queued("orphaned", { convoId: "c2" }), bytes: bytes(3) },
+                { message: queued("kept"), bytes: bytes(4) },
+            ]);
+
+            await database.reconcileOwnMessage(
+                event(1, "user:alice", "file", { local_id: "echoed", blob_ref: "media-1" }),
+            );
+            await database.discardOutboxRow("discarded", new Set());
+            // A resync that no longer lists the conversation takes its queued rows with it.
+            await database.replaceWithSnapshot(snapshotWith("c1"));
+
+            expect((await database.outbox()).map((message) => message.localId)).toEqual(["kept"]);
+            expect(await database.storedMediaIds()).toEqual(new Set(["kept"]));
+
+            await database.reset();
+            expect(await database.storedMediaIds()).toEqual(new Set());
+            database.close();
+        });
+
+        it("says so when a tab on an older version holds the store, and opens once that tab is gone", async () => {
+            const older = await new Promise<IDBDatabase>((resolve, reject) => {
+                const request = indexedDB.open(`matron-journal:${SERVER}:10`, 1);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            await expect(JournalDatabase.open(SERVER, 10, "alice")).rejects.toThrow("Matron is open in another tab");
+            older.close();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+
+            const database = await JournalDatabase.open(SERVER, 10, "alice");
+            expect(await database.outbox()).toEqual([]);
+            database.close();
+        });
+
+        it("opens a store made before attachments were queued, keeping its outbox", async () => {
+            // The first version of the store: no place for attachment bytes.
+            const legacy = await new Promise<IDBDatabase>((resolve, reject) => {
+                const request = indexedDB.open(`matron-journal:${SERVER}:9`, 1);
+                request.onupgradeneeded = () => {
+                    const db = request.result;
+                    db.createObjectStore("meta");
+                    db.createObjectStore("conversations", { keyPath: "id" });
+                    const events = db.createObjectStore("events", { keyPath: ["convo_id", "seq"] });
+                    events.createIndex("byConversation", "convo_id", { unique: false });
+                    const outbox = db.createObjectStore("outbox", { keyPath: "localId" });
+                    outbox.createIndex("byConversation", "convoId", { unique: false });
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            const write = legacy.transaction("outbox", "readwrite");
+            write.objectStore("outbox").put({ localId: "typed", convoId: "c1", body: "hello", createdAt: 1 });
+            await new Promise<void>((resolve) => (write.oncomplete = () => resolve()));
+            legacy.close();
+
+            const database = await JournalDatabase.open(SERVER, 9, "alice");
+            expect(await database.outbox()).toEqual([{ localId: "typed", convoId: "c1", body: "hello", createdAt: 1 }]);
+            await database.queueMedia([{ message: queued("note"), bytes: bytes(5) }]);
+            expect(await read(database, "note")).toEqual([5]);
             database.close();
         });
     });

@@ -10,7 +10,6 @@ import { utf8Length } from "./types";
 
 export const MAX_DRAFT_BYTES = 64 * 1024;
 export const MAX_DRAFT_ENTRIES = 50;
-const ITEM_DRAFT_TTL = 14 * 24 * 60 * 60 * 1000;
 
 export interface DraftStore {
     read(convoId: string): { text: string; ok: boolean };
@@ -19,6 +18,8 @@ export interface DraftStore {
     /** With sent text, clear only copies that still match the submitted draft. */
     clear(convoId: string, sentText?: string): void;
     durability(convoId: string): "ok" | "non-durable";
+    /** Check after persisting pending edits. */
+    hasMemoryOnlyDrafts(): boolean;
 }
 
 const NOOP: DraftStore = {
@@ -27,6 +28,7 @@ const NOOP: DraftStore = {
     persist: () => undefined,
     clear: () => undefined,
     durability: () => "ok",
+    hasMemoryOnlyDrafts: () => false,
 };
 
 function parseMap(raw: string): Record<string, string> | undefined {
@@ -54,77 +56,25 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
     const namespace = `${encodeURIComponent(session.serverUrl)}:${session.userId}`;
     const legacyKey = `matron:draft:v1:${namespace}`;
     const prefix = `matron:draft:v2:${namespace}:`;
-    const itemPrefix = `${prefix}item:`;
-    const oldItemPrefix = `${prefix}${encodeURIComponent("item:")}`;
-    const isItem = (convoId: string): boolean => convoId.startsWith("item:");
-    const textKey = (convoId: string): string => `${prefix}${encodeURIComponent(convoId)}`;
-    const perKey = (convoId: string): string =>
-        isItem(convoId) ? `${itemPrefix}${encodeURIComponent(convoId.slice("item:".length))}` : textKey(convoId);
+    const perKey = (convoId: string): string => `${prefix}${encodeURIComponent(convoId)}`;
     const mem = new Map<string, string>();
-    const itemEditedAt = new Map<string, number>();
     const durabilityByConvo = new Map<string, "ok" | "non-durable">();
 
     const setDurability = (convoId: string, value: "ok" | "non-durable"): void => {
         durabilityByConvo.set(convoId, value);
     };
 
-    const parseItem = (raw: string | null): { text: string; updatedAt: number } | undefined => {
-        if (raw === null) return undefined;
-        const split = raw.indexOf("\n");
-        const updatedAt = Number(raw.slice(0, split));
-        if (split > 0 && Number.isFinite(updatedAt)) return { text: raw.slice(split + 1), updatedAt };
-    };
-
-    const readItem = (key: string): ReturnType<typeof parseItem> => {
-        const raw = localStorage.getItem(key);
-        const item = parseItem(raw);
-        if (item && item.updatedAt > Date.now() - ITEM_DRAFT_TTL) return item;
-        if (raw !== null) localStorage.removeItem(key);
-    };
-
-    const migrateItem = (oldKey: string, key: string): { text: string; updatedAt: number } | undefined => {
-        const text = localStorage.getItem(oldKey);
-        if (text !== null) {
-            if (localStorage.getItem(key) === null) {
-                // Older item drafts have no timestamp. Give them one retention window from discovery.
-                localStorage.setItem(key, `${Date.now()}\n${text}`);
-            }
-            localStorage.removeItem(oldKey);
-        }
-        return readItem(key);
-    };
+    // Item reply drafts used to be kept here too, and are not counted: tracker/offline.ts moves them.
+    const isOldItemKey = (key: string): boolean => /^item(:|%3A)/.test(key.slice(prefix.length));
 
     const makeRoom = (target: string): boolean => {
-        const keys: string[] = [];
+        if (localStorage.getItem(target) !== null) return true;
+        let chats = 0;
         for (let index = 0; index < localStorage.length; index += 1) {
             const key = localStorage.key(index);
-            if (key?.startsWith(prefix)) keys.push(key);
+            if (key?.startsWith(prefix) && !isOldItemKey(key)) chats += 1;
         }
-        const items = new Map<string, number>();
-        let chats = 0;
-        // Migrate old item keys before inspecting the timestamped keys, so a stale copy cannot
-        // be restored after the timestamped draft expires.
-        for (const key of keys.filter((key) => key.startsWith(oldItemPrefix))) {
-            const next = `${itemPrefix}${key.slice(oldItemPrefix.length)}`;
-            const item = migrateItem(key, next);
-            if (item) items.set(next, item.updatedAt);
-        }
-        for (const key of keys) {
-            if (key.startsWith(itemPrefix)) {
-                const item = readItem(key);
-                if (item) items.set(key, item.updatedAt);
-            } else if (!key.startsWith(oldItemPrefix)) {
-                chats += 1;
-            }
-        }
-        if (localStorage.getItem(target) !== null) return true;
-        const toEvict = chats + items.size - MAX_DRAFT_ENTRIES + 1;
-        if (toEvict > items.size) return false;
-        if (toEvict > 0) {
-            const oldest = [...items].sort((a, b) => a[1] - b[1]).slice(0, toEvict);
-            for (const [key] of oldest) localStorage.removeItem(key);
-        }
-        return true;
+        return chats < MAX_DRAFT_ENTRIES;
     };
 
     const purgeLegacyEntry = (convoId: string, sentText?: string): void => {
@@ -143,26 +93,12 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
     };
 
     const clear = (convoId: string, sentText?: string): void => {
-        if (sentText === undefined || mem.get(convoId) === sentText) {
-            mem.delete(convoId);
-            itemEditedAt.delete(convoId);
-        }
+        if (sentText === undefined || mem.get(convoId) === sentText) mem.delete(convoId);
         try {
             // Purge v1 first to minimize stale fallback after a partial failure.
-            const item = isItem(convoId);
-            if (!item || sentText === undefined) purgeLegacyEntry(convoId, sentText);
-            if (item) {
-                const oldKey = textKey(convoId);
-                if (sentText === undefined || localStorage.getItem(oldKey) === sentText)
-                    localStorage.removeItem(oldKey);
-            }
+            purgeLegacyEntry(convoId, sentText);
             const key = perKey(convoId);
-            if (sentText === undefined) {
-                localStorage.removeItem(key);
-            } else {
-                const raw = localStorage.getItem(key);
-                if ((item ? parseItem(raw)?.text : raw) === sentText) localStorage.removeItem(key);
-            }
+            if (sentText === undefined || localStorage.getItem(key) === sentText) localStorage.removeItem(key);
             setDurability(convoId, "ok");
         } catch {
             // Storage removal failed: keep an in-memory empty tombstone so read() returns "" (mem-first)
@@ -207,7 +143,7 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
                     setDurability(convoId, "non-durable");
                     continue;
                 }
-                localStorage.setItem(target, isItem(convoId) ? `${Date.now()}\n${text}` : text);
+                localStorage.setItem(target, text);
                 if (localStorage.getItem(target) === null) {
                     allDurable = false;
                     setDurability(convoId, "non-durable");
@@ -232,27 +168,8 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
 
     const store: DraftStore = {
         read(convoId) {
-            const editedAt = itemEditedAt.get(convoId);
-            if (editedAt !== undefined && editedAt <= Date.now() - ITEM_DRAFT_TTL) {
-                mem.delete(convoId);
-                itemEditedAt.delete(convoId);
-            }
             if (mem.has(convoId)) return { text: mem.get(convoId)!, ok: true };
             try {
-                if (isItem(convoId)) {
-                    const oldKey = textKey(convoId);
-                    try {
-                        return { text: migrateItem(oldKey, perKey(convoId))?.text ?? "", ok: true };
-                    } catch (error) {
-                        const current = parseItem(localStorage.getItem(perKey(convoId)));
-                        if (current && current.updatedAt > Date.now() - ITEM_DRAFT_TTL) {
-                            return { text: current.text, ok: true };
-                        }
-                        const legacy = localStorage.getItem(oldKey);
-                        if (!current && legacy !== null) return { text: legacy, ok: true };
-                        throw error;
-                    }
-                }
                 const current = localStorage.getItem(perKey(convoId));
                 if (current !== null) return { text: current, ok: true };
                 const raw = localStorage.getItem(legacyKey);
@@ -265,7 +182,6 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
         },
         setDraft(convoId, text) {
             mem.set(convoId, text);
-            if (isItem(convoId)) itemEditedAt.set(convoId, Date.now());
         },
         persist(convoId) {
             // Only persist a conversation that was actually edited this session. A restored-but-
@@ -288,12 +204,7 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
                     setDurability(convoId, "non-durable");
                     return;
                 }
-                const editedAt = itemEditedAt.get(convoId);
-                localStorage.setItem(target, editedAt === undefined ? text : `${editedAt}\n${text}`);
-                if (editedAt !== undefined) {
-                    mem.delete(convoId);
-                    itemEditedAt.delete(convoId);
-                }
+                localStorage.setItem(target, text);
                 setDurability(convoId, "ok");
             } catch {
                 console.warn("matron: draft persist failed (storage full/unavailable)");
@@ -303,6 +214,12 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
         clear,
         durability(convoId) {
             return durabilityByConvo.get(convoId) ?? "ok";
+        },
+        hasMemoryOnlyDrafts() {
+            for (const [convoId, text] of mem) {
+                if (durabilityByConvo.get(convoId) === "non-durable" && text.trim()) return true;
+            }
+            return false;
         },
     };
     if (shareWithPeopleChat) peopleDraftStores.set(session, store);

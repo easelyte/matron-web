@@ -13,12 +13,14 @@ import {
     pinnedStore,
     RPC_CREATE_STALLED_NOTICE,
     RPC_CREATE_WATCHDOG_MS,
+    STORAGE_FULL_NOTICE,
     unreadStore,
+    UPLOAD_RETRY_BASE_MS,
 } from "../../../src/journal/client";
 import { isMediaExpiredError, JournalApi, JournalApiError } from "../../../src/journal/api";
 import { JournalConnection } from "../../../src/journal/connection";
 import { sessionStopState, stopSpawnedSession } from "../../../src/journal/coordinator-consent";
-import { JournalDatabase } from "../../../src/journal/database";
+import { JournalDatabase, withoutQueuedRow } from "../../../src/journal/database";
 import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from "node:util";
 import {
     type BoxStatus,
@@ -77,7 +79,11 @@ interface FakeDatabase {
     markLocallyRead: (conversationId: string, upToSeq: number) => Promise<void>;
     conversations: () => Promise<Conversation[]>;
     addToOutbox: (message: PendingMessage) => Promise<void>;
-    deleteOutboxRow: (localId: string) => Promise<void>;
+    queueMedia?: (entries: { message: PendingMessage; bytes: ArrayBuffer }[]) => Promise<void>;
+    mediaBytes?: (localId: string) => Promise<ArrayBuffer | undefined>;
+    storedMediaIds?: () => Promise<Set<string>>;
+    markMediaUploaded?: (message: PendingMessage) => Promise<void>;
+    discardOutboxRow: (localId: string, sent: ReadonlySet<string>) => Promise<PendingMessage | undefined>;
     cursor: () => Promise<number | undefined>;
     applyJournal: (event: JournalEvent) => Promise<boolean>;
     reconcileOwnMessage: (event: JournalEvent) => Promise<string | null>;
@@ -128,7 +134,9 @@ interface ClientInternals {
     handleReady(hello?: JournalControlFrame): Promise<void>;
     refreshSelectedConversation(conversationId: string, database?: FakeDatabase, generation?: number): Promise<void>;
     sendPendingMessage(message: PendingMessage, connection?: { send: ReturnType<typeof jest.fn> }): void;
-    uploadPendingAttachment(message: PendingMessage, file: File, owner: unknown): Promise<void>;
+    pumpConversation(convoId: string): Promise<void>;
+    resumeQueuedUploads(): void;
+    clearOutboxPumpState(): void;
     handleEphemeral(frame: JournalEphemeralFrame): void;
     handleJournal(event: JournalEvent): Promise<void>;
     handleJournalBatch(events: JournalEvent[]): Promise<void>;
@@ -161,7 +169,7 @@ function fakeDatabase(overrides: Partial<FakeDatabase> = {}): FakeDatabase {
         markLocallyRead: jest.fn().mockResolvedValue(undefined),
         conversations: jest.fn().mockResolvedValue(CONVERSATIONS),
         addToOutbox: jest.fn().mockResolvedValue(undefined),
-        deleteOutboxRow: jest.fn().mockResolvedValue(undefined),
+        discardOutboxRow: jest.fn().mockResolvedValue(undefined),
         cursor: jest.fn().mockResolvedValue(10),
         applyJournal: jest.fn().mockResolvedValue(true),
         reconcileOwnMessage: jest.fn().mockResolvedValue(null),
@@ -220,29 +228,55 @@ function attachmentDatabase(): {
     database: FakeDatabase;
     rows: Map<string, PendingMessage>;
     writes: PendingMessage[];
+    media: Map<string, ArrayBuffer>;
 } {
     const rows = new Map<string, PendingMessage>();
     const writes: PendingMessage[] = [];
+    // The stored bytes of queued attachments, as the real store keeps them beside the rows.
+    const media = new Map<string, ArrayBuffer>();
+    const put = (message: PendingMessage): void => {
+        const stored = structuredClone(message);
+        rows.set(message.localId, stored);
+        writes.push(stored);
+    };
     const database = fakeDatabase({
-        addToOutbox: jest.fn(async (message: PendingMessage) => {
-            const stored = structuredClone(message);
-            rows.set(message.localId, stored);
-            writes.push(stored);
+        addToOutbox: jest.fn(async (message: PendingMessage) => put(message)),
+        queueMedia: jest.fn(async (entries: { message: PendingMessage; bytes: ArrayBuffer }[]) => {
+            for (const { message, bytes } of entries) {
+                media.set(message.localId, bytes);
+                put(message);
+            }
         }),
-        deleteOutboxRow: jest.fn(async (localId: string) => {
+        mediaBytes: jest.fn(async (localId: string) => media.get(localId)),
+        storedMediaIds: jest.fn(async () => new Set(media.keys())),
+        markMediaUploaded: jest.fn(async (message: PendingMessage) => {
+            put(message);
+            media.delete(message.localId);
+        }),
+        discardOutboxRow: jest.fn(async (localId: string, sent: ReadonlySet<string>) => {
+            const oldestFirst = [...rows.values()].sort((left, right) => left.createdAt - right.createdAt);
+            const { gone, renumbered } = withoutQueuedRow(oldestFirst, localId, sent);
             rows.delete(localId);
+            media.delete(localId);
+            renumbered.forEach(put);
+            return gone;
         }),
+        // Copies, oldest first, as a read from the real store gives.
         outbox: jest.fn(async (conversationId?: string) =>
-            [...rows.values()].filter((message) => !conversationId || message.convoId === conversationId),
+            [...rows.values()]
+                .filter((message) => !conversationId || message.convoId === conversationId)
+                .sort((left, right) => left.createdAt - right.createdAt)
+                .map((message) => structuredClone(message)),
         ),
         reconcileOwnMessage: jest.fn(async (event: JournalEvent) => {
             const localId = typeof event.payload.local_id === "string" ? event.payload.local_id : undefined;
             if (!localId || event.sender !== "user:2" || !rows.has(localId)) return null;
             rows.delete(localId);
+            media.delete(localId);
             return localId;
         }),
     });
-    return { database, rows, writes };
+    return { database, rows, writes, media };
 }
 
 function fileFixture(
@@ -831,8 +865,10 @@ describe("MatronJournalClient state handling", () => {
         await state.replaceSnapshot();
 
         expect(client.trackerItemRevision(7)).not.toBe(before);
-        // Subscribers hear of it with the first change the resync publishes.
-        expect(seen[0]).toBe(client.trackerItemRevision(7));
+        // Subscribers hear of it with the first change published once the snapshot is in; before that
+        // only the connection state changes.
+        expect(seen.filter((revision) => revision === before)).toHaveLength(1);
+        expect(seen.length).toBeGreaterThan(1);
     });
 
     it("forgets history a load recorded while a resync snapshot was in flight", async () => {
@@ -1339,63 +1375,41 @@ describe("MatronJournalClient state handling", () => {
         expect(client.getSnapshot().pendingMessages).toEqual([expect.objectContaining({ localId: persisted.localId })]);
     });
 
-    it("surfaces an attachment storage failure per item and retains retry bytes", async () => {
+    it("queues nothing and says the device is full when the attachment cannot be stored", async () => {
         const client = new MatronJournalClient();
         const state = internals(client);
-        state.state = signedInState(client);
-        state.database = fakeDatabase({ addToOutbox: jest.fn().mockRejectedValue(new Error("quota")) });
-        state.api = {
-            messages: jest.fn().mockResolvedValue({ events: [] }),
-            uploadMedia: jest.fn().mockResolvedValue({ media_id: "unused" }),
-        };
-
-        const file = {
-            name: "notes.txt",
-            type: "text/plain",
-            size: 8,
-            arrayBuffer: jest.fn().mockResolvedValue(new ArrayBuffer(8)),
-        } as unknown as File;
-        await client.sendAttachment(file, "c1");
-
-        expect(client.getSnapshot().pendingMessages).toEqual([
-            expect.objectContaining({
-                convoId: "c1",
-                filename: "notes.txt",
-                attachState: "error",
-                errorKind: "storage_failed",
-                canRetry: true,
-            }),
-        ]);
-    });
-
-    it("persists and resumes an attachment after a transient storage failure", async () => {
-        const client = new MatronJournalClient();
-        const state = internals(client);
-        const addToOutbox = jest.fn().mockRejectedValueOnce(new Error("quota")).mockResolvedValue(undefined);
-        const database = fakeDatabase({ addToOutbox });
-        const uploadMedia = jest.fn().mockResolvedValue({ media_id: "media-1" });
-        const send = jest.fn().mockReturnValue(true);
+        const { database, rows } = attachmentDatabase();
+        const full = new DOMException("The quota has been exceeded.", "QuotaExceededError");
+        database.queueMedia = jest.fn().mockRejectedValue(full);
+        const uploadMedia = jest.fn().mockResolvedValue({ media_id: "unused" });
         state.state = signedInState(client);
         state.database = database;
         state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia };
-        state.connection = { send };
 
-        const file = {
-            name: "notes.txt",
-            type: "text/plain",
-            size: 8,
-            arrayBuffer: jest.fn().mockResolvedValue(new ArrayBuffer(8)),
-        } as unknown as File;
-        await client.sendAttachment(file, "c1");
-        const failed = client.getSnapshot().pendingMessages[0];
-        await client.retryAttachment(failed.localId);
-
-        expect(addToOutbox).toHaveBeenCalledWith(
-            expect.objectContaining({ localId: failed.localId, attachState: "uploading" }),
+        await expect(client.sendAttachment(fileFixture("notes.txt", "text/plain", [1]), "c1")).resolves.toBe(
+            "storage-full",
         );
-        expect(uploadMedia).toHaveBeenCalledTimes(1);
-        expect(send).toHaveBeenCalledWith(expect.objectContaining({ local_id: failed.localId, blob_ref: "media-1" }));
-        expect(state.transientAttachmentErrors.has(failed.localId)).toBe(false);
+
+        expect(rows.size).toBe(0);
+        expect(client.getSnapshot().pendingMessages).toEqual([]);
+        expect(uploadMedia).not.toHaveBeenCalled();
+        // Nothing was left half-saved, so there is nothing to warn about on leaving.
+        expect(client.hasUnsavedAttachments()).toBe(false);
+    });
+
+    it("reports a save that failed for another reason as not saved", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const { database, rows } = attachmentDatabase();
+        database.queueMedia = jest.fn().mockRejectedValue(new Error("store closed"));
+        state.state = signedInState(client);
+        state.database = database;
+        state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia: jest.fn() };
+
+        await expect(client.sendAttachment(fileFixture("notes.txt", "text/plain", [1]), "c1")).resolves.toBe(
+            "persist-failed",
+        );
+        expect(rows.size).toBe(0);
     });
 
     it("claims an attachment retry before reading the outbox", async () => {
@@ -1473,13 +1487,13 @@ describe("MatronJournalClient state handling", () => {
 
         expect(send).not.toHaveBeenCalled();
         expect(database.addToOutbox).not.toHaveBeenCalled();
-        expect(database.deleteOutboxRow).toHaveBeenCalledWith(message.localId);
+        expect(database.discardOutboxRow).toHaveBeenCalledWith(message.localId, expect.any(Set));
     });
 
     it("aborts only the dismissed attachment's in-flight upload and never persists its failure", async () => {
         const client = new MatronJournalClient();
         const state = internals(client);
-        const database = fakeDatabase();
+        const { database, rows, media } = attachmentDatabase();
         let uploadStarted!: () => void;
         const started = new Promise<void>((resolve) => (uploadStarted = resolve));
         const uploadMedia = jest.fn(
@@ -1505,12 +1519,15 @@ describe("MatronJournalClient state handling", () => {
 
         const upload = client.sendAttachment(file, "c1");
         await started;
-        const localId = (database.addToOutbox as jest.Mock).mock.calls[0][0].localId as string;
+        const localId = [...rows.keys()][0];
         await client.dismissAttachment(localId);
         await upload;
 
-        expect(database.deleteOutboxRow).toHaveBeenCalledWith(localId);
-        expect(database.addToOutbox).toHaveBeenCalledTimes(1);
+        expect(database.discardOutboxRow).toHaveBeenCalledWith(localId, expect.any(Set));
+        // The row and its stored bytes are gone, and its aborted upload saved nothing after them.
+        expect(rows.size).toBe(0);
+        expect(media.size).toBe(0);
+        expect(database.addToOutbox).not.toHaveBeenCalled();
         expect(send).not.toHaveBeenCalled();
     });
 
@@ -1680,7 +1697,7 @@ describe("MatronJournalClient attachment send state machine", () => {
         const state = internals(client);
         const send = jest.fn().mockReturnValue(true);
         state.state = signedInState(client);
-        state.database = fakeDatabase({});
+        state.database = attachmentDatabase().database;
         state.api = {
             messages: jest.fn().mockResolvedValue({ events: [] }),
             uploadMedia: jest.fn().mockResolvedValue({ media_id: "media-1" }),
@@ -1705,7 +1722,7 @@ describe("MatronJournalClient attachment send state machine", () => {
         const state = internals(client);
         const send = jest.fn().mockReturnValue(true);
         state.state = signedInState(client);
-        state.database = fakeDatabase({});
+        state.database = attachmentDatabase().database;
         state.api = {
             messages: jest.fn().mockResolvedValue({ events: [] }),
             uploadMedia: jest.fn().mockResolvedValue({ media_id: "media-1" }),
@@ -1745,6 +1762,7 @@ describe("MatronJournalClient attachment send state machine", () => {
             type: "file",
             blob_ref: "media-1",
             local_id: "L1",
+            request_id: "L1",
             payload: {
                 blob_ref: "media-1",
                 name: "voice-note.webm",
@@ -1979,7 +1997,53 @@ describe("MatronJournalClient attachment send state machine", () => {
         expect(state.uploadConvos.size).toBe(0);
     });
 
-    it("keeps a genuine top-level upload failure in the upload-failed state", async () => {
+    it("keeps an attachment waiting, not failed, when the upload cannot reach the server", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const { database, rows, media } = attachmentDatabase();
+        state.state = signedInState(client);
+        state.database = database;
+        state.api = {
+            messages: jest.fn().mockResolvedValue({ events: [] }),
+            uploadMedia: jest.fn().mockRejectedValue(new JournalApiError("Failed to fetch", 0)),
+        };
+
+        await expect(
+            client.sendAttachment(fileFixture("waiting.bin", "application/octet-stream", [1]), "c1"),
+        ).resolves.toBe("sent");
+
+        const [row] = rows.values();
+        expect(row).toMatchObject({ attachState: "uploading", blobRef: null });
+        expect(row).not.toHaveProperty("errorKind");
+        // Its bytes are stored, so a reload loses nothing and there is nothing to warn about.
+        expect(media.has(row.localId)).toBe(true);
+        expect(client.hasUnsavedAttachments()).toBe(false);
+        state.clearOutboxPumpState();
+    });
+
+    it.each([
+        [new JournalApiError("File too large.", 413, "too_large"), "too_large", false],
+        [new JournalApiError("Forbidden", 403), "upload_failed", true],
+    ] as const)("fails an attachment the server refuses (%s)", async (refusal, errorKind, canRetry) => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const { database, rows } = attachmentDatabase();
+        const uploadMedia = jest.fn().mockRejectedValue(refusal);
+        state.state = signedInState(client);
+        state.database = database;
+        state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia };
+
+        await client.sendAttachment(fileFixture("refused.bin", "application/octet-stream", [1]), "c1");
+
+        expect([...rows.values()]).toEqual([expect.objectContaining({ attachState: "error", errorKind })]);
+        expect(client.getSnapshot().pendingMessages).toEqual([
+            expect.objectContaining({ attachState: "error", canRetry }),
+        ]);
+        // A refusal is not tried again by itself.
+        expect(uploadMedia).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([408, 429, 500, 503])("treats HTTP %i as a reason to wait and try again", async (status) => {
         const client = new MatronJournalClient();
         const state = internals(client);
         const { database, rows } = attachmentDatabase();
@@ -1987,14 +2051,244 @@ describe("MatronJournalClient attachment send state machine", () => {
         state.database = database;
         state.api = {
             messages: jest.fn().mockResolvedValue({ events: [] }),
-            uploadMedia: jest.fn().mockRejectedValue(new Error("network unavailable")),
+            uploadMedia: jest.fn().mockRejectedValue(new JournalApiError("busy", status)),
         };
 
-        await client.sendAttachment(fileFixture("failed.bin", "application/octet-stream", [1]), "c1");
+        await client.sendAttachment(fileFixture("later.bin", "application/octet-stream", [1]), "c1");
 
-        expect([...rows.values()]).toEqual([
-            expect.objectContaining({ attachState: "error", errorKind: "upload_failed" }),
+        expect([...rows.values()][0]).toMatchObject({ attachState: "uploading" });
+        state.clearOutboxPumpState();
+    });
+
+    it("tries a waiting upload again after a delay, with the same id, and sends it once", async () => {
+        jest.useFakeTimers();
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const { database, rows, media } = attachmentDatabase();
+        const uploadMedia = jest
+            .fn()
+            .mockRejectedValueOnce(new JournalApiError("Failed to fetch", 0))
+            .mockRejectedValueOnce(new JournalApiError("Failed to fetch", 0))
+            .mockResolvedValue({ media_id: "media-1" });
+        const send = jest.fn().mockReturnValue(true);
+        state.state = signedInState(client);
+        state.database = database;
+        state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia };
+        state.connection = { send };
+
+        await client.sendAttachment(fileFixture("note.webm", "audio/webm", [1, 2]), "c1");
+        const localId = [...rows.keys()][0];
+        expect(uploadMedia).toHaveBeenCalledTimes(1);
+
+        await jest.advanceTimersByTimeAsync(UPLOAD_RETRY_BASE_MS - 1);
+        expect(uploadMedia).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(uploadMedia).toHaveBeenCalledTimes(2);
+        // The second wait is twice the first.
+        await jest.advanceTimersByTimeAsync(UPLOAD_RETRY_BASE_MS * 2 - 1);
+        expect(uploadMedia).toHaveBeenCalledTimes(2);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(uploadMedia).toHaveBeenCalledTimes(3);
+
+        const sends = send.mock.calls.map(([frame]) => frame).filter((frame) => frame.op === "send");
+        expect(sends).toEqual([
+            expect.objectContaining({ local_id: localId, request_id: localId, blob_ref: "media-1", type: "file" }),
         ]);
+        expect(rows.get(localId)).toMatchObject({ attachState: "sending", blobRef: "media-1" });
+        // Uploaded: the bytes are no longer kept.
+        expect(media.size).toBe(0);
+    });
+
+    it("tries waiting uploads at once when the network comes back", async () => {
+        jest.useFakeTimers();
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const { database, rows } = attachmentDatabase();
+        const uploadMedia = jest
+            .fn()
+            .mockRejectedValueOnce(new JournalApiError("Failed to fetch", 0))
+            .mockResolvedValue({ media_id: "media-1" });
+        state.state = signedInState(client);
+        state.database = database;
+        state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia };
+        state.connection = { send: jest.fn().mockReturnValue(true) };
+
+        await client.sendAttachment(fileFixture("photo.png", "image/png", [1]), "c1");
+        expect(uploadMedia).toHaveBeenCalledTimes(1);
+
+        state.resumeQueuedUploads();
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(uploadMedia).toHaveBeenCalledTimes(2);
+        expect([...rows.values()][0]).toMatchObject({ attachState: "sending", blobRef: "media-1" });
+    });
+
+    it("uploads and sends an attachment queued before a reload, from its stored bytes", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const { database, rows, media } = attachmentDatabase();
+        rows.set("queued-note", {
+            localId: "queued-note",
+            convoId: "c1",
+            body: "",
+            createdAt: 5,
+            kind: "file",
+            filename: "voice-note.webm",
+            contentType: "audio/webm",
+            size: 3,
+            blobRef: null,
+            attachState: "uploading",
+            caption: "listen",
+        });
+        media.set("queued-note", new Uint8Array([7, 8, 9]).buffer);
+        const uploadMedia = jest.fn().mockResolvedValue({ media_id: "media-9" });
+        const send = jest.fn().mockReturnValue(true);
+        jest.spyOn(JournalDatabase, "open").mockResolvedValue(database as unknown as JournalDatabase);
+        jest.spyOn(JournalConnection.prototype, "start").mockImplementation(() => undefined);
+        jest.spyOn(JournalApi.prototype, "uploadMedia").mockImplementation(uploadMedia);
+        jest.spyOn(JournalApi.prototype, "messages").mockResolvedValue({ events: [] } as never);
+
+        await state.startSession(SESSION);
+
+        // Still waiting, not failed: the bytes survived the reload.
+        expect(rows.get("queued-note")).toMatchObject({ attachState: "uploading" });
+        expect(client.getSnapshot().pendingMessages).toEqual([
+            expect.objectContaining({ localId: "queued-note", attachState: "uploading" }),
+        ]);
+
+        state.connection = { send, stop: jest.fn() };
+        await state.handleReady();
+        await state.pumpConversation("c1");
+
+        expect(new Uint8Array(uploadMedia.mock.calls[0][0] as ArrayBuffer)).toEqual(new Uint8Array([7, 8, 9]));
+        const sends = send.mock.calls.map(([frame]) => frame).filter((frame) => frame.op === "send");
+        expect(sends).toEqual([
+            expect.objectContaining({
+                local_id: "queued-note",
+                blob_ref: "media-9",
+                payload: expect.objectContaining({ caption: "listen", local_id: "queued-note" }),
+            }),
+        ]);
+        await client.logout();
+    });
+
+    it("keeps queued text behind an attachment that is still uploading, in the same conversation only", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const { database, rows } = attachmentDatabase();
+        const upload = deferred<{ media_id: string }>();
+        const uploadMedia = jest.fn().mockReturnValue(upload.promise);
+        const send = jest.fn().mockReturnValue(true);
+        state.state = signedInState(client);
+        state.database = database;
+        state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia };
+        state.connection = { send };
+        const sent = (): string[] =>
+            send.mock.calls
+                .map(([frame]) => frame)
+                .filter((frame) => frame.op === "send")
+                .map((frame) => `${frame.convo_id}:${frame.type}:${frame.payload.body ?? frame.blob_ref}`);
+
+        const attaching = client.sendAttachment(fileFixture("photo.png", "image/png", [1]), "c1");
+        await PERSIST_TICK();
+        expect(uploadMedia).toHaveBeenCalledTimes(1);
+        await client.sendMessage("after the photo", "c1");
+        await client.sendMessage("elsewhere", "c2");
+        await PERSIST_TICK();
+
+        // The other conversation is not held up; this one waits for the photo.
+        expect(sent()).toEqual(["c2:text:elsewhere"]);
+
+        upload.resolve({ media_id: "media-1" });
+        await attaching;
+        await state.pumpConversation("c1");
+
+        expect(sent()).toEqual(["c2:text:elsewhere", "c1:image:media-1", "c1:text:after the photo"]);
+        expect(rows.size).toBe(3);
+    });
+
+    it("sends the whole outbox again in order on a new connection, and a failed row holds nothing back", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const { database, rows } = attachmentDatabase();
+        const text = (localId: string, createdAt: number, extra: Partial<PendingMessage> = {}): PendingMessage => ({
+            localId,
+            convoId: "c1",
+            body: localId,
+            createdAt,
+            ...extra,
+        });
+        rows.set("third", text("third", 30));
+        rows.set("first", text("first", 10));
+        rows.set("refused", text("refused", 15, { attachState: "error", errorKind: "send_failed" }));
+        rows.set("second", {
+            ...text("second", 20),
+            body: "",
+            kind: "image",
+            blobRef: "media-2",
+            attachState: "sending",
+        });
+        const send = jest.fn().mockReturnValue(true);
+        state.state = signedInState(client);
+        state.database = database;
+        state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia: jest.fn() };
+        state.connection = { send };
+
+        await state.handleReady();
+        const order = (): string[] =>
+            send.mock.calls
+                .map(([frame]) => frame)
+                .filter((frame) => frame.op === "send")
+                .map((frame) => frame.local_id as string);
+        expect(order()).toEqual(["first", "second", "third"]);
+
+        // The same connection does not send them twice; the next one does (the journal drops repeats).
+        await state.pumpConversation("c1");
+        expect(order()).toEqual(["first", "second", "third"]);
+        await state.handleReady();
+        expect(order()).toEqual(["first", "second", "third", "first", "second", "third"]);
+    });
+
+    it("marks the row failed when the journal refuses the send, and retries it as it is", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const { database, rows } = attachmentDatabase();
+        const send = jest.fn().mockReturnValue(true);
+        state.state = signedInState(client);
+        state.database = database;
+        state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia: jest.fn() };
+        state.connection = { send };
+
+        await client.sendMessage("hello", "c1");
+        const localId = [...rows.keys()][0];
+        await state.handleFrame({
+            kind: "control",
+            op: "error",
+            code: "feed_read_only",
+            ref: "send",
+            request_id: localId,
+            detail: "an integration feed is read-only",
+        });
+
+        expect(rows.get(localId)).toMatchObject({ attachState: "error", errorKind: "send_failed" });
+        expect(client.getSnapshot().pendingMessages).toEqual([
+            expect.objectContaining({
+                localId,
+                attachState: "error",
+                canRetry: true,
+                errorMessage: "Not sent: an integration feed is read-only.",
+            }),
+        ]);
+        // The refusal is shown on the message, not as a connection problem.
+        expect(client.getSnapshot().connectionError).toBeUndefined();
+
+        send.mockClear();
+        await client.retryAttachment(localId);
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ op: "send", type: "text", local_id: localId }));
+        expect(rows.get(localId)).not.toHaveProperty("attachState");
+
+        await client.dismissAttachment(localId);
+        expect(rows.size).toBe(0);
     });
 
     it("restart-recovery: two confirmed rows (second never uploaded) both surface as upload_failed after startSession", async () => {
@@ -2058,6 +2352,7 @@ describe("MatronJournalClient attachment send state machine", () => {
 
         const pending = [...rows.values()][0];
         expect(writes.map((message) => message.attachState)).toEqual(["uploading", "sending"]);
+        expect(database.queueMedia).toHaveBeenCalledTimes(1);
         expect(pending).toMatchObject({
             convoId: "c1",
             kind: "image",
@@ -2130,26 +2425,34 @@ describe("MatronJournalClient attachment send state machine", () => {
         expect(client.getSnapshot().pendingMessages).toEqual([]);
     });
 
-    it("retains the uploaded blob reference when the websocket send returns false", async () => {
+    it("keeps an uploaded attachment waiting, not failed, when there is no connection to send it on", async () => {
         const client = new MatronJournalClient();
         const state = internals(client);
         const { database, rows } = attachmentDatabase();
+        const offline = jest.fn().mockReturnValue(false);
         state.state = signedInState(client);
         state.database = database;
         state.api = {
             messages: jest.fn().mockResolvedValue({ events: [] }),
             uploadMedia: jest.fn().mockResolvedValue({ media_id: "media-1" }),
         };
-        state.connection = { send: jest.fn().mockReturnValue(false) };
+        state.connection = { send: offline };
 
         await client.sendAttachment(fileFixture("notes.txt", "text/plain", [1]), "c1");
 
-        expect([...rows.values()][0]).toMatchObject({
-            blobRef: "media-1",
-            attachState: "error",
-            errorKind: "send_failed",
-        });
+        const [row] = rows.values();
+        expect(row).toMatchObject({ blobRef: "media-1", attachState: "sending" });
+        expect(row).not.toHaveProperty("errorKind");
         expect(state.pendingFiles.size).toBe(0);
+
+        // The next connection sends it, without uploading again.
+        const online = jest.fn().mockReturnValue(true);
+        state.connection = { send: online };
+        await state.handleReady();
+        expect(online).toHaveBeenCalledWith(
+            expect.objectContaining({ op: "send", local_id: row.localId, blob_ref: "media-1" }),
+        );
+        expect(state.api!.uploadMedia).toHaveBeenCalledTimes(1);
     });
 
     it.each(["logout", "startSession"] as const)(
@@ -2186,7 +2489,7 @@ describe("MatronJournalClient attachment send state machine", () => {
             const upload = client.sendAttachment(fileFixture("held.bin", "application/octet-stream", [1]), "c1");
             await started;
             expect(uploadSignal?.aborted).toBe(false);
-            expect(oldDatabase.addToOutbox).toHaveBeenCalledTimes(1);
+            expect(oldDatabase.queueMedia).toHaveBeenCalledTimes(1);
 
             if (transition === "logout") {
                 await client.logout();
@@ -2198,7 +2501,8 @@ describe("MatronJournalClient attachment send state machine", () => {
             expect(uploadSignal?.aborted).toBe(true);
             expect(oldUpload).toHaveBeenCalledTimes(1);
             expect(newUpload).not.toHaveBeenCalled();
-            expect(oldDatabase.addToOutbox).toHaveBeenCalledTimes(1);
+            expect(oldDatabase.queueMedia).toHaveBeenCalledTimes(1);
+            expect(oldDatabase.addToOutbox).not.toHaveBeenCalled();
             expect(newDatabase.addToOutbox).not.toHaveBeenCalled();
             expect(oldSend).not.toHaveBeenCalledWith(expect.objectContaining({ op: "send" }));
             expect(newSend).not.toHaveBeenCalledWith(expect.objectContaining({ op: "send" }));
@@ -2245,7 +2549,8 @@ describe("MatronJournalClient attachment send state machine", () => {
         expect(oldUpload).toHaveBeenCalledTimes(1);
         expect(secondRead).not.toHaveBeenCalled();
         expect(newUpload).not.toHaveBeenCalled();
-        expect(oldDatabase.addToOutbox).toHaveBeenCalledTimes(1);
+        expect(oldDatabase.queueMedia).toHaveBeenCalledTimes(1);
+        expect(oldDatabase.addToOutbox).not.toHaveBeenCalled();
         expect(newDatabase.addToOutbox).not.toHaveBeenCalled();
         expect(oldSend).not.toHaveBeenCalledWith(expect.objectContaining({ op: "send" }));
         expect(newSend).not.toHaveBeenCalledWith(expect.objectContaining({ op: "send" }));
@@ -2340,21 +2645,36 @@ describe("MatronJournalClient attachment send state machine", () => {
         expect([...rows.values()][0]).toMatchObject({ attachState: "sending", blobRef: "media-1" });
     });
 
-    it("turns an unexpectedly abandoned persisted upload into a visible retryable error", async () => {
+    it("fails a queued attachment whose stored bytes are gone, with nothing to retry", async () => {
         const client = new MatronJournalClient();
         const state = internals(client);
-        const { database, rows } = attachmentDatabase();
+        const { database, rows, media } = attachmentDatabase();
+        const uploadMedia = jest.fn();
         state.state = signedInState(client);
         state.database = database;
-        state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia: jest.fn() };
+        state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia };
         state.connection = { send: jest.fn() };
-        jest.spyOn(state, "uploadPendingAttachment").mockRejectedValue(new Error("unexpected state failure"));
+        // A row from a build that kept the bytes in memory, met again after a reload.
+        rows.set("lost", {
+            localId: "lost",
+            convoId: "c1",
+            body: "",
+            createdAt: 1,
+            kind: "file",
+            filename: "lost.bin",
+            contentType: "application/octet-stream",
+            size: 1,
+            blobRef: null,
+            attachState: "uploading",
+        });
 
-        await client.sendAttachment(fileFixture("failed.bin", "application/octet-stream", [1]), "c1");
+        await state.pumpConversation("c1");
 
+        expect(media.size).toBe(0);
+        expect(uploadMedia).not.toHaveBeenCalled();
         expect([...rows.values()][0]).toMatchObject({ attachState: "error", errorKind: "upload_failed" });
         expect(client.getSnapshot().pendingMessages).toContainEqual(
-            expect.objectContaining({ attachState: "error", errorKind: "upload_failed", canRetry: true }),
+            expect.objectContaining({ attachState: "error", errorKind: "upload_failed", canRetry: false }),
         );
     });
 
@@ -2379,7 +2699,7 @@ describe("MatronJournalClient attachment send state machine", () => {
         await client.dismissAttachment("dismissed");
 
         expect(state.pendingFiles.size).toBe(0);
-        expect(database.deleteOutboxRow).toHaveBeenCalledWith("dismissed");
+        expect(database.discardOutboxRow).toHaveBeenCalledWith("dismissed", expect.any(Set));
     });
 
     it("keeps retry bytes for a foreign attachment echo with a colliding local id", async () => {
@@ -2475,9 +2795,9 @@ describe("MatronJournalClient attachment send state machine", () => {
         await state.handleReady();
 
         const sends = send.mock.calls.map(([operation]) => operation).filter((operation) => operation.op === "send");
+        // The refused one waits for the user's Retry; the one still to upload has no bytes here.
         expect(sends).toEqual([
             expect.objectContaining({ local_id: "sending-file", type: "file", blob_ref: "media-1" }),
-            expect.objectContaining({ local_id: "failed-image", type: "image", blob_ref: "media-2" }),
         ]);
         expect(sends).not.toContainEqual(expect.objectContaining({ type: "text", payload: { body: "" } }));
         expect(uploadMedia).not.toHaveBeenCalled();
@@ -2673,7 +2993,7 @@ describe("MatronJournalClient attachment send state machine", () => {
         expect(client.getSnapshot().pendingMessages).toEqual([]);
     });
 
-    it("times out a held file read and advances to the next file in the batch", async () => {
+    it("gives up on a file read that never settles and goes on to the next file", async () => {
         jest.useFakeTimers();
         const client = new MatronJournalClient();
         const state = internals(client);
@@ -2695,19 +3015,15 @@ describe("MatronJournalClient attachment send state machine", () => {
         await jest.advanceTimersByTimeAsync(60_000);
         await batch;
 
-        expect([...rows.values()].find((row) => row.filename === "held.bin")).toMatchObject({
-            attachState: "error",
-            errorKind: "upload_failed",
-        });
-        expect([...rows.values()].find((row) => row.filename === "next.bin")).toMatchObject({
-            blobRef: "media-2",
-            attachState: "sending",
-        });
+        // The file that could not be read was never queued.
+        expect([...rows.values()].map((row) => row.filename)).toEqual(["next.bin"]);
+        expect([...rows.values()][0]).toMatchObject({ blobRef: "media-2", attachState: "sending" });
         expect(nextRead).toHaveBeenCalledTimes(1);
         expect(uploadMedia).toHaveBeenCalledTimes(1);
+        expect(client.hasUnsavedAttachments()).toBe(false);
     });
 
-    it("aborts a never-settling fetch at the deadline and advances the batch", async () => {
+    it("leaves an upload that hits its deadline waiting, and sends it before the files after it", async () => {
         jest.useFakeTimers();
         const fetchMock = jest
             .fn()
@@ -2721,22 +3037,27 @@ describe("MatronJournalClient attachment send state machine", () => {
                         );
                     }),
             )
-            .mockResolvedValueOnce({
+            .mockImplementation(async (_url: string, init: RequestInit) => ({
                 status: 200,
                 headers: new Headers({ "Content-Type": "application/json" }),
                 arrayBuffer: async () =>
                     new NodeTextEncoder().encode(
-                        JSON.stringify({ media_id: "media-2", size: 1, content_type: "application/octet-stream" }),
+                        JSON.stringify({
+                            media_id: `media-${new Uint8Array(init.body as ArrayBuffer)[0]}`,
+                            size: 1,
+                            content_type: "application/octet-stream",
+                        }),
                     ).buffer,
-            });
+            }));
         globalThis.fetch = fetchMock as unknown as typeof fetch;
         const client = new MatronJournalClient();
         const state = internals(client);
         const { database, rows } = attachmentDatabase();
+        const send = jest.fn().mockReturnValue(true);
         state.state = signedInState(client);
         state.database = database;
         state.api = new JournalApi("https://journal.example", "token") as unknown as ClientInternals["api"];
-        state.connection = { send: jest.fn().mockReturnValue(true) };
+        state.connection = { send };
 
         const batch = client.attachFiles([
             fileFixture("stalled.bin", "application/octet-stream", [1]),
@@ -2747,15 +3068,17 @@ describe("MatronJournalClient attachment send state machine", () => {
         await jest.advanceTimersByTimeAsync(60_000);
         await batch;
 
+        // Timed out is not refused: the first file went again, and the two left in the order made.
         expect([...rows.values()].find((row) => row.filename === "stalled.bin")).toMatchObject({
-            attachState: "error",
-            errorKind: "upload_failed",
+            blobRef: "media-1",
+            attachState: "sending",
         });
         expect([...rows.values()].find((row) => row.filename === "next.bin")).toMatchObject({
             blobRef: "media-2",
             attachState: "sending",
         });
-        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(send.mock.calls.map(([frame]) => frame.blob_ref)).toEqual(["media-1", "media-2"]);
+        expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
     it("allows files above the old client policy limit when the server accepts them", async () => {
@@ -2886,21 +3209,27 @@ describe("MatronJournalClient attachment tray", () => {
         state: ClientInternals;
         send: jest.Mock;
         uploadMedia: jest.Mock;
+        database: FakeDatabase;
+        rows: Map<string, PendingMessage>;
+        media: Map<string, ArrayBuffer>;
     } {
         const client = new MatronJournalClient();
         const state = internals(client);
         const send = jest.fn().mockReturnValue(true);
+        const { database, rows, media } = attachmentDatabase();
         state.state = signedInState(client);
-        state.database = fakeDatabase({});
+        state.database = database;
         state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia };
         state.connection = { send };
-        return { client, state, send, uploadMedia };
+        return { client, state, send, uploadMedia, database, rows, media };
     }
 
     const tray = (client: MatronJournalClient, convoId = "c1") =>
         client.getSnapshot().composerAttachments[convoId] ?? [];
     const frames = (send: jest.Mock) =>
-        send.mock.calls.map(([frame]) => frame as { blob_ref: string; payload: Record<string, unknown> });
+        send.mock.calls
+            .map(([frame]) => frame as { op: string; blob_ref: string; payload: Record<string, unknown> })
+            .filter((frame) => frame.op === "send");
 
     it("stages files per conversation without uploading, and removes one on request", () => {
         const { client, state, uploadMedia } = trayClient();
@@ -2939,50 +3268,51 @@ describe("MatronJournalClient attachment tray", () => {
     });
 
     it("sends a lone file with the text as its caption and no batch keys", async () => {
-        const { client, send } = trayClient();
+        const { client, state, send } = trayClient();
 
         client.stageFiles([png("a.png")]);
         await expect(client.sendStagedFiles("c1", "  look at this  ")).resolves.toEqual({
             outcome: "sent",
             captionDelivered: true,
         });
+        // Queued: out of the tray at once, whatever the upload does next.
+        expect(client.getSnapshot().composerAttachments).toEqual({});
+        await state.pumpConversation("c1");
 
         expect(frames(send)).toHaveLength(1);
         expect(frames(send)[0]).toMatchObject({ op: "send", type: "image", blob_ref: "m" });
         expect(frames(send)[0].payload).toMatchObject({ caption: "look at this", name: "a.png" });
         expect(frames(send)[0].payload).not.toHaveProperty("batch_id");
-        expect(client.getSnapshot().composerAttachments).toEqual({});
     });
 
-    it("sends picked audio as a file, including on retry and reconnect replay", async () => {
-        const { client, state, send } = trayClient();
-        const { database, rows } = attachmentDatabase();
-        state.database = database;
+    it("sends picked audio as a file, including on reconnect replay", async () => {
+        const { client, state, send, rows } = trayClient();
         send.mockReturnValueOnce(false);
 
         client.stageFiles([fileFixture("music.mp3", "audio/mpeg", [1])]);
         await client.sendStagedFiles("c1", "listen to this");
+        await state.pumpConversation("c1");
 
-        expect(frames(send)[0].payload).toMatchObject({
-            filename: "music.mp3",
-            content_type: "audio/mpeg",
-            caption: "listen to this",
-            as_file: true,
-        });
+        // No connection took it: it waits, uploaded, and is not a failure.
         const [row] = rows.values();
-        expect(row).toMatchObject({ attachState: "error", errorKind: "send_failed", asFile: true });
-
-        await client.retryAttachment(row.localId);
-        expect(frames(send)[1]).toEqual(frames(send)[0]);
+        expect(row).toMatchObject({ attachState: "sending", blobRef: "m", asFile: true });
+        expect(row).not.toHaveProperty("errorKind");
 
         send.mockClear();
         await state.handleReady();
-        expect(send).toHaveBeenCalledWith(
+        expect(frames(send)).toEqual([
             expect.objectContaining({
                 op: "send",
-                payload: expect.objectContaining({ local_id: row.localId, as_file: true }),
+                local_id: row.localId,
+                payload: expect.objectContaining({
+                    filename: "music.mp3",
+                    content_type: "audio/mpeg",
+                    caption: "listen to this",
+                    local_id: row.localId,
+                    as_file: true,
+                }),
             }),
-        );
+        ]);
     });
 
     it("uploads several files in order under one batch, with the caption on the first only", async () => {
@@ -2992,10 +3322,11 @@ describe("MatronJournalClient attachment tray", () => {
             order.push(byte);
             return { media_id: `m${byte}` };
         });
-        const { client, send } = trayClient(uploadMedia);
+        const { client, state, send } = trayClient(uploadMedia);
 
         client.stageFiles([png("a.png", 1), fileFixture("b.mp3", "audio/mpeg", [2]), png("c.png", 3)]);
         await client.sendStagedFiles("c1", "three things");
+        await state.pumpConversation("c1");
 
         expect(order).toEqual([1, 2, 3]);
         const sent = frames(send);
@@ -3015,103 +3346,150 @@ describe("MatronJournalClient attachment tray", () => {
         expect(sent[2].payload).not.toHaveProperty("as_file");
     });
 
-    it("reports upload progress on the uploading file", async () => {
-        let release: (() => void) | undefined;
-        const uploadMedia = jest.fn().mockImplementation(
-            (_bytes: ArrayBuffer, _type: string, _signal: AbortSignal, onProgress: (fraction: number) => void) =>
-                new Promise((resolve) => {
-                    onProgress(0.4);
-                    release = () => resolve({ media_id: "m" });
-                }),
-        );
-        const { client } = trayClient(uploadMedia);
+    it("stores a batch with its bytes in one write, and sends none of it until every file is uploaded", async () => {
+        const second = deferred<{ media_id: string }>();
+        const uploadMedia = jest
+            .fn()
+            .mockResolvedValueOnce({ media_id: "m1" })
+            .mockReturnValueOnce(second.promise)
+            .mockResolvedValue({ media_id: "m3" });
+        const { client, state, send, database, rows, media } = trayClient(uploadMedia);
+
+        client.stageFiles([png("a.png", 1), png("b.png", 2), png("c.png", 3)]);
+        await client.sendStagedFiles("c1", "all three");
+        await flush();
+
+        expect(database.queueMedia).toHaveBeenCalledTimes(1);
+        expect((database.queueMedia as jest.Mock).mock.calls[0][0]).toHaveLength(3);
+        // The first is uploaded, the second is on its way: nothing has been sent yet.
+        expect([...rows.values()].map((row) => row.blobRef)).toEqual(["m1", null, null]);
+        expect(frames(send)).toEqual([]);
+        expect(media.size).toBe(2);
+        // The tray is free again while they upload.
+        expect(tray(client)).toEqual([]);
+
+        second.resolve({ media_id: "m2" });
+        await state.pumpConversation("c1");
+
+        expect(frames(send).map((frame) => frame.blob_ref)).toEqual(["m1", "m2", "m3"]);
+        expect(media.size).toBe(0);
+    });
+
+    it("holds the whole batch while one of its files has failed, and sends the rest renumbered once it is discarded", async () => {
+        const uploadMedia = jest
+            .fn()
+            .mockRejectedValueOnce(new JournalApiError("File too large.", 413, "too_large"))
+            .mockImplementation(async (bytes: ArrayBuffer) => ({ media_id: `m${new Uint8Array(bytes)[0]}` }));
+        const { client, state, send, rows } = trayClient(uploadMedia);
+
+        client.stageFiles([png("a.png", 1), png("b.png", 2), png("c.png", 3)]);
+        await expect(client.sendStagedFiles("c1", "caption")).resolves.toEqual({
+            outcome: "sent",
+            captionDelivered: true,
+        });
+        await state.pumpConversation("c1");
+
+        const refused = [...rows.values()].find((row) => row.filename === "a.png")!;
+        expect(refused).toMatchObject({ attachState: "error", errorKind: "too_large" });
+        expect(frames(send)).toEqual([]);
+        // Text sent after the stuck batch is not held back by it.
+        await client.sendMessage("and a note", "c1");
+        await state.pumpConversation("c1");
+        expect(frames(send).map((frame) => frame.payload.body)).toEqual(["and a note"]);
+
+        send.mockClear();
+        await client.dismissAttachment(refused.localId);
+        await state.pumpConversation("c1");
+
+        const sent = frames(send);
+        expect(sent.map((frame) => frame.blob_ref)).toEqual(["m2", "m3"]);
+        expect(sent.map((frame) => [frame.payload.batch_index, frame.payload.batch_total])).toEqual([
+            [1, 2],
+            [2, 2],
+        ]);
+        // The words that rode on the discarded file go with the first that is left.
+        expect(sent.map((frame) => frame.payload.caption)).toEqual(["caption", undefined]);
+    });
+
+    it("keeps a file being saved in the tray until it is stored, and will not send the tray twice", async () => {
+        const { client, database } = trayClient();
+        const stored = deferred<void>();
+        database.queueMedia = jest.fn().mockReturnValue(stored.promise);
         client.stageFiles([png("a.png"), png("b.png")]);
 
         const sending = client.sendStagedFiles("c1", "");
         await flush();
-        expect(tray(client).map((item) => [item.state, item.progress])).toEqual([
-            ["uploading", 0.4],
-            ["queued", undefined],
-        ]);
+        expect(tray(client).map((item) => item.state)).toEqual(["queued", "queued"]);
         // A file part of the send in flight can't be removed from under it.
         client.removeStagedFile("c1", tray(client)[0].id);
-        client.removeStagedFile("c1", tray(client)[1].id);
         expect(tray(client)).toHaveLength(2);
         // Nor can the tray be sent twice.
         await expect(client.sendStagedFiles("c1", "")).resolves.toEqual({
             outcome: "skipped",
             captionDelivered: false,
         });
+        // Until the bytes are stored, leaving would lose them.
+        expect(client.hasUnsafeUnsentWork()).toBe(true);
 
-        release?.();
-        await flush();
-        release?.();
+        stored.resolve();
         await sending;
         expect(tray(client)).toEqual([]);
+        expect(client.hasUnsafeUnsentWork()).toBe(false);
     });
 
-    it("stops at a failed upload, keeps the rest with their batch tags, and a retry completes the same batch", async () => {
-        const uploadMedia = jest
+    it("keeps every file in the tray with a clear message when the device has no room to queue them", async () => {
+        const { client, send, database, rows, uploadMedia } = trayClient();
+        database.queueMedia = jest
             .fn()
-            .mockResolvedValueOnce({ media_id: "m1" })
-            .mockRejectedValueOnce(new JournalApiError("File too large.", 413, "too_large"))
-            .mockResolvedValue({ media_id: "m-retry" });
-        const { client, send } = trayClient(uploadMedia);
-
-        client.stageFiles([png("a.png", 1), png("b.png", 2), png("c.png", 3)]);
-        await expect(client.sendStagedFiles("c1", "caption")).resolves.toEqual({
-            outcome: "failed",
-            captionDelivered: true,
-        });
-
-        expect(frames(send)).toHaveLength(1);
-        const batchId = frames(send)[0].payload.batch_id;
-        expect(tray(client).map((item) => [item.file.name, item.state, item.error])).toEqual([
-            ["b.png", "failed", "File too large."],
-            ["c.png", "staged", undefined],
-        ]);
-        expect(tray(client).map((item) => item.batch)).toEqual([
-            { id: batchId, index: 2, total: 3 },
-            { id: batchId, index: 3, total: 3 },
-        ]);
-
-        await expect(client.sendStagedFiles("c1", "")).resolves.toEqual({ outcome: "sent", captionDelivered: false });
-        expect(frames(send).map((frame) => [frame.payload.batch_id, frame.payload.batch_index])).toEqual([
-            [batchId, 1],
-            [batchId, 2],
-            [batchId, 3],
-        ]);
-        expect(tray(client)).toEqual([]);
-    });
-
-    it("puts the rest back in the tray, tagged, when dispatching a frame throws", async () => {
-        const { client, state } = trayClient();
-        state.database = fakeDatabase({ events: jest.fn().mockRejectedValue(new Error("database closed")) });
+            .mockRejectedValue(new DOMException("The quota has been exceeded.", "QuotaExceededError"));
 
         client.stageFiles([png("a.png", 1), png("b.png", 2)]);
-        await expect(client.sendStagedFiles("c1", "caption")).resolves.toEqual({
-            outcome: "failed",
-            captionDelivered: true,
-        });
-
-        expect(tray(client)).toEqual([
-            expect.objectContaining({ state: "staged", batch: expect.objectContaining({ index: 2, total: 2 }) }),
-        ]);
-    });
-
-    it("keeps every file and reports the caption undelivered when the first upload fails", async () => {
-        const { client, send } = trayClient(jest.fn().mockRejectedValue(new Error("network unavailable")));
-
-        client.stageFiles([png("a.png")]);
         await expect(client.sendStagedFiles("c1", "caption")).resolves.toEqual({
             outcome: "failed",
             captionDelivered: false,
         });
 
+        expect(rows.size).toBe(0);
+        expect(uploadMedia).not.toHaveBeenCalled();
         expect(send).not.toHaveBeenCalled();
-        expect(tray(client)).toEqual([expect.objectContaining({ state: "failed", error: "network unavailable" })]);
-        // A lone file carries no batch, so its retry stays untagged.
-        expect(tray(client)[0].batch).toBeUndefined();
+        expect(tray(client).map((item) => [item.file.name, item.state, item.error])).toEqual([
+            ["a.png", "failed", STORAGE_FULL_NOTICE],
+            ["b.png", "failed", STORAGE_FULL_NOTICE],
+        ]);
+        expect(client.getSnapshot().sendTick).toBe(0);
+
+        // Once there is room, the same tray sends.
+        database.queueMedia = jest.fn(async (entries: { message: PendingMessage }[]) => {
+            for (const { message } of entries) rows.set(message.localId, message);
+        });
+        await expect(client.sendStagedFiles("c1", "caption")).resolves.toEqual({
+            outcome: "sent",
+            captionDelivered: true,
+        });
+        expect(tray(client)).toEqual([]);
+        expect(rows.size).toBe(2);
+    });
+
+    it("queues the tray with no network at all, and the caption with it", async () => {
+        const { client, state, send, rows, media } = trayClient(
+            jest.fn().mockRejectedValue(new JournalApiError("Failed to fetch", 0)),
+        );
+
+        client.stageFiles([png("a.png")]);
+        await expect(client.sendStagedFiles("c1", "caption")).resolves.toEqual({
+            outcome: "sent",
+            captionDelivered: true,
+        });
+        await state.pumpConversation("c1");
+
+        expect(send).not.toHaveBeenCalled();
+        expect(tray(client)).toEqual([]);
+        expect([...rows.values()]).toEqual([
+            expect.objectContaining({ attachState: "uploading", caption: "caption", blobRef: null }),
+        ]);
+        expect(media.size).toBe(1);
+        expect(client.hasUnsafeUnsentWork()).toBe(false);
+        state.clearOutboxPumpState();
     });
 });
 
@@ -3225,12 +3603,15 @@ describe("MatronJournalClient voice notes", () => {
         );
     });
 
-    it("keeps a failed voice note retryable and omits as_file on retry and replay", async () => {
+    it("keeps a voice note recorded offline waiting, and sends it once on reconnect without as_file", async () => {
         const client = new MatronJournalClient();
         const state = internals(client);
         const { database, rows } = attachmentDatabase();
         const send = jest.fn().mockReturnValue(true);
-        const uploadMedia = jest.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ media_id: "m" });
+        const uploadMedia = jest
+            .fn()
+            .mockRejectedValueOnce(new JournalApiError("Failed to fetch", 0))
+            .mockResolvedValue({ media_id: "m" });
         const arrayBufferDescriptor = Object.getOwnPropertyDescriptor(File.prototype, "arrayBuffer");
         Object.defineProperty(File.prototype, "arrayBuffer", {
             configurable: true,
@@ -3251,23 +3632,27 @@ describe("MatronJournalClient voice notes", () => {
                 expect.objectContaining({
                     filename: "voice-note.webm",
                     contentType: "audio/webm",
-                    attachState: "error",
-                    errorKind: "upload_failed",
-                    canRetry: true,
+                    attachState: "uploading",
                 }),
             ]);
-
             const [row] = rows.values();
             expect(row).not.toHaveProperty("asFile");
-            await client.retryAttachment(row.localId);
-            expect(send).toHaveBeenCalledTimes(1);
-            const payload = send.mock.calls[0][0].payload;
+            expect(row).not.toHaveProperty("errorKind");
+            expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ op: "send" }));
+
+            await state.handleReady();
+            await state.pumpConversation("c1");
+            const sends = send.mock.calls.map(([frame]) => frame).filter((frame) => frame.op === "send");
+            expect(sends).toHaveLength(1);
+            const payload = sends[0].payload;
             expect(payload).toMatchObject({ filename: "voice-note.webm", content_type: "audio/webm" });
             expect(payload).not.toHaveProperty("as_file");
 
             send.mockClear();
             await state.handleReady();
-            expect(send).toHaveBeenCalledWith(expect.objectContaining({ op: "send", payload }));
+            expect(send).toHaveBeenCalledWith(
+                expect.objectContaining({ op: "send", local_id: row.localId, request_id: row.localId, payload }),
+            );
         } finally {
             if (arrayBufferDescriptor) Object.defineProperty(File.prototype, "arrayBuffer", arrayBufferDescriptor);
             else delete (File.prototype as Partial<File>).arrayBuffer;

@@ -16,10 +16,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { TextEncoder } from "node:util";
 
 import type { MatronJournalClient, TrackerCommentOutcome } from "../client";
-import { makeDraftStore } from "../composer-drafts";
 import type { Session, TrackerAttachment } from "../types";
 import { DetailVariantContext, type DetailVariant } from "../tracker/detail-variant";
 import { ItemDetail } from "../tracker/ItemDetail";
+import { readItemDraft, readItemDraftEntry, saveItemDraft } from "../tracker/offline";
 import { fakeSeen, type FakeSeen, trackerItem } from "./tracker-fixtures";
 
 interface Deferred<T> {
@@ -133,7 +133,14 @@ async function mount(element: React.ReactElement): Promise<{ container: HTMLDivE
     return { container, root };
 }
 
-async function renderItem(client: FakeClient, variant: DetailVariant = "current"): Promise<HTMLDivElement> {
+const ALICE: Session = { serverUrl: "https://journal.example", token: "t", deviceId: 1, userId: 2, username: "alice" };
+const ITEM_ID = trackerItem({ num: 12 }).id;
+
+async function renderItem(
+    client: FakeClient,
+    variant: DetailVariant = "current",
+    session?: Session,
+): Promise<HTMLDivElement> {
     const { container } = await mount(
         <DetailVariantContext.Provider value={variant}>
             <ItemDetail
@@ -141,6 +148,7 @@ async function renderItem(client: FakeClient, variant: DetailVariant = "current"
                 comments={[]}
                 client={client as unknown as MatronJournalClient}
                 onBack={jest.fn()}
+                session={session}
             />
         </DetailVariantContext.Provider>,
     );
@@ -224,7 +232,6 @@ describe("ItemDetail reply drafts", () => {
     async function remount(variant: DetailVariant): Promise<void> {
         await act(async () => view.root.unmount());
         view.container.remove();
-        // A fresh session object creates a fresh store, so the draft must come from localStorage.
         client.getSnapshot.mockReturnValue({ ...client.getSnapshot(), session: { ...session } });
         view = await mount(detail(first, variant));
     }
@@ -287,9 +294,8 @@ describe("ItemDetail reply drafts", () => {
             await click(sendButton(view.container));
             expect(client.postTrackerComment).toHaveBeenCalledTimes(1);
             if (newText) {
-                const otherTab = makeDraftStore(session);
-                otherTab.setDraft("item:it_1", newText);
-                otherTab.persist("item:it_1");
+                // Another tab typed something newer.
+                saveItemDraft(session, "it_1", newText);
             }
 
             await act(async () => pending.resolve({ ok: true }));
@@ -324,12 +330,25 @@ describe("ItemDetail reply drafts", () => {
         expect(input(view.container).value).toBe("");
         await type(view.container, "Temporary text");
         await type(view.container, "");
-        expect(makeDraftStore(session).read("item:it_1").text).toBe("");
+        expect(readItemDraft(session, "it_1")).toBe("");
 
         await act(async () => pending.resolve({ ok: false }));
         expect(input(view.container).value).toBe("Voice reply text");
         await remount("current");
         expect(input(view.container).value).toBe("Voice reply text");
+    });
+
+    it("leaves a reply another tab kept meanwhile alone when a voice send fails", async () => {
+        const pending = deferred<TrackerCommentOutcome>();
+        client.postTrackerComment.mockReturnValueOnce(pending.promise);
+        view = await mount(detail(first, "current"));
+        await type(view.container, "First reply");
+        await recordVoiceNote(view.container);
+        saveItemDraft(session, "it_1", "Newer reply");
+
+        await act(async () => pending.resolve({ ok: false }));
+        expect(input(view.container).value).toBe("First reply");
+        expect(readItemDraft(session, "it_1")).toBe("Newer reply");
     });
 });
 
@@ -347,6 +366,8 @@ describe("ItemDetail reply box", () => {
     beforeAll(() => {
         (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     });
+
+    afterEach(() => localStorage.clear());
 
     it("has an attach button, and a mic beside send whether or not there is text", async () => {
         const container = await renderItem(fakeClient());
@@ -990,6 +1011,40 @@ describe("ItemDetail reply box", () => {
             // The recording comes back too, first in the tray, so it can be sent again.
             expect(chips(container)).toEqual(["voice-note.webm", "a.png"]);
             expect(container.querySelector(".mj_VoiceError")?.textContent).toContain("Couldn't send the voice note");
+        });
+
+        it("keeps the same words typed again while the note was going", async () => {
+            const client = fakeClient();
+            const post = deferred<TrackerCommentOutcome>();
+            client.postTrackerComment.mockImplementationOnce(() => post.promise);
+            const container = await renderItem(client, "current", ALICE);
+            await type(container, "on it");
+            const typedAt = readItemDraftEntry(ALICE, ITEM_ID).at!;
+            await recordVoiceNote(container);
+
+            jest.spyOn(Date, "now").mockReturnValue(typedAt + 5_000);
+            await type(container, "on it");
+            await act(async () => post.resolve({ ok: true }));
+
+            expect(input(container).value).toBe("on it");
+            expect(readItemDraft(ALICE, ITEM_ID)).toBe("on it");
+        });
+
+        it("keeps the restored text again when its kept copy went meanwhile", async () => {
+            const client = fakeClient();
+            const post = deferred<TrackerCommentOutcome>();
+            client.postTrackerComment.mockImplementationOnce(() => post.promise);
+            const container = await renderItem(client, "current", ALICE);
+            await type(container, "do not lose me");
+            await recordVoiceNote(container);
+            await type(container, "x");
+            await type(container, "");
+            expect(readItemDraft(ALICE, ITEM_ID)).toBe("");
+
+            await act(async () => post.resolve({ ok: false }));
+
+            expect(input(container).value).toBe("do not lose me");
+            expect(readItemDraft(ALICE, ITEM_ID)).toBe("do not lose me");
         });
 
         it("does not overwrite text typed while the failed send was in flight", async () => {

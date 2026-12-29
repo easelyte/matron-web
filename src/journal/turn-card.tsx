@@ -16,8 +16,18 @@ Please see LICENSE files in the repository root for full details.
  * detail, which reuses the tool / diff card markup handed in by the caller (renderDetail).
  */
 
-import React, { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { List, type RowComponentProps } from "react-window";
+import React, {
+    useCallback,
+    useContext,
+    useEffect,
+    useId,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ComponentType,
+} from "react";
+import type { RowComponentProps } from "react-window";
 
 import {
     changedFiles,
@@ -36,6 +46,7 @@ import {
     turnIssues,
 } from "./turn-grouping";
 import { ChatsLookContext } from "./chats-look";
+import { deferred } from "./lazy";
 import { useNow } from "./use-now";
 import { V6Icon, type V6IconName } from "./v6-icons";
 
@@ -605,6 +616,39 @@ function VirtualStepRow({
     );
 }
 
+interface VirtualStepListProps {
+    className: string;
+    rowComponent: typeof VirtualStepRow;
+    rowCount: number;
+    rowHeight: number;
+    rowProps: StepRowData;
+    style: React.CSSProperties;
+}
+
+/**
+ * The windowed list, in its own chunk: only a group past VIRTUALIZE_AFTER steps, opened and shown
+ * in full, needs it. Until it arrives the same box shows the rows that fit in it; if it cannot be
+ * fetched, the box holds every row unwindowed, so no step is out of reach.
+ */
+const VirtualStepList = deferred<VirtualStepListProps>(
+    () => import("react-window").then(({ List }) => List as unknown as ComponentType<VirtualStepListProps>),
+    ({ className, rowCount, rowHeight, rowProps, style }, failed) => (
+        <div className={className} style={{ ...style, overflowY: "auto" }}>
+            {rowProps.steps.slice(0, failed ? rowCount : STEP_CAP).map((step, index) => (
+                <div key={step.id} className="mj_TurnCard_virtualRow" style={{ height: rowHeight }}>
+                    <StepRowButton
+                        step={step}
+                        sentence={rowProps.sentences[index]}
+                        expanded={rowProps.deep === step.id}
+                        onOpenStep={rowProps.onOpenStep}
+                        registerStepRow={rowProps.registerStepRow}
+                    />
+                </div>
+            ))}
+        </div>
+    ),
+);
+
 function GroupBlock({
     group,
     open,
@@ -657,7 +701,7 @@ function GroupBlock({
                 <div ref={listRef} id={listId}>
                     {virtualize ? (
                         <>
-                            <List
+                            <VirtualStepList
                                 className="mj_TurnCard_virtualList"
                                 rowComponent={VirtualStepRow}
                                 rowCount={k}

@@ -45,7 +45,11 @@ function internals(client: MatronJournalClient): ClientInternals {
 
 function fakeDatabase(rows: PendingMessage[] = []): FakeDatabase {
     return {
-        addToOutbox: jest.fn().mockResolvedValue(undefined),
+        addToOutbox: jest.fn(async (message: PendingMessage) => {
+            const at = rows.findIndex((row) => row.localId === message.localId);
+            if (at >= 0) rows[at] = message;
+            else rows.push(message);
+        }),
         events: jest.fn().mockResolvedValue([]),
         outbox: jest.fn(async (conversationId?: string) =>
             rows.filter((message) => !conversationId || message.convoId === conversationId),
@@ -91,7 +95,7 @@ describe("sendTick", () => {
         expect(client.getSnapshot().sendTick).toBe(1);
     });
 
-    it("increments once a tray send's first file has uploaded", async () => {
+    it("increments once a tray send is in the outbox", async () => {
         const file = new File(["x"], "notes.txt", { type: "text/plain" });
         file.arrayBuffer = async () => new ArrayBuffer(1);
         const { client } = readyClient({
@@ -152,13 +156,15 @@ describe("sendTick", () => {
         else delete (Blob.prototype as { arrayBuffer?: unknown }).arrayBuffer;
 
         expect(client.getSnapshot().sendTick).toBe(1);
+        // The note counts as sent once it is stored; its upload follows.
+        for (let turn = 0; turn < 20; turn++) await Promise.resolve();
         expect(state.api!.uploadMedia).toHaveBeenCalled();
     });
 
-    it("does not increment when a tray send's upload fails", async () => {
+    it("does not increment when a tray send could not be stored", async () => {
         const file = new File(["x"], "notes.txt", { type: "text/plain" });
-        const { client, state } = readyClient({ tray: [{ id: "a", file, state: "staged" }] });
-        state.api!.uploadMedia.mockRejectedValue(new Error("offline"));
+        const { client, database } = readyClient({ tray: [{ id: "a", file, state: "staged" }] });
+        database.addToOutbox.mockRejectedValue(new Error("store closed"));
 
         await client.sendStagedFiles(PARENT.id, "");
 

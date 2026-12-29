@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import {
     isAgentRoomTitle,
+    isCommand,
     isStartCommand,
     needsYouByConversation,
     projectsNeedsYou,
@@ -140,6 +141,20 @@ describe("startedSessionIntents", () => {
         const intents = startedSessionIntents();
         intents.noteBox(4, 1_000);
         expect(intents.claim({ id: "c9", agent_device_id: 4, title: "🐣 [ab] Spawned" }, 2_000)).toBe(false);
+    });
+});
+
+describe("isCommand", () => {
+    it("recognises a first word that starts with / or !", () => {
+        for (const body of ["!esc", "/stop", "/compact keep the plan", "  /Start --codex", "!enter"]) {
+            expect(isCommand(body)).toBe(true);
+        }
+    });
+
+    it("leaves ordinary messages alone, including paths and punctuation", () => {
+        for (const body of ["stop", "please /stop", "/var/log is full", "!!", "/ 2", "!", "what!"]) {
+            expect(isCommand(body)).toBe(false);
+        }
     });
 });
 

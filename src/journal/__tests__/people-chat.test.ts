@@ -433,6 +433,51 @@ test("live and replayed echoes reconcile two identical texts one ID at a time", 
     }
 });
 
+test("a refused message to a person does not hold back the next one", async () => {
+    const { client, internals, db, send, welcome } = await connectedPeopleClient();
+    try {
+        await welcome();
+        await client.sendMessage("refused", row.id);
+        const [first] = await db.outbox(row.id);
+        await internals.handleFrame({
+            kind: "control",
+            op: "error",
+            ref: "send",
+            code: "forbidden",
+            detail: "Not now",
+            local_id: first.localId,
+        } as JournalControlFrame);
+        send.mockClear();
+        // While a new connection's outbox pass runs, a send takes its turn in the queue.
+        (internals as unknown as { outboxFlushing: boolean }).outboxFlushing = true;
+        await client.sendMessage("next", row.id);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const bodies = send.mock.calls.filter(([frame]) => frame.op === "send").map(([frame]) => frame.payload.body);
+        expect(bodies).toEqual(["next"]);
+    } finally {
+        db.close();
+    }
+});
+
+test("a dismissed message to a person that could not be deleted does not go out on reconnect", async () => {
+    const { client, db, send, welcome } = await connectedPeopleClient();
+    try {
+        await client.sendMessage("withdrawn", row.id);
+        await client.sendMessage("kept", row.id);
+        const withdrawn = (await db.outbox(row.id)).find((item) => item.body === "withdrawn")!;
+        jest.spyOn(db, "discardOutboxRow").mockRejectedValueOnce(new Error("storage failed"));
+        await expect(client.dismissAttachment(withdrawn.localId)).rejects.toThrow("storage failed");
+        (client as unknown as { dispatched: Set<string> }).dispatched.clear();
+        send.mockClear();
+        await welcome();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const bodies = send.mock.calls.filter(([frame]) => frame.op === "send").map(([frame]) => frame.payload.body);
+        expect(bodies).toEqual(["kept"]);
+    } finally {
+        db.close();
+    }
+});
+
 test("a refusal with local_id gives back the first send and leaves the second pending", async () => {
     const { client, internals, db, send } = await connectedPeopleClient();
     try {
@@ -583,7 +628,7 @@ test("welcome cannot resurrect a legacy send another tab removed after the outbo
     const read = db.outbox.bind(db);
     jest.spyOn(db, "outbox").mockImplementation(async (id) => {
         const rows = await read(id);
-        if (rows.some((message) => message.localId === localId)) await db.deleteOutboxRow(localId);
+        if (rows.some((message) => message.localId === localId)) await db.deleteOutboxRows([localId]);
         return rows;
     });
     try {

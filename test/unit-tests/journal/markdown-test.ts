@@ -302,6 +302,16 @@ test("preserves internal CRLF line endings when copying a fence", async () => {
     expect(copyTextMock).toHaveBeenCalledWith("const first = 1;\r\n  const indented = 2;");
 });
 
+test("drops the blank lines at the end of a fenced block and keeps the ones inside", async () => {
+    copyTextMock.mockResolvedValue(true);
+    const container = await renderMarkdown("```sh\nfirst\n\nsecond\n\n\n```");
+    const button = container.querySelector<HTMLButtonElement>('button[aria-label="Copy code"]');
+
+    await act(async () => button!.click());
+
+    expect(copyTextMock).toHaveBeenCalledWith("first\n\nsecond");
+});
+
 test("does not add a trailing newline when copying an unterminated fence", async () => {
     copyTextMock.mockResolvedValue(true);
     const container = await renderMarkdown("```ts\nconst partial = 1;");

@@ -222,6 +222,6 @@ describe("read-only subchat viewer", () => {
             (button) => button.textContent,
         );
         expect(actionLabels).not.toContain("Retry");
-        expect(actionLabels).toContain("Dismiss");
+        expect(actionLabels).toContain("Discard");
     });
 });

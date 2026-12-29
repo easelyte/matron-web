@@ -16,7 +16,7 @@ import {
     websocketUrl,
 } from "./types";
 
-interface JournalConnectionCallbacks {
+export interface JournalConnectionCallbacks {
     cursor(): Promise<number>;
     /** Extra hello fields: the synced-set cursors (`archive_since`, `unread_marks_since`). */
     helloSince?(): Record<string, number>;
@@ -32,6 +32,11 @@ interface JournalConnectionCallbacks {
      *  and, on a newer journal, the user's settings). */
     onReady(hello: JournalControlFrame): Promise<void>;
     onSnapshotRequired(): Promise<void>;
+    /**
+     * Whether the local store has never held a snapshot (the first one could not be fetched). The
+     * welcome is then answered by fetching one, not by replaying the journal from the start.
+     */
+    needsSnapshot?(): boolean;
     onRevoked(): void;
     onState(state: ConnectionState, error?: string): void;
     /** Whether an active push subscription permits closing the hidden tab's socket. Defaults to false. */
@@ -59,10 +64,24 @@ export const MAX_JOURNAL_BATCH = 500;
 // a journal that ignores it is caught on hello_ok, whose `seq` is the head, and resynced the same way.
 export const MAX_CLIENT_REPLAY = 500;
 
+// Browsers give a page no way to send a WebSocket ping, and a connection whose network went away
+// (a laptop that slept, a phone that changed network) can look open for minutes. So a welcomed
+// socket that has been silent for this long is asked a question the journal always answers, and
+// one that stays silent for the timeout after that is dropped and replaced.
+export const PING_INTERVAL_MS = 25_000;
+export const PONG_TIMEOUT_MS = 10_000;
+// The same check made at once when the tab is shown again or the network returns: the user is
+// waiting, so it does not get the full timeout.
+export const QUICK_PONG_TIMEOUT_MS = 4_000;
+// The probe is an agent request with no method, which the journal refuses straight away, echoing
+// this id. Any frame at all from the journal counts as proof of life; the refusal is just the one
+// frame that is sure to come.
+const PING_ID_PREFIX = "ping:";
+
 // What the connection banner says. Close reasons and errors ("welcome timeout", "malformed snapshot
 // seq") are for diagnosis, not for the person reading the banner: they go to the console instead.
 export const RECONNECTING_NOTICE = "Connection lost. Reconnecting…";
-export const OFFLINE_NOTICE = "Offline. Reconnecting when you're back online…";
+export const OFFLINE_NOTICE = "Offline: messages will send when you're back.";
 
 export class JournalConnection {
     private socket?: WebSocket;
@@ -73,7 +92,14 @@ export class JournalConnection {
     private retryAttempt = 0;
     private stopped = true;
     private welcomed = false;
+    // A loss has been announced and no welcome has come since: each attempt to reconnect repeats
+    // the notice, so the banner and its Reconnect button stay up until the connection is back.
+    private lossAnnounced = false;
     private welcomeTimer?: number;
+    private pingTimer?: number;
+    private pongTimer?: number;
+    /** When the probe that is out runs out of time. */
+    private pongDeadline = 0;
     // The socket whose hello_ok has ARRIVED (recorded on receipt, before the processing queue):
     // a welcome stuck behind earlier queued work (e.g. a slow onReady) must neither trip the
     // welcome timeout nor make a manual reconnect replace an in-fact-welcomed socket.
@@ -129,6 +155,7 @@ export class JournalConnection {
 
     public stop(): void {
         this.stopped = true;
+        this.lossAnnounced = false;
         this.replacingSnapshot = false;
         this.resyncStreak = 0;
         window.clearTimeout(this.retryTimer);
@@ -229,7 +256,18 @@ export class JournalConnection {
     }
 
     private readonly onOnline = (): void => {
-        if (!this.stopped && !this.suspended && !this.socket) this.scheduleReconnect(0);
+        if (this.stopped || this.suspended) return;
+        if (!this.socket) {
+            // At once, and from the short end of the retry ladder: the wait is over.
+            window.clearTimeout(this.retryTimer);
+            this.retryTimer = undefined;
+            this.retryAttempt = 0;
+            this.scheduleReconnect(0);
+            return;
+        }
+        // The network changed under a socket that may not have survived it. One still waiting for
+        // its welcome is left to the welcome deadline.
+        if (this.welcomed) this.probe(QUICK_PONG_TIMEOUT_MS);
     };
 
     private readonly onVisibility = (): void => {
@@ -239,7 +277,18 @@ export class JournalConnection {
             return;
         }
         this.clearHiddenTimer();
-        if (!this.suspended) return;
+        if (!this.suspended) {
+            // Shown again: a hidden tab's timers are throttled, so the socket may have died unnoticed.
+            if (this.socket && this.welcomed) this.probe(QUICK_PONG_TIMEOUT_MS);
+            else if (!this.socket && !this.replacingSnapshot && this.retryTimer !== undefined) {
+                // A reconnect was waiting out its backoff: the user is looking now, so try at once.
+                window.clearTimeout(this.retryTimer);
+                this.retryTimer = undefined;
+                this.retryAttempt = 0;
+                this.open();
+            }
+            return;
+        }
         this.suspended = false;
         this.retryAttempt = 0;
         // A snapshot reload in flight reopens the socket itself once the new cursor is stored.
@@ -281,14 +330,86 @@ export class JournalConnection {
 
     private readonly onOffline = (): void => {
         this.reportState("offline", "No network connection");
-        this.socket?.close();
+        // Dropped here rather than on its close event, which a socket with no network under it may
+        // not deliver for a long time: the `online` event must find nothing in the way.
+        this.dropSocket(1000, "offline");
     };
+
+    /**
+     * Abandons the current socket without waiting for it to close: frames it delivered but the
+     * queue has not applied are dropped (the cursor replays them), and requests waiting on it
+     * fail as not connected. The caller decides what happens next.
+     */
+    private dropSocket(code: number, reason: string): void {
+        const socket = this.detach();
+        if (!socket) return;
+        for (const [requestId, pending] of this.pendingRpc) {
+            this.resolveRpc(requestId, pending, { ok: false, origin: "relay", code: "not_connected" });
+        }
+        try {
+            socket.close(code, reason);
+        } catch {
+            // Already closed.
+        }
+    }
+
+    private armPing(): void {
+        window.clearTimeout(this.pingTimer);
+        this.pingTimer = window.setTimeout(() => this.probe(PONG_TIMEOUT_MS), PING_INTERVAL_MS);
+    }
+
+    /** Asks the journal for a sign of life and drops the socket if none comes within `timeoutMs`. */
+    private probe(timeoutMs: number): void {
+        const socket = this.socket;
+        if (this.stopped || !socket || !this.welcomed) return;
+        window.clearTimeout(this.pingTimer);
+        this.pingTimer = undefined;
+        const alreadyAsked = this.pongTimer !== undefined;
+        const deadline = Date.now() + timeoutMs;
+        // A probe already out is not repeated; a more impatient caller only shortens the wait.
+        if (alreadyAsked && deadline >= this.pongDeadline) return;
+        this.pongDeadline = deadline;
+        window.clearTimeout(this.pongTimer);
+        // Armed before the question goes out, so an answer can never arrive ahead of it.
+        this.pongTimer = window.setTimeout(() => {
+            this.pongTimer = undefined;
+            if (socket !== this.socket || this.stopped) return;
+            this.dropSocket(4001, "ping timeout");
+            this.reportState(navigator.onLine ? "connecting" : "offline", "ping timeout");
+            this.scheduleReconnect(0);
+        }, timeoutMs);
+        if (alreadyAsked) return;
+        try {
+            socket.send(
+                JSON.stringify({
+                    op: "agent_request",
+                    request_id: `${PING_ID_PREFIX}${this.makeId()}`,
+                    agent_device_id: 0,
+                    method: "",
+                }),
+            );
+        } catch {
+            // A socket that cannot send is as good as silent: the timeout above replaces it.
+        }
+    }
+
+    /** A frame arrived on the current socket: it is alive, so the next check starts from now. */
+    private noteAlive(): void {
+        window.clearTimeout(this.pongTimer);
+        this.pongTimer = undefined;
+        if (this.welcomed) this.armPing();
+    }
 
     private open(): void {
         // A snapshot reload in flight reopens the socket itself once the new cursor is stored; a
         // socket opened now would send the old cursor and trip the replay valve again.
-        if (this.stopped || this.socket || this.replacingSnapshot || !navigator.onLine) return;
-        this.callbacks.onState("connecting");
+        if (this.stopped || this.socket || this.replacingSnapshot) return;
+        if (!navigator.onLine) {
+            // Said out loud, so an app opened with no network shows why nothing is arriving.
+            this.reportState("offline", "no network");
+            return;
+        }
+        this.callbacks.onState("connecting", this.lossAnnounced ? RECONNECTING_NOTICE : undefined);
         const socket = new WebSocket(websocketUrl(this.serverUrl));
         this.socket = socket;
         this.welcomed = false;
@@ -325,6 +446,7 @@ export class JournalConnection {
         };
 
         socket.onmessage = (message) => {
+            if (socket === this.socket) this.noteAlive();
             if (typeof message.data !== "string") return;
             this.ingestMessage(message.data, socket);
         };
@@ -344,6 +466,7 @@ export class JournalConnection {
             this.socket = undefined;
             this.welcomed = false;
             window.clearTimeout(this.welcomeTimer);
+            this.clearPing();
             if (this.stopped || this.suspended || this.replacingSnapshot) return;
             const reason = event.code === 1000 ? undefined : event.reason || "Connection interrupted";
             this.reportState(navigator.onLine ? "connecting" : "offline", reason);
@@ -435,9 +558,10 @@ export class JournalConnection {
                 // socket: it must not mark the replacement online or clear its welcome deadline.
                 if (socket !== this.socket) return;
                 if (
-                    this.helloCursor !== undefined &&
-                    typeof frame.seq === "number" &&
-                    frame.seq - this.helloCursor > MAX_CLIENT_REPLAY
+                    this.callbacks.needsSnapshot?.() ||
+                    (this.helloCursor !== undefined &&
+                        typeof frame.seq === "number" &&
+                        frame.seq - this.helloCursor > MAX_CLIENT_REPLAY)
                 ) {
                     // A journal that ignored hello.max_replay is about to replay a gap too large to be
                     // worth it. Abandon this socket (its queued replay frames are dropped) and take the
@@ -447,8 +571,10 @@ export class JournalConnection {
                 }
                 this.welcomed = true;
                 window.clearTimeout(this.welcomeTimer);
+                this.armPing();
                 this.retryAttempt = 0;
                 this.resyncStreak = 0;
+                this.lossAnnounced = false;
                 this.callbacks.onState("online");
                 await this.callbacks.onReady(frame);
                 return;
@@ -557,6 +683,16 @@ export class JournalConnection {
         if (decoded.narrowed) console.warn("matron:frame", { reason: `narrowed:${decoded.narrowed.join(",")}` });
         const frame = decoded.frame;
 
+        // The answer to a liveness probe: it has done its job by arriving.
+        if (
+            frame.kind === "control" &&
+            frame.op === "error" &&
+            typeof frame.request_id === "string" &&
+            frame.request_id.startsWith(PING_ID_PREFIX)
+        ) {
+            return;
+        }
+
         if (frame.kind === "control" && frame.op === "hello_ok" && socket === this.socket) {
             this.helloSocket = socket;
             window.clearTimeout(this.welcomeTimer);
@@ -600,6 +736,7 @@ export class JournalConnection {
             return;
         }
         console.warn("matron:connection", { state, reason });
+        this.lossAnnounced = true;
         this.callbacks.onState(state, navigator.onLine ? RECONNECTING_NOTICE : OFFLINE_NOTICE);
     }
 
@@ -609,8 +746,16 @@ export class JournalConnection {
         this.socket = undefined;
         this.welcomed = false;
         window.clearTimeout(this.welcomeTimer);
+        this.clearPing();
         if (socket) this.abandonedSockets.add(socket);
         return socket;
+    }
+
+    private clearPing(): void {
+        window.clearTimeout(this.pingTimer);
+        window.clearTimeout(this.pongTimer);
+        this.pingTimer = undefined;
+        this.pongTimer = undefined;
     }
 
     private scheduleReconnect(delayOverride?: number): void {

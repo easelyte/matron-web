@@ -242,7 +242,8 @@ describe("new chat screen", () => {
         // Both were sent from this page; "earlier" came from another visit.
         jest.spyOn(client, "sentThisSession").mockImplementation((id) => id === "local-one" || id === "local-two");
         const labels = () => [...container.querySelectorAll(".mj_SendingLabel")].map((node) => node.textContent);
-        expect(labels()).toEqual(["Queued"]);
+        // The state, then the button that takes it back.
+        expect(labels()).toEqual(["QueuedCancel"]);
         await act(async () => patchState(client, { connection: "online" }));
         expect(labels()).toEqual(["Sending…"]);
         const first = {

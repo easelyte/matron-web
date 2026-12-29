@@ -151,6 +151,15 @@ describe("sign-in screen", () => {
         expect(container.querySelector("button")!.textContent).toBe("Reload");
     });
 
+    it("asks to close the other tabs, not for a password, while one runs an older version", async () => {
+        const client = signedOutClient();
+        (client as unknown as { state: ClientState }).state = { ...client.getSnapshot(), startProblem: "older-tab" };
+        await render(client);
+        expect(container.textContent).toContain("Close your other Matron tabs");
+        expect(container.querySelector("input")).toBeNull();
+        expect(container.querySelector("button")!.textContent).toBe("Reload");
+    });
+
     it("renders the current look by default", async () => {
         await render(signedOutClient());
         expect($(".mj_Login_column")).not.toBeNull();
