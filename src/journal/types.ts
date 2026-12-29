@@ -312,7 +312,13 @@ export interface AgentRosterEntry {
 }
 
 export interface SnapshotResponse {
-    conversations: Array<Omit<Conversation, "read_up_to_seq"> & { read_up_to_seq?: number }>;
+    conversations: Array<
+        Omit<Conversation, "read_up_to_seq"> & {
+            read_up_to_seq?: number;
+            /** Only present when the latest people-chat text is the user’s own acknowledged send. */
+            last_message?: { seq: number; payload: { local_id: string } };
+        }
+    >;
     agents?: AgentRosterEntry[];
     seq: number;
     capabilities?: string[];
@@ -488,6 +494,7 @@ export interface JournalControlFrame {
     detail?: string;
     ref?: string;
     request_id?: string;
+    local_id?: string;
     /** hello_ok: box memory RPCs never wake an offline agent on this relay. */
     /** hello_ok: the account’s agent roster, when supplied. */
     agents?: AgentRosterEntry[];

@@ -309,6 +309,17 @@ function matchesOwnPendingMessage(event: JournalEvent, pending: PendingMessage, 
     );
 }
 
+type SnapshotConversation = SnapshotResponse["conversations"][number];
+
+function snapshotAcknowledges(row: SnapshotConversation, pending: PendingMessage): boolean {
+    return (
+        !!row.people_chat &&
+        row.id === pending.convoId &&
+        (pending.kind ?? "text") === "text" &&
+        row.last_message?.payload?.local_id === pending.localId
+    );
+}
+
 export class JournalDatabase {
     private constructor(
         private readonly database: IDBDatabase,
@@ -489,17 +500,32 @@ export class JournalDatabase {
                 .map((conversation) => [conversation.id, conversation] as const),
         );
         conversations.clear();
-        transaction.objectStore("events").clear();
-        const validConversationIds = new Set(snapshot.conversations.map((conversation) => conversation.id));
+        const events = transaction.objectStore("events");
+        const snapshotRows = new Map(snapshot.conversations.map((row) => [row.id, row]));
         const outbox = transaction.objectStore("outbox");
         const pendingMessages = (await requestResult(outbox.getAll())) as PendingMessage[];
+        const priorByConversation = new Map<string, JournalEvent[]>();
         for (const message of pendingMessages) {
-            if (!validConversationIds.has(message.convoId) && message.peopleDeviceId === undefined)
-                outbox.delete(message.localId);
+            const row = snapshotRows.get(message.convoId);
+            if (row && snapshotAcknowledges(row, message)) outbox.delete(message.localId);
+            else if (message.peopleDeviceId !== undefined) {
+                // Older clients could store a live echo and crash before removing its outbox row.
+                // Preserve that evidence before replacing the local history.
+                let prior = priorByConversation.get(message.convoId);
+                if (!prior) {
+                    prior = (await requestResult(
+                        events.index("byConversation").getAll(message.convoId),
+                    )) as JournalEvent[];
+                    priorByConversation.set(message.convoId, prior);
+                }
+                if (prior.some((event) => matchesOwnPendingMessage(event, message, this.ownSender)))
+                    outbox.delete(message.localId);
+            } else if (!row) outbox.delete(message.localId);
         }
+        events.clear();
         // `row`, not `summary`: rows themselves now carry a `summary` field (the pinned
         // digest), and `summary.summary` would read as a typo.
-        for (const row of snapshot.conversations) {
+        for (const { last_message, ...row } of snapshot.conversations) {
             let incomingParent = coerceParentId(row.parent_convo_id);
             if (incomingParent === row.id) incomingParent = null;
             const previous = existingSteps.get(row.id);
@@ -575,11 +601,17 @@ export class JournalDatabase {
     /** Fill in metadata ignored by older clients without advancing the replay cursor. */
     public async backfillPeopleChats(snapshot: SnapshotResponse): Promise<void> {
         validateSnapshotRows(snapshot);
-        const tx = this.database.transaction(["conversations", "meta"], "readwrite");
+        const tx = this.database.transaction(["conversations", "meta", "outbox"], "readwrite");
         const rows = tx.objectStore("conversations");
         for (const summary of snapshot.conversations) {
             if (!summary.people_chat && !summary.people_chat_agent && !summary.system?.startsWith("people_chat_agent:"))
                 continue;
+            const acknowledged = summary.last_message?.payload?.local_id;
+            if (typeof acknowledged === "string" && acknowledged) {
+                const outbox = tx.objectStore("outbox");
+                const pending = (await requestResult(outbox.get(acknowledged))) as PendingMessage | undefined;
+                if (pending && snapshotAcknowledges(summary, pending)) outbox.delete(acknowledged);
+            }
             const row = (await requestResult(rows.get(summary.id))) as Conversation | undefined;
             if (!row || (row.people_chat && row.people_chat.updated_at > (summary.people_chat?.updated_at ?? 0)))
                 continue;
@@ -638,10 +670,40 @@ export class JournalDatabase {
 
     public async putHistory(events: JournalEvent[]): Promise<void> {
         if (events.length === 0) return;
-        const transaction = this.database.transaction("events", "readwrite");
+        const hasEcho = events.some((event) => this.canAcknowledgePeopleEcho(event));
+        const transaction = this.database.transaction(
+            hasEcho ? ["events", "outbox", "conversations"] : ["events"],
+            "readwrite",
+        );
         const store = transaction.objectStore("events");
-        for (const event of events) store.put(enforceToolLogTtl(event));
+        for (const event of events) {
+            store.put(enforceToolLogTtl(event));
+            if (hasEcho) await this.acknowledgePeopleEcho(event, transaction);
+        }
         await transactionDone(transaction);
+    }
+
+    private canAcknowledgePeopleEcho(event: JournalEvent): boolean {
+        return (
+            event.type === "text" &&
+            event.sender === this.ownSender &&
+            typeof event.payload.local_id === "string" &&
+            !!event.payload.local_id
+        );
+    }
+
+    private async acknowledgePeopleEcho(event: JournalEvent, tx: IDBTransaction, peopleChat = false): Promise<void> {
+        if (!this.canAcknowledgePeopleEcho(event)) return;
+        const outbox = tx.objectStore("outbox");
+        const pending = (await requestResult(outbox.get(event.payload.local_id as string))) as
+            PendingMessage | undefined;
+        if (!pending || !matchesOwnPendingMessage(event, pending, this.ownSender)) return;
+        if (!peopleChat && pending.peopleDeviceId === undefined) {
+            const row = (await requestResult(tx.objectStore("conversations").get(event.convo_id))) as
+                Conversation | undefined;
+            if (!row?.people_chat) return;
+        }
+        outbox.delete(pending.localId);
     }
 
     /** Applies one strictly ordered replay/live row and advances the durable cursor atomically. */
@@ -660,7 +722,10 @@ export class JournalDatabase {
      */
     public async applyJournalBatch(incomingEvents: JournalEvent[]): Promise<boolean[]> {
         if (incomingEvents.length === 0) return [];
-        const transaction = this.database.transaction(["meta", "conversations", "events"], "readwrite");
+        const stores = ["meta", "conversations", "events"];
+        const hasEcho = incomingEvents.some((event) => this.canAcknowledgePeopleEcho(event));
+        if (hasEcho) stores.push("outbox");
+        const transaction = this.database.transaction(stores, "readwrite");
         const meta = transaction.objectStore("meta");
         const conversations = transaction.objectStore("conversations");
         const events = transaction.objectStore("events");
@@ -681,6 +746,7 @@ export class JournalDatabase {
                 touched.set(event.convo_id, conversation);
             }
             events.put(event);
+            if (hasEcho && conversation.people_chat) await this.acknowledgePeopleEcho(event, transaction, true);
             await applyEventToConversation(conversation, event, events, this.marked);
             cursor = event.seq;
             results.push(true);

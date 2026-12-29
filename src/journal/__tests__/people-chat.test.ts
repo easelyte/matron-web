@@ -116,7 +116,8 @@ async function connectedPeopleClient(initial: Conversation[] = [{ ...row, people
         api: { snapshot: typeof snapshot };
         connection: { send: typeof send };
         handleReady(frame: JournalControlFrame): Promise<void>;
-        handleFrame(frame: JournalControlFrame): Promise<void>;
+        handleFrame(frame: JournalControlFrame | JournalEvent): Promise<void>;
+        refreshSelectedConversation(id: string): Promise<void>;
     };
     Object.assign(internals, {
         database: db,
@@ -181,7 +182,150 @@ test("identical bodies without a send ID never remove a pending person message",
         await client.sendMessage("Confirmed from history", row.id);
         const [fromHistory] = await db.outbox(row.id);
         await db.putHistory([event("user:Sam", { body: fromHistory.body, local_id: fromHistory.localId })]);
-        expect(await db.reconcilePersistedOwnMessages()).toEqual([fromHistory.localId]);
+        expect(await db.outbox(row.id)).toEqual([]);
+    } finally {
+        db.close();
+    }
+});
+
+test("a reconnect snapshot clears a send that was stored before the socket died", async () => {
+    const { client, internals, db, send, snapshot } = await connectedPeopleClient();
+    try {
+        expect(await client.sendMessage("Stored before disconnect", row.id)).toBe(true);
+        const [pending] = await db.outbox(row.id);
+        snapshot.mockResolvedValueOnce({
+            seq: 11,
+            conversations: [
+                {
+                    ...row,
+                    last_seq: 11,
+                    people_chat: chat,
+                    last_message: { seq: 11, payload: { local_id: pending.localId } },
+                },
+            ],
+        });
+        internals.state.connection = "offline";
+        send.mockClear();
+        internals.state.connection = "online";
+        await internals.handleReady(helloPeople);
+        expect(await db.outbox(row.id)).toEqual([]);
+        expect(send.mock.calls.some(([frame]) => frame.op === "send")).toBe(false);
+    } finally {
+        db.close();
+    }
+});
+
+test("snapshot replacement only confirms a text ID in its own people chat", async () => {
+    const { client, db } = await connectedPeopleClient();
+    try {
+        await client.sendMessage("First", row.id);
+        await client.sendMessage("Second", row.id);
+        const rows = await db.outbox(row.id);
+        const first = rows.find((item) => item.body === "First")!;
+        const second = rows.find((item) => item.body === "Second")!;
+        await db.replaceWithSnapshot({
+            seq: 12,
+            conversations: [
+                { ...row, people_chat: chat, last_message: { seq: 11, payload: { local_id: first.localId } } },
+                {
+                    ...row,
+                    id: "another-chat",
+                    people_chat: { ...chat, convo_id: "another-chat" },
+                    last_message: { seq: 12, payload: { local_id: second.localId } },
+                },
+            ],
+        });
+        expect((await db.outbox(row.id)).map((item) => item.localId)).toEqual([second.localId]);
+    } finally {
+        db.close();
+    }
+});
+
+test("a reconnect resends the same ID when the socket died before the server stored it", async () => {
+    const { client, internals, db, send } = await connectedPeopleClient();
+    try {
+        internals.state.selectedConversationId = row.id;
+        await client.sendMessage("Resend these words", row.id);
+        const [pending] = await db.outbox(row.id);
+        internals.state.connection = "offline";
+        send.mockClear();
+        internals.state.connection = "online";
+        await internals.handleReady(helloPeople);
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ op: "send", local_id: pending.localId }));
+        await internals.handleFrame({
+            ...event("user:Sam", { body: pending.body, local_id: pending.localId }),
+            kind: "journal",
+        });
+        expect(await db.outbox(row.id)).toEqual([]);
+        expect(client.getSnapshot().events).toHaveLength(1);
+        expect(client.getSnapshot().pendingMessages).toEqual([]);
+    } finally {
+        db.close();
+    }
+});
+
+test("live and replayed echoes reconcile two identical texts one ID at a time", async () => {
+    const { client, internals, db, send } = await connectedPeopleClient();
+    try {
+        internals.state.selectedConversationId = row.id;
+        await client.sendMessage("Same", row.id);
+        await client.sendMessage("Same", row.id);
+        await internals.refreshSelectedConversation(row.id);
+        const [first, second] = send.mock.calls.map(([frame]) => frame).filter((frame) => frame.op === "send");
+        const visibleDuplicates: string[] = [];
+        const unsubscribe = client.subscribe(() => {
+            const { events, pendingMessages } = client.getSnapshot();
+            for (const pending of pendingMessages) {
+                if (events.some((event) => event.payload.local_id === pending.localId))
+                    visibleDuplicates.push(pending.localId);
+            }
+        });
+        try {
+            await internals.handleFrame({
+                ...event("user:Sam", { body: "Same", local_id: first.local_id }),
+                kind: "journal",
+            });
+            expect(client.getSnapshot().pendingMessages.map((item) => item.localId)).toEqual([second.local_id]);
+            // Replay has no producing device; the exact ID is sufficient.
+            await internals.handleFrame({
+                ...event("user:Sam", { body: "Same", local_id: second.local_id }),
+                kind: "journal",
+                seq: 12,
+            });
+            expect(await db.outbox(row.id)).toEqual([]);
+            expect(client.getSnapshot().events.map((item) => item.payload.local_id)).toEqual([
+                first.local_id,
+                second.local_id,
+            ]);
+            expect(visibleDuplicates).toEqual([]);
+        } finally {
+            unsubscribe();
+        }
+    } finally {
+        db.close();
+    }
+});
+
+test("a refusal with local_id gives back the first send and leaves the second pending", async () => {
+    const { client, internals, db, send } = await connectedPeopleClient();
+    try {
+        await client.sendMessage("First text", row.id);
+        await client.sendMessage("Second text", row.id);
+        const [first, second] = send.mock.calls.map(([frame]) => frame).filter((frame) => frame.op === "send");
+        await internals.handleFrame({
+            kind: "control",
+            op: "error",
+            ref: "send",
+            local_id: first.local_id,
+            detail: "Try a shorter message.",
+        });
+        const rows = await db.outbox(row.id);
+        expect(rows.find((item) => item.localId === first.local_id)).toMatchObject({
+            body: "First text",
+            errorMessage: "Try a shorter message.",
+        });
+        expect(rows.find((item) => item.localId === second.local_id)).toMatchObject({ body: "Second text" });
+        expect(rows.find((item) => item.localId === second.local_id)?.errorMessage).toBeUndefined();
     } finally {
         db.close();
     }

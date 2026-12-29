@@ -8084,10 +8084,11 @@ export class MatronJournalClient {
             // journal refuses, e.g. one removed meanwhile). Advisory, as on the other apps: never
             // an error banner for something the user didn't do.
             if (frame.ref === "seen" || frame.ref === "item_seen") return;
-            if (frame.ref === "send" && frame.request_id && this.database) {
+            const sendId = frame.ref === "send" && (frame.local_id || frame.request_id);
+            if (typeof sendId === "string" && sendId && this.database) {
                 const db = this.database;
                 const reason = frame.detail || "Couldn't send the message.";
-                const message = await db.refusePeopleSend(frame.request_id, reason);
+                const message = await db.refusePeopleSend(sendId, reason);
                 if (this.database !== db) return;
                 if (message) {
                     if (reason === "People chats are turned off on this Matron.")
