@@ -3999,7 +3999,8 @@ describe("new chat screen: the message bar", () => {
         await render();
         await lookOn();
         const field = container.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input")!;
-        Object.defineProperty(field, "scrollHeight", { configurable: true, get: () => 400 });
+        const measurement = container.querySelector("textarea[data-composer-measure]")!;
+        Object.defineProperty(measurement, "scrollHeight", { configurable: true, get: () => 400 });
         await act(async () => {
             const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
             setValue.call(field, "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl");

@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import type React from "react";
-import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** The composer grows with its content up to this height (eight lines), then scrolls. */
 export const COMPOSER_MAX_HEIGHT_PX = 144;
@@ -107,35 +107,8 @@ export function isSendKey(event: React.KeyboardEvent): boolean {
 }
 
 /**
- * Size a textarea to its content, capped at `maxPx`. An empty box falls back to its natural
- * one-row height. A box that is not laid out (display:none, detached) reports a scrollHeight of 0;
- * it keeps its natural height rather than collapsing to 0px.
- */
-export function autoGrow(node: HTMLTextAreaElement, maxPx: number = COMPOSER_MAX_HEIGHT_PX): void {
-    // Measuring collapses the box for a moment. Its wrapper holds its height meanwhile, so the
-    // layout around it (the timeline above the composer) never sees the collapse: otherwise the
-    // browser clamps a timeline scrolled to the bottom on every keystroke, and the list jitters.
-    const holder = node.parentElement;
-    const held = holder?.style.minHeight ?? "";
-    if (holder && node.offsetHeight > 0) holder.style.minHeight = `${holder.offsetHeight}px`;
-    node.style.height = "auto";
-    if (node.value) {
-        const height = node.scrollHeight;
-        if (height > 0) node.style.height = `${Math.min(height, maxPx)}px`;
-    }
-    if (holder) holder.style.minHeight = held;
-}
-
-/**
- * Keep a textarea sized to its value. Runs on mount and on every value change, whether it came
- * from typing, a restored draft, a cleared send or a programmatic insert, so a restored draft
- * opens at its full height instead of one row. It also re-measures when the box's width changes
- * (a hidden pane becoming visible, a rotation, a pane resize), since the wrap, and so the height,
- * depends on it.
- *
- * The hook tracks the element itself, not the ref object: the composer unmounts its textarea while
- * a voice note records and mounts a new one afterwards, and a ref object would not change across
- * that. Attach the returned callback ref to the textarea; it also keeps `ref` up to date.
+ * Size both composers with CSS where possible. Older engines measure a hidden textarea in the same
+ * styling context so the live field, its scroll position, and the timeline stay put while measuring.
  */
 export function useAutoGrow(
     ref: React.MutableRefObject<HTMLTextAreaElement | null>,
@@ -143,6 +116,7 @@ export function useAutoGrow(
     maxPx: number = COMPOSER_MAX_HEIGHT_PX,
 ): (node: HTMLTextAreaElement | null) => void {
     const [node, setNode] = useState<HTMLTextAreaElement | null>(null);
+    const resize = useRef<() => void>(undefined);
     const attach = useCallback(
         (el: HTMLTextAreaElement | null) => {
             ref.current = el;
@@ -152,21 +126,79 @@ export function useAutoGrow(
     );
 
     useLayoutEffect(() => {
-        if (node) autoGrow(node, maxPx);
-    }, [node, value, maxPx]);
+        if (!node || globalThis.CSS?.supports?.("field-sizing", "content")) return;
+        const doc = node.ownerDocument;
+        const view = doc.defaultView!;
+        const fonts = doc.fonts;
+        const gauge = doc.createElement("textarea");
+        gauge.className = node.className;
+        gauge.wrap = node.wrap;
+        gauge.dir = node.dir;
+        gauge.rows = 1;
+        gauge.tabIndex = -1;
+        gauge.readOnly = true;
+        gauge.setAttribute("aria-hidden", "true");
+        gauge.dataset.composerMeasure = "";
+        gauge.style.cssText =
+            "position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;height:0;min-height:0;max-height:none;overflow:hidden";
+        node.after(gauge);
 
-    useLayoutEffect(() => {
-        if (!node || typeof ResizeObserver === "undefined") return;
+        const measure = (): void => {
+            if (!node.isConnected) return;
+            gauge.value = node.value || " ";
+            const height = gauge.scrollHeight;
+            if (height === 0) return;
+            const style = view.getComputedStyle(node);
+            const min = parseFloat(style.minHeight) || 0;
+            const max = Math.min(parseFloat(style.maxHeight) || maxPx, maxPx);
+            const next = `${Math.max(min, Math.min(height, max))}px`;
+            if (node.style.height !== next) node.style.height = next;
+        };
+        const fitWidth = (): void => {
+            gauge.style.width = view.getComputedStyle(node).width;
+        };
+        let fontReady: Promise<FontFaceSet> | undefined;
+        let disposed = false;
+        const waitForFonts = (): void => {
+            if (fonts?.status !== "loading" || fontReady === fonts.ready) return;
+            fontReady = fonts.ready;
+            void fontReady.then(() => {
+                if (!disposed) measure();
+            });
+        };
+
+        fitWidth();
+        resize.current = () => {
+            measure();
+            waitForFonts();
+        };
+
         let lastWidth = node.clientWidth;
-        const observer = new ResizeObserver(() => {
-            // Height changes are our own doing; only a width change can change the wrap.
-            if (node.clientWidth === lastWidth) return;
-            lastWidth = node.clientWidth;
-            autoGrow(node, maxPx);
-        });
-        observer.observe(node);
-        return () => observer.disconnect();
+        const observer =
+            typeof ResizeObserver === "undefined"
+                ? undefined
+                : new ResizeObserver(() => {
+                      if (node.clientWidth === lastWidth) return;
+                      lastWidth = node.clientWidth;
+                      fitWidth();
+                      measure();
+                  });
+        observer?.observe(node);
+        fonts?.addEventListener("loading", waitForFonts);
+        fonts?.addEventListener("loadingdone", measure);
+        view.addEventListener("resize", measure);
+        return () => {
+            disposed = true;
+            resize.current = undefined;
+            observer?.disconnect();
+            fonts?.removeEventListener("loading", waitForFonts);
+            fonts?.removeEventListener("loadingdone", measure);
+            view.removeEventListener("resize", measure);
+            gauge.remove();
+        };
     }, [node, maxPx]);
+
+    useLayoutEffect(() => resize.current?.(), [node, value, maxPx]);
 
     return attach;
 }
