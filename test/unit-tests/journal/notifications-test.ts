@@ -380,7 +380,7 @@ describe("DesktopNotifier", () => {
         expect(doc.title).toBe("Matron");
     });
 
-    it("leaves the app badge alone until the For you items have loaded", () => {
+    it("keeps the number it has while the For you items load", () => {
         const { client, notifier, doc, setAppBadge, clearAppBadge } = setup();
         signedIn(client, { inboxItems: undefined });
         notifier.start();
@@ -389,6 +389,9 @@ describe("DesktopNotifier", () => {
         expect(clearAppBadge).not.toHaveBeenCalled();
         signedIn(client, { inboxItems: [trackerItem({ awaiting: "user" })] });
         expect(setAppBadge).toHaveBeenLastCalledWith(1);
+        signedIn(client, { inboxItems: undefined });
+        expect(doc.title).toBe("(1) Matron");
+        expect(clearAppBadge).not.toHaveBeenCalled();
     });
 
     it("notifies an agent message elsewhere without settings, and a click opens the conversation", async () => {
