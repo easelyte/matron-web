@@ -18,6 +18,20 @@ Please see LICENSE files in the repository root for full details.
     scrollbar-color: var(--mj-scrollbar) transparent;
 }
 
+/* The note sits above a page that fills the pane: it takes its height out of the page's, so the
+   page's foot (an item's reply box) stays in view instead of sliding below the fold. */
+.mj_TrackerPane_body:has(> .mj_TrackerStaleNotice + :is(.mj_TrackerDetail, .mn_ItemSkin)) {
+    display: flex;
+    flex-direction: column;
+}
+.mj_TrackerPane_body > .mj_TrackerStaleNotice {
+    flex: none;
+}
+.mj_TrackerPane_body > .mj_TrackerStaleNotice + :is(.mj_TrackerDetail, .mn_ItemSkin) {
+    flex: 1 1 0;
+    height: auto;
+}
+
 @media (max-width: 760px) {
     .mj_TrackerViewSwitch {
         margin-left: auto;

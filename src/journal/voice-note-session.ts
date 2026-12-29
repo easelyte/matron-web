@@ -166,6 +166,16 @@ export class VoiceNoteSession {
 
     public readonly getSnapshot = (): VoiceNoteSnapshot => this.snapshot;
 
+    /** Leaving the page now would lose a note: one being made or reviewed, or one not saved yet. */
+    public get shouldConfirmReload(): boolean {
+        return (
+            this.voiceState === "recording" ||
+            this.voiceState === "review" ||
+            this.sendsInFlight > 0 ||
+            this.failedNotes.size > 0
+        );
+    }
+
     /** The live analyser for a waveform, while one could be built. */
     public get analyser(): AnalyserNode | null {
         return this.currentAnalyser;

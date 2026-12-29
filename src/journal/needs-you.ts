@@ -64,6 +64,15 @@ export function isAgentRoomTitle(title: string): boolean {
     return title.replace(/\uFE0F/g, "").includes(" \u2194 ");
 }
 
+/**
+ * Whether a sent line is a command (`!esc`, `/stop`, `/compact focus on X`): a first word that
+ * starts with `/` or `!` and is otherwise a plain name. A command acts on what the agent is doing
+ * at that moment, so unlike a message it is never held to be sent later.
+ */
+export function isCommand(body: string): boolean {
+    return /^\s*[/!][a-z][\w-]*(?:\s|$)/i.test(body);
+}
+
 /** Whether a sent line is the bridge's start command: `/start` or `!start`, any case. */
 export function isStartCommand(body: string): boolean {
     return /^\s*[/!]start(?:\s|$)/i.test(body);

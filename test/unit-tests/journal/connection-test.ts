@@ -5,7 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { JournalConnection } from "../../../src/journal/connection";
+import {
+    JournalConnection,
+    PING_INTERVAL_MS,
+    PONG_TIMEOUT_MS,
+    QUICK_PONG_TIMEOUT_MS,
+    OFFLINE_NOTICE,
+    RECONNECTING_NOTICE,
+} from "../../../src/journal/connection";
 import { type ServerFrame } from "../../../src/journal/types";
 
 interface ConnectionInternals {
@@ -680,5 +687,254 @@ describe("JournalConnection replaced sockets and snapshot reloads", () => {
         await Promise.resolve();
         jest.advanceTimersByTime(1);
         expect(websocket).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("JournalConnection liveness check", () => {
+    class FakeSocket {
+        public static instances: FakeSocket[] = [];
+        public readyState = 1;
+        public sent: Record<string, unknown>[] = [];
+        public onopen: (() => void) | null = null;
+        public onclose: ((event: { code: number; reason: string }) => void) | null = null;
+        public onmessage: ((event: MessageEvent) => void) | null = null;
+        public onerror: unknown = null;
+        public send = jest.fn((body: string) => {
+            this.sent.push(JSON.parse(body) as Record<string, unknown>);
+        });
+        // A socket whose network is gone: closing it produces no close event.
+        public close = jest.fn();
+        public constructor() {
+            FakeSocket.instances.push(this);
+        }
+        public receive(frame: Record<string, unknown>): void {
+            this.onmessage?.(new MessageEvent("message", { data: JSON.stringify(frame) }));
+        }
+        public probes(): Record<string, unknown>[] {
+            return this.sent.filter((frame) => frame.op === "agent_request");
+        }
+    }
+    const realWebSocket = globalThis.WebSocket;
+    const settle = async (): Promise<void> => {
+        for (let turn = 0; turn < 6; turn++) await Promise.resolve();
+    };
+
+    const started: JournalConnection[] = [];
+
+    async function welcomed() {
+        const cbs = callbacks();
+        let id = 0;
+        const connection = new JournalConnection("https://journal.example", "token", cbs, () => `id-${++id}`);
+        started.push(connection);
+        connection.start();
+        const socket = FakeSocket.instances[0];
+        socket.onopen?.();
+        await settle();
+        socket.receive({ kind: "control", op: "hello_ok", seq: 0 });
+        await settle();
+        expect(cbs.onState).toHaveBeenLastCalledWith("online");
+        return { connection, cbs, socket };
+    }
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        FakeSocket.instances = [];
+        (globalThis as { WebSocket: unknown }).WebSocket = Object.assign(FakeSocket, { OPEN: 1 });
+        jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+        // Stopped even when an assertion failed first, so no listener outlives its test.
+        for (const connection of started.splice(0)) connection.stop();
+        (globalThis as { WebSocket: unknown }).WebSocket = realWebSocket;
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+    });
+
+    it("asks a silent socket for a sign of life, and replaces it at once when none comes", async () => {
+        const { connection, cbs, socket } = await welcomed();
+        const reply = connection.agentRequest(7, "start", {}, 60_000);
+
+        jest.advanceTimersByTime(PING_INTERVAL_MS - 1);
+        expect(socket.probes()).toHaveLength(1); // the request above
+        jest.advanceTimersByTime(1);
+        const probe = socket.probes()[1];
+        expect(probe).toMatchObject({ op: "agent_request", agent_device_id: 0, method: "" });
+        expect(String(probe.request_id)).toMatch(/^ping:/);
+
+        jest.advanceTimersByTime(PONG_TIMEOUT_MS - 1);
+        expect(FakeSocket.instances).toHaveLength(1);
+        jest.advanceTimersByTime(1);
+
+        // Dropped without waiting for a close event that a dead socket never sends.
+        expect(socket.close).toHaveBeenCalledWith(4001, "ping timeout");
+        expect(cbs.onState).toHaveBeenLastCalledWith("connecting", RECONNECTING_NOTICE);
+        expect(connection.send({ op: "ack", cursor: 1 })).toBe(false);
+        await expect(reply).resolves.toEqual({ ok: false, origin: "relay", code: "not_connected" });
+        jest.advanceTimersByTime(1);
+        expect(FakeSocket.instances).toHaveLength(2);
+        connection.stop();
+    });
+
+    it("keeps the notice up through each attempt to reconnect, until the welcome", async () => {
+        const { cbs } = await welcomed();
+
+        jest.advanceTimersByTime(PING_INTERVAL_MS + PONG_TIMEOUT_MS);
+        expect(cbs.onState).toHaveBeenLastCalledWith("connecting", RECONNECTING_NOTICE);
+        cbs.onState.mockClear();
+
+        // The new attempt reaches a journal that never answers: the banner must not go while it waits.
+        jest.advanceTimersByTime(1);
+        const second = FakeSocket.instances[1];
+        expect(cbs.onState.mock.calls).toEqual([["connecting", RECONNECTING_NOTICE]]);
+
+        second.onopen?.();
+        await settle();
+        second.receive({ kind: "control", op: "hello_ok", seq: 0 });
+        await settle();
+        expect(cbs.onState).toHaveBeenLastCalledWith("online");
+    });
+
+    it("keeps a socket that answers, and never shows the answer as an error", async () => {
+        const { connection, cbs, socket } = await welcomed();
+
+        jest.advanceTimersByTime(PING_INTERVAL_MS);
+        const probe = socket.probes()[0];
+        socket.receive({
+            kind: "control",
+            op: "error",
+            code: "bad_request",
+            ref: "agent_request",
+            request_id: probe.request_id,
+            detail: "bad method",
+        });
+        await settle();
+        jest.advanceTimersByTime(PONG_TIMEOUT_MS);
+
+        expect(socket.close).not.toHaveBeenCalled();
+        expect(cbs.onFrame).not.toHaveBeenCalled();
+        expect(FakeSocket.instances).toHaveLength(1);
+        // And it is asked again after the next quiet spell.
+        jest.advanceTimersByTime(PING_INTERVAL_MS);
+        expect(socket.probes()).toHaveLength(2);
+        connection.stop();
+    });
+
+    it("takes any frame as a sign of life, so a busy socket is not probed", async () => {
+        const { connection, socket } = await welcomed();
+
+        for (let elapsed = 0; elapsed < PING_INTERVAL_MS * 3; elapsed += 10_000) {
+            jest.advanceTimersByTime(10_000);
+            socket.receive({ kind: "ephemeral", convo_id: "c1", activity: { state: "idle" } });
+        }
+
+        expect(socket.probes()).toHaveLength(0);
+        expect(socket.close).not.toHaveBeenCalled();
+        connection.stop();
+    });
+
+    it.each([
+        ["the tab is shown again", () => document.dispatchEvent(new Event("visibilitychange"))],
+        ["the network returns", () => window.dispatchEvent(new Event("online"))],
+    ])("checks the socket at once when %s, with a shorter wait", async (_when, trigger) => {
+        const { connection, socket } = await welcomed();
+
+        trigger();
+
+        expect(socket.probes()).toHaveLength(1);
+        jest.advanceTimersByTime(QUICK_PONG_TIMEOUT_MS);
+        expect(socket.close).toHaveBeenCalledWith(4001, "ping timeout");
+        jest.advanceTimersByTime(1);
+        expect(FakeSocket.instances).toHaveLength(2);
+        connection.stop();
+    });
+
+    it("does not give a silent socket longer when it is checked again", async () => {
+        const { connection, socket } = await welcomed();
+        const shown = (): boolean => document.dispatchEvent(new Event("visibilitychange"));
+
+        shown();
+        jest.advanceTimersByTime(QUICK_PONG_TIMEOUT_MS - 1);
+        shown();
+        expect(socket.probes()).toHaveLength(1);
+        expect(socket.close).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(1);
+
+        expect(socket.close).toHaveBeenCalledWith(4001, "ping timeout");
+        connection.stop();
+    });
+
+    it("drops the socket when the network goes and reconnects the moment it returns", async () => {
+        const { connection, cbs, socket } = await welcomed();
+        const onLine = jest.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+
+        window.dispatchEvent(new Event("offline"));
+        expect(socket.close).toHaveBeenCalled();
+        expect(cbs.onState).toHaveBeenLastCalledWith("offline", expect.any(String));
+        jest.advanceTimersByTime(120_000);
+        expect(FakeSocket.instances).toHaveLength(1);
+
+        onLine.mockReturnValue(true);
+        window.dispatchEvent(new Event("online"));
+        jest.advanceTimersByTime(1);
+        // At least: connections left running by earlier tests hear the same event.
+        expect(FakeSocket.instances.length).toBeGreaterThan(1);
+        connection.stop();
+    });
+
+    it("says it is offline when started with no network, and opens nothing", () => {
+        jest.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        const cbs = callbacks();
+        const connection = new JournalConnection("https://journal.example", "token", cbs);
+        started.push(connection);
+
+        connection.start();
+
+        expect(FakeSocket.instances).toHaveLength(0);
+        expect(cbs.onState).toHaveBeenLastCalledWith("offline", OFFLINE_NOTICE);
+    });
+
+    it("fetches a snapshot on the welcome when the store has never held one", async () => {
+        let missing = true;
+        const cbs = {
+            ...callbacks(),
+            needsSnapshot: () => missing,
+            onSnapshotRequired: jest.fn(async () => {
+                missing = false;
+            }),
+        };
+        const connection = new JournalConnection("https://journal.example", "token", cbs);
+        started.push(connection);
+        connection.start();
+        const first = FakeSocket.instances[0];
+        first.onopen?.();
+        await settle();
+        first.receive({ kind: "control", op: "hello_ok", seq: 3 });
+        await settle();
+
+        // Not welcomed as it stands: replaying from nothing would show a partial journal.
+        expect(cbs.onSnapshotRequired).toHaveBeenCalledTimes(1);
+        expect(cbs.onReady).not.toHaveBeenCalled();
+        expect(first.close).toHaveBeenCalled();
+
+        jest.advanceTimersByTime(1);
+        const second = FakeSocket.instances[FakeSocket.instances.length - 1];
+        expect(second).not.toBe(first);
+        second.onopen?.();
+        await settle();
+        second.receive({ kind: "control", op: "hello_ok", seq: 3 });
+        await settle();
+        expect(cbs.onReady).toHaveBeenCalledTimes(1);
+        expect(cbs.onSnapshotRequired).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops checking once stopped", async () => {
+        const { connection, socket } = await welcomed();
+        connection.stop();
+        socket.close.mockClear();
+
+        jest.advanceTimersByTime(PING_INTERVAL_MS + PONG_TIMEOUT_MS);
+
+        expect(socket.probes()).toHaveLength(0);
+        expect(FakeSocket.instances).toHaveLength(1);
     });
 });

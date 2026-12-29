@@ -502,6 +502,184 @@ describe("new look voice review", () => {
     });
 });
 
+/** Whether closing or reloading the page goes ahead without the browser asking first. */
+const canLeave = (): boolean => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+describe("Leaving the page with a voice note or a file that is not saved", () => {
+    it("asks while recording or reviewing, and not once the note is sent", async () => {
+        setLook("chats", "new");
+        await loadChatsSkin();
+        const { container, client } = await renderComposer(false, makeClient(), true);
+        jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        expect(canLeave()).toBe(true);
+        await click(container, "Record voice message");
+        expect(canLeave()).toBe(false);
+        await click(container, "Stop recording");
+        await advance(0);
+        expect(button(container, "Play")).toBeTruthy();
+        expect(canLeave()).toBe(false);
+        await click(container, "Send voice message");
+        await advance(0);
+        expect(canLeave()).toBe(true);
+    });
+
+    it.each(["Retry", "Discard"])("asks while a note that did not send is kept, until %s", async (action) => {
+        const client = makeClient();
+        const sendVoiceNote = jest.spyOn(client, "sendVoiceNote").mockResolvedValueOnce("persist-failed");
+        const { container } = await renderComposer(false, client);
+        await startRecording(container);
+        await click(container, "Stop and send voice message");
+        await advance(0);
+        expect(indicatorText(container)).toContain("Couldn't save the recording.");
+        expect(canLeave()).toBe(false);
+
+        const upload = deferred<"sent">();
+        sendVoiceNote.mockReturnValueOnce(upload.promise);
+        await act(async () => {
+            [...container.querySelectorAll<HTMLButtonElement>(".mj_VoiceNoteBar button")]
+                .find((candidate) => candidate.textContent === action)
+                ?.click();
+        });
+        if (action === "Retry") {
+            expect(canLeave()).toBe(false);
+            await act(async () => upload.resolve("sent"));
+        }
+        expect(indicatorText(container)).toBeNull();
+        expect(canLeave()).toBe(true);
+    });
+
+    it("does not ask while a stored voice note uploads: the note is safe", async () => {
+        // jsdom's files cannot be read.
+        const readable = Object.assign(File.prototype, { arrayBuffer: async () => new ArrayBuffer(14) });
+        const client = makeClient();
+        const stored: PendingMessage[] = [];
+        const database = internals(client).database as Record<string, unknown>;
+        database.queueMedia = jest.fn(async (entries: { message: PendingMessage }[]) => {
+            stored.push(...entries.map(({ message }) => message));
+        });
+        database.mediaBytes = jest.fn(async () => new ArrayBuffer(14));
+        database.outbox = jest.fn(async () => stored);
+        const uploadMedia = jest.fn(() => new Promise<never>(() => undefined));
+        (internals(client) as unknown as { api: object }).api = { uploadMedia };
+        const { container } = await renderComposer(false, client);
+        const recorder = await startRecording(container);
+        recorder.emitData("recorded audio");
+        await click(container, "Stop and send voice message");
+        await advance(0);
+
+        expect(stored).toHaveLength(1);
+        expect(uploadMedia).toHaveBeenCalledTimes(1);
+        expect(canLeave()).toBe(true);
+        delete (readable as { arrayBuffer?: unknown }).arrayBuffer;
+    });
+
+    it("keeps a voice note the device has no room to queue, saying why, and queues nothing", async () => {
+        const client = makeClient();
+        const database = internals(client).database as Record<string, unknown>;
+        database.addToOutbox = jest.fn().mockRejectedValue(new DOMException("quota", "QuotaExceededError"));
+        (internals(client) as unknown as { api: object }).api = {};
+        const { container } = await renderComposer(false, client);
+        const recorder = await startRecording(container);
+        recorder.emitData("recorded audio");
+        await click(container, "Stop and send voice message");
+        await advance(0);
+
+        expect(database.addToOutbox).toHaveBeenCalledTimes(1);
+        // Nothing half-saved is left behind: no row in the timeline, nothing held in memory.
+        expect(client.getSnapshot().pendingMessages).toEqual([]);
+        expect(client.hasUnsavedAttachments()).toBe(false);
+        expect(container.textContent).toContain("Not enough storage on this device to keep the recording.");
+        expect(canLeave()).toBe(false);
+
+        // The recording is kept too: with room made, Retry queues it.
+        database.addToOutbox = jest.fn().mockResolvedValue(undefined);
+        await act(async () => {
+            [...container.querySelectorAll<HTMLButtonElement>(".mj_VoiceNoteBar button")]
+                .find((candidate) => candidate.textContent === "Retry")
+                ?.click();
+        });
+        await advance(0);
+        expect(database.addToOutbox).toHaveBeenCalledWith(expect.objectContaining({ convoId: "A" }));
+        expect(indicatorText(container)).toBeNull();
+    });
+
+    it("asks while a waiting image's bytes are only in memory", async () => {
+        const client = makeClient();
+        const database = internals(client).database as Record<string, unknown>;
+        // A store with no room for bytes: the row is saved, the file stays in memory.
+        database.discardOutboxRow = jest.fn().mockResolvedValue(undefined);
+        const saved: PendingMessage[] = [];
+        database.outbox = jest.fn(async () => saved);
+        database.addToOutbox = jest.fn(async (message: PendingMessage) => {
+            saved.splice(0, saved.length, message);
+        });
+        (internals(client) as unknown as { api: object }).api = {
+            uploadMedia: jest.fn().mockRejectedValue(new Error("network down")),
+        };
+        await renderComposer(false, client);
+        const image = new File(["pixels"], "shot.png", { type: "image/png" });
+        image.arrayBuffer = async () => new ArrayBuffer(6);
+        await act(async () => {
+            await client.sendAttachment(image, "A");
+        });
+
+        // No network is not a failure: it waits for another try.
+        expect(saved[0]).toMatchObject({ attachState: "uploading" });
+        expect(saved[0].errorKind).toBeUndefined();
+        expect(client.hasUnsavedAttachments()).toBe(true);
+        expect(canLeave()).toBe(false);
+
+        await act(async () => client.dismissAttachment(saved[0].localId));
+        expect(client.hasUnsavedAttachments()).toBe(false);
+        expect(canLeave()).toBe(true);
+    });
+
+    it("asks while an attachment is still being stored, and not once its bytes are safe", async () => {
+        const client = makeClient();
+        const database = internals(client).database as Record<string, unknown>;
+        const stored = deferred<undefined>();
+        const saved: PendingMessage[] = [];
+        database.queueMedia = jest.fn(async (entries: { message: PendingMessage }[]) => {
+            await stored.promise;
+            saved.push(...entries.map((entry) => entry.message));
+        });
+        database.outbox = jest.fn(async () => saved);
+        database.addToOutbox = jest.fn().mockResolvedValue(undefined);
+        (internals(client) as unknown as { api: object }).api = {
+            uploadMedia: jest.fn().mockRejectedValue(new Error("network down")),
+        };
+        await renderComposer(false, client);
+        const file = new File(["notes"], "notes.txt", { type: "text/plain" });
+        file.arrayBuffer = async () => new ArrayBuffer(5);
+
+        let sending: Promise<unknown> | undefined;
+        await act(async () => {
+            sending = client.sendAttachment(file, "A");
+            await Promise.resolve();
+        });
+        expect(canLeave()).toBe(false);
+
+        await act(async () => {
+            stored.resolve(undefined);
+            await sending;
+        });
+        // Stored with its bytes: it will send after a reload, so there is nothing to ask about,
+        // even though the upload has not gone through.
+        expect(saved).toHaveLength(1);
+        expect(canLeave()).toBe(true);
+    });
+
+    it("asks while a file waits in the tray", async () => {
+        const client = makeClient();
+        await renderComposer(false, client);
+        await act(async () => client.stageFiles([new File(["notes"], "notes.txt", { type: "text/plain" })], "A"));
+        expect(canLeave()).toBe(false);
+        const [staged] = client.getSnapshot().composerAttachments.A;
+        await act(async () => client.removeStagedFile("A", staged.id));
+        expect(canLeave()).toBe(true);
+    });
+});
+
 describe("Composer voice recording", () => {
     it("disables voice capture with a browser-unsupported tooltip when capability is missing", async () => {
         Object.defineProperty(window, "MediaRecorder", { configurable: true, value: undefined });
@@ -685,7 +863,7 @@ describe("Composer voice recording", () => {
         await advance(0);
 
         expect(composerTextarea(container).value).toBe("keep me");
-        expect(voiceError(container)).toBe("Couldn't save the recording — try again.");
+        expect(indicatorText(container)).toContain("A: Couldn't save the recording.");
     });
 
     it("keeps the typed draft when the recording is discarded", async () => {
@@ -945,7 +1123,7 @@ describe("Composer voice recording", () => {
         await click(container, "Stop and send voice message");
         await advance(0);
 
-        expect(voiceError(container)).toBe("Couldn't save the recording — try again.");
+        expect(indicatorText(container)).toContain("A: Couldn't save the recording.");
     });
 
     it("surfaces a rejected send after switching conversations when the composer is idle", async () => {
@@ -962,7 +1140,7 @@ describe("Composer voice recording", () => {
         });
         await act(async () => pendingSend.reject(new Error("failed")));
 
-        expect(voiceError(container)).toBe("Couldn't save the recording — try again.");
+        expect(indicatorText(container)).toContain("A: Couldn't save the recording.");
     });
 
     it("surfaces a rejected send without a conversation switch", async () => {
@@ -974,7 +1152,7 @@ describe("Composer voice recording", () => {
         await click(container, "Stop and send voice message");
         await advance(0);
 
-        expect(voiceError(container)).toBe("Couldn't save the recording — try again.");
+        expect(indicatorText(container)).toContain("A: Couldn't save the recording.");
     });
 
     it("allows a committed send promise to settle after unmount", async () => {

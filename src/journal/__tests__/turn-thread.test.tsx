@@ -17,7 +17,7 @@ import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadSt
 import { MatronApp } from "../components";
 import { loadChatsSkin } from "../chats-look";
 import { setLook } from "../look";
-import { TurnCard, type TurnCardMode } from "../turn-card";
+import { STEP_CAP, TurnCard, VIRTUALIZE_AFTER, type TurnCardMode } from "../turn-card";
 import type { Step } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
@@ -451,5 +451,54 @@ describe("TurnCard resolve state", () => {
         expect(card()?.querySelector(".mj_TurnCard_glyph .mj_TurnCard_spinner")).not.toBeNull();
         await renderCard("done");
         expect(card()?.classList.contains("is-resolved")).toBe(true);
+    });
+});
+
+describe("TurnCard with a very long step list", () => {
+    it("shows the first rows at once, then the windowed list once its code is here", async () => {
+        const items = Array.from({ length: VIRTUALIZE_AFTER + 1 }, (_, index): Step => ({
+            kind: "step",
+            id: `s${index}`,
+            tool: "Bash",
+            input: { command: `cat file-${index}.ts` },
+            status: "ok",
+            exit: 0,
+        }));
+        const opened: string[] = [];
+        await act(async () =>
+            root.render(
+                <TurnCard
+                    turnKey="long"
+                    items={items}
+                    mode="done"
+                    running={null}
+                    durationMs={1000}
+                    renderDetail={(step) => {
+                        opened.push(step.id);
+                        return <p className="deep">{step.id}</p>;
+                    }}
+                />,
+            ),
+        );
+        await click(toggle());
+        await click(container.querySelector(".mj_TurnCard_groupRow"));
+        const showAll = [...container.querySelectorAll("button")].find((button) =>
+            button.textContent?.startsWith("Show all"),
+        );
+        // Not awaited past the click: the chunk has not arrived, and the box already has rows.
+        act(() => showAll!.click());
+        const box = (): HTMLElement => container.querySelector<HTMLElement>(".mj_TurnCard_virtualList")!;
+        expect(box().querySelectorAll(".mj_TurnCard_step")).toHaveLength(STEP_CAP);
+
+        await act(async () => {
+            await import("react-window");
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(box().getAttribute("role")).toBe("list");
+        const rows = box().querySelectorAll<HTMLButtonElement>(".mj_TurnCard_step");
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.length).toBeLessThan(items.length);
+        await click(rows[0]);
+        expect(opened).toContain("s0");
     });
 });

@@ -41,7 +41,7 @@ import {
 } from "./coordinator-consent";
 import { isBoxDevice } from "./boxes";
 import { getLook } from "./look";
-import { JournalDatabase } from "./database";
+import { JournalDatabase, type TrackerCacheEntry } from "./database";
 import { mergeSessionStatus } from "./status";
 import {
     accountStatement,
@@ -81,7 +81,13 @@ import {
     readCachedPins,
     writeCachedPins,
 } from "./pins";
-import { isAgentRoomTitle, isStartCommand, NEW_CONVERSATION_STALE_MS, startedSessionIntents } from "./needs-you";
+import {
+    isAgentRoomTitle,
+    isCommand,
+    isStartCommand,
+    NEW_CONVERSATION_STALE_MS,
+    startedSessionIntents,
+} from "./needs-you";
 import { SeenTracker } from "./seen-tracker";
 // Re-exported for the conversation list so the bundler inlines these modules here.
 export { observeSeenRows } from "./seen-tracker";
@@ -115,7 +121,6 @@ import {
     type BriefingLatest,
     type BriefingRefresh,
     type BriefingState,
-    type AttachmentBatchTag,
     type ClientState,
     type ComposerAttachment,
     type Conversation,
@@ -388,6 +393,27 @@ export const RPC_CREATE_WATCHDOG_MS = 30_000;
 // the created convo, so it never outlives the delay it describes.
 export const RPC_CREATE_STALLED_NOTICE =
     "New session is still starting — it will appear once it syncs. Refresh if it doesn't.";
+/** The For you list as kept for reading with no connection. */
+interface KeptInbox {
+    items: TrackerItem[];
+    truncated: boolean;
+}
+
+/** The lock each tab holds while it is open, by the tab's id. */
+const TAB_LOCK_PREFIX = "matron-tab:";
+const NO_TABS: ReadonlySet<string> = new Set();
+
+/** Shown when a command is typed with no connection: it is not kept to send later. */
+export const OFFLINE_COMMAND_NOTICE = "You're offline. Commands aren't held to send later: try again when you're back.";
+/** Shown on a command whose connection dropped before the journal confirmed it. */
+export const DROPPED_COMMAND_NOTICE =
+    "The connection dropped before this was confirmed. Send it again if you still need it.";
+
+/** The journal refused the device token: the session is over, and retrying cannot help. */
+function isAuthRefusal(error: unknown): boolean {
+    return error instanceof JournalApiError && (error.status === 401 || error.status === 403);
+}
+
 const BACKFILL_SNAPSHOT_TIMEOUT_MS = 10_000;
 // Deadline for the snapshot a sync resync waits on: a held request must reject into the connection's
 // retry ladder rather than leave sync offline until the transport gives up.
@@ -467,9 +493,6 @@ interface AttachmentOwner {
     api: JournalApi;
     db: JournalDatabase;
 }
-
-type PersistPendingAttachmentOutcome =
-    { kind: "persisted-uploadable" } | { kind: "persisted-terminal" } | { kind: "persist-failed" };
 
 /** What one ask of a possibly sleeping box found: it answered, it is still booting, or the ask
  *  never reached the journal. */
@@ -707,15 +730,24 @@ function capToolStream(value: string): { content: string; truncated: boolean } {
     return { content: new TextDecoder().decode(slice), truncated: true };
 }
 
-/** A tray file's failed upload, in the words its chip shows. */
-function stagedUploadError(error: unknown): string {
-    const aborted =
-        (error instanceof DOMException && error.name === "AbortError") ||
-        (error instanceof JournalApiError && error.status === 0 && /abort/i.test(error.message));
-    if (aborted) return "The upload was interrupted.";
-    if (error instanceof Error && error.message) return error.message;
-    return "Upload failed.";
+/** The server will not take this upload however often it is tried: a 4xx other than "try again later". */
+export function isUploadRefusal(error: unknown): boolean {
+    if (!(error instanceof JournalApiError)) return false;
+    if (error.code === "electron_binary_unsupported") return true;
+    // A 2xx here is a reply the client could not read as a media id.
+    if (error.status >= 200 && error.status < 300) return true;
+    return error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 }
+
+/** A queued attachment whose stored bytes are missing: it can never upload. */
+class QueuedBytesGoneError extends Error {}
+
+// A queued upload that failed for lack of a connection (or a busy server) is tried again after
+// this long, doubling up to the maximum, and at once when the connection returns.
+export const UPLOAD_RETRY_BASE_MS = 5_000;
+export const UPLOAD_RETRY_MAX_MS = 60_000;
+
+export const STORAGE_FULL_NOTICE = "Not enough storage on this device to queue this. Free some space and try again.";
 
 function abortPromise(signal: AbortSignal): Promise<never> {
     return new Promise((_, reject) => {
@@ -856,9 +888,30 @@ export class MatronJournalClient {
     private pendingFiles = new Map<string, File>();
     private transientAttachmentErrors = new Map<string, PendingMessage>();
     private readonly dismissedAttachments = new Set<string>();
+    /** Those of them the device could not delete: held back, until discarded again or retried. */
+    private readonly undiscarded = new Set<string>();
     private readonly attachmentOperations = new Map<string, Promise<void>>();
     private readonly retryingAttachments = new Set<string>();
     private inFlightUploads = new Map<string, AbortController>();
+    // Outbox rows whose bytes are stored on this device (see JournalDatabase.queueMedia).
+    private readonly storedMedia = new Set<string>();
+    /** False when the stored bytes could not be listed at start-up: every queued row may still have its own. */
+    private storedMediaKnown = true;
+    // Attachments being written to the outbox right now: not yet safe from a reload.
+    private queueWrites = 0;
+    private lastCreatedAt = 0;
+    // Outbox rows already sent on the current connection; a new connection sends them again (the
+    // journal drops a repeat of a local_id), so this empties whenever the connection changes state.
+    private readonly dispatched = new Set<string>();
+    // One send pass at a time per conversation, so sends leave in the order they were made.
+    private readonly pumps = new Map<string, { again: boolean; running: Promise<void> }>();
+    // Conversations where an attachment still to upload holds back what was sent after it.
+    private readonly heldConvos = new Set<string>();
+    private readonly uploadRetryTimers = new Map<string, number>();
+    private readonly uploadRetryAttempts = new Map<string, number>();
+    // True from the moment a connection is welcomed until its outbox pass has run: a message sent
+    // in between joins that pass instead of overtaking what was queued before it.
+    private outboxFlushing = false;
     private readonly uploadConvos = new Map<string, string>();
     private readonly issuedRefreshEpochs = new Map<string, number>();
     private readonly appliedRefreshEpochs = new Map<string, number>();
@@ -1160,7 +1213,10 @@ export class MatronJournalClient {
         try {
             await this.startSession(session);
         } catch (error) {
-            localStorage.removeItem(SESSION_KEY);
+            // Only a refused token ends the session. Any other failure (storage that would not
+            // open, a server that could not be reached) keeps it, so the next load tries again
+            // instead of asking for the password.
+            if (isAuthRefusal(error)) localStorage.removeItem(SESSION_KEY);
             this.patch({
                 phase: "signed-out",
                 session: undefined,
@@ -1483,8 +1539,10 @@ export class MatronJournalClient {
         this.inFlightUploads.clear();
         this.uploadConvos.clear();
         this.dismissedAttachments.clear();
+        this.undiscarded.clear();
         this.pendingFiles.clear();
         this.transientAttachmentErrors.clear();
+        this.clearOutboxPumpState();
         this.seen.reset();
         this.stopWatchingFocus?.();
         this.stopWatchingFocus = undefined;
@@ -2656,9 +2714,22 @@ export class MatronJournalClient {
             localId: this.mintLocalId(),
             convoId: conversationId,
             body,
-            createdAt: Date.now(),
+            createdAt: this.nextCreatedAt(),
             ...(peopleDeviceId !== undefined && { peopleDeviceId, ...(mentions?.length && { mentions }) }),
         };
+        if (!peopleChat && isCommand(body)) {
+            // A command is for now. With no connection it is refused at once and the text stays
+            // in the composer, rather than firing whenever the connection next comes back.
+            if (this.state.connection !== "online" || !connection) {
+                this.patch({ controlError: OFFLINE_COMMAND_NOTICE });
+                return false;
+            }
+            message.command = true;
+            this.liveCommands.add(message.localId);
+            message.tab = this.tabId;
+            await this.holdTabLock();
+            if (!owns()) return false;
+        }
         await db.addToOutbox(message); // the only awaited durable step
         if (!owns()) return false;
         if (!peopleChat && isStartCommand(body)) {
@@ -2684,7 +2755,24 @@ export class MatronJournalClient {
             }
         })();
         try {
-            this.sendPendingMessage(message, connection);
+            // Straight onto the socket, unless something made earlier in this conversation has not
+            // gone yet (an attachment still uploading, or the outbox pass of a new connection): then
+            // it takes its turn behind that.
+            if (this.isStaleCommand(message)) {
+                void this.failRefusedSend(message.localId, undefined, DROPPED_COMMAND_NOTICE);
+            } else if (
+                this.outboxFlushing ||
+                this.pumps.has(conversationId) ||
+                this.heldConvos.has(conversationId) ||
+                this.savingConvos.has(conversationId)
+            ) {
+                void this.pumpConversation(conversationId);
+            } else if (this.sendPendingMessage(message, connection)) {
+                this.dispatched.add(message.localId);
+            } else if (message.command) {
+                this.liveCommands.delete(message.localId);
+                void this.failRefusedSend(message.localId, undefined, DROPPED_COMMAND_NOTICE);
+            }
         } catch (error) {
             console.warn("matron: post-send dispatch threw", error);
         }
@@ -2710,7 +2798,7 @@ export class MatronJournalClient {
             localId: this.mintLocalId(),
             convoId,
             body: "",
-            createdAt: Date.now(),
+            createdAt: this.nextCreatedAt(),
             kind: file.type.startsWith("image/") ? "image" : "file",
             filename: file.name,
             size: file.size,
@@ -2722,55 +2810,151 @@ export class MatronJournalClient {
         };
     }
 
-    private async persistPendingAttachment(
-        message: PendingMessage,
-        file: File,
-        db: JournalDatabase,
-        gen: number,
-    ): Promise<PersistPendingAttachmentOutcome> {
-        if (file.size > BROWSER_MEMORY_SAFETY_MAX_BYTES || file.size === 0) {
-            message.attachState = "error";
-            message.errorKind = file.size > BROWSER_MEMORY_SAFETY_MAX_BYTES ? "browser_memory_limit" : "empty";
-            if (!(await this.persistAttachment(message, db, gen))) return { kind: "persist-failed" };
-            if (this.sessionGen !== gen) return { kind: "persist-failed" };
-            await this.refreshSelectedConversation(message.convoId, db, gen).catch(() => undefined);
-            return { kind: "persisted-terminal" };
-        }
-        this.pendingFiles.set(message.localId, file);
-        if (!(await this.persistAttachment(message, db, gen))) return { kind: "persist-failed" };
-        if (this.sessionGen !== gen || this.database !== db) return { kind: "persist-failed" };
-        return message.attachState === "uploading" ? { kind: "persisted-uploadable" } : { kind: "persisted-terminal" };
+    /** Conversations with attachments still being read and stored, with how many such saves. */
+    private readonly savingConvos = new Map<string, number>();
+
+    /** Commands typed on the current connection: the only ones that may still be sent. */
+    private readonly liveCommands = new Set<string>();
+
+    /** Names this tab on the commands it queues, for other tabs of the same session: they share the outbox. */
+    private readonly tabId = crypto.randomUUID();
+    private tabLock: Promise<void> | undefined;
+
+    /** Shows other tabs that this one is open. The browser lets go of the lock when the tab closes or reloads. */
+    private holdTabLock(): Promise<void> {
+        const locks = navigator.locks as LockManager | undefined;
+        if (!locks) return Promise.resolve();
+        this.tabLock ??= new Promise((resolve) => {
+            const held = (): Promise<never> => {
+                resolve();
+                return new Promise<never>(() => undefined);
+            };
+            locks.request(TAB_LOCK_PREFIX + this.tabId, held).catch(() => resolve());
+        });
+        return this.tabLock;
     }
 
-    private async runPendingUpload(message: PendingMessage, file: File, owner: AttachmentOwner): Promise<void> {
-        if (!this.ownsAttachment(owner, message.localId)) return;
+    /** The other open tabs that have queued a command among `rows`: those commands are theirs to send. */
+    private async otherTabsOf(rows: PendingMessage[]): Promise<ReadonlySet<string>> {
+        const locks = navigator.locks as LockManager | undefined;
+        if (!locks || !rows.some((row) => row.command && row.tab && row.tab !== this.tabId)) return NO_TABS;
         try {
-            await this.uploadPendingAttachment(message, file, owner);
+            const { held = [] } = await locks.query();
+            const open = new Set(
+                held.flatMap(({ name }) =>
+                    name?.startsWith(TAB_LOCK_PREFIX) ? [name.slice(TAB_LOCK_PREFIX.length)] : [],
+                ),
+            );
+            open.delete(this.tabId);
+            return open;
         } catch {
-            if (
-                !this.ownsAttachment(owner, message.localId) ||
-                message.attachState !== "uploading" ||
-                this.inFlightUploads.has(message.localId)
-            ) {
-                return;
-            }
-            message.attachState = "error";
-            message.errorKind = "upload_failed";
-            if (!(await this.persistAttachment(message, owner.db, owner.gen))) return;
-            try {
-                await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen);
-            } catch {
-                if (
-                    this.ownsAttachment(owner, message.localId) &&
-                    this.state.selectedConversationId === message.convoId
-                ) {
-                    const pendingMessages = this.state.pendingMessages.filter(
-                        (pending) => pending.localId !== message.localId,
-                    );
-                    this.patch({ pendingMessages: [...pendingMessages, { ...message, canRetry: true }] });
+            return NO_TABS;
+        }
+    }
+
+    /**
+     * A command left over from a connection that has since dropped (or from before a reload). One
+     * from a tab in `otherTabs` is not: that tab sends it, or marks it when its connection drops.
+     */
+    private isStaleCommand(row: PendingMessage, otherTabs: ReadonlySet<string> = NO_TABS): boolean {
+        return row.command === true && !this.liveCommands.has(row.localId) && !(row.tab && otherTabs.has(row.tab));
+    }
+
+    /**
+     * The connection dropped: a command it had not confirmed may or may not have arrived, and must
+     * not go out on the next connection. Each is marked not sent, for the user to send again or
+     * discard. One that did arrive is cleared by its echo when the journal replays it.
+     */
+    private async failStaleCommands(): Promise<void> {
+        const db = this.database;
+        const gen = this.sessionGen;
+        if (!db) return;
+        try {
+            const rows = await db.outbox();
+            const otherTabs = await this.otherTabsOf(rows);
+            for (const row of rows) {
+                if (this.sessionGen !== gen || this.database !== db) return;
+                if (row.attachState !== "error" && this.isStaleCommand(row, otherTabs)) {
+                    await this.failRefusedSend(row.localId, undefined, DROPPED_COMMAND_NOTICE);
                 }
             }
+        } catch (error) {
+            console.warn("matron: unsent commands not marked", error);
         }
+    }
+
+    /** The outbox sorts by createdAt, so two rows made in the same millisecond still keep their order. */
+    private nextCreatedAt(): number {
+        this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1);
+        return this.lastCreatedAt;
+    }
+
+    /**
+     * Stores attachments in the outbox with their bytes, whole or not at all: once this resolves
+     * `"queued"` they survive a reload and go out when the connection allows. Nothing is left behind
+     * on a failure, so the caller keeps the files where the user can send them again.
+     */
+    private async queueAttachments(
+        entries: { message: PendingMessage; file: File }[],
+        db: JournalDatabase,
+        gen: number,
+    ): Promise<"queued" | "storage-full" | "failed"> {
+        this.queueWrites += 1;
+        // Until these are stored, nothing newer in their conversations may go: a message typed
+        // while a large file is still being read would otherwise leave before it.
+        const saveGen = this.sessionGen;
+        const convos = [...new Set(entries.map(({ message }) => message.convoId))];
+        for (const convoId of convos) this.savingConvos.set(convoId, (this.savingConvos.get(convoId) ?? 0) + 1);
+        const timers: number[] = [];
+        try {
+            if (typeof db.queueMedia === "function") {
+                // A read that never settles (a file on a drive that went away) must not hold the
+                // send open for ever: past the upload's own deadline it counts as not saved.
+                const prepared = await Promise.all(
+                    entries.map(async ({ message, file }) => ({
+                        message,
+                        bytes: await Promise.race([
+                            file.arrayBuffer(),
+                            new Promise<never>((_resolve, reject) => {
+                                timers.push(
+                                    window.setTimeout(
+                                        () => reject(new Error("file read timed out")),
+                                        uploadTimeoutMsFor(file.size),
+                                    ),
+                                );
+                            }),
+                        ]),
+                    })),
+                );
+                if (this.sessionGen !== gen || this.database !== db) return "failed";
+                await db.queueMedia(prepared);
+                for (const { message } of entries) this.storedMedia.add(message.localId);
+            } else {
+                // A store without room for bytes: the file is held in memory instead, for this visit only.
+                for (const { message, file } of entries) this.pendingFiles.set(message.localId, file);
+                for (const { message } of entries) await db.addToOutbox(message);
+            }
+        } catch (error) {
+            for (const { message } of entries) this.pendingFiles.delete(message.localId);
+            const name = error instanceof Error || error instanceof DOMException ? error.name : "";
+            return name === "QuotaExceededError" ? "storage-full" : "failed";
+        } finally {
+            for (const timer of timers) window.clearTimeout(timer);
+            this.queueWrites -= 1;
+            // A save that outlived its session leaves the next session's holds alone (a session
+            // change starts them afresh).
+            const current = this.sessionGen === saveGen;
+            for (const convoId of current ? convos : []) {
+                const saving = this.savingConvos.get(convoId);
+                if (saving === undefined) continue;
+                if (saving > 1) this.savingConvos.set(convoId, saving - 1);
+                else this.savingConvos.delete(convoId);
+                // Stored or not, whatever waited behind this save goes now, in order.
+                if (this.database === db) void this.pumpConversation(convoId);
+            }
+        }
+        if (this.sessionGen !== gen || this.database !== db) return "failed";
+        return "queued";
     }
 
     /** A send happened: the timeline's signal to follow it, with the tail as it stood then. */
@@ -2779,9 +2963,9 @@ export class MatronJournalClient {
     }
 
     /**
-     * `"sent"` means the attachment was durably persisted to the outbox and its upload was dispatched,
-     * not that delivery was confirmed. Later upload failures resolve here and surface through the
-     * standard retryable outbox error tile.
+     * `"sent"` means the attachment is safely in the outbox with its bytes, not that it was
+     * delivered: it uploads and sends from there, now or when the connection returns, and after a
+     * reload too. `"storage-full"` and `"persist-failed"` mean nothing was queued.
      */
     public async sendAttachment(
         file: File,
@@ -2789,18 +2973,24 @@ export class MatronJournalClient {
         caption?: string,
         sessionGen = this.sessionGen,
         voiceNote = false,
-    ): Promise<"sent" | "persisted-terminal" | "persist-failed" | "skipped"> {
+    ): Promise<"sent" | "persisted-terminal" | "persist-failed" | "storage-full" | "skipped"> {
         if (sessionGen !== this.sessionGen) return "skipped";
         const gen = sessionGen;
         const api = this.api;
         const db = this.database;
         if (!api || !db) return "skipped";
         if (this.isChildConvo(convoId)) return "skipped";
-        const owner = { gen, api, db };
         const message = this.buildPendingAttachment(file, convoId, caption, voiceNote);
-        const persistOutcome = await this.persistPendingAttachment(message, file, db, gen);
-        if (persistOutcome.kind === "persisted-terminal") return "persisted-terminal";
-        if (persistOutcome.kind === "persist-failed") return "persist-failed";
+        if (file.size > BROWSER_MEMORY_SAFETY_MAX_BYTES || file.size === 0) {
+            message.attachState = "error";
+            message.errorKind = file.size > BROWSER_MEMORY_SAFETY_MAX_BYTES ? "browser_memory_limit" : "empty";
+            if (!(await this.persistAttachment(message, db, gen))) return "persist-failed";
+            if (this.sessionGen !== gen) return "persist-failed";
+            await this.refreshSelectedConversation(message.convoId, db, gen).catch(() => undefined);
+            return "persisted-terminal";
+        }
+        const queued = await this.queueAttachments([{ message, file }], db, gen);
+        if (queued !== "queued") return queued === "storage-full" ? "storage-full" : "persist-failed";
         // A voice note is a send once it is in the outbox, as a typed message is. A listener that
         // throws must not keep its upload from starting.
         if (voiceNote && this.state.selectedConversationId === convoId) {
@@ -2810,8 +3000,13 @@ export class MatronJournalClient {
                 console.warn("matron: post-send state update failed", error);
             }
         }
-        const optimisticRefresh = this.refreshSelectedConversation(convoId, db, gen).catch(() => undefined);
-        await Promise.all([optimisticRefresh, this.runPendingUpload(message, file, owner)]);
+        const refreshed = this.refreshSelectedConversation(convoId, db, gen).catch(() => undefined);
+        const pumped = this.pumpConversation(convoId);
+        // A stored voice note is safe, and a reload need not be held up while it uploads.
+        if (voiceNote) return "sent";
+        // Resolves once the first try at sending it has run its course, as before there was a queue;
+        // whatever that try came to, the attachment is queued and "sent" says so.
+        await Promise.all([refreshed, pumped]);
         return "sent";
     }
 
@@ -2824,7 +3019,7 @@ export class MatronJournalClient {
         convoId?: string,
         sessionGen = this.sessionGen,
         caption?: string,
-    ): Promise<"sent" | "persisted-terminal" | "persist-failed" | "skipped"> {
+    ): Promise<"sent" | "persisted-terminal" | "persist-failed" | "storage-full" | "skipped"> {
         if (sessionGen !== this.sessionGen) return "skipped";
         const cid = convoId ?? this.state.selectedConversationId;
         if (!cid || this.isChildConvo(cid) || this.state.archivedIds.has(cid)) return "skipped";
@@ -2833,7 +3028,26 @@ export class MatronJournalClient {
         return await this.sendAttachment(voiceNoteFile(blob), cid, caption?.trim() || undefined, sessionGen, true);
     }
 
+    /**
+     * Something on its way into the outbox whose bytes are not stored yet (or could not be): a
+     * reload now would lose it. Everything queued with its bytes is safe and does not count.
+     */
+    public hasUnsavedAttachments(): boolean {
+        if (this.queueWrites > 0) return true;
+        for (const localId of this.pendingFiles.keys()) {
+            if (!this.dismissedAttachments.has(localId) && !this.storedMedia.has(localId)) return true;
+        }
+        return false;
+    }
+
+    /** Whether leaving the page now would lose something the user has not been able to save. */
+    public hasUnsafeUnsentWork(): boolean {
+        return this.hasUnsavedAttachments() || Object.keys(this.state.composerAttachments).length > 0;
+    }
+
+    /** Try a failed send again: a refused upload from its stored bytes, a refused message as it is. */
     public async retryAttachment(localId: string): Promise<void> {
+        if (this.undiscarded.delete(localId)) this.dismissedAttachments.delete(localId);
         if (this.dismissedAttachments.has(localId) || this.retryingAttachments.has(localId)) return;
         this.retryingAttachments.add(localId);
         try {
@@ -2851,80 +3065,270 @@ export class MatronJournalClient {
                     outbox.find((candidate) => candidate.localId === localId) ??
                     this.transientAttachmentErrors.get(localId);
                 if (!message || message.attachState !== "error") return;
+                if (message.command) {
+                    if (this.state.connection !== "online") {
+                        this.patch({ controlError: OFFLINE_COMMAND_NOTICE });
+                        return;
+                    }
+                    this.liveCommands.add(localId);
+                }
                 delete message.canRetry;
+                const isMedia = message.kind === "image" || message.kind === "file";
                 if (this.isChildConvo(message.convoId)) {
-                    this.markChildBlocked(message);
-                    if (!(await this.persistAttachment(message, db, gen))) return;
-                    if (!this.ownsAttachment(owner, localId)) return;
-                    await this.refreshSelectedConversation(message.convoId, db, gen);
+                    if (!isMedia) return;
+                    await this.blockForChild(message, owner);
                     return;
                 }
+                if (isMedia && !message.blobRef) {
+                    if (!this.hasQueuedBytes(localId)) return;
+                    message.attachState = "uploading";
+                    message.blobRef = null;
+                } else if (isMedia) {
+                    message.attachState = "sending";
+                } else {
+                    delete message.attachState;
+                }
+                delete message.errorKind;
+                delete message.errorMessage;
                 if (this.state.selectedConversationId === message.convoId) {
                     this.bumpSendTick();
                 }
-
-                if (
-                    message.errorKind === "upload_failed" ||
-                    (message.errorKind === "storage_failed" && !message.blobRef)
-                ) {
-                    const file = this.pendingFiles.get(localId);
-                    if (!file) return;
-                    message.attachState = "uploading";
-                    message.blobRef = null;
-                    delete message.errorKind;
-                    if (!(await this.persistAttachment(message, db, gen))) return;
-                    if (!this.ownsAttachment(owner, localId)) return;
-                    await this.refreshSelectedConversation(message.convoId, db, gen);
-                    if (!this.ownsAttachment(owner, localId)) return;
-                    await this.uploadPendingAttachment(message, file, owner);
-                    return;
-                }
-
-                if (
-                    (message.errorKind === "send_failed" || message.errorKind === "storage_failed") &&
-                    message.blobRef
-                ) {
-                    await this.emitPendingAttachment(message, owner);
-                }
+                if (!(await this.persistAttachment(message, db, gen))) return;
+                if (!this.ownsAttachment(owner, localId)) return;
+                this.dispatched.delete(localId);
+                await this.refreshSelectedConversation(message.convoId, db, gen);
+                if (!this.ownsAttachment(owner, localId)) return;
+                await this.pumpConversation(message.convoId);
             });
         } finally {
             this.retryingAttachments.delete(localId);
         }
     }
 
-    private async uploadPendingAttachment(message: PendingMessage, file: File, owner: AttachmentOwner): Promise<void> {
-        if (!this.ownsAttachment(owner, message.localId)) return;
+    /**
+     * Sends everything of one conversation's outbox that can go now, in the order the user made
+     * it, and uploads what still needs uploading. One run at a time per conversation; a call during
+     * a run makes it look again when it is done.
+     */
+    private pumpConversation(convoId: string): Promise<void> {
+        const active = this.pumps.get(convoId);
+        if (active) {
+            active.again = true;
+            return active.running;
+        }
+        const entry = { again: false, running: Promise.resolve() };
+        this.pumps.set(convoId, entry);
+        entry.running = (async () => {
+            try {
+                do {
+                    entry.again = false;
+                    await this.runPump(convoId);
+                    // A run that ended waiting to retry an upload is not hurried by a call made
+                    // meanwhile: nothing behind that upload can go before it, and its timer (or the
+                    // network coming back) starts the next run.
+                } while (entry.again && this.pumps.get(convoId) === entry && !this.uploadRetryTimers.has(convoId));
+            } catch (error) {
+                console.warn("matron: outbox send deferred", error);
+            } finally {
+                if (this.pumps.get(convoId) === entry) this.pumps.delete(convoId);
+            }
+        })();
+        return entry.running;
+    }
 
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => controller.abort(), uploadTimeoutMsFor(file.size));
-        this.inFlightUploads.set(message.localId, controller);
-        this.uploadConvos.set(message.localId, message.convoId);
-        let mediaId: string;
-        try {
-            const bytes = await Promise.race([file.arrayBuffer(), abortPromise(controller.signal)]);
-            if (!this.ownsAttachment(owner, message.localId)) return;
-            if (this.isChildConvo(message.convoId)) {
-                this.markChildBlocked(message);
-                if (!(await this.persistAttachment(message, owner.db, owner.gen))) return;
-                if (!this.ownsAttachment(owner, message.localId)) return;
-                await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen);
+    private async runPump(convoId: string): Promise<void> {
+        const gen = this.sessionGen;
+        const api = this.api;
+        const db = this.database;
+        if (!api || !db) return;
+        const owner: AttachmentOwner = { gen, api, db };
+        const owns = (): boolean => this.sessionGen === gen && this.api === api && this.database === db;
+        for (;;) {
+            const rows = await db.outbox(convoId);
+            const otherTabs = await this.otherTabsOf(rows);
+            if (!owns()) return;
+            if (this.isChildConvo(convoId)) {
+                // The conversation turned out to be a read-only subagent transcript: nothing queued
+                // for it may go, and its attachments say so.
+                for (const row of rows) {
+                    if ((row.kind !== "image" && row.kind !== "file") || row.attachState === "error") continue;
+                    await this.blockForChild(row, owner);
+                    if (!owns()) return;
+                }
                 return;
             }
-            const response = await owner.api.uploadMedia(bytes, message.contentType ?? file.type, controller.signal);
-            if (!this.ownsAttachment(owner, message.localId)) return;
+            const blocker = this.dispatchReady(rows, this.connection, otherTabs);
+            if (!blocker) {
+                this.heldConvos.delete(convoId);
+                return;
+            }
+            // An attachment still to upload holds back what was sent after it, in this conversation only.
+            this.heldConvos.add(convoId);
+            const outcome = await this.uploadQueuedMedia(blocker, owner);
+            if (!owns() || outcome === "stopped") return;
+            if (outcome === "transient") {
+                this.scheduleUploadRetry(convoId);
+                return;
+            }
+            this.cancelUploadRetry(convoId);
+        }
+    }
+
+    /**
+     * One conversation's outbox rows, oldest first: sends each that can go and has not gone on this
+     * connection, stopping at the first that cannot. Returns the attachment that must upload before
+     * anything further may go, if that is what stopped it.
+     *
+     * A failed row waits for the user and holds nothing back. Files sent together go together: none
+     * of them is sent until every one is uploaded, and none while one of them has failed.
+     */
+    private dispatchReady(
+        rows: PendingMessage[],
+        connection = this.connection,
+        otherTabs: ReadonlySet<string> = NO_TABS,
+    ): PendingMessage | undefined {
+        // An attachment made before these rows is still being stored: the pass that follows its save
+        // sends them all in order.
+        if (rows.some((row) => this.savingConvos.has(row.convoId))) return undefined;
+        const live = rows.filter((row) => !this.dismissedAttachments.has(row.localId));
+        const failedBatches = new Set<string>();
+        for (const row of live) if (row.batch && row.attachState === "error") failedBatches.add(row.batch.id);
+        for (const row of live) {
+            if (row.attachState === "error") continue;
+            // A message to a person that was refused, or that the welcome's own pass has yet to send
+            // (replayPeopleChats), holds back nothing.
+            if (row.peopleDeviceId !== undefined ? row.errorKind : this.isPeopleConversation(row.convoId)) continue;
+            if (this.isStaleCommand(row, otherTabs)) {
+                void this.failRefusedSend(row.localId, undefined, DROPPED_COMMAND_NOTICE);
+                continue;
+            }
+            // Another tab's command: that tab sends it.
+            if (row.command && !this.liveCommands.has(row.localId)) continue;
+            if (row.kind === "image" || row.kind === "file") {
+                const batchId = row.batch?.id;
+                if (batchId && failedBatches.has(batchId)) continue;
+                const together = batchId ? live.filter((other) => other.batch?.id === batchId) : [row];
+                const waiting = together.find((other) => !other.blobRef);
+                if (waiting) return waiting;
+            }
+            if (this.dispatched.has(row.localId)) continue;
+            // A read-only subagent transcript takes nothing: the reconnect pass marks these.
+            if (this.isChildConvo(row.convoId)) return undefined;
+            if (this.sendPendingMessage(row, connection) === false) return undefined;
+            this.dispatched.add(row.localId);
+        }
+        return undefined;
+    }
+
+    private scheduleUploadRetry(convoId: string): void {
+        const attempt = this.uploadRetryAttempts.get(convoId) ?? 0;
+        this.uploadRetryAttempts.set(convoId, attempt + 1);
+        window.clearTimeout(this.uploadRetryTimers.get(convoId));
+        const delay = Math.min(UPLOAD_RETRY_MAX_MS, UPLOAD_RETRY_BASE_MS * 2 ** attempt);
+        this.uploadRetryTimers.set(
+            convoId,
+            window.setTimeout(() => {
+                this.uploadRetryTimers.delete(convoId);
+                void this.pumpConversation(convoId);
+            }, delay),
+        );
+    }
+
+    private cancelUploadRetry(convoId: string): void {
+        window.clearTimeout(this.uploadRetryTimers.get(convoId));
+        this.uploadRetryTimers.delete(convoId);
+        this.uploadRetryAttempts.delete(convoId);
+    }
+
+    /** The network is back (or a new connection is up): try every waiting upload now, from a short delay again. */
+    private readonly resumeQueuedUploads = (): void => {
+        const waiting = [...this.uploadRetryTimers.keys()];
+        for (const convoId of waiting) {
+            this.cancelUploadRetry(convoId);
+            void this.pumpConversation(convoId);
+        }
+    };
+
+    private clearOutboxPumpState(): void {
+        window.removeEventListener("online", this.resumeQueuedUploads);
+        for (const timer of this.uploadRetryTimers.values()) window.clearTimeout(timer);
+        this.uploadRetryTimers.clear();
+        this.uploadRetryAttempts.clear();
+        this.pumps.clear();
+        this.heldConvos.clear();
+        this.dispatched.clear();
+        this.liveCommands.clear();
+        this.savingConvos.clear();
+        this.storedMedia.clear();
+        this.outboxFlushing = false;
+    }
+
+    /** Drops what is remembered about an outbox row that is gone (delivered or discarded). */
+    private forgetOutboxRow(localId: string): void {
+        this.pendingFiles.delete(localId);
+        this.transientAttachmentErrors.delete(localId);
+        this.storedMedia.delete(localId);
+        this.dispatched.delete(localId);
+    }
+
+    private async blockForChild(message: PendingMessage, owner: AttachmentOwner): Promise<void> {
+        this.markChildBlocked(message);
+        if (!this.ownsAttachment(owner, message.localId)) return;
+        if (!(await this.persistAttachment(message, owner.db, owner.gen))) return;
+        if (!this.ownsAttachment(owner, message.localId)) return;
+        await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen);
+    }
+
+    /**
+     * Uploads one queued attachment from its stored bytes and saves the id the server gave it.
+     * `"transient"` (no network, a timeout, a busy or failing server) leaves the row waiting for
+     * another try; `"refused"` (the server will not take it, or its bytes are gone) leaves it failed
+     * for the user to retry or discard.
+     */
+    private async uploadQueuedMedia(
+        message: PendingMessage,
+        owner: AttachmentOwner,
+    ): Promise<"uploaded" | "refused" | "transient" | "stopped"> {
+        const localId = message.localId;
+        if (!this.ownsAttachment(owner, localId)) return "stopped";
+        if (this.isChildConvo(message.convoId)) {
+            await this.blockForChild(message, owner);
+            return "refused";
+        }
+
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), uploadTimeoutMsFor(message.size ?? 0));
+        this.inFlightUploads.set(localId, controller);
+        this.uploadConvos.set(localId, message.convoId);
+        let mediaId: string;
+        try {
+            const file = this.pendingFiles.get(localId);
+            const bytes = file
+                ? await Promise.race([file.arrayBuffer(), abortPromise(controller.signal)])
+                : await owner.db.mediaBytes?.(localId);
+            if (!this.ownsAttachment(owner, localId)) return "stopped";
+            if (!bytes) throw new QueuedBytesGoneError();
+            if (this.isChildConvo(message.convoId)) {
+                await this.blockForChild(message, owner);
+                return "refused";
+            }
+            const response = await owner.api.uploadMedia(
+                bytes,
+                message.contentType ?? file?.type ?? "application/octet-stream",
+                controller.signal,
+            );
+            if (!this.ownsAttachment(owner, localId)) return "stopped";
             if (typeof response.media_id !== "string" || response.media_id.trim() === "") {
-                throw new Error("The journal server returned a malformed media response.");
+                throw new JournalApiError("The journal server returned a malformed media response.", 200);
             }
             mediaId = response.media_id;
         } catch (error) {
-            if (!this.ownsAttachment(owner, message.localId)) return;
+            if (!this.ownsAttachment(owner, localId)) return "stopped";
             if (this.isChildConvo(message.convoId)) {
-                this.markChildBlocked(message);
-                if (!(await this.persistAttachment(message, owner.db, owner.gen))) return;
-                if (!this.ownsAttachment(owner, message.localId)) return;
-                await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen);
-                return;
+                await this.blockForChild(message, owner);
+                return "refused";
             }
+            if (!(error instanceof QueuedBytesGoneError) && !isUploadRefusal(error)) return "transient";
             message.blobRef = null;
             message.attachState = "error";
             message.errorKind =
@@ -2936,22 +3340,37 @@ export class MatronJournalClient {
                 error instanceof JournalApiError && error.code === "electron_binary_unsupported"
                     ? error.message
                     : undefined;
-            if (!(await this.persistAttachment(message, owner.db, owner.gen))) return;
-            if (message.errorKind !== "upload_failed") this.pendingFiles.delete(message.localId);
-            if (!this.ownsAttachment(owner, message.localId)) return;
-            await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen);
-            if (!this.ownsAttachment(owner, message.localId)) return;
-            return;
+            if (!(await this.persistAttachment(message, owner.db, owner.gen, "refused"))) return "stopped";
+            if (message.errorKind !== "upload_failed") this.pendingFiles.delete(localId);
+            if (!this.ownsAttachment(owner, localId)) return "stopped";
+            await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen).catch(() => undefined);
+            return "refused";
         } finally {
             window.clearTimeout(timer);
-            if (this.inFlightUploads.get(message.localId) === controller) {
-                this.inFlightUploads.delete(message.localId);
-                this.uploadConvos.delete(message.localId);
+            if (this.inFlightUploads.get(localId) === controller) {
+                this.inFlightUploads.delete(localId);
+                this.uploadConvos.delete(localId);
             }
         }
 
         message.blobRef = mediaId;
-        await this.emitPendingAttachment(message, owner);
+        message.attachState = "sending";
+        delete message.errorKind;
+        delete message.errorMessage;
+        try {
+            if (typeof owner.db.markMediaUploaded === "function") await owner.db.markMediaUploaded(message);
+            else await owner.db.addToOutbox(message);
+        } catch {
+            // The id could not be saved, so the stored bytes are still the truth: upload again later.
+            // That can leave a spare copy on the server, never a second message (one local_id).
+            return this.ownsAttachment(owner, localId) ? "transient" : "stopped";
+        }
+        if (!this.ownsAttachment(owner, localId)) return "stopped";
+        this.pendingFiles.delete(localId);
+        this.storedMedia.delete(localId);
+        this.transientAttachmentErrors.delete(localId);
+        await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen).catch(() => undefined);
+        return this.ownsAttachment(owner, localId) ? "uploaded" : "stopped";
     }
 
     private attachmentPayload(message: PendingMessage): Record<string, unknown> {
@@ -2973,58 +3392,6 @@ export class MatronJournalClient {
                   }
                 : {}),
         };
-    }
-
-    private async emitPendingAttachment(message: PendingMessage, owner: AttachmentOwner): Promise<void> {
-        if (this.isChildConvo(message.convoId)) {
-            this.markChildBlocked(message);
-            if (!this.ownsAttachment(owner, message.localId)) return;
-            if (!(await this.persistAttachment(message, owner.db, owner.gen))) return;
-            if (!this.ownsAttachment(owner, message.localId)) return;
-            await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen);
-            return;
-        }
-        if (!message.blobRef || (message.kind !== "image" && message.kind !== "file")) return;
-        if (!this.ownsAttachment(owner, message.localId)) return;
-
-        message.attachState = "sending";
-        delete message.errorKind;
-        if (!(await this.persistAttachment(message, owner.db, owner.gen))) return;
-        if (!this.ownsAttachment(owner, message.localId)) return;
-        this.pendingFiles.delete(message.localId);
-        await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen);
-        if (!this.ownsAttachment(owner, message.localId)) return;
-
-        if (this.dismissedAttachments.has(message.localId)) return;
-        // Re-check child state immediately before egress — no await follows, so this synchronous check
-        // and the send are atomic w.r.t. in-memory state. The convo may have transitioned to a read-only
-        // child during the awaits above (concurrent convo_meta / snapshot refresh) after the entry check
-        // at line 701. Defense-in-depth last line; authoritative read-only enforcement is server-side
-        // (three-layer model, a documented server follow-up).
-        if (this.isChildConvo(message.convoId)) {
-            this.markChildBlocked(message);
-            if (!(await this.persistAttachment(message, owner.db, owner.gen))) return;
-            if (!this.ownsAttachment(owner, message.localId)) return;
-            await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen);
-            return;
-        }
-        const ok = this.connection?.send({
-            op: "send",
-            convo_id: message.convoId,
-            type: message.kind,
-            blob_ref: message.blobRef,
-            payload: this.attachmentPayload(message),
-            local_id: message.localId,
-        });
-        if (ok === true) return;
-
-        message.attachState = "error";
-        message.errorKind = "send_failed";
-        if (!this.ownsAttachment(owner, message.localId)) return;
-        if (!(await this.persistAttachment(message, owner.db, owner.gen))) return;
-        if (!this.ownsAttachment(owner, message.localId)) return;
-        await this.refreshSelectedConversation(message.convoId, owner.db, owner.gen);
-        if (!this.ownsAttachment(owner, message.localId)) return;
     }
 
     public async attachFiles(files: File[]): Promise<void> {
@@ -3063,7 +3430,7 @@ export class MatronJournalClient {
         this.setTray(convoId, [...this.trayOf(convoId), ...added]);
     }
 
-    /** Takes one file out of the tray. A file already part of a send in flight stays. */
+    /** Takes one file out of the tray. A file being saved for a send stays. */
     public removeStagedFile(convoId: string, id: string): void {
         const tray = this.trayOf(convoId);
         const item = tray.find((candidate) => candidate.id === id);
@@ -3075,15 +3442,15 @@ export class MatronJournalClient {
     }
 
     /**
-     * Sends a conversation's tray with the composer text, as one turn: the files upload one at a
-     * time, each followed by its media frame. The text rides on the first as its caption (once, so
-     * the agent doesn't read it per file), and with more than one file every frame carries the same
-     * batch tag, so the bridge hands them to the agent together.
+     * Sends a conversation's tray with the composer text, as one turn. The files go into the outbox
+     * together, with their bytes, and leave the tray for the timeline; from there they upload and
+     * send now or when the connection returns, and after a reload too. The text rides on the first
+     * as its caption (once, so the agent doesn't read it per file), and with more than one file
+     * every frame carries the same batch tag, so the bridge hands them to the agent together.
      *
-     * Stops at the first failed upload: a later file sent without the earlier one it goes with would
-     * reach the agent out of context. The failed file and the ones after it stay in the tray, keeping
-     * their batch tags, and the next send retries them. `captionDelivered` says whether the text went
-     * out with a file that made it, so the composer knows whether to put it back.
+     * All or nothing: if the device cannot store them (no space left), none is queued, every file
+     * stays in the tray saying why, and `captionDelivered` is false so the composer puts the text
+     * back. None of a batch is sent until every file of it has uploaded.
      */
     public async sendStagedFiles(
         convoId: string,
@@ -3101,112 +3468,44 @@ export class MatronJournalClient {
         ) {
             return skipped;
         }
-        // Fresh tags only across files that haven't failed out of an earlier send, and only when
-        // there is more than one: a lone file goes untagged, and a retried one keeps its own tag.
-        const untagged = tray.filter((item) => !item.batch);
-        const batchId = untagged.length > 1 ? crypto.randomUUID() : undefined;
-        let freshIndex = 0;
-        const plan = tray.map((item) => ({
-            id: item.id,
-            file: item.file,
-            batch: item.batch ?? (batchId ? { id: batchId, index: ++freshIndex, total: untagged.length } : undefined),
-        }));
-        const planned = new Set(plan.map((step) => step.id));
+        const text = caption.trim();
+        // A lone file goes untagged, so its frame is exactly what an older bridge expects.
+        const batchId = tray.length > 1 ? crypto.randomUUID() : undefined;
+        const entries = tray.map((item, index) => {
+            const message = this.buildPendingAttachment(item.file, convoId, index === 0 ? text : undefined);
+            if (batchId) message.batch = { id: batchId, index: index + 1, total: tray.length };
+            return { id: item.id, message, file: item.file };
+        });
+        const planned = new Set(entries.map((entry) => entry.id));
         this.setTray(
             convoId,
-            tray.map((item) =>
-                planned.has(item.id) ? { ...item, state: "queued", progress: undefined, error: undefined } : item,
-            ),
+            tray.map((item) => ({ id: item.id, file: item.file, state: "queued" })),
         );
 
-        const owner: AttachmentOwner = { gen, api, db };
+        let queued: "queued" | "storage-full" | "failed" = "failed";
         try {
-            return await this.runStagedSend(convoId, plan, caption.trim(), owner);
+            queued = await this.queueAttachments(entries, db, gen);
         } finally {
-            // Whatever way the send ended, no file of it may stay stuck as queued or uploading:
-            // anything still in the tray goes back to staged with its batch tag, ready to retry.
+            // Queued files join the timeline, so they leave the tray; files that could not be
+            // stored stay, saying why, for the next send.
             if (this.sessionGen === gen) {
-                const batches = new Map(plan.map((step) => [step.id, step.batch]));
-                const tray = this.trayOf(convoId);
-                if (
-                    tray.some((item) => batches.has(item.id) && (item.state === "queued" || item.state === "uploading"))
-                ) {
-                    this.setTray(
-                        convoId,
-                        tray.map((item): ComposerAttachment => {
-                            if (!batches.has(item.id) || (item.state !== "queued" && item.state !== "uploading")) {
-                                return item;
-                            }
-                            const batch = batches.get(item.id);
-                            return { id: item.id, file: item.file, state: "staged", ...(batch ? { batch } : {}) };
-                        }),
-                    );
-                }
-            }
-        }
-    }
-
-    private async runStagedSend(
-        convoId: string,
-        plan: { id: string; file: File; batch?: AttachmentBatchTag }[],
-        text: string,
-        owner: AttachmentOwner,
-    ): Promise<{ outcome: "sent" | "failed" | "skipped"; captionDelivered: boolean }> {
-        const { gen, api, db } = owner;
-        let captionDelivered = false;
-        for (const [index, step] of plan.entries()) {
-            if (this.sessionGen !== gen || this.api !== api || this.database !== db) {
-                return { outcome: "skipped", captionDelivered };
-            }
-            let mediaId: string;
-            try {
-                if (this.isChildConvo(convoId)) throw new Error("Can't send to a read-only subagent transcript.");
-                if (!this.stagedConvoValid(convoId)) throw new Error("This conversation was archived.");
-                this.updateStaged(convoId, step.id, { state: "uploading", progress: 0 });
-                mediaId = await this.uploadStagedFile(convoId, step.id, step.file, api);
-            } catch (error) {
-                if (this.sessionGen !== gen) return { outcome: "skipped", captionDelivered };
-                const unsent = new Map(plan.slice(index).map((later) => [later.id, later.batch]));
+                const error =
+                    queued === "storage-full" ? STORAGE_FULL_NOTICE : "Couldn't save this to send. Try again.";
                 this.setTray(
                     convoId,
-                    this.trayOf(convoId).map((item): ComposerAttachment => {
-                        if (!unsent.has(item.id)) return item;
-                        const batch = unsent.get(item.id);
-                        const kept: ComposerAttachment = { id: item.id, file: item.file, state: "staged" };
-                        if (batch) kept.batch = batch;
-                        if (item.id === step.id) {
-                            kept.state = "failed";
-                            kept.error = stagedUploadError(error);
-                        }
-                        return kept;
+                    this.trayOf(convoId).flatMap((item): ComposerAttachment[] => {
+                        if (!planned.has(item.id)) return [item];
+                        return queued === "queued" ? [] : [{ id: item.id, file: item.file, state: "failed", error }];
                     }),
                 );
-                return { outcome: "failed", captionDelivered };
-            }
-            const message = this.buildPendingAttachment(step.file, convoId, index === 0 ? text : undefined);
-            message.blobRef = mediaId;
-            if (step.batch) message.batch = step.batch;
-            // A send happened once the first file has uploaded, not when its upload starts: an upload
-            // that fails sends nothing.
-            if (index === 0 && this.state.selectedConversationId === convoId) {
-                this.bumpSendTick();
-            }
-            // Out of the tray as it joins the timeline, so the two never show the same file.
-            this.setTray(
-                convoId,
-                this.trayOf(convoId).filter((item) => item.id !== step.id),
-            );
-            // From here the outbox owns it: a failed frame becomes a retryable tile in the timeline,
-            // and the text is with it either way.
-            if (message.caption) captionDelivered = true;
-            try {
-                await this.emitPendingAttachment(message, owner);
-            } catch (error) {
-                console.warn("matron: attachment frame not dispatched", error);
-                return { outcome: "failed", captionDelivered };
             }
         }
-        return { outcome: "sent", captionDelivered };
+        if (this.sessionGen !== gen || this.database !== db) return skipped;
+        if (queued !== "queued") return { outcome: "failed", captionDelivered: false };
+        if (this.state.selectedConversationId === convoId) this.bumpSendTick();
+        void this.refreshSelectedConversation(convoId, db, gen).catch(() => undefined);
+        void this.pumpConversation(convoId);
+        return { outcome: "sent", captionDelivered: text !== "" };
     }
 
     private trayOf(convoId: string): ComposerAttachment[] {
@@ -3220,43 +3519,6 @@ export class MatronJournalClient {
         this.patch({ composerAttachments: next });
     }
 
-    private updateStaged(convoId: string, id: string, change: Partial<ComposerAttachment>): void {
-        const tray = this.trayOf(convoId);
-        if (!tray.some((item) => item.id === id)) return;
-        this.setTray(
-            convoId,
-            tray.map((item) => (item.id === id ? { ...item, ...change } : item)),
-        );
-    }
-
-    private async uploadStagedFile(convoId: string, id: string, file: File, api: JournalApi): Promise<string> {
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => controller.abort(), uploadTimeoutMsFor(file.size));
-        // Tracked with the outbox uploads, so signing out or the conversation turning into a
-        // read-only subagent transcript aborts it too.
-        this.inFlightUploads.set(id, controller);
-        this.uploadConvos.set(id, convoId);
-        try {
-            const bytes = await Promise.race([file.arrayBuffer(), abortPromise(controller.signal)]);
-            const response = await api.uploadMedia(
-                bytes,
-                file.type || "application/octet-stream",
-                controller.signal,
-                (fraction) => this.updateStaged(convoId, id, { progress: fraction }),
-            );
-            if (typeof response.media_id !== "string" || response.media_id.trim() === "") {
-                throw new Error("The journal server returned a malformed media response.");
-            }
-            return response.media_id;
-        } finally {
-            window.clearTimeout(timer);
-            if (this.inFlightUploads.get(id) === controller) {
-                this.inFlightUploads.delete(id);
-                this.uploadConvos.delete(id);
-            }
-        }
-    }
-
     private stagedConvoValid(convoId: string): boolean {
         return (
             this.state.conversations.some((conversation) => conversation.id === convoId) &&
@@ -3264,6 +3526,11 @@ export class MatronJournalClient {
         );
     }
 
+    /**
+     * Discards an unsent message or attachment. Files sent together with a discarded one still go
+     * out, renumbered as the smaller set they now are (and keeping the text that rode on it), unless
+     * some of them were already sent.
+     */
     public async dismissAttachment(localId: string): Promise<void> {
         this.dismissedAttachments.add(localId);
         this.inFlightUploads.get(localId)?.abort();
@@ -3272,12 +3539,21 @@ export class MatronJournalClient {
         if (!db) return;
 
         await this.runAttachmentOperation(localId, async () => {
-            await db.deleteOutboxRow(localId);
+            let gone: PendingMessage | undefined;
+            try {
+                gone = await db.discardOutboxRow(localId, this.dispatched);
+            } catch (error) {
+                // Still stored, and still held back so it does not go after a Cancel. Discarding
+                // again, or Retry, is the user's next move.
+                if (this.sessionGen === gen) this.undiscarded.add(localId);
+                throw error;
+            }
             if (this.sessionGen !== gen || this.database !== db) return;
-            this.pendingFiles.delete(localId);
-            this.transientAttachmentErrors.delete(localId);
+            this.undiscarded.delete(localId);
+            this.forgetOutboxRow(localId);
             const conversationId = this.state.selectedConversationId;
             if (conversationId) await this.refreshSelectedConversation(conversationId, db, gen);
+            if (gone) void this.pumpConversation(gone.convoId);
         });
     }
 
@@ -3949,6 +4225,16 @@ export class MatronJournalClient {
             try {
                 const response = await api.messages(conversationId, undefined, HISTORY_PAGE_SIZE);
                 if (ownsLoad()) await db.putHistory(response.events);
+                // A message of ours in this page has arrived: its outbox row is done.
+                // Best effort: the page is stored either way, and the next load tries again.
+                if (ownsLoad()) {
+                    const cleared = await this.reconcilePersistedOwnMessages(db).catch(() => []);
+                    // This load is not the open chat's own, so nothing else redraws its unsent rows.
+                    const open = this.state.selectedConversationId;
+                    if (cleared.length > 0 && open && ownsLoad()) {
+                        await this.refreshSelectedConversation(open, db).catch(() => undefined);
+                    }
+                }
                 if (ownsLoad() && !this.history.get(conversationId)?.initialized) {
                     const known = this.state.conversations.find((candidate) => candidate.id === conversationId);
                     const emptyWithKnownHistory = response.events.length === 0 && (known?.last_seq ?? 0) > 0;
@@ -5942,8 +6228,10 @@ export class MatronJournalClient {
             }
             this.inboxWalking = false;
             const merged = this.mergeInboxPendingWrites(accumulated);
+            this.keepForOffline("inbox", { items: merged, truncated } satisfies KeptInbox);
             this.patch({
                 inboxItems: merged,
+                inboxLoadedAt: Date.now(),
                 ...this.doneWithoutOpen(merged),
                 trackerLoading: false,
                 inboxError: undefined,
@@ -5955,7 +6243,21 @@ export class MatronJournalClient {
             if (this.api !== api || this.trackerInboxGen !== gen) return;
             this.inboxWalking = false;
             const message = errorMessage(error);
+            // Nothing loaded to fall back on (a first open with no connection): show the list as it
+            // was last loaded, marked with its age. Read-only in effect: every action still needs
+            // the journal and says so when it cannot reach it.
+            const kept =
+                this.state.inboxItems === undefined ? await this.keptForOffline<KeptInbox>("inbox") : undefined;
+            if (this.api !== api || this.trackerInboxGen !== gen) return;
             this.patch({
+                ...(kept && Array.isArray(kept.value.items) && this.state.inboxItems === undefined
+                    ? {
+                          inboxItems: kept.value.items,
+                          inboxLoadedAt: kept.savedAt,
+                          // A list that was cut short when it was loaded still is.
+                          inboxTruncated: kept.value.truncated === true,
+                      }
+                    : {}),
                 ...(this.trackerListTabShown() ? { trackerError: message } : {}),
                 inboxError: message,
                 trackerLoading: false,
@@ -5970,6 +6272,9 @@ export class MatronJournalClient {
     public reconnect(): void {
         this.connection?.reconnectNow();
     }
+
+    /** The first snapshot of a new sign-in could not be fetched yet; the connection fetches it. */
+    private firstSnapshotMissing = false;
 
     /** Snapshot GET that aborts and rejects with `message` after `ms`. */
     private snapshotWithin(api: JournalApi, ms: number, message: string): Promise<SnapshotResponse> {
@@ -6035,6 +6340,27 @@ export class MatronJournalClient {
         }
     }
 
+    /** Keeps a tracker load for reading with no connection. Best effort: the load already succeeded. */
+    private keepForOffline(key: string, value: unknown): void {
+        const db = this.database;
+        // Once sign-out has begun the store is being emptied, and must stay empty.
+        if (!db || this.loggingOut || typeof db.putTrackerCache !== "function") return;
+        void db.putTrackerCache(key, value).catch((error) => {
+            if (this.database === db) console.warn("matron: tracker copy not kept", error);
+        });
+    }
+
+    /** What keepForOffline last kept under `key`, or nothing (never kept, or the store is unreadable). */
+    private async keptForOffline<T>(key: string): Promise<TrackerCacheEntry<T> | undefined> {
+        const db = this.database;
+        if (!db || typeof db.trackerCache !== "function") return undefined;
+        try {
+            return await db.trackerCache<T>(key);
+        } catch {
+            return undefined;
+        }
+    }
+
     public async loadItem(id: number | string): Promise<void> {
         const api = this.api;
         if (!api) return;
@@ -6047,12 +6373,28 @@ export class MatronJournalClient {
             // Guard both API identity (logout/re-login) AND request identity: a superseded/out-of-
             // order response must never patch a newer selection's detail (F1).
             if (this.api !== api || this.trackerItemGen !== gen) return;
-            this.patch({ trackerItem: detail, trackerLoading: false, itemLoadError: undefined });
+            this.keepForOffline(`item:${detail.item.num}`, detail);
+            this.patch({
+                trackerItem: detail,
+                trackerItemLoadedAt: Date.now(),
+                trackerLoading: false,
+                itemLoadError: undefined,
+            });
         } catch (error) {
             if (this.api !== api || this.trackerItemGen !== gen) return;
             if (isTrackerNotFound(error)) this.forgetTrackerLink(Number(String(id).replace(/^#/, "")));
             const message = errorMessage(error);
+            // With nothing loaded for this item, show its thread as it was last loaded, marked
+            // with its age (see loadInbox).
+            const key = String(id).replace(/^#/, "");
+            const shown = this.state.trackerItem;
+            const kept =
+                shown && String(shown.item.num) === key
+                    ? undefined
+                    : await this.keptForOffline<NonNullable<ClientState["trackerItem"]>>(`item:${key}`);
+            if (this.api !== api || this.trackerItemGen !== gen) return;
             this.patch({
+                ...(kept ? { trackerItem: kept.value, trackerItemLoadedAt: kept.savedAt } : {}),
                 trackerError: message,
                 // Keyed in the same "#"-free form isSelectedTrackerItem compares on, so a "#7"
                 // refetch still matches a numeric selection of 7.
@@ -7159,8 +7501,10 @@ export class MatronJournalClient {
         this.inFlightUploads.clear();
         this.uploadConvos.clear();
         this.dismissedAttachments.clear();
+        this.undiscarded.clear();
         this.pendingFiles.clear();
         this.transientAttachmentErrors.clear();
+        this.clearOutboxPumpState();
         this.stopWatchingFocus?.();
         this.stopWatchingFocus = undefined;
         this.connection?.stop();
@@ -7177,13 +7521,30 @@ export class MatronJournalClient {
         let cursor = await this.database.cursor();
         const freshInstall = cursor === undefined;
         let initialSnapshot: SnapshotResponse | undefined;
+        this.firstSnapshotMissing = false;
         if (freshInstall) {
-            initialSnapshot = await this.api.snapshot();
-            await this.database.replaceWithSnapshot(initialSnapshot);
-            cursor = initialSnapshot.seq;
+            try {
+                initialSnapshot = await this.snapshotWithin(
+                    this.api,
+                    RESYNC_SNAPSHOT_TIMEOUT_MS,
+                    "The server took too long to answer.",
+                );
+            } catch (error) {
+                // A refused token ends the session. Anything else (no network, a slow or failing
+                // server) keeps it: the connection fetches the snapshot as soon as it gets through.
+                if (isAuthRefusal(error)) throw error;
+                console.warn("matron: first snapshot deferred", error);
+                this.firstSnapshotMissing = true;
+            }
+            if (initialSnapshot) {
+                await this.database.replaceWithSnapshot(initialSnapshot);
+                cursor = initialSnapshot.seq;
+            }
         }
         try {
-            if (freshInstall && initialSnapshot && typeof this.database.markBackfillDone === "function") {
+            if (this.firstSnapshotMissing) {
+                // Nothing stored yet to backfill.
+            } else if (freshInstall && initialSnapshot && typeof this.database.markBackfillDone === "function") {
                 await this.database.markBackfillDone(initialSnapshot);
             } else if (
                 typeof this.database.backfillDone === "function" &&
@@ -7201,8 +7562,36 @@ export class MatronJournalClient {
         }
         await this.reconcilePersistedOwnMessages(this.database);
         const outbox = await this.database.outbox();
+        // Attachments queued before a reload still have their bytes stored and simply carry on.
+        // One without them (queued by a build that kept the bytes in memory) can never upload.
+        if (typeof this.database.storedMediaIds === "function") {
+            this.storedMediaKnown = true;
+            try {
+                for (const localId of await this.database.storedMediaIds()) this.storedMedia.add(localId);
+            } catch (error) {
+                // Not knowing is not the same as gone: the rows are left to try their upload, which
+                // reads each one's bytes itself and fails only the ones that really have none.
+                this.storedMediaKnown = false;
+                console.warn("matron: queued attachments unreadable", error);
+            }
+        }
+        const otherTabs = await this.otherTabsOf(outbox);
         for (const message of outbox) {
-            if (message.attachState !== "uploading") continue;
+            this.lastCreatedAt = Math.max(this.lastCreatedAt, message.createdAt);
+            if (message.command && message.attachState !== "error" && this.isStaleCommand(message, otherTabs)) {
+                // Typed before a reload and never confirmed: it is not sent now, long after.
+                await this.database
+                    .addToOutbox({
+                        ...message,
+                        attachState: "error",
+                        errorKind: "send_failed",
+                        errorMessage: DROPPED_COMMAND_NOTICE,
+                    })
+                    .catch(() => undefined);
+                continue;
+            }
+            if (message.attachState !== "uploading" || !this.storedMediaKnown || this.storedMedia.has(message.localId))
+                continue;
             try {
                 await this.database.addToOutbox({
                     ...message,
@@ -7276,6 +7665,8 @@ export class MatronJournalClient {
             if (key === "collapsed") this.foldSelectionUnderCollapsedParent();
         };
         window.addEventListener("storage", this.storageListener);
+        window.removeEventListener("online", this.resumeQueuedUploads);
+        window.addEventListener("online", this.resumeQueuedUploads);
         this.emit();
         if (selectedConversation) await this.selectConversation(selectedConversation.id, { clearUnread: false });
 
@@ -7306,11 +7697,22 @@ export class MatronJournalClient {
             onSnapshotRequired: async () => {
                 if (current()) await this.replaceSnapshot();
             },
+            needsSnapshot: () => current() && this.firstSnapshotMissing,
             onRevoked: () => {
                 if (current()) void this.logout("This device was revoked. Sign in again to continue.");
             },
             onState: (connection, error) => {
-                if (current()) this.patch({ connection, connectionError: error });
+                if (!current()) return;
+                // Whatever was sent on the previous connection may not have arrived: the next
+                // welcome sends the outbox again, in order, before anything newer.
+                this.dispatched.clear();
+                this.flushEpoch += 1;
+                if (this.liveCommands.size > 0) {
+                    this.liveCommands.clear();
+                    void this.failStaleCommands();
+                }
+                this.outboxFlushing = connection === "online";
+                this.patch({ connection, connectionError: error });
             },
             onSuspend: () => {
                 if (current()) this.suspendLiveStreams();
@@ -7816,14 +8218,30 @@ export class MatronJournalClient {
         const api = this.api;
         if (!api || !db) return;
         const owns = (): boolean => this.sessionGen === gen && this.database === db;
+        // Timers and half-finished requests of the old connection go now, as they always did; what
+        // the user is looking at, and what the open chats have loaded, does not.
+        this.resetTransientSyncState(true);
+        this.patch({ connection: "connecting", connectionError: undefined });
+        // Fetched before anything is let go: while it is on its way, and if it fails, the chats and
+        // messages already on screen (and stored for offline reading) stay exactly as they are.
+        const avatarsSince = this.boxAvatarClock;
+        let snapshot: SnapshotResponse;
+        try {
+            snapshot = await this.snapshotWithin(api, RESYNC_SNAPSHOT_TIMEOUT_MS, "snapshot timeout");
+        } catch (error) {
+            // A sign-in that never got its first snapshot and is now refused has no session to keep.
+            if (owns() && this.firstSnapshotMissing && isAuthRefusal(error)) {
+                void this.logout("Your session has ended. Sign in again to continue.");
+            }
+            throw error;
+        }
+        if (!owns()) return;
+        // The chat may have been changed while the snapshot was on its way.
         const previousSelection = this.state.selectedConversationId;
-        this.resetTransientSyncState();
+        this.resetChatLiveState();
         this.trackerItemResyncs++;
         this.patch({
-            connection: "connecting",
-            connectionError: undefined,
             events: [],
-            pendingMessages: [],
             loadingHistory: false,
             hasOlderHistory: true,
             activity: undefined,
@@ -7831,9 +8249,6 @@ export class MatronJournalClient {
             textStreams: {},
             toolStreams: {},
         });
-        const avatarsSince = this.boxAvatarClock;
-        const snapshot = await this.snapshotWithin(api, RESYNC_SNAPSHOT_TIMEOUT_MS, "snapshot timeout");
-        if (!owns()) return;
         // The replace below wipes stored events: a history load still in flight (one that began before
         // or during the snapshot wait) must not record pagination for a page that is about to vanish.
         this.history.clear();
@@ -7841,6 +8256,7 @@ export class MatronJournalClient {
         this.patch({ loadingHistory: false });
         await db.replaceWithSnapshot(snapshot);
         if (!owns()) return;
+        this.firstSnapshotMissing = false;
         await this.reconcilePersistedOwnMessages(db);
         if (!owns()) return;
         const conversations = keepUnchangedConversations(this.state.conversations, await db.conversations());
@@ -7860,6 +8276,8 @@ export class MatronJournalClient {
             conversations,
             ...sets,
             selectedConversationId: selectedConversation?.id,
+            // Unsent rows stay on screen through the reload unless the chat they belong to is gone.
+            ...(selectedConversation?.id === previousSelection ? {} : { pendingMessages: [] }),
             preferencesUnavailable: this.storageUnavailable(this.firstUnreadableStore()),
         });
         // A snapshot can be the first place THIS tab observes a convo's parent link (→ read-only child).
@@ -7927,14 +8345,31 @@ export class MatronJournalClient {
                 () => {
                     replay.pending = false;
                 },
-                (row) => this.sendPendingMessage(row, connection),
+                (row) => {
+                    if (!this.dispatched.has(row.localId) && this.sendPendingMessage(row, connection))
+                        this.dispatched.add(row.localId);
+                },
             );
         } catch {
             // Keep person messages in the outbox until a subsequent welcome succeeds.
         }
     }
 
+    /** Counts connection state changes, so a welcome's outbox pass knows when it has been overtaken. */
+    private flushEpoch = 0;
+
     private async handleReady(hello?: JournalControlFrame): Promise<void> {
+        const gen = this.sessionGen;
+        const epoch = this.flushEpoch;
+        try {
+            await this.runReady(hello, epoch);
+        } finally {
+            // Only the pass of the connection that is still current ends the hold on new sends.
+            if (this.sessionGen === gen && this.flushEpoch === epoch) this.outboxFlushing = false;
+        }
+    }
+
+    private async runReady(hello: JournalControlFrame | undefined, epoch: number): Promise<void> {
         // The connection consumes hello_ok rather than routing it through handleFrame.
         // Listeners reconcile non-replayed notifications after each successful welcome.
         const peopleChatEnabled = hello?.features?.people_chat === 1;
@@ -8022,10 +8457,25 @@ export class MatronJournalClient {
             await this.refreshSelectedConversation(viewedId, db, gen);
             if (!ownsReplay()) return;
         }
+        // The outbox goes out again on every new connection, each conversation's rows in the order
+        // they were made (the journal drops a repeat of a local_id). An attachment still to upload
+        // holds back what follows it in its own conversation and is uploaded from here.
+        const otherTabs = await this.otherTabsOf(kept);
+        if (!ownsReplay()) return;
+        this.dispatched.clear();
+        const queues = new Map<string, PendingMessage[]>();
         for (const message of kept) {
-            if (message.peopleDeviceId === undefined && !this.isPeopleConversation(message.convoId))
-                this.sendPendingMessage(message, connection);
+            // Messages to a person are sent by replayPeopleChats, once it knows whose they are.
+            if (message.peopleDeviceId !== undefined || this.isPeopleConversation(message.convoId)) continue;
+            const queue = queues.get(message.convoId);
+            if (queue) queue.push(message);
+            else queues.set(message.convoId, [message]);
         }
+        for (const [convoId, queue] of queues) {
+            this.cancelUploadRetry(convoId);
+            if (this.dispatchReady(queue, connection, otherTabs)) void this.pumpConversation(convoId);
+        }
+        if (this.flushEpoch === epoch) this.outboxFlushing = false;
         this.lastViewing = undefined;
         this.sendViewing();
         if (this.state.selectedConversationId) {
@@ -8124,6 +8574,13 @@ export class MatronJournalClient {
                     return;
                 }
             }
+            if (
+                frame.ref === "send" &&
+                typeof frame.request_id === "string" &&
+                (await this.failRefusedSend(frame.request_id, frame.detail))
+            ) {
+                return;
+            }
             this.patch({ connectionError: frame.detail || `Journal operation failed: ${frame.code ?? "unknown"}` });
         }
     }
@@ -8151,10 +8608,7 @@ export class MatronJournalClient {
         if (isQueueEvent(event)) this.emitLive((listener) => listener.queuedRelease?.(event));
         this.clearRpcCreateWatchdog(event.convo_id);
         const removed = await this.database.reconcileOwnMessage(event);
-        if (removed) {
-            this.pendingFiles.delete(removed);
-            this.transientAttachmentErrors.delete(removed);
-        }
+        if (removed) this.forgetOutboxRow(removed);
         if (!applied) {
             // A peer tab that won the cursor race has already stored this row, so its message_ref
             // stream is finished here too; retire it so a streaming bubble cannot linger.
@@ -8258,10 +8712,7 @@ export class MatronJournalClient {
             } catch (error) {
                 firstError ??= error;
             }
-            if (removed) {
-                this.pendingFiles.delete(removed);
-                this.transientAttachmentErrors.delete(removed);
-            }
+            if (removed) this.forgetOutboxRow(removed);
             if (!applied[index]) {
                 // Same as handleJournal's !applied branch: a peer tab that won the cursor race has
                 // already stored this row, so finish its stream here and reconcile from the shared
@@ -8380,12 +8831,10 @@ export class MatronJournalClient {
         this.newVerdictPending.set(id, now);
     }
 
-    private async reconcilePersistedOwnMessages(database: JournalDatabase): Promise<void> {
+    private async reconcilePersistedOwnMessages(database: JournalDatabase): Promise<string[]> {
         const removed = await database.reconcilePersistedOwnMessages();
-        for (const localId of removed) {
-            this.pendingFiles.delete(localId);
-            this.transientAttachmentErrors.delete(localId);
-        }
+        for (const localId of removed) this.forgetOutboxRow(localId);
+        return removed;
     }
 
     private handleEphemeral(frame: JournalEphemeralFrame): void {
@@ -8534,18 +8983,25 @@ export class MatronJournalClient {
             pendingMessages: [...visiblePending.values()].map((message) => ({
                 ...message,
                 canRetry:
-                    (message.errorKind === "upload_failed" && this.pendingFiles.has(message.localId)) ||
+                    (message.errorKind === "upload_failed" && this.hasQueuedBytes(message.localId)) ||
                     message.errorKind === "send_failed" ||
                     (message.errorKind === "storage_failed" &&
-                        (this.pendingFiles.has(message.localId) || Boolean(message.blobRef))),
+                        (this.hasQueuedBytes(message.localId) || Boolean(message.blobRef))),
             })),
         });
     }
 
-    private async persistAttachment(message: PendingMessage, db: JournalDatabase, gen: number): Promise<boolean> {
+    /** `"refused"`: the row's upload failed, which gives way to what another tab has made of it since. */
+    private async persistAttachment(
+        message: PendingMessage,
+        db: JournalDatabase,
+        gen: number,
+        as?: "refused",
+    ): Promise<boolean> {
         if (this.dismissedAttachments.has(message.localId)) return false;
         try {
-            await db.addToOutbox(message);
+            if (as === "refused" && typeof db.markMediaRefused === "function") await db.markMediaRefused(message);
+            else await db.addToOutbox(message);
         } catch {
             if (this.sessionGen !== gen || this.database !== db || this.dismissedAttachments.has(message.localId))
                 return false;
@@ -8553,7 +9009,7 @@ export class MatronJournalClient {
                 ...message,
                 attachState: "error",
                 errorKind: "storage_failed",
-                canRetry: this.pendingFiles.has(message.localId) || Boolean(message.blobRef),
+                canRetry: this.hasQueuedBytes(message.localId) || Boolean(message.blobRef),
             };
             this.transientAttachmentErrors.set(message.localId, storageError);
             if (this.state.selectedConversationId === message.convoId) {
@@ -8568,6 +9024,11 @@ export class MatronJournalClient {
             return false;
         this.transientAttachmentErrors.delete(message.localId);
         return true;
+    }
+
+    /** Whether a queued attachment's bytes are still at hand, in memory or stored. */
+    private hasQueuedBytes(localId: string): boolean {
+        return this.pendingFiles.has(localId) || this.storedMedia.has(localId) || !this.storedMediaKnown;
     }
 
     private ownsAttachment(owner: AttachmentOwner, localId: string): boolean {
@@ -8607,6 +9068,11 @@ export class MatronJournalClient {
         message.errorMessage = "Can't send to a read-only subagent transcript.";
     }
 
+    /**
+     * Puts one outbox row on the socket. False means it did not go (no welcomed connection, or
+     * nothing to send yet) and should be tried again; the journal answers a refusal with an error
+     * frame carrying the `request_id`, which is the row's local id.
+     */
     private sendPendingMessage(message: PendingMessage, connection = this.connection): boolean {
         if (this.isChildConvo(message.convoId)) {
             this.patch({ controlError: "Couldn't send to a read-only subagent transcript." });
@@ -8630,7 +9096,8 @@ export class MatronJournalClient {
                     blob_ref: message.blobRef,
                     payload: this.attachmentPayload(message),
                     local_id: message.localId,
-                }) ?? false
+                    request_id: message.localId,
+                }) !== false
             );
         }
         return (
@@ -8643,10 +9110,28 @@ export class MatronJournalClient {
                     local_id: message.localId,
                     ...(message.mentions && { mentions: message.mentions }),
                 },
-                ...(message.peopleDeviceId !== undefined && { request_id: message.localId }),
                 local_id: message.localId,
-            }) ?? false
+                request_id: message.localId,
+            }) !== false
         );
+    }
+
+    /**
+     * The journal refused a send (a read-only conversation, a file where files do not go). The row
+     * becomes a failed one the user can retry or discard; false when the id names no queued row.
+     */
+    private async failRefusedSend(localId: string, detail?: string, notice?: string): Promise<boolean> {
+        const db = this.database;
+        const gen = this.sessionGen;
+        if (!db) return false;
+        const message = (await db.outbox()).find((candidate) => candidate.localId === localId);
+        if (!message || this.sessionGen !== gen || this.database !== db) return false;
+        message.attachState = "error";
+        message.errorKind = "send_failed";
+        message.errorMessage = notice ?? (detail ? `Not sent: ${detail}.` : "The server didn't accept this.");
+        if (!(await this.persistAttachment(message, db, gen))) return true;
+        await this.refreshSelectedConversation(message.convoId, db, gen).catch(() => undefined);
+        return true;
     }
 
     private scheduleAck(cursor: number): void {
@@ -8692,7 +9177,12 @@ export class MatronJournalClient {
         this.historyError = undefined;
     }
 
-    private resetTransientSyncState(): void {
+    /**
+     * `keepChat` leaves what the open chats show and know (loaded history pages, activity, live
+     * streams) for the caller to let go with resetChatLiveState once it has something to replace
+     * them with.
+     */
+    private resetTransientSyncState(keepChat = false): void {
         this.clearRpcCreateWatchdog();
         // Abort an in-flight message search and bump the guard so any late result is ignored —
         // covers logout and the snapshot/session transition that also call this. Clear the section
@@ -8735,6 +9225,11 @@ export class MatronJournalClient {
         this.readHighWater.clear();
         this.ackTimer = undefined;
         this.pendingAck = 0;
+        if (!keepChat) this.resetChatLiveState();
+    }
+
+    /** Forgets the loaded history pages and the live activity and streams of every chat. */
+    private resetChatLiveState(): void {
         this.historyError = undefined;
         this.history.clear();
         this.conversationTailFetches.clear();
