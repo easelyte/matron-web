@@ -344,6 +344,111 @@ const quietPlans = [
     ],
 ] as const;
 
+const ownCommand = (body: string) => ({ ...event(1, "text", { body }), sender: "user:alice" });
+const restartProgress = event(2, "text", { body: "🔄 Restarting this chat...", from: "assistant" });
+const restartResult = event(4, "text", {
+    body: "Claude Code session restarted.\nSession: 12345678...\nWorkdir: /example/demo · 🛡 auto permissions",
+    from: "assistant",
+    notice: { kind: "restart", icon: "🔄", summary: "Claude Code session restarted." },
+});
+
+describe.each(quietPlans)("%s Quiet command replies", (_view, plan) => {
+    test.each([
+        ["!restart --auto", restartProgress, restartResult, "Chat restarted · auto permissions"],
+        [
+            "/restart --auto",
+            event(2, "text", { body: "🔄 Restarting Claude Code session...", from: "assistant" }),
+            restartResult,
+            "Chat restarted · auto permissions",
+        ],
+        [
+            "/compact",
+            bridgeNotice(2, "compact", "Starting", { compact_event: "compacting" }),
+            bridgeNotice(4, "compact", "Finished", { compact_event: "compacted" }),
+            "Chat compacted",
+        ],
+        [
+            "/resume 1",
+            bridgeNotice(2, "resume", "Starting", { resume_event: "resuming" }),
+            bridgeNotice(4, "resume", "Finished", { resume_event: "resumed" }),
+            "Chat resumed",
+        ],
+    ] as const)("%s keeps progress until confirmation, then omits it entirely", (body, progress, final, summary) => {
+        const command = ownCommand(body);
+        expect(plan([command, progress]).events.at(-1)).toMatchObject({
+            seq: progress.seq,
+            payload: { quietStandalone: true },
+        });
+        const done = plan([command, progress, final]);
+        expect(done.events.map(({ seq }) => seq)).toEqual([1, 4]);
+        expect(done.folded.size).toBe(0);
+        expect(done.events.at(-1)).toMatchObject({
+            payload: { body: final.payload.body, quietStandalone: true, notice: { summary } },
+        });
+    });
+
+    test.each([
+        ["next message", { ...ownCommand("Check the draft"), seq: 3 }],
+        ["agent reply", event(3, "text", { body: "The draft is ready." })],
+        ["another notice", bridgeNotice(3, "room", "Message from another chat")],
+        ["automatic restart", bridgeNotice(3, "restart", "Matron updated itself", { restart_event: "resumed" })],
+        [
+            "turn cause",
+            { ...restartResult, seq: 3, payload: { ...restartResult.payload, turn_causes: [{ kind: "routine" }] } },
+        ],
+        [
+            "message reference",
+            { ...restartResult, seq: 3, payload: { ...restartResult.payload, message_ref: "reply" } },
+        ],
+    ])("%s ends the window even when its row is filtered out", (_boundary, boundary) => {
+        const rows = [ownCommand("/restart"), restartProgress, restartResult];
+        const done = plan(rows, [rows[0], restartProgress, boundary, restartResult]);
+        expect(done.events.filter(({ payload }) => payload.quietStandalone).map(({ seq }) => seq)).toEqual([2]);
+    });
+
+    test("an idle wake ends a resume window", () => {
+        const command = ownCommand("/resume 1");
+        const wake = bridgeNotice(2, "resume", "Waking this chat up", {
+            resume_event: "resuming",
+            resume_cause: "message",
+        });
+        const result = bridgeNotice(3, "resume", "Finished", { resume_event: "resumed" });
+        expect(plan([command, wake, result]).events.some(({ payload }) => payload.quietStandalone)).toBe(false);
+    });
+
+    test("an unknown command and untagged result keep their existing treatment", () => {
+        const untagged = event(4, "text", { body: restartResult.payload.body });
+        for (const [command, result] of [
+            [ownCommand("/restart-extra"), restartResult],
+            [ownCommand("/restart"), untagged],
+        ]) {
+            const done = plan([command, result]);
+            expect(done.events.find(({ seq }) => seq === result.seq)?.payload.quietStandalone).toBeUndefined();
+        }
+    });
+
+    test("failure keeps its existing treatment and leaves progress visible", () => {
+        const failed = bridgeNotice(4, "restart", "Could not restart. Try again.", { failed: true });
+        const done = plan([ownCommand("/restart"), restartProgress, failed]);
+        expect(done.events.find(({ seq }) => seq === failed.seq)).toEqual(plan([failed]).events[0]);
+        expect(done.events.map(({ seq }) => seq)).toContain(restartProgress.seq);
+    });
+});
+
+test("only the signed-in user's command opens a window", () => {
+    const rows = [{ ...ownCommand("!restart"), sender: "user:bob" }, restartResult];
+    for (const plan of [chatQuiet(rows, rows, undefined, "alice"), coordinatorQuiet(rows, "alice", true)]) {
+        expect(plan.events.find(({ seq }) => seq === restartResult.seq)?.payload.quietStandalone).toBeUndefined();
+    }
+});
+
+test("Quiet off preserves the original progress and confirmation", () => {
+    const rows = [ownCommand("/restart"), restartProgress, restartResult];
+    const plan = coordinatorQuiet(rows, "alice", false);
+    expect(plan.events).toContain(restartProgress);
+    expect(plan.folded.get(restartResult.seq)).toEqual([restartProgress, restartResult]);
+});
+
 const permissionTool = "mcp__claude_ai_Work_Calendar__list_calendars";
 const permissionId = "01234567-89ab-cdef-0123-456789abcdef";
 const permissionOptions = ["allow", "always", "deny"].map((choice) => ({ value: `perm:${permissionId}:${choice}` }));

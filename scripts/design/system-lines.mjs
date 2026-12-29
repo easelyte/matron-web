@@ -27,6 +27,36 @@ async function checkTargets(scope) {
     }
 }
 try {
+    for (const coordinator of [false, true]) {
+        const { context, page } = await openPage(browser, {
+            viewport: { width: 390, height: 844 },
+            theme: "light",
+            now: Date.parse("2026-06-10T10:42:00Z"),
+            url: `${base}/?screen=chats&commandReply=1&look.chats=new&look.shell=new&mode=quiet&platform=iphone&theme=light${coordinator ? "&coordinator=1" : ""}`,
+        });
+        try {
+            const list = page.locator(".mj_ChatView_messageList");
+            const restart = list.locator('[data-event-id="3"] details[data-notice-kind="restart"]');
+            const heading = restart.locator("summary");
+            await heading.waitFor();
+            assert.equal(
+                await heading.locator(".mj_SystemNotice_summary").innerText(),
+                "Chat restarted · auto permissions",
+            );
+            assert.doesNotMatch(await list.innerText(), /Restarting this chat|Workdir:/);
+            assert.equal(await list.locator('[data-event-id="2"], .mj_QuietFold').count(), 0);
+            if (!coordinator) {
+                await page.evaluate(() => document.fonts.ready);
+                await page.screenshot({ path: `${shots}/command-reply-after.png` });
+            }
+            await heading.click();
+            assert.match(await restart.innerText(), /Workdir: \/example\/demo/);
+            console.log("ok command reply stays visible in Quiet", coordinator ? "Coordinator" : "chat");
+        } finally {
+            await context.close();
+        }
+    }
+
     for (const width of [1440, 390]) {
         for (const theme of ["light", "dark"]) {
             const platform = width === 390 ? "iphone" : "web";

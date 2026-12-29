@@ -8348,7 +8348,7 @@ function Timeline({
                       state.conversations,
                   )
                 : batchQuiet
-                  ? chatsSkin.chatQuiet(transcript, state.events, answeredPromptReplies)
+                  ? chatsSkin.chatQuiet(transcript, state.events, answeredPromptReplies, username)
                   : undefined,
         [
             quietCoordinator,
