@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
  * all fetching + mutation lives on the client.
  */
 
+import { isPeopleChatConsent } from "../people-chat-quotes";
 import { ErrorView } from "../error-view";
 import React, { lazy, Suspense, useEffect, useRef } from "react";
 
@@ -27,7 +28,7 @@ import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows"
 import { MissionMount } from "../new/mission/MissionMount";
 import { ProjectMount } from "../new/project/ProjectMount";
 import { ProjectsMount } from "../deferred-ui";
-import type { ClientState, Memory } from "../types";
+import type { ClientState, Memory, TrackerItem } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { DetailVariantContext } from "./detail-variant";
 import { ItemDetail } from "./ItemDetail";
@@ -57,6 +58,9 @@ export function TrackerPane({
 }): React.ReactElement {
     const view = state.trackerView?.view ?? "inbox";
     const selectedItemId = state.trackerView?.selectedItemId;
+    const peopleChatEnabled = state.peopleChatEnabled;
+    const inboxVisible = (item: TrackerItem): boolean =>
+        peopleChatEnabled === true || !isPeopleChatConsent(item.consent);
     const selectedMissionId = state.trackerView?.selectedMissionId;
     const selectedMemoryName = state.trackerView?.selectedMemoryName;
     const selectedProjectId = state.trackerView?.selectedProjectId;
@@ -659,8 +663,8 @@ export function TrackerPane({
                     </div>
                 ) : null}
                 <ItemsInbox
-                    items={state.inboxItems ?? []}
-                    done={state.inboxDone}
+                    items={state.inboxItems?.filter(inboxVisible) ?? []}
+                    done={state.inboxDone && { ...state.inboxDone, items: state.inboxDone.items.filter(inboxVisible) }}
                     client={client}
                     onOpenItem={(num) => client.openTrackerItem(num)}
                     onSearchEverything={(query) => client.openSearch(query)}

@@ -260,3 +260,29 @@ Please see LICENSE files in the repository root for full details.
         }
     }
 }
+
+[data-look="new"] .mn_FyPeopleCardActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-3);
+    margin-inline: calc(var(--matron-space-6) + var(--matron-size-glyph) + var(--matron-space-5)) var(--matron-space-6);
+    padding-block-end: var(--matron-space-4);
+}
+
+@container fy (width <= 700px) {
+    [data-look="new"] .mn_FyPeopleCardActions {
+        gap: var(--matron-space-4);
+        padding-block: calc((var(--matron-height-glass) - var(--matron-height-pill)) / 2);
+    }
+
+    [data-look="new"] .mn_FyPeopleCardActions > button {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_FyPeopleCardActions > button::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        inset-block: calc((var(--matron-height-pill) - var(--matron-height-glass)) / 2);
+    }
+}

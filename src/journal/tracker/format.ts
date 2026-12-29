@@ -79,7 +79,12 @@ export const CONSENT_LABEL = "consent";
 // The answers a For you row may offer in place: each is final in one tap. A request whose buttons
 // need more (a hand-over's "Pick a box" opens a picker) is answered from its item instead.
 const ROW_ANSWERS: ReadonlySet<string> = new Set(["Approve", "Accept", "Decline"]);
-const AFFIRMATIVE_ANSWERS: ReadonlySet<string> = new Set(["Approve", "Accept"]);
+const AFFIRMATIVE_ANSWERS: ReadonlySet<string> = new Set([
+    "Approve",
+    "Accept",
+    "Open chat",
+    "Ask my Coordinator about this",
+]);
 
 /**
  * A consent request's one-tap answers for its For you row: its own Approve and Decline (or Accept
@@ -87,11 +92,14 @@ const AFFIRMATIVE_ANSWERS: ReadonlySet<string> = new Set(["Approve", "Accept"]);
  * The journal answers the tap exactly as the card. Empty for anything else.
  */
 export function rowConsentAnswers(
-    item: Pick<TrackerItem, "kind" | "state" | "awaiting" | "labels" | "actions" | "multi_select">,
+    item: Pick<TrackerItem, "kind" | "state" | "awaiting" | "labels" | "actions" | "multi_select" | "consent">,
 ): string[] {
-    if (item.kind !== "question" || !needsUser(item) || !item.labels.includes(CONSENT_LABEL)) return [];
-    if (item.multi_select) return [];
+    if (item.kind !== "question" || !needsUser(item) || item.multi_select) return [];
     const actions = item.actions ?? [];
+    if (item.consent === "people_chat_card")
+        return actions.filter((label) => label === "Ask my Coordinator about this" || label === "Dismiss");
+    if (item.consent === "people_chat") return actions.filter((label) => label === "Open chat" || label === "Not now");
+    if (!item.labels.includes(CONSENT_LABEL)) return [];
     return actions.length > 0 && actions.every((label) => ROW_ANSWERS.has(label)) ? actions : [];
 }
 

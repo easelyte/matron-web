@@ -100,12 +100,12 @@ export function rowMenuItems(
         : consent
           ? consent.no
           : (item.options ?? []).find((option) => option !== row.button?.label);
-    if (secondary && item.open && !item.spare) {
+    if (secondary && item.open && !item.spare && !item.peopleCard) {
         items.push({ label: secondary, icon: <CloseIcon />, onSelect: () => run("secondary", secondary) });
     }
     // An open approval is never closed from here: closing it would hide an ask that stays open on
     // the journal, and the journal closes it itself once the ask is decided (as in the item detail).
-    const closable = item.open && item.kind !== "approval";
+    const closable = item.open && item.kind !== "approval" && !item.peopleCard;
     if (closable) items.push({ label: "Mark done", icon: <CheckIcon />, onSelect: () => run("mark-done") });
     items.push({ label: "Open in detail", icon: <ChevronRightIcon />, onSelect: () => run("open") });
     if (item.ownerChat)
@@ -218,6 +218,7 @@ const Row = React.memo(function Row({
             busy={busy}
             onOpen={() => onOpen(row.num)}
             onAction={() => row.button && (item.needsDetail ? onOpen(row.num) : onAnswer(row.num, row.button.label))}
+            onSecondary={() => row.secondary && onAnswer(row.num, row.secondary)}
             onContextMenu={(event) => {
                 event.preventDefault();
                 // A touch browser's own long-press contextmenu: the row's long-press opens the menu.

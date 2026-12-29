@@ -19,7 +19,7 @@ import {
 import { DeviceSheet } from "../../DevicesSettings";
 import { CheckIcon, CloseIcon, LinkIcon } from "../../icons";
 import { PrototypeIcon } from "../prototype-icon";
-import { PopoverMenu } from "../primitives/primitives";
+import { PillButton, PopoverMenu } from "../primitives/primitives";
 import "./page.pcss";
 
 type Action = Parameters<MatronJournalClient["contactAction"]>[1];
@@ -29,11 +29,13 @@ function ContactRow({
     busy,
     onAction,
     onReview,
+    onMessage,
 }: {
     contact: Contact;
     busy: boolean;
     onAction: (action: Action) => void;
     onReview: () => void;
+    onMessage?: () => void;
 }): React.ReactElement {
     const anchor = useRef<HTMLButtonElement>(null);
     const [menu, setMenu] = useState<{ x: number; y: number }>();
@@ -79,6 +81,11 @@ function ContactRow({
                 <button type="button" className="mn_People_button mn_People_review" disabled={busy} onClick={onReview}>
                     Review
                 </button>
+            )}
+            {onMessage && active && !contact.key_changed && (
+                <PillButton onClick={onMessage} disabled={busy}>
+                    Message {name}
+                </PillButton>
             )}
             <span className="mn_People_status">{status}</span>
             <button
@@ -163,6 +170,7 @@ export function PeoplePage({
     withdraw,
     onInvite,
     onPaste,
+    onMessage,
 }: {
     client: MatronJournalClient;
     contacts?: Contact[];
@@ -173,6 +181,7 @@ export function PeoplePage({
     withdraw: (invite: ContactInvite) => Promise<void>;
     onInvite: () => void;
     onPaste: () => void;
+    onMessage?: (contact: Contact) => void;
 }): React.ReactElement {
     const [busy, setBusy] = useState<string>();
     const [actionError, setActionError] = useState<string>();
@@ -225,6 +234,7 @@ export function PeoplePage({
                             <ContactRow
                                 key={contact.id}
                                 contact={contact}
+                                onMessage={onMessage && (() => onMessage(contact))}
                                 busy={busy !== undefined}
                                 onAction={(action) => {
                                     if (action === "remove") setRemoving(contact);

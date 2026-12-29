@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { JournalApiError } from "./api";
-import type { JournalEvent, PeopleChat } from "./types";
+import type { JournalEvent, PeopleChat, Session } from "./types";
 
 export function peopleMessageTime(event: JournalEvent): number {
     const sentAt = event.payload.sent_at;
@@ -47,6 +47,10 @@ export function peerServer(chat: PeopleChat): string | undefined {
     if (address?.includes("@")) return address.slice(address.lastIndexOf("@") + 1) || undefined;
 }
 
+export function agentName(agent: PeopleChat["agents"][number]): string {
+    return agent.label && agent.label.toLowerCase() !== "your agent" ? agent.label : agent.name || "Your agent";
+}
+
 export function messageAuthor(
     chat: PeopleChat,
     event: JournalEvent,
@@ -58,10 +62,8 @@ export function messageAuthor(
         const ref = mine ? event.payload.agent_ref : (event.payload.agent as { ref?: unknown } | undefined)?.ref;
         const entry = chat.agents.find((row) => row.ref === ref && row.mine === mine);
         if (mine) {
-            const name = entry?.label;
-            return name && name.toLowerCase() !== "your agent"
-                ? { agent, mine, label: name, badge: "your agent" }
-                : { agent, mine, label: name || "Your agent" };
+            const name = entry ? agentName(entry) : "Your agent";
+            return { agent, mine, label: name, ...(name !== "Your agent" && { badge: "your agent" }) };
         }
         const label = entry?.label || entry?.name || `${peerOf(chat).name}'s agent`;
         const name = entry?.name;
@@ -99,4 +101,15 @@ export function peopleChatError(
         if (error.status === 404) return { message: "This chat is unavailable.", readOnly: true };
     }
     return { message: "That didn’t go through. Try again." };
+}
+
+const firstMessageDrafts = new WeakMap<Session, EventTarget>();
+
+export function firstMessageDraftEvents(session: Session): EventTarget {
+    let events = firstMessageDrafts.get(session);
+    if (!events) {
+        events = new EventTarget();
+        firstMessageDrafts.set(session, events);
+    }
+    return events;
 }

@@ -101,6 +101,233 @@ async function visit(width, theme, variant, extra = "") {
     });
 }
 
+async function checkNewSurfaces(width) {
+    const phone = width === 390;
+    const screenshot = (page, name) => page.screenshot({ path: `${shots}/${name}-${width}-light.png` });
+
+    const screen = await visit(width, "light", phone ? "phone" : "open");
+    try {
+        const { page } = screen;
+        const name = phone ? "Sam" : "Priya";
+        const agent = phone ? "Claude" : "Opus";
+        const details = page.getByRole("button", { name: "Chat details", exact: true });
+        await details.waitFor();
+        const header = await page.locator(".mj_ChatHeader").boundingBox();
+        const trigger = await details.boundingBox();
+        assert.ok(trigger.x > header.x + header.width / 2);
+        assert.ok(Math.abs(trigger.y + trigger.height / 2 - (header.y + header.height / 2)) <= 10);
+        if (phone) {
+            assert.equal(await details.locator(".mj_PeoplePortrait").count(), 2);
+            await checkHitTarget(details);
+            await details.click();
+        }
+        const panel = page.getByRole(phone ? "dialog" : "complementary", { name: "Chat details" });
+        await panel.getByText(`Only ${name} can ask it in.`).waitFor();
+        assert.equal(await panel.getByText(/Joins only when you @mention it/).count(), 1);
+        assert.equal(await panel.getByRole("button", { name: /Listening|Add one/ }).count(), 0);
+        const end = panel.getByRole("button", { name: "End chat" });
+        assert.deepEqual(
+            await styles(end, "height", "font-size", "border-radius"),
+            await styles(panel.getByRole("button", { name: "Block" }), "height", "font-size", "border-radius"),
+        );
+        if (!phone) {
+            const bubble = await page
+                .locator('.mj_PeopleMessage[data-self="true"] .mj_EventTile_content')
+                .first()
+                .boundingBox();
+            assert.ok(bubble.x + bubble.width < (await panel.boundingBox()).x);
+        }
+        await screenshot(page, "panel");
+        await page.route("**/convo/activity_test/messages?**", (route) =>
+            route.fulfill({
+                json: {
+                    events: [
+                        {
+                            seq: 1,
+                            ts: Date.parse("2026-06-10T10:42:00Z"),
+                            convo_id: "activity_test",
+                            sender: "journal",
+                            type: "text",
+                            payload: { body: `You called ${agent}.` },
+                        },
+                    ],
+                },
+            }),
+        );
+        await panel.getByRole("button", { name: `${agent}'s activity` }).click();
+        const activity = page.getByRole("dialog", { name: `${agent}'s activity` });
+        await activity.getByText(`You called ${agent}.`).waitFor();
+        await screenshot(page, "activity");
+        await activity.getByRole("button", { name: "Close" }).click();
+        await end.click();
+        const confirm = page.getByRole("alertdialog", { name: "End chat?" });
+        await confirm.getByText(`This ends the chat for you and ${name}.`).waitFor();
+        await screenshot(page, "end-confirm");
+        await confirm.getByRole("button", { name: "Cancel" }).click();
+        if (phone) await panel.getByRole("button", { name: "Close" }).click();
+
+        const composer = page.getByRole("textbox", { name: `Message ${name}` });
+        assert.equal(await composer.getAttribute("placeholder"), `Message ${name} · type @ to ask ${agent}`);
+        await composer.fill("😀 @");
+        const list = page.getByRole("listbox", { name: "Mentions" });
+        const rows = list.getByRole("option");
+        await rows.first().waitFor();
+        assert.deepEqual(await rows.locator(".mj_PeopleIdentity").allTextContents(), [
+            `${agent}your agent · answers this message`,
+            `${name}'s agent${name}'s agent · only ${name} can ask it`,
+            `${name}Person`,
+        ]);
+        assert.equal(await rows.nth(1).getAttribute("aria-disabled"), "true");
+        assert.deepEqual(
+            await styles(rows.first(), "height", "border-radius"),
+            await styles(rows.last(), "height", "border-radius"),
+        );
+        if (phone) await checkHitTarget(rows.first());
+        await screenshot(page, "mention-picker");
+        await page.getByRole("combobox", { name: `Message ${name}` }).press("Enter");
+        assert.equal(await composer.inputValue(), `😀 @${agent} `);
+        assert.equal(await page.locator(".mj_PeopleMention").innerText(), `@${agent}`);
+    } finally {
+        await screen.context.close();
+    }
+
+    const unavailable = await visit(width, "light", "unavailable");
+    try {
+        const field = unavailable.page.getByRole("textbox", { name: "Message Priya" });
+        await field.fill("@");
+        await unavailable.page.getByRole("option", { name: /none of your computers can run it/ }).waitFor();
+        assert.ok(await unavailable.page.getByRole("button", { name: "Send message" }).isEnabled());
+        await screenshot(unavailable.page, "mention-unavailable");
+    } finally {
+        await unavailable.context.close();
+    }
+
+    for (const variant of ["start", "no-contacts"]) {
+        const { context, page } = await visit(width, "light", variant, "&list=1");
+        try {
+            await page.getByRole("button", { name: "New chat", exact: true }).click();
+            const person = page.getByRole("menuitem", { name: "Chat with a person…" });
+            await person.waitFor();
+            assert.deepEqual(
+                await styles(person, "font-size", "line-height", "padding-inline-start"),
+                await styles(
+                    page.getByRole("menuitem", { name: "Chat with an agent" }),
+                    "font-size",
+                    "line-height",
+                    "padding-inline-start",
+                ),
+            );
+            if (variant === "start") await screenshot(page, "new-menu");
+            await person.click();
+            const picker = page.getByRole("dialog", { name: "Chat with a person" });
+            if (variant === "no-contacts") {
+                await picker.getByText(/No contacts yet.*Settings/).waitFor();
+                await screenshot(page, variant);
+                continue;
+            }
+            await picker.getByRole("button", { name: /Sam/ }).waitFor();
+            await screenshot(page, "contact-picker");
+            await picker.getByRole("button", { name: /Sam/ }).click();
+            const form = page.getByRole("dialog", { name: "Message Sam" });
+            await form.getByRole("textbox").fill("Hi Sam, can we compare notes?");
+            let attempts = 0;
+            await page.route("**/people-chats", async (route) => {
+                if (route.request().method() !== "POST") return route.fulfill({ json: { people_chats: [] } });
+                assert.deepEqual(route.request().postDataJSON(), {
+                    contact: "ct_sam",
+                    body: "Hi Sam, can we compare notes?",
+                });
+                if (attempts++ === 0)
+                    return route.fulfill({
+                        status: 409,
+                        json: { error: "conflict", detail: "cooldown", message: "You can ask Sam again tomorrow." },
+                    });
+                return route.fulfill({ status: 201, json: { people_chat: { convo_id: "new_chat" } } });
+            });
+            await screenshot(page, "start-first-message");
+            await form.getByRole("button", { name: "Send and open chat" }).click();
+            await form.getByRole("alert").getByText("You can ask Sam again tomorrow.").waitFor();
+            assert.equal(await form.getByRole("textbox").inputValue(), "Hi Sam, can we compare notes?");
+            await screenshot(page, "start-cooldown");
+            await form.getByRole("button", { name: "Send and open chat" }).click();
+            await form.waitFor({ state: "hidden" });
+            assert.equal(await page.locator("html").getAttribute("data-people-opened"), "new_chat");
+            await page.getByRole("button", { name: "New chat", exact: true }).click();
+            await page.getByRole("menuitem", { name: "Chat with a person…" }).click();
+            await picker.getByRole("button", { name: /Priya/ }).click();
+            await page.getByRole("heading", { name: "Priya", exact: true }).waitFor();
+            assert.equal(await page.locator("html").getAttribute("data-people-opened"), "person-chat");
+            assert.equal(attempts, 2);
+        } finally {
+            await context.close();
+        }
+    }
+
+    const contacts = await visit(width, "light", "start", "&list=1");
+    try {
+        const { page } = contacts;
+        if (phone) {
+            await page.locator('[data-testid="shell-tab-bar"]').getByRole("button", { name: /^More/ }).click();
+            await page.locator(".mn_ShellMore_row", { hasText: "Settings" }).click();
+        } else {
+            await page.locator(".mj_NavRail_settings").click();
+        }
+        await page.locator('.mn_SetNav_item[data-group="people"]').click();
+        const contact = page.getByRole("button", { name: "Message Sam", exact: true });
+        await contact.waitFor();
+        assert.deepEqual(
+            await styles(contact, "height", "font-size", "border-radius"),
+            await styles(
+                page.getByRole("button", { name: "Message Priya", exact: true }),
+                "height",
+                "font-size",
+                "border-radius",
+            ),
+        );
+        await screenshot(page, "contact-message");
+        await contact.click();
+        const sam = page.getByRole("dialog", { name: "Message Sam" });
+        await sam.getByRole("textbox").waitFor();
+        await sam.getByRole("button", { name: "Close" }).click();
+        await page.getByRole("button", { name: "Message Priya", exact: true }).click();
+        await page.getByRole("dialog", { name: "Message Priya" }).getByRole("button", { name: "Open chat" }).click();
+        await page.getByRole("heading", { name: "Priya", exact: true }).waitFor();
+        assert.equal(await page.locator("html").getAttribute("data-people-opened"), "person-chat");
+    } finally {
+        await contacts.context.close();
+    }
+
+    const cards = await visit(width, "light", "cards");
+    try {
+        const { page } = cards;
+        const request = page.locator(".mj_PeopleAgentCard").filter({ hasText: "last quarter" });
+        const ask = request.getByRole("button", { name: "Ask my Coordinator about this" });
+        await ask.waitFor();
+        assert.equal(await request.locator("a, img").count(), 0);
+        assert.match(await request.locator("blockquote").innerText(), /\[Report\]\(https:\/\/example.test\/hidden\)/);
+        const seen = page.getByRole("button", { name: "Seen", exact: true });
+        assert.deepEqual(
+            await styles(ask, "height", "font-size", "border-radius"),
+            await styles(seen, "height", "font-size", "border-radius"),
+        );
+        await screenshot(page, "chat-cards");
+        await ask.click();
+        await request.getByText("Asked your Coordinator.").waitFor();
+    } finally {
+        await cards.context.close();
+    }
+
+    const forYou = await visit(width, "light", "cards", "&look.for-you=new");
+    try {
+        await forYou.page.getByRole("button", { name: "Ask my Coordinator about this", exact: true }).waitFor();
+        await forYou.page.getByRole("button", { name: "Dismiss", exact: true }).waitFor();
+        await forYou.page.getByText("“Priya confirmed the wording.”", { exact: true }).waitFor();
+        await screenshot(forYou.page, "for-you-cards");
+    } finally {
+        await forYou.context.close();
+    }
+}
+
 try {
     for (const width of [1440, 390]) {
         let enabledComposer;
@@ -269,6 +496,7 @@ try {
                 await context.close();
             }
         }
+        await checkNewSurfaces(width);
         const { context, page } = await visit(width, "light", "open", "&list=1");
         try {
             const section = page.getByRole("region", { name: "People", exact: true });

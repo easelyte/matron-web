@@ -47,6 +47,19 @@ function parseMap(raw: string): Record<string, string> | undefined {
     return out;
 }
 
+const stores = new WeakMap<Session, DraftStore>();
+
+/** The chat composer and its entry points share in-memory drafts for this session. */
+export function sessionDrafts(session: Session | undefined, fresh = false): DraftStore {
+    if (!session) return NOOP;
+    let store = stores.get(session);
+    if (!store || fresh) {
+        store = makeDraftStore(session);
+        stores.set(session, store);
+    }
+    return store;
+}
+
 export function makeDraftStore(session: Session | undefined): DraftStore {
     if (!session) return NOOP;
     const namespace = `${encodeURIComponent(session.serverUrl)}:${session.userId}`;

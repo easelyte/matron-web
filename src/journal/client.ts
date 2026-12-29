@@ -147,6 +147,7 @@ import {
     normalizeServerUrl,
     type NewSessionOffer,
     type PendingMessage,
+    type PeopleMention,
     type Project,
     type ProjectDetail,
     type RecentFolder,
@@ -2630,7 +2631,7 @@ export class MatronJournalClient {
 
     private peopleReplay?: { controller: AbortController; pending: boolean };
 
-    public async sendMessage(bodyInput: string, targetConvoId?: string): Promise<boolean> {
+    public async sendMessage(bodyInput: string, targetConvoId?: string, mentions?: PeopleMention[]): Promise<boolean> {
         const body = bodyInput.trim();
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
         if (!body || !conversationId || !this.database) return false;
@@ -2656,7 +2657,7 @@ export class MatronJournalClient {
             convoId: conversationId,
             body,
             createdAt: Date.now(),
-            ...(peopleDeviceId !== undefined && { peopleDeviceId }),
+            ...(peopleDeviceId !== undefined && { peopleDeviceId, ...(mentions?.length && { mentions }) }),
         };
         await db.addToOutbox(message); // the only awaited durable step
         if (!owns()) return false;
@@ -8632,7 +8633,11 @@ export class MatronJournalClient {
                 op: "send",
                 convo_id: message.convoId,
                 type: "text",
-                payload: { body: message.body, local_id: message.localId },
+                payload: {
+                    body: message.body,
+                    local_id: message.localId,
+                    ...(message.mentions && { mentions: message.mentions }),
+                },
                 ...(message.peopleDeviceId !== undefined && { request_id: message.localId }),
                 local_id: message.localId,
             }) ?? false

@@ -76,7 +76,7 @@ import {
     projectsNeedsYou,
     effectiveUnread,
 } from "./client";
-import { type DraftStore, makeDraftStore } from "./composer-drafts";
+import { type DraftStore, sessionDrafts } from "./composer-drafts";
 import { ComposerAttach, useFileDrop } from "./composer-attachments";
 import { isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
@@ -1138,6 +1138,16 @@ const PeopleSection = deferred(
     () => null,
     false,
 );
+const PeopleNewMenu = deferred(
+    () => import(/* webpackChunkName: "people-chat-start" */ "./PeopleChatStart").then((ui) => ui.PeopleNewMenu),
+    () => null,
+    false,
+);
+const PeopleChatStart = deferred(
+    () => import(/* webpackChunkName: "people-chat-start" */ "./PeopleChatStart").then((ui) => ui.PeopleChatStart),
+    () => null,
+    false,
+);
 const PeopleScreen = deferred(
     () => import(/* webpackChunkName: "people-chat" */ "./people-chat").then((ui) => ui.PeopleScreen),
     ({ client }, failed) => (
@@ -1194,6 +1204,8 @@ function ConversationListView({
     const routedSettings = state.trackerView?.open && state.trackerView.view === "settings";
     const inviteSheetLook = accountOpen || routedSettings ? settingsLook : chatsLook;
     const [newSessionOpen, setNewSessionOpen] = useState(false);
+    const [peopleNew, setPeopleNew] = useState<"menu" | "picker">();
+    const newChatButton = useRef<HTMLButtonElement>(null);
     const shellVariant = useLook("shell");
     const shellLook = process.env.MATRON_FIXTURES === "false" ? "new" : shellVariant;
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
@@ -2004,11 +2016,19 @@ function ConversationListView({
                             className={`mj_IconButton mj_HeaderNavButton mj_IconButton_badged${chatsOn ? " mn_ChatList_new" : ""}`}
                             type="button"
                             aria-label={chatsOn ? "New chat" : "New session"}
-                            title={`New session (${shortcutLabel("n")}) — runs /start`}
+                            title={
+                                state.peopleChatEnabled
+                                    ? "New chat"
+                                    : `New session (${shortcutLabel("n")}) — runs /start`
+                            }
+                            ref={newChatButton}
+                            aria-haspopup={state.peopleChatEnabled ? "menu" : undefined}
+                            aria-expanded={state.peopleChatEnabled ? peopleNew === "menu" : undefined}
                             onClick={() => {
                                 setAccountOpen(false);
                                 closeConversationMenu();
-                                setNewSessionOpen(true);
+                                if (state.peopleChatEnabled) setPeopleNew(peopleNew ? undefined : "menu");
+                                else setNewSessionOpen(true);
                             }}
                         >
                             {chatsSkin ? <chatsSkin.NewChatLabel /> : <ComposeIcon />}
@@ -2209,6 +2229,26 @@ function ConversationListView({
             </nav>
             {routedSettings ? settingsHost && createPortal(settingsPanel, settingsHost) : settingsPanel}
             {state.signOutUnsaved && <SignOutUnsavedSheet client={client} switches={state.signOutUnsaved} />}
+            {state.peopleChatEnabled && peopleNew === "menu" && (
+                <PeopleNewMenu
+                    anchor={newChatButton}
+                    close={() => setPeopleNew(undefined)}
+                    agent={() => {
+                        setPeopleNew(undefined);
+                        setNewSessionOpen(true);
+                    }}
+                    person={() => setPeopleNew("picker")}
+                />
+            )}
+            {state.peopleChatEnabled && peopleNew === "picker" && (
+                <PeopleChatStart
+                    client={client}
+                    close={() => {
+                        setPeopleNew(undefined);
+                        newChatButton.current?.focus();
+                    }}
+                />
+            )}
             {newSessionOpen && <NewSessionSheetNew client={client} onClose={() => setNewSessionOpen(false)} />}
             {coordinatorSheet?.kind === "chooser" && (
                 <CoordinatorChooserSheet
@@ -9190,7 +9230,17 @@ function Timeline({
                             );
                         }
                         if (row.kind === "event") {
-                            if (people) return <people.Row key={row.key} chat={people.chat} event={row.event} />;
+                            if (people)
+                                return (
+                                    <people.Row
+                                        key={row.key}
+                                        chat={people.chat}
+                                        event={row.event}
+                                        client={client}
+                                        online={state.connection === "online"}
+                                        closed={people.closedCards.has(row.event.payload.item_id)}
+                                    />
+                                );
                             return (
                                 <MemoEventRow
                                     key={row.key}
@@ -9515,6 +9565,7 @@ function Composer({
     people?: import("./people-chat").PeopleComposer;
 }): React.ReactElement {
     const [body, setBody] = useState("");
+    const mentionPicker = useRef<import("./PeopleMentionPicker").MentionPickerHandle>(null);
     const [textError, setTextError] = useState<string>();
     // The voice-note path reads the draft from a callback that outlives renders.
     const bodyRef = useRef(body);
@@ -9835,7 +9886,8 @@ function Composer({
         const quoted = people ? { text: submitted, drop: () => undefined } : withQuotes(cid, submitted);
         sendingConvos.current.add(cid);
         try {
-            if (await client.sendMessage(quoted.text, cid)) {
+            const mentions = mentionPicker.current?.spans(submitted);
+            if (await client.sendMessage(quoted.text, cid, ...(mentions?.length ? ([mentions] as const) : []))) {
                 quoted.drop();
                 // Recall gives back what was typed, not the quotes in front of it.
                 sentHistory.record(submitted.trim(), cid);
@@ -9882,6 +9934,15 @@ function Composer({
                             </button>
                         </div>
                     )}
+                {people?.Picker && !people.disabledReason && (
+                    <people.Picker
+                        ref={mentionPicker}
+                        chat={people.chat}
+                        body={body}
+                        textarea={textarea}
+                        change={setBodyDraft}
+                    />
+                )}
                 {!people && <VoiceErrorBanner recorder={voice} />}
                 {textError && (
                     <div className="mj_ConnectionError" role="alert">
@@ -9942,12 +10003,13 @@ function Composer({
                                     onChange={(event) => {
                                         setTextError(undefined);
                                         const nextBody = event.target.value;
+                                        mentionPicker.current?.edited(nextBody);
                                         setBodyDraft(nextBody);
                                         setHighlighted(null);
                                         if (dismissed !== null && nextBody !== dismissed) setDismissed(null);
                                     }}
                                     onKeyDown={(event) => {
-                                        if (isImeComposing(event)) return;
+                                        if (isImeComposing(event) || mentionPicker.current?.keyDown(event)) return;
                                         // An active walk owns Up/Down outright: a recalled one-word
                                         // command opens the palette, and letting it take the arrows
                                         // would trap the walk there. Otherwise the palette's arrows
@@ -10049,7 +10111,7 @@ function Composer({
                                     }}
                                     placeholder={
                                         people
-                                            ? (people.disabledReason ?? `${people.label}…`)
+                                            ? (people.disabledReason ?? people.hint)
                                             : state.connection === "online"
                                               ? "Message…"
                                               : "Reconnecting…"
@@ -10770,7 +10832,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             cancelIdle?.();
         };
     }, []);
-    const drafts = useMemo(() => makeDraftStore(state.session), [state.session]);
+    const drafts = useMemo(() => sessionDrafts(state.session, true), [state.session]);
     const sendingConvos = useRef<Set<string>>(new Set());
     const draftRevisions = useRef<Map<string, number>>(new Map());
     // Sent-message recall is per account, like the drafts; it lives for the page session only.
@@ -11176,6 +11238,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     <PeopleScreen
                         key={peopleChat.convo_id}
                         chat={peopleChat}
+                        reloadDraft={reloadDraft}
+                        draftRevisions={draftRevisions}
                         client={client}
                         state={state}
                         render={(header, timeline, composer) => (

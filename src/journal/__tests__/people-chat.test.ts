@@ -162,6 +162,26 @@ async function connectedPeopleClient(initial: Conversation[] = [{ ...row, people
     return { client, internals, db, send, snapshot, welcome, settlePeople };
 }
 
+test("durably queues UTF-16 mentions and sends them only for the people chat", async () => {
+    const { client, db, send } = await connectedPeopleClient([{ ...row, people_chat: chat }, ordinary]);
+    const body = "😀 @Opus and @Priya";
+    const mentions = [
+        { kind: "agent" as const, ref: "pa_mine", start: 3, len: 5 },
+        { kind: "person" as const, ref: "peer", start: 13, len: 6 },
+    ];
+    try {
+        expect(await client.sendMessage(body, row.id, mentions)).toBe(true);
+        expect(await client.sendMessage(body, ordinary.id, mentions)).toBe(true);
+        expect(send.mock.calls[0][0].payload).toMatchObject({ body, mentions });
+        expect(send.mock.calls[1][0].payload).not.toHaveProperty("mentions");
+        const outbox = await db.outbox();
+        expect(outbox.find((entry) => entry.convoId === row.id)?.mentions).toEqual(mentions);
+        expect(outbox.find((entry) => entry.convoId === ordinary.id)?.mentions).toBeUndefined();
+    } finally {
+        db.close();
+    }
+});
+
 const ordinary: Conversation = { ...row, id: "agent-work", title: "Agent work", agent_device_id: 7 };
 
 test("a slow people backfill does not hold ordinary sends, inbox loading or welcome replay", async () => {

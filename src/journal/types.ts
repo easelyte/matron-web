@@ -233,6 +233,13 @@ export interface StartSessionPicks {
     effort?: string;
 }
 
+export interface PeopleMention {
+    kind: "agent" | "person";
+    ref: string;
+    start: number;
+    len: number;
+}
+
 export interface PeopleChat {
     id: string;
     convo_id: string;
@@ -241,7 +248,15 @@ export interface PeopleChat {
     hidden?: boolean;
     undelivered?: boolean;
     people: { name: string; address?: string; me: boolean }[];
-    agents: { ref: string; name?: string; label?: string; mine: boolean }[];
+    agents: {
+        ref: string;
+        name?: string;
+        label?: string;
+        mine: boolean;
+        state?: string;
+        box?: string;
+        agent_convo_id?: string;
+    }[];
     readers?: string[];
     updated_at: number;
 }
@@ -743,6 +758,7 @@ export interface PendingMessage {
     createdAt: number;
     /** A people send is deduplicated against this journal device. */
     peopleDeviceId?: number;
+    mentions?: PeopleMention[];
     kind?: "text" | "image" | "file";
     filename?: string;
     size?: number;
