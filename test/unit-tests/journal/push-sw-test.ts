@@ -134,7 +134,7 @@ it("decodes only bounded conversation hashes", () => {
     expect(parseConvoHash("#convo=c1")).toBe("c1");
 });
 
-function worker() {
+function worker(supportsBadging = true) {
     const listeners = new Map<string, (event: WorkerEventLike) => void>();
     const win = {
         url: scopeUrl,
@@ -143,7 +143,12 @@ function worker() {
         focus: jest.fn().mockResolvedValue(undefined),
         postMessage: jest.fn(),
     };
+    const badge = {
+        setAppBadge: jest.fn().mockResolvedValue(undefined),
+        clearAppBadge: jest.fn().mockResolvedValue(undefined),
+    };
     const scope = {
+        navigator: supportsBadging ? badge : {},
         registration: { scope: scopeUrl, showNotification: jest.fn().mockResolvedValue(undefined) },
         clients: {
             matchAll: jest.fn().mockResolvedValue([win]),
@@ -166,17 +171,70 @@ function worker() {
         });
         await Promise.all(pending);
     }
-    return { scope, win, listeners, fire };
+    return { scope, win, listeners, fire, badge };
 }
 it("a valid push shows exactly one built notification", async () => {
-    const { scope, fire } = worker();
+    const { scope, fire, badge } = worker();
     await fire("push", { data: { json: () => content } });
     expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
     const built = buildNotification(content);
     expect(scope.registration.showNotification).toHaveBeenCalledWith(built.title, built.options);
+    expect(badge.setAppBadge).not.toHaveBeenCalled();
+    expect(badge.clearAppBadge).not.toHaveBeenCalled();
+});
+it("updates the badge and shows the content notification", async () => {
+    const { scope, fire, badge } = worker();
+    await fire("push", { data: { json: () => ({ ...content, badge: 3 }) } });
+    expect(badge.setAppBadge).toHaveBeenCalledWith(3);
+    expect(badge.clearAppBadge).not.toHaveBeenCalled();
+    const built = buildNotification(content);
+    expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
+    expect(scope.registration.showNotification).toHaveBeenCalledWith(built.title, built.options);
+});
+it("clears the badge on zero and still shows the fallback notification", async () => {
+    const { scope, fire, badge } = worker();
+    await fire("push", { data: { json: () => ({ ...fallbackContent(), badge: 0 }) } });
+    expect(badge.clearAppBadge).toHaveBeenCalledTimes(1);
+    expect(badge.setAppBadge).not.toHaveBeenCalled();
+    const built = buildNotification(null);
+    expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
+    expect(scope.registration.showNotification).toHaveBeenCalledWith(built.title, built.options);
+});
+it.each(["0", -1, 1.5, NaN, Infinity, null])("ignores an invalid badge value of %p", async (value) => {
+    const { scope, fire, badge } = worker();
+    await fire("push", { data: { json: () => ({ ...content, badge: value }) } });
+    expect(badge.setAppBadge).not.toHaveBeenCalled();
+    expect(badge.clearAppBadge).not.toHaveBeenCalled();
+    expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
+});
+it("shows the notification before a pending badge update rejects and waits for both", async () => {
+    const { scope, fire, badge } = worker();
+    let rejectBadge!: (reason: Error) => void;
+    badge.setAppBadge.mockReturnValue(new Promise<void>((_, reject) => (rejectBadge = reject)));
+    const finished = jest.fn();
+    const pending = fire("push", { data: { json: () => ({ ...content, badge: 3 }) } }).then(finished);
+    await jest.runAllTimersAsync();
+    const built = buildNotification(content);
+    expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
+    expect(scope.registration.showNotification).toHaveBeenCalledWith(built.title, built.options);
+    expect(finished).not.toHaveBeenCalled();
+    rejectBadge(new Error("badge failed"));
+    await pending;
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
+});
+it.each(["badge call throws", "no badge support"])("shows the content notification when %s", async (mode) => {
+    const { scope, fire, badge } = worker(mode !== "no badge support");
+    badge.setAppBadge.mockImplementation(() => {
+        throw new Error("badge failed");
+    });
+    await fire("push", { data: { json: () => ({ ...content, badge: 3 }) } });
+    const built = buildNotification(content);
+    expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
+    expect(scope.registration.showNotification).toHaveBeenCalledWith(built.title, built.options);
 });
 it.each(["invalid JSON", "missing data"])("shows fallback for %s", async (mode) => {
-    const { scope, fire } = worker();
+    const { scope, fire, badge } = worker();
     await fire("push", {
         data:
             mode === "missing data"
@@ -192,12 +250,15 @@ it.each(["invalid JSON", "missing data"])("shows fallback for %s", async (mode) 
         "Matron",
         expect.objectContaining({ body: "New activity from your agent" }),
     );
+    expect(badge.setAppBadge).not.toHaveBeenCalled();
+    expect(badge.clearAppBadge).not.toHaveBeenCalled();
 });
 it("suppresses covered pushes and resumes after focus is lost", async () => {
-    const { scope, win, fire } = worker();
+    const { scope, win, fire, badge } = worker();
     win.focused = true;
     win.visibilityState = "visible";
-    await fire("push", { data: { json: () => content } });
+    await fire("push", { data: { json: () => ({ ...content, badge: 3 }) } });
+    expect(badge.setAppBadge).toHaveBeenCalledWith(3);
     expect(scope.registration.showNotification).not.toHaveBeenCalled();
     win.focused = false;
     await fire("push", { data: { json: () => content } });
@@ -210,9 +271,10 @@ it("contains display failures without rejecting the event lifetime", async () =>
     expect(scope.registration.showNotification).toHaveBeenCalled();
 });
 it("a failed window lookup still shows fallback", async () => {
-    const { scope, fire } = worker();
+    const { scope, fire, badge } = worker();
     scope.clients.matchAll.mockRejectedValue(new Error("lookup failed"));
-    await expect(fire("push", { data: { json: () => content } })).resolves.toBeUndefined();
+    await expect(fire("push", { data: { json: () => ({ ...content, badge: 3 }) } })).resolves.toBeUndefined();
+    expect(badge.setAppBadge).toHaveBeenCalledWith(3);
     expect(scope.registration.showNotification).toHaveBeenCalledWith(
         "Matron",
         expect.objectContaining({ body: "New activity from your agent" }),
