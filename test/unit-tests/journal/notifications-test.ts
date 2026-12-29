@@ -392,6 +392,34 @@ describe("DesktopNotifier", () => {
         expect(clearAppBadge).not.toHaveBeenCalled();
     });
 
+    it("sets the app badge again when it comes back on screen, as a push can have changed it", () => {
+        const { client, notifier, doc, setAppBadge, clearAppBadge } = setup();
+        const onVisibility = () =>
+            (doc.addEventListener as jest.Mock).mock.calls.find(([type]) => type === "visibilitychange")[1]();
+        signedIn(client, { inboxItems: undefined });
+        notifier.start();
+        onVisibility();
+        // Nothing loaded: there is no number to put back.
+        expect(setAppBadge).not.toHaveBeenCalled();
+        expect(clearAppBadge).not.toHaveBeenCalled();
+
+        signedIn(client, { inboxItems: [trackerItem({ awaiting: "user" })] });
+        setAppBadge.mockClear();
+        Object.assign(doc, { visibilityState: "hidden" });
+        onVisibility();
+        expect(setAppBadge).not.toHaveBeenCalled();
+        Object.assign(doc, { visibilityState: "visible" });
+        onVisibility();
+        expect(setAppBadge).toHaveBeenCalledTimes(1);
+        expect(setAppBadge).toHaveBeenCalledWith(1);
+        expect(doc.title).toBe("(1) Matron");
+
+        signedIn(client, { inboxItems: [] });
+        clearAppBadge.mockClear();
+        onVisibility();
+        expect(clearAppBadge).toHaveBeenCalledTimes(1);
+    });
+
     it("notifies an agent message elsewhere without settings, and a click opens the conversation", async () => {
         const { client, notifier, notification, focus } = setup();
         notifier.start();

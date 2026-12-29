@@ -766,6 +766,8 @@ export class DesktopNotifier {
                 if (this.ownView().focused) this.releasePeerFocus();
                 this.refresh();
                 this.announce();
+                // A push can have changed the icon while this page was away.
+                if (this.ownView().visible) this.updateBadge(this.client.getSnapshot(), true);
             };
             const onHide = (): void =>
                 this.post({ type: "view", tab: this.tabId, focused: false, visible: false, convoId: null });
@@ -861,7 +863,7 @@ export class DesktopNotifier {
         }
     }
 
-    private updateBadge(state: ClientState): void {
+    private updateBadge(state: ClientState, again = false): void {
         // While the items load, the number stays as it is.
         const count = state.phase === "signed-in" ? (forYouCount(state) ?? this.lastBadge) : 0;
         const doc = this.env.document;
@@ -869,7 +871,7 @@ export class DesktopNotifier {
             const title = titleWithUnread(this.baseTitle, count);
             if (doc.title !== title) doc.title = title;
         }
-        if (count === this.lastBadge) return;
+        if (count < 0 || (count === this.lastBadge && !again)) return;
         this.lastBadge = count;
         const badge = count > 0 ? this.env.setAppBadge?.(count) : this.env.clearAppBadge?.();
         badge?.catch(() => undefined);

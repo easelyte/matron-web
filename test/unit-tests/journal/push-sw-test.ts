@@ -258,10 +258,12 @@ it("suppresses covered pushes and resumes after focus is lost", async () => {
     win.focused = true;
     win.visibilityState = "visible";
     await fire("push", { data: { json: () => ({ ...content, badge: 3 }) } });
-    expect(badge.setAppBadge).toHaveBeenCalledWith(3);
+    // The focused window keeps the badge itself.
+    expect(badge.setAppBadge).not.toHaveBeenCalled();
     expect(scope.registration.showNotification).not.toHaveBeenCalled();
     win.focused = false;
-    await fire("push", { data: { json: () => content } });
+    await fire("push", { data: { json: () => ({ ...content, badge: 3 }) } });
+    expect(badge.setAppBadge).toHaveBeenCalledWith(3);
     expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
 });
 it("contains display failures without rejecting the event lifetime", async () => {

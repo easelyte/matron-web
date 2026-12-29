@@ -202,6 +202,7 @@ export function installPushHandlers(scope: ServiceWorkerScopeLike, version?: str
     scope.addEventListener("push", (event) => {
         event.waitUntil(
             (async () => {
+                let count: unknown;
                 let badge: Promise<void> | undefined;
                 try {
                     const data = event.data;
@@ -209,11 +210,16 @@ export function installPushHandlers(scope: ServiceWorkerScopeLike, version?: str
                         data && typeof data === "object" && "json" in data && typeof data.json === "function"
                             ? data.json()
                             : undefined;
-                    badge = updateBadge((raw as { badge?: unknown } | null)?.badge);
+                    count = (raw as { badge?: unknown } | null)?.badge;
                     const content = parsePushPayload(raw);
                     const windows = await appWindows();
-                    if (decidePushDisplay(windows) === "show") await show(content);
+                    // A focused window keeps the badge itself.
+                    if (decidePushDisplay(windows) === "show") {
+                        badge = updateBadge(count);
+                        await show(content);
+                    }
                 } catch {
+                    badge ??= updateBadge(count);
                     // Even an unreadable payload or failed lookup must produce a visible wake hint.
                     try {
                         await show(null);
