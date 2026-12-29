@@ -118,7 +118,7 @@ export function useShareView<T>(
     account: Session | undefined,
     path: string | undefined,
     policy?: Policy<T>,
-): Omit<ShareView<T>, "api">;
+): Omit<ShareView<T>, "api"> & { api?: ShareApi };
 export function useShareView<T>(
     client: MatronJournalClient,
     account: Session | undefined,

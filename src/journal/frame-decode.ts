@@ -13,6 +13,8 @@ import {
     type JournalRpcFrame,
     type ServerFrame,
     isObject,
+    DOC_SHARE_ASK,
+    readDocShareAsk,
 } from "./types";
 
 // Runtime decoding at the WebSocket frame boundary. connection.ts used to cast
@@ -184,8 +186,20 @@ function decodeEphemeral(raw: Record<string, unknown>): FrameDecodeResult {
 export function decodeServerFrame(raw: unknown): FrameDecodeResult {
     if (!isObject(raw)) return { ok: false, reason: "not_object" };
     switch (raw.kind) {
-        case "journal":
-            return { ok: true, frame: raw as unknown as JournalEvent };
+        case "journal": {
+            const frame = raw as unknown as JournalEvent;
+            const payload = frame.payload;
+            if (
+                frame.type === "item" &&
+                payload?.consent === DOC_SHARE_ASK &&
+                payload.share_ask !== undefined &&
+                !readDocShareAsk(payload.share_ask)
+            ) {
+                const { share_ask: _, ...safe } = payload;
+                return { ok: true, frame: { ...frame, payload: safe }, narrowed: ["share_ask"] };
+            }
+            return { ok: true, frame };
+        }
         case "control":
             return decodeControl(raw);
         case "rpc":

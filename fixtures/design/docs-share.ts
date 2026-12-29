@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import type { MatronJournalClient } from "../../src/journal/client";
+import { MatronJournalClient } from "../../src/journal/client";
 import type { ClientState, ServerFrame, Session, TrackerItem } from "../../src/journal/types";
 import type { Anchor } from "../../src/journal/new/docs/share-anchor";
 import type { Received, ShareCard, Thread } from "../../src/journal/new/docs/share-api";
@@ -22,6 +22,8 @@ export function installDocsShare(client: MatronJournalClient, account: Session, 
     const recipient = mode.startsWith("received");
     let shared = mode === "shared" || mode === "owner-card" || recipient;
     let ended = false;
+    let ask = mode === "ask";
+    if (ask) client.answerConsentItem = MatronJournalClient.prototype.answerConsentItem.bind(client);
     let seen = false;
     let revision = 1;
     let fail = false;
@@ -107,7 +109,18 @@ export function installDocsShare(client: MatronJournalClient, account: Session, 
         comment_count: 0,
         labels: [],
     } as unknown as TrackerItem;
-    client.loadInbox = async () => internal.patch({ inboxItems: shared && !seen ? [item] : [] });
+    const askItem: TrackerItem = {
+        ...item,
+        id: "it_doc_ask",
+        kind: "question",
+        title: 'Share "Packing plan" with Priya?',
+        body: "Your assistant asks you to share Packing plan with Priya. Nothing is shared until you press Share yourself.",
+        consent: "doc_share_ask",
+        actions: ["Share…", "Decline"],
+        share_ask: { doc_id: "packing", contact_id: "ct_priya", contact: "priya" },
+    };
+    const inbox = () => (ask ? [askItem] : mode !== "ask" && shared && !seen ? [item] : []);
+    client.loadInbox = async () => internal.patch({ inboxItems: inbox() });
     client.sendMessage = async (text) => {
         window.dispatchEvent(new CustomEvent("fixture-doc-share-sent", { detail: text }));
         return true;
@@ -174,6 +187,7 @@ export function installDocsShare(client: MatronJournalClient, account: Session, 
         const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
         if (path === "/docs/packing/share" && method === "POST") {
             shared = true;
+            ask = false;
             live("changed");
             return json({ share_id: shareId, revision }, 201);
         }
@@ -247,8 +261,8 @@ export function installDocsShare(client: MatronJournalClient, account: Session, 
     };
     return {
         docsShareEnabled: mode !== "off",
-        inboxItems: shared ? [item] : [],
-        ...(mode === "received-card" || mode === "owner-card"
+        inboxItems: inbox(),
+        ...(mode === "received-card" || mode === "owner-card" || mode === "ask"
             ? { trackerView: { open: true, view: "inbox" as const } }
             : {}),
     };

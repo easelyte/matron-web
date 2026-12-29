@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
 // without the user starting them here. Pure; no DOM, no React.
 
 import { isPeopleChatConsent, needsUser } from "./tracker/format";
-import type { ClientState, Conversation, Mission, TrackerItem } from "./types";
+import { DOC_SHARE_ASK, type ClientState, type Conversation, type Mission, type TrackerItem } from "./types";
 
 /**
  * Open items awaiting the user, counted per origin conversation (the Mac's needsUserCounts). Read
@@ -29,9 +29,14 @@ export function needsYouByConversation(items: readonly TrackerItem[] | undefined
  * The For you count: open items awaiting the user, the inbox's own "Needs you" filter. Undefined
  * until the items have loaded.
  */
-export function forYouCount(state: Pick<ClientState, "inboxItems" | "peopleChatEnabled">): number | undefined {
+export function forYouCount(
+    state: Pick<ClientState, "inboxItems" | "peopleChatEnabled" | "docsShareEnabled">,
+): number | undefined {
     return state.inboxItems?.filter(
-        (item) => (state.peopleChatEnabled || !isPeopleChatConsent(item.consent)) && needsUser(item),
+        (item) =>
+            (state.peopleChatEnabled || !isPeopleChatConsent(item.consent)) &&
+            (state.docsShareEnabled || item.consent !== DOC_SHARE_ASK) &&
+            needsUser(item),
     ).length;
 }
 

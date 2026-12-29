@@ -213,6 +213,22 @@ try {
             await expect(page.getByText("The text it was about has changed")).toBeVisible();
         });
 
+        await fixture(phone, "ask", async (page, shot) => {
+            const ask = page.getByRole("listitem").filter({ hasText: 'Share "Packing plan" with Priya?' });
+            const share = ask.getByRole("button", { name: "Share…", exact: true });
+            await expect(share).toHaveClass(/recommended/);
+            await expect(ask.getByRole("button", { name: "Decline", exact: true })).toBeVisible();
+            await shot("share-ask");
+            await share.click();
+            const sheet = page.getByRole("dialog", { name: "Share “Packing plan”" });
+            await expect(sheet.getByRole("button", { name: /Priya/ })).toHaveAttribute("aria-pressed", "true");
+            await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+            await expect(share).toBeVisible();
+            await share.click();
+            await sheet.getByRole("button", { name: "Share", exact: true }).click();
+            await expect(ask).toHaveCount(0);
+        });
+
         await fixture(phone, "received-card", async (page, shot) => {
             const card = named(page, "Alex commented on Packing plan");
             await expect(card).toBeVisible();

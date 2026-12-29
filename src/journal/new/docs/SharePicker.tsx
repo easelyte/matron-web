@@ -10,34 +10,60 @@ import type { MatronJournalClient } from "../../client";
 import { contactName, sortContacts, type Contact } from "../../contacts";
 import { CheckIcon } from "../../icons";
 import "../sharing/share-sheet.pcss";
+import "./docs-share.pcss";
 import { PillButton, SearchCapsule, Sheet } from "../primitives/primitives";
 import { docPath, type OwnerSharing, type ShareApi } from "./share-api";
-import { useShareWrites } from "./share-write";
+import { useShareView } from "./share-view";
+import { commentUnavailable, useShareWrites } from "./share-write";
 
 export default function SharePicker({
     client,
-    api,
+    api: givenApi,
     id,
+    askContact,
     title,
     version,
     close,
     done,
 }: {
     client: MatronJournalClient;
-    api: ShareApi;
+    api?: ShareApi;
     id: string;
-    title: string;
-    version: number;
+    title?: string;
+    version?: number;
+    askContact?: string;
     close: () => void;
     done: () => void;
 }) {
     const [contacts, setContacts] = useState<Contact[]>();
     const [failed, setFailed] = useState(false);
     const [query, search] = useState("");
-    const [contact, select] = useState<Contact>();
+    const [selected, select] = useState(askContact);
+    const contact = contacts?.find(({ id }) => id === selected);
+    const path = docPath(id);
+    const view = useShareView<OwnerSharing>(
+        client,
+        client.getSnapshot().session,
+        askContact ? path + "/sharing" : undefined,
+        { docId: id },
+    );
+    const api = givenApi ?? view.api;
+    const current = view.state.value;
+    const baseVersion = current?.version ?? version;
+    const heading = current?.title ?? title;
+    const unavailable =
+        askContact &&
+        (view.state.ended || view.state.paused || view.state.failed
+            ? "Document unavailable"
+            : current?.share
+              ? "This document is already shared."
+              : contacts && !contacts.some(({ id }) => id === askContact)
+                ? "Contact unavailable"
+                : undefined);
     const name = contact && contactName(contact);
     const write = useShareWrites({
         peer: name,
+        refresh: askContact ? view.refresh : undefined,
         staleMessage: "The document changed. Retry to share the current version.",
     })();
     useEffect(() => {
@@ -61,7 +87,7 @@ export default function SharePicker({
         <Sheet
             className="mn_DocShare_picker mn_DocShare_sharePicker"
             confirmation
-            title={`Share “${title}”`}
+            title={heading ? `Share “${heading}”` : "Share document"}
             busy={!!write.busy}
             onClose={close}
             footer={
@@ -70,20 +96,20 @@ export default function SharePicker({
                         Cancel
                     </PillButton>
                     <PillButton
-                        disabled={!contact || !!write.busy}
+                        disabled={!contact || !baseVersion || !!unavailable || !!write.busy}
                         onClick={() => {
                             if (write.retry) return void write.run();
-                            if (!contact) return;
+                            if (!contact || !baseVersion || !api || unavailable) return;
                             let body: { contact_id: string; base_version: number; mutation_key: string } | undefined;
                             void write.run(async (signal) => {
                                 body ??= {
                                     contact_id: contact.id,
                                     base_version: write.stale
-                                        ? (await api<OwnerSharing>(docPath(id) + "/sharing", { signal })).version
-                                        : version,
+                                        ? (await api<OwnerSharing>(path + "/sharing", { signal })).version
+                                        : baseVersion,
                                     mutation_key: crypto.randomUUID(),
                                 };
-                                await api(docPath(id) + "/share", { method: "POST", body, signal });
+                                await api(path + "/share", { method: "POST", body, signal });
                                 if (!signal.aborted) done();
                             });
                         }}
@@ -104,7 +130,7 @@ export default function SharePicker({
                         disabled={!!write.busy}
                         onClick={() => {
                             write.reset();
-                            select(row);
+                            select(row.id);
                         }}
                     >
                         <span className="mn_ShareAvatar" aria-hidden>
@@ -129,7 +155,12 @@ export default function SharePicker({
                     your other documents stay private.
                 </p>
             )}
-            {write.error && <p role="alert">{write.error}</p>}
+            {(unavailable || write.error) && (
+                <p role="alert">
+                    {unavailable ??
+                        (write.error === commentUnavailable ? "Document or contact unavailable." : write.error)}
+                </p>
+            )}
         </Sheet>
     );
 }

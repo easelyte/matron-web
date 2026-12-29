@@ -101,7 +101,7 @@ export function rowMenuItems(
         : consent
           ? consent.no
           : (item.options ?? []).find((option) => option !== row.button?.label);
-    if (secondary && item.open && !item.spare && !item.peopleCard) {
+    if (secondary && item.open && !item.spare && !row.secondary && !item.peopleCard) {
         items.push({ label: secondary, icon: <CloseIcon />, onSelect: () => run("secondary", secondary) });
     }
     // An open approval is never closed from here: closing it would hide an ask that stays open on
