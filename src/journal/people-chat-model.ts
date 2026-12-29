@@ -19,7 +19,7 @@ export function peerOf(chat: PeopleChat): { name: string; address?: string } {
 
 export function readersLine(chat: PeopleChat): string {
     const peer = peerOf(chat).name;
-    if (chat.state === "invited") return `Only you and ${peer} can read this chat. Agents stay out until you open it.`;
+    if (chat.state === "invited") return `Only you and ${peer} can read this chat. Your agent stays out unless you ask it.`;
     if (chat.state === "waiting" || chat.state === "not_delivered")
         return `Only you can read your new messages until ${peer} opens the chat.`;
     return `Only you and ${peer} can read this chat. Your agents read it only when you ask.`;

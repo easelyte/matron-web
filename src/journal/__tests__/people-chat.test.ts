@@ -369,7 +369,7 @@ test("uses the journal roster for agent labels and groups readers by consent sta
     );
     expect(readersLine(chat)).toContain("Only you and Priya");
     expect(readersLine({ ...chat, state: "waiting" })).toContain("Only you can read your new messages");
-    expect(readersLine({ ...chat, state: "invited" })).toContain("Agents stay out until you open it");
+    expect(readersLine({ ...chat, state: "invited" })).toContain("Your agent stays out unless you ask it");
 });
 
 test("resolves copied agent refs with a single label when the roster has no separate display name", () => {

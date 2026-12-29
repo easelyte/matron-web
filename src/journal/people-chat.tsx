@@ -342,7 +342,7 @@ export function PeopleScreen({
                 : invited
                   ? current.hidden
                       ? `You can open the chat with ${peer.name} any time.`
-                      : `${peer.name} wants to chat with you. Your agent stays out unless you ask it.`
+                      : `${peer.name} wants to chat with you.`
                   : current.state === "waiting"
                     ? `Waiting for ${peer.name} to open the chat.`
                     : current.state === "not_delivered"
