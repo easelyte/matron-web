@@ -5,9 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
+import { DocSharePicker } from "../../deferred-ui";
 import { ChatBubbleIcon } from "../shell/rail-icons";
 import { PillButton, Sheet } from "../primitives/primitives";
 import type { ChatDocs } from "./context";
@@ -18,8 +19,6 @@ import { docPath, type OwnerSharing as OwnerState } from "./share-api";
 import { recordShareEnd, shareRevision, useShareView } from "./share-view";
 import { useShareWrites } from "./share-write";
 import type { DocSummary } from "./source";
-
-const SharePicker = lazy(() => import("./SharePicker"));
 
 export default function OwnerSharing({
     client,
@@ -190,17 +189,15 @@ export default function OwnerSharing({
                 children
             )}
             {dialog === "share" && (
-                <Suspense fallback={null}>
-                    <SharePicker
-                        client={client}
-                        api={view.api}
-                        id={summary.id}
-                        title={summary.title}
-                        version={data?.version ?? summary.version}
-                        close={() => setDialog(undefined)}
-                        done={changed}
-                    />
-                </Suspense>
+                <DocSharePicker
+                    client={client}
+                    api={view.api}
+                    id={summary.id}
+                    title={summary.title}
+                    version={data?.version ?? summary.version}
+                    close={() => setDialog(undefined)}
+                    done={changed}
+                />
             )}
             {stopTarget && (
                 <Sheet

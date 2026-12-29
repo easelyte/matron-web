@@ -18,7 +18,14 @@ import type { MatronJournalClient } from "../../client";
 import { copyFeedback, type Feedback } from "../../feedback";
 import { FeedbackToast } from "../primitives/primitives";
 import { copyText } from "../../clipboard";
-import type { ClientState, Session, TrackerComment, TrackerItem, TrackerResolution } from "../../types";
+import {
+    DOC_SHARE_ASK,
+    type ClientState,
+    type Session,
+    type TrackerComment,
+    type TrackerItem,
+    type TrackerResolution,
+} from "../../types";
 import { fromTrackerItem, rowOffersItemAnswers, type ForYouItem, type ForYouTab } from "./model";
 import { ApprovalKeySetupBanner, approvalSetupStorageKey } from "./ApprovalKeySetupBanner";
 import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
@@ -191,7 +198,7 @@ export function ForYouMount({
     const inbox = useMemo(
         () =>
             state.inboxItems?.filter((item) =>
-                item.consent === "doc_share"
+                item.consent === "doc_share" || item.consent === DOC_SHARE_ASK
                     ? !!sharing
                     : state.peopleChatEnabled || !isPeopleChatConsent(item.consent),
             ),
@@ -200,7 +207,7 @@ export function ForYouMount({
     const done = useMemo(
         () =>
             doneSource?.filter((item) =>
-                item.consent === "doc_share"
+                item.consent === "doc_share" || item.consent === DOC_SHARE_ASK
                     ? !!sharing
                     : state.peopleChatEnabled || !isPeopleChatConsent(item.consent),
             ),

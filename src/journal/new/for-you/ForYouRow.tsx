@@ -99,9 +99,9 @@ export const ItemListRow = React.memo(function ItemListRow({
                     )}
                 </span>
             </button>
-            {row.peopleCard && row.button ? (
+            {(row.peopleCard || row.secondary) && row.button ? (
                 <div className="mn_FyPeopleCardActions">
-                    <PillButton disabled={busy} onClick={onAction}>
+                    <PillButton variant={row.button.variant} disabled={busy} onClick={onAction}>
                         {row.button.label}
                     </PillButton>
                     {row.secondary && (

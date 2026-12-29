@@ -870,6 +870,7 @@ export interface FocusTarget {
 export interface ClientState {
     docsEnabled?: boolean;
     docsShareEnabled?: boolean;
+    docShareAsk?: DocShareAsk & { account: Session };
     peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
     /**
@@ -1406,6 +1407,24 @@ export interface TrackerHandover {
     expires_at: number;
 }
 
+export const DOC_SHARE_ASK = "doc_share_ask";
+export const SHARE_DOC = "Share…";
+export type DocShareAsk = { doc_id: string; contact_id: string; contact: string };
+
+export function readDocShareAsk(value: unknown): DocShareAsk | undefined {
+    if (!isObject(value)) return;
+    const { doc_id, contact_id, contact } = value;
+    if (
+        typeof doc_id === "string" &&
+        doc_id &&
+        typeof contact_id === "string" &&
+        contact_id &&
+        typeof contact === "string" &&
+        contact
+    )
+        return { doc_id, contact_id, contact };
+}
+
 export interface TrackerItem {
     id: string;
     num: number;
@@ -1473,6 +1492,7 @@ export interface TrackerItem {
     /** The kind of request a consent item stands for (`spawn`, `chat`, `transfer`, …); null on an
      *  ordinary item. Absent on a journal that predates the field. */
     consent?: string | null;
+    share_ask?: DocShareAsk;
 }
 
 export interface TrackerComment {
@@ -2266,6 +2286,7 @@ export function eventSnippet(type: string, payload: EventPayload): string {
         const num = asNumber(payload.num);
         const kind = asString(payload.kind, "item");
         const title = asString(payload.title).trim();
+        if (payload.consent === DOC_SHARE_ASK) return title || "Document share request";
         const needsUser = asString(payload.awaiting) === "user";
         const head = num ? `${kind} #${num}` : kind;
         const label = needsUser ? `📌 Needs you — ${head}` : `📌 ${head}`;

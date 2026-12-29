@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { DOC_SHARE_ASK } from "./types";
 import { reportChunkError } from "./chunk-error";
 import { ShareSurface, preloadSharing } from "./new/sharing/entry";
 import React, {
@@ -305,7 +306,7 @@ import { FilePreviewHost } from "./new/file-preview/host";
 import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
 import { ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { ChatDocsContext, DocsSourceContext, type ChatDocs } from "./new/docs/context";
-import { DocsController } from "./deferred-ui";
+import { DocsController, DocSharePicker } from "./deferred-ui";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -8268,10 +8269,18 @@ function Timeline({
         !!chatsSkin &&
         !(allCoordinatorEvents && state.selectedConversationId === state.coordinatorConvoId);
     const batchQuiet = quietMode && !room && !people;
-    const quietNumbers = useMemo(
-        () => (batchQuiet && chatsSkin ? chatsSkin.quietItemNumbers(unfoldedEvents, itemCards) : []),
-        [batchQuiet, chatsSkin, unfoldedEvents, itemCards],
-    );
+    const quietNumbers = useMemo(() => {
+        const numbers = batchQuiet && chatsSkin ? chatsSkin.quietItemNumbers(unfoldedEvents, itemCards) : [];
+        if (state.docsShareEnabled) {
+            for (const event of unfoldedEvents) {
+                if (event.type !== "item" || itemCards.hidden.has(event.seq)) continue;
+                const payload = itemCards.restated.get(event.seq) ?? event.payload;
+                if (payload.consent === DOC_SHARE_ASK && payload.awaiting === "user")
+                    numbers.push(asNumber(payload.num));
+            }
+        }
+        return numbers;
+    }, [batchQuiet, chatsSkin, unfoldedEvents, itemCards, state.docsShareEnabled]);
     const cardDetails = useCardDetails(client, quietNumbers);
     const transcript = useMemo(() => {
         if (people) return state.events.filter(people.visible);
@@ -11605,6 +11614,21 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 )}
                                 {app}
                             </ChatDocsContext.Provider>
+                            {state.docsShareEnabled &&
+                                state.docShareAsk &&
+                                state.docShareAsk.account === state.session && (
+                                    <DocSharePicker
+                                        key={state.docShareAsk.doc_id}
+                                        client={client}
+                                        id={state.docShareAsk.doc_id}
+                                        askContact={state.docShareAsk.contact_id}
+                                        close={() => client.closeDocShareAsk()}
+                                        done={() => {
+                                            client.closeDocShareAsk();
+                                            void client.loadInbox();
+                                        }}
+                                    />
+                                )}
                             {phoneHomeScreen &&
                                 createPortal(
                                     <div aria-hidden="true" className="mn_ShellStatusEdge" data-look="new" />,

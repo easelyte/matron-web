@@ -22,6 +22,11 @@ import { shareApi } from "../new/docs/share-api";
 import * as ui from "../new/docs/entrances";
 import { quotesFor, resetQuotesForTests } from "../quote-lists";
 import { quoteDraftKey } from "../quote-reply";
+import { decodeServerFrame } from "../frame-decode";
+import { forYouCount } from "../needs-you";
+import { notificationBody } from "../notifications";
+import { ItemCard } from "../tracker/cards";
+import { ItemDetail } from "../tracker/ItemDetail";
 import type { ClientState, Session, TrackerItem } from "../types";
 
 let account: Session = {
@@ -803,4 +808,144 @@ it("shows a paused card and marks its alert seen with the local revision", async
     expect(container.textContent).not.toContain("unavailable");
     await click("Mark as seen");
     expect(seen).toEqual([{ alert_revision: 3 }]);
+});
+
+const shareAsk = { doc_id: "doc", contact_id: "bob", contact: "bob@example.com" };
+const askItem = {
+    ...trackerCard("ask", 19),
+    consent: "doc_share_ask",
+    kind: "question",
+    title: 'Share "Launch plan" with bob?',
+    body: "The agent asked to share this document.",
+    actions: ["Share…", "Decline"],
+    share_ask: shareAsk,
+} as const;
+const askEvent = {
+    kind: "journal" as const,
+    type: "item",
+    sender: "journal",
+    convo_id: "chat",
+    seq: 1,
+    ts: 1,
+    payload: { ...askItem, item_id: askItem.id, action: "created", by: "agent" },
+};
+const shareButton = () => [...document.querySelectorAll("button")].find((node) => node.textContent === "Share…");
+
+it.each(["For you", "chat", "item"])(
+    "opens the document share sheet from %s without answering the item",
+    async (surface) => {
+        const app = client();
+        jest.spyOn(app, "loadApprovalKeys").mockResolvedValue(undefined);
+        const item = { ...askItem, actions: [...askItem.actions] };
+        const state = app as unknown as { state: ClientState };
+        state.state = { ...app.getSnapshot(), inboxItems: [item] };
+        const post = jest.spyOn(app, "postTrackerComment").mockResolvedValue({ ok: true });
+        const read = jest.spyOn(app, "readItem").mockResolvedValue({ item, comments: [] });
+        const onBack = () => undefined;
+        await act(async () =>
+            root.render(
+                surface === "For you" ? (
+                    <ForYouMount client={app} state={app.getSnapshot()} />
+                ) : surface === "chat" ? (
+                    <ItemCard
+                        client={app}
+                        event={{ ...askEvent, payload: { ...askEvent.payload, share_ask: undefined } }}
+                    />
+                ) : (
+                    <ItemDetail client={app} item={item} comments={[]} onBack={onBack} />
+                ),
+            ),
+        );
+        const start = shareButton();
+        expect(start?.className).toMatch(/recommended/i);
+        await act(async () => start!.click());
+        expect(app.getSnapshot()).toHaveProperty("docShareAsk", expect.objectContaining(shareAsk));
+        expect(post).not.toHaveBeenCalled();
+        if (surface === "chat") expect(read).toHaveBeenCalledWith(item.num);
+        await click("Decline");
+        expect(post).toHaveBeenCalledWith(item.num, { action: "Decline", body: "Decline" }, expect.any(String));
+    },
+);
+
+it("keeps a Share tap local when the ask drops out of the inbox during the click", async () => {
+    const app = client();
+    jest.spyOn(app, "readItem").mockResolvedValue(null);
+    const post = jest.spyOn(app, "postTrackerComment").mockResolvedValue({ ok: true });
+    await app.answerConsentItem(askItem.num, "Share…", "tap-key");
+    expect(post).not.toHaveBeenCalled();
+});
+
+it.each(["ready", "missing document", "missing contact", "already shared"] as const)(
+    "reviews the requested contact and current document before sharing (%s)",
+    async (status) => {
+        const app = client();
+        jest.spyOn(app, "listContacts").mockResolvedValue(
+            status === "missing contact"
+                ? []
+                : [{ id: "bob", address: "bob@example.com", peer_user: "bob", state: "active" }],
+        );
+        const post = jest.fn();
+        const closed = jest.fn();
+        route = (_, { method, body }) => {
+            if (method) {
+                post(body);
+                return { share_id: "share" };
+            }
+            if (status === "missing document") return missing();
+            return {
+                title: "Launch plan",
+                version: 7,
+                share: status === "already shared" ? { share_id: "other" } : null,
+            };
+        };
+        const props = { askContact: shareAsk.contact_id };
+        const show = () =>
+            act(async () =>
+                root.render(
+                    <SharePicker
+                        client={app}
+                        api={shareApi(account)}
+                        id="doc"
+                        title="document"
+                        version={undefined}
+                        close={closed}
+                        done={() => undefined}
+                        {...props}
+                    />,
+                ),
+            );
+        await show();
+        expect(post).not.toHaveBeenCalled();
+        if (status !== "ready") {
+            expect(document.body.textContent).toMatch(
+                {
+                    "missing document": /document unavailable/i,
+                    "missing contact": /contact unavailable/i,
+                    "already shared": /already shared/i,
+                }[status],
+            );
+            expect(button("Share")?.disabled).toBe(true);
+        } else {
+            expect(button(/bob/)?.getAttribute("aria-pressed")).toBe("true");
+            await click("Cancel");
+            expect(closed).toHaveBeenCalledTimes(1);
+            expect(post).not.toHaveBeenCalled();
+            await click("Share");
+            expect(post).toHaveBeenCalledWith(expect.objectContaining({ contact_id: "bob", base_version: 7 }));
+        }
+    },
+);
+
+it("preserves valid share asks in journal frames, strips malformed details and counts the open ask", () => {
+    expect(decodeServerFrame(askEvent)).toEqual({ ok: true, frame: askEvent });
+    const bad = { ...askEvent, payload: { ...askEvent.payload, share_ask: { doc_id: true } } };
+    expect(decodeServerFrame(bad)).toMatchObject({ ok: true, narrowed: ["share_ask"] });
+    expect(notificationBody(askEvent)).toBe(askItem.title);
+    const pending = { ...askItem, actions: [...askItem.actions] };
+    expect(
+        forYouCount({ inboxItems: [pending], peopleChatEnabled: false, docsShareEnabled: true } as ClientState),
+    ).toBe(1);
+    expect(
+        forYouCount({ inboxItems: [pending], peopleChatEnabled: false, docsShareEnabled: false } as ClientState),
+    ).toBe(0);
 });

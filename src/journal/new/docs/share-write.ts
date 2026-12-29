@@ -13,6 +13,7 @@ type Attempt = { busy?: AbortController; retry?: Write; error?: string; stale?: 
 export const commentUnavailable = "This comment is no longer available.";
 const refusals: Record<string, string> = {
     not_found: commentUnavailable,
+    already_shared: "This document is already shared.",
     peer_unsupported: "Their journal can’t share documents yet.",
     incoming_share_limit: "This person has too many shared documents.",
     thread_limit: "This document has reached its comment-thread limit.",

@@ -21,7 +21,7 @@ import {
     recommendedAction,
     rowConsentAnswers,
 } from "../../tracker/format";
-import type { TrackerComment, TrackerItem } from "../../types";
+import { SHARE_DOC, type TrackerComment, type TrackerItem } from "../../types";
 
 export type ForYouKind = "question" | "task" | "decision" | "notice" | "approval";
 export type ForYouTab = "needs-you" | "all-open" | "done" | "spare";
@@ -84,7 +84,8 @@ export interface ForYouItem {
 export function consentChoices(item: ForYouItem): { yes?: string; no?: string } | undefined {
     if (item.kind !== "approval") return undefined;
     const answers = item.needsYou ? (item.consentAnswers ?? []) : [];
-    return { yes: answers.find(isAffirmativeAnswer), no: answers.find((label) => !isAffirmativeAnswer(label)) };
+    const yes = answers.find((label) => label === SHARE_DOC || isAffirmativeAnswer(label));
+    return { yes, no: answers.find((label) => label !== yes) };
 }
 
 export interface RowButton {
@@ -133,7 +134,10 @@ function firstLine(text: string): string {
 export function rowButton(item: ForYouItem): RowButton | null {
     if (!item.open || item.spare || item.answered) return null;
     const consent = consentChoices(item);
-    if (consent) return consent.yes ? { label: consent.yes, variant: "filled" } : null;
+    if (consent)
+        return consent.yes
+            ? { label: consent.yes, variant: consent.yes === SHARE_DOC ? "recommended" : "filled" }
+            : null;
     if (item.kind === "notice") return item.needsYou ? { label: "Seen", variant: "filled" } : null;
     const options = item.options ?? [];
     if ((item.kind === "question" || item.kind === "decision") && options.length > 0) {
@@ -160,6 +164,7 @@ export function toRow(item: ForYouItem, now: number): ForYouRow {
     const meta = [status, item.box, comments === undefined ? undefined : String(comments)].filter(
         (part): part is string => part !== undefined,
     );
+    const button = rowButton(item);
     const mission = item.mission ? (item.mission.name ?? `#${item.mission.num}`) : undefined;
     return {
         num: item.num,
@@ -172,11 +177,9 @@ export function toRow(item: ForYouItem, now: number): ForYouRow {
         box: item.box,
         comments,
         mission,
-        button: rowButton(item),
-        ...(item.peopleCard && {
-            peopleCard: true,
-            secondary: item.open && !item.answered ? consentChoices(item)?.no : undefined,
-        }),
+        button,
+        peopleCard: item.peopleCard,
+        secondary: button && (item.peopleCard || button.label === SHARE_DOC) ? consentChoices(item)?.no : undefined,
         muted: !item.open || item.spare || item.answered === true,
     };
 }
