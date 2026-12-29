@@ -84,6 +84,13 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
             payload: { body, ...payload },
         });
     };
+    if (variant === "dates") {
+        event("journal", "Quiet again.", { notice: { weight: "fold" }, sent_at: CHATS_DEMO_NOW - 86_400_000 + 1 });
+        event("journal", "Messages delivered.", { notice: { weight: "fold" } });
+        event("person:Priya", "Yesterday’s message.", { via: "user", sent_at: CHATS_DEMO_NOW - 86_400_000 });
+        event("user:Sam", "Today’s reply.");
+        return;
+    }
     if (view === "invited") {
         event("journal", "Sam wants to chat with you.", { notice: "chat.invited" });
         event("person:Sam", "Morning! Can we sort the launch examples today?", { via: "user" });

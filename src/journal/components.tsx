@@ -8198,14 +8198,18 @@ function Timeline({
     const timeline = useMemo(
         () =>
             [
-                ...visibleEvents.map((event) => ({ kind: "event" as const, timestamp: event.ts, event })),
+                ...visibleEvents.map((event) => ({
+                    kind: "event" as const,
+                    timestamp: people?.timestamp(event) ?? event.ts,
+                    event,
+                })),
                 ...state.pendingMessages.map((message) => ({
                     kind: "pending" as const,
                     timestamp: message.createdAt,
                     message,
                 })),
             ].sort((left, right) => left.timestamp - right.timestamp),
-        [visibleEvents, state.pendingMessages],
+        [visibleEvents, state.pendingMessages, people],
     );
     // One entry per element in the list: a day divider before the first row of each calendar day,
     // then the row. Windowing mounts a slice of these.
@@ -8217,11 +8221,11 @@ function Timeline({
             const previous = timeline[index - 1];
             const fold = item.kind === "event" && people?.folds(item.event);
             const last = out.at(-1);
-            if (fold && last?.kind === "quietFold") {
+            const newDay = !previous || !sameCalendarDay(item.timestamp, previous.timestamp);
+            if (fold && !newDay && last?.kind === "quietFold") {
                 last.events.push(item.event);
                 return;
             }
-            const newDay = !previous || !sameCalendarDay(item.timestamp, previous.timestamp);
             if (newDay) {
                 // Keyed by the day, not by its first row, so the key survives older rows of the same
                 // day arriving with "Load earlier messages".
@@ -9228,8 +9232,21 @@ function Timeline({
                                         </div>
                                     </div>
                                 </div>
-                                <span className="mj_SendingLabel">
-                                    {chatsSkin?.pendingMessageLabel(state.connection) ?? "Sending…"}
+                                <span
+                                    className="mj_SendingLabel"
+                                    role={people && message.errorMessage ? "alert" : undefined}
+                                >
+                                    {people
+                                        ? (message.errorMessage ?? "Awaiting confirmation…")
+                                        : (chatsSkin?.pendingMessageLabel(state.connection) ?? "Sending…")}
+                                    {people && (
+                                        <button
+                                            type="button"
+                                            onClick={() => void client.dismissAttachment(message.localId)}
+                                        >
+                                            Dismiss
+                                        </button>
+                                    )}
                                 </span>
                             </li>
                         );
@@ -9798,10 +9815,23 @@ function Composer({
             sendingConvos.current.delete(cid);
         }
     };
+    useEffect(() => {
+        if (!people || !convoId || body || sendingConvos.current.has(convoId)) return;
+        const refused = state.pendingMessages.find(
+            (message) => message.peopleDeviceId !== undefined && message.errorMessage,
+        );
+        if (!refused || refused.convoId !== convoId) return;
+        setBodyDraft(refused.body);
+        drafts.persist(convoId);
+        setTextError(refused.errorMessage);
+        if (drafts.durability(convoId) === "ok") void client.dismissAttachment(refused.localId);
+    }, [people, convoId, body, state.pendingMessages, sendingConvos, setBodyDraft, drafts, client]);
+
     // While the microphone is starting, a send would post the text alone and leave the note to follow
     // without it; once it records, the recording bar's stop-and-send is the one send, the text with it.
     const send = async (): Promise<void> => {
-        if (people?.disabledReason) return;
+        if (people?.disabledReason || people?.sendBlocked) return;
+        if (people) setTextError(undefined);
         const invalid = body.trim() && people?.validate(body);
         if (invalid) {
             setTextError(invalid);
@@ -10061,10 +10091,11 @@ function Composer({
                         {(body.trim() || (!people && tray.length > 0) || chatsSkin || people) && (
                             <button
                                 className="mj_ComposerSend"
+                                data-people-send-blocked={people?.sendBlocked ? "" : undefined}
                                 type="button"
                                 disabled={
                                     people
-                                        ? !!people.disabledReason || !body.trim()
+                                        ? !!people.disabledReason || people.sendBlocked || !body.trim()
                                         : trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
                                 }
                                 onClick={() => void send()}
@@ -10820,6 +10851,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     const selected = client.selectedConversation();
     const childMode = selected != null && isSubChat(selected);
+    const peopleChat = selected?.people_chat;
 
     // §10.11.E: Escape unwinds ONE layer at a time, outermost-last. Inner layers (source
     // viewer, upload/new-session modals, open menus) own their own Escape and close first;
@@ -10850,7 +10882,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useGoToNumberShortcut(client, !newShell);
     // Ctrl/⌘F finds in the conversation on screen; with none open the browser keeps the key.
     const chatOnScreen = Boolean(state.selectedConversationId) && !state.trackerView?.open && !state.opsView?.open;
-    useFindInChatShortcut(client, !newShell && Boolean(state.selectedConversationId) && !state.trackerView?.open);
+    useFindInChatShortcut(client, !newShell && chatOnScreen && !peopleChat);
     const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
     useShortcutCommand("showShortcuts", () => setShortcutSheetOpen(true));
     const showDestination = (destination: ShellDestination): void => {
@@ -10874,7 +10906,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             destination: showDestination,
             search: () => client.openSearch(),
             gotoNumber: () => client.openGoToNumber(),
-            findInChat: chatOnScreen ? () => client.openChatSearch() : undefined,
+            findInChat: chatOnScreen && !peopleChat ? () => client.openChatSearch() : undefined,
             searchAll: () => dispatchShortcutCommand("searchAllChats"),
             newSession: () => dispatchShortcutCommand("newSession"),
             jumpToMine: () => void client.jumpToLastOwnMessage(),
@@ -10893,7 +10925,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
     // ⇧⌘K: the slash palette, for a conversation with a composer on screen (Mac: the chat view's).
     const [paletteOpen, setPaletteOpen] = useState(false);
-    const peopleChat = selected?.people_chat;
     const composerConvo =
         state.selectedConversationId &&
         !state.trackerView?.open &&
@@ -11258,7 +11289,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
-                    {!peopleChat && !connectionInChat && (
+                    {!(connectionInChat || (peopleChat && chatOnScreen && !addressNotFound)) && (
                         <ConnectionBanner client={client} state={state} skin={chatsSkin} />
                     )}
                     <UpdatePrompt skin={chatsSkin} />

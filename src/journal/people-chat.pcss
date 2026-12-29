@@ -122,6 +122,10 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
+[data-look="new"] .mj_PeopleMessage .mj_EventTile_content .mj_MessageTimestamp {
+    margin-inline-start: var(--matron-space-3);
+}
+
 [data-look="new"] .mj_PeoplePeerServer,
 [data-look="new"] .mj_PeopleMessage .mj_SenderName time {
     color: var(--matron-text-secondary);
@@ -151,7 +155,8 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
 }
 
-[data-look="new"] [data-people-readonly] .mj_Composer_wrapper .mj_ComposerSend:disabled {
+[data-look="new"] [data-people-readonly] .mj_Composer_wrapper .mj_ComposerSend:disabled,
+[data-look="new"].mj_Composer_wrapper .mj_ComposerSend[data-people-send-blocked]:disabled {
     opacity: var(--matron-opacity-disabled-ratio);
 }
 

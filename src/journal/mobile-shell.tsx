@@ -38,6 +38,20 @@ export function connectionLabel(connection: ConnectionState): string {
  *  socket starts; neither should flash a warning. */
 export const CONNECTION_BANNER_DELAY_MS = 2_500;
 
+export function useConnectionWarning(connection: ClientState["connection"]): boolean {
+    const down = connection !== "online";
+    const [downLong, setDownLong] = useState(false);
+    useEffect(() => {
+        if (!down) {
+            setDownLong(false);
+            return;
+        }
+        const timer = window.setTimeout(() => setDownLong(true), CONNECTION_BANNER_DELAY_MS);
+        return () => window.clearTimeout(timer);
+    }, [down]);
+    return down && downLong;
+}
+
 export function ConnectionBanner({
     client,
     state,
@@ -48,17 +62,7 @@ export function ConnectionBanner({
     /** The new Chats look's chunk, when that look is on: the warning shows as its strip. */
     skin?: ChatsSkin;
 }): React.ReactElement | null {
-    const down = state.connection !== "online";
-    const [downLong, setDownLong] = useState(false);
-    useEffect(() => {
-        if (!down) {
-            setDownLong(false);
-            return;
-        }
-        const timer = window.setTimeout(() => setDownLong(true), CONNECTION_BANNER_DELAY_MS);
-        return () => window.clearTimeout(timer);
-    }, [down]);
-    if (!down || !downLong) return null;
+    if (!useConnectionWarning(state.connection)) return null;
     if (skin)
         return (
             <skin.ConnectionToast

@@ -8,6 +8,11 @@ Please see LICENSE files in the repository root for full details.
 import { JournalApiError } from "./api";
 import type { JournalEvent, PeopleChat } from "./types";
 
+export function peopleMessageTime(event: JournalEvent): number {
+    const sentAt = event.payload.sent_at;
+    return typeof sentAt === "number" && Number.isFinite(sentAt) && Math.abs(sentAt) <= 8.64e15 ? sentAt : event.ts;
+}
+
 export function peerOf(chat: PeopleChat): { name: string; address?: string } {
     return chat.people.find((person) => !person.me) ?? { name: "The other person" };
 }

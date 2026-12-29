@@ -11,6 +11,8 @@ import { JournalApi } from "./api";
 import type { MatronJournalClient } from "./client";
 import { HeaderShell } from "./components";
 import { dateTimeFormat } from "./date-format";
+import { formatFullTime, formatMessageTime } from "./room-sender";
+import { useConnectionWarning } from "./mobile-shell";
 import { DeviceSheet } from "./DevicesSettings";
 import { Icon, PromptPeopleGlyph } from "./icons";
 import { relativeAge } from "./new/chats/model";
@@ -25,6 +27,7 @@ import {
     peerOf,
     peerServer,
     peopleChatError,
+    peopleMessageTime,
     readersLine,
 } from "./people-chat-model";
 import type { ClientState, Conversation, JournalEvent, PeopleChat } from "./types";
@@ -35,6 +38,7 @@ type Action = "open" | "not_now" | "block" | "retry";
 export interface PeopleTimeline {
     chat: PeopleChat;
     emptyLabel?: string;
+    timestamp: typeof peopleMessageTime;
     visible: (event: JournalEvent) => boolean;
     folds: typeof foldsNotice;
     announce: (event: JournalEvent) => string | undefined;
@@ -45,6 +49,7 @@ export interface PeopleTimeline {
 export interface PeopleComposer {
     label: string;
     disabledReason?: string;
+    sendBlocked: boolean;
     validate: typeof checkPeopleChatText;
 }
 
@@ -160,7 +165,7 @@ export function PeopleSection({
     );
 }
 
-function PeopleMessage({ chat, event }: { chat: PeopleChat; event: JournalEvent }) {
+const PeopleMessage = React.memo(function PeopleMessage({ chat, event }: { chat: PeopleChat; event: JournalEvent }) {
     const body = typeof event.payload.body === "string" ? event.payload.body : "";
     if (event.sender === "journal") {
         return (
@@ -171,6 +176,7 @@ function PeopleMessage({ chat, event }: { chat: PeopleChat; event: JournalEvent 
     }
     const author = messageAuthor(chat, event);
     const self = author.mine && !author.agent;
+    const time = peopleMessageTime(event);
     const starter = author.mine === (chat.role === "starter");
     const server = !author.agent && !self ? peerServer(chat) : undefined;
     return (
@@ -192,23 +198,26 @@ function PeopleMessage({ chat, event }: { chat: PeopleChat; event: JournalEvent 
                         </span>
                     )}
                     {server && <span className="mj_PeoplePeerServer">{server}</span>}
-                    <time>
-                        {dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(
-                            typeof event.payload.sent_at === "number" && Number.isFinite(event.payload.sent_at)
-                                ? event.payload.sent_at
-                                : event.ts,
-                        )}
-                    </time>
+                    <time dateTime={new Date(time).toISOString()}>{formatMessageTime(time)}</time>
                 </span>
             )}
             <div className="mj_EventTile_line">
                 <div className="mj_TextBody mj_EventTile_content" dir="auto">
                     {body}
+                    {self && (
+                        <time
+                            className="mj_MessageTimestamp"
+                            dateTime={new Date(time).toISOString()}
+                            title={formatFullTime(time)}
+                        >
+                            {formatMessageTime(time)}
+                        </time>
+                    )}
                 </div>
             </div>
         </li>
     );
-}
+});
 
 function Updates({ events, expanded }: { events: JournalEvent[]; expanded: boolean }) {
     return (
@@ -264,12 +273,13 @@ export function PeopleScreen({
         actionError && (actionError.chat === chat || actionError.failure.message === expiredPeopleInvite)
             ? actionError.failure
             : undefined;
-    const [response, setResponse] = useState<{ before: PeopleChat; after: PeopleChat }>();
+    const [response, setResponse] = useState<{ before: PeopleChat; after: PeopleChat; action: Action }>();
     const header = useRef<HTMLElement>(null);
     const current = response?.before === chat ? response.after : chat;
     const peer = peerOf(current);
     const online = state.connection === "online";
-    const off = online && !state.peopleChatEnabled;
+    const disconnected = useConnectionWarning(state.connection);
+    const off = state.peopleChatEnabled === false || (online && !state.peopleChatEnabled);
     const invited = current.state === "invited";
     const retry = current.state === "not_delivered" || (current.state === "open" && current.undelivered);
     const ended = current.state === "ended";
@@ -302,7 +312,7 @@ export function PeopleScreen({
             if (client.getSnapshot().session !== session) return;
             const result = JSON.parse(new TextDecoder().decode(response.body)) as { people_chat?: PeopleChat };
             if (result.people_chat?.id !== current.id) throw new Error("Missing people chat in response");
-            setResponse({ before: chat, after: result.people_chat });
+            setResponse({ before: chat, after: result.people_chat, action });
             header.current?.focus({ preventScroll: true });
         } catch (error) {
             setFailure({ chat, failure: peopleChatError(error, peer.name) });
@@ -312,10 +322,17 @@ export function PeopleScreen({
             setConfirm(false);
         }
     };
+    const stillUndelivered =
+        response?.action === "retry" &&
+        retry &&
+        (response.after.state === "not_delivered" || response.after.undelivered);
+    const deliveryPrefix = stillUndelivered ? "Still not delivered. " : "";
     const status = off
         ? switchedOff
-        : !online
-          ? "You’re offline. You can read messages already loaded."
+        : disconnected
+          ? state.connection === "offline"
+              ? "You’re offline. You can read messages already loaded."
+              : "Reconnecting…"
           : failure?.readOnly
             ? failure.message
             : expired
@@ -325,31 +342,29 @@ export function PeopleScreen({
                 : invited
                   ? current.hidden
                       ? `You can open the chat with ${peer.name} any time.`
-                      : `${peer.name} wants to chat with you.`
+                      : `${peer.name} wants to chat with you. Your agent stays out unless you ask it.`
                   : current.state === "waiting"
                     ? `Waiting for ${peer.name} to open the chat.`
                     : current.state === "not_delivered"
-                      ? `${peer.name}'s Matron can't take people chats yet.`
+                      ? `${deliveryPrefix}${peer.name}'s Matron can't take people chats yet.`
                       : retry
-                        ? `Some messages haven’t reached ${peer.name} yet.`
+                        ? `${deliveryPrefix}Some messages haven’t reached ${peer.name} yet.`
                         : undefined;
     const cooldown =
         failure?.cooldown || (ended && state.events.some((event) => noticeKind(event) === "chat.cooldown"));
     const disabledReason = off
         ? "People chats are turned off"
-        : !online
-          ? "You’re offline"
-          : cooldown
-            ? "You can ask again tomorrow"
-            : expired || failure?.message === expiredPeopleInvite
-              ? "Invite expired"
-              : ended
-                ? "Chat ended"
-                : failure?.readOnly
-                  ? "Chat unavailable"
-                  : busy
-                    ? "Please wait…"
-                    : undefined;
+        : cooldown
+          ? "You can ask again tomorrow"
+          : expired || failure?.message === expiredPeopleInvite
+            ? "Invite expired"
+            : ended
+              ? "Chat ended"
+              : failure?.readOnly
+                ? "Chat unavailable"
+                : busy
+                  ? "Please wait…"
+                  : undefined;
     const label = `Message ${peer.name}`;
     const address = peer.address && peer.address !== peer.name ? peer.address : undefined;
     const participants = current.agents.length
@@ -358,6 +373,7 @@ export function PeopleScreen({
     const timeline = useMemo<PeopleTimeline>(
         () => ({
             chat: current,
+            timestamp: peopleMessageTime,
             emptyLabel: current.state === "open" ? "No messages yet." : undefined,
             visible: (event) => visible(event) && !(invited && noticeKind(event) === "chat.invited"),
             folds: foldsNotice,
@@ -447,6 +463,6 @@ export function PeopleScreen({
             )}
         </>,
         timeline,
-        { label, disabledReason, validate: checkPeopleChatText },
+        { label, disabledReason, sendBlocked: !online, validate: checkPeopleChatText },
     );
 }

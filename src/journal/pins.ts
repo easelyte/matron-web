@@ -188,11 +188,12 @@ export function pinChooserView(
     query: string,
     box: string | null,
 ): { boxes: PinChooserBox[]; box: string | null; conversations: Conversation[] } {
-    const all = pinChooserBoxes(candidates, roster);
+    const sessions = candidates.filter((row) => row.chat_kind !== "people" && !row.people_chat);
+    const all = pinChooserBoxes(sessions, roster);
     const boxes = all.length >= 2 ? all : [];
     const active = box !== null && boxes.some((option) => option.name === box) ? box : null;
     const normalized = query.trim().toLocaleLowerCase();
-    const conversations = candidates.filter(
+    const conversations = sessions.filter(
         (conversation) =>
             (active === null || boxName(conversation, roster) === active) &&
             (!normalized || conversationTitle(conversation).toLocaleLowerCase().includes(normalized)),

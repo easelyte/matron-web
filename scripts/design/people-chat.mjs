@@ -34,7 +34,6 @@ const disabledReasons = {
     ended: "Chat ended",
     cooldown: "You can ask again tomorrow",
     "switched-off": "People chats are turned off",
-    offline: "You’re offline",
 };
 
 function styles(locator, ...properties) {
@@ -117,6 +116,10 @@ try {
                 const headerBounds = await page.locator(".mj_ChatHeader").boundingBox();
                 assert.ok(titleBounds.x - headerBounds.x < 120, `${width} ${variant}: title near leading edge`);
                 const chat = page.locator(".mj_ChatView_body");
+                if (variant === "offline") {
+                    await chat.getByText(/^You’re offline/).waitFor();
+                    assert.ok(await chat.getByRole("button", { name: "Send message" }).isDisabled());
+                }
                 assert.ok((await chat.innerText()).includes(copy), variant);
                 const composer = chat.getByRole("textbox", { name: /^Message (Sam|Priya)$/ });
                 const reason = disabledReasons[variant];
@@ -176,10 +179,12 @@ try {
                     await page.keyboard.press("Control+Shift+k");
                     assert.equal(await page.getByRole("listbox", { name: "Commands" }).count(), 0);
                     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-                    await chat.locator("textarea:disabled").waitFor();
+                    await chat.locator("button.mj_ComposerSend:disabled").waitFor();
+                    assert.equal(await composer.isDisabled(), false);
+                    assert.equal(await chat.getByText(/^You’re offline/).count(), 0);
                     assert.equal(await composer.inputValue(), "/compact");
                     await page.evaluate(() => window.dispatchEvent(new Event("online")));
-                    await chat.locator("textarea:not(:disabled)").waitFor();
+                    await chat.locator("button.mj_ComposerSend:not(:disabled)").waitFor();
                     assert.equal(await composer.inputValue(), "/compact");
                     assert.equal(await send.isDisabled(), false);
                 }
@@ -233,14 +238,17 @@ try {
                     await checkActions(chat.locator(".mj_PeopleBanner"), width === 390, false);
                 }
                 if (variant === "not_delivered") {
+                    let retried = false;
                     await page.route("**/people-chats/pr_person-chat/retry", async (route) => {
                         assert.equal(route.request().method(), "POST");
+                        const state = retried ? "waiting" : "not_delivered";
+                        retried = true;
                         await route.fulfill({
                             json: {
                                 people_chat: {
                                     id: "pr_person-chat",
                                     convo_id: "person-chat",
-                                    state: "waiting",
+                                    state,
                                     role: "starter",
                                     people: [
                                         { name: "Sam", me: true },
@@ -252,6 +260,8 @@ try {
                             },
                         });
                     });
+                    await chat.getByRole("button", { name: "Retry" }).click();
+                    await chat.getByText(/^Still not delivered/).waitFor();
                     await chat.getByRole("button", { name: "Retry" }).click();
                     await chat.getByText("Waiting for Priya to open the chat.").waitFor();
                 }
@@ -308,6 +318,21 @@ try {
         assert.equal(await developer.page.getByText("Queued messages delivered.", { exact: true }).isVisible(), true);
     } finally {
         await developer.context.close();
+    }
+
+    const dates = await visit(390, "light", "dates");
+    try {
+        const transcript = dates.page.locator(".mj_ChatView_messageList");
+        await transcript.locator(".mj_PeopleUpdates").first().waitFor();
+        assert.equal(await transcript.locator(".mj_DateDivider").count(), 2);
+        assert.equal(await transcript.locator(".mj_PeopleUpdates").count(), 2);
+        assert.equal(
+            await transcript.locator("[data-event-id='3'] time").getAttribute("datetime"),
+            "2026-06-09T10:42:00.000Z",
+        );
+        assert.ok(await transcript.locator(".mj_PeopleMessage[data-self='true'] time").isVisible());
+    } finally {
+        await dates.context.close();
     }
 
     const legacy = await visit(1440, "light", "absent");
