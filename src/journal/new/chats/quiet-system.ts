@@ -369,6 +369,71 @@ function quietBackgroundCut(event: JournalEvent): boolean {
 
 type PromptAnswers = ReadonlyMap<string, { choice?: string }>;
 
+const commandLabels: Readonly<Record<string, readonly [string, string]>> = {
+    restart: ["Chat restarted", "Restarting this chat…"],
+    compact: ["Chat compacted", "Compacting this chat…"],
+    resume: ["Chat resumed", "Resuming this chat…"],
+};
+
+/** A null entry omits progress once a matching confirmation arrives. */
+function commandReplies(all: readonly JournalEvent[], username?: string) {
+    const active = new Map<string, { kind: string; progress: number[] }>();
+    const replies = new Map<number, JournalEvent | null>();
+    for (const event of all) {
+        const { convo_id, seq, type, payload } = event;
+        if (
+            ![
+                "text",
+                "image",
+                "file",
+                "prompt",
+                "prompt_reply",
+                "item",
+                "routine",
+                "reminder",
+                "spawn_outcome",
+            ].includes(type)
+        )
+            continue;
+        const body = asString(payload.body);
+        if (isOperatorEvent(event)) {
+            const kind =
+                type === "text" && /^[!/](restart|compact|resume)(?:\s|$)/i.exec(body.trim())?.[1].toLowerCase();
+            if (kind && (!username || event.sender === `user:${username}`))
+                active.set(convo_id, { kind, progress: [] });
+            else active.delete(convo_id);
+            continue;
+        }
+        const command = active.get(convo_id);
+        if (!command) continue;
+        const { kind } = command;
+        const notice = agentNotice(event);
+        const restarting =
+            type === "text" &&
+            !notice &&
+            kind === "restart" &&
+            /^🔄\s*Restarting (?:this chat|(?:Claude Code|Codex) session)\.\.\.$/u.test(body.trim());
+        const otherCause = notice?.restart_event || notice?.resume_cause || payload.turn_causes || payload.message_ref;
+        if ((!restarting && notice?.kind !== kind) || otherCause || quietNoticeFailure(event)) {
+            active.delete(convo_id);
+            continue;
+        }
+        const progress = restarting || notice?.compact_event === "compacting" || notice?.resume_event === "resuming";
+        const mode = / · (?:🛡️?|⚠️?) (auto permissions|permissions bypassed)\.?$/mu.exec(body)?.[1];
+        const summary = commandLabels[kind][progress ? 1 : 0] + (mode ? ` · ${mode}` : "");
+        replies.set(seq, {
+            ...event,
+            payload: { ...payload, quietStandalone: true, notice: { ...notice, kind, summary } },
+        });
+        if (progress) command.progress.push(seq);
+        else {
+            for (const seq of command.progress) replies.set(seq, null);
+            command.progress.length = 0;
+        }
+    }
+    return replies;
+}
+
 function permissionFolds(all: readonly JournalEvent[], answered?: PromptAnswers) {
     const prompts = new Set<string>();
     const labels = new Map<string, string>();
@@ -414,9 +479,11 @@ function foldBackground(
     cutBackground: boolean,
     all: readonly JournalEvent[],
     answered?: PromptAnswers,
+    username?: string,
 ) {
     const housekeepingState = cutBackground ? pendingHousekeeping(all) : undefined;
     const permissions = cutBackground ? permissionFolds(all, answered) : undefined;
+    const replies = cutBackground ? commandReplies(all, username) : undefined;
     const events: JournalEvent[] = [];
     const folded = new Map<number, JournalEvent[]>();
     let run: JournalEvent[] | undefined;
@@ -441,6 +508,13 @@ function foldBackground(
         const savedMemory = cutBackground && event.type === "memory" && event.payload.action === "saved";
         // The Coordinator still reads a cut notice to classify the following reply on older bridges.
         const foldByDefault = shouldFold(event);
+        const commandReply = replies?.get(seq);
+        if (commandReply === null) continue;
+        if (commandReply) {
+            run = undefined;
+            events.push(commandReply);
+            continue;
+        }
         const foldNotice = cutBackground && foldsBridgeNotice(event);
         const failure = cutBackground && quietNoticeFailure(event, true);
         const fold =
@@ -509,6 +583,7 @@ export function chatQuiet(
     transcript: readonly JournalEvent[],
     all: readonly JournalEvent[] = transcript,
     answered?: PromptAnswers,
+    username?: string,
 ) {
     return foldBackground(
         transcript,
@@ -523,6 +598,7 @@ export function chatQuiet(
         true,
         all,
         answered,
+        username,
     );
 }
 
@@ -579,7 +655,7 @@ export function coordinatorQuiet(
             needsUser(event, undefined, cutBackground)
         );
     };
-    return foldBackground(transcript, shouldFold, cutBackground, all, answered);
+    return foldBackground(transcript, shouldFold, cutBackground, all, answered, username);
 }
 
 /**

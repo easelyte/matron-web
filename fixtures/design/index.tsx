@@ -1590,6 +1590,26 @@ function mountChats(): void {
                         ? longThread()
                         : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
                     : [],
+        ...(params.has("commandReply")
+            ? {
+                  events: [
+                      { body: "!restart --auto" },
+                      { body: "🔄 Restarting this chat...", from: "assistant" },
+                      {
+                          body: "Claude Code session restarted.\nSession: 12345678...\nWorkdir: /example/demo · 🛡 auto permissions",
+                          from: "assistant",
+                          notice: { kind: "restart", icon: "🔄", summary: "Claude Code session restarted." },
+                      },
+                  ].map((payload, i) => ({
+                      seq: i + 1,
+                      convo_id: selected,
+                      ts: CHATS_DEMO_NOW + i * 1000,
+                      sender: i === 0 ? `user:${SESSION.username}` : "agent:alice",
+                      type: "text",
+                      payload,
+                  })),
+              }
+            : {}),
         ...(params.has("olMarkers")
             ? {
                   events: [
