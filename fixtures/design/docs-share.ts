@@ -1,0 +1,253 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import type { MatronJournalClient } from "../../src/journal/client";
+import type { ClientState, ServerFrame, Session, TrackerItem } from "../../src/journal/types";
+import type { Anchor } from "../../src/journal/new/docs/share-anchor";
+import type { Received, ShareCard, Thread } from "../../src/journal/new/docs/share-api";
+import { packing } from "./docs";
+
+const shareId = "share-packing";
+const cardId = "it_doc_comment";
+const ownerPath = "/docs/packing/sharing";
+const receivedPath = "/docs/shared-with-me/" + shareId;
+const cardPath = "/docs/share-cards/" + cardId;
+const passage = "Put the beach bag in the boot.";
+
+export function installDocsShare(client: MatronJournalClient, account: Session, mode: string, now: number) {
+    const recipient = mode.startsWith("received");
+    let shared = mode === "shared" || mode === "owner-card" || recipient;
+    let ended = false;
+    let seen = false;
+    let revision = 1;
+    let fail = false;
+    let failedKey: string | undefined;
+    let readStatus = 0;
+    let hold: (() => void) | undefined;
+    let holdNext = false;
+    const threads: Thread[] = [
+        {
+            id: "thread-bag",
+            state: "open",
+            author: "recipient",
+            anchor: { quote: passage, occurrence: 1, occurrences: 1 },
+            comments: [
+                {
+                    id: "comment-priya",
+                    author: "recipient",
+                    mine: recipient,
+                    text: "Can we load it last? We’ll stop for a swim before check-in.",
+                    created_at: now - 60_000,
+                },
+                {
+                    id: "comment-alex",
+                    author: "owner",
+                    mine: !recipient,
+                    text: "Good idea. I’ll leave it by the door.",
+                    created_at: now,
+                },
+            ],
+        },
+        {
+            id: "thread-window",
+            state: "resolved",
+            author: "owner",
+            anchor: { quote: "Leave the window open", occurrence: 1, occurrences: 1 },
+            comments: [
+                {
+                    id: "comment-window",
+                    author: "owner",
+                    mine: !recipient,
+                    text: "Updated the checklist.",
+                    created_at: now,
+                },
+            ],
+        },
+    ];
+    const internal = client as unknown as {
+        patch: (state: Partial<ClientState>) => void;
+        handleFrame: (frame: ServerFrame) => Promise<void>;
+    };
+    const contact = (name: string) => ({
+        id: "ct_" + name.toLowerCase(),
+        address: name.toLowerCase(),
+        display_name: name,
+        peer_user: name.toLowerCase(),
+        state: "active" as const,
+    });
+    client.listContacts = async () => [contact(recipient ? "Alex" : "Priya"), contact("Sam")];
+    client.listContactInvites = async () => [];
+    client.selectConversation = async (id) => {
+        internal.patch({ selectedConversationId: id, trackerView: undefined, events: [] });
+    };
+    const alert: ShareCard = {
+        id: cardId,
+        share_id: shareId,
+        doc_id: recipient ? undefined : "packing",
+        thread_id: "thread-bag",
+        title: `${recipient ? "Alex" : "Priya"} commented on Packing plan`,
+        alert_revision: 1,
+        unread: true,
+    };
+    const item = {
+        id: cardId,
+        num: 1,
+        title: "Document comment",
+        body: "",
+        kind: "notice",
+        state: "open",
+        awaiting: "user",
+        created_at: now,
+        updated_at: now,
+        consent: "doc_share",
+        comment_count: 0,
+        labels: [],
+    } as unknown as TrackerItem;
+    client.loadInbox = async () => internal.patch({ inboxItems: shared && !seen ? [item] : [] });
+    client.sendMessage = async (text) => {
+        window.dispatchEvent(new CustomEvent("fixture-doc-share-sent", { detail: text }));
+        return true;
+    };
+    const live = (op: "changed" | "ended") => {
+        void internal.handleFrame({
+            kind: "docs_share",
+            op,
+            share_id: shareId,
+            revision: ++revision,
+            doc_id: recipient ? undefined : "packing",
+        });
+    };
+    window.addEventListener("fixture-doc-share", (event) => {
+        const action = (event as CustomEvent<string>).detail;
+        if (action === "end" || action === "missing") {
+            shared = false;
+            ended = true;
+            if (action === "end") live("ended");
+        } else if (action === "fail-comment") fail = true;
+        else if (action === "fail-read") readStatus = 503;
+        else if (action === "restore-read") readStatus = 0;
+        else if (action === "hold") holdNext = true;
+        else if (action === "release") hold?.();
+        else if (action === "flag-off") internal.patch({ docsShareEnabled: false });
+        else if (action === "reconnect") void internal.handleFrame({ kind: "docs_share", op: "refresh" });
+    });
+    const fetch = window.fetch.bind(window);
+    const headers = { "Cache-Control": "private, no-store" };
+    const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
+    const empty = () => new Response(null, { status: 204, headers });
+    const missing = () => json({ error: "not_found" }, 404);
+    function summary(): Omit<Received, "markdown" | "threads"> {
+        return {
+            share_id: shareId,
+            title: "Packing plan",
+            version: 2,
+            updated_at: now - 60_000,
+            owner_label: "Alex",
+            revision,
+        };
+    }
+    function owner(url: URL) {
+        const { title, version, updated_at } = summary();
+        return {
+            title,
+            version,
+            updated_at,
+            markdown: packing,
+            share: shared ? { share_id: shareId, contact_id: "ct_priya", recipient_label: "Priya", revision } : null,
+            thread_share_id: shared || ended ? shareId : null,
+            revision,
+            threads: shared || ended || url.searchParams.has("archive") ? threads : [],
+            archives: ended ? [{ share_id: shareId, ended_at: now, revision }] : [],
+            next_cursor: null,
+        };
+    }
+    window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
+        if (url.origin !== account.serverUrl) return fetch(input, init);
+        if (["/notify", "/coordinator"].includes(url.pathname)) return json({});
+        const path = url.pathname;
+        const method = init?.method ?? "GET";
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+        if (path === "/docs/packing/share" && method === "POST") {
+            shared = true;
+            live("changed");
+            return json({ share_id: shareId, revision }, 201);
+        }
+        if (path === "/docs/packing/share/" + shareId && method === "DELETE") {
+            shared = false;
+            ended = true;
+            live("ended");
+            return empty();
+        }
+        if (path === cardPath) {
+            if (!shared) return missing();
+            if (method === "PATCH") {
+                seen = true;
+                return empty();
+            }
+            return json({ ...alert, unread: !seen });
+        }
+        if (path === "/docs/shared-with-me") return json({ shares: shared ? [summary()] : [], next_cursor: null });
+        if (path === ownerPath) return json(owner(url));
+        if (path === receivedPath) {
+            if (!shared) return missing();
+            if (readStatus) return json({}, readStatus);
+            const response = json({ ...summary(), markdown: packing, threads });
+            if (holdNext) {
+                holdNext = false;
+                await new Promise<void>((resolve) => {
+                    hold = resolve;
+                });
+            }
+            return response;
+        }
+        const match = /\/threads(?:\/([^/]+))?(?:\/comments(?:\/([^/]+))?)?$/.exec(path);
+        if (match && (path.startsWith(ownerPath) || path.startsWith(receivedPath))) {
+            if (!shared) return missing();
+            if (method === "POST" && fail) {
+                fail = false;
+                failedKey = body.mutation_key;
+                return json({}, 503);
+            }
+            if (failedKey && method === "POST") {
+                if (body.mutation_key !== failedKey) return json({ error: "mutation_key_reused" }, 409);
+                failedKey = undefined;
+            }
+            const author = recipient ? "recipient" : "owner";
+            const comment = { id: crypto.randomUUID(), text: body.text, author, mine: true, created_at: now } as const;
+            let thread = threads.find(({ id }) => id === match[1]);
+            if (method === "POST" && !match[1]) {
+                thread = {
+                    id: crypto.randomUUID(),
+                    anchor: body.anchor as Anchor,
+                    state: "open",
+                    author,
+                    comments: [],
+                };
+                threads.push(thread);
+            }
+            if (!thread) return missing();
+            if (method === "POST") thread.comments.push(comment);
+            if (method === "PATCH") thread.state = body.state;
+            if (method === "DELETE") {
+                const deleted = thread.comments.find(({ id }) => id === match[2]);
+                if (deleted) deleted.text = null;
+                if (thread.comments.every(({ text }) => text === null)) threads.splice(threads.indexOf(thread), 1);
+            }
+            live("changed");
+            return json({ thread_id: thread.id, comment_id: comment.id, revision }, method === "POST" ? 201 : 200);
+        }
+        return fetch(input, init);
+    };
+    return {
+        docsShareEnabled: mode !== "off",
+        inboxItems: shared ? [item] : [],
+        ...(mode === "received-card" || mode === "owner-card"
+            ? { trackerView: { open: true, view: "inbox" as const } }
+            : {}),
+    };
+}

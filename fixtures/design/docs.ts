@@ -16,7 +16,7 @@ One week by the sea. Keep the things we’ll use on the drive within reach.
 ## In the car
 
 Pack the car the night before. `;
-const packing = `${start}Put the beach bag in the boot.
+export const packing = `${start}Put the beach bag in the boot.
 
 ## For the beach
 

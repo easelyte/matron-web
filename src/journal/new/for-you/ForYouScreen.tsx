@@ -66,6 +66,7 @@ export interface ForYouScreenProps {
     /** The selected item's detail, shown beside the list (wide) or instead of it (narrow). */
     detail?: React.ReactNode;
     needsYouBanner?: React.ReactNode;
+    renderShareCard?: (id: string) => React.ReactNode;
     onOpen: (num: number) => void;
     onAnswer: (num: number, label: string) => void;
     onMenu: (num: number, action: RowMenuAction, label?: string) => void;
@@ -262,6 +263,7 @@ export function ForYouScreen({
     initialQuery = "",
     detail,
     needsYouBanner,
+    renderShareCard,
     onOpen,
     onAnswer,
     onMenu,
@@ -431,19 +433,23 @@ export function ForYouScreen({
                         <Empty tab={tab} searching={deferredQuery.trim() !== ""} />
                     ) : (
                         <ul className="mn_FyRows" role="list">
-                            {rows.map(({ item, row }) => (
-                                <Row
-                                    key={row.num}
-                                    item={item}
-                                    row={row}
-                                    selected={row.num === selectedNum}
-                                    busy={busy?.has(row.num) ?? false}
-                                    onOpen={onOpen}
-                                    onAnswer={onAnswer}
-                                    onContextMenu={openMenu}
-                                    press={press}
-                                />
-                            ))}
+                            {rows.map(({ item, row }) =>
+                                item.shareCardId && renderShareCard ? (
+                                    <React.Fragment key={row.num}>{renderShareCard(item.shareCardId)}</React.Fragment>
+                                ) : (
+                                    <Row
+                                        key={row.num}
+                                        item={item}
+                                        row={row}
+                                        selected={row.num === selectedNum}
+                                        busy={busy?.has(row.num) ?? false}
+                                        onOpen={onOpen}
+                                        onAnswer={onAnswer}
+                                        onContextMenu={openMenu}
+                                        press={press}
+                                    />
+                                ),
+                            )}
                         </ul>
                     )}
                 </section>

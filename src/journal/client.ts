@@ -5921,6 +5921,7 @@ export class MatronJournalClient {
             for (let page = 0; ; page += 1) {
                 const { items, next_cursor } = await api.items({
                     state: "open",
+                    docsShare: this.state.docsShareEnabled,
                     limit: OPEN_ITEMS_PAGE,
                     ...(cursor ? { cursor } : {}),
                 });
@@ -6604,7 +6605,10 @@ export class MatronJournalClient {
         const prior = this.state.inboxDone;
         this.patch({ inboxDone: { items: prior?.items ?? [], nextCursor: prior?.nextCursor ?? null, loading: true } });
         try {
-            const { items, next_cursor } = await api.items(INBOX_DONE_FILTER);
+            const { items, next_cursor } = await api.items({
+                ...INBOX_DONE_FILTER,
+                docsShare: this.state.docsShareEnabled,
+            });
             if (this.api !== api || this.trackerInboxDoneGen !== gen) return;
             const fresh = new Set(items.map((item) => item.id));
             const open = new Set((this.state.inboxItems ?? []).filter((item) => !inDone(item)).map((item) => item.id));
@@ -6650,7 +6654,11 @@ export class MatronJournalClient {
         const gen = ++this.trackerInboxDoneGen;
         this.patch({ inboxDone: { ...done, loading: true, error: undefined } });
         try {
-            const { items, next_cursor } = await api.items({ ...INBOX_DONE_FILTER, cursor: done.nextCursor });
+            const { items, next_cursor } = await api.items({
+                ...INBOX_DONE_FILTER,
+                docsShare: this.state.docsShareEnabled,
+                cursor: done.nextCursor,
+            });
             if (this.api !== api || this.trackerInboxDoneGen !== gen) return;
             // The rows in state now, not the ones from before the request: a row reopened while
             // it was in flight has been dropped from them and must stay dropped.
@@ -7941,6 +7949,8 @@ export class MatronJournalClient {
         if (hello && peopleChatEnabled !== this.state.peopleChatEnabled) this.patch({ peopleChatEnabled });
         const docsEnabled = hello?.features?.docs === true;
         if (docsEnabled !== Boolean(this.state.docsEnabled)) this.patch({ docsEnabled });
+        const docsShareEnabled = hello?.features?.docs_share_v1 === true;
+        if (docsShareEnabled !== Boolean(this.state.docsShareEnabled)) this.patch({ docsShareEnabled });
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));

@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { createContext } from "react";
+import type { MatronJournalClient } from "../../client";
 import type { Session } from "../../types";
 import type { DocsSource, DocSummary } from "./source";
 /** The harness supplies a source here. Production negotiates support on the socket. */
@@ -23,6 +24,7 @@ export interface ChatDocs {
     conversationId: string;
     source: DocsSource;
     account: Session;
+    shareClient?: MatronJournalClient;
     ui: typeof import("./entrances");
     Panel: typeof import("./panel").default;
     agent: string;

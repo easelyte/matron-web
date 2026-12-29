@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { clampToViewport } from "./context-menu";
 import { ReplyIcon } from "./reply-icon";
 import "./quote-reply.pcss";
@@ -16,12 +16,14 @@ export function SelectionChip({
     label,
     action,
     onClick,
+    extra,
 }: {
     selection: { left: number; top: number; below: boolean };
     newLook: boolean;
     label: string;
     action: string;
-    onClick: () => void;
+    onClick?: () => void;
+    extra?: { label: string; icon: ReactNode; onClick: () => void };
 }) {
     const selectionRef = useRef<HTMLDivElement>(null);
     // Keep the button on screen once its width is known.
@@ -50,17 +52,31 @@ export function SelectionChip({
             role="toolbar"
             aria-label="Selected text"
         >
-            <button
-                type="button"
-                className="mj_ConversationMenu_item"
-                aria-label={label}
-                onPointerDown={(pointer) => pointer.preventDefault()}
-                onMouseDown={(mouse) => mouse.preventDefault()}
-                onClick={onClick}
-            >
-                <ReplyIcon aria-hidden />
-                <span>{action}</span>
-            </button>
+            {extra && (
+                <button
+                    type="button"
+                    className="mj_ConversationMenu_item"
+                    onPointerDown={(event) => event.preventDefault()}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={extra.onClick}
+                >
+                    {extra.icon}
+                    <span>{extra.label}</span>
+                </button>
+            )}
+            {onClick && (
+                <button
+                    type="button"
+                    className="mj_ConversationMenu_item"
+                    aria-label={label}
+                    onPointerDown={(pointer) => pointer.preventDefault()}
+                    onMouseDown={(mouse) => mouse.preventDefault()}
+                    onClick={onClick}
+                >
+                    <ReplyIcon aria-hidden />
+                    <span>{action}</span>
+                </button>
+            )}
         </div>
     );
 }

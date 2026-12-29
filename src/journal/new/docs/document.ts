@@ -46,7 +46,7 @@ export function markdownFile({ title, markdown }: Pick<DocVersion, "title" | "ma
     return { filename, body: first === clean ? markdown : `# ${clean}\n\n${markdown}` };
 }
 
-export function downloadDocument(doc: DocVersion) {
+export function downloadDocument(doc: Pick<DocVersion, "title" | "markdown">) {
     const { filename, body } = markdownFile(doc);
     const url = URL.createObjectURL(new Blob([body], { type: "text/markdown;charset=utf-8" }));
     const link = document.createElement("a");
@@ -57,5 +57,9 @@ export function downloadDocument(doc: DocVersion) {
     link.click();
     link.remove();
     // Safari consumes the object URL asynchronously.
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const timer = setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return () => {
+        clearTimeout(timer);
+        URL.revokeObjectURL(url);
+    };
 }

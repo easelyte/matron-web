@@ -159,6 +159,23 @@ export default (_environment, arguments_) => {
                         name: "pdf-viewer",
                         enforce: true,
                     },
+                    // The document panel, received reader and alert cards share their data
+                    // readers. Keep their common modules and styles out of the entry.
+                    docsShareCommon: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:SharedDocument\.tsx|share-(?:api|read|view)\.ts|docs-(?:panel|share)\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
+                    // Both document readers and chat quote controls use these.
+                    quoteCommon: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/](?:quote-lists\.ts|SelectionChip\.tsx|quote-reply\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
                     // The row menu and new chat skin both copy messages. Load one serializer
                     // with either UI so a clipboard write can start immediately on click. Share
                     // the Reply glyph between the row menu, reply card and chat skin too.
@@ -243,7 +260,7 @@ export default (_environment, arguments_) => {
                     // Chat and Sharing both render People cards, including the handover card.
                     peopleShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|handover-card\.tsx|people-card\.tsx|new[\\/]people[\\/]people\.pcss)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|people-chat\.pcss|people-portrait\.tsx|handover-card\.tsx|people-card\.tsx|new[\\/]people[\\/]people\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,

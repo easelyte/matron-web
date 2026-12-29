@@ -1,0 +1,190 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { useLayoutEffect, useRef, useState } from "react";
+import type { MatronJournalClient } from "../../client";
+import { formatClockTime } from "../../date-format";
+import type { Session } from "../../types";
+import { Sheet } from "../primitives/primitives";
+import { downloadDocument } from "./document";
+import { ShareComments } from "./ShareComments";
+import { cardsRoot, docPath, receivedPath, type OwnerSharing, type Received, type ShareCard } from "./share-api";
+import { shareRevision, useShareView } from "./share-view";
+import "./docs-panel.pcss";
+
+export interface SharedTarget {
+    shareId: string;
+    docId?: string;
+    threadId?: string;
+    card?: ShareCard;
+}
+
+export default function SharedDocument({
+    client,
+    account,
+    target,
+    close,
+    onChat,
+}: {
+    client: MatronJournalClient;
+    account: Session;
+    target: SharedTarget;
+    close: () => void;
+    onChat?: () => void;
+}) {
+    const { shareId, docId, threadId, card } = target;
+    const path = docId ? docPath(docId) + "/sharing" : receivedPath(shareId);
+    const [archive, setArchive] = useState(false);
+    const view = useShareView<Received | OwnerSharing>(
+        client,
+        account,
+        path + (archive ? "?archive=" + encodeURIComponent(shareId) : ""),
+        docId
+            ? {
+                  docId,
+                  accept(value) {
+                      if (!("share" in value) || !value.share) return true;
+                      const known = shareRevision(account, value.share.share_id);
+                      return !known || (!known.ended && value.share.revision >= known.revision);
+                  },
+              }
+            : {
+                  shareId,
+                  onEnd() {
+                      document.getSelection()?.removeAllRanges();
+                      revoke.current?.();
+                      revoke.current = undefined;
+                      download.current = undefined;
+                  },
+              },
+    );
+    const value = view.state.value;
+    const revoke = useRef<(() => void) | undefined>(undefined);
+    const download = useRef<Received | OwnerSharing | undefined>(undefined);
+    useLayoutEffect(() => () => revoke.current?.(), []);
+    useLayoutEffect(() => {
+        if (!download.current || (!view.state.stale && download.current === value)) return;
+        download.current = undefined;
+        if (!value || view.state.stale) return;
+        revoke.current?.();
+        revoke.current = downloadDocument(value);
+    }, [value, view.state.stale]);
+    useLayoutEffect(() => {
+        if (!docId || archive || !value || !("share" in value)) return;
+        if (value.thread_share_id !== shareId && value.archives.some((entry) => entry.share_id === shareId))
+            setArchive(true);
+    }, [docId, archive, value, shareId]);
+    const authorized = !!value && (!("thread_share_id" in value) || value.thread_share_id === shareId);
+    useLayoutEffect(() => {
+        if (!card?.unread || !authorized) return;
+        const request = new AbortController();
+        void view
+            .api(cardsRoot + "/" + encodeURIComponent(card.id), {
+                method: "PATCH",
+                body: { alert_revision: card.alert_revision },
+                signal: request.signal,
+            })
+            .then(
+                () => {
+                    if (!request.signal.aborted) void client.loadInbox();
+                },
+                () => undefined,
+            );
+        return () => request.abort();
+    }, [card, authorized, view.api, client]);
+    const owner = value && "share" in value ? value : undefined;
+    const received = value && "owner_label" in value ? value : undefined;
+    const title = authorized && value ? value.title : "Shared document";
+    const end = view.state.ended;
+    return (
+        <Sheet
+            className="mn_DocShare_page"
+            title={title}
+            onClose={close}
+            back
+            subtitle={
+                authorized &&
+                (received ? (
+                    <p className="mn_DocShare_from">
+                        From <strong>{received.owner_label}</strong> · can comment
+                    </p>
+                ) : (
+                    owner?.share && (
+                        <p className="mn_DocShare_from">Shared with {owner.share.recipient_label} · can comment</p>
+                    )
+                ))
+            }
+        >
+            {end ? (
+                <p className="mn_DocsLoading" role="status">
+                    This document is no longer shared with you.
+                </p>
+            ) : !value || !authorized ? (
+                <p className="mn_DocsLoading" role="status">
+                    {view.state.failed ? (
+                        <>
+                            Document unavailable{" "}
+                            <button type="button" onClick={view.refresh}>
+                                Retry
+                            </button>
+                        </>
+                    ) : value && !archive && !owner?.archives.some(({ share_id }) => share_id === shareId) ? (
+                        "This comment thread is unavailable."
+                    ) : (
+                        "Loading document…"
+                    )}
+                </p>
+            ) : (
+                <>
+                    <ShareComments
+                        key={shareId}
+                        client={client}
+                        account={account}
+                        api={view.api}
+                        shareId={shareId}
+                        path={path}
+                        doc={{ ...value, id: docId ?? shareId }}
+                        threads={value.threads}
+                        writable={!!received || owner?.share?.share_id === shareId}
+                        received={!!received}
+                        fullPage
+                        other={
+                            received?.owner_label ??
+                            (owner?.share?.share_id === shareId ? owner.share.recipient_label : "Contact")
+                        }
+                        refresh={view.refresh}
+                        onMissing={received ? view.end : view.refresh}
+                        header={
+                            <>
+                                <span>
+                                    v{value.version} ·{" "}
+                                    <time dateTime={new Date(value.updated_at).toISOString()}>
+                                        {formatClockTime(value.updated_at)}
+                                    </time>
+                                </span>
+                                <button
+                                    type="button"
+                                    className="mn_DocsAction mn_DocShare_download"
+                                    disabled={view.state.stale}
+                                    onClick={() => {
+                                        download.current = value;
+                                        view.refresh();
+                                    }}
+                                >
+                                    Download
+                                </button>
+                                {view.state.stale && <span role="status">Not up to date</span>}
+                            </>
+                        }
+                        initialThread={threadId}
+                        onChat={onChat ?? close}
+                    />
+                </>
+            )}
+        </Sheet>
+    );
+}
