@@ -66,17 +66,21 @@ export function anchorFor(body: HTMLElement, range: Range): Anchor | undefined {
     if (occurrence) return { quote, occurrence, occurrences: starts.length };
 }
 
-export function rangeFor(body: HTMLElement, anchor: Anchor): Range | undefined {
+export function anchorRanges(body: HTMLElement) {
     const { text, parts } = rendered(body);
-    const starts = matches(text, anchor.quote);
-    const from = starts[anchor.occurrence - 1];
-    if (starts.length !== anchor.occurrences || from === undefined) return;
-    const to = from + anchor.quote.length;
-    const first = parts.find((part) => part.start <= from && from < part.end);
-    const last = parts.find((part) => part.start < to && to <= part.end);
-    if (!first || !last) return;
-    const range = document.createRange();
-    range.setStart(first.node, from - first.start);
-    range.setEnd(last.node, to - last.start);
-    return range;
+    const cached = new Map<string, number[]>();
+    return (anchor: Anchor): Range | undefined => {
+        let starts = cached.get(anchor.quote);
+        if (!starts) cached.set(anchor.quote, (starts = matches(text, anchor.quote)));
+        const from = starts[anchor.occurrence - 1];
+        if (starts.length !== anchor.occurrences || from === undefined) return;
+        const to = from + anchor.quote.length;
+        const first = parts.find((part) => part.start <= from && from < part.end);
+        const last = parts.find((part) => part.start < to && to <= part.end);
+        if (!first || !last) return;
+        const range = document.createRange();
+        range.setStart(first.node, from - first.start);
+        range.setEnd(last.node, to - last.start);
+        return range;
+    };
 }

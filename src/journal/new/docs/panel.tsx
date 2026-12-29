@@ -268,7 +268,7 @@ export default function DocsPanel({
                     Couldn’t refresh docs · Retry
                 </button>
             )}
-            {docs.shareClient && (!narrow || docs.reading) ? (
+            {docs.shareClient ? (
                 <Suspense fallback={reader}>
                     <OwnerSharing
                         shareSlot={shareSlot}

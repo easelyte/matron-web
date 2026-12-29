@@ -183,6 +183,13 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 25,
                     },
+                    numberLookup: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]number-lookup\.tsx$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
                     // The row menu and new chat skin both copy messages. Load one serializer
                     // with either UI so a clipboard write can start immediately on click. Share
                     // the Reply glyph between the row menu, reply card and chat skin too.

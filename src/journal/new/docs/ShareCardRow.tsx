@@ -12,7 +12,13 @@ import { cardsRoot, type ShareCard } from "./share-api";
 import { shareRevision, useShareView } from "./share-view";
 import { ChatBubbleIcon } from "../shell/rail-icons";
 
-export default function ShareCardRow(props: {
+export default function ShareCardRow({
+    client,
+    account,
+    id,
+    time,
+    onOpen,
+}: {
     client: MatronJournalClient;
     account: Session;
     id: string;
@@ -30,55 +36,47 @@ export default function ShareCardRow(props: {
         observer.observe(item.current);
         return () => observer.disconnect();
     }, []);
-    return (
-        <li className="mn_FyRow" ref={item} data-kind="notice">
-            {visible ? <Card {...props} /> : <span className="mn_FyRow_open">Document comment</span>}
-        </li>
+    const { state, refresh } = useShareView<ShareCard>(
+        client,
+        account,
+        visible ? cardsRoot + "/" + encodeURIComponent(id) : undefined,
+        {
+            accept: (card) => !shareRevision(account, card.share_id)?.ended,
+            invalidate: (card, frame) => frame.op === "ended" && card.share_id === frame.share_id,
+            extra: (frame) =>
+                frame.kind === "journal" &&
+                frame.type === "item" &&
+                frame.payload.consent === "doc_share" &&
+                frame.payload.item_id === id,
+        },
     );
-}
-
-function Card({
-    client,
-    account,
-    id,
-    time,
-    onOpen,
-}: {
-    client: MatronJournalClient;
-    account: Session;
-    id: string;
-    time: string;
-    onOpen: (card: ShareCard) => void;
-}) {
-    const { state, refresh } = useShareView<ShareCard>(client, account, cardsRoot + "/" + encodeURIComponent(id), {
-        accept: (card) => !shareRevision(account, card.share_id)?.ended,
-        invalidate: (card, frame) => frame.op === "ended" && card.share_id === frame.share_id,
-        extra: (frame) =>
-            frame.kind === "journal" &&
-            frame.type === "item" &&
-            frame.payload.consent === "doc_share" &&
-            frame.payload.item_id === id,
-    });
-    if (state.ended) return <span className="mn_FyRow_open">Document comment unavailable</span>;
     const card = state.value;
     return (
-        <button
-            type="button"
-            className="mn_FyRow_open"
-            aria-label={card?.title}
-            disabled={!card && !state.failed}
-            onClick={() => (card ? onOpen(card) : refresh())}
-        >
-            <span className="mn_KindGlyph">
-                <ChatBubbleIcon aria-hidden />
-            </span>
-            <span className="mn_FyRow_head">
-                <span className="mn_FyRow_title">
-                    {card?.title ?? (state.failed ? "Retry document comment" : "Document comment")}
+        <li className="mn_FyRow" ref={item} data-kind="notice">
+            {state.ended || !visible ? (
+                <span className="mn_FyRow_open">
+                    {state.ended ? "Document comment unavailable" : "Document comment"}
                 </span>
-                <span className="mn_FyRow_time">{time}</span>
-            </span>
-            {card && <span className="mn_FyRow_summary">Shared document</span>}
-        </button>
+            ) : (
+                <button
+                    type="button"
+                    className="mn_FyRow_open"
+                    aria-label={card?.title}
+                    disabled={!card && !state.failed}
+                    onClick={() => (card ? onOpen(card) : refresh())}
+                >
+                    <span className="mn_KindGlyph">
+                        <ChatBubbleIcon aria-hidden />
+                    </span>
+                    <span className="mn_FyRow_head">
+                        <span className="mn_FyRow_title">
+                            {card?.title ?? (state.failed ? "Retry document comment" : "Document comment")}
+                        </span>
+                        <span className="mn_FyRow_time">{time}</span>
+                    </span>
+                    {card && <span className="mn_FyRow_summary">Shared document</span>}
+                </button>
+            )}
+        </li>
     );
 }

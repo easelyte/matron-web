@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { reportChunkError } from "./chunk-error";
 import { ShareSurface, preloadSharing } from "./new/sharing/entry";
 import React, {
     type FormEvent,
@@ -304,7 +305,7 @@ import { FilePreviewHost } from "./new/file-preview/host";
 import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
 import { ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { ChatDocsContext, DocsSourceContext, type ChatDocs } from "./new/docs/context";
-import { BrowserToolsMenuRow, DocsController } from "./deferred-ui";
+import { DocsController } from "./deferred-ui";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -3384,6 +3385,17 @@ function HeaderOverflowMenu({
     const chatsSkin = useContext(ChatsLookContext);
     const portal = useWindowAtMost(600) && window.innerWidth <= 600 && !!chatsSkin;
     const [open, setOpen] = useState(Boolean(row));
+    const [browserToolsRow, setBrowserToolsRow] = useState<typeof import("./browser-tools-menu").browserToolsMenuRow>();
+    useEffect(() => {
+        if (!open || browserToolsRow) return;
+        let active = true;
+        void import("./browser-tools-menu").then(({ browserToolsMenuRow }) => {
+            if (active) setBrowserToolsRow(() => browserToolsMenuRow);
+        }, reportChunkError);
+        return () => {
+            active = false;
+        };
+    }, [open, browserToolsRow]);
     const openerRef = useRef<HTMLButtonElement>((row?.opener as HTMLButtonElement | null) ?? null);
     const panelRef = useRef<HTMLDivElement>(null);
     const restoreFrameRef = useRef<number | undefined>(undefined);
@@ -3806,15 +3818,13 @@ function HeaderOverflowMenu({
             </button>
         );
 
-        const browser = (
-            <BrowserToolsMenuRow
-                client={client}
-                state={targetState}
-                conversation={conversation}
-                act={act}
-                onConfirm={chatsOn ? () => openDialog(() => setBrowserConfirm(true)) : undefined}
-            />
-        );
+        const browser = browserToolsRow?.({
+            client,
+            state: targetState,
+            conversation,
+            act,
+            onConfirm: chatsOn ? () => openDialog(() => setBrowserConfirm(true)) : undefined,
+        });
         const folded = chatsSkin
             ? (row
                   ? chatsSkin.narrowHeaderItems(

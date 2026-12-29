@@ -9,15 +9,6 @@ import { JournalApiError } from "../../api";
 
 type Snapshot<T> = { value?: T; stale?: boolean; ended?: boolean; paused?: boolean; failed?: boolean };
 
-export function commentRequest<T extends object, R>(
-    body: T,
-    send: (body: T & { mutation_key: string }) => Promise<R>,
-    mutation_key: string = crypto.randomUUID(),
-) {
-    const request = { ...body, mutation_key };
-    return () => send(request);
-}
-
 // A refresh that arrives during a read is folded into one follow-up.
 export class ShareRead<T> {
     private state: Snapshot<T> = {};
@@ -35,9 +26,10 @@ export class ShareRead<T> {
 
     snapshot = () => this.state;
 
-    clear = () => {
-        this.interrupt();
-        this.set({});
+    invalidate = (state?: Snapshot<T>) => {
+        this.queued = false;
+        this.request?.abort();
+        if (state) this.set(state);
     };
 
     private set(state: Snapshot<T>) {
@@ -45,26 +37,11 @@ export class ShareRead<T> {
         this.publish(state);
     }
 
-    end = () => {
+    close = (ended = false) => {
         if (this.closed) return;
-        this.close();
-        this.set({ ended: true });
-    };
-
-    pause = () => {
-        this.interrupt();
-        this.set({ paused: true });
-    };
-
-    close = () => {
         this.closed = true;
-        this.request?.abort();
         this.state = {};
-    };
-
-    interrupt = () => {
-        this.queued = false;
-        this.request?.abort();
+        this.invalidate(ended ? { ended: true } : undefined);
     };
 
     refresh = (revision = 0) => {
@@ -90,7 +67,7 @@ export class ShareRead<T> {
             }
         } catch (error) {
             if (request.signal.aborted) return;
-            if (error instanceof JournalApiError && error.status === 404) this.end();
+            if (error instanceof JournalApiError && error.status === 404) this.close(true);
             else if (error instanceof JournalApiError && error.status === 423) this.set({ paused: true });
             else if (
                 this.state.value &&

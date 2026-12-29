@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import {
+    Fragment,
     lazy,
     Suspense,
     useCallback,
@@ -30,10 +31,9 @@ import { quoteDraftKey } from "../../quote-reply";
 import { addCommentQuote, addShareQuote } from "./comment-quote";
 import type { ChatDocs } from "./context";
 import { documentQuote } from "./document";
-import { anchorFor, rangeFor, type Anchor } from "./share-anchor";
+import { anchorFor, anchorRanges, type Anchor } from "./share-anchor";
 import type { ShareApi, Thread } from "./share-api";
-import { commentRequest } from "./share-read";
-import { useShareWrite } from "./share-write";
+import { useShareWrites } from "./share-write";
 import type { DocVersion } from "./source";
 import { DocumentPaper } from "./version-body";
 import "./docs-share.pcss";
@@ -41,7 +41,8 @@ import "./docs-share.pcss";
 const ChatPicker = lazy(() => import("./CommentChatPicker"));
 const EMPTY: Thread[] = [];
 
-type ThreadSelection = "list" | { thread: string } | { anchor: Anchor; version: number };
+type Draft = { key: string; anchor: Anchor; version: number };
+type ThreadSelection = "list" | { thread: string } | Draft;
 type Highlight = { thread: Thread; boxes: { left: number; top: number; width: number; height: number }[] };
 
 function useHighlights(
@@ -57,9 +58,10 @@ function useHighlights(
         if (!node || !outer) return;
         const measure = () => {
             const origin = outer.getBoundingClientRect();
+            const rangeFor = anchorRanges(node);
             setHighlights(
                 threads.flatMap((thread) => {
-                    const range = rangeFor(node, thread.anchor);
+                    const range = rangeFor(thread.anchor);
                     if (!range) return [];
                     const boxes = Array.from(range.getClientRects?.() ?? [])
                         .filter(({ width }) => width > 0)
@@ -101,7 +103,6 @@ export function ShareComments({
     initialThread,
     startInList,
     refresh,
-    onMissing,
     onPaused,
     header,
     ask,
@@ -122,7 +123,6 @@ export function ShareComments({
     initialThread?: string;
     startInList?: boolean;
     refresh: () => void;
-    onMissing: () => void;
     onPaused?: () => void;
     header?: ReactNode;
     ask?: ChatDocs;
@@ -141,6 +141,7 @@ export function ShareComments({
     const heading = useRef<HTMLHeadingElement>(null);
     const tray = useRef<HTMLElement>(null);
     const titleId = useId();
+    const replyFocus = useRef<string | undefined>(undefined);
     useLayoutEffect(() => {
         const node = body.current;
         return () => {
@@ -154,11 +155,27 @@ export function ShareComments({
             ? threads.find(({ id }) => id === selection.thread)
             : undefined;
     const draft = selection && selection !== "list" && "anchor" in selection ? selection : undefined;
-    const active = thread?.id ?? (draft ? "draft" : selection ? "list" : undefined);
+    const active = thread?.id ?? draft?.key ?? (selection ? "list" : undefined);
+    const [drafts, saveDrafts] = useState<Record<string, string>>({});
+    const lastDraft = useRef<string | undefined>(undefined);
+    const activeSelection = useRef(selection);
+    activeSelection.current = selection;
+    const write = useShareWrites({ refresh, pause: onPaused });
+    function saveDraft(key: string, text: string) {
+        saveDrafts((previous) => {
+            const next = { ...previous };
+            if (text) next[key] = text;
+            else delete next[key];
+            return next;
+        });
+    }
     const ordered = [...threads].sort((a, b) => Number(a.state === "resolved") - Number(b.state === "resolved"));
     const seen = new Set(highlights.map(({ thread }) => thread.id));
     useLayoutEffect(() => {
-        if (active) heading.current?.focus({ preventScroll: true });
+        if (!active) return;
+        const field = replyFocus.current === active && tray.current?.querySelector("textarea");
+        if (field) replyFocus.current = undefined;
+        (field || heading.current)?.focus({ preventScroll: true });
     }, [active]);
     useLayoutEffect(() => {
         const node = tray.current;
@@ -224,7 +241,14 @@ export function ShareComments({
                       account,
                       shareId,
                       received,
-                      documentQuote(doc, draftKey, destination, source.section, source.text),
+                      documentQuote(
+                          doc,
+                          draftKey,
+                          destination,
+                          source.section,
+                          source.text,
+                          received ? other : undefined,
+                      ),
                   );
         if (status === "full") {
             setError("Three quotes at most. Remove one first.");
@@ -248,6 +272,163 @@ export function ShareComments({
             });
         }
     }
+    const text = active ? (drafts[active] ?? "") : "";
+    const send = write(active);
+    const action = write("action:" + active);
+    const anchor = thread?.anchor ?? draft?.anchor;
+    const content = useRef<HTMLDivElement>(null);
+    const field = useRef<HTMLTextAreaElement>(null);
+    const latest = thread?.comments.at(-1)?.id;
+    useLayoutEffect(() => {
+        const node = content.current;
+        if (node) node.scrollTop = node.scrollHeight;
+    }, [active, latest]);
+    useLayoutEffect(() => {
+        const node = field.current;
+        if (!node) return;
+        node.style.height = "auto";
+        node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
+    }, [active, text]);
+    const base = path + "/threads" + (thread ? "/" + encodeURIComponent(thread.id) : "");
+    const sendingThread = useRef<string | undefined>(undefined);
+    useLayoutEffect(() => {
+        if (active && sendingThread.current === active && !send.busy && !send.error && !text) field.current?.focus();
+        sendingThread.current = send.busy ? active : undefined;
+    }, [active, send.busy, send.error, text]);
+    function mutate(method: "PATCH" | "DELETE", endpoint: string, data = {}) {
+        void action.run(async (signal) => {
+            await api(endpoint, { method, body: { share_id: shareId, ...data }, signal });
+            if (!signal.aborted) refresh();
+        });
+    }
+    const bodyOfThread = (
+        <>
+            <div ref={content} className="mn_DocShare_threadContent">
+                {anchor && <blockquote>“{anchor.quote}”</blockquote>}
+                {thread && !seen.has(thread.id) && <small>The text it was about has changed</small>}
+                {thread?.comments.map((comment) => (
+                    <div className="mn_DocShare_comment" key={comment.id}>
+                        <div className="mn_DocShare_commentHead">
+                            <span>
+                                <strong>{comment.mine ? "You" : other}</strong>{" "}
+                                <small>{formatClockTime(comment.created_at)}</small>
+                            </span>
+                            {comment.text && writable && comment.mine && (
+                                <button
+                                    type="button"
+                                    className="mn_DocsAction mn_DocShare_delete"
+                                    disabled={!!action.busy}
+                                    aria-label="Delete your comment"
+                                    onClick={() =>
+                                        mutate("DELETE", base + "/comments/" + encodeURIComponent(comment.id))
+                                    }
+                                >
+                                    Delete
+                                </button>
+                            )}
+                        </div>
+                        <p>{comment.text ?? "Comment deleted"}</p>
+                    </div>
+                ))}
+            </div>
+            {writable && (
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (send.retry) return void send.run();
+                        if (!active || !text.trim() || send.error) return;
+                        const body = {
+                            share_id: shareId,
+                            text,
+                            mutation_key: crypto.randomUUID(),
+                            ...(draft && { anchor: draft.anchor, base_version: draft.version }),
+                        };
+                        void send.run(async (signal) => {
+                            const value = await api<{ thread_id: string }>(thread ? base + "/comments" : base, {
+                                method: "POST",
+                                body,
+                                signal,
+                            });
+                            if (signal.aborted) return;
+                            saveDraft(active, "");
+                            if (draft && activeSelection.current === draft) {
+                                replyFocus.current = value.thread_id;
+                                open(value.thread_id, null);
+                            }
+                            refresh();
+                        });
+                    }}
+                >
+                    <div className="mn_DocShare_reply mj_Composer_wrapper" data-look="new">
+                        <textarea
+                            ref={field}
+                            aria-label={draft ? "Comment" : "Reply"}
+                            rows={1}
+                            placeholder={draft ? "Write a comment…" : `Reply to ${other}`}
+                            maxLength={2000}
+                            value={text}
+                            readOnly={!!send.busy}
+                            onChange={(event) => {
+                                send.reset();
+                                if (active) saveDraft(active, event.target.value);
+                            }}
+                        />
+                        {text.trim() && !send.error && (
+                            <button
+                                type="submit"
+                                className="mj_ComposerSend"
+                                disabled={!!send.busy}
+                                aria-label={draft ? "Send comment" : "Reply"}
+                            >
+                                <SendGlyph />
+                            </button>
+                        )}
+                    </div>
+                    {send.error && (
+                        <p role="alert">
+                            {send.error}{" "}
+                            {send.retry && (
+                                <button type="submit" className="mn_DocsAction">
+                                    Retry
+                                </button>
+                            )}
+                        </p>
+                    )}
+                    {action.error && (
+                        <p role="alert">
+                            {action.error}{" "}
+                            {action.retry && (
+                                <button type="button" className="mn_DocsAction" onClick={() => void action.run()}>
+                                    Retry
+                                </button>
+                            )}
+                        </p>
+                    )}
+                    {thread && (
+                        <div className="mn_DocShare_actions">
+                            <button
+                                type="button"
+                                className="mn_DocsAction mn_DocShare_ask"
+                                onClick={() => quote({ thread }, composer(host) ? ask?.conversationId : undefined)}
+                            >
+                                <AskSparkle /> Ask Claude
+                            </button>
+                            <button
+                                type="button"
+                                className="mn_DocsAction"
+                                disabled={!!action.busy}
+                                onClick={() =>
+                                    mutate("PATCH", base, { state: thread.state === "open" ? "resolved" : "open" })
+                                }
+                            >
+                                {thread.state === "open" ? "Resolve" : "Reopen"}
+                            </button>
+                        </div>
+                    )}
+                </form>
+            )}
+        </>
+    );
     return (
         <>
             <div className="mn_DocShare_bar">
@@ -336,7 +517,15 @@ export function ShareComments({
                                               }
                                               setError(undefined);
                                               opener.current = count.current;
-                                              select({ anchor, version: doc.version });
+                                              const key = JSON.stringify([doc.version, anchor]);
+                                              const previous = lastDraft.current;
+                                              if (previous && previous !== key && write(previous).stale) {
+                                                  if (!drafts[key]) saveDraft(key, drafts[previous] ?? "");
+                                                  saveDraft(previous, "");
+                                                  write(previous).reset();
+                                              }
+                                              lastDraft.current = key;
+                                              select({ key, anchor, version: doc.version });
                                           }
                                         : undefined
                                 }
@@ -376,24 +565,7 @@ export function ShareComments({
                         </header>
                         {error && <p role="alert">{error}</p>}
                         {thread || draft ? (
-                            <ThreadBody
-                                key={active}
-                                api={api}
-                                path={path}
-                                shareId={shareId}
-                                thread={thread}
-                                draft={draft}
-                                other={other}
-                                writable={writable}
-                                detached={!!thread && !seen.has(thread.id)}
-                                onMissing={onMissing}
-                                onPaused={onPaused}
-                                refresh={refresh}
-                                open={open}
-                                quote={(entry) =>
-                                    quote({ thread: entry }, composer(host) ? ask?.conversationId : undefined)
-                                }
-                            />
+                            <Fragment key={active}>{bodyOfThread}</Fragment>
                         ) : (
                             <div className="mn_DocShare_threadList">
                                 {ordered.map((entry) => {
@@ -446,172 +618,6 @@ export function ShareComments({
                         pick={(destination) => quote(picker, destination)}
                     />
                 </Suspense>
-            )}
-        </>
-    );
-}
-
-function ThreadBody({
-    api,
-    path,
-    shareId,
-    thread,
-    draft,
-    other,
-    writable,
-    detached,
-    refresh,
-    open,
-    onMissing,
-    onPaused,
-    quote,
-}: {
-    api: ShareApi;
-    path: string;
-    shareId: string;
-    thread?: Thread;
-    draft?: { anchor: Anchor; version: number };
-    other: string;
-    writable: boolean;
-    detached: boolean;
-    refresh: () => void;
-    open: (id: string, from: HTMLElement | null) => void;
-    onMissing: () => void;
-    onPaused?: () => void;
-    quote: (thread: Thread) => void;
-}) {
-    const [text, setText] = useState("");
-    const anchor = thread?.anchor ?? draft?.anchor;
-    const write = useShareWrite(refresh, onMissing, onPaused);
-    const content = useRef<HTMLDivElement>(null);
-    const field = useRef<HTMLTextAreaElement>(null);
-    const latest = thread?.comments.at(-1)?.id;
-    useLayoutEffect(() => {
-        const node = content.current;
-        if (node) node.scrollTop = node.scrollHeight;
-    }, [latest]);
-    useLayoutEffect(() => {
-        const node = field.current;
-        if (!node) return;
-        node.style.height = "auto";
-        node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
-    }, [text]);
-    const base = path + "/threads" + (thread ? "/" + encodeURIComponent(thread.id) : "");
-    function mutate(method: "POST" | "PATCH" | "DELETE", endpoint: string, data = {}, comment = false) {
-        if (write.busy) return;
-        const key = crypto.randomUUID();
-        void write.run(async (signal) => {
-            const body = { share_id: shareId, ...data };
-            const send = (payload: typeof body) =>
-                api<{ thread_id: string }>(endpoint, { method, body: payload, signal });
-            const value = method === "POST" ? await commentRequest(body, send, key)() : await send(body);
-            if (signal.aborted) return;
-            if (comment) setText("");
-            if (draft) open(value.thread_id, null);
-        });
-    }
-    return (
-        <>
-            <div ref={content} className="mn_DocShare_threadContent">
-                {anchor && <blockquote>“{anchor.quote}”</blockquote>}
-                {detached && <small>The text it was about has changed</small>}
-                {thread?.comments.map((comment) => (
-                    <div className="mn_DocShare_comment" key={comment.id}>
-                        <div className="mn_DocShare_commentHead">
-                            <span>
-                                <strong>{comment.mine ? "You" : other}</strong>{" "}
-                                <small>{formatClockTime(comment.created_at)}</small>
-                            </span>
-                            {comment.text && writable && comment.mine && (
-                                <button
-                                    type="button"
-                                    className="mn_DocsAction mn_DocShare_delete"
-                                    disabled={write.busy}
-                                    aria-label="Delete your comment"
-                                    onClick={() =>
-                                        mutate("DELETE", base + "/comments/" + encodeURIComponent(comment.id))
-                                    }
-                                >
-                                    Delete
-                                </button>
-                            )}
-                        </div>
-                        <p>{comment.text ?? "Comment deleted"}</p>
-                    </div>
-                ))}
-            </div>
-            {writable && (
-                <form
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        if (write.status === "failed") return void write.run();
-                        if (!text.trim()) return;
-                        mutate(
-                            "POST",
-                            thread ? base + "/comments" : base,
-                            {
-                                text,
-                                ...(draft && { anchor: draft.anchor, base_version: draft.version }),
-                            },
-                            true,
-                        );
-                    }}
-                >
-                    <div className="mn_DocShare_reply mj_Composer_wrapper" data-look="new">
-                        <textarea
-                            ref={field}
-                            aria-label={draft ? "Comment" : "Reply"}
-                            rows={1}
-                            placeholder={draft ? "Write a comment…" : `Reply to ${other}`}
-                            maxLength={2000}
-                            value={text}
-                            readOnly={write.busy}
-                            onChange={(event) => {
-                                write.reset();
-                                setText(event.target.value);
-                            }}
-                        />
-                        {text.trim() && write.status !== "failed" && (
-                            <button
-                                type="submit"
-                                className="mj_ComposerSend"
-                                disabled={write.busy}
-                                aria-label={draft ? "Send comment" : "Reply"}
-                            >
-                                <SendGlyph />
-                            </button>
-                        )}
-                    </div>
-                    {write.status === "failed" && (
-                        <p role="alert">
-                            {write.error}{" "}
-                            <button type="submit" className="mn_DocsAction">
-                                Retry
-                            </button>
-                        </p>
-                    )}
-                    {thread && (
-                        <div className="mn_DocShare_actions">
-                            <button
-                                type="button"
-                                className="mn_DocsAction mn_DocShare_ask"
-                                onClick={() => quote(thread)}
-                            >
-                                <AskSparkle /> Ask Claude
-                            </button>
-                            <button
-                                type="button"
-                                className="mn_DocsAction"
-                                disabled={write.busy}
-                                onClick={() =>
-                                    mutate("PATCH", base, { state: thread.state === "open" ? "resolved" : "open" })
-                                }
-                            >
-                                {thread.state === "open" ? "Resolve" : "Reopen"}
-                            </button>
-                        </div>
-                    )}
-                </form>
             )}
         </>
     );

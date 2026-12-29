@@ -10,8 +10,8 @@ import { MatronJournalClient } from "../client";
 import { decodeServerFrame } from "../frame-decode";
 import { shellRequestKind } from "../shell-sw";
 import type { JournalControlFrame } from "../types";
-import { anchorFor, rangeFor } from "../new/docs/share-anchor";
-import { ShareRead, commentRequest } from "../new/docs/share-read";
+import { anchorFor, anchorRanges } from "../new/docs/share-anchor";
+import { ShareRead } from "../new/docs/share-read";
 
 const pending = <T>() => {
     let finish!: (value: T) => void;
@@ -28,14 +28,14 @@ it("anchors the second rendered occurrence across bold, links and list items", (
     selected.setEnd(body.querySelector("a")!.firstChild!, 4);
     const anchor = anchorFor(body, selected)!;
     expect(anchor.quote).toBe("the\nplan");
-    expect(rangeFor(body, anchor)?.endContainer).toBe(selected.endContainer);
+    expect(anchorRanges(body)(anchor)?.endContainer).toBe(selected.endContainer);
 
     selected.setStart(body.querySelector("li")!.firstChild!, 0);
     selected.setEnd(body.querySelector("strong")!.firstChild!, 3);
     const repeated = anchorFor(body, selected)!;
     expect(repeated).toEqual({ quote: "Review the", occurrence: 2, occurrences: 2 });
     body.querySelector("p")!.remove();
-    expect(rangeFor(body, repeated)).toBeUndefined();
+    expect(anchorRanges(body)(repeated)).toBeUndefined();
 });
 
 it("clears an open view immediately on end and rejects late answers", async () => {
@@ -47,7 +47,7 @@ it("clears an open view immediately on end and rejects late answers", async () =
     view.refresh();
     view.refresh();
     expect(get).toHaveBeenCalledTimes(2);
-    view.end();
+    view.close(true);
     expect(view.snapshot()).toEqual({ ended: true });
     next.finish({ revision: 2 });
     await tick();
@@ -99,16 +99,15 @@ it("discards a response older than a live revision and coalesces refresh events"
     expect(view.snapshot().value).toEqual({ revision: 4 });
 });
 
-it("replays the unchanged comment request after an uncertain failure without persisting it", async () => {
-    const store = jest.spyOn(Storage.prototype, "setItem");
-    const send = jest.fn().mockRejectedValueOnce(new TypeError()).mockResolvedValueOnce({});
-    const body = { share_id: "share", text: "Private draft" };
-    const retry = commentRequest(body, send, "key");
-    await expect(retry()).rejects.toThrow();
-    await retry();
-    expect(send.mock.calls).toEqual([[{ ...body, mutation_key: "key" }], [{ ...body, mutation_key: "key" }]]);
-    expect(store).not.toHaveBeenCalled();
-    store.mockRestore();
+it("walks the rendered document once for all highlights", () => {
+    const body = document.createElement("article");
+    body.textContent = "Repeated passage.";
+    const walk = jest.spyOn(document, "createTreeWalker");
+    const find = anchorRanges(body);
+    for (let i = 0; i < 100; i++)
+        expect(find({ quote: "passage", occurrence: 1, occurrences: 1 })?.toString()).toBe("passage");
+    expect(walk).toHaveBeenCalledTimes(1);
+    walk.mockRestore();
 });
 
 it("enables sharing only when hello_ok negotiates the flag and accepts a live end frame", async () => {

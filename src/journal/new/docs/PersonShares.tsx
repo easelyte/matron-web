@@ -32,32 +32,42 @@ export default function PersonShares({
     onChat?: () => void;
 }) {
     const [selected, select] = useState<string>();
-    const [pages, setPages] = useState<string[]>([]);
-    const cursor = pages.at(-1);
-    const { state, refresh } = useShareView<{ shares: SharedSummary[]; next_cursor: string | null }>(
-        client,
-        account,
-        sharedRoot + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
-        {
-            invalidate: (_, frame) => frame.op === "ended",
+    const { state, refresh } = useShareView<SharedSummary[]>(client, account, sharedRoot, {
+        async load(api, signal) {
+            const shares: SharedSummary[] = [];
+            let cursor: string | null = null;
+            do {
+                const page: { shares: SharedSummary[]; next_cursor: string | null } = await api(
+                    sharedRoot + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+                    { signal },
+                );
+                shares.push(...page.shares);
+                cursor = page.next_cursor;
+            } while (cursor && !signal.aborted);
+            return shares;
         },
-    );
-    const name = contactName(contact);
+        invalidate: (_, frame) => frame.op === "ended",
+    });
     const address = (isRemoteContact(contact) ? contact.address : contact.peer_user).toLowerCase();
-    const shares = (state.value?.shares ?? []).filter(
+    const shares = (state.value ?? []).filter(
         (row) => row.owner_label.toLowerCase() === address && !shareRevision(account, row.share_id)?.ended,
     );
     return (
         <>
-            <Sheet className="mn_DocShare_picker mn_DocShare_contactPicker" confirmation title={name} onClose={close}>
+            <Sheet
+                className="mn_DocShare_picker mn_DocShare_contactPicker"
+                confirmation
+                title={contactName(contact)}
+                onClose={close}
+            >
                 <section aria-label="Shared with you">
                     <h3>Shared with you</h3>
                     {state.stale && <p role="status">Not up to date</p>}
-                    {state.failed ? (
+                    {state.failed && (
                         <button type="button" className="mn_DocsAction" onClick={refresh}>
                             Retry
                         </button>
-                    ) : null}
+                    )}
                     <div className="mn_DocShare_contacts">
                         {shares.map((share) => (
                             <button
@@ -78,29 +88,8 @@ export default function PersonShares({
                                 </span>
                             </button>
                         ))}
-                        {state.value && !shares.length && !state.value.next_cursor && <p>No shared documents.</p>}
+                        {state.value && !shares.length && <p>No shared documents.</p>}
                         {!state.value && !state.failed && <p role="status">Loading shared documents…</p>}
-                        {cursor && (
-                            <button
-                                type="button"
-                                className="mn_DocsAction"
-                                onClick={() => setPages(pages.slice(0, -1))}
-                            >
-                                Previous documents
-                            </button>
-                        )}
-                        {state.value?.next_cursor && (
-                            <button
-                                type="button"
-                                className="mn_DocsAction"
-                                onClick={() => {
-                                    const next = state.value?.next_cursor;
-                                    if (next) setPages([...pages, next]);
-                                }}
-                            >
-                                Show more
-                            </button>
-                        )}
                     </div>
                 </section>
             </Sheet>

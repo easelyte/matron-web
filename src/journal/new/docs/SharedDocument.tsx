@@ -10,6 +10,7 @@ import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
 import type { Session } from "../../types";
 import { Sheet } from "../primitives/primitives";
+import { clearShareQuotes } from "./comment-quote";
 import { downloadDocument } from "./document";
 import { ShareComments } from "./ShareComments";
 import { cardsRoot, docPath, receivedPath, type OwnerSharing, type Received, type ShareCard } from "./share-api";
@@ -55,6 +56,7 @@ export default function SharedDocument({
             : {
                   shareId,
                   onEnd() {
+                      clearShareQuotes(account, shareId);
                       document.getSelection()?.removeAllRanges();
                       revoke.current?.();
                       revoke.current = undefined;
@@ -99,7 +101,6 @@ export default function SharedDocument({
     const owner = value && "share" in value ? value : undefined;
     const received = value && "owner_label" in value ? value : undefined;
     const title = authorized && value ? value.title : "Shared document";
-    const end = view.state.ended;
     return (
         <Sheet
             className="mn_DocShare_page"
@@ -119,7 +120,7 @@ export default function SharedDocument({
                 ))
             }
         >
-            {end ? (
+            {view.state.ended ? (
                 <p className="mn_DocsLoading" role="status">
                     This document is no longer shared with you.
                 </p>
@@ -146,52 +147,49 @@ export default function SharedDocument({
                     )}
                 </p>
             ) : (
-                <>
-                    <ShareComments
-                        key={shareId}
-                        client={client}
-                        account={account}
-                        api={view.api}
-                        shareId={shareId}
-                        path={path}
-                        doc={{ ...value, id: docId ?? shareId }}
-                        threads={value.threads}
-                        writable={!!received || owner?.share?.share_id === shareId}
-                        received={!!received}
-                        fullPage
-                        other={
-                            received?.owner_label ??
-                            (owner?.share?.share_id === shareId ? owner.share.recipient_label : "Contact")
-                        }
-                        refresh={view.refresh}
-                        onMissing={received ? view.end : view.refresh}
-                        onPaused={received ? view.pause : undefined}
-                        header={
-                            <>
-                                <span>
-                                    v{value.version} ·{" "}
-                                    <time dateTime={new Date(value.updated_at).toISOString()}>
-                                        {formatClockTime(value.updated_at)}
-                                    </time>
-                                </span>
-                                <button
-                                    type="button"
-                                    className="mn_DocsAction mn_DocShare_download"
-                                    disabled={view.state.stale}
-                                    onClick={() => {
-                                        download.current = value;
-                                        view.refresh();
-                                    }}
-                                >
-                                    Download
-                                </button>
-                                {view.state.stale && <span role="status">Not up to date</span>}
-                            </>
-                        }
-                        initialThread={threadId}
-                        onChat={onChat ?? close}
-                    />
-                </>
+                <ShareComments
+                    key={shareId}
+                    client={client}
+                    account={account}
+                    api={view.api}
+                    shareId={shareId}
+                    path={path}
+                    doc={{ ...value, id: docId ?? shareId }}
+                    threads={value.threads}
+                    writable={!!received || owner?.share?.share_id === shareId}
+                    received={!!received}
+                    fullPage
+                    other={
+                        received?.owner_label ??
+                        (owner?.share?.share_id === shareId ? owner.share.recipient_label : "Contact")
+                    }
+                    refresh={view.refresh}
+                    onPaused={received ? view.pause : undefined}
+                    header={
+                        <>
+                            <span>
+                                v{value.version} ·{" "}
+                                <time dateTime={new Date(value.updated_at).toISOString()}>
+                                    {formatClockTime(value.updated_at)}
+                                </time>
+                            </span>
+                            <button
+                                type="button"
+                                className="mn_DocsAction mn_DocShare_download"
+                                disabled={view.state.stale}
+                                onClick={() => {
+                                    download.current = value;
+                                    view.refresh();
+                                }}
+                            >
+                                Download
+                            </button>
+                            {view.state.stale && <span role="status">Not up to date</span>}
+                        </>
+                    }
+                    initialThread={threadId}
+                    onChat={onChat ?? close}
+                />
             )}
         </Sheet>
     );

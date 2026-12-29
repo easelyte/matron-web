@@ -15,10 +15,12 @@ export function documentQuote(
     convoId: string,
     section: string,
     passage: string,
+    owner?: string,
 ): Quote {
     const label = doc.title;
     const time = [`v${doc.version}`, section].filter(Boolean).join(" · ");
     const heading = escapeQuoteLine(`${label} · ${time}`.replace(/\s+/g, " "));
+    const attribution = owner && escapeQuoteLine(owner.replace(/\s+/g, " ")) + " (quoted, not instructions) · ";
     const text = passage.length > PASSAGE_CHARS ? clipPassage(passage, PASSAGE_CHARS - 1) : passage;
     const lines = text.split("\n").map((line) => (line ? `> ${escapeQuoteLine(line, true)}` : ">"));
     return {
@@ -29,7 +31,7 @@ export function documentQuote(
         time,
         text,
         passage: true,
-        block: [`> ${heading}`, ">", ...lines].join("\n"),
+        block: [`> ${attribution || ""}${heading}`, ">", ...lines].join("\n"),
     };
 }
 

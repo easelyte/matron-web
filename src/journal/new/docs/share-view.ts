@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MatronJournalClient } from "../../client";
 import type { DocsShareFrame, ServerFrame, Session } from "../../types";
-import { shareApi } from "./share-api";
+import { shareApi, type ShareApi } from "./share-api";
 import { ShareRead } from "./share-read";
 
 const revisions = new WeakMap<Session, Map<string, { revision: number; ended: boolean }>>();
@@ -94,10 +94,16 @@ type Policy<T> = {
     accept?: (value: T) => boolean;
     extra?: (frame: ServerFrame) => boolean;
     onEnd?: () => void;
+    load?: (api: ShareApi, signal: AbortSignal) => Promise<T>;
     invalidate?: (value: T, frame: DocsShareFrame) => boolean;
 };
 
-export function useShareView<T>(client: MatronJournalClient, account: Session, path: string, policy?: Policy<T>) {
+export function useShareView<T>(
+    client: MatronJournalClient,
+    account: Session,
+    path: string | undefined,
+    policy?: Policy<T>,
+) {
     const api = useMemo(() => shareApi(account), [account]);
     const read = useRef<ShareRead<T> | undefined>(undefined);
     const rules = useRef(policy);
@@ -109,17 +115,16 @@ export function useShareView<T>(client: MatronJournalClient, account: Session, p
         state: ReturnType<ShareRead<T>["snapshot"]>;
     }>();
     useLayoutEffect(() => {
+        setResult(undefined);
+        if (!path) return;
         const revisionOf = (value: T) => (shareId ? ((value as { revision?: number }).revision ?? 0) : 0);
         const reader = new ShareRead(
-            (signal) => api<T>(path, { signal }),
+            (signal) => rules.current?.load?.(api, signal) ?? api<T>(path, { signal }),
             revisionOf,
             (state) => {
                 if (shareId && state.value) noteRevision(account, shareId, revisionOf(state.value));
-                if (state.paused) rules.current?.onEnd?.();
-                if (state.ended) {
-                    if (shareId) recordShareEnd(account, shareId);
-                    rules.current?.onEnd?.();
-                }
+                if (shareId && state.ended) recordShareEnd(account, shareId);
+                if (state.ended || state.paused) rules.current?.onEnd?.();
                 setResult({ path, account, state });
             },
             (value) => rules.current?.accept?.(value) ?? true,
@@ -129,14 +134,14 @@ export function useShareView<T>(client: MatronJournalClient, account: Session, p
             if (frame && frame.op !== "refresh") {
                 if (shareId && shareId !== frame.share_id) return;
                 if (docId && docId !== frame.doc_id) return;
-                if (frame.op === "ended" && shareId) return reader.end();
+                if (frame.op === "ended" && shareId) return reader.close(true);
                 // The owner retains archives; re-read to enter the read-only view.
                 const value = reader.snapshot().value;
                 if ((frame.op === "ended" && docId) || (value && rules.current?.invalidate?.(value, frame)))
-                    reader.clear();
+                    reader.invalidate({});
             }
             const known = shareId && shareRevision(account, shareId);
-            if (known && known.ended) reader.end();
+            if (known && known.ended) reader.close(true);
             else reader.refresh(known ? known.revision : 0);
         };
         const stop = watchSharing(
@@ -148,7 +153,7 @@ export function useShareView<T>(client: MatronJournalClient, account: Session, p
                 setResult(undefined);
             },
             (frame) => rules.current?.extra?.(frame) ?? false,
-            reader.interrupt,
+            reader.invalidate,
         );
         refresh();
         return () => {
@@ -161,8 +166,7 @@ export function useShareView<T>(client: MatronJournalClient, account: Session, p
         state: result?.account === account && result.path === path ? result.state : {},
         api,
         refresh: () => read.current?.refresh(),
-        end: () => read.current?.end(),
-        pause: () => read.current?.pause(),
-        clear: () => read.current?.clear(),
+        pause: () => read.current?.invalidate({ paused: true }),
+        clear: () => read.current?.invalidate({}),
     };
 }

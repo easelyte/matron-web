@@ -15,7 +15,7 @@ import { downloadDocument } from "./document";
 import { ShareComments } from "./ShareComments";
 import { docPath, type OwnerSharing as OwnerState } from "./share-api";
 import { recordShareEnd, shareRevision, useShareView } from "./share-view";
-import { useShareWrite } from "./share-write";
+import { useShareWrites } from "./share-write";
 import type { DocSummary } from "./source";
 
 const SharePicker = lazy(() => import("./SharePicker"));
@@ -40,9 +40,8 @@ export default function OwnerSharing({
     ask?: ChatDocs;
 }) {
     const [dialog, setDialog] = useState<"share" | "stop">();
-    const [archive, setArchive] = useState("");
-    const [showHistory, setShowHistory] = useState(false);
-    const [pending, setPending] = useState(false);
+    const [archive, setArchive] = useState<string>();
+    const showHistory = archive !== undefined;
     const path = docPath(summary.id) + "/sharing";
     const view = useShareView<OwnerState>(
         client,
@@ -80,21 +79,23 @@ export default function OwnerSharing({
             onDownload(undefined);
         };
     }, [data, live, summary, onDownload]);
-    useLayoutEffect(() => {
-        if (data) setPending(false);
-    }, [data]);
-    function changed() {
+    function changed(ended?: string) {
         setDialog(undefined);
-        setShowHistory(false);
-        setArchive("");
-        setPending(true);
-        view.clear();
-        view.refresh();
+        setArchive(undefined);
+        if (ended) recordShareEnd(docs.account, ended, summary.id);
+        else {
+            view.clear();
+            view.refresh();
+        }
     }
-    const stop = useShareWrite(changed);
+    const stop = useShareWrites({ refresh: view.refresh })(live?.share_id);
+    const cancelStop = () => {
+        stop.reset();
+        setDialog(undefined);
+    };
     const archived = data?.archives.some((entry) => entry.share_id === data.thread_share_id);
     const archivePicker = data && data.archives.length > 0 && (
-        <select aria-label="Comment history" value={archive} onChange={(event) => setArchive(event.target.value)}>
+        <select aria-label="Comment history" value={archive ?? ""} onChange={(event) => setArchive(event.target.value)}>
             <option value="">Current comments</option>
             {data.archives.map((entry) => (
                 <option value={entry.share_id} key={entry.share_id}>
@@ -119,7 +120,7 @@ export default function OwnerSharing({
                                 type="button"
                                 className="mn_DocsAction"
                                 aria-label={`${data.threads.length} comment ${data.threads.length === 1 ? "thread" : "threads"}`}
-                                onClick={() => setShowHistory(true)}
+                                onClick={() => setArchive("")}
                             >
                                 <ChatBubbleIcon aria-hidden /> {data.threads.length}
                             </button>
@@ -127,17 +128,10 @@ export default function OwnerSharing({
                     </>,
                     shareSlot,
                 )}
-            {view.state.stale && (
+            {live && view.state.stale && (
                 <p className="mn_DocsLoading" role="status">
                     Not up to date
                 </p>
-            )}
-            {view.state.failed && (
-                <div className="mn_DocShare_bar">
-                    <button type="button" className="mn_DocsAction" onClick={view.refresh}>
-                        Retry sharing status
-                    </button>
-                </div>
             )}
             {data && current && data.thread_share_id && (live || (archived && showHistory)) ? (
                 <ShareComments
@@ -156,7 +150,6 @@ export default function OwnerSharing({
                     }
                     writable={live?.share_id === data.thread_share_id}
                     refresh={view.refresh}
-                    onMissing={view.refresh}
                     ask={ask}
                     host={host}
                     startInList={!live}
@@ -177,14 +170,7 @@ export default function OwnerSharing({
                             </>
                         ) : (
                             <>
-                                <button
-                                    type="button"
-                                    className="mn_DocsAction"
-                                    onClick={() => {
-                                        setShowHistory(false);
-                                        setArchive("");
-                                    }}
-                                >
+                                <button type="button" className="mn_DocsAction" onClick={() => setArchive(undefined)}>
                                     Back to document
                                 </button>
                                 {archivePicker}
@@ -192,10 +178,6 @@ export default function OwnerSharing({
                         )
                     }
                 />
-            ) : pending ? (
-                <p className="mn_DocsLoading" role="status">
-                    Updating sharing…
-                </p>
             ) : (
                 children
             )}
@@ -206,7 +188,7 @@ export default function OwnerSharing({
                         api={view.api}
                         id={summary.id}
                         title={summary.title}
-                        version={summary.version}
+                        version={data?.version ?? summary.version}
                         close={() => setDialog(undefined)}
                         done={changed}
                     />
@@ -216,38 +198,31 @@ export default function OwnerSharing({
                 <Sheet
                     confirmation
                     title="Stop sharing?"
-                    busy={stop.busy}
-                    onClose={() => {
-                        stop.reset();
-                        setDialog(undefined);
-                    }}
+                    busy={!!stop.busy}
+                    onClose={cancelStop}
                     footer={
                         <>
-                            <PillButton
-                                variant="outline"
-                                disabled={stop.busy}
-                                onClick={() => {
-                                    stop.reset();
-                                    setDialog(undefined);
-                                }}
-                            >
+                            <PillButton variant="outline" disabled={!!stop.busy} onClick={cancelStop}>
                                 Cancel
                             </PillButton>
                             <PillButton
                                 className="mn_PillButton_danger"
-                                disabled={stop.busy}
+                                disabled={!!stop.busy}
                                 onClick={() => {
-                                    if (stop.status === "failed") return void stop.run();
                                     void stop.run(async (signal) => {
-                                        await view.api(
-                                            docPath(summary.id) + "/share/" + encodeURIComponent(live.share_id),
-                                            { method: "DELETE", signal },
-                                        );
-                                        if (!signal.aborted) recordShareEnd(docs.account, live.share_id, summary.id);
+                                        const current = stop.error
+                                            ? (await view.api<OwnerState>(path, { signal })).share
+                                            : live;
+                                        if (current)
+                                            await view.api(
+                                                docPath(summary.id) + "/share/" + encodeURIComponent(current.share_id),
+                                                { method: "DELETE", signal },
+                                            );
+                                        if (!signal.aborted) changed(current?.share_id);
                                     });
                                 }}
                             >
-                                {stop.status === "failed" ? "Retry" : "Stop sharing"}
+                                {stop.error ? "Retry" : "Stop sharing"}
                             </PillButton>
                         </>
                     }
@@ -256,7 +231,7 @@ export default function OwnerSharing({
                         {live.recipient_label} will lose access to this document and its comments. You can still see the
                         comments.
                     </p>
-                    {stop.status === "failed" && <p role="alert">{stop.error}</p>}
+                    {stop.error && <p role="alert">{stop.error}</p>}
                 </Sheet>
             )}
         </>

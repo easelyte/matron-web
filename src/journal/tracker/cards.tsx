@@ -215,6 +215,7 @@ export function isRenderableItemMarker(event: JournalEvent): boolean {
  */
 export function renderItemMarker(event: JournalEvent, client: MatronJournalClient): React.ReactElement | null {
     if (!isRenderableItemMarker(event)) return null;
+    if (event.payload.consent === "doc_share") return <span>New comment on a shared document</span>;
     switch (asString(event.payload.action)) {
         case "created":
         case "closed":

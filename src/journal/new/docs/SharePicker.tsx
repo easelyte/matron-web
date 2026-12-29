@@ -11,8 +11,8 @@ import { contactName, sortContacts, type Contact } from "../../contacts";
 import { CheckIcon } from "../../icons";
 import "../sharing/share-sheet.pcss";
 import { PillButton, SearchCapsule, Sheet } from "../primitives/primitives";
-import { docPath, type ShareApi } from "./share-api";
-import { useShareWrite } from "./share-write";
+import { docPath, type OwnerSharing, type ShareApi } from "./share-api";
+import { useShareWrites } from "./share-write";
 
 export default function SharePicker({
     client,
@@ -35,7 +35,7 @@ export default function SharePicker({
     const [failed, setFailed] = useState(false);
     const [query, search] = useState("");
     const [contact, select] = useState<Contact>();
-    const write = useShareWrite(done);
+    const write = useShareWrites({ staleMessage: "The document changed. Retry to share the current version." })();
     useEffect(() => {
         let open = true;
         void client.listContacts("active").then(
@@ -59,27 +59,33 @@ export default function SharePicker({
             className="mn_DocShare_picker mn_DocShare_sharePicker"
             confirmation
             title={`Share “${title}”`}
-            busy={write.busy}
+            busy={!!write.busy}
             onClose={close}
             footer={
                 <>
-                    <PillButton variant="outline" onClick={close} disabled={write.busy}>
+                    <PillButton variant="outline" onClick={close} disabled={!!write.busy}>
                         Cancel
                     </PillButton>
                     <PillButton
-                        disabled={!contact || write.busy}
+                        disabled={!contact || !!write.busy}
                         onClick={() => {
-                            if (write.status === "failed") return void write.run();
+                            if (write.retry) return void write.run();
                             if (!contact) return;
-                            const body = {
-                                contact_id: contact.id,
-                                base_version: version,
-                                mutation_key: crypto.randomUUID(),
-                            };
-                            void write.run((signal) => api(docPath(id) + "/share", { method: "POST", body, signal }));
+                            let body: { contact_id: string; base_version: number; mutation_key: string } | undefined;
+                            void write.run(async (signal) => {
+                                body ??= {
+                                    contact_id: contact.id,
+                                    base_version: write.stale
+                                        ? (await api<OwnerSharing>(docPath(id) + "/sharing", { signal })).version
+                                        : version,
+                                    mutation_key: crypto.randomUUID(),
+                                };
+                                await api(docPath(id) + "/share", { method: "POST", body, signal });
+                                if (!signal.aborted) done();
+                            });
                         }}
                     >
-                        {write.status === "failed" ? "Retry" : "Share"}
+                        {write.retry || write.stale ? "Retry" : "Share"}
                     </PillButton>
                 </>
             }
@@ -92,7 +98,7 @@ export default function SharePicker({
                         className="mn_DocShare_contact"
                         key={row.id}
                         aria-pressed={row.id === contact?.id}
-                        disabled={write.busy}
+                        disabled={!!write.busy}
                         onClick={() => {
                             write.reset();
                             select(row);
@@ -120,7 +126,7 @@ export default function SharePicker({
                     your other documents stay private.
                 </p>
             )}
-            {write.status === "failed" && <p role="alert">{write.error}</p>}
+            {write.error && <p role="alert">{write.error}</p>}
         </Sheet>
     );
 }
