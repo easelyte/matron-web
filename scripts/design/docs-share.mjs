@@ -110,6 +110,11 @@ try {
                 sheet.getByText("This chat and your other documents stay private.", { exact: false }),
             ).toBeVisible();
             if (phone) assert.ok((await priya.boundingBox()).height >= 44);
+            const shareClose = sheet.getByRole("button", { name: "Close", exact: true });
+            const closeBox = await shareClose.boundingBox();
+            const titleBox = await sheet.getByRole("heading").boundingBox();
+            assert.equal(closeBox.height, phone ? 44 : 32);
+            assert.ok(Math.abs(closeBox.y + closeBox.height / 2 - titleBox.y - titleBox.height / 2) <= 1);
             await shot("share");
             await sheet.getByRole("button", { name: "Share", exact: true }).click();
             await expect(page.getByText("Shared with Priya", { exact: false })).toBeVisible();
@@ -125,6 +130,18 @@ try {
             await page.keyboard.press("Enter");
             await expect(page.getByRole("heading", { name: "Comment 1 of 2" })).toBeVisible();
             await expect(page.getByText("Good idea. I’ll leave it by the door.", { exact: true })).toBeVisible();
+            const geometry = await page.locator(".mn_DocShare_thread").evaluate((tray) => ({
+                header: tray.querySelector("header").getBoundingClientRect().height,
+                gaps: Array.from(tray.querySelectorAll(".mn_DocShare_comment")).map(
+                    (comment) =>
+                        comment.querySelector("p").getBoundingClientRect().top -
+                        comment.querySelector(".mn_DocShare_commentHead").getBoundingClientRect().bottom,
+                ),
+                remove: tray.querySelector(".mn_DocShare_delete").getBoundingClientRect().height,
+            }));
+            assert.ok(geometry.header >= 44);
+            assert.equal(geometry.gaps[0], geometry.gaps[1]);
+            if (phone) assert.ok(geometry.remove >= 44);
             await shot("thread");
             await named(page, "Close comments").click();
             await select(page, passage);
@@ -142,7 +159,7 @@ try {
             const counts = page.getByRole("button", { name: /comment threads/ });
             await counts.click();
             await expect(page.getByText("The text it was about has changed")).toBeVisible();
-            await expect(page.getByText("Resolved", { exact: true })).toBeVisible();
+            await expect(page.getByText("Resolved · The text it was about has changed", { exact: true })).toBeVisible();
             await shot("thread-list");
             await named(page, "Close comments").click();
             await expect(counts).toBeFocused();
@@ -199,6 +216,7 @@ try {
         await fixture(phone, "received-card", async (page, shot) => {
             const card = named(page, "Alex commented on Packing plan");
             await expect(card).toBeVisible();
+            await expect(card.getByText("Shared document", { exact: true })).toBeVisible();
             await shot("for-you");
             await card.click();
             const reader = page.getByRole("dialog", { name: "Packing plan" });
@@ -273,9 +291,9 @@ try {
         await named(page, "Alex").click();
         const person = page.getByRole("dialog", { name: "Alex" });
         await expect(person.getByRole("heading", { name: "Shared with you" })).toBeVisible();
-        await expect(person.getByRole("button", { name: "Packing plan" })).toBeVisible();
+        await expect(person.getByRole("button", { name: /Packing plan.*v2/ })).toBeVisible();
         await shot("shared-with-you");
-        await person.getByRole("button", { name: "Packing plan" }).click();
+        await person.getByRole("button", { name: /Packing plan.*v2/ }).click();
         await expect(page.getByText("From Alex · can comment")).toBeVisible();
     });
 

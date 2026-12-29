@@ -17,11 +17,13 @@ export function SelectionChip({
     action,
     onClick,
     extra,
+    icon,
 }: {
     selection: { left: number; top: number; below: boolean };
     newLook: boolean;
     label: string;
     action: string;
+    icon?: ReactNode;
     onClick?: () => void;
     extra?: { label: string; icon: ReactNode; onClick: () => void };
 }) {
@@ -73,7 +75,7 @@ export function SelectionChip({
                     onMouseDown={(mouse) => mouse.preventDefault()}
                     onClick={onClick}
                 >
-                    <ReplyIcon aria-hidden />
+                    {icon ?? <ReplyIcon aria-hidden />}
                     <span>{action}</span>
                 </button>
             )}

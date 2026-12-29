@@ -78,7 +78,7 @@ function Card({
                 </span>
                 <span className="mn_FyRow_time">{time}</span>
             </span>
-            {card && <span className="mn_FyRow_summary">Open comment thread</span>}
+            {card && <span className="mn_FyRow_summary">Shared document</span>}
         </button>
     );
 }

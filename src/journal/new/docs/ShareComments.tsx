@@ -25,7 +25,7 @@ import type { Session } from "../../types";
 import { SendGlyph } from "../composer-glyphs";
 import "../composer.pcss";
 import { ChatBubbleIcon } from "../shell/rail-icons";
-import { Ask, composer } from "./Ask";
+import { Ask, AskSparkle, composer } from "./Ask";
 import { quoteDraftKey } from "../../quote-reply";
 import { addCommentQuote, addShareQuote } from "./comment-quote";
 import type { ChatDocs } from "./context";
@@ -398,6 +398,12 @@ export function ShareComments({
                             <div className="mn_DocShare_threadList">
                                 {ordered.map((entry) => {
                                     const latest = [...entry.comments].reverse().find(({ text }) => text !== null);
+                                    const note = [
+                                        entry.state === "resolved" && "Resolved",
+                                        !seen.has(entry.id) && "The text it was about has changed",
+                                    ]
+                                        .filter(Boolean)
+                                        .join(" · ");
                                     return (
                                         <button
                                             key={entry.id}
@@ -407,17 +413,15 @@ export function ShareComments({
                                         >
                                             <span>
                                                 <small className="mn_DocShare_threadExcerpt">
-                                                    {entry.anchor.quote}
+                                                    “{entry.anchor.quote}”
                                                 </small>
                                                 {latest && (
-                                                    <strong className="mn_DocShare_threadExcerpt">
-                                                        {latest.mine ? "You" : other} · {latest.text?.split("\n")[0]}
-                                                    </strong>
+                                                    <span className="mn_DocShare_threadExcerpt">
+                                                        <strong>{latest.mine ? "You" : other}</strong> ·{" "}
+                                                        {latest.text?.split("\n")[0]}
+                                                    </span>
                                                 )}
-                                                {entry.state === "resolved" && <small>Resolved</small>}
-                                                {!seen.has(entry.id) && (
-                                                    <small>The text it was about has changed</small>
-                                                )}
+                                                {note && <small className="mn_DocShare_threadExcerpt">{note}</small>}
                                             </span>
                                             {latest && (
                                                 <time dateTime={new Date(latest.created_at).toISOString()}>
@@ -588,8 +592,12 @@ function ThreadBody({
                     )}
                     {thread && (
                         <div className="mn_DocShare_actions">
-                            <button type="button" className="mn_DocsAction" onClick={() => quote(thread)}>
-                                Ask Claude
+                            <button
+                                type="button"
+                                className="mn_DocsAction mn_DocShare_ask"
+                                onClick={() => quote(thread)}
+                            >
+                                <AskSparkle /> Ask Claude
                             </button>
                             <button
                                 type="button"

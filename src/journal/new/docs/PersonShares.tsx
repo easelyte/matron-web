@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { lazy, Suspense, useState } from "react";
 import type { MatronJournalClient } from "../../client";
 import { contactName, isRemoteContact, type Contact } from "../../contacts";
+import { formatClockTime } from "../../date-format";
 import { FileIcon } from "../../icons";
 import type { Session } from "../../types";
 import { Sheet } from "../primitives/primitives";
@@ -48,7 +49,7 @@ export default function PersonShares({
     );
     return (
         <>
-            <Sheet className="mn_DocShare_picker" confirmation title={name} onClose={close}>
+            <Sheet className="mn_DocShare_picker mn_DocShare_contactPicker" confirmation title={name} onClose={close}>
                 <section aria-label="Shared with you">
                     <h3>Shared with you</h3>
                     {state.stale && <p role="status">Not up to date</p>}
@@ -66,7 +67,15 @@ export default function PersonShares({
                                 onClick={() => select(share.share_id)}
                             >
                                 <FileIcon aria-hidden />
-                                {share.title}
+                                <span>
+                                    <strong>{share.title}</strong>
+                                    <small>
+                                        v{share.version} ·{" "}
+                                        <time dateTime={new Date(share.updated_at).toISOString()}>
+                                            {formatClockTime(share.updated_at)}
+                                        </time>
+                                    </small>
+                                </span>
                             </button>
                         ))}
                         {state.value && !shares.length && !state.value.next_cursor && <p>No shared documents.</p>}

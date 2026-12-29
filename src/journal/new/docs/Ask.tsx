@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { useEffect, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
+import { Icon } from "../../icons";
 import { useFeedback } from "../../feedback";
 import { addQuote } from "../../quote-lists";
 import { MAX_QUOTES, quoteDraftKey } from "../../quote-reply";
@@ -16,6 +17,14 @@ import { ChatBubbleIcon } from "../shell/rail-icons";
 import type { ChatDocs } from "./context";
 import { documentQuote } from "./document";
 import type { DocVersion } from "./source";
+
+export function AskSparkle() {
+    return (
+        <Icon>
+            <path d="M12 3a9 9 0 0 0 9 9 9 9 0 0 0-9 9 9 9 0 0 0-9-9 9 9 0 0 0 9-9Z" />
+        </Icon>
+    );
+}
 
 export function composer(host?: RefObject<HTMLElement | null>) {
     return host?.current?.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input:enabled:not([readonly])");
@@ -147,6 +156,7 @@ export function Ask({
             newLook
             action={action}
             label={action}
+            icon={onComment && <AskSparkle />}
             onClick={pickChat || (canAsk && composer(host)) ? ask : undefined}
             extra={
                 onComment && {
