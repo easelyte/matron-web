@@ -11,6 +11,7 @@ import { MarkdownBody } from "../../markdown";
 import type { TrackerLinkHandler } from "../../types";
 import type { ChatDocs } from "./context";
 import { Ask } from "./Ask";
+import { Drawing } from "./Drawing";
 import { downloadDocument } from "./document";
 import type { DocSummary, DocsSource, DocVersion } from "./source";
 
@@ -79,6 +80,7 @@ export default function VersionBody({
                             text={version.markdown}
                             label="document"
                             variant="document"
+                            drawing={Drawing}
                             skipHtml={false}
                             onTrackerLink={onTrackerLink}
                         />

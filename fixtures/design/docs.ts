@@ -28,6 +28,16 @@ const packing = `${start}Put the beach bag in the boot.
 
 Check the windows, take out the rubbish and leave a key with the neighbour.`;
 
+const route = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" font-family="sans-serif" font-size="13">
+  <title>Grandma’s route: Rennes to Saint-Malo by train, then by car to the cottage</title>
+  <path d="M0 0h320v44c-40 20-76-6-116 10S124 34 80 50 26 42 0 54z" fill="#cfe8f3"/>
+  <path d="M282 168C262 136 230 146 210 118S186 76 160 76" fill="none" stroke="#0a6170" stroke-width="4"/>
+  <path d="M160 76C128 76 104 104 52 100" fill="none" stroke="#b4541a" stroke-width="4" stroke-dasharray="8 6"/>
+  <g fill="#fff" stroke="#1b1815" stroke-width="2"><circle cx="282" cy="168" r="6"/><circle cx="160" cy="76" r="6"/><circle cx="52" cy="100" r="6"/></g>
+  <g fill="#1b1815"><text x="266" y="184" text-anchor="end">Rennes 10:12</text><text x="172" y="72">Saint-Malo 11:05</text><text x="52" y="124" text-anchor="middle">Cottage</text></g>
+  <text x="236" y="124" fill="#0a6170">Train</text><text x="92" y="118" fill="#b4541a">Car, 25 min</text>
+</svg>`;
+
 export function homeDocs(
     conversationId: string,
     now: number,
@@ -74,6 +84,10 @@ Set aside 2,500 for the week.`,
             `*Tuesday 11 August*
 
 Leave Rennes at 10:12. Arrive in Saint-Malo at 11:05.
+
+\`\`\`svg
+${route}
+\`\`\`
 
 ## Pick-up
 
