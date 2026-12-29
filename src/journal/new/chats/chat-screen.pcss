@@ -827,6 +827,11 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Timeline ---------- */
 
+/* Row controls share the scroll panel's layer. The composer, jumps and overlays are siblings. */
+[data-look="new"] .mj_ChatView_messagePanel {
+    isolation: isolate;
+}
+
 /* The bottom padding clears the fade above the bar, so the last line is read at full contrast. */
 [data-look="new"] .mj_ChatView_messageList {
     padding: 0 var(--mn-frame-gutter) calc(var(--matron-height-composer-fade) + var(--matron-space-4));
@@ -3155,29 +3160,17 @@ Please see LICENSE files in the repository root for full details.
     margin-inline-start: auto;
 }
 
-/* Keep the controls inside even a one-character bubble, with no extra block height. */
 [data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_MessageActions) {
     position: relative;
-    min-inline-size: calc(var(--matron-size-control-small) + 2 * var(--matron-space-2) + 2 * var(--matron-border-hair));
 }
 
-[data-look="new"] [data-self="false"] .mj_Markdown:has(> .mj_MessageActions > .mj_MessageCorner + .mj_MessageCorner) {
-    min-inline-size: calc(
-        2 * var(--matron-size-control-small) + 3 * var(--matron-space-2) + 2 * var(--matron-border-hair)
-    );
-}
-
+/* Straddle the bubble edge using the gap and padding above the first line. */
 [data-look="new"] [data-self="false"] .mj_Markdown > .mj_MessageActions {
     position: absolute;
-    z-index: 4;
-    inset-block-start: var(--matron-space-2);
-    inset-inline-end: var(--matron-space-2);
-    block-size: var(--matron-size-control-small);
-    max-block-size: calc(100% - 2 * var(--matron-space-2));
-}
-
-[data-look="new"] [data-self="false"] .mj_Markdown > .mj_MessageActions > .mj_MessageCorner {
-    max-block-size: 100%;
+    z-index: 1;
+    inset-block-start: calc(var(--matron-size-control-small) / -2 - var(--matron-space-1));
+    inset-inline: 0;
+    justify-content: safe flex-end;
 }
 
 [data-look="new"] .mj_MessageCorner {
@@ -3195,7 +3188,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] [data-self="true"] .mj_MessageActions {
     position: absolute;
-    z-index: 4;
+    z-index: 1;
     inset-block-start: calc(var(--matron-size-control-small) / -2);
     inset-inline-start: calc(var(--matron-size-control-small) / -2 - var(--matron-border-hair));
 }
@@ -3213,12 +3206,36 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @media (hover: none) {
+    /* Keep one first-line slot on touch, including after the next reply arrives.
+       Block content keeps the edge placement so its full width stays available. */
+    [data-look="new"] .mj_Markdown > .mj_MessageActions:has(> .mj_CopyMessageCorner):has(+ p):not(:has(+ p img)) {
+        position: relative;
+        inset: auto;
+        float: inline-end;
+        align-items: center;
+        block-size: 1lh;
+        margin-inline-start: var(--matron-space-2);
+    }
+
     [data-look="new"]
-        [data-self="false"]
-        .mj_Markdown:has(> .mj_MessageActions > .mj_QuoteReplyCorner + .mj_CopyMessageCorner[data-latest]) {
-        min-inline-size: calc(
-            var(--matron-size-control-small) + 2 * var(--matron-space-2) + 2 * var(--matron-border-hair)
-        );
+        .mj_MessageActions:has(> .mj_CopyMessageCorner):has(+ p):not(:has(+ p img))
+        > .mj_QuoteReplyCorner {
+        position: absolute;
+        inset-block-end: 100%;
+        inset-inline-end: 0;
+    }
+
+    /* The inline paragraph counts the float in the bubble's intrinsic width. */
+    [data-look="new"] .mj_MessageActions:has(> .mj_CopyMessageCorner) + p:not(:has(img)) {
+        display: inline;
+    }
+
+    /* An inline paragraph has no margin of its own, so the block after it keeps the gap. */
+    [data-look="new"]
+        .mj_MessageActions:has(> .mj_CopyMessageCorner)
+        + p:not(:has(img))
+        + :not(h1, h2, h3, h4, h5, h6, .mj_Cursor) {
+        margin-block-start: var(--matron-space-4);
     }
 
     [data-look="new"] .mj_QuoteReplyCorner:has(+ .mj_CopyMessageCorner[data-latest]) {
@@ -3251,6 +3268,11 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_Markdown[data-selecting] > .mj_MessageActions {
         visibility: hidden;
     }
+}
+
+/* These fixed indicators are drawn just above the panel, below the composer. */
+[data-look="new"] :is(.mj_QuoteReplySwipe, .mj_QuoteReplyHover:not(.mj_QuoteReplyCorner)) {
+    z-index: auto;
 }
 
 [data-look="new"] .mj_QuoteReplySwipe {
