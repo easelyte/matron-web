@@ -35,6 +35,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=chats&pins=0                                    Chats demo without rail pins
  *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
+ *   ?screen=chats&coordinatorQuiet=answers                a room-triggered answer in Coordinator Quiet
  *   ?screen=chats&coordinatorSpawns=1|waiting               the Coordinator with two auto-approved spawns (+ one waiting)
  *   &box-picture=1                                         give a fixture box a picture
  *   &quietreq=menu|list-loading|list|list-large|list-empty|list-error|answers-loading|answers|answers-tables|answers-empty|answers-error
@@ -1415,8 +1416,8 @@ function mountChats(): void {
             return item ? { item, comments: [] } : null;
         };
     }
-    const quietFoldSpacing = params.get("coordinatorQuiet") === "spacing";
-    if (quietFoldSpacing) {
+    const coordinatorQuietVariant = params.get("coordinatorQuiet");
+    if (coordinatorQuietVariant === "spacing") {
         const item = { ...chatsDemoTasks()[0], id: "it_upstream_bridge", num: 7, title: "Upstream bridge" };
         stub.readItem = async (num: number) => (num === item.num ? { item, comments: [] } : null);
     }
@@ -1454,7 +1455,9 @@ function mountChats(): void {
                       ...(docsHome
                           ? { title: "Summer by the sea", snippet: "Packing plan", session_state: "idle" as const }
                           : {}),
-                      ...(params.has("systemDay") || params.has("coordinatorSpawns")
+                      ...(params.has("systemDay") ||
+                      params.has("coordinatorSpawns") ||
+                      coordinatorQuietVariant === "answers"
                           ? { title: "Coordinator", session_state: "idle" as const }
                           : {}),
                       ...(params.has("eventRows")
@@ -1606,7 +1609,7 @@ function mountChats(): void {
             ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
             : {}),
         ...(params.has("coordinatorQuiet")
-            ? { events: coordinatorQuietEvents(selected, SESSION.username, quietFoldSpacing) }
+            ? { events: coordinatorQuietEvents(selected, SESSION.username, coordinatorQuietVariant) }
             : {}),
         ...(params.has("coordinatorSpawns")
             ? {

@@ -369,7 +369,7 @@ function demoQuestion(
     } as unknown as TrackerItem;
 }
 
-export function coordinatorQuietEvents(convoId: string, username: string, spacing = false): JournalEvent[] {
+export function coordinatorQuietEvents(convoId: string, username: string, variant?: string | null): JournalEvent[] {
     const reply = (body: string, ...kinds: string[]): JournalEvent["payload"] => ({
         body,
         from: "assistant",
@@ -392,7 +392,29 @@ export function coordinatorQuietEvents(convoId: string, username: string, spacin
         ["text", notice("error", "Message not delivered · try again")],
         ["prompt", { question: "Share the release notes?", options: ["Share", "Wait"] }],
     ];
-    if (spacing) {
+    if (variant === "answers") {
+        const room = [{ kind: "room_message", ref: "room:release-review@15" }];
+        rows.splice(
+            0,
+            rows.length,
+            ["text", { body: "Can you send me the release checklist link?" }, `user:${username}`],
+            ["text", reply("I’m asking them now.", "user_message"), "agent:Coordinator"],
+            ["text", notice("room_message", "Alex: The release checklist is ready.")],
+            [
+                "text",
+                {
+                    ...reply(
+                        "Here’s the [release checklist](https://example.com/checklist). Alex confirmed it’s ready to share.",
+                    ),
+                    turn_causes: room,
+                },
+                "agent:Coordinator",
+            ],
+            ["text", notice("compact", "Compacted the conversation")],
+            ["text", { ...reply("No action needed."), turn_causes: room }, "agent:Coordinator"],
+        );
+    }
+    if (variant === "spacing") {
         rows.splice(
             5,
             0,

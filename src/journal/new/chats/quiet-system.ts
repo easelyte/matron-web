@@ -537,13 +537,13 @@ export function coordinatorQuiet(
     const helpers = helperRooms(conversations, transcript[0]?.convo_id);
     const ownSender = `user:${username}`;
     // A window can start mid-turn, with no preceding input loaded yet.
-    let lastInputWasUser = true;
+    let lastInput: true | "routine" | "background" = true;
     // The timeline drops the unseen nudge before Quiet runs, but it still started the next turn.
     const nudges = all.filter(isUnseenNudge);
     let lastSeq = -Infinity;
     const shouldFold = (event: JournalEvent) => {
         if (nudges.some((n) => n.convo_id === event.convo_id && n.seq > lastSeq && n.seq < event.seq))
-            lastInputWasUser = false;
+            lastInput = "background";
         lastSeq = event.seq;
         const message = ["text", "image", "file"].includes(event.type);
         const own = event.sender === ownSender;
@@ -551,7 +551,7 @@ export function coordinatorQuiet(
         const notice = systemNotice(event);
         const quiet = quietSystemEvent(event, cutBackground);
         const reply = message && !operator && !quiet && !eventToStep(event, undefined, cutBackground);
-        if (operator && message) lastInputWasUser = own;
+        if (operator && message) lastInput = own ? true : "background";
         else if (
             event.type === "text" &&
             quiet &&
@@ -561,14 +561,18 @@ export function coordinatorQuiet(
                 ((!cutBackground || legacyHousekeepingNotice(event) || legacyTextFailure(event)) &&
                     !/^[⚡📬]\s*(Sending|No queued)/u.test(asString(event.payload.body))))
         )
-            lastInputWasUser = false;
+            lastInput = notice?.kind === "routine" || notice?.kind === "alert" ? "routine" : "background";
+
+        const cause = reply ? userTurn(event.payload.turn_causes, helpers) : undefined;
+        // An untagged message after a tagged answer to the user continues that answer.
+        if (cutBackground && cause === true) lastInput = true;
 
         return !(
             own ||
             (cutBackground && operator) ||
-            (reply && (userTurn(event.payload.turn_causes, helpers) ?? lastInputWasUser)) ||
             // A briefing (briefing_publish) is written for the user: never folded, whatever started the turn.
             (reply && !!asString(event.payload.briefing_id)) ||
+            (reply && keepReply(event, cause ?? lastInput, cutBackground)) ||
             event.type === "prompt" ||
             (event.type === "item" && event.payload.quietDone !== true) ||
             (event.type === "permission_request" && !malformedAgentRequest(event)) ||
@@ -595,20 +599,51 @@ function helperRooms(conversations: readonly Conversation[], owner?: string): Re
     );
 }
 
-// A valid tag takes precedence over position. Older bridges and malformed lists have no tag.
+// A valid tag takes precedence over position. Older bridges can omit causes.
 // What the agent writes after a helper reports back answers the person's own request.
-function userTurn(value: unknown, helpers: ReadonlySet<string>): boolean | undefined {
+function userTurn(value: unknown, helpers: ReadonlySet<string>): true | "routine" | "background" | undefined {
     if (!Array.isArray(value)) return;
-    let tagged: boolean | undefined;
+    let tagged: "routine" | "background" | undefined;
+    let malformed = value.length > 16;
     for (const entry of value.slice(0, 16)) {
         const kind: unknown = entry?.kind;
-        if (typeof kind !== "string" || !kind.length || kind.length > 64) continue;
+        if (typeof kind !== "string" || !kind.length || kind.length > 64) {
+            malformed = true;
+            continue;
+        }
         if (kind === "user_message" || kind === "item_reply" || kind === "item_tap") return true;
         // `room:<id>`, then `@<seqs>` or `#<message key>` when known.
         if (kind === "room_message" && helpers.has(/^room:([^@#]+)/.exec(asString(entry.ref))?.[1] ?? "")) return true;
-        tagged = false;
+        if (kind !== "routine" && kind !== "alert") tagged = "background";
+        else tagged ??= "routine";
     }
-    return tagged;
+    return tagged === "routine" && malformed ? "background" : tagged;
+}
+
+const closingRemark = String.raw`nothing (?:else needs you|needs (?:you|([\p{L}][\p{L}'’–-]*))|to do|(?:more )?to reply)|no (?:reply|action) needed|noted|got it|understood|thanks|still waiting|no change`;
+const closingLine = new RegExp(
+    String.raw`^(?:${closingRemark})(?:[ \t]*(?:[,;.!]|[–—]|\band\b)[ \t]*(?:${closingRemark}))?[.!…]*$`,
+    "iu",
+);
+// A link in closed code isn't clickable, and a question in a quote isn't put to the reader.
+const closedCode = /^ {0,3}(`{3,20}|~{3,20})[^`~\n]*\n[\s\S]{0,4000}?\n {0,3}\1[`~]*[ \t]*$|`[^`\n]{1,300}`/gm;
+const quotedText = /^ {0,3}>[^\n]*|"[^"\n]{1,300}"|“[^“”\n]{1,300}”/gm;
+const link = /:\/\/|\bwww\.|\bmailto:|\]\(|\]\[|\]:/i;
+const question = /[?？؟](?![\p{L}\p{N}=&])/u;
+
+/** Quiet folds an answer only when it is sure nothing in it is for the reader: one line too many beats a lost answer. */
+function keepReply(event: JournalEvent, input: true | "routine" | "background", quiet: boolean): boolean {
+    if (input === true) return true;
+    if (!quiet) return false;
+    if (event.type !== "text") return true;
+    const body = asString(event.payload.body).trim();
+    if (input === "routine") {
+        if (!link.test(body) && !question.test(body)) return false;
+        const prose = body.replace(closedCode, " ");
+        return link.test(prose) || question.test(prose.replace(quotedText, " "));
+    }
+    const closing = body.length > 140 ? null : closingLine.exec(body);
+    return !closing || closing.slice(1).some((name) => name && !/^\p{Lu}/u.test(name));
 }
 
 /** Failures with recovery instructions or links need to stay on their own row. */
