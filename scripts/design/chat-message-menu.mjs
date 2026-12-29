@@ -65,22 +65,26 @@ async function continuationGeometry(page, width) {
             const column = el.closest(".mj_ChatView_messageList");
             const lane = column.getBoundingClientRect();
             const laneStyle = getComputedStyle(column);
-            const inset = parseFloat(style.getPropertyValue("--matron-space-2")) + parseFloat(style.borderTopWidth);
             const group = el.querySelector(".mj_MessageActions");
             return {
                 rect: rect.toJSON(),
                 laneLeft: lane.left + parseFloat(laneStyle.paddingLeft),
                 laneRight: lane.right - parseFloat(laneStyle.paddingRight),
-                inset,
-                group: group.getBoundingClientRect().toJSON(),
+                inlineInset: parseFloat(style.borderInlineEndWidth),
+                copy: group.querySelector(".mj_CopyMessageCorner").getBoundingClientRect().toJSON(),
+                controls: Array.from(group.children, (button) => button.getBoundingClientRect().toJSON()),
             };
         });
-        const { rect, laneLeft, laneRight, inset, group } = geometry;
-        const inlineInset = dir === "rtl" ? group.left - rect.left : rect.right - group.right;
-        assert(Math.abs(inlineInset - inset) <= 0.5, `${dir} actions align to the bubble's inline end`);
-        assert(Math.abs(group.top - rect.top - inset) <= 0.5, `${dir} actions align to the bubble's top`);
-        assert(group.left >= rect.left && group.right <= rect.right && group.bottom <= rect.bottom);
-        assert(group.left >= laneLeft && group.right <= laneRight, "continuation actions stay inside the column");
+        const { rect, laneLeft, laneRight, inlineInset, copy, controls } = geometry;
+        const distanceToEnd = dir === "rtl" ? copy.left - rect.left : rect.right - copy.right;
+        assert(Math.abs(distanceToEnd - inlineInset) <= 0.5, `${dir} Copy aligns to the bubble's inline end`);
+        for (const control of controls) {
+            assert(control.top < rect.top && control.bottom > rect.top, "continuation actions straddle the top edge");
+            assert(
+                control.left >= laneLeft && control.right <= laneRight,
+                "continuation actions stay inside the column",
+            );
+        }
         await page.mouse.move(0, 0);
     }
     await row.focus();
