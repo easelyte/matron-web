@@ -11661,8 +11661,8 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
             />
         );
     }
-    if (state.phase === "signed-out" && state.olderTab)
-        return <ErrorView page olderTab retry={() => window.location.reload()} />;
+    if (state.phase === "signed-out" && state.startProblem)
+        return <ErrorView page problem={state.startProblem} retry={() => window.location.reload()} />;
     if (state.phase === "signed-out")
         return (
             <LoginScreen

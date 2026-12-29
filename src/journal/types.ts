@@ -867,8 +867,11 @@ export interface ClientState {
     docsEnabled?: boolean;
     peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
-    /** Signed in, but a tab on an older version holds the local store (see OlderTabError). */
-    olderTab?: boolean;
+    /**
+     * Why a stored session could not start, when the session itself is still good: a tab on an
+     * older version holds the local store (see OlderTabError), or the store will not open.
+     */
+    startProblem?: "older-tab" | "storage";
     config: MatronConfig;
     session?: Session;
     conversations: Conversation[];

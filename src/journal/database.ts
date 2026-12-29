@@ -35,13 +35,20 @@ export interface TrackerCacheEntry<T> {
     savedAt: number;
     value: T;
 }
+
+/** The browser would not open the local store. It says nothing about the session, which stays. */
+export class LocalStoreError extends Error {}
+
 /**
  * Another tab still runs a version that keeps the store at its old layout, so this one cannot open
- * it. `cleared` resolves once that tab is gone and the store can be opened.
+ * it. `cleared` resolves once that tab is gone and the store can be opened, and rejects with a
+ * LocalStoreError if the store's upgrade then fails.
  */
 export class OlderTabError extends Error {
     public constructor(public readonly cleared: Promise<void>) {
         super("Matron is open in another tab or window on an older version. Close it, then reload this one.");
+        // The caller may not wait for it.
+        cleared.catch(() => undefined);
     }
 }
 
@@ -386,44 +393,66 @@ export class JournalDatabase {
         private readonly ownSender: string,
     ) {}
 
+    /** A later build has upgraded the store: it may hold queued sends only that build can finish. */
+    public get newer(): boolean {
+        return this.database.version > DATABASE_VERSION;
+    }
+
     /** Whether a chat carries a Mark unread the journal counts; set by the client while sync is on. */
     public marked?: (conversationId: string) => boolean;
 
     public static open(serverUrl: string, userId: number, username: string): Promise<JournalDatabase> {
         const name = `matron-journal:${serverUrl}:${userId}`;
-        return new Promise((resolve, reject) => {
-            const request = indexedDB.open(name, DATABASE_VERSION);
-            request.onupgradeneeded = () => {
-                const db = request.result;
-                if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
-                if (!db.objectStoreNames.contains("conversations")) {
-                    db.createObjectStore("conversations", { keyPath: "id" });
-                }
-                if (!db.objectStoreNames.contains("events")) {
-                    const events = db.createObjectStore("events", { keyPath: ["convo_id", "seq"] });
-                    events.createIndex("byConversation", "convo_id", { unique: false });
-                }
-                if (!db.objectStoreNames.contains("outbox")) {
-                    const outbox = db.createObjectStore("outbox", { keyPath: "localId" });
-                    outbox.createIndex("byConversation", "convoId", { unique: false });
-                }
-                if (!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE);
-                if (!db.objectStoreNames.contains(TRACKER_STORE)) db.createObjectStore(TRACKER_STORE);
-            };
-            let gaveUp: (() => void) | undefined;
-            request.onsuccess = () => {
-                if (gaveUp) {
-                    request.result.close();
-                    gaveUp();
-                } else resolve(new JournalDatabase(request.result, `user:${username}`));
-            };
-            request.onerror = () => reject(request.error ?? new Error("Could not open the local journal"));
-            // A tab still running an older version holds the store at its old layout. Once it is gone the
-            // upgrade finishes by itself, and the next load opens.
-            request.onblocked = () => {
-                reject(new OlderTabError(new Promise((cleared) => (gaveUp = cleared))));
-            };
-        });
+        const open = (version?: number): Promise<JournalDatabase> =>
+            new Promise((resolve, reject) => {
+                const request = indexedDB.open(name, version);
+                request.onupgradeneeded = () => {
+                    const db = request.result;
+                    if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
+                    if (!db.objectStoreNames.contains("conversations")) {
+                        db.createObjectStore("conversations", { keyPath: "id" });
+                    }
+                    if (!db.objectStoreNames.contains("events")) {
+                        const events = db.createObjectStore("events", { keyPath: ["convo_id", "seq"] });
+                        events.createIndex("byConversation", "convo_id", { unique: false });
+                    }
+                    if (!db.objectStoreNames.contains("outbox")) {
+                        const outbox = db.createObjectStore("outbox", { keyPath: "localId" });
+                        outbox.createIndex("byConversation", "convoId", { unique: false });
+                    }
+                    if (!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE);
+                    if (!db.objectStoreNames.contains(TRACKER_STORE)) db.createObjectStore(TRACKER_STORE);
+                };
+                // Set once blocked: the request is still going, but the caller has been answered.
+                let blocked: { cleared: () => void; failed: (error: Error) => void } | undefined;
+                request.onsuccess = () => {
+                    if (blocked) {
+                        request.result.close();
+                        blocked.cleared();
+                    } else resolve(new JournalDatabase(request.result, `user:${username}`));
+                };
+                request.onerror = () => {
+                    if (blocked) blocked.failed(new LocalStoreError(request.error?.message));
+                    else reject(request.error);
+                };
+                // A tab still running an older version holds the store at its old layout. Once it is gone the
+                // upgrade finishes by itself, and the next load opens.
+                request.onblocked = () => {
+                    const settled = new Promise<void>((cleared, failed) => (blocked = { cleared, failed }));
+                    reject(new OlderTabError(settled));
+                };
+            });
+        return open(DATABASE_VERSION)
+            .catch((error: unknown) => {
+                // A later build upgraded the store, and this older one is back (a rollback, or a cached
+                // copy). Upgrades only ever add stores, so what this build uses is there: open it as it is.
+                if ((error as DOMException | null)?.name === "VersionError") return open();
+                throw error;
+            })
+            .catch((error: unknown) => {
+                if (error instanceof OlderTabError) throw error;
+                throw new LocalStoreError(error instanceof Error ? error.message : "Could not open the local journal");
+            });
     }
 
     public close(): void {
@@ -684,16 +713,10 @@ export class JournalDatabase {
     }
 
     public async reset(): Promise<void> {
-        const transaction = this.database.transaction(
-            ["meta", "conversations", "events", "outbox", MEDIA_STORE, TRACKER_STORE],
-            "readwrite",
-        );
-        transaction.objectStore("meta").clear();
-        transaction.objectStore("conversations").clear();
-        transaction.objectStore("events").clear();
-        transaction.objectStore("outbox").clear();
-        transaction.objectStore(MEDIA_STORE).clear();
-        transaction.objectStore(TRACKER_STORE).clear();
+        // Every store, including any a later build added.
+        const stores = Array.from(this.database.objectStoreNames);
+        const transaction = this.database.transaction(stores, "readwrite");
+        for (const store of stores) transaction.objectStore(store).clear();
         await transactionDone(transaction);
     }
 

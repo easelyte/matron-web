@@ -468,7 +468,7 @@ describe("a first sign-in on a poor network", () => {
         await client.initialise();
 
         expect(client.getSnapshot()).toMatchObject({ phase: "signed-out", connectionError: "storage unavailable" });
-        expect(client.getSnapshot().olderTab).toBeFalsy();
+        expect(client.getSnapshot().startProblem).toBeUndefined();
         expect(localStorage.getItem(SESSION_KEY)).toBe(JSON.stringify(SESSION));
     });
 
@@ -484,7 +484,7 @@ describe("a first sign-in on a poor network", () => {
 
         await client.initialise();
 
-        expect(client.getSnapshot()).toMatchObject({ phase: "signed-out", olderTab: true });
+        expect(client.getSnapshot()).toMatchObject({ phase: "signed-out", startProblem: "older-tab" });
         expect(localStorage.getItem(SESSION_KEY)).toBe(JSON.stringify(SESSION));
 
         const signedIn = new Promise<void>((resolve) => {
@@ -494,6 +494,42 @@ describe("a first sign-in on a poor network", () => {
         await signedIn;
 
         expect(client.getSnapshot()).toMatchObject({ phase: "signed-in", session: SESSION });
+        expect(client.getSnapshot().startProblem).toBeUndefined();
+    });
+
+    it("says the storage failed, still signed in, when the upgrade aborts after the older tab is gone", async () => {
+        localStorage.setItem(SESSION_KEY, JSON.stringify(SESSION));
+        globalThis.fetch = jest.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+        const older = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(`matron-journal:${SESSION.serverUrl}:${SESSION.userId}`, 1);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+        const client = newClient();
+        await client.initialise();
+        expect(client.getSnapshot().startProblem).toBe("older-tab");
+
+        // The disk refuses the upgrade's first write.
+        const create = IDBDatabase.prototype.createObjectStore;
+        IDBDatabase.prototype.createObjectStore = () => {
+            throw new DOMException("disk full", "QuotaExceededError");
+        };
+        try {
+            const told = new Promise<void>((resolve) => {
+                client.subscribe(() => client.getSnapshot().startProblem !== "older-tab" && resolve());
+            });
+            older.close();
+            await told;
+        } finally {
+            IDBDatabase.prototype.createObjectStore = create;
+        }
+
+        expect(client.getSnapshot()).toMatchObject({ phase: "signed-out", startProblem: "storage" });
+        expect(localStorage.getItem(SESSION_KEY)).toBe(JSON.stringify(SESSION));
+        // The next load tries again, and opens.
+        const next = newClient();
+        await next.initialise();
+        expect(next.getSnapshot()).toMatchObject({ phase: "signed-in", session: SESSION });
     });
 });
 

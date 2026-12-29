@@ -144,7 +144,7 @@ it("links the transparent SVG favicon and PNG fallback", () => {
 describe("sign-in screen", () => {
     it("asks to close the other tabs, not for a password, while one runs an older version", async () => {
         const client = signedOutClient();
-        (client as unknown as { state: ClientState }).state = { ...client.getSnapshot(), olderTab: true };
+        (client as unknown as { state: ClientState }).state = { ...client.getSnapshot(), startProblem: "older-tab" };
         await render(client);
         expect(container.textContent).toContain("Close your other Matron tabs");
         expect(container.querySelector("input")).toBeNull();
