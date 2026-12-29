@@ -56,7 +56,6 @@ import {
     type RememberedAgentChatAnswer,
     unanswerableAgentRequestNotice,
 } from "./agent-chat";
-import { browserToolsMenuRow } from "./browser-tools-menu";
 import { PromptPeopleGlyph } from "./icons";
 const SharingCard = deferred(
     () => import("./new/sharing/SharingCard").then((m) => m.SharingCard),
@@ -305,7 +304,7 @@ import { FilePreviewHost } from "./new/file-preview/host";
 import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
 import { ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { ChatDocsContext, DocsSourceContext, type ChatDocs } from "./new/docs/context";
-import { DocsController } from "./deferred-ui";
+import { BrowserToolsMenuRow, DocsController } from "./deferred-ui";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -3807,13 +3806,15 @@ function HeaderOverflowMenu({
             </button>
         );
 
-        const browser = browserToolsMenuRow({
-            client,
-            state: targetState,
-            conversation,
-            act,
-            onConfirm: chatsOn ? () => openDialog(() => setBrowserConfirm(true)) : undefined,
-        });
+        const browser = (
+            <BrowserToolsMenuRow
+                client={client}
+                state={targetState}
+                conversation={conversation}
+                act={act}
+                onConfirm={chatsOn ? () => openDialog(() => setBrowserConfirm(true)) : undefined}
+            />
+        );
         const folded = chatsSkin
             ? (row
                   ? chatsSkin.narrowHeaderItems(

@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import type { MatronJournalClient } from "../../client";
 import { contactName, sortContacts, type Contact } from "../../contacts";
 import { CheckIcon } from "../../icons";
-import { Portrait } from "../../people-portrait";
+import "../sharing/share-sheet.pcss";
 import { PillButton, SearchCapsule, Sheet } from "../primitives/primitives";
 import { docPath, type ShareApi } from "./share-api";
 import { useShareWrite } from "./share-write";
@@ -56,7 +56,7 @@ export default function SharePicker({
     );
     return (
         <Sheet
-            className="mn_DocShare_picker"
+            className="mn_DocShare_picker mn_DocShare_sharePicker"
             confirmation
             title={`Share “${title}”`}
             busy={write.busy}
@@ -98,7 +98,9 @@ export default function SharePicker({
                             select(row);
                         }}
                     >
-                        <Portrait name={contactName(row)} />
+                        <span className="mn_ShareAvatar" aria-hidden>
+                            {Array.from(contactName(row))[0]?.toLocaleUpperCase()}
+                        </span>
                         <span>
                             <strong>{contactName(row)}</strong>
                             <small>{row.address}</small>
@@ -113,7 +115,7 @@ export default function SharePicker({
                 )}
             </div>
             {name && (
-                <p className="mn_SheetText">
+                <p className="mn_DocShare_shareExplanation">
                     {name} can read this document, see new versions as they come, comment and download it. This chat and
                     your other documents stay private.
                 </p>

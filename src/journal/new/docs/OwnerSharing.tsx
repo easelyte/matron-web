@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
 import { ChatBubbleIcon } from "../shell/rail-icons";
 import { PillButton, Sheet } from "../primitives/primitives";
@@ -21,6 +22,7 @@ const SharePicker = lazy(() => import("./SharePicker"));
 
 export default function OwnerSharing({
     client,
+    shareSlot,
     docs,
     summary,
     host,
@@ -29,6 +31,7 @@ export default function OwnerSharing({
     ask,
 }: {
     client: MatronJournalClient;
+    shareSlot: HTMLElement | null;
     docs: ChatDocs;
     summary: DocSummary;
     host?: RefObject<HTMLElement | null>;
@@ -102,23 +105,28 @@ export default function OwnerSharing({
     );
     return (
         <>
-            {!live && data && !showHistory && (
-                <div className="mn_DocShare_bar">
-                    <button type="button" className="mn_DocsAction" onClick={() => setDialog("share")}>
-                        Share
-                    </button>
-                    {archived && (
-                        <button
-                            type="button"
-                            className="mn_DocsAction mn_DocShare_count"
-                            aria-label={`${data.threads.length} comment ${data.threads.length === 1 ? "thread" : "threads"}`}
-                            onClick={() => setShowHistory(true)}
-                        >
-                            <ChatBubbleIcon aria-hidden /> {data.threads.length}
+            {shareSlot &&
+                !live &&
+                data &&
+                !showHistory &&
+                createPortal(
+                    <>
+                        <button type="button" className="mn_DocsAction" onClick={() => setDialog("share")}>
+                            Share
                         </button>
-                    )}
-                </div>
-            )}
+                        {archived && (
+                            <button
+                                type="button"
+                                className="mn_DocsAction"
+                                aria-label={`${data.threads.length} comment ${data.threads.length === 1 ? "thread" : "threads"}`}
+                                onClick={() => setShowHistory(true)}
+                            >
+                                <ChatBubbleIcon aria-hidden /> {data.threads.length}
+                            </button>
+                        )}
+                    </>,
+                    shareSlot,
+                )}
             {view.state.stale && (
                 <p className="mn_DocsLoading" role="status">
                     Not up to date

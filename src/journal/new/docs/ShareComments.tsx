@@ -20,9 +20,10 @@ import {
 import { flushSync } from "react-dom";
 import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
-import { CloseIcon } from "../../icons";
+import { ChevronLeftIcon, CloseIcon } from "../../icons";
 import type { Session } from "../../types";
-import { PillButton } from "../primitives/primitives";
+import { SendGlyph } from "../composer-glyphs";
+import "../composer.pcss";
 import { ChatBubbleIcon } from "../shell/rail-icons";
 import { Ask, composer } from "./Ask";
 import { quoteDraftKey } from "../../quote-reply";
@@ -30,7 +31,7 @@ import { addCommentQuote, addShareQuote } from "./comment-quote";
 import type { ChatDocs } from "./context";
 import { documentQuote } from "./document";
 import { anchorFor, rangeFor, type Anchor } from "./share-anchor";
-import type { Comment, ShareApi, Thread } from "./share-api";
+import type { ShareApi, Thread } from "./share-api";
 import { commentRequest } from "./share-read";
 import { useShareWrite } from "./share-write";
 import type { DocVersion } from "./source";
@@ -101,6 +102,7 @@ export function ShareComments({
     startInList,
     refresh,
     onMissing,
+    onPaused,
     header,
     ask,
     host,
@@ -121,6 +123,7 @@ export function ShareComments({
     startInList?: boolean;
     refresh: () => void;
     onMissing: () => void;
+    onPaused?: () => void;
     header?: ReactNode;
     ask?: ChatDocs;
     host?: RefObject<HTMLElement | null>;
@@ -129,7 +132,7 @@ export function ShareComments({
     const [selection, select] = useState<ThreadSelection | undefined>(
         initialThread ? { thread: initialThread } : startInList ? "list" : undefined,
     );
-    const [picker, pickChat] = useState<{ thread: Thread; comment: Comment } | { text: string; section: string }>();
+    const [picker, pickChat] = useState<{ thread: Thread } | { text: string; section: string }>();
     const [error, setError] = useState<string>();
     const paper = useRef<HTMLElement>(null);
     const body = useRef<HTMLDivElement>(null);
@@ -152,9 +155,31 @@ export function ShareComments({
             : undefined;
     const draft = selection && selection !== "list" && "anchor" in selection ? selection : undefined;
     const active = thread?.id ?? (draft ? "draft" : selection ? "list" : undefined);
+    const ordered = [...threads].sort((a, b) => Number(a.state === "resolved") - Number(b.state === "resolved"));
     const seen = new Set(highlights.map(({ thread }) => thread.id));
     useLayoutEffect(() => {
         if (active) heading.current?.focus({ preventScroll: true });
+    }, [active]);
+    useLayoutEffect(() => {
+        const node = tray.current;
+        const viewport = window.visualViewport;
+        if (!active || !node || !viewport) return;
+        const update = () => {
+            const covered = window.innerHeight - viewport.height;
+            const keyboard = viewport.scale === 1 && covered > 100;
+            node.style.setProperty(
+                "--mn-comments-keyboard",
+                keyboard ? `${Math.max(0, covered - viewport.offsetTop)}px` : "",
+            );
+            node.style.setProperty("--mn-comments-viewport", keyboard ? `${viewport.height}px` : "");
+        };
+        viewport.addEventListener("resize", update);
+        viewport.addEventListener("scroll", update);
+        update();
+        return () => {
+            viewport.removeEventListener("resize", update);
+            viewport.removeEventListener("scroll", update);
+        };
     }, [active]);
     const close = useCallback(() => {
         select(undefined);
@@ -193,7 +218,7 @@ export function ShareComments({
         const draftKey = quoteDraftKey(account, destination)!;
         const status =
             "thread" in source
-                ? addCommentQuote(client, account, destination, shareId, source.thread, source.comment, other, received)
+                ? addCommentQuote(client, account, destination, shareId, source.thread, other, received)
                 : addShareQuote(
                       client,
                       account,
@@ -322,8 +347,23 @@ export function ShareComments({
                 {active && (
                     <section ref={tray} className="mn_DocShare_thread" aria-labelledby={titleId}>
                         <header>
+                            {thread && (
+                                <button
+                                    className="mn_Sheet_close"
+                                    type="button"
+                                    aria-label="All comments"
+                                    onClick={() => select("list")}
+                                >
+                                    <ChevronLeftIcon aria-hidden />
+                                </button>
+                            )}
                             <h2 id={titleId} ref={heading} tabIndex={-1}>
-                                {draft ? "New comment" : thread ? "Comment thread" : "Comments"}
+                                <ChatBubbleIcon aria-hidden />
+                                {draft
+                                    ? "New comment"
+                                    : thread
+                                      ? `Comment ${ordered.indexOf(thread) + 1} of ${ordered.length}`
+                                      : "Comments"}
                             </h2>
                             <button
                                 className="mn_Sheet_close"
@@ -347,29 +387,46 @@ export function ShareComments({
                                 writable={writable}
                                 detached={!!thread && !seen.has(thread.id)}
                                 onMissing={onMissing}
+                                onPaused={onPaused}
                                 refresh={refresh}
                                 open={open}
-                                quote={(entry, comment) =>
-                                    quote({ thread: entry, comment }, composer(host) ? ask?.conversationId : undefined)
+                                quote={(entry) =>
+                                    quote({ thread: entry }, composer(host) ? ask?.conversationId : undefined)
                                 }
-                                back={thread && (() => select("list"))}
                             />
                         ) : (
                             <div className="mn_DocShare_threadList">
-                                {threads.map((entry) => (
-                                    <button
-                                        key={entry.id}
-                                        type="button"
-                                        className="mn_DocShare_contact"
-                                        onClick={() => select({ thread: entry.id })}
-                                    >
-                                        <span>
-                                            <strong>{entry.anchor.quote}</strong>
-                                            {entry.state === "resolved" && <small>Resolved</small>}
-                                            {!seen.has(entry.id) && <small>The text it was about has changed</small>}
-                                        </span>
-                                    </button>
-                                ))}
+                                {ordered.map((entry) => {
+                                    const latest = [...entry.comments].reverse().find(({ text }) => text !== null);
+                                    return (
+                                        <button
+                                            key={entry.id}
+                                            type="button"
+                                            className="mn_DocShare_contact"
+                                            onClick={() => select({ thread: entry.id })}
+                                        >
+                                            <span>
+                                                <small className="mn_DocShare_threadExcerpt">
+                                                    {entry.anchor.quote}
+                                                </small>
+                                                {latest && (
+                                                    <strong className="mn_DocShare_threadExcerpt">
+                                                        {latest.mine ? "You" : other} · {latest.text?.split("\n")[0]}
+                                                    </strong>
+                                                )}
+                                                {entry.state === "resolved" && <small>Resolved</small>}
+                                                {!seen.has(entry.id) && (
+                                                    <small>The text it was about has changed</small>
+                                                )}
+                                            </span>
+                                            {latest && (
+                                                <time dateTime={new Date(latest.created_at).toISOString()}>
+                                                    {formatClockTime(latest.created_at)}
+                                                </time>
+                                            )}
+                                        </button>
+                                    );
+                                })}
                                 {!threads.length && <p>No comments yet.</p>}
                             </div>
                         )}
@@ -402,8 +459,8 @@ function ThreadBody({
     refresh,
     open,
     onMissing,
+    onPaused,
     quote,
-    back,
 }: {
     api: ShareApi;
     path: string;
@@ -416,23 +473,34 @@ function ThreadBody({
     refresh: () => void;
     open: (id: string, from: HTMLElement | null) => void;
     onMissing: () => void;
-    quote: (thread: Thread, comment: Comment) => void;
-    back?: () => void;
+    onPaused?: () => void;
+    quote: (thread: Thread) => void;
 }) {
     const [text, setText] = useState("");
     const anchor = thread?.anchor ?? draft?.anchor;
-    const write = useShareWrite(refresh, onMissing);
+    const write = useShareWrite(refresh, onMissing, onPaused);
+    const content = useRef<HTMLDivElement>(null);
+    const field = useRef<HTMLTextAreaElement>(null);
+    const latest = thread?.comments.at(-1)?.id;
+    useLayoutEffect(() => {
+        const node = content.current;
+        if (node) node.scrollTop = node.scrollHeight;
+    }, [latest]);
+    useLayoutEffect(() => {
+        const node = field.current;
+        if (!node) return;
+        node.style.height = "auto";
+        node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
+    }, [text]);
     const base = path + "/threads" + (thread ? "/" + encodeURIComponent(thread.id) : "");
     function mutate(method: "POST" | "PATCH" | "DELETE", endpoint: string, data = {}, comment = false) {
         if (write.busy) return;
         const key = crypto.randomUUID();
         void write.run(async (signal) => {
-            const send = commentRequest(
-                { share_id: shareId, ...data },
-                (body) => api<{ thread_id: string }>(endpoint, { method, body, signal }),
-                key,
-            );
-            const value = await send();
+            const body = { share_id: shareId, ...data };
+            const send = (payload: typeof body) =>
+                api<{ thread_id: string }>(endpoint, { method, body: payload, signal });
+            const value = method === "POST" ? await commentRequest(body, send, key)() : await send(body);
             if (signal.aborted) return;
             if (comment) setText("");
             if (draft) open(value.thread_id, null);
@@ -440,8 +508,8 @@ function ThreadBody({
     }
     return (
         <>
-            <div className="mn_DocShare_threadContent">
-                {anchor && <blockquote>{anchor.quote}</blockquote>}
+            <div ref={content} className="mn_DocShare_threadContent">
+                {anchor && <blockquote>“{anchor.quote}”</blockquote>}
                 {detached && <small>The text it was about has changed</small>}
                 {thread?.comments.map((comment) => (
                     <div className="mn_DocShare_comment" key={comment.id}>
@@ -450,29 +518,18 @@ function ThreadBody({
                                 <strong>{comment.mine ? "You" : other}</strong>{" "}
                                 <small>{formatClockTime(comment.created_at)}</small>
                             </span>
-                            {comment.text && writable && (
-                                <div className="mn_DocShare_actions">
-                                    <button
-                                        type="button"
-                                        className="mn_DocsAction"
-                                        onClick={() => quote(thread, comment)}
-                                    >
-                                        Ask Claude
-                                    </button>
-                                    {comment.mine && (
-                                        <button
-                                            type="button"
-                                            className="mn_DocsAction"
-                                            disabled={write.busy}
-                                            aria-label="Delete your comment"
-                                            onClick={() =>
-                                                mutate("DELETE", base + "/comments/" + encodeURIComponent(comment.id))
-                                            }
-                                        >
-                                            Delete
-                                        </button>
-                                    )}
-                                </div>
+                            {comment.text && writable && comment.mine && (
+                                <button
+                                    type="button"
+                                    className="mn_DocsAction mn_DocShare_delete"
+                                    disabled={write.busy}
+                                    aria-label="Delete your comment"
+                                    onClick={() =>
+                                        mutate("DELETE", base + "/comments/" + encodeURIComponent(comment.id))
+                                    }
+                                >
+                                    Delete
+                                </button>
                             )}
                         </div>
                         <p>{comment.text ?? "Comment deleted"}</p>
@@ -496,24 +553,44 @@ function ThreadBody({
                         );
                     }}
                 >
-                    <textarea
-                        aria-label={draft ? "Comment" : "Reply"}
-                        rows={1}
-                        placeholder={draft ? "Write a comment…" : `Reply to ${other}`}
-                        maxLength={2000}
-                        value={text}
-                        readOnly={write.busy}
-                        onChange={(event) => {
-                            write.reset();
-                            setText(event.target.value);
-                        }}
-                    />
-                    {write.status === "failed" && <p role="alert">{write.error}</p>}
-                    <div className="mn_DocShare_actions">
-                        <PillButton type="submit" disabled={write.busy || (!text.trim() && write.status !== "failed")}>
-                            {write.status === "failed" ? "Retry" : draft ? "Send comment" : "Reply"}
-                        </PillButton>
-                        {thread && (
+                    <div className="mn_DocShare_reply mj_Composer_wrapper" data-look="new">
+                        <textarea
+                            ref={field}
+                            aria-label={draft ? "Comment" : "Reply"}
+                            rows={1}
+                            placeholder={draft ? "Write a comment…" : `Reply to ${other}`}
+                            maxLength={2000}
+                            value={text}
+                            readOnly={write.busy}
+                            onChange={(event) => {
+                                write.reset();
+                                setText(event.target.value);
+                            }}
+                        />
+                        {text.trim() && write.status !== "failed" && (
+                            <button
+                                type="submit"
+                                className="mj_ComposerSend"
+                                disabled={write.busy}
+                                aria-label={draft ? "Send comment" : "Reply"}
+                            >
+                                <SendGlyph />
+                            </button>
+                        )}
+                    </div>
+                    {write.status === "failed" && (
+                        <p role="alert">
+                            {write.error}{" "}
+                            <button type="submit" className="mn_DocsAction">
+                                Retry
+                            </button>
+                        </p>
+                    )}
+                    {thread && (
+                        <div className="mn_DocShare_actions">
+                            <button type="button" className="mn_DocsAction" onClick={() => quote(thread)}>
+                                Ask Claude
+                            </button>
                             <button
                                 type="button"
                                 className="mn_DocsAction"
@@ -524,19 +601,9 @@ function ThreadBody({
                             >
                                 {thread.state === "open" ? "Resolve" : "Reopen"}
                             </button>
-                        )}
-                        {back && (
-                            <button type="button" className="mn_DocsAction" onClick={back}>
-                                All comments
-                            </button>
-                        )}
-                    </div>
+                        </div>
+                    )}
                 </form>
-            )}
-            {!writable && back && (
-                <button type="button" className="mn_DocsAction" onClick={back}>
-                    All comments
-                </button>
             )}
         </>
     );

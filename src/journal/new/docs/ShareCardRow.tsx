@@ -10,12 +10,13 @@ import type { MatronJournalClient } from "../../client";
 import type { Session } from "../../types";
 import { cardsRoot, type ShareCard } from "./share-api";
 import { shareRevision, useShareView } from "./share-view";
-import { KindGlyph } from "../primitives/primitives";
+import { ChatBubbleIcon } from "../shell/rail-icons";
 
 export default function ShareCardRow(props: {
     client: MatronJournalClient;
     account: Session;
     id: string;
+    time: string;
     onOpen: (card: ShareCard) => void;
 }) {
     const item = useRef<HTMLLIElement>(null);
@@ -40,11 +41,13 @@ function Card({
     client,
     account,
     id,
+    time,
     onOpen,
 }: {
     client: MatronJournalClient;
     account: Session;
     id: string;
+    time: string;
     onOpen: (card: ShareCard) => void;
 }) {
     const { state, refresh } = useShareView<ShareCard>(client, account, cardsRoot + "/" + encodeURIComponent(id), {
@@ -62,15 +65,20 @@ function Card({
         <button
             type="button"
             className="mn_FyRow_open"
+            aria-label={card?.title}
             disabled={!card && !state.failed}
             onClick={() => (card ? onOpen(card) : refresh())}
         >
-            <KindGlyph kind="notice" />
+            <span className="mn_KindGlyph">
+                <ChatBubbleIcon aria-hidden />
+            </span>
             <span className="mn_FyRow_head">
                 <span className="mn_FyRow_title">
                     {card?.title ?? (state.failed ? "Retry document comment" : "Document comment")}
                 </span>
+                <span className="mn_FyRow_time">{time}</span>
             </span>
+            {card && <span className="mn_FyRow_summary">Open comment thread</span>}
         </button>
     );
 }

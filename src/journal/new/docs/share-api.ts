@@ -49,7 +49,6 @@ export interface OwnerSharing {
     revision: number | null;
     threads: Thread[];
     archives: { share_id: string; ended_at: number; revision: number }[];
-    next_cursor: string | null;
 }
 
 export interface ShareCard {

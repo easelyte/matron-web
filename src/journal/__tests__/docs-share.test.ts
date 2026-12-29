@@ -137,3 +137,20 @@ it("keeps a shared document fetch out of the service worker cache", () => {
         ),
     ).toBeNull();
 });
+
+it("purges a paused copy and accepts the same share after it unlocks", async () => {
+    const get = jest
+        .fn()
+        .mockResolvedValueOnce({ revision: 3 })
+        .mockRejectedValueOnce(new JournalApiError("", 423, "share_paused"))
+        .mockResolvedValueOnce({ revision: 4 });
+    const view = new ShareRead<{ revision: number }>(get, ({ revision }) => revision, jest.fn());
+    view.refresh();
+    await tick();
+    view.refresh(4);
+    await tick();
+    expect(view.snapshot()).toEqual({ paused: true });
+    view.refresh();
+    await tick();
+    expect(view.snapshot()).toEqual({ value: { revision: 4 } });
+});

@@ -168,6 +168,13 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 25,
                     },
+                    documentReaderParts: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/](?:docs[\/](?:Ask|Drawing)\.tsx|docs[\/]document\.ts|sharing[\/]share-sheet\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
                     // Both document readers and chat quote controls use these.
                     quoteCommon: {
                         chunks: "async",

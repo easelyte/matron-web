@@ -2731,8 +2731,10 @@ function mountChats(): void {
             window.addEventListener("online", () => setConnection("online"));
         }
     }
-    if (docsShareMode && state.session)
+    if (docsShareMode && state.session) {
+        state.session = { ...state.session, username: docsShareMode.startsWith("received") ? "Priya" : "Alex" };
         Object.assign(state, installDocsShare(client, state.session, docsShareMode, CHATS_DEMO_NOW));
+    }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {
         const record = (action: string): void => {

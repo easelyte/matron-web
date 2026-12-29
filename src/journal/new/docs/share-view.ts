@@ -115,6 +115,7 @@ export function useShareView<T>(client: MatronJournalClient, account: Session, p
             revisionOf,
             (state) => {
                 if (shareId && state.value) noteRevision(account, shareId, revisionOf(state.value));
+                if (state.paused) rules.current?.onEnd?.();
                 if (state.ended) {
                     if (shareId) recordShareEnd(account, shareId);
                     rules.current?.onEnd?.();
@@ -161,6 +162,7 @@ export function useShareView<T>(client: MatronJournalClient, account: Session, p
         api,
         refresh: () => read.current?.refresh(),
         end: () => read.current?.end(),
+        pause: () => read.current?.pause(),
         clear: () => read.current?.clear(),
     };
 }

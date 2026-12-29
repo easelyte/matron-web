@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { JournalApiError } from "../../api";
 
-type Snapshot<T> = { value?: T; stale?: boolean; ended?: boolean; failed?: boolean };
+type Snapshot<T> = { value?: T; stale?: boolean; ended?: boolean; paused?: boolean; failed?: boolean };
 
 export function commentRequest<T extends object, R>(
     body: T,
@@ -51,6 +51,11 @@ export class ShareRead<T> {
         this.set({ ended: true });
     };
 
+    pause = () => {
+        this.interrupt();
+        this.set({ paused: true });
+    };
+
     close = () => {
         this.closed = true;
         this.request?.abort();
@@ -86,6 +91,7 @@ export class ShareRead<T> {
         } catch (error) {
             if (request.signal.aborted) return;
             if (error instanceof JournalApiError && error.status === 404) this.end();
+            else if (error instanceof JournalApiError && error.status === 423) this.set({ paused: true });
             else if (
                 this.state.value &&
                 (error instanceof TypeError ||

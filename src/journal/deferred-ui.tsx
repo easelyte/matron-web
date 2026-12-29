@@ -848,6 +848,12 @@ export const PasskeyPrompt = deferred<ComponentProps<typeof import("./PasskeyPro
     false,
 );
 
+export const BrowserToolsMenuRow = deferred<Parameters<typeof import("./browser-tools-menu").browserToolsMenuRow>[0]>(
+    () => import("./browser-tools-menu").then((module) => module.browserToolsMenuRow),
+    () => null,
+    false,
+);
+
 export const DocsController = deferred<ComponentProps<typeof import("./new/docs/controller").default>>(
     () => import("./new/docs/controller").then((module) => module.default),
     (_, failed) => (failed ? <span role="alert">Couldn’t load Docs</span> : null),

@@ -355,9 +355,15 @@ export function ForYouMount({
                 items={items}
                 renderShareCard={
                     sharing
-                        ? (id) => (
+                        ? (id, time) => (
                               <Suspense fallback={null}>
-                                  <ShareCardRow client={client} account={sharing} id={id} onOpen={openShare} />
+                                  <ShareCardRow
+                                      client={client}
+                                      account={sharing}
+                                      id={id}
+                                      time={time}
+                                      onOpen={openShare}
+                                  />
                               </Suspense>
                           )
                         : undefined

@@ -123,6 +123,13 @@ export default function SharedDocument({
                 <p className="mn_DocsLoading" role="status">
                     This document is no longer shared with you.
                 </p>
+            ) : view.state.paused ? (
+                <p className="mn_DocsLoading" role="status">
+                    Sharing is paused.{" "}
+                    <button type="button" className="mn_DocsAction" onClick={view.refresh}>
+                        Retry
+                    </button>
+                </p>
             ) : !value || !authorized ? (
                 <p className="mn_DocsLoading" role="status">
                     {view.state.failed ? (
@@ -158,6 +165,7 @@ export default function SharedDocument({
                         }
                         refresh={view.refresh}
                         onMissing={received ? view.end : view.refresh}
+                        onPaused={received ? view.pause : undefined}
                         header={
                             <>
                                 <span>

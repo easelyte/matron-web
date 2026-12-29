@@ -38,6 +38,7 @@ export default function DocsPanel({
     onTrackerLink?: TrackerLinkHandler;
 }) {
     const { conversationId, selected, source } = docs;
+    const [shareSlot, setShareSlot] = useState<HTMLDivElement | null>(null);
     const panel = useRef<HTMLElement>(null);
     const closeButton = useRef<HTMLButtonElement>(null);
     const [placement, setPlacement] = useState<PreviewPlacement>();
@@ -213,6 +214,7 @@ export default function DocsPanel({
                         </>
                     )}
                 </span>
+                {docs.shareClient && <div ref={setShareSlot} style={{ display: "contents" }} />}
                 <button
                     className="mn_DocsAction"
                     type="button"
@@ -269,6 +271,7 @@ export default function DocsPanel({
             {docs.shareClient && (!narrow || docs.reading) ? (
                 <Suspense fallback={reader}>
                     <OwnerSharing
+                        shareSlot={shareSlot}
                         key={selected.id}
                         client={docs.shareClient}
                         docs={docs}

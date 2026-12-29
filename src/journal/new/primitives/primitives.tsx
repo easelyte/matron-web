@@ -308,7 +308,7 @@ export function Sheet({
                 <header className="mn_Sheet_header">
                     {back && (
                         <button
-                            className="mn_Sheet_close mn_Sheet_back"
+                            className="mn_Sheet_close mn_Sheet_back mn_Glass mn_Glass_capsule mn_Glass_header"
                             type="button"
                             aria-label="Back"
                             onClick={onClose}

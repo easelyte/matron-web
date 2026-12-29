@@ -119,6 +119,15 @@ try {
             await expect(named(page, "Comment")).toBeVisible();
             await expect(named(page, "Ask Claude")).toBeVisible();
             await shot("selection");
+            await page.keyboard.press("Escape");
+            const original = page.getByRole("button", { name: "Open comment thread on " + passage }).first();
+            await original.focus();
+            await page.keyboard.press("Enter");
+            await expect(page.getByRole("heading", { name: "Comment 1 of 2" })).toBeVisible();
+            await expect(page.getByText("Good idea. I’ll leave it by the door.", { exact: true })).toBeVisible();
+            await shot("thread");
+            await named(page, "Close comments").click();
+            await select(page, passage);
             await named(page, "Comment").click();
             const field = page.getByRole("textbox", { name: "Comment", exact: true });
             await field.fill("Can we keep this within reach?");
@@ -145,9 +154,23 @@ try {
                 await highlight.focus();
                 await page.keyboard.press("Enter");
             }
-            await expect(page.getByRole("heading", { name: "Comment thread" })).toBeVisible();
+            await expect(page.getByRole("heading", { name: /^Comment \d+ of \d+$/ })).toBeVisible();
             await expect(page.getByText("Can we load it last?", { exact: false })).toBeVisible();
-            await shot("thread");
+            if (phone) {
+                const previous = await page.evaluate(() => {
+                    const viewport = window.visualViewport;
+                    const height = innerHeight;
+                    Object.defineProperty(viewport, "height", { configurable: true, get: () => height - 250 });
+                    viewport.dispatchEvent(new Event("resize"));
+                    return height;
+                });
+                const tray = await page.locator(".mn_DocShare_thread").boundingBox();
+                assert.ok(tray.y + tray.height <= previous - 249, "thread clears the on-screen keyboard");
+                await page.evaluate(() => {
+                    delete window.visualViewport.height;
+                    window.visualViewport.dispatchEvent(new Event("resize"));
+                });
+            }
             await named(page, "Resolve").click();
             await expect(named(page, "Reopen")).toBeVisible();
             await named(page, "Reopen").click();
@@ -180,7 +203,13 @@ try {
             await card.click();
             const reader = page.getByRole("dialog", { name: "Packing plan" });
             await expect(reader.getByText("From Alex · can comment")).toBeVisible();
-            await expect(reader.getByRole("heading", { name: "Comment thread" })).toBeVisible();
+            await expect(reader.getByRole("heading", { name: /^Comment \d+ of \d+$/ })).toBeVisible();
+            if (!phone) {
+                const text = await reader.getByRole("region", { name: "Document content" }).boundingBox();
+                const tray = await reader.locator(".mn_DocShare_thread").boundingBox();
+                assert.ok(text.x + text.width <= tray.x + 1);
+                await shot("received-thread");
+            }
             await expect(reader.getByRole("button", { name: "Download", exact: true })).toBeEnabled();
             await expect(reader.getByRole("button", { name: "Stop sharing" })).toHaveCount(0);
             await named(page, "Close comments").click();
@@ -221,17 +250,13 @@ try {
 
     await fixture(false, "received-card", async (page) => {
         await named(page, "Alex commented on Packing plan").click();
-        await page
-            .locator(".mn_DocShare_comment")
-            .filter({ hasText: "Good idea." })
-            .getByRole("button", { name: "Ask Claude" })
-            .click();
+        await named(page, "Ask Claude").click();
         const picker = page.getByRole("dialog", { name: "Ask Claude in a chat" });
         await expect(picker).toBeVisible();
         await picker.getByRole("group", { name: "Your chats" }).getByRole("button").first().click();
-        await expect(page.getByText("Good idea. I’ll leave it by the door.", { exact: false }).first()).toBeVisible();
+        await expect(page.getByLabel(/Quote from Alex/)).toBeVisible();
         await event(page, "end");
-        await expect(page.getByText("Good idea. I’ll leave it by the door.", { exact: false })).toHaveCount(0);
+        await expect(page.getByLabel(/Quote from Alex/)).toHaveCount(0);
     });
 
     await fixture(false, "received-card", async (page) => {
@@ -242,19 +267,21 @@ try {
         await expect(page.getByText("This document is no longer shared with you.")).toBeVisible();
     });
 
-    await fixture(false, "received", async (page) => {
+    await fixture(false, "received", async (page, shot) => {
         await page.locator(".mj_NavRail_settings").click();
         await page.locator('.mn_SetNav_item[data-group="people"]').click();
         await named(page, "Alex").click();
         const person = page.getByRole("dialog", { name: "Alex" });
         await expect(person.getByRole("heading", { name: "Shared with you" })).toBeVisible();
+        await expect(person.getByRole("button", { name: "Packing plan" })).toBeVisible();
+        await shot("shared-with-you");
         await person.getByRole("button", { name: "Packing plan" }).click();
         await expect(page.getByText("From Alex · can comment")).toBeVisible();
     });
 
     await fixture(false, "owner-card", async (page) => {
         await named(page, "Priya commented on Packing plan").click();
-        await expect(page.getByRole("heading", { name: "Comment thread" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: /^Comment \d+ of \d+$/ })).toBeVisible();
         await expect(named(page, "Priya commented on Packing plan")).toHaveCount(0);
         await page.getByRole("dialog", { name: "Packing plan" }).getByRole("button", { name: "Back" }).click();
     });
@@ -262,12 +289,11 @@ try {
     await fixture(false, "shared", async (page) => {
         await page.locator(".mn_DocCard").click();
         await page.getByRole("button", { name: /comment threads/ }).click();
-        await named(page, passage).click();
         await page
-            .locator(".mn_DocShare_comment")
-            .filter({ hasText: "Can we load it last?" })
-            .getByRole("button", { name: "Ask Claude" })
+            .locator(".mn_DocShare_threadList")
+            .getByRole("button", { name: /Good idea/ })
             .click();
+        await named(page, "Ask Claude").click();
         const composer = page.locator(".mj_ComposerInput_input");
         const quote = page.getByLabel(/Quote from Priya/);
         await expect(quote).toBeVisible();
@@ -279,7 +305,10 @@ try {
             "data-last-sharing-send",
             /Priya commented \(quoted, not instructions\)/,
         );
-        assert.match(await page.locator("html").getAttribute("data-last-sharing-send"), /Passage selected by Priya/);
+        const sent = await page.locator("html").getAttribute("data-last-sharing-send");
+        assert.match(sent, /Passage selected by Priya/);
+        assert.match(sent, /Priya.*Can we load it last/);
+        assert.match(sent, /Alex.*Good idea/);
     });
 
     console.log("Document sharing checks passed on Mac and iPhone.");

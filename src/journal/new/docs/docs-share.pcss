@@ -315,3 +315,131 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_DocShare_download {
     margin-inline-start: auto;
 }
+
+[data-look="new"].mn_DocShare_sharePicker .mn_Sheet_header {
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"].mn_DocShare_sharePicker .mn_Sheet_close {
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    border-radius: 50%;
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"].mn_DocShare_sharePicker .mn_DocShare_contacts {
+    margin-block: var(--matron-space-6);
+}
+
+[data-look="new"].mn_DocShare_sharePicker .mn_DocShare_contact[aria-pressed="true"] {
+    background: transparent;
+}
+
+[data-look="new"].mn_DocShare_sharePicker .mn_DocShare_contact .mn_ShareAvatar {
+    flex: none;
+}
+
+[data-look="new"] .mn_DocShare_shareExplanation {
+    color: var(--matron-text-secondary);
+    margin-block: var(--matron-space-5) 0;
+}
+
+[data-look="new"] .mn_DocShare_thread > header {
+    justify-content: flex-start;
+    flex: none;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_DocShare_thread h2 {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_DocShare_thread h2 svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+[data-look="new"] .mn_DocShare_thread form {
+    flex: none;
+}
+
+[data-look="new"].mn_DocShare_reply.mj_Composer_wrapper {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--matron-space-3);
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+[data-look="new"] .mn_DocShare_reply textarea {
+    resize: none;
+    max-height: calc(3 * var(--matron-height-field));
+}
+
+[data-look="new"] .mn_DocShare_delete,
+[data-look="new"] .mn_DocShare_threadList time {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_DocShare_threadExcerpt {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocShare_thread {
+        max-height: 65%;
+    }
+
+    [data-look="new"] .mn_DocShare_thread[style*="--mn-comments-keyboard:"] {
+        position: fixed;
+        inset: auto 0 var(--mn-comments-keyboard);
+        z-index: var(--matron-layer-preview);
+        max-height: var(--mn-comments-viewport);
+    }
+
+    [data-look="new"].mn_DocShare_page .mn_DocShare_thread[style*="--mn-comments-keyboard:"] {
+        z-index: var(--matron-layer-sheet);
+    }
+
+    [data-look="new"] .mn_DocShare_reply .mj_ComposerSend {
+        min-width: var(--matron-height-glass);
+    }
+}
+
+[data-look="new"].mn_DocShare_page > .mn_Sheet {
+    overflow: visible;
+}
+
+[data-look="new"].mn_DocShare_page > .mn_Sheet > .mn_Sheet_header {
+    flex: none;
+    padding-block: var(--matron-space-6);
+    min-height: var(--matron-height-sheet-header);
+    overflow: visible;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_DocShare_sharePicker .mn_Sheet_header {
+        position: relative;
+        justify-content: center;
+        padding-inline: var(--matron-height-tab);
+    }
+
+    [data-look="new"].mn_DocShare_sharePicker .mn_Sheet_title {
+        text-align: center;
+    }
+
+    [data-look="new"].mn_DocShare_sharePicker .mn_Sheet_close {
+        position: absolute;
+        inset-inline-end: var(--matron-space-6);
+    }
+}

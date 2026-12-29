@@ -10,7 +10,7 @@ import { JournalApiError } from "../../api";
 
 type Write = (signal: AbortSignal) => Promise<unknown>;
 
-export function useShareWrite(onDone: () => void, onMissing?: () => void) {
+export function useShareWrite(onDone: () => void, onMissing?: () => void, onPaused?: () => void) {
     const [status, setStatus] = useState<"pending" | "failed">();
     const [error, setError] = useState("");
     const operation = useRef<Write | undefined>(undefined);
@@ -30,6 +30,10 @@ export function useShareWrite(onDone: () => void, onMissing?: () => void) {
             onDone();
         } catch (failure) {
             if (active.signal.aborted) return;
+            if (failure instanceof JournalApiError && failure.status === 423 && onPaused) {
+                onPaused();
+                return;
+            }
             if (failure instanceof JournalApiError && failure.status === 404 && onMissing) {
                 onMissing();
                 return;
