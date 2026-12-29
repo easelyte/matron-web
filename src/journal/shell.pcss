@@ -1419,6 +1419,11 @@ button {
     font: 400 13px/18px var(--mj-font-family-ui);
 }
 
+/* A long hint must not make an empty box taller. */
+.mj_ComposerInput_input:placeholder-shown {
+    field-sizing: fixed;
+}
+
 /* v5: focus is carried ENTIRELY by the shell border recolor
    (.mj_ComposerField:focus-within → accent). No ring on the textarea — text
    inputs match :focus-visible on every focus (click included), so a ring there shows

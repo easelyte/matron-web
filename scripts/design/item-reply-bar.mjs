@@ -62,6 +62,20 @@ try {
                                     .length,
                             };
                         });
+                    // An empty box is one line tall however long its hint is.
+                    const heights = await bar.locator("textarea").evaluate((field) => {
+                        const short = field.offsetHeight;
+                        const hint = field.placeholder;
+                        field.placeholder = "Reply to " + "a chat with a long name ".repeat(6);
+                        const long = field.offsetHeight;
+                        field.placeholder = hint;
+                        return { short, long };
+                    });
+                    check(
+                        label + " long hint stays on one line",
+                        heights.long === heights.short,
+                        JSON.stringify(heights),
+                    );
                     // Before the images arrive, then once they have, then at the bottom and the top.
                     check(label + " bar pinned before images", (await measure()).gap < 20);
                     await page.waitForFunction(
