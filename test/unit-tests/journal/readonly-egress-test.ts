@@ -44,10 +44,7 @@ interface ClientInternals {
     sessionGen: number;
     pendingFiles: Map<string, File>;
     sendPendingMessage(message: PendingMessage, connection?: { send: jest.Mock }): void;
-    emitPendingAttachment(
-        message: PendingMessage,
-        owner: { gen: number; api: object; db: FakeDatabase },
-    ): Promise<void>;
+    pumpConversation(convoId: string): Promise<void>;
     handleReady(): Promise<void>;
 }
 
@@ -250,7 +247,7 @@ describe("read-only subagent transcript egress", () => {
         state.database = database;
         state.connection = { send };
 
-        await state.emitPendingAttachment(message, { gen: state.sessionGen, api, db: database });
+        await state.pumpConversation(CHILD.id);
 
         expect(send).not.toHaveBeenCalled();
         expect(rows.get(message.localId)).toMatchObject({
@@ -299,6 +296,7 @@ describe("read-only subagent transcript egress", () => {
             type: "text",
             payload: { body: parentText.body, local_id: parentText.localId },
             local_id: parentText.localId,
+            request_id: parentText.localId,
         });
         expect(state.state.controlError).toBe("Couldn't send to a read-only subagent transcript.");
     });
@@ -334,6 +332,7 @@ describe("read-only subagent transcript egress", () => {
             type: "text",
             payload: { body: parentText.body, local_id: parentText.localId },
             local_id: parentText.localId,
+            request_id: parentText.localId,
         });
         expect(state.state.controlError).toBe("Couldn't update blocked messages — device storage is unavailable.");
     });

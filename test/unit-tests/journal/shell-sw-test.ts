@@ -417,6 +417,19 @@ describe("reloadAppVersion", () => {
         expect(reload).toHaveBeenCalledTimes(1);
     });
 
+    it("reloads again when the user kept the page the first time, to save something", async () => {
+        const { win, workers, reload } = page();
+        await reloadAppVersion(win);
+        workers.controller = {};
+        workers.dispatchEvent(new Event("controllerchange"));
+        expect(reload).toHaveBeenCalledTimes(1);
+        // The browser asked, and the user stayed: the page is still here.
+        await reloadAppVersion(win);
+        workers.controller = {};
+        workers.dispatchEvent(new Event("controllerchange"));
+        expect(reload).toHaveBeenCalledTimes(2);
+    });
+
     it("falls back on iOS after three seconds, deleting the old shell only", async () => {
         jest.useFakeTimers();
         try {

@@ -473,14 +473,26 @@ export async function loadMatronConfig(): Promise<MatronConfig> {
         return result.config ?? {};
     }
 
+    // Bounded: start-up waits on this, and a request that never answers (a network that accepts the
+    // connection and then goes quiet) would otherwise hold the app on its loading screen for good.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CONFIG_FETCH_TIMEOUT_MS);
     try {
-        const response = await fetch(`${process.env.PUBLIC_PATH ?? ""}config.json`, { cache: "no-store" });
+        const response = await fetch(`${process.env.PUBLIC_PATH ?? ""}config.json`, {
+            cache: "no-store",
+            signal: controller.signal,
+        });
         if (!response.ok) return {};
         return (await response.json()) as MatronConfig;
     } catch {
         return {};
+    } finally {
+        clearTimeout(timer);
     }
 }
+
+/** How long start-up waits for config.json before carrying on without it. */
+export const CONFIG_FETCH_TIMEOUT_MS = 5_000;
 
 /**
  * The most attachments the journal takes on one item or comment; a write with more is refused

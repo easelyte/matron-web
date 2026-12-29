@@ -164,52 +164,29 @@ test("refuse-not-evict cap: updating an existing key at the cap still succeeds",
     expect(s.durability("k0")).toBe("ok");
 });
 
-test("item drafts make room for new item and chat drafts in oldest-first order", () => {
-    const now = jest.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-    try {
-        const store = makeDraftStore(SESSION);
-        for (let i = 0; i < MAX_DRAFT_ENTRIES - 2; i += 1) {
-            store.setDraft(`chat-${i}`, "chat draft");
-            store.persist(`chat-${i}`);
-        }
-        for (const [i, id] of ["oldest", "older", "newest"].entries()) {
-            now.mockReturnValue(1_800_000_000_000 + i);
-            store.setDraft(`item:${id}`, id);
-            store.persist(`item:${id}`);
-        }
-        expect(store.read("item:oldest").text).toBe("");
-        expect(store.read("item:older").text).toBe("older");
-        store.setDraft("new-chat", "new chat");
-        store.persist("new-chat");
-        const reloaded = makeDraftStore(SESSION);
-        expect(reloaded.read("item:older").text).toBe("");
-        expect(reloaded.read("item:newest").text).toBe("newest");
-        expect(reloaded.read("chat-0").text).toBe("chat draft");
-        expect(reloaded.read("new-chat").text).toBe("new chat");
-    } finally {
-        now.mockRestore();
+test("item drafts an earlier version kept here do not count towards the cap", () => {
+    for (let i = 0; i < MAX_DRAFT_ENTRIES; i += 1) {
+        localStorage.setItem(`matron:draft:v2:${NS}:item:it_${i}`, `1800000000000\nitem ${i}`);
+        localStorage.setItem(v2Key(`item:it_${i}`), "item");
     }
+    const s = makeDraftStore(SESSION);
+    s.setDraft("chat", "chat draft");
+    s.persist("chat");
+    expect(localStorage.getItem(v2Key("chat"))).toBe("chat draft");
+    expect(localStorage.length).toBe(MAX_DRAFT_ENTRIES * 2 + 1);
 });
 
-test("old item drafts get a retention window and expire while chat drafts remain", () => {
-    const start = 1_800_000_000_000;
-    const now = jest.spyOn(Date, "now").mockReturnValue(start);
-    try {
-        localStorage.setItem(v2Key("item:legacy"), "legacy item");
-        const store = makeDraftStore(SESSION);
-        expect(store.read("item:legacy").text).toBe("legacy item");
-        store.setDraft("item:fresh", "fresh item");
-        store.persist("item:fresh");
-        store.setDraft("chat", "chat draft");
-        store.persist("chat");
-        now.mockReturnValue(start + 14 * 24 * 60 * 60 * 1000);
-        expect(store.read("item:legacy").text).toBe("");
-        expect(store.read("item:fresh").text).toBe("");
-        expect(store.read("chat").text).toBe("chat draft");
-        expect(localStorage.length).toBe(1);
-    } finally {
-        now.mockRestore();
-    }
+test("only an unsaved, non-empty draft counts as held in memory", () => {
+    const s = makeDraftStore(SESSION);
+    s.setDraft("c1", "saved");
+    s.persist("c1");
+    expect(s.hasMemoryOnlyDrafts()).toBe(false);
+    s.setDraft("c2", "x".repeat(MAX_DRAFT_BYTES + 1));
+    s.persist("c2");
+    expect(s.hasMemoryOnlyDrafts()).toBe(true);
+    s.setDraft("c2", "");
+    s.persist("c2");
+    expect(s.hasMemoryOnlyDrafts()).toBe(false);
 });
 
 test("migration: all-success moves v1 entries to per-key v2 and removes the v1 blob", () => {

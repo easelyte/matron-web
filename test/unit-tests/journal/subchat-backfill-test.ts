@@ -68,7 +68,7 @@ async function seedExistingClient(extra: Partial<Conversation> = {}): Promise<Jo
 async function sealLegacyBackfill(): Promise<void> {
     const name = `matron-journal:${SESSION.serverUrl}:${SESSION.userId}`;
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(name, 1);
+        const request = indexedDB.open(name);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error ?? new Error("Could not open legacy cache"));
     });
@@ -484,7 +484,7 @@ describe("room membership existing-client backfill", () => {
     async function forgetMembershipBackfill(): Promise<void> {
         const name = `matron-journal:${SESSION.serverUrl}:${SESSION.userId}`;
         const database = await new Promise<IDBDatabase>((resolve, reject) => {
-            const request = indexedDB.open(name, 1);
+            const request = indexedDB.open(name);
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error ?? new Error("Could not open cache"));
         });

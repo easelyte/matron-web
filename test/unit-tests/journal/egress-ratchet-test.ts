@@ -9,11 +9,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 describe('client "send" operation ratchet', () => {
-    it('keeps exactly three "send" sites and guards each against child conversations', () => {
+    it('keeps exactly two "send" sites and guards each against child conversations', () => {
         const source = readFileSync(join(process.cwd(), "src/journal/client.ts"), "utf8");
         const matches = [...source.matchAll(/op:\s*"send"/g)];
 
-        expect(matches).toHaveLength(3);
+        expect(matches).toHaveLength(2);
         for (const match of matches) {
             const before = source.slice(0, match.index);
             const methodStart = before.lastIndexOf("\n    private ");

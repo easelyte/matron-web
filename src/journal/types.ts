@@ -778,6 +778,13 @@ export interface PendingMessage {
         | "electron_binary_unsupported";
     errorMessage?: string;
     canRetry?: boolean;
+    /**
+     * A command (`!esc`, `/stop`, ...): it acts on what is happening now, so it goes out only on the
+     * connection it was typed on and is never held for a later one.
+     */
+    command?: boolean;
+    /** The tab a command was typed in: the outbox is shared by every tab of the session. */
+    tab?: string;
     /** Set on an attachment sent together with others from one composer message. */
     batch?: AttachmentBatchTag;
 }
@@ -860,8 +867,11 @@ export interface ClientState {
     docsEnabled?: boolean;
     peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
-    /** Why a stored session could not start, when the session itself is still good. */
-    startProblem?: "storage";
+    /**
+     * Why a stored session could not start, when the session itself is still good: a tab on an
+     * older version holds the local store (see OlderTabError), or the store will not open.
+     */
+    startProblem?: "older-tab" | "storage";
     config: MatronConfig;
     session?: Session;
     conversations: Conversation[];
@@ -955,6 +965,10 @@ export interface ClientState {
     subChatPane?: { parentId: string; childId: string };
     missions?: Mission[];
     inboxItems?: TrackerItem[];
+    /** When the For you list on screen was loaded from the journal (it may be a kept copy). */
+    inboxLoadedAt?: number;
+    /** When the open item's thread was loaded from the journal (it may be a kept copy). */
+    trackerItemLoadedAt?: number;
     /** For you's Done tab: closed questions, decisions and notices, newest first. Undefined until
      *  the tab is first opened; `nextCursor` null = everything is loaded. */
     inboxDone?: InboxDone;

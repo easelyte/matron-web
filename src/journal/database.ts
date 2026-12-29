@@ -19,10 +19,38 @@ import {
 import { eventToStep } from "./turn-assembly";
 import { counted } from "./unread-rule";
 
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 3;
+// Bytes of queued attachments and voice notes, keyed by the outbox row's localId. Kept apart from
+// the outbox rows so listing the outbox never reads megabytes of media.
+const MEDIA_STORE = "outboxMedia";
+// The tracker as last loaded (the For you list and the item threads that were opened), kept so
+// they can be read with no connection. Out-of-line keys; each value is `{ savedAt, value }`.
+const TRACKER_STORE = "trackerCache";
+/** How many item threads are kept for offline reading; the oldest saved go first. */
+export const TRACKER_CACHE_ITEMS = 50;
+const TRACKER_ITEM_PREFIX = "item:";
+
+/** Something the tracker loaded, with when it was loaded. */
+export interface TrackerCacheEntry<T> {
+    savedAt: number;
+    value: T;
+}
 
 /** The browser would not open the local store. It says nothing about the session, which stays. */
 export class LocalStoreError extends Error {}
+
+/**
+ * Another tab still runs a version that keeps the store at its old layout, so this one cannot open
+ * it. `cleared` resolves once that tab is gone and the store can be opened, and rejects with a
+ * LocalStoreError if the store's upgrade then fails.
+ */
+export class OlderTabError extends Error {
+    public constructor(public readonly cleared: Promise<void>) {
+        super("Matron is open in another tab or window on an older version. Close it, then reload this one.");
+        // The caller may not wait for it.
+        cleared.catch(() => undefined);
+    }
+}
 
 // Rows per expireToolLogs transaction (see there).
 const EXPIRE_CHUNK_ROWS = 500;
@@ -324,6 +352,41 @@ export function snapshotAcknowledges(row: SnapshotConversation, pending: Pending
     );
 }
 
+/**
+ * Takes `localId` out of the queued `rows` (oldest first): the row it was, and the files sent
+ * together with it as they now are. See `discardOutboxRow`.
+ */
+export function withoutQueuedRow(
+    rows: PendingMessage[],
+    localId: string,
+    sent: ReadonlySet<string>,
+): { gone?: PendingMessage; renumbered: PendingMessage[] } {
+    const gone = rows.find((row) => row.localId === localId);
+    const batch = gone?.batch;
+    if (!gone || !batch) return { gone, renumbered: [] };
+    const siblings = rows.filter((row) => row !== gone && row.batch?.id === batch.id);
+    if (siblings.some((row) => sent.has(row.localId))) return { gone, renumbered: [] };
+    const renumbered = siblings.map((row, index) => {
+        const { batch: _batch, ...alone } = row;
+        const next: PendingMessage =
+            siblings.length > 1
+                ? { ...alone, batch: { id: batch.id, index: index + 1, total: siblings.length } }
+                : alone;
+        return index === 0 && gone.caption && !next.caption ? { ...next, caption: gone.caption } : next;
+    });
+    return { gone, renumbered };
+}
+
+/** `message` with the batch place and caption the stored row has now. */
+function withStoredPlace(message: PendingMessage, stored: PendingMessage): PendingMessage {
+    const { batch: _batch, caption: _caption, ...rest } = message;
+    return {
+        ...rest,
+        ...(stored.batch ? { batch: stored.batch } : {}),
+        ...(stored.caption ? { caption: stored.caption } : {}),
+    };
+}
+
 export class JournalDatabase {
     private constructor(
         private readonly database: IDBDatabase,
@@ -357,10 +420,27 @@ export class JournalDatabase {
                         const outbox = db.createObjectStore("outbox", { keyPath: "localId" });
                         outbox.createIndex("byConversation", "convoId", { unique: false });
                     }
+                    if (!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE);
+                    if (!db.objectStoreNames.contains(TRACKER_STORE)) db.createObjectStore(TRACKER_STORE);
                 };
-                request.onsuccess = () => resolve(new JournalDatabase(request.result, `user:${username}`));
-                request.onerror = () => reject(request.error);
-                request.onblocked = () => reject(new Error("The local journal is open in another incompatible tab"));
+                // Set once blocked: the request is still going, but the caller has been answered.
+                let blocked: { cleared: () => void; failed: (error: Error) => void } | undefined;
+                request.onsuccess = () => {
+                    if (blocked) {
+                        request.result.close();
+                        blocked.cleared();
+                    } else resolve(new JournalDatabase(request.result, `user:${username}`));
+                };
+                request.onerror = () => {
+                    if (blocked) blocked.failed(new LocalStoreError(request.error?.message));
+                    else reject(request.error);
+                };
+                // A tab still running an older version holds the store at its old layout. Once it is gone the
+                // upgrade finishes by itself, and the next load opens.
+                request.onblocked = () => {
+                    const settled = new Promise<void>((cleared, failed) => (blocked = { cleared, failed }));
+                    reject(new OlderTabError(settled));
+                };
             });
         return open(DATABASE_VERSION)
             .catch((error: unknown) => {
@@ -370,6 +450,7 @@ export class JournalDatabase {
                 throw error;
             })
             .catch((error: unknown) => {
+                if (error instanceof OlderTabError) throw error;
                 throw new LocalStoreError(error instanceof Error ? error.message : "Could not open the local journal");
             });
     }
@@ -502,7 +583,10 @@ export class JournalDatabase {
 
     public async replaceWithSnapshot(snapshot: SnapshotResponse): Promise<void> {
         validateSnapshotRows(snapshot);
-        const transaction = this.database.transaction(["meta", "conversations", "events", "outbox"], "readwrite");
+        const transaction = this.database.transaction(
+            ["meta", "conversations", "events", "outbox", MEDIA_STORE],
+            "readwrite",
+        );
         const conversations = transaction.objectStore("conversations");
         const existingRows = (await requestResult(conversations.getAll())) as Conversation[];
         const existingParents = new Map(
@@ -527,8 +611,8 @@ export class JournalDatabase {
         const priorByConversation = new Map<string, JournalEvent[]>();
         for (const message of pendingMessages) {
             const row = snapshotRows.get(message.convoId);
-            if (row && snapshotAcknowledges(row, message)) outbox.delete(message.localId);
-            else if (message.peopleDeviceId !== undefined) {
+            let gone = row ? snapshotAcknowledges(row, message) : message.peopleDeviceId === undefined;
+            if (!gone && message.peopleDeviceId !== undefined) {
                 // Older clients could store a live echo and crash before removing its outbox row.
                 // Preserve that evidence before replacing the local history.
                 let prior = priorByConversation.get(message.convoId);
@@ -538,9 +622,11 @@ export class JournalDatabase {
                     )) as JournalEvent[];
                     priorByConversation.set(message.convoId, prior);
                 }
-                if (prior.some((event) => matchesOwnPendingMessage(event, message, this.ownSender)))
-                    outbox.delete(message.localId);
-            } else if (!row) outbox.delete(message.localId);
+                gone = prior.some((event) => matchesOwnPendingMessage(event, message, this.ownSender));
+            }
+            if (!gone) continue;
+            outbox.delete(message.localId);
+            transaction.objectStore(MEDIA_STORE).delete(message.localId);
         }
         events.clear();
         // `row`, not `summary`: rows themselves now carry a `summary` field (the pinned
@@ -632,6 +718,40 @@ export class JournalDatabase {
         const transaction = this.database.transaction(stores, "readwrite");
         for (const store of stores) transaction.objectStore(store).clear();
         await transactionDone(transaction);
+    }
+
+    /**
+     * Keeps something the tracker just loaded (`"inbox"`, or `"item:<number>"` for one item's
+     * thread) for reading with no connection. Only the most recently saved item threads are kept.
+     */
+    public async putTrackerCache(key: string, value: unknown, now = Date.now()): Promise<void> {
+        const transaction = this.database.transaction(TRACKER_STORE, "readwrite");
+        const store = transaction.objectStore(TRACKER_STORE);
+        store.put({ savedAt: now, value } satisfies TrackerCacheEntry<unknown>, key);
+        if (key.startsWith(TRACKER_ITEM_PREFIX)) {
+            const range = IDBKeyRange.bound(TRACKER_ITEM_PREFIX, `${TRACKER_ITEM_PREFIX}\uffff`);
+            const keys = await requestResult(store.getAllKeys(range));
+            if (keys.length > TRACKER_CACHE_ITEMS) {
+                const entries = (await requestResult(store.getAll(range))) as TrackerCacheEntry<unknown>[];
+                const oldestFirst = keys
+                    .map((entryKey, index) => ({ entryKey, savedAt: entries[index]?.savedAt ?? 0 }))
+                    .sort((a, b) => a.savedAt - b.savedAt);
+                for (const { entryKey } of oldestFirst.slice(0, keys.length - TRACKER_CACHE_ITEMS)) {
+                    store.delete(entryKey);
+                }
+            }
+        }
+        await transactionDone(transaction);
+    }
+
+    /** What putTrackerCache last kept under `key`, with when it was loaded. */
+    public async trackerCache<T>(key: string): Promise<TrackerCacheEntry<T> | undefined> {
+        const transaction = this.database.transaction(TRACKER_STORE, "readonly");
+        const entry: unknown = await requestResult(transaction.objectStore(TRACKER_STORE).get(key));
+        await transactionDone(transaction);
+        if (typeof entry !== "object" || entry === null) return undefined;
+        const { savedAt, value } = entry as Partial<TrackerCacheEntry<T>>;
+        return typeof savedAt === "number" && value !== undefined ? { savedAt, value } : undefined;
     }
 
     public async conversations(): Promise<Conversation[]> {
@@ -790,17 +910,105 @@ export class JournalDatabase {
         await transactionDone(transaction);
     }
 
-    public async deleteOutboxRow(localId: string): Promise<void> {
-        const transaction = this.database.transaction("outbox", "readwrite");
-        transaction.objectStore("outbox").delete(localId);
+    /**
+     * Queues attachments with their bytes, all in one transaction: a multi-file send is stored
+     * whole or not at all. Rejects (a full disk shows up here as a QuotaExceededError) without
+     * leaving any of it behind.
+     */
+    public async queueMedia(entries: { message: PendingMessage; bytes: ArrayBuffer }[]): Promise<void> {
+        if (entries.length === 0) return;
+        const transaction = this.database.transaction(["outbox", MEDIA_STORE], "readwrite");
+        const done = transactionDone(transaction);
+        try {
+            for (const { message, bytes } of entries) {
+                transaction.objectStore(MEDIA_STORE).put(bytes, message.localId);
+                transaction.objectStore("outbox").put(message);
+            }
+        } catch (error) {
+            // A put can throw synchronously (bytes that cannot be cloned): drop what was written.
+            done.catch(() => undefined);
+            try {
+                transaction.abort();
+            } catch {
+                // Already aborting.
+            }
+            throw error;
+        }
+        await done;
+    }
+
+    /** The stored bytes of a queued attachment; undefined once uploaded, or for a row queued without. */
+    public async mediaBytes(localId: string): Promise<ArrayBuffer | undefined> {
+        const transaction = this.database.transaction(MEDIA_STORE, "readonly");
+        const value: unknown = await requestResult(transaction.objectStore(MEDIA_STORE).get(localId));
         await transactionDone(transaction);
+        // Not `instanceof`: the bytes come back from a structured clone, which may be another realm's.
+        return typeof (value as ArrayBuffer | undefined)?.byteLength === "number" ? (value as ArrayBuffer) : undefined;
+    }
+
+    /** Which queued attachments still have their bytes stored here. */
+    public async storedMediaIds(): Promise<Set<string>> {
+        const transaction = this.database.transaction(MEDIA_STORE, "readonly");
+        const keys = await requestResult(transaction.objectStore(MEDIA_STORE).getAllKeys());
+        await transactionDone(transaction);
+        return new Set(keys.filter((key): key is string => typeof key === "string"));
+    }
+
+    /**
+     * Saves an attachment row and, in the same transaction, drops its stored bytes: used once the
+     * upload has an id on the server, after which only the row is needed to finish the send. Its
+     * place among the files sent with it, and its caption, stay as they are stored now: a file
+     * discarded during the upload has renumbered the rest. A row discarded meanwhile stays gone.
+     */
+    public async markMediaUploaded(message: PendingMessage): Promise<void> {
+        const transaction = this.database.transaction(["outbox", MEDIA_STORE], "readwrite");
+        const outbox = transaction.objectStore("outbox");
+        const stored = (await requestResult(outbox.get(message.localId))) as PendingMessage | undefined;
+        if (stored) outbox.put(withStoredPlace(message, stored));
+        transaction.objectStore(MEDIA_STORE).delete(message.localId);
+        await transactionDone(transaction);
+    }
+
+    /**
+     * Saves an attachment row whose upload failed, unless another tab has uploaded or discarded it
+     * since it was read: then the stored row is the truth and is left alone.
+     */
+    public async markMediaRefused(message: PendingMessage): Promise<void> {
+        const transaction = this.database.transaction("outbox", "readwrite");
+        const outbox = transaction.objectStore("outbox");
+        const stored = (await requestResult(outbox.get(message.localId))) as PendingMessage | undefined;
+        if (stored && !stored.blobRef) outbox.put(withStoredPlace(message, stored));
+        await transactionDone(transaction);
+    }
+
+    /**
+     * Deletes one queued row with its bytes, and returns it as it was. Files sent together with it
+     * are renumbered as the smaller set they now are, and keep the text that rode on it, unless one
+     * of them is in `sent`. One transaction, so two discards at once cannot undo each other.
+     */
+    public async discardOutboxRow(localId: string, sent: ReadonlySet<string>): Promise<PendingMessage | undefined> {
+        const transaction = this.database.transaction(["outbox", MEDIA_STORE], "readwrite");
+        const outbox = transaction.objectStore("outbox");
+        const rows = ((await requestResult(outbox.getAll())) as PendingMessage[]).sort(
+            (left, right) => left.createdAt - right.createdAt,
+        );
+        outbox.delete(localId);
+        transaction.objectStore(MEDIA_STORE).delete(localId);
+        const { gone, renumbered } = withoutQueuedRow(rows, localId, sent);
+        for (const row of renumbered) outbox.put(row);
+        await transactionDone(transaction);
+        return gone;
     }
 
     public async deleteOutboxRows(localIds: string[]): Promise<void> {
         if (localIds.length === 0) return;
-        const transaction = this.database.transaction("outbox", "readwrite");
+        const transaction = this.database.transaction(["outbox", MEDIA_STORE], "readwrite");
         const outbox = transaction.objectStore("outbox");
-        for (const localId of localIds) outbox.delete(localId);
+        const media = transaction.objectStore(MEDIA_STORE);
+        for (const localId of localIds) {
+            outbox.delete(localId);
+            media.delete(localId);
+        }
         await transactionDone(transaction);
     }
 
@@ -829,17 +1037,20 @@ export class JournalDatabase {
     public async reconcileOwnMessage(event: JournalEvent): Promise<string | null> {
         const localId = typeof event.payload.local_id === "string" ? event.payload.local_id : undefined;
         if (!localId) return null;
-        const transaction = this.database.transaction("outbox", "readwrite");
+        const transaction = this.database.transaction(["outbox", MEDIA_STORE], "readwrite");
         const outbox = transaction.objectStore("outbox");
         const pending = (await requestResult(outbox.get(localId))) as PendingMessage | undefined;
         const matchesPending = pending ? matchesOwnPendingMessage(event, pending, this.ownSender) : false;
-        if (matchesPending) outbox.delete(localId);
+        if (matchesPending) {
+            outbox.delete(localId);
+            transaction.objectStore(MEDIA_STORE).delete(localId);
+        }
         await transactionDone(transaction);
         return matchesPending ? localId : null;
     }
 
     public async reconcilePersistedOwnMessages(): Promise<string[]> {
-        const transaction = this.database.transaction(["events", "outbox"], "readwrite");
+        const transaction = this.database.transaction(["events", "outbox", MEDIA_STORE], "readwrite");
         const outbox = transaction.objectStore("outbox");
         const pendingMessages = (await requestResult(outbox.getAll())) as PendingMessage[];
         const removed: string[] = [];
@@ -848,12 +1059,11 @@ export class JournalDatabase {
         const byConversation = transaction.objectStore("events").index("byConversation");
         const eventsByConvo = new Map<string, JournalEvent[]>();
         for (const pending of pendingMessages) {
-            if (
-                pending.peopleDeviceId === undefined &&
-                pending.attachState !== "sending" &&
-                pending.errorKind !== "send_failed"
-            )
-                continue;
+            // Any row can have arrived without this device hearing of it: a message, text or
+            // attachment, whose echo was lost with the connection is not echoed again when it is
+            // resent (the journal drops the duplicate), so the stored events are the only proof.
+            // An attachment with no upload yet cannot have been sent.
+            if (pending.attachState === "uploading") continue;
             let events = eventsByConvo.get(pending.convoId);
             if (!events) {
                 events = (await requestResult(byConversation.getAll(pending.convoId))) as JournalEvent[];
@@ -861,6 +1071,7 @@ export class JournalDatabase {
             }
             if (!events.some((event) => matchesOwnPendingMessage(event, pending, this.ownSender))) continue;
             outbox.delete(pending.localId);
+            transaction.objectStore(MEDIA_STORE).delete(pending.localId);
             removed.push(pending.localId);
         }
         await transactionDone(transaction);

@@ -46,7 +46,6 @@ import { newReplyCount, replyBaseline, sendDecision, type ReplyBaseline } from "
 import { CHATS_FIELD_MAX_PX } from "../chats-look";
 import { NewVoiceRecordingBar } from "../new/chats/NewVoiceRecordingBar";
 import { ComposerAttach, useFileDrop } from "../composer-attachments";
-import { makeDraftStore } from "../composer-drafts";
 import { isSendKey, useAutoGrow, useComposerEnterKeyHint } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
@@ -138,6 +137,15 @@ import {
     itemOriginParts,
 } from "./item-context";
 import { buildTrackerMediaCorpus, InlineBody } from "./ItemAttachments";
+import {
+    clearItemDraftIfSent,
+    draftPrefix,
+    ITEM_DRAFT_SENT,
+    type ItemDraftSent,
+    readItemDraft,
+    readItemDraftEntry,
+    saveItemDraft,
+} from "./offline";
 import { hidingReplacedComments } from "./replaced-comments";
 import { hidingAutoApprovedReplies, withoutRepeatedApproval } from "./auto-approved";
 import { useDisplayMode } from "../display-mode";
@@ -1152,41 +1160,6 @@ interface HeldVoiceNote {
     key: string;
 }
 
-function makeItemDraftStore(session: Session | undefined) {
-    const store = makeDraftStore(session);
-    const clearListeners = new Map<string, Set<(sentText?: string) => void>>();
-    return {
-        ...store,
-        clear(key: string, sentText?: string): void {
-            store.clear(key, sentText);
-            clearListeners.get(key)?.forEach((listener) => listener(sentText));
-        },
-        subscribeToClear(key: string, listener: (sentText?: string) => void): () => void {
-            if (!session) return () => undefined;
-            const listeners = clearListeners.get(key) ?? new Set();
-            clearListeners.set(key, listeners);
-            listeners.add(listener);
-            return () => {
-                listeners.delete(listener);
-                if (listeners.size === 0) clearListeners.delete(key);
-            };
-        },
-    };
-}
-
-const itemDraftStores = new WeakMap<Session, ReturnType<typeof makeItemDraftStore>>();
-const noItemDraftStore = makeItemDraftStore(undefined);
-
-function itemDraftStore(session: Session | undefined): ReturnType<typeof makeItemDraftStore> {
-    if (!session) return noItemDraftStore;
-    let store = itemDraftStores.get(session);
-    if (!store) {
-        store = makeItemDraftStore(session);
-        itemDraftStores.set(session, store);
-    }
-    return store;
-}
-
 function makeReplySends() {
     const listeners = new Set<() => void>();
     const voices = new Map<object, object>();
@@ -1274,6 +1247,7 @@ function ItemThread({
     passkey,
     passkeyRefusedItems,
     passkeyBusy = false,
+    session: givenSession,
 }: {
     item: TrackerItem;
     comments: TrackerComment[];
@@ -1287,6 +1261,8 @@ function ItemThread({
     inPreview?: boolean;
     /** For you opens with the latest activity in view. */
     openAtLatest?: boolean;
+    /** The signed-in session (the client's own by default): the reply being typed is kept under it. */
+    session?: Session;
     /** This browser's passkey for approvals, from the client's state; undefined while unknown. */
     passkey?: PasskeyView;
     /** Items the journal refused a passkey tap on: their boxes check approvals themselves. */
@@ -1295,13 +1271,54 @@ function ItemThread({
     passkeyBusy?: boolean;
 }): React.ReactElement {
     const snapshot = client.getSnapshot();
-    const drafts = itemDraftStore(snapshot.session);
-    const draftKey = `item:${item.id}`;
-    const [reply, setReply] = useState(() => drafts.read(draftKey).text);
+    const session = givenSession ?? snapshot.session;
+    const sends = itemReplySends(client, item.id);
+    // The reply being typed is kept per item in this browser, so a reload, a Back, or a look at
+    // another item does not lose it. It is forgotten once sent or cleared. Staged files are not kept.
+    const [reply, setReply] = useState(() => {
+        const stored = readItemDraftEntry(session, item.id);
+        // A reply whose send was started before a reload and never seen to finish comes back with the
+        // key it went out under, so sending that same text again cannot post it twice.
+        if (stored.key && stored.text.trim()) sends.textKeys.set(draftOf(stored.text.trim(), []), stored.key);
+        return stored.text;
+    });
+    /** The user changed the reply (typed, or discarded it): the box and the kept copy follow. */
+    const setReplyText = (text: string): void => {
+        replyRef.current = text;
+        setReply(text);
+        // Text that is (again) exactly what a send went out as keeps that send's id with it.
+        const key = text.trim() ? sends.textKeys.get(draftOf(text.trim(), [])) : undefined;
+        saveItemDraft(session, item.id, text, { key });
+    };
+    // The reply shown here was sent by an earlier instance of this box (a send that finished after
+    // a Back and a return): it has gone, so it leaves this box too.
+    useLayoutEffect(() => {
+        const onSent = (event: Event): void => {
+            const { scope, itemId, text } = (event as CustomEvent<ItemDraftSent>).detail;
+            if (itemId !== item.id || !session || scope !== draftPrefix(session)) return;
+            // That send is over, and so is its id: the same words typed later are a new reply.
+            // Unless this box is itself sending right now: if that is the same reply going again
+            // and it fails, a further try must still carry the id the journal already knows.
+            if (!busyRef.current) sends.textKeys.delete(draftOf(text, []));
+            if (queueEditRef.current || replyRef.current.trim() !== text) return;
+            replyRef.current = "";
+            setReply("");
+        };
+        window.addEventListener(ITEM_DRAFT_SENT, onSent);
+        return () => window.removeEventListener(ITEM_DRAFT_SENT, onSent);
+    }, [item.id, session, sends]);
+    // A send can finish after this box is gone (Back, another item); it must not then write over a
+    // reply typed since.
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
     const [staged, setStaged] = useState<StagedFile[]>([]);
     const [localBusy, setBusy] = useState(false);
     const composer = useRef({}).current;
-    const sends = itemReplySends(client, item.id);
     const pending = useSyncExternalStore(sends.subscribe, () => sends.pending(composer));
     const busy = localBusy || pending;
     const [replyFailure, setReplyFailure] = useState<ReplyFailure | null>(null);
@@ -1324,17 +1341,6 @@ function ItemThread({
     // The voice-note path reads the draft and tray from a callback that outlives renders.
     const replyRef = useRef(reply);
     replyRef.current = reply;
-    // A reply may finish sending after its item has been reopened in a new composer.
-    useLayoutEffect(
-        () =>
-            drafts.subscribeToClear(draftKey, (sentText) => {
-                if (!queueEditRef.current && (sentText === undefined || replyRef.current === sentText)) {
-                    replyRef.current = "";
-                    setReply("");
-                }
-            }),
-        [drafts, draftKey],
-    );
     const stagedRef = useRef(staged);
     stagedRef.current = staged;
     const busyRef = useRef(busy);
@@ -1419,12 +1425,11 @@ function ItemThread({
     // Any edit of the draft (text, a file added or removed) makes it a different reply from the one
     // a failure notice describes, so the notice goes; the next failed send raises a fresh one.
     const editReply = (text: string): void => {
-        replyRef.current = text;
-        setReply(text);
-        if (!queueEditRef.current) {
-            drafts.setDraft(draftKey, text);
-            drafts.persist(draftKey);
-        }
+        // An edit of a queued reply is not the draft: the draft comes back when the edit ends.
+        if (queueEditRef.current) {
+            replyRef.current = text;
+            setReply(text);
+        } else setReplyText(text);
         setReplyFailure(null);
     };
     const addFiles = (files: File[]): void => {
@@ -1682,7 +1687,7 @@ function ItemThread({
         queueEditRef.current = undefined;
         setQueueEdit(undefined);
         setCancelEditFailed(false);
-        setReply(snapshot.session ? drafts.read(draftKey).text : previous.reply);
+        setReply(session ? readItemDraft(session, item.id) : previous.reply);
         setStaged(previous.staged);
         setReplyFailure(previous.failure);
     };
@@ -1894,7 +1899,14 @@ function ItemThread({
                 const batch = comment.files;
                 const draft = draftOf(comment.body, batch);
                 const keys = batch.length === 0 ? sends.textKeys : draftKeysRef.current;
-                const outcome = await postComment(comment.body, batch, keyFor(draft, keys));
+                const key = keyFor(draft, keys);
+                // Kept with the text until the outcome is known. Files are not kept across a reload,
+                // so only a text-only reply can be sent again as it was.
+                if (comment.carriesText && batch.length === 0 && mountedRef.current) {
+                    saveItemDraft(session, item.id, reply, { key });
+                }
+                const typedAt = readItemDraftEntry(session, item.id).at;
+                const outcome = await postComment(comment.body, batch, key);
                 if (!outcome.ok) {
                     rememberAttempted(comment.body, batch);
                     setReplyFailure({
@@ -1906,9 +1918,9 @@ function ItemThread({
                 }
                 delivered = true;
                 if (comment.carriesText) {
-                    drafts.clear(draftKey, reply);
                     replyRef.current = "";
                     setReply("");
+                    clearItemDraftIfSent(session, item.id, comment.body, typedAt);
                 }
                 forgetSent(batch);
                 setStaged((current) => current.filter((entry) => !batch.includes(entry)));
@@ -1931,8 +1943,7 @@ function ItemThread({
         sends.textKeys.clear();
         attemptedRef.current = [];
         setStaged([]);
-        drafts.clear(draftKey);
-        setReply("");
+        setReplyText("");
         setReplyFailure(null);
     };
 
@@ -1958,10 +1969,12 @@ function ItemThread({
         const draftText = takeDraft ? replyRef.current : "";
         const body = draftText.trim();
         const files = takeDraft ? stagedRef.current : [];
+        const typedAt = readItemDraftEntry(session, item.id).at;
         if (takeDraft) {
             // The refs too: a send that fails before the next render must see the box as cleared.
             replyRef.current = "";
             stagedRef.current = [];
+            // The box clears; the kept copy stays until the note is known to have gone.
             setReply("");
             setStaged([]);
             // The draft a failure notice was about is going out with the note.
@@ -1979,22 +1992,22 @@ function ItemThread({
         }
         try {
             if (outcome.ok) {
-                if (body) drafts.clear(draftKey, draftText);
                 forgetSent(parts);
                 draftKeysRef.current.delete(draft);
+                // The box takes another reply meanwhile: that one stays, even the same words again.
+                if (takeDraft && body) clearItemDraftIfSent(session, item.id, body, typedAt);
                 return;
             }
             if (takeDraft) {
                 rememberAttempted(body, parts);
                 setStaged((current) => [...parts, ...current]);
-                if (body && !replyRef.current.trim()) {
-                    const saved = drafts.read(draftKey).text;
-                    if (!saved.trim() || saved === draftText) {
-                        drafts.setDraft(draftKey, draftText);
-                        drafts.persist(draftKey);
-                    }
+                // Only into a box that is still there and still empty. The kept copy is still there
+                // too, unless something was typed and cleared since: then it is kept again. Text another
+                // tab has kept meanwhile is newer, and stays.
+                if (body && !queueEditRef.current && !replyRef.current.trim() && mountedRef.current) {
                     replyRef.current = draftText;
                     setReply(draftText);
+                    if (!readItemDraft(session, item.id).trim()) saveItemDraft(session, item.id, draftText);
                 }
             } else {
                 draftKeysRef.current.delete(draft);

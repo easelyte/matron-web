@@ -91,6 +91,7 @@ export async function reloadAppVersion(win: Window = window): Promise<void> {
     const workers = win.navigator.serviceWorker;
     const previous = workers?.controller;
     if (!previous) {
+        reloading.delete(win);
         win.location.reload();
         return;
     }
@@ -112,6 +113,8 @@ export async function reloadAppVersion(win: Window = window): Promise<void> {
         if (finished) return;
         finished = true;
         cleanup();
+        // The page can stay: the browser asks first while something is unsaved. Reload must work again then.
+        reloading.delete(win);
         win.location.reload();
     };
     const changed = (): void => {

@@ -5,8 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+/** Drops every line break at the end; scans back once, so a long run of blank lines stays cheap. */
 export function stripTrailingLineBreaks(text: string): string {
-    return text.replace(/[\r\n]+$/, "");
+    let end = text.length;
+    while (end > 0 && (text[end - 1] === "\n" || text[end - 1] === "\r")) end--;
+    return text.slice(0, end);
 }
 
 export async function copyText(text: string, html?: string): Promise<boolean> {

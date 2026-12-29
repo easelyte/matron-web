@@ -60,7 +60,20 @@ class FakeSocket {
     }
 
     public send(data: string): void {
-        this.sent.push(JSON.parse(data) as Record<string, unknown>);
+        const frame = JSON.parse(data) as Record<string, unknown>;
+        // Like the journal, answer the connection's liveness check (a request it always refuses)
+        // rather than record it: these tests are about a healthy socket in a hidden tab.
+        if (frame.op === "agent_request" && String(frame.request_id).startsWith("ping:")) {
+            this.receive({
+                kind: "control",
+                op: "error",
+                code: "bad_request",
+                ref: "agent_request",
+                request_id: frame.request_id,
+            });
+            return;
+        }
+        this.sent.push(frame);
     }
 
     public close(code?: number, reason?: string): void {

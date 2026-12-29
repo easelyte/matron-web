@@ -4205,7 +4205,156 @@ describe("attachment composer", () => {
         );
     });
 
-    it("Dismiss durably removes the attachment row and its retained bytes", async () => {
+    describe("unsent rows in the timeline", () => {
+        const text: PendingMessage = { localId: "typed", convoId: "c1", body: "hello there", createdAt: 1 };
+        const note: PendingMessage = {
+            localId: "note",
+            convoId: "c1",
+            body: "",
+            createdAt: 2,
+            kind: "file",
+            filename: "voice-note.webm",
+            blobRef: null,
+            attachState: "uploading",
+        };
+        const labels = (container: HTMLElement): string[] =>
+            [...container.querySelectorAll(".mj_SendingLabel, .mj_AttachmentChip_status")].map(
+                (node) => node.firstChild?.textContent ?? "",
+            );
+        const buttons = (container: HTMLElement): string[] =>
+            [...container.querySelectorAll(".mj_EventTile button")].map((item) => item.textContent ?? "");
+
+        it("says Sending and Uploading while connected, with nothing to cancel", async () => {
+            rendered = await renderClient(signedInClient({ pendingMessages: [text, note] }));
+
+            expect(labels(rendered.container)).toEqual(["Sending…", ""]);
+            expect(rendered.container.querySelector(".mj_AttachmentChip_status")?.textContent).toContain("Uploading…");
+            expect(buttons(rendered.container)).toEqual([]);
+        });
+
+        it.each(["offline", "connecting"] as const)(
+            "says Waiting to send, never failed, while %s, and Cancel removes the row",
+            async (connection) => {
+                const client = signedInClient({ pendingMessages: [text, note] });
+                internals(client).state = { ...client.getSnapshot(), connection };
+                const dismissAttachment = jest.spyOn(client, "dismissAttachment").mockResolvedValue(undefined);
+                rendered = await renderClient(client);
+
+                expect(labels(rendered.container)).toEqual(["Waiting to send", "Waiting to send"]);
+                expect(rendered.container.textContent).not.toContain("Failed");
+                expect(rendered.container.querySelector('[role="alert"]')).toBeNull();
+                expect(buttons(rendered.container)).toEqual(["Cancel", "Cancel"]);
+
+                const cancel = rendered.container.querySelector<HTMLButtonElement>(".mj_SendingLabel_cancel");
+                await act(async () => cancel?.click());
+                expect(dismissAttachment).toHaveBeenCalledWith("typed");
+            },
+        );
+
+        it("says why a Cancel did not work, and still offers it once connected", async () => {
+            const client = signedInClient({ pendingMessages: [text, note] });
+            const go = (connection: "offline" | "online"): void =>
+                (client as unknown as { patch: (update: object) => void }).patch({ connection });
+            internals(client).state = { ...client.getSnapshot(), connection: "offline" };
+            jest.spyOn(client, "dismissAttachment").mockRejectedValue(new Error("disk error"));
+            rendered = await renderClient(client);
+
+            for (const cancel of rendered.container.querySelectorAll<HTMLButtonElement>(".mj_SendingLabel_cancel")) {
+                await act(async () => cancel.click());
+            }
+
+            const failed = "Discard failed: disk error";
+            expect(labels(rendered.container)).toEqual([failed, failed]);
+            await act(async () => go("online"));
+            expect(labels(rendered.container).filter((label) => label === failed)).toHaveLength(2);
+            expect(buttons(rendered.container)).toEqual(["Cancel", "Cancel"]);
+        });
+
+        it("shows a message the journal refused as Failed, with Retry and Discard", async () => {
+            const refused: PendingMessage = {
+                ...text,
+                attachState: "error",
+                errorKind: "send_failed",
+                errorMessage: "Not sent: an integration feed is read-only.",
+                canRetry: true,
+            };
+            const client = signedInClient({ pendingMessages: [refused] });
+            const retryAttachment = jest.spyOn(client, "retryAttachment").mockResolvedValue(undefined);
+            const dismissAttachment = jest.spyOn(client, "dismissAttachment").mockResolvedValue(undefined);
+            rendered = await renderClient(client);
+
+            const alert = rendered.container.querySelector('.mj_EventTile_sendFailed [role="alert"]');
+            expect(alert?.textContent).toContain("Failed. Not sent: an integration feed is read-only.");
+            expect(buttons(rendered.container)).toEqual(["Retry", "Discard"]);
+
+            const [retry, discard] = [
+                ...rendered.container.querySelectorAll<HTMLButtonElement>(".mj_EventTile button"),
+            ];
+            await act(async () => retry.click());
+            expect(retryAttachment).toHaveBeenCalledWith("typed");
+            await act(async () => discard.click());
+            expect(dismissAttachment).toHaveBeenCalledWith("typed");
+        });
+    });
+
+    describe("offline notice", () => {
+        it("says messages will wait and offers a Reconnect button, which goes once back online", async () => {
+            const client = signedInClient();
+            internals(client).state = {
+                ...client.getSnapshot(),
+                connection: "offline",
+                connectionError: "Offline: messages will send when you're back.",
+                connectionErrorSeq: 1,
+            };
+            const reconnect = jest.spyOn(client, "reconnect").mockImplementation(() => undefined);
+            rendered = await renderClient(client);
+
+            expect(rendered.container.querySelector(".mj_ConnectionError")?.textContent).toContain(
+                "Offline: messages will send when you're back.",
+            );
+            const control = rendered.container.querySelector<HTMLButtonElement>(".mj_ConnectionError_reconnect");
+            expect(control?.textContent).toBe("Reconnect");
+            await act(async () => control?.click());
+            expect(reconnect).toHaveBeenCalledTimes(1);
+
+            // A notice that outlives the outage (a refused send, say) has nothing to reconnect.
+            await act(async () => {
+                internals(client).state = { ...client.getSnapshot(), connection: "online" };
+                (client as unknown as { emit(): void }).emit();
+            });
+            expect(rendered.container.querySelector(".mj_ConnectionError_reconnect")).toBeNull();
+        });
+    });
+
+    describe("leaving the page", () => {
+        const leave = (): boolean => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+        it("does not ask when everything unsent is safely in the outbox", async () => {
+            const client = signedInClient({
+                pendingMessages: [{ localId: "typed", convoId: "c1", body: "queued offline", createdAt: 1 }],
+            });
+            internals(client).state = { ...client.getSnapshot(), connection: "offline" };
+            rendered = await renderClient(client);
+
+            expect(leave()).toBe(true);
+        });
+
+        it("asks while a file sits in the tray, and while an attachment is not stored yet", async () => {
+            const client = signedInClient();
+            rendered = await renderClient(client);
+            expect(leave()).toBe(true);
+
+            const unsaved = jest.spyOn(client, "hasUnsavedAttachments").mockReturnValue(true);
+            expect(leave()).toBe(false);
+            unsaved.mockReturnValue(false);
+            expect(leave()).toBe(true);
+
+            await act(async () => client.stageFiles([new File(["x"], "a.txt", { type: "text/plain" })]));
+            expect(leave()).toBe(false);
+        });
+    });
+
+    it("Discard durably removes the attachment row and its retained bytes", async () => {
         const message: PendingMessage = {
             localId: "failed",
             convoId: "c1",
@@ -4219,8 +4368,9 @@ describe("attachment composer", () => {
         };
         const rows = new Map([[message.localId, message]]);
         const database = {
-            deleteOutboxRow: jest.fn(async (localId: string) => {
+            discardOutboxRow: jest.fn(async (localId: string) => {
                 rows.delete(localId);
+                return message;
             }),
             events: jest.fn().mockResolvedValue([]),
             outbox: jest.fn(async () => [...rows.values()]),
@@ -4230,16 +4380,16 @@ describe("attachment composer", () => {
         internals(client).pendingFiles.set(message.localId, new File(["retry"], message.filename!));
         rendered = await renderClient(client);
         const dismiss = [...rendered.container.querySelectorAll("button")].find(
-            (item) => item.textContent === "Dismiss",
+            (item) => item.textContent === "Discard",
         );
-        if (!dismiss) throw new Error("Missing Dismiss button");
+        if (!dismiss) throw new Error("Missing Discard button");
 
         await act(async () => {
             dismiss.click();
             await new Promise((resolve) => setTimeout(resolve, 0));
         });
 
-        expect(database.deleteOutboxRow).toHaveBeenCalledWith(message.localId);
+        expect(database.discardOutboxRow).toHaveBeenCalledWith(message.localId, expect.any(Set));
         expect(rows.has(message.localId)).toBe(false);
         expect(internals(client).pendingFiles.has(message.localId)).toBe(false);
         expect(rendered.container.querySelector(".mj_AttachmentChip")).toBeNull();

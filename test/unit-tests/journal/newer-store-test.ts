@@ -13,7 +13,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 
 import { JournalApi } from "../../../src/journal/api";
-import { MatronJournalClient } from "../../../src/journal/client";
+import { DROPPED_COMMAND_NOTICE, MatronJournalClient } from "../../../src/journal/client";
 import { JournalConnection } from "../../../src/journal/connection";
 import { JournalDatabase, LocalStoreError } from "../../../src/journal/database";
 import type { PendingMessage, Session } from "../../../src/journal/types";
@@ -110,8 +110,13 @@ describe("a local store a later build upgraded", () => {
         expect(client.getSnapshot()).toMatchObject({ phase: "signed-in", session: SESSION });
         expect(client.getSnapshot().conversations.map((chat) => chat.id)).toEqual(["c1"]);
         expect(localStorage.getItem(SESSION_KEY)).toBe(JSON.stringify(SESSION));
-        // Untouched, the unfinished upload included: the later build still has its file.
-        expect(await internals(client).database!.outbox()).toEqual([TEXT, FILE, COMMAND]);
+        // Untouched, the unfinished upload included: the later build still has its file. The command
+        // was dropped with its connection, and says so.
+        expect(await internals(client).database!.outbox()).toEqual([
+            TEXT,
+            FILE,
+            { ...COMMAND, attachState: "error", errorKind: "send_failed", errorMessage: DROPPED_COMMAND_NOTICE },
+        ]);
         const raw = await openRaw();
         expect(raw.version).toBe(LATER);
         raw.close();

@@ -7797,7 +7797,7 @@ function attachmentErrorMessage(message: PendingMessage): string {
         case "electron_binary_unsupported":
             return message.errorMessage || "Attachments aren't supported in the desktop build yet.";
         case "send_failed":
-            return "Couldn't send attachment.";
+            return message.kind === "image" || message.kind === "file" ? "Couldn't send attachment." : "Couldn't send.";
         case "storage_failed":
             return "Couldn't save attachment.";
         case "upload_failed":
@@ -7806,17 +7806,24 @@ function attachmentErrorMessage(message: PendingMessage): string {
     }
 }
 
-function PendingAttachment({
-    client,
-    message,
-    isReadOnly = false,
-}: {
-    client: MatronJournalClient;
-    message: PendingMessage;
-    isReadOnly?: boolean;
-}): React.ReactElement {
-    const filename = message.filename || (message.kind === "image" ? "Image" : "Attachment");
-    const detail = formatBytes(message.size);
+/** What an unsent message says while there is no connection to send it on. */
+export const WAITING_TO_SEND = "Waiting to send";
+
+/** The same, in the words of the look on screen. */
+function useWaitingLabel(): string {
+    return useContext(ChatsLookContext)?.pendingMessageLabel("offline") ?? WAITING_TO_SEND;
+}
+
+/** Retry and Discard for a send the server refused, and Cancel for one still waiting. */
+function useSendRecovery(
+    client: MatronJournalClient,
+    localId: string,
+): {
+    recoveryAction: "retry" | "dismiss" | undefined;
+    recoveryError: string | undefined;
+    recoveryResult: string | undefined;
+    recover: (action: "retry" | "dismiss") => Promise<void>;
+} {
     const [recoveryAction, setRecoveryAction] = useState<"retry" | "dismiss">();
     const [recoveryError, setRecoveryError] = useState<string>();
     const [recoveryResult, setRecoveryResult] = useState<string>();
@@ -7826,19 +7833,108 @@ function PendingAttachment({
         setRecoveryError(undefined);
         setRecoveryResult(undefined);
         try {
-            if (action === "retry") await client.retryAttachment(message.localId);
-            else await client.dismissAttachment(message.localId);
-            // Only "dismiss" reports completion. A successful retry clears the
-            // error state, which unmounts this whole error block — so a "Retry
+            if (action === "retry") await client.retryAttachment(localId);
+            else await client.dismissAttachment(localId);
+            // Only a discard reports completion. A successful retry clears the
+            // error state, which unmounts the whole error block — so a "Retry
             // completed." message is only ever visible when the retry actually
-            // FAILED (the chip is still in error), which made it misleading.
-            if (action === "dismiss") setRecoveryResult("Dismissed.");
+            // FAILED (the row is still in error), which made it misleading.
+            if (action === "dismiss") setRecoveryResult("Discarded.");
         } catch (error) {
-            setRecoveryError(`${action === "retry" ? "Retry" : "Dismiss"} failed: ${errorMessage(error)}`);
+            setRecoveryError(`${action === "retry" ? "Retry" : "Discard"} failed: ${errorMessage(error)}`);
         } finally {
             setRecoveryAction(undefined);
         }
     };
+    return { recoveryAction, recoveryError, recoveryResult, recover };
+}
+
+/**
+ * A typed message that has not been confirmed by the journal yet. With a connection it is on its
+ * way; without one it waits (and can be cancelled); refused by the journal it has failed, and
+ * can be retried or discarded.
+ */
+function PendingText({
+    client,
+    message,
+    online,
+}: {
+    client: MatronJournalClient;
+    message: PendingMessage;
+    online: boolean;
+}): React.ReactElement {
+    const { recoveryAction, recoveryError, recover } = useSendRecovery(client, message.localId);
+    const waitingLabel = useWaitingLabel();
+    const failed = message.attachState === "error";
+    return (
+        <li
+            className={`mj_EventTile mj_EventTile_sending mj_EventTile_lastInSection${failed ? " mj_EventTile_sendFailed" : ""}`}
+            data-layout="bubble"
+            data-self="true"
+        >
+            <div className="mj_EventTile_line">
+                <div className="mj_TextBody mj_EventTile_content">
+                    <div className="mj_Markdown">
+                        <MarkdownBody text={message.body} label={message.localId} />
+                    </div>
+                </div>
+            </div>
+            {failed ? (
+                <div className="mj_AttachmentChip_error" role="alert">
+                    <span>Failed. {attachmentErrorMessage(message)}</span>
+                    {recoveryError && <span>{recoveryError}</span>}
+                    <div className="mj_AttachmentChip_actions">
+                        <button
+                            type="button"
+                            disabled={recoveryAction !== undefined}
+                            onClick={() => void recover("retry")}
+                        >
+                            {recoveryAction === "retry" ? "Retrying…" : "Retry"}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={recoveryAction !== undefined}
+                            onClick={() => void recover("dismiss")}
+                        >
+                            {recoveryAction === "dismiss" ? "Discarding…" : "Discard"}
+                        </button>
+                    </div>
+                </div>
+            ) : online && !recoveryError ? (
+                <span className="mj_SendingLabel">Sending…</span>
+            ) : (
+                <span className="mj_SendingLabel" role="status">
+                    {recoveryError ?? waitingLabel}
+                    <button
+                        type="button"
+                        className="mj_SendingLabel_cancel"
+                        disabled={recoveryAction !== undefined}
+                        onClick={() => void recover("dismiss")}
+                    >
+                        Cancel
+                    </button>
+                </span>
+            )}
+        </li>
+    );
+}
+
+function PendingAttachment({
+    client,
+    message,
+    isReadOnly = false,
+    online = false,
+}: {
+    client: MatronJournalClient;
+    message: PendingMessage;
+    isReadOnly?: boolean;
+    /** Whether the connection is up: without it a queued attachment is waiting, not sending. */
+    online?: boolean;
+}): React.ReactElement {
+    const filename = message.filename || (message.kind === "image" ? "Image" : "Attachment");
+    const detail = formatBytes(message.size);
+    const { recoveryAction, recoveryError, recoveryResult, recover } = useSendRecovery(client, message.localId);
+    const waitingLabel = useWaitingLabel();
 
     return (
         <li
@@ -7851,20 +7947,33 @@ function PendingAttachment({
                 {message.caption && <span className="mj_AttachmentChip_caption">{message.caption}</span>}
                 {detail && <span className="mj_AttachmentChip_size">{detail}</span>}
             </div>
-            {message.attachState === "uploading" && (
+            {message.attachState !== "error" && (!online || recoveryError) && (
+                <span className="mj_AttachmentChip_status" role="status">
+                    {recoveryError ?? waitingLabel}
+                    <button
+                        type="button"
+                        className="mj_SendingLabel_cancel"
+                        disabled={recoveryAction !== undefined}
+                        onClick={() => void recover("dismiss")}
+                    >
+                        Cancel
+                    </button>
+                </span>
+            )}
+            {message.attachState === "uploading" && online && (
                 <span className="mj_AttachmentChip_status" role="status">
                     <span className="mj_AttachmentChip_spinner" aria-hidden="true" />
                     Uploading…
                 </span>
             )}
-            {message.attachState === "sending" && (
+            {message.attachState === "sending" && online && (
                 <span className="mj_AttachmentChip_status" role="status">
                     Sending…
                 </span>
             )}
             {message.attachState === "error" && (
                 <div className="mj_AttachmentChip_error" role="alert">
-                    <span>{attachmentErrorMessage(message)}</span>
+                    <span>Failed. {attachmentErrorMessage(message)}</span>
                     {recoveryError && <span>{recoveryError}</span>}
                     {recoveryResult && <span role="status">{recoveryResult}</span>}
                     <div className="mj_AttachmentChip_actions">
@@ -7882,7 +7991,7 @@ function PendingAttachment({
                             disabled={recoveryAction !== undefined}
                             onClick={() => void recover("dismiss")}
                         >
-                            {recoveryAction === "dismiss" ? "Dismissing…" : "Dismiss"}
+                            {recoveryAction === "dismiss" ? "Discarding…" : "Discard"}
                         </button>
                     </div>
                 </div>
@@ -9252,25 +9361,15 @@ function Timeline({
                                 client={client}
                                 message={message}
                                 isReadOnly={isReadOnly}
+                                online={state.connection === "online"}
                             />
                         ) : (
-                            <li
+                            <PendingText
                                 key={row.key}
-                                className="mj_EventTile mj_EventTile_sending mj_EventTile_lastInSection"
-                                data-layout="bubble"
-                                data-self="true"
-                            >
-                                <div className="mj_EventTile_line">
-                                    <div className="mj_TextBody mj_EventTile_content">
-                                        <div className="mj_Markdown">
-                                            <MarkdownBody text={message.body} label={message.localId} />
-                                        </div>
-                                    </div>
-                                </div>
-                                <span className="mj_SendingLabel">
-                                    {chatsSkin?.pendingMessageLabel(state.connection) ?? "Sending…"}
-                                </span>
-                            </li>
+                                client={client}
+                                message={message}
+                                online={state.connection === "online"}
+                            />
                         );
                     })}
                     <li
@@ -9517,6 +9616,8 @@ function SlashCommandPalette({
  * A conversation's voice note finished while no composer is mounted (stopped from the app-wide bar
  * on another page): it goes out on its own. Resolves to why it didn't, for the bar's Retry row.
  */
+const VOICE_STORAGE_FULL = "Not enough storage on this device to keep the recording. Free some space and try again.";
+
 async function sendVoiceNoteAway(
     client: MatronJournalClient,
     blob: Blob,
@@ -9525,6 +9626,7 @@ async function sendVoiceNoteAway(
     try {
         const outcome = await client.sendVoiceNote(blob, contextKey, sessionGen);
         if (outcome === "sent" || outcome === "persisted-terminal") return null;
+        if (outcome === "storage-full") return VOICE_STORAGE_FULL;
         return outcome === "skipped" ? "This conversation can't take it now." : "Couldn't save the recording.";
     } catch {
         return "Couldn't save the recording.";
@@ -9587,9 +9689,12 @@ function Composer({
 
     // A finished voice note goes to the conversation it was recorded in. The typed draft goes with
     // it as its caption, so the agent gets both in one turn — unless a text send of it is already
-    // in flight. Like the send button, the draft clears as the send starts (the promise below
-    // settles only after the upload) and comes back if the voice note couldn't be saved.
-    const onVoiceRecorded = (blob: Blob, { contextKey: capturedConvo, sessionGen }: VoiceRecordingContext): void => {
+    // in flight. Like the send button, the draft clears as the send starts and comes back if the
+    // voice note couldn't be saved; the recording is then kept for Retry or Discard.
+    const onVoiceRecorded = async (
+        blob: Blob,
+        { contextKey: capturedConvo, sessionGen }: VoiceRecordingContext,
+    ): Promise<string | null> => {
         const caption =
             convoIdRef.current === capturedConvo && !sendingConvos.current.has(capturedConvo)
                 ? bodyRef.current.trim()
@@ -9600,16 +9705,14 @@ function Composer({
             sentHistory.record(caption, capturedConvo);
             clearSentDraftRef.current(capturedConvo, draftRevisions.current.get(capturedConvo) ?? 0);
         }
-        const failed = (): void => {
-            if (caption) restoreDraftRef.current(capturedConvo, caption);
-            voice.reportSendFailure("Couldn't save the recording — try again.");
-        };
-        void client
+        const outcome = await client
             .sendVoiceNote(blob, capturedConvo, sessionGen, caption || undefined)
-            .then((outcome) => {
-                if (outcome !== "sent" && outcome !== "persisted-terminal") failed();
-            })
-            .catch(failed);
+            .catch(() => "persist-failed");
+        if (outcome !== "sent" && outcome !== "persisted-terminal") {
+            if (caption) restoreDraftRef.current(capturedConvo, caption);
+            return outcome === "storage-full" ? VOICE_STORAGE_FULL : "Couldn't save the recording.";
+        }
+        return null;
     };
     const deliverVoiceNoteAway = (blob: Blob, context: VoiceRecordingContext): Promise<string | null> =>
         sendVoiceNoteAway(client, blob, context);
@@ -9890,6 +9993,15 @@ function Composer({
                     state.connectionErrorSeq !== dismissedSeq && (
                         <div className="mj_ConnectionError">
                             <span role="status">{state.connectionError}</span>
+                            {state.connection !== "online" && (
+                                <button
+                                    className="mj_ConnectionError_reconnect"
+                                    type="button"
+                                    onClick={() => client.reconnect()}
+                                >
+                                    Reconnect
+                                </button>
+                            )}
                             <button
                                 className="mj_ConnectionError_dismiss"
                                 type="button"
@@ -10798,6 +10910,21 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         };
     }, []);
     const drafts = useMemo(() => makeDraftStore(state.session, true), [state.session]);
+    // Staged files, unsaved drafts and attachments the outbox couldn't save outlive the open
+    // conversation, but not the page: the browser asks before closing or reloading it, and only while
+    // something would really be lost. Messages and attachments already in the outbox are safe.
+    useEffect(() => {
+        const guard = (event: BeforeUnloadEvent): void => {
+            const { selectedConversationId } = client.getSnapshot();
+            // What was typed in the last moment may not be saved yet.
+            if (selectedConversationId) drafts.persist(selectedConversationId);
+            if (!drafts.hasMemoryOnlyDrafts() && !client.hasUnsafeUnsentWork()) return;
+            event.preventDefault();
+            event.returnValue = "";
+        };
+        window.addEventListener("beforeunload", guard);
+        return () => window.removeEventListener("beforeunload", guard);
+    }, [client, drafts]);
     const sendingConvos = useRef<Set<string>>(new Set());
     const draftRevisions = useRef<Map<string, number>>(new Map());
     // Sent-message recall is per account, like the drafts; it lives for the page session only.

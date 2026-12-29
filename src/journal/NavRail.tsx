@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The Mac app's navigation rail (MacNavColumn.swift): a fixed 72px column of large icons with
- * labels beneath, one red count badge per entry that has something to show, and the app's
+ * labels beneath, a red count badge on entries that need the user (Conversations has none: its
+ * rows carry their own unread marks), and the app's
  * chrome (theme, settings, account) at its foot. Entries route to the tracker views or back to
  * the conversation list; the parent owns that routing, so this component knows nothing about
  * the client. The Mac's Coordinator entry is omitted: the web has no Coordinator conversation
