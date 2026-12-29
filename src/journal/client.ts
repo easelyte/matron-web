@@ -41,7 +41,7 @@ import {
 } from "./coordinator-consent";
 import { isBoxDevice } from "./boxes";
 import { getLook } from "./look";
-import { JournalDatabase } from "./database";
+import { JournalDatabase, LocalStoreError } from "./database";
 import { mergeSessionStatus } from "./status";
 import {
     accountStatement,
@@ -1160,9 +1160,13 @@ export class MatronJournalClient {
         try {
             await this.startSession(session);
         } catch (error) {
-            localStorage.removeItem(SESSION_KEY);
+            // A store that will not open says nothing about the session. No password is asked for
+            // either: another tab would take a new sign-in for a sign-out, and clear the queue.
+            const storage = error instanceof LocalStoreError;
+            if (!storage) localStorage.removeItem(SESSION_KEY);
             this.patch({
                 phase: "signed-out",
+                startProblem: storage ? "storage" : undefined,
                 session: undefined,
                 connectionError: error instanceof Error ? error.message : "Could not restore the device session",
             });
@@ -7202,7 +7206,8 @@ export class MatronJournalClient {
         await this.reconcilePersistedOwnMessages(this.database);
         const outbox = await this.database.outbox();
         for (const message of outbox) {
-            if (message.attachState !== "uploading") continue;
+            // A later build keeps the file itself, and uploads it when it is back.
+            if (message.attachState !== "uploading" || this.database.newer) continue;
             try {
                 await this.database.addToOutbox({
                     ...message,
@@ -8023,6 +8028,8 @@ export class MatronJournalClient {
             if (!ownsReplay()) return;
         }
         for (const message of kept) {
+            // Marked by a later build: a command is only for the connection it was typed on.
+            if ((message as { command?: boolean }).command) continue;
             if (message.peopleDeviceId === undefined && !this.isPeopleConversation(message.convoId))
                 this.sendPendingMessage(message, connection);
         }

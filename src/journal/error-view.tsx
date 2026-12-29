@@ -15,10 +15,12 @@ export function ErrorView({
     page = false,
     retry,
     connection = true,
+    problem,
 }: {
     page?: boolean;
     retry: () => void;
     connection?: boolean;
+    problem?: "storage";
 }): React.ReactElement {
     useLayoutEffect(() => {
         if (page) dismissBootSplash();
@@ -27,9 +29,21 @@ export function ErrorView({
         <div className={page ? "mn_ErrorPage" : "mn_ErrorInline"} data-look="new">
             <div className="mn_ErrorContent" role="alert">
                 <RefreshIcon width={28} height={28} aria-hidden="true" />
-                <strong>{page ? "Something went wrong" : "Couldn't load this part"}</strong>
+                <strong>
+                    {problem
+                        ? "Couldn't open this browser's storage"
+                        : page
+                          ? "Something went wrong"
+                          : "Couldn't load this part"}
+                </strong>
                 <span>
-                    {page ? "Reload to try again." : connection ? "Check your connection and try again." : "Try again."}
+                    {problem
+                        ? "You're still signed in. Check that the device has free space, then reload."
+                        : page
+                          ? "Reload to try again."
+                          : connection
+                            ? "Check your connection and try again."
+                            : "Try again."}
                 </span>
                 <button className="mn_ErrorButton" type="button" onClick={retry}>
                     {page ? "Reload" : "Retry"}

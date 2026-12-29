@@ -422,6 +422,7 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
+import { ErrorView } from "./error-view";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
 import {
     CHAT_PANE_NARROW_PX,
@@ -11533,6 +11534,8 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
             />
         );
     }
+    if (state.phase === "signed-out" && state.startProblem)
+        return <ErrorView page problem={state.startProblem} retry={() => window.location.reload()} />;
     if (state.phase === "signed-out")
         return (
             <LoginScreen
