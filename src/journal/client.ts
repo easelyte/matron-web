@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { DOC_SHARE_ASK, SHARE_DOC, readDocShareAsk } from "./types";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -6220,6 +6221,7 @@ export class MatronJournalClient {
             for (let page = 0; ; page += 1) {
                 const { items, next_cursor } = await api.items({
                     state: "open",
+                    docsShare: this.state.docsShareEnabled,
                     limit: OPEN_ITEMS_PAGE,
                     ...(cursor ? { cursor } : {}),
                 });
@@ -6778,6 +6780,24 @@ export class MatronJournalClient {
         return outcome.ok;
     }
 
+    /** Review an ask in the owner’s picker without answering its item. */
+    public async reviewDocShare(num: number, target?: unknown) {
+        const { session, docsShareEnabled } = this.state;
+        if (!session || !docsShareEnabled) return;
+        let ask = readDocShareAsk(target);
+        if (!ask) {
+            const item = (await this.readItem(num).catch(() => null))?.item;
+            if (item?.consent !== DOC_SHARE_ASK || item.state !== "open") return;
+            ask = readDocShareAsk(item.share_ask);
+        }
+        if (ask && this.state.session === session && this.state.docsShareEnabled)
+            this.patch({ docShareAsk: { ...ask, account: session } });
+    }
+
+    public closeDocShareAsk(): void {
+        this.patch({ docShareAsk: undefined });
+    }
+
     /**
      * A consent request's Approve / Decline tapped on its For you row: the same action tap the item
      * detail sends, which the journal answers exactly as the request card. A refused tap (most often
@@ -6790,6 +6810,13 @@ export class MatronJournalClient {
         idempotencyKey: string,
         replyTo?: string,
     ): Promise<boolean> {
+        if (label === SHARE_DOC && !replyTo) {
+            const item = this.state.inboxItems?.find((row) => row.num === num);
+            if (!item || item.consent === DOC_SHARE_ASK) {
+                await this.reviewDocShare(num, item?.share_ask);
+                return false;
+            }
+        }
         // `replyTo` is the follow-up comment whose buttons were tapped; absent for the item's own.
         const outcome = await this.postTrackerComment(
             num,
@@ -6959,7 +6986,10 @@ export class MatronJournalClient {
         const prior = this.state.inboxDone;
         this.patch({ inboxDone: { items: prior?.items ?? [], nextCursor: prior?.nextCursor ?? null, loading: true } });
         try {
-            const { items, next_cursor } = await api.items(INBOX_DONE_FILTER);
+            const { items, next_cursor } = await api.items({
+                ...INBOX_DONE_FILTER,
+                docsShare: this.state.docsShareEnabled,
+            });
             if (this.api !== api || this.trackerInboxDoneGen !== gen) return;
             const fresh = new Set(items.map((item) => item.id));
             const open = new Set((this.state.inboxItems ?? []).filter((item) => !inDone(item)).map((item) => item.id));
@@ -7005,7 +7035,11 @@ export class MatronJournalClient {
         const gen = ++this.trackerInboxDoneGen;
         this.patch({ inboxDone: { ...done, loading: true, error: undefined } });
         try {
-            const { items, next_cursor } = await api.items({ ...INBOX_DONE_FILTER, cursor: done.nextCursor });
+            const { items, next_cursor } = await api.items({
+                ...INBOX_DONE_FILTER,
+                docsShare: this.state.docsShareEnabled,
+                cursor: done.nextCursor,
+            });
             if (this.api !== api || this.trackerInboxDoneGen !== gen) return;
             // The rows in state now, not the ones from before the request: a row reopened while
             // it was in flight has been dropped from them and must stay dropped.
@@ -8393,6 +8427,8 @@ export class MatronJournalClient {
         if (hello && peopleChatEnabled !== this.state.peopleChatEnabled) this.patch({ peopleChatEnabled });
         const docsEnabled = hello?.features?.docs === true;
         if (docsEnabled !== Boolean(this.state.docsEnabled)) this.patch({ docsEnabled });
+        const docsShareEnabled = hello?.features?.docs_share_v1 === true;
+        if (docsShareEnabled !== Boolean(this.state.docsShareEnabled)) this.patch({ docsShareEnabled });
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));

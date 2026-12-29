@@ -13,12 +13,14 @@ Please see LICENSE files in the repository root for full details.
  * tracker surface via the client.
  */
 
-import React, { useContext } from "react";
+import React, { useContext, useRef } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { ChevronRightIcon } from "../icons";
 import { MarkdownBody } from "../markdown";
 import {
+    DOC_SHARE_ASK,
+    SHARE_DOC,
     asNumber,
     asString,
     isObject,
@@ -99,6 +101,8 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
         resolution: closed ? (detail ? detail.item.resolution : resolution(payload)) : null,
     });
     const comment = action === "closed" ? parseComment(payload.comment) : null;
+    const ask = payload.consent === DOC_SHARE_ASK;
+    const decline = useRef<string | undefined>(undefined);
 
     if (skin && comment) return <skin.ReplyCard client={client} event={event} />;
 
@@ -131,6 +135,31 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
                     <span className="mj_TrackerCard_title">{title || kindLabel(kind)}</span>
                     {pill}
                 </button>
+            )}
+            {ask && detail?.item.body && (
+                <div className="mj_TrackerCard_comment mj_TrackerProse">
+                    <MarkdownBody text={detail.item.body} label={`item-card-${num}`} />
+                </div>
+            )}
+            {ask && needsYou && client.getSnapshot().docsShareEnabled && (
+                <div className="mj_TrackerActions">
+                    <button
+                        type="button"
+                        className="mj_TrackerAction mj_TrackerAction_recommended"
+                        onClick={() => void client.reviewDocShare(num, detail?.item.share_ask ?? payload.share_ask)}
+                    >
+                        {SHARE_DOC}
+                    </button>
+                    <button
+                        type="button"
+                        className="mj_TrackerAction"
+                        onClick={() =>
+                            void client.answerConsentItem(num, "Decline", (decline.current ??= crypto.randomUUID()))
+                        }
+                    >
+                        Decline
+                    </button>
+                </div>
             )}
             {comment ? (
                 <div className="mj_TrackerCard_comment">
@@ -215,6 +244,7 @@ export function isRenderableItemMarker(event: JournalEvent): boolean {
  */
 export function renderItemMarker(event: JournalEvent, client: MatronJournalClient): React.ReactElement | null {
     if (!isRenderableItemMarker(event)) return null;
+    if (event.payload.consent === "doc_share") return <span>New comment on a shared document</span>;
     switch (asString(event.payload.action)) {
         case "created":
         case "closed":

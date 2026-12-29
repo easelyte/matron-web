@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { reportChunkError } from "../../chunk-error";
 import { formatClockTime } from "../../date-format";
@@ -19,6 +19,8 @@ import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-pa
 import type { ChatDocs } from "./context";
 import type { DocSummary } from "./source";
 import "./docs-panel.pcss";
+
+const OwnerSharing = lazy(() => import("./OwnerSharing"));
 
 type ReaderBody = typeof import("./version-body").default;
 
@@ -36,6 +38,7 @@ export default function DocsPanel({
     onTrackerLink?: TrackerLinkHandler;
 }) {
     const { conversationId, selected, source } = docs;
+    const [shareSlot, setShareSlot] = useState<HTMLDivElement | null>(null);
     const panel = useRef<HTMLElement>(null);
     const closeButton = useRef<HTMLButtonElement>(null);
     const [placement, setPlacement] = useState<PreviewPlacement>();
@@ -128,6 +131,32 @@ export default function DocsPanel({
             <CloseIcon aria-hidden />
         </button>
     );
+    const reader = Reader ? (
+        <Reader
+            key={JSON.stringify([selected.id, selected.version])}
+            onDownload={setDownload}
+            ask={writable && !deleting ? docs : undefined}
+            host={host}
+            source={source}
+            conversationId={conversationId}
+            summary={selected}
+            visible={!narrow || docs.reading}
+            onTrackerLink={onTrackerLink}
+        />
+    ) : (
+        <p className="mn_DocsLoading" role="status">
+            {Reader === null ? (
+                <>
+                    Couldn’t load the document{" "}
+                    <button type="button" onClick={() => retry(attempt + 1)}>
+                        Retry
+                    </button>
+                </>
+            ) : (
+                "Loading document…"
+            )}
+        </p>
+    );
     return (
         <aside
             ref={panel}
@@ -185,6 +214,7 @@ export default function DocsPanel({
                         </>
                     )}
                 </span>
+                {docs.shareClient && <div ref={setShareSlot} style={{ display: "contents" }} />}
                 <button
                     className="mn_DocsAction"
                     type="button"
@@ -238,31 +268,23 @@ export default function DocsPanel({
                     Couldn’t refresh docs · Retry
                 </button>
             )}
-            {Reader ? (
-                <Reader
-                    key={JSON.stringify([selected.id, selected.version])}
-                    onDownload={setDownload}
-                    ask={writable && !deleting ? docs : undefined}
-                    host={host}
-                    source={source}
-                    conversationId={conversationId}
-                    summary={selected}
-                    visible={!narrow || docs.reading}
-                    onTrackerLink={onTrackerLink}
-                />
+            {docs.shareClient ? (
+                <Suspense fallback={reader}>
+                    <OwnerSharing
+                        shareSlot={shareSlot}
+                        key={selected.id}
+                        client={docs.shareClient}
+                        docs={docs}
+                        summary={selected}
+                        host={host}
+                        onDownload={setDownload}
+                        ask={writable && !deleting ? docs : undefined}
+                    >
+                        {reader}
+                    </OwnerSharing>
+                </Suspense>
             ) : (
-                <p className="mn_DocsLoading" role="status">
-                    {Reader === null ? (
-                        <>
-                            Couldn’t load the document{" "}
-                            <button type="button" onClick={() => retry(attempt + 1)}>
-                                Retry
-                            </button>
-                        </>
-                    ) : (
-                        "Loading document…"
-                    )}
-                </p>
+                reader
             )}
         </aside>
     );

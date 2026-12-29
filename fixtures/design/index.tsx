@@ -43,6 +43,7 @@ Please see LICENSE files in the repository root for full details.
  *   &coordinator-picture=1                                 give the Coordinator a fixture picture
  *   &stream=1                                             live chat fixture (starts on fixture-stream event)
  *   &stay=1 or &stay=thinking                              long chat with a working composer; fixture-reply adds a reply
+ *   &copySpot=text[&copySpotSender=1]                       latest reply to measure, optionally with a sender row
  *   &secret-sheet=card|opening|masked|multiline|no-metadata|sending|sent|open-retry|send-retry|too-large|answered|expired|old-box|redirect|http-error
  *   &secret-label=... overrides the mock request title
  *   &secret-gate=closed|task|human|shared|no-origin|wrong-label|wrong-title|body-only|http|no-host|untrusted|short|no-token|credentials|first-link
@@ -65,6 +66,7 @@ import { setTheme } from "../../src/journal/theme";
 import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
 import { homeDocs, homeDocsChat } from "./docs";
+import { installDocsShare } from "./docs-share";
 import { DocsSourceContext } from "../../src/journal/new/docs/context";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
@@ -1030,7 +1032,8 @@ function longThread(): JournalEvent[] {
  *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen; &media=1 grouped landscapes and clips. */
 function mountChats(): void {
     const docsMode = params.get("docs");
-    const docsHome = docsMode === "home" || docsMode === "failed" || docsMode === "confirm";
+    const docsShareMode = params.get("docs-share");
+    const docsHome = !!docsShareMode || docsMode === "home" || docsMode === "failed" || docsMode === "confirm";
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
     }
@@ -2231,7 +2234,8 @@ function mountChats(): void {
         );
     }
     // Opt-in send fixture: a long chat whose composer appends the sent message, and a reply on demand.
-    if (params.has("stay") || docsHome) {
+    const copySpot = params.get("copySpot");
+    if (params.has("stay") || docsHome || copySpot !== null) {
         const events: JournalEvent[] = docsHome
             ? [...state.events]
             : Array.from({ length: 64 }, (_, index) => ({
@@ -2242,7 +2246,6 @@ function mountChats(): void {
                   type: "text",
                   payload: { body: index % 2 ? "The example is ready for review." : "Please check the next example." },
               }));
-        state.events = [...events];
         const patch = (changes: Partial<ClientState>): void =>
             (client as unknown as { patch(p: Partial<ClientState>): void }).patch(changes);
         const append = (sender: string, body: string): void => {
@@ -2255,6 +2258,12 @@ function mountChats(): void {
                 payload: { body },
             });
         };
+        if (copySpot !== null) {
+            const sender = params.has("copySpotSender") ? "user:alice" : "agent:ash";
+            append(sender, "I checked the example against the notes.");
+            append("agent:ash", copySpot);
+        }
+        state.events = [...events];
         stub.loadSettings = async () => undefined;
         stub.accountEmail = async () => ({ email: null });
         stub.sendMessage = async (body: string) => {
@@ -2751,6 +2760,10 @@ function mountChats(): void {
             window.addEventListener("offline", () => setConnection("offline"));
             window.addEventListener("online", () => setConnection("online"));
         }
+    }
+    if (docsShareMode && state.session) {
+        state.session = { ...state.session, username: docsShareMode.startsWith("received") ? "Priya" : "Alex" };
+        Object.assign(state, installDocsShare(client, state.session, docsShareMode, CHATS_DEMO_NOW));
     }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {

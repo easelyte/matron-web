@@ -74,17 +74,7 @@ export default function VersionBody({
         <div className="mn_DocsPanel_scroll" role="region" aria-label="Document content" tabIndex={0}>
             {version?.id === docId && version.version === number ? (
                 <article className="mn_DocsPanel_paper">
-                    <h1>{version.title}</h1>
-                    <div ref={body} className="mj_Markdown">
-                        <MarkdownBody
-                            text={version.markdown}
-                            label="document"
-                            variant="document"
-                            drawing={Drawing}
-                            skipHtml={false}
-                            onTrackerLink={onTrackerLink}
-                        />
-                    </div>
+                    <DocumentPaper version={version} body={body} onTrackerLink={onTrackerLink} />
                     {visible && ask && <Ask docs={ask} version={version} body={body} host={host} />}
                 </article>
             ) : (
@@ -102,5 +92,31 @@ export default function VersionBody({
                 </p>
             )}
         </div>
+    );
+}
+
+export function DocumentPaper({
+    version,
+    body,
+    onTrackerLink,
+}: {
+    version: Pick<DocVersion, "title" | "markdown">;
+    body: RefObject<HTMLDivElement | null>;
+    onTrackerLink?: TrackerLinkHandler;
+}) {
+    return (
+        <>
+            <h1>{version.title}</h1>
+            <div ref={body} className="mj_Markdown">
+                <MarkdownBody
+                    text={version.markdown}
+                    label="document"
+                    variant="document"
+                    drawing={Drawing}
+                    skipHtml={false}
+                    onTrackerLink={onTrackerLink}
+                />
+            </div>
+        </>
     );
 }

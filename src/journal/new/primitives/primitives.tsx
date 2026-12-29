@@ -21,7 +21,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "reac
 import { createPortal } from "react-dom";
 
 import type { Feedback } from "../../feedback";
-import { CloseIcon, SearchIcon } from "../../icons";
+import { ChevronLeftIcon, CloseIcon, SearchIcon } from "../../icons";
 import { useFocusTrap } from "../../use-focus-trap";
 import "./primitives.pcss";
 
@@ -264,6 +264,8 @@ export function Sheet({
     className,
     closeLabel,
     titleRef,
+    subtitle,
+    back = false,
 }: Children & {
     title: string;
     onClose: () => void;
@@ -273,9 +275,16 @@ export function Sheet({
     className?: string;
     closeLabel?: string;
     titleRef?: React.Ref<HTMLHeadingElement>;
+    subtitle?: React.ReactNode;
+    back?: boolean;
 }): React.ReactElement {
     const scrim = useRef<HTMLDivElement>(null);
     const titleId = useId();
+    const heading = (
+        <h2 id={titleId} className="mn_Sheet_title" ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+            {title}
+        </h2>
+    );
     useFocusTrap(scrim);
     return createPortal(
         <div
@@ -297,24 +306,45 @@ export function Sheet({
         >
             <div className="mn_Sheet">
                 <header className="mn_Sheet_header">
-                    <h2 id={titleId} className="mn_Sheet_title" ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
-                        {title}
-                    </h2>
-                    {closeLabel ? (
-                        <PillButton className="mn_Sheet_textClose" variant="outline" disabled={busy} onClick={onClose}>
-                            {closeLabel}
-                        </PillButton>
-                    ) : (
+                    {back && (
                         <button
+                            className="mn_Sheet_close mn_Sheet_back mn_Glass mn_Glass_capsule mn_Glass_header"
                             type="button"
-                            className="mn_Sheet_close"
-                            aria-label="Close"
-                            disabled={busy}
+                            aria-label="Back"
                             onClick={onClose}
                         >
-                            <CloseIcon />
+                            <ChevronLeftIcon aria-hidden />
                         </button>
                     )}
+                    {subtitle ? (
+                        <div>
+                            {heading}
+                            {subtitle}
+                        </div>
+                    ) : (
+                        heading
+                    )}
+                    {!back &&
+                        (closeLabel ? (
+                            <PillButton
+                                className="mn_Sheet_textClose"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={onClose}
+                            >
+                                {closeLabel}
+                            </PillButton>
+                        ) : (
+                            <button
+                                type="button"
+                                className="mn_Sheet_close"
+                                aria-label="Close"
+                                disabled={busy}
+                                onClick={onClose}
+                            >
+                                <CloseIcon />
+                            </button>
+                        ))}
                 </header>
                 <div className="mn_Sheet_body">{children}</div>
                 {footer && <footer className="mn_Sheet_footer">{footer}</footer>}

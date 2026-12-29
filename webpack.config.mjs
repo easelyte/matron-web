@@ -73,6 +73,32 @@ class ShellListPlugin {
     }
 }
 
+class ComposerFontPreloadPlugin {
+    apply(compiler) {
+        compiler.hooks.compilation.tap("ComposerFontPreloadPlugin", (compilation) => {
+            HtmlWebpackPlugin.getHooks(compilation).alterAssetTagGroups.tap("ComposerFontPreloadPlugin", (data) => {
+                const font = compilation
+                    .getAssets()
+                    .find(({ name }) => /^assets\/inter-latin-400-normal\.[a-f0-9]{8}\.woff2$/.test(name));
+                if (!font) throw new Error("Missing the Latin Inter regular font used by the composer");
+                data.headTags.unshift(
+                    HtmlWebpackPlugin.createHtmlTagObject("link", {
+                        rel: "preload",
+                        "data-composer-font": true,
+                        media: "not all",
+                        as: "font",
+                        type: "font/woff2",
+                        href: data.publicPath + font.name,
+                        crossorigin: "anonymous",
+                        fetchpriority: "low",
+                    }),
+                );
+                return data;
+            });
+        });
+    }
+}
+
 // A Content-Security-Policy for index.html, as a <meta> so it ships with the app wherever it is
 // served (the browser build and the desktop shell alike). It limits script to the app's own
 // bundles plus the one inline theme script, which is allowed by its hash, worked out from the
@@ -159,6 +185,37 @@ export default (_environment, arguments_) => {
                         name: "pdf-viewer",
                         enforce: true,
                     },
+                    // The document panel, received reader and alert cards share their data
+                    // readers. Keep their common modules and styles out of the entry.
+                    docsShareCommon: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|share-(?:api|list|read|view|write)\.ts|docs-(?:panel|share)\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
+                    documentReaderParts: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/](?:docs[\/](?:Ask|Drawing)\.tsx|docs[\/]document\.ts|sharing[\/]share-sheet\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
+                    // Both document readers and chat quote controls use these.
+                    quoteCommon: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/](?:quote-lists\.ts|SelectionChip\.tsx|quote-reply\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
+                    numberLookup: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]number-lookup\.tsx$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
                     // The row menu and new chat skin both copy messages. Load one serializer
                     // with either UI so a clipboard write can start immediately on click. Share
                     // the Reply glyph between the row menu, reply card and chat skin too.
@@ -243,7 +300,7 @@ export default (_environment, arguments_) => {
                     // Chat and Sharing both render People cards, including the handover card.
                     peopleShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|handover-card\.tsx|people-card\.tsx|new[\\/]people[\\/]people\.pcss)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|people-chat\.pcss|people-portrait\.tsx|handover-card\.tsx|people-card\.tsx|new[\\/]people[\\/]people\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
@@ -368,6 +425,7 @@ export default (_environment, arguments_) => {
                       },
                 chunks: ["main"],
             }),
+            new ComposerFontPreloadPlugin(),
             // Bundles served from another origin (an absolute PUBLIC_PATH) must be allowed too.
             new ContentSecurityPolicyPlugin(/^https?:\/\//.test(publicPath) ? [new URL(publicPath).origin] : []),
             new CopyWebpackPlugin({

@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { DOC_SHARE_ASK } from "./types";
+import { reportChunkError } from "./chunk-error";
 import { ShareSurface, preloadSharing } from "./new/sharing/entry";
 import React, {
     type FormEvent,
@@ -56,7 +58,6 @@ import {
     type RememberedAgentChatAnswer,
     unanswerableAgentRequestNotice,
 } from "./agent-chat";
-import { browserToolsMenuRow } from "./browser-tools-menu";
 import { PromptPeopleGlyph } from "./icons";
 const SharingCard = deferred(
     () => import("./new/sharing/SharingCard").then((m) => m.SharingCard),
@@ -305,7 +306,7 @@ import { FilePreviewHost } from "./new/file-preview/host";
 import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
 import { ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { ChatDocsContext, DocsSourceContext, type ChatDocs } from "./new/docs/context";
-import { DocsController } from "./deferred-ui";
+import { DocsController, DocSharePicker } from "./deferred-ui";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -3386,6 +3387,17 @@ function HeaderOverflowMenu({
     const chatsSkin = useContext(ChatsLookContext);
     const portal = useWindowAtMost(600) && window.innerWidth <= 600 && !!chatsSkin;
     const [open, setOpen] = useState(Boolean(row));
+    const [browserToolsRow, setBrowserToolsRow] = useState<typeof import("./browser-tools-menu").browserToolsMenuRow>();
+    useEffect(() => {
+        if (!open || browserToolsRow) return;
+        let active = true;
+        void import("./browser-tools-menu").then(({ browserToolsMenuRow }) => {
+            if (active) setBrowserToolsRow(() => browserToolsMenuRow);
+        }, reportChunkError);
+        return () => {
+            active = false;
+        };
+    }, [open, browserToolsRow]);
     const openerRef = useRef<HTMLButtonElement>((row?.opener as HTMLButtonElement | null) ?? null);
     const panelRef = useRef<HTMLDivElement>(null);
     const restoreFrameRef = useRef<number | undefined>(undefined);
@@ -3808,7 +3820,7 @@ function HeaderOverflowMenu({
             </button>
         );
 
-        const browser = browserToolsMenuRow({
+        const browser = browserToolsRow?.({
             client,
             state: targetState,
             conversation,
@@ -8257,10 +8269,18 @@ function Timeline({
         !!chatsSkin &&
         !(allCoordinatorEvents && state.selectedConversationId === state.coordinatorConvoId);
     const batchQuiet = quietMode && !room && !people;
-    const quietNumbers = useMemo(
-        () => (batchQuiet && chatsSkin ? chatsSkin.quietItemNumbers(unfoldedEvents, itemCards) : []),
-        [batchQuiet, chatsSkin, unfoldedEvents, itemCards],
-    );
+    const quietNumbers = useMemo(() => {
+        const numbers = batchQuiet && chatsSkin ? chatsSkin.quietItemNumbers(unfoldedEvents, itemCards) : [];
+        if (state.docsShareEnabled) {
+            for (const event of unfoldedEvents) {
+                if (event.type !== "item" || itemCards.hidden.has(event.seq)) continue;
+                const payload = itemCards.restated.get(event.seq) ?? event.payload;
+                if (payload.consent === DOC_SHARE_ASK && payload.awaiting === "user")
+                    numbers.push(asNumber(payload.num));
+            }
+        }
+        return numbers;
+    }, [batchQuiet, chatsSkin, unfoldedEvents, itemCards, state.docsShareEnabled]);
     const cardDetails = useCardDetails(client, quietNumbers);
     const transcript = useMemo(() => {
         if (people) return state.events.filter(people.visible);
@@ -11594,6 +11614,21 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 )}
                                 {app}
                             </ChatDocsContext.Provider>
+                            {state.docsShareEnabled &&
+                                state.docShareAsk &&
+                                state.docShareAsk.account === state.session && (
+                                    <DocSharePicker
+                                        key={state.docShareAsk.doc_id}
+                                        client={client}
+                                        id={state.docShareAsk.doc_id}
+                                        askContact={state.docShareAsk.contact_id}
+                                        close={() => client.closeDocShareAsk()}
+                                        done={() => {
+                                            client.closeDocShareAsk();
+                                            void client.loadInbox();
+                                        }}
+                                    />
+                                )}
                             {phoneHomeScreen &&
                                 createPortal(
                                     <div aria-hidden="true" className="mn_ShellStatusEdge" data-look="new" />,

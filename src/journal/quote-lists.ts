@@ -111,7 +111,7 @@ function setQuotes(draft: string, list: readonly Quote[]): void {
 }
 
 /** Subscribes to every list's changes (useSyncExternalStore). */
-const subscribeQuotes = (listener: () => void): (() => void) => {
+export const subscribeQuotes = (listener: () => void): (() => void) => {
     listeners.add(listener);
     return () => listeners.delete(listener);
 };

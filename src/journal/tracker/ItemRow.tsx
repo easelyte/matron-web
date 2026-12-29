@@ -18,6 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * Approve and Decline on a line under the row (rowConsentAnswers), so it is answered in place.
  */
 
+import { SHARE_DOC } from "../types";
 import { ApprovalKeySheet } from "./ApprovalKeySheet";
 import React from "react";
 
@@ -199,7 +200,7 @@ export const ItemRow = React.memo(function ItemRow({
                             <button
                                 key={label}
                                 type="button"
-                                className={`mj_TrackerAction${isAffirmativeAnswer(label) ? " mj_TrackerAction_affirmative" : ""}`}
+                                className={`mj_TrackerAction${label === SHARE_DOC ? " mj_TrackerAction_recommended" : isAffirmativeAnswer(label) ? " mj_TrackerAction_affirmative" : ""}`}
                                 aria-label={`${label}, number ${item.num}`}
                                 disabled={answerBusy}
                                 onClick={() =>

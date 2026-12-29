@@ -9,6 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // Status text ALWAYS derives from the structured item/comment fields (never a raw comment body),
 // so a privacy-elided body never leaks and the labels stay consistent across surfaces.
 
+import { DOC_SHARE_ASK, SHARE_DOC } from "../types";
 import { snippetText } from "../plain-text";
 import { dateTimeFormat } from "../date-format";
 import type {
@@ -100,6 +101,7 @@ export function rowConsentAnswers(
 ): string[] {
     if (item.kind !== "question" || !needsUser(item) || item.multi_select) return [];
     const actions = item.actions ?? [];
+    if (item.consent === DOC_SHARE_ASK) return actions.filter((label) => label === SHARE_DOC || label === "Decline");
     if (item.consent === "people_chat_card")
         return actions.filter((label) => label === "Ask my Coordinator about this" || label === "Dismiss");
     if (item.consent === "people_chat") return actions.filter((label) => label === "Open chat" || label === "Not now");
@@ -118,17 +120,17 @@ export function isAffirmativeAnswer(label: string): boolean {
  * rather than tapped. Narrowed with typeof because the field crosses a JSON boundary.
  */
 export function recommendedAction(
-    row: Pick<TrackerItem, "recommended_action" | "multi_select">,
+    row: Pick<TrackerItem, "recommended_action" | "multi_select" | "consent">,
     actions: readonly string[],
 ): string | null {
-    const label = row.recommended_action;
+    const label = row.consent === DOC_SHARE_ASK ? SHARE_DOC : row.recommended_action;
     if (typeof label !== "string" || row.multi_select === true) return null;
     return actions.includes(label) ? label : null;
 }
 
 /** The one-line reason that goes with `recommendedAction`, or null. */
 export function recommendedReason(
-    row: Pick<TrackerItem, "recommended_action" | "recommended_reason" | "multi_select">,
+    row: Pick<TrackerItem, "recommended_action" | "recommended_reason" | "multi_select" | "consent">,
     actions: readonly string[],
 ): string | null {
     const reason = row.recommended_reason;
@@ -402,7 +404,8 @@ export function itemStatusText(
  * True for a consent card: an item the journal filed for a chat or spawn request, carrying a
  * `matron://consent/...` link. It closes when the request is decided and cannot be reopened.
  */
-export function isConsentItem(item: Pick<TrackerItem, "links">): boolean {
+export function isConsentItem(item: Pick<TrackerItem, "links" | "consent">): boolean {
+    if (item.consent === DOC_SHARE_ASK) return true;
     return (item.links ?? []).some((link) => typeof link?.url === "string" && link.url.startsWith("matron://consent/"));
 }
 

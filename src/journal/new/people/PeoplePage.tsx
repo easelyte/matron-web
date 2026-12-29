@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useRef, useState } from "react";
+import React, { lazy, Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import {
     contactCaption,
@@ -22,6 +22,8 @@ import { PrototypeIcon } from "../prototype-icon";
 import { PillButton, PopoverMenu } from "../primitives/primitives";
 import "./page.pcss";
 
+const PersonShares = lazy(() => import("../docs/PersonShares"));
+
 type Action = Parameters<MatronJournalClient["contactAction"]>[1];
 
 function ContactRow({
@@ -30,12 +32,14 @@ function ContactRow({
     onAction,
     onReview,
     onMessage,
+    onProfile,
 }: {
     contact: Contact;
     busy: boolean;
     onAction: (action: Action) => void;
     onReview: () => void;
     onMessage?: () => void;
+    onProfile?: () => void;
 }): React.ReactElement {
     const anchor = useRef<HTMLButtonElement>(null);
     const [menu, setMenu] = useState<{ x: number; y: number }>();
@@ -66,7 +70,13 @@ function ContactRow({
                 {name.slice(0, 1).toUpperCase()}
             </span>
             <div className="mn_People_text">
-                <span className="mn_People_name">{name}</span>
+                {onProfile ? (
+                    <button className="mn_People_name mn_People_profile" type="button" onClick={onProfile}>
+                        {name}
+                    </button>
+                ) : (
+                    <span className="mn_People_name">{name}</span>
+                )}
                 <span className="mn_People_address">{contact.address}</span>
                 {note && !warning && <span className="mn_People_note">{note}</span>}
                 <span className="mn_People_statusLine">
@@ -171,6 +181,7 @@ export function PeoplePage({
     onInvite,
     onPaste,
     onMessage,
+    onChatOpened,
 }: {
     client: MatronJournalClient;
     contacts?: Contact[];
@@ -182,7 +193,14 @@ export function PeoplePage({
     onInvite: () => void;
     onPaste: () => void;
     onMessage?: (contact: Contact) => void;
+    onChatOpened?: () => void;
 }): React.ReactElement {
+    const sharing = useSyncExternalStore(client.subscribe, () => {
+        const state = client.getSnapshot();
+        return state.docsShareEnabled ? state.session : undefined;
+    });
+    const [profile, setProfile] = useState<Contact>();
+    useLayoutEffect(() => setProfile(undefined), [sharing]);
     const [busy, setBusy] = useState<string>();
     const [actionError, setActionError] = useState<string>();
     const [review, setReview] = useState<Contact>();
@@ -202,6 +220,17 @@ export function PeoplePage({
     };
     return (
         <>
+            {profile && sharing && (
+                <Suspense fallback={null}>
+                    <PersonShares
+                        client={client}
+                        account={sharing}
+                        contact={profile}
+                        close={() => setProfile(undefined)}
+                        onChat={onChatOpened}
+                    />
+                </Suspense>
+            )}
             <div className="mn_People_group">
                 {error ? (
                     <div className="mn_People_error" role="alert">
@@ -234,6 +263,11 @@ export function PeoplePage({
                             <ContactRow
                                 key={contact.id}
                                 contact={contact}
+                                onProfile={
+                                    sharing && contact.state === "active" && !contact.key_changed
+                                        ? () => setProfile(contact)
+                                        : undefined
+                                }
                                 onMessage={onMessage && (() => onMessage(contact))}
                                 busy={busy !== undefined}
                                 onAction={(action) => {

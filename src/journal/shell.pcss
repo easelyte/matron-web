@@ -1406,6 +1406,7 @@ button {
 }
 
 .mj_ComposerInput_input {
+    field-sizing: content;
     /* Borderless and transparent inside the shadowed field; 13px like the Mac composer. */
     width: 100%;
     min-height: 30px;
@@ -1416,6 +1417,11 @@ button {
     border: 0;
     background: transparent;
     font: 400 13px/18px var(--mj-font-family-ui);
+}
+
+/* A long hint must not make an empty box taller. */
+.mj_ComposerInput_input:placeholder-shown {
+    field-sizing: fixed;
 }
 
 /* v5: focus is carried ENTIRELY by the shell border recolor

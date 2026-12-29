@@ -12,13 +12,20 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { isPeopleChatConsent } from "../../tracker/format";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { copyFeedback, type Feedback } from "../../feedback";
 import { FeedbackToast } from "../primitives/primitives";
 import { copyText } from "../../clipboard";
-import type { ClientState, Session, TrackerComment, TrackerItem, TrackerResolution } from "../../types";
+import {
+    DOC_SHARE_ASK,
+    type ClientState,
+    type Session,
+    type TrackerComment,
+    type TrackerItem,
+    type TrackerResolution,
+} from "../../types";
 import { fromTrackerItem, rowOffersItemAnswers, type ForYouItem, type ForYouTab } from "./model";
 import { ApprovalKeySetupBanner, approvalSetupStorageKey } from "./ApprovalKeySetupBanner";
 import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
@@ -26,6 +33,12 @@ import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
 export { itemLink } from "../../link-path";
 import { itemLink } from "../../link-path";
 import { itemOwnerChat } from "../../tracker/item-context";
+import type { ShareCard } from "../docs/share-api";
+import { partialShares, useShareList } from "../docs/share-list";
+import type { SharedTarget } from "../docs/SharedDocument";
+
+const ShareCardRow = lazy(() => import("../docs/ShareCardRow"));
+const SharedDocument = lazy(() => import("../docs/SharedDocument"));
 
 /** What decides whether a loaded thread is still the item's: a new comment moves either. */
 function threadKey(item: Pick<TrackerItem, "comment_count" | "last_comment_at">): string {
@@ -64,7 +77,7 @@ function useRowThreads(
     }, []);
     useEffect(() => {
         for (const item of inbox ?? []) {
-            if (item.comment_count === 0 || !rowOffersItemAnswers(item)) continue;
+            if (item.consent === "doc_share" || item.comment_count === 0 || !rowOffersItemAnswers(item)) continue;
             const key = threadKey(item);
             if (loaded.get(item.id)?.key === key || requested.current.get(item.id) === key) continue;
             requested.current.set(item.id, key);
@@ -109,6 +122,30 @@ export function ForYouMount({
     const [feedback, setFeedback] = useState<Feedback>();
     const [twoFactorOffFor, setTwoFactorOffFor] = useState<Session>();
     const session = state.session;
+    const sharing = state.docsShareEnabled ? session : undefined;
+    const [shared, setShared] = useState<{ account: Session; target: SharedTarget }>();
+    useLayoutEffect(() => setShared(undefined), [sharing]);
+    useEffect(() => {
+        if (!sharing) return;
+        const refresh = () => void client.loadInbox();
+        const stop = client.addLiveListener({
+            frame: (frame) => {
+                if (frame.kind === "docs_share" && frame.op === "refresh") refresh();
+            },
+        });
+        window.addEventListener("focus", refresh);
+        return () => {
+            stop();
+            window.removeEventListener("focus", refresh);
+        };
+    }, [client, sharing]);
+    const openShare = (card: ShareCard) => {
+        if (!sharing) return;
+        setShared({
+            account: sharing,
+            target: { shareId: card.share_id, docId: card.doc_id, threadId: card.thread_id, card },
+        });
+    };
     const setupKey = session && state.approvalSetupEligible ? approvalSetupStorageKey(session) : undefined;
     useEffect(() => {
         if (!session) return;
@@ -159,18 +196,29 @@ export function ForYouMount({
 
     const doneSource = state.inboxDone?.items;
     const inbox = useMemo(
-        () => state.inboxItems?.filter((item) => state.peopleChatEnabled || !isPeopleChatConsent(item.consent)),
-        [state.inboxItems, state.peopleChatEnabled],
+        () =>
+            state.inboxItems?.filter((item) =>
+                item.consent === "doc_share" || item.consent === DOC_SHARE_ASK
+                    ? !!sharing
+                    : state.peopleChatEnabled || !isPeopleChatConsent(item.consent),
+            ),
+        [state.inboxItems, state.peopleChatEnabled, sharing],
     );
     const done = useMemo(
-        () => doneSource?.filter((item) => state.peopleChatEnabled || !isPeopleChatConsent(item.consent)),
-        [doneSource, state.peopleChatEnabled],
+        () =>
+            doneSource?.filter((item) =>
+                item.consent === "doc_share" || item.consent === DOC_SHARE_ASK
+                    ? !!sharing
+                    : state.peopleChatEnabled || !isPeopleChatConsent(item.consent),
+            ),
+        [doneSource, state.peopleChatEnabled, sharing],
     );
     const conversations = state.conversations ?? NO_CONVERSATIONS;
     const threadOf = useRowThreads(client, state, inbox);
     // The row menu's "Go to chat": only for a chat in this account's list, as the item header links.
     const withOwnerChat = useCallback(
         (item: TrackerItem, mapped: ForYouItem): ForYouItem => {
+            if (item.consent === "doc_share") return { ...mapped, shareCardId: item.id, kind: "notice" };
             const ownerChat = itemOwnerChat(item, conversations, agents);
             return ownerChat ? { ...mapped, ownerChat } : mapped;
         },
@@ -179,6 +227,19 @@ export function ForYouMount({
     const items = useMemo(
         () => (inbox ?? []).map((item) => withOwnerChat(item, fromTrackerItem(item, names, threadOf(item)))),
         [inbox, names, threadOf, withOwnerChat],
+    );
+    const shareItems = useMemo(
+        () =>
+            new Map(
+                inbox?.filter((item) => item.consent === "doc_share").map((item) => [item.id, item.origin_convo_id]),
+            ),
+        [inbox],
+    );
+    const cards = useShareList(
+        client,
+        sharing,
+        "cards",
+        (frame) => frame.kind === "journal" && frame.type === "item" && frame.payload.consent === "doc_share",
     );
     const doneItems = useMemo(
         () =>
@@ -304,6 +365,7 @@ export function ForYouMount({
         ...(inbox !== undefined && state.inboxError
             ? [{ text: "Couldn't refresh the inbox, so it may be out of date.", retry: reload }]
             : []),
+        ...(sharing && cards.incomplete ? [{ text: partialShares, retry: cards.refresh }] : []),
         ...(state.inboxTruncated
             ? [{ text: "Showing a partial inbox — too many open items to load them all. Some rows may be missing." }]
             : []),
@@ -313,6 +375,23 @@ export function ForYouMount({
         <>
             <ForYouScreen
                 items={items}
+                renderShareCard={
+                    sharing
+                        ? (id, time) => (
+                              <Suspense fallback={null}>
+                                  <ShareCardRow
+                                      client={client}
+                                      account={sharing}
+                                      id={id}
+                                      conversationId={shareItems.get(id)}
+                                      cached={cards.rows?.get(id)}
+                                      time={time}
+                                      onOpen={openShare}
+                                  />
+                              </Suspense>
+                          )
+                        : undefined
+                }
                 doneItems={doneItems}
                 counts={doneItems ? undefined : { done: null }}
                 now={Date.now()}
@@ -335,6 +414,16 @@ export function ForYouMount({
                 listStatus={listStatus}
                 notices={notices}
             />
+            {sharing && shared?.account === sharing && (
+                <Suspense fallback={null}>
+                    <SharedDocument
+                        client={client}
+                        account={sharing}
+                        target={shared.target}
+                        close={() => setShared(undefined)}
+                    />
+                </Suspense>
+            )}
             {feedback && <FeedbackToast feedback={feedback} onExpire={() => setFeedback(undefined)} />}
         </>
     );
