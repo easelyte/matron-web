@@ -1,0 +1,245 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mj_PeopleSection_label {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_PeopleSection_label svg {
+    inline-size: var(--matron-size-status-glyph);
+    block-size: var(--matron-size-status-glyph);
+}
+
+[data-look="new"] .mj_ConversationListItem.mj_PeopleRow {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--matron-space-6);
+    padding-block: var(--matron-space-5);
+}
+
+[data-look="new"] .mj_PeopleRow .mj_ConversationListText {
+    flex: 1;
+    min-inline-size: 0;
+    text-align: start;
+}
+
+[data-look="new"] .mj_PeopleRow .mj_ConversationListSnippet {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mj_PeoplePortrait {
+    --people-portrait-fill: var(--matron-box-4);
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--matron-size-avatar);
+    block-size: var(--matron-size-avatar);
+    border-radius: var(--matron-radius-circle);
+    color: var(--matron-accent-on);
+    background: var(--people-portrait-fill);
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mj_PeoplePortrait[data-agent] {
+    color: var(--matron-text-secondary);
+    background: var(--matron-surface-card);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    position: relative;
+}
+
+[data-look="new"] .mj_PeoplePortrait[data-agent]::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-end: 0;
+    inline-size: var(--matron-size-dot-feed);
+    block-size: var(--matron-size-dot-feed);
+    border-radius: var(--matron-radius-circle);
+    box-shadow: 0 0 0 var(--matron-border-control-ring) var(--matron-surface-card);
+    background: var(--people-portrait-fill);
+}
+
+[data-look="new"] .mj_PeoplePortrait svg {
+    inline-size: var(--matron-size-glyph);
+    block-size: var(--matron-size-glyph);
+}
+
+[data-look="new"] .mj_ChatHeader > .mj_PeoplePortrait {
+    inline-size: var(--matron-size-avatar-header);
+    block-size: var(--matron-size-avatar-header);
+    margin-inline-end: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_PeopleReaders,
+[data-look="new"] .mj_PeopleBanner {
+    margin: var(--matron-space-4) var(--matron-space-7) 0;
+    padding: var(--matron-space-4) var(--matron-space-6);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mj_PeopleReaders {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_PeopleBanner {
+    display: grid;
+    gap: var(--matron-space-2);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_PeopleBanner .mj_UploadConfirm_actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-block-start: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_PeopleLine {
+    padding: var(--matron-space-2) var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+[data-look="new"] .mj_PeopleMessage .mj_EventTile_content {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mj_PeopleMessage .mj_SenderName time {
+    color: var(--matron-text-secondary);
+    font-weight: var(--matron-weight-regular);
+}
+
+[data-look="new"] .mj_PeopleUpdates summary {
+    cursor: pointer;
+    align-content: center;
+}
+
+[data-look="new"] .mj_PeopleUpdates summary span {
+    display: inline-block;
+    max-inline-size: 75%;
+    padding-inline-start: var(--matron-space-4);
+    vertical-align: bottom;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_PeopleUpdates[open] summary span {
+    display: none;
+}
+
+[data-look="new"] .mj_PeopleUpdates ol {
+    padding-inline-start: var(--matron-space-7);
+}
+
+@media (width <= 600px) {
+    [data-look="new"] .mj_PeopleSubtitle_address {
+        display: none;
+    }
+
+    [data-look="new"] .mj_PeopleBanner button,
+    [data-look="new"] .mj_PeopleUpdates summary {
+        min-block-size: var(--matron-size-hit-target);
+    }
+
+    [data-look="new"] .mj_PeopleReaders {
+        border: var(--matron-border-hair) solid var(--matron-line-default);
+        border-radius: var(--matron-radius-card);
+        background: var(--matron-surface-card);
+    }
+}
+
+[data-look="new"] .mj_PeoplePortrait[data-starter] {
+    --people-portrait-fill: var(--matron-box-3);
+}
+
+[data-look="new"] .mj_PeopleRow.mj_ConversationListItem_selected {
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-row-selected);
+}
+
+[data-look="new"].mj_ChatView_body .mj_ChatHeader:has(> .mj_PeoplePortrait) {
+    grid-template: "portrait title" auto / auto minmax(0, 1fr);
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mj_ChatHeader:has(> .mj_PeoplePortrait) > .mj_HeaderControls:empty {
+    display: none;
+}
+
+[data-look="new"] .mj_ChatHeader:has(> .mj_PeoplePortrait) > .mj_HeaderTitleCluster {
+    grid-area: title;
+}
+
+[data-look="new"] .mj_ChatHeader > .mj_PeoplePortrait {
+    grid-area: portrait;
+}
+
+[data-look="new"] .mj_PeopleSubtitle {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mj_ChatView_timeline[data-people-chat] .mj_ChatView_messageList {
+    justify-content: flex-start;
+}
+
+[data-look="new"] .mj_ChatView_timeline[data-people-chat] .mj_PeopleMessage[data-self="false"] {
+    padding-inline-start: calc(var(--matron-size-avatar) + var(--matron-space-4));
+}
+
+[data-look="new"] .mj_ChatView_timeline[data-people-chat] .mj_PeopleMessage > .mj_SenderName {
+    padding-inline: 0;
+    margin-block-end: var(--matron-space-2);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_PeopleMessage .mj_SenderName .mj_SenderName_displayName {
+    color: var(--matron-text-primary);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mj_PeopleMessage .mj_SenderName > .mj_PeoplePortrait {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0;
+}
+
+[data-look="new"] .mj_ChatView_timeline[data-people-chat] .mj_PeopleMessage[data-self="false"] .mj_EventTile_content {
+    box-sizing: border-box;
+    inline-size: fit-content;
+    max-inline-size: min(100%, var(--matron-width-chat-prose));
+    padding: var(--matron-space-3) var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-bubble);
+    background: var(--matron-surface-card);
+}
+
+@media (width <= 700px) {
+    [data-look="new"].mj_ChatView_body .mj_ChatHeader:has(> .mj_PeoplePortrait):has(> .mj_BackButton) {
+        grid-template: "back title portrait" auto / auto minmax(0, 1fr) auto;
+    }
+
+    [data-look="new"] .mj_ChatHeader:has(> .mj_PeoplePortrait) > .mj_BackButton {
+        grid-area: back;
+    }
+}

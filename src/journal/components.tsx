@@ -1133,6 +1133,24 @@ const ConversationRow = React.memo(function ConversationRow({
     );
 });
 
+const PeopleSection = deferred(
+    () => import(/* webpackChunkName: "people-chat" */ "./people-chat").then((ui) => ui.PeopleSection),
+    () => null,
+    false,
+);
+const PeopleScreen = deferred(
+    () => import(/* webpackChunkName: "people-chat" */ "./people-chat").then((ui) => ui.PeopleScreen),
+    ({ client }, failed) => (
+        <>
+            <button type="button" className="mj_BackButton" onClick={() => client.clearSelection()}>
+                Back to conversations
+            </button>
+            <p role="status">{failed ? "People chat could not load." : "Loading chat…"}</p>
+        </>
+    ),
+    false,
+);
+
 function ConversationListView({
     client,
     state,
@@ -1673,9 +1691,12 @@ function ConversationListView({
               (conversation) => tab !== "active" || (chatsOn && chatTab !== "all") || !pinsById.has(conversation.id),
           )
         : visibleRows.filter((conversation) => !state.pinnedIds.has(conversation.id));
+    const peopleRows = visibleRows.filter((conversation) => conversation.people_chat);
     const rowGroups = [
-        ...(pinnedRows.length ? [{ label: "Pinned", rows: pinnedRows }] : []),
-        ...groupByDay(unpinnedRows, renderNow),
+        ...(pinnedRows.some((row) => !row.people_chat)
+            ? [{ label: "Pinned", rows: pinnedRows.filter((row) => !row.people_chat) }]
+            : []),
+        ...groupByDay(peopleRows.length ? unpinnedRows.filter((row) => !row.people_chat) : unpinnedRows, renderNow),
     ];
     // The journal's Pinned section (Active tab only), in the journal's position order. Each pin
     // keeps its conversation (absent when the journal flags it missing or this tab hasn't seen
@@ -1694,6 +1715,7 @@ function ConversationListView({
                       pin,
                       conversation: pin.missing ? undefined : sidebarIndex.byId.get(pin.convo_id),
                   }))
+                  .filter(({ conversation }) => !conversation?.people_chat)
                   // New look: pins follow the box filter too (a missing pin only shows unfiltered).
                   .filter(({ conversation }) => !chatsOn || activeBox === null || inBox(conversation))
                   .filter(({ pin, conversation }) => {
@@ -2083,6 +2105,7 @@ function ConversationListView({
                                         "Yesterday", weekday, date); pinned rows keep their own
                                         section first. Each parent row is followed by its nested
                                         running children, as before. */}
+                    {peopleRows.length > 0 && <PeopleSection rows={peopleRows} state={state} open={rowActions.open} />}
                     {pinSection.length > 0 && (
                         <section className="mj_ConversationListGroup" aria-label="Pinned">
                             <div className="mj_ConversationListGroup_label" aria-hidden="true">
@@ -3086,7 +3109,7 @@ export function HeaderShell({
     const { usageCollapsed, titleCollapsed } = collapse;
     const ownRef = useRef<HTMLElement>(null);
     const headerRef = elementRef ?? ownRef;
-    const now = useMinuteClock();
+    const now = useMinuteClock(limits?.length ? undefined : 0);
     const titleHeadingId = useId();
 
     // Collapsed usage keeps two rows — ctx + the 5h (Session) limit — since the header
@@ -4510,6 +4533,15 @@ function boxVitalsOf(state: ClientState, conversation: { agent_device_id?: numbe
 }
 
 function ChatHeader({
+    peopleHeader,
+    ...props
+}: Parameters<typeof SessionChatHeader>[0] & {
+    peopleHeader?: React.ReactNode;
+}): React.ReactElement {
+    return peopleHeader ? <>{peopleHeader}</> : <SessionChatHeader {...props} />;
+}
+
+function SessionChatHeader({
     client,
     state,
     onDocumentBack,
@@ -7949,10 +7981,12 @@ function Timeline({
     client,
     state,
     isReadOnly = false,
+    people,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     isReadOnly?: boolean;
+    people?: import("./people-chat").PeopleTimeline;
 }): React.ReactElement {
     const chatsSkin = useContext(ChatsLookContext);
     // Search results are durable until the bar closes, including rows mounted later by windowing.
@@ -8067,13 +8101,14 @@ function Timeline({
         displayMode === "quiet" &&
         !!chatsSkin &&
         !(allCoordinatorEvents && state.selectedConversationId === state.coordinatorConvoId);
-    const batchQuiet = quietMode && !room;
+    const batchQuiet = quietMode && !room && !people;
     const quietNumbers = useMemo(
         () => (batchQuiet && chatsSkin ? chatsSkin.quietItemNumbers(unfoldedEvents, itemCards) : []),
         [batchQuiet, chatsSkin, unfoldedEvents, itemCards],
     );
     const cardDetails = useCardDetails(client, quietNumbers);
     const transcript = useMemo(() => {
+        if (people) return state.events.filter(people.visible);
         const kept = unfoldedEvents.some(isUnseenNudge)
             ? unfoldedEvents.filter((event) => !isUnseenNudge(event))
             : unfoldedEvents;
@@ -8109,6 +8144,7 @@ function Timeline({
             ? chatsSkin.collapseItemReplies(reminders, state.events, itemCards, cardDetails.items)
             : reminders;
     }, [
+        people,
         unfoldedEvents,
         chatsSkin,
         quietMode,
@@ -8171,6 +8207,12 @@ function Timeline({
         const out: TimelineRow[] = [];
         timeline.forEach((item, index) => {
             const previous = timeline[index - 1];
+            const fold = item.kind === "event" && people?.folds(item.event);
+            const last = out.at(-1);
+            if (fold && last?.kind === "quietFold") {
+                last.events.push(item.event);
+                return;
+            }
             const newDay = !previous || !sameCalendarDay(item.timestamp, previous.timestamp);
             if (newDay) {
                 // Keyed by the day, not by its first row, so the key survives older rows of the same
@@ -8178,6 +8220,10 @@ function Timeline({
                 out.push(timelineDayDivider(conversation, item.timestamp));
             }
             if (item.kind === "event") {
+                if (fold) {
+                    out.push({ key: `${conversation}:e-${item.event.seq}`, kind: "quietFold", events: [item.event] });
+                    return;
+                }
                 const next = timeline[index + 1];
                 out.push({
                     key: `${conversation}:e-${item.event.seq}`,
@@ -8191,9 +8237,9 @@ function Timeline({
             }
         });
         return out;
-    }, [timeline, state.selectedConversationId, zone]);
+    }, [timeline, state.selectedConversationId, zone, people]);
     const queueEvents = state.events;
-    const sessionRunning = client.selectedConversation()?.session_state === "running";
+    const sessionRunning = !people && client.selectedConversation()?.session_state === "running";
     // Inside a helper's own thread the turn's steps read as headlines (AgentTurnRow).
     const selectedForHeadlines = client.selectedConversation();
     const helperWorker =
@@ -8204,7 +8250,7 @@ function Timeline({
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
     const turns = useMemo(
         () =>
-            showTheWork
+            showTheWork || people
                 ? []
                 : assembleTurns(
                       visibleEvents,
@@ -8213,7 +8259,7 @@ function Timeline({
                       quietPlan && ((event) => quietPlan.folded.has(event.seq)),
                       batchQuiet,
                   ),
-        [showTheWork, visibleEvents, chatsSkin, quietPlan, batchQuiet],
+        [showTheWork, visibleEvents, chatsSkin, quietPlan, batchQuiet, people],
     );
     turnsRef.current = turns;
     // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
@@ -8357,6 +8403,7 @@ function Timeline({
     const unfoldedRows = useMemo((): TimelineRow[] => {
         const conversation = state.selectedConversationId ?? "";
         const out: TimelineRow[] = [];
+        if (people) return eventRows;
         if (showTheWork) {
             if (eventHelpers.size === 0) return eventRows;
             for (const row of eventRows) {
@@ -8416,6 +8463,7 @@ function Timeline({
         }
         return out;
     }, [
+        people,
         showTheWork,
         eventRows,
         turnRows,
@@ -8428,6 +8476,7 @@ function Timeline({
         helperThread,
     ]);
     const displayRows = useMemo(() => {
+        if (people) return unfoldedRows;
         const rows = quietPlan
             ? unfoldedRows.map((row): TimelineRow => {
                   const events = row.kind === "event" ? quietPlan.folded.get(row.event.seq) : undefined;
@@ -8437,7 +8486,7 @@ function Timeline({
         return (
             chatsSkin?.groupTimelineRows(rows, visibleEvents, state.events, client, sessionRunning, batchQuiet) ?? rows
         );
-    }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning, batchQuiet]);
+    }, [chatsSkin, unfoldedRows, quietPlan, visibleEvents, state.events, client, sessionRunning, batchQuiet, people]);
     const latestAgentReply = useMemo(() => {
         if (!chatsSkin) return undefined;
         const eligible = (event: JournalEvent) => agentSender(event) && messageActionBody(chatsSkin, event, batchQuiet);
@@ -8802,9 +8851,12 @@ function Timeline({
         lastEvent.current = last && { conversationId: last.convo_id, seq: last.seq };
         if (!last || last.convo_id !== state.selectedConversationId || last.sender.startsWith("user:")) return;
         if (previous?.conversationId !== last.convo_id || last.seq <= previous.seq) return;
-        const text = `${displaySender(last.sender)}: ${eventSnippet(last.type, last.payload) || "new message"}`;
+        const text = people
+            ? people.announce(last)
+            : `${displaySender(last.sender)}: ${eventSnippet(last.type, last.payload) || "new message"}`;
+        if (!text) return;
         setArrival((current) => (current === text ? `${text}\u00a0` : text));
-    }, [visibleEvents, state.selectedConversationId]);
+    }, [visibleEvents, state.selectedConversationId, people]);
     useLayoutEffect(() => setArrival(""), [state.selectedConversationId]);
 
     const loadEarlierMessages = (): void => {
@@ -8971,7 +9023,7 @@ function Timeline({
         rowHandlers: menu.rowHandlers,
     };
 
-    const stopTurn = !isReadOnly && state.selectedConversationId && (
+    const stopTurn = !people && !isReadOnly && state.selectedConversationId && (
         <StopTurnButton
             key={state.selectedConversationId}
             client={client}
@@ -8996,12 +9048,15 @@ function Timeline({
         scrollToBottom();
     };
     const timelineMain = (
-        <main className="mj_ChatView_timeline" data-testid="timeline">
+        <main className="mj_ChatView_timeline" data-testid="timeline" data-people-chat={people ? "" : undefined}>
             <div className="mj_ScreenReaderOnly" aria-live="polite" aria-atomic="true">
                 {arrival}
             </div>
             <div className="mj_ChatView_messagePanel mj_AutoHideScrollbar" ref={scrollRef} onScroll={onScroll}>
                 <ol className="mj_ChatView_messageList" ref={listRef}>
+                    {people?.emptyLabel && !displayRows.length && !state.hasOlderHistory && !state.loadingHistory && (
+                        <li className="mj_PeopleLine">{people.emptyLabel}</li>
+                    )}
                     {state.hasOlderHistory && (
                         <li className="mj_HistoryRow">
                             <button
@@ -9070,6 +9125,17 @@ function Timeline({
                             return <DevHelperRow key={row.key} client={client} child={row.child} />;
                         }
                         if (row.kind === "quietFold") {
+                            if (people)
+                                return (
+                                    <people.Updates
+                                        key={row.key}
+                                        events={row.events}
+                                        expanded={
+                                            displayMode === "developer" ||
+                                            row.events.some((event) => event.seq === focusTarget?.seq)
+                                        }
+                                    />
+                                );
                             return (
                                 chatsSkin && (
                                     <chatsSkin.QuietFold
@@ -9112,6 +9178,7 @@ function Timeline({
                             );
                         }
                         if (row.kind === "event") {
+                            if (people) return <people.Row key={row.key} chat={people.chat} event={row.event} />;
                             return (
                                 <MemoEventRow
                                     key={row.key}
@@ -9145,7 +9212,11 @@ function Timeline({
                                 <div className="mj_EventTile_line">
                                     <div className="mj_TextBody mj_EventTile_content">
                                         <div className="mj_Markdown">
-                                            <MarkdownBody text={message.body} label={message.localId} />
+                                            {people ? (
+                                                message.body
+                                            ) : (
+                                                <MarkdownBody text={message.body} label={message.localId} />
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -9161,36 +9232,37 @@ function Timeline({
                         ref={windowed.afterRef}
                         style={{ height: windowed.range.after }}
                     />
-                    {Object.values(state.textStreams).map((text, index) => (
-                        <li
-                            className="mj_EventTile mj_EventTile_lastInSection"
-                            key={`text-stream-${index}`}
-                            data-layout="bubble"
-                            data-self="false"
-                        >
-                            <span className="mj_SenderName">
-                                {chatsSkin ? (
-                                    <chatsSkin.SenderInitial
-                                        client={client}
-                                        name={streamName}
-                                        coordinator={coordinatorStream}
-                                        streamConversationId={state.selectedConversationId}
-                                    />
-                                ) : (
-                                    <MsgAvatar coordinatorClient={coordinatorStream ? client : undefined} />
-                                )}
-                                <span className="mj_SenderName_displayName">{streamName}</span>
-                            </span>
-                            <div className="mj_EventTile_line">
-                                <div className="mj_TextBody mj_EventTile_content">
-                                    <div className="mj_Markdown mj_Markdown_streaming">
-                                        <MarkdownBody text={text} streaming label={`stream-${index}`} />
-                                        <span className="mj_Cursor" />
+                    {!people &&
+                        Object.values(state.textStreams).map((text, index) => (
+                            <li
+                                className="mj_EventTile mj_EventTile_lastInSection"
+                                key={`text-stream-${index}`}
+                                data-layout="bubble"
+                                data-self="false"
+                            >
+                                <span className="mj_SenderName">
+                                    {chatsSkin ? (
+                                        <chatsSkin.SenderInitial
+                                            client={client}
+                                            name={streamName}
+                                            coordinator={coordinatorStream}
+                                            streamConversationId={state.selectedConversationId}
+                                        />
+                                    ) : (
+                                        <MsgAvatar coordinatorClient={coordinatorStream ? client : undefined} />
+                                    )}
+                                    <span className="mj_SenderName_displayName">{streamName}</span>
+                                </span>
+                                <div className="mj_EventTile_line">
+                                    <div className="mj_TextBody mj_EventTile_content">
+                                        <div className="mj_Markdown mj_Markdown_streaming">
+                                            <MarkdownBody text={text} streaming label={`stream-${index}`} />
+                                            <span className="mj_Cursor" />
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        </li>
-                    ))}
+                            </li>
+                        ))}
                     {sessionRunning &&
                         showTheWork &&
                         Object.values(state.toolStreams).map((stream) => (
@@ -9212,7 +9284,8 @@ function Timeline({
                         )}
                     {(process.env.NODE_ENV === "test" || process.env.MATRON_FIXTURES === "true") &&
                         chatsSkin &&
-                        !isReadOnly && <FixtureDocCard />}
+                        !isReadOnly &&
+                        !people && <FixtureDocCard />}
                 </ol>
             </div>
             {chatsSkin ? (
@@ -9420,6 +9493,7 @@ function Composer({
     sendingConvos,
     draftRevisions,
     sentHistory,
+    people,
 }: {
     client: MatronJournalClient;
     state: ClientState;
@@ -9429,8 +9503,10 @@ function Composer({
     sendingConvos: React.RefObject<Set<string>>;
     draftRevisions: React.RefObject<Map<string, number>>;
     sentHistory: SentMessageHistory;
+    people?: import("./people-chat").PeopleComposer;
 }): React.ReactElement {
     const [body, setBody] = useState("");
+    const [textError, setTextError] = useState<string>();
     // The voice-note path reads the draft from a callback that outlives renders.
     const bodyRef = useRef(body);
     bodyRef.current = body;
@@ -9448,14 +9524,18 @@ function Composer({
     const prevConvoIdRef = useRef(convoId);
     const draftTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const draftTimerConvoRef = useRef<string | undefined>(undefined);
-    const suggestions: PaletteSuggestion[] = [
-        ...argSuggestions(body, CLAUDE_BRIDGE_COMMANDS, state.sessionStatus).map((argument): PaletteSuggestion => ({
-            kind: "argument",
-            argument,
-        })),
-        ...folderSuggestions(body, store).map((path): PaletteSuggestion => ({ kind: "folder", path })),
-    ];
-    const commands = filterCommands(CLAUDE_BRIDGE_COMMANDS, body);
+    const suggestions: PaletteSuggestion[] = people
+        ? []
+        : [
+              ...argSuggestions(body, CLAUDE_BRIDGE_COMMANDS, state.sessionStatus).map(
+                  (argument): PaletteSuggestion => ({
+                      kind: "argument",
+                      argument,
+                  }),
+              ),
+              ...folderSuggestions(body, store).map((path): PaletteSuggestion => ({ kind: "folder", path })),
+          ];
+    const commands = people ? [] : filterCommands(CLAUDE_BRIDGE_COMMANDS, body);
     const open = body !== dismissed && (suggestions.length > 0 || (isCommandMode(body) && commands.length > 0));
 
     // A finished voice note goes to the conversation it was recorded in. The typed draft goes with
@@ -9713,25 +9793,33 @@ function Composer({
     // While the microphone is starting, a send would post the text alone and leave the note to follow
     // without it; once it records, the recording bar's stop-and-send is the one send, the text with it.
     const send = async (): Promise<void> => {
+        if (people?.disabled) return;
+        const invalid = body.trim() && people?.validate(body);
+        if (invalid) {
+            setTextError(invalid);
+            return;
+        }
         const cid = convoIdRef.current;
         const submitted = body;
         if (!cid || sendingConvos.current.has(cid) || voiceState === "requesting") return;
-        if ((client.getSnapshot().composerAttachments[cid] ?? []).length > 0) {
+        if (!people && (client.getSnapshot().composerAttachments[cid] ?? []).length > 0) {
             await sendStaged(cid, submitted);
             return;
         }
         if (!submitted.trim()) return;
         const submittedRevision = draftRevisions.current.get(cid) ?? 0;
-        const quoted = withQuotes(cid, submitted);
+        const quoted = people ? { text: submitted, drop: () => undefined } : withQuotes(cid, submitted);
         sendingConvos.current.add(cid);
         try {
             if (await client.sendMessage(quoted.text, cid)) {
                 quoted.drop();
                 // Recall gives back what was typed, not the quotes in front of it.
                 sentHistory.record(submitted.trim(), cid);
-                const folder = recentFolderArgument(submitted);
+                const folder = people ? undefined : recentFolderArgument(submitted);
                 if (folder) store.record(folder);
                 clearSentDraft(cid, submittedRevision);
+            } else if (people) {
+                setTextError("Couldn't send the message. Try again when you're connected.");
             }
         } catch (error) {
             console.warn("matron: message not queued (outbox write failed)", error);
@@ -9748,7 +9836,7 @@ function Composer({
                 // The new look's working line along the bar runs while the chat's agent works.
                 data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
             >
-                {(!chatsSkin || state.connection !== "online") &&
+                {(people ? state.connection === "online" : !chatsSkin || state.connection !== "online") &&
                     state.connectionError &&
                     state.connectionErrorSeq !== dismissedSeq && (
                         <div className="mj_ConnectionError">
@@ -9764,7 +9852,12 @@ function Composer({
                             </button>
                         </div>
                     )}
-                <VoiceErrorBanner recorder={voice} />
+                {!people && <VoiceErrorBanner recorder={voice} />}
+                {textError && (
+                    <div className="mj_ConnectionError" role="alert">
+                        {textError}
+                    </div>
+                )}
                 {nonDurable && (
                     <div className="mj_DraftNonDurable" role="status">
                         Draft won't be saved — storage full
@@ -9780,8 +9873,8 @@ function Composer({
                         onSelectSuggestion={selectSuggestion}
                     />
                 )}
-                {quoteDraft && <QuoteTray draft={quoteDraft} field={textarea} />}
-                {convoId && tray.length > 0 && (
+                {!people && quoteDraft && <QuoteTray draft={quoteDraft} field={textarea} />}
+                {!people && convoId && tray.length > 0 && (
                     <AttachmentTray
                         attachments={tray}
                         onRemove={(id) => {
@@ -9792,19 +9885,21 @@ function Composer({
                         onRetry={() => void send()}
                     />
                 )}
-                {chatsSkin && (voiceState === "recording" || voiceState === "review") ? (
+                {!people && chatsSkin && (voiceState === "recording" || voiceState === "review") ? (
                     <chatsSkin.NewVoiceRecordingBar recorder={voice} />
-                ) : voiceState === "recording" || voiceState === "review" ? (
+                ) : !people && (voiceState === "recording" || voiceState === "review") ? (
                     <VoiceRecordingBar recorder={voice} />
                 ) : (
                     <div className="mj_ComposerRow">
                         {/* Mac composer: attach outside the field on the left; mic and the send glyph on the right. */}
-                        <ComposerAttach
-                            onFiles={(files) => client.stageFiles(files)}
-                            glyph={chatsSkin ? <chatsSkin.AttachGlyph /> : undefined}
-                            phoneMenu={Boolean(chatsSkin)}
-                            contextKey={convoId}
-                        />
+                        {!people && (
+                            <ComposerAttach
+                                onFiles={(files) => client.stageFiles(files)}
+                                glyph={chatsSkin ? <chatsSkin.AttachGlyph /> : undefined}
+                                phoneMenu={Boolean(chatsSkin)}
+                                contextKey={convoId}
+                            />
+                        )}
                         <div className="mj_ComposerField" onClick={() => textarea.current?.focus()}>
                             <div className="mj_ComposerInput">
                                 <textarea
@@ -9815,6 +9910,7 @@ function Composer({
                                     value={body}
                                     onBlur={flushDraft}
                                     onChange={(event) => {
+                                        setTextError(undefined);
                                         const nextBody = event.target.value;
                                         setBodyDraft(nextBody);
                                         setHighlighted(null);
@@ -9914,36 +10010,48 @@ function Composer({
                                         }
                                     }}
                                     onPaste={(event) => {
+                                        if (people) return;
                                         const files = namedPastedFiles(event.clipboardData);
                                         if (files.length > 0) {
                                             event.preventDefault();
                                             client.stageFiles(files);
                                         }
                                     }}
-                                    placeholder={state.connection === "online" ? "Message…" : "Reconnecting…"}
-                                    aria-label="Message your agent"
+                                    placeholder={
+                                        people
+                                            ? `${people.label}…`
+                                            : state.connection === "online"
+                                              ? "Message…"
+                                              : "Reconnecting…"
+                                    }
+                                    disabled={people?.disabled}
+                                    aria-label={people?.label ?? "Message your agent"}
                                     aria-describedby="mj-composer-hint"
-                                    role="combobox"
-                                    aria-expanded={open}
-                                    aria-controls={SLASH_LISTBOX_ID}
+                                    role={people ? undefined : "combobox"}
+                                    aria-expanded={people ? undefined : open}
+                                    aria-controls={people ? undefined : SLASH_LISTBOX_ID}
                                     aria-activedescendant={highlighted !== null ? slashRowId(highlighted) : undefined}
                                 />
                             </div>
                         </div>
-                        <VoiceMicButton
-                            recorder={voice}
-                            className="mj_ComposerControl mj_ComposerMic"
-                            icon={chatsSkin ? <chatsSkin.MicGlyph /> : undefined}
-                        />
+                        {!people && (
+                            <VoiceMicButton
+                                recorder={voice}
+                                className="mj_ComposerControl mj_ComposerMic"
+                                icon={chatsSkin ? <chatsSkin.MicGlyph /> : undefined}
+                            />
+                        )}
                         {/* Mac: the send glyph (arrow.up.circle.fill) appears only once there is
                             something to send — text, or a file in the tray. */}
                         {/* The new Chats look keeps Send in place (dimmed while empty) so it never moves. */}
-                        {(body.trim() || tray.length > 0 || chatsSkin) && (
+                        {(body.trim() || (!people && tray.length > 0) || chatsSkin) && (
                             <button
                                 className="mj_ComposerSend"
                                 type="button"
                                 disabled={
-                                    trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
+                                    people
+                                        ? people.disabled || !body.trim()
+                                        : trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
                                 }
                                 onClick={() => void send()}
                                 aria-label="Send message"
@@ -9955,7 +10063,7 @@ function Composer({
                 )}
                 {/* The old hint row's instructions, kept for assistive tech only (the Mac shows none). */}
                 <span id="mj-composer-hint" className="mj_ScreenReaderOnly">
-                    / commands · shift+enter for newline
+                    {people ? "Shift+Enter for newline" : "/ commands · shift+enter for newline"}
                 </span>
             </div>
         </div>
@@ -10771,10 +10879,12 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
     // ⇧⌘K: the slash palette, for a conversation with a composer on screen (Mac: the chat view's).
     const [paletteOpen, setPaletteOpen] = useState(false);
+    const peopleChat = selected?.people_chat;
     const composerConvo =
         state.selectedConversationId &&
         !state.trackerView?.open &&
         !childMode &&
+        !peopleChat &&
         (!chatsSkin || (!addressNotFound && !state.opsView?.open))
             ? state.selectedConversationId
             : null;
@@ -10819,6 +10929,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         !childMode &&
         !addressNotFound &&
         !shellHistory.more &&
+        !peopleChat &&
         (state.docsEnabled || fixtureDocs?.enabled)
             ? sidePaneChat
             : undefined;
@@ -10979,7 +11090,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const subagentStrip = <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />;
 
     const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound);
-    const dropAllowed = !chatsSkin || (!shellSteps.phone && !childMode);
+    const dropAllowed = !peopleChat && (!chatsSkin || (!shellSteps.phone && !childMode));
     const drop = useFileDrop(
         dropAllowed,
         (files) => {
@@ -11023,58 +11134,90 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 className="mj_ChatView_body"
                 data-layout="bubble"
                 {...(chatsSkin && coordinatorOpen ? { "data-coordinator": "" } : {})}
-                {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
+                {...(chatsSkin || peopleChat
+                    ? lookAttribute("new")
+                    : chatsLook === "current"
+                      ? { "data-palette": "current" }
+                      : {})}
             >
-                {childMode ? (
-                    <SubChatHeader client={client} state={state} collapse={collapse} />
-                ) : (
-                    <ChatHeader
+                {peopleChat ? (
+                    <PeopleScreen
+                        key={peopleChat.convo_id}
+                        chat={peopleChat}
                         client={client}
                         state={state}
-                        collapse={collapse}
-                        onDocumentBack={
-                            narrowDocs && docs?.selected && docs.reading ? () => docs.close(true) : undefined
-                        }
+                        render={(header, timeline, composer) => (
+                            <>
+                                <ChatHeader client={client} state={state} peopleHeader={header} />
+                                <Timeline client={client} state={state} people={timeline} />
+                                <Composer
+                                    client={client}
+                                    state={state}
+                                    people={composer}
+                                    drafts={drafts}
+                                    draftReloadTick={draftReloadTicks[state.selectedConversationId ?? ""] ?? 0}
+                                    reloadDraft={reloadDraft}
+                                    sendingConvos={sendingConvos}
+                                    draftRevisions={draftRevisions}
+                                    sentHistory={sentHistory}
+                                />
+                            </>
+                        )}
                     />
-                )}
-                {narrowDocs && docs?.selected && (
+                ) : (
                     <>
-                        <docs.ui.DocsPhoneSwitch docs={docs} />
-                        {docPanel}
-                    </>
-                )}
-                {/* In the new look Find in chat stays first, then the helper strip directly
+                        {childMode ? (
+                            <SubChatHeader client={client} state={state} collapse={collapse} />
+                        ) : (
+                            <ChatHeader
+                                client={client}
+                                state={state}
+                                collapse={collapse}
+                                onDocumentBack={
+                                    narrowDocs && docs?.selected && docs.reading ? () => docs.close(true) : undefined
+                                }
+                            />
+                        )}
+                        {narrowDocs && docs?.selected && (
+                            <>
+                                <docs.ui.DocsPhoneSwitch docs={docs} />
+                                {docPanel}
+                            </>
+                        )}
+                        {/* In the new look Find in chat stays first, then the helper strip directly
                     above the summary. The compact nudge stays below the summary. */}
-                {chatsSkin && findInChat}
-                {chatsSkin && subagentStrip}
-                {chatsSkin && pinnedSummary}
-                {!childMode && !hideCompactNudge && (
-                    <CompactNudge
-                        key={state.selectedConversationId}
-                        context={state.sessionStatus?.context}
-                        send={(command) => client.sendMessage(command, state.selectedConversationId)}
-                    />
-                )}
-                {!chatsSkin && subagentStrip}
-                {!chatsSkin && pinnedSummary}
-                {!chatsSkin && findInChat}
-                {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
-                <RichTextContext.Provider value={Boolean(chatsSkin)}>
-                    <Timeline client={client} state={state} isReadOnly={childMode} />
-                </RichTextContext.Provider>
-                {childMode ? (
-                    <ReadOnlyHint />
-                ) : (
-                    <Composer
-                        client={client}
-                        state={state}
-                        drafts={drafts}
-                        draftReloadTick={draftReloadTicks[state.selectedConversationId] ?? 0}
-                        reloadDraft={reloadDraft}
-                        sendingConvos={sendingConvos}
-                        draftRevisions={draftRevisions}
-                        sentHistory={sentHistory}
-                    />
+                        {chatsSkin && findInChat}
+                        {chatsSkin && subagentStrip}
+                        {chatsSkin && pinnedSummary}
+                        {!childMode && !hideCompactNudge && (
+                            <CompactNudge
+                                key={state.selectedConversationId}
+                                context={state.sessionStatus?.context}
+                                send={(command) => client.sendMessage(command, state.selectedConversationId)}
+                            />
+                        )}
+                        {!chatsSkin && subagentStrip}
+                        {!chatsSkin && pinnedSummary}
+                        {!chatsSkin && findInChat}
+                        {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
+                        <RichTextContext.Provider value={Boolean(chatsSkin)}>
+                            <Timeline client={client} state={state} isReadOnly={childMode} />
+                        </RichTextContext.Provider>
+                        {childMode ? (
+                            <ReadOnlyHint />
+                        ) : (
+                            <Composer
+                                client={client}
+                                state={state}
+                                drafts={drafts}
+                                draftReloadTick={draftReloadTicks[state.selectedConversationId] ?? 0}
+                                reloadDraft={reloadDraft}
+                                sendingConvos={sendingConvos}
+                                draftRevisions={draftRevisions}
+                                sentHistory={sentHistory}
+                            />
+                        )}
+                    </>
                 )}
             </div>
         </div>
@@ -11101,7 +11244,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
-                    {!connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
+                    {!peopleChat && !connectionInChat && (
+                        <ConnectionBanner client={client} state={state} skin={chatsSkin} />
+                    )}
                     <UpdatePrompt skin={chatsSkin} />
                     {state.session &&
                         state.passkey?.key &&

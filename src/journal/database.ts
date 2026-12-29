@@ -175,6 +175,17 @@ async function applyEventToConversation(
 
     if (event.type === "convo_meta") {
         if (typeof event.payload.title === "string") conversation.title = event.payload.title;
+        const system = event.payload.system;
+        if (
+            typeof system === "string" &&
+            (system.startsWith("people_chat:") || system.startsWith("people_chat_agent:"))
+        )
+            conversation.system = system;
+        if (event.payload.chat_kind === "people") conversation.chat_kind = "people";
+        if (event.payload.people_chat)
+            conversation.people_chat = event.payload.people_chat as Conversation["people_chat"];
+        if (event.payload.people_chat_agent)
+            conversation.people_chat_agent = event.payload.people_chat_agent as Conversation["people_chat_agent"];
         if (typeof event.payload.auto_title === "string" || event.payload.auto_title === null) {
             conversation.auto_title = event.payload.auto_title;
         }
@@ -566,17 +577,20 @@ export class JournalDatabase {
             transaction.objectStore("conversations").getAll(),
         )) as Conversation[];
         await transactionDone(transaction);
-        return conversations.sort((left, right) => {
-            const activity = (right.last_ts ?? right.created_at) - (left.last_ts ?? left.created_at);
-            // Tie-break by the immutable id, NOT last_seq: last_seq advances on
-            // every frame, so a last_seq tie-break would let a non-message event
-            // resurface a conversation whose last_ts ties another's. The server
-            // and the Apple app break the tie on last_seq; the id keeps this
-            // ordering total and stable across non-message frames instead, at
-            // the cost of differing from them only when two newest messages
-            // share a millisecond.
-            return activity || (right.id < left.id ? -1 : right.id > left.id ? 1 : 0);
-        });
+        // The private activity log stays in the store for a future explicit activity link.
+        return conversations
+            .filter((row) => !row.people_chat_agent && !row.system?.startsWith("people_chat_agent:"))
+            .sort((left, right) => {
+                const activity = (right.last_ts ?? right.created_at) - (left.last_ts ?? left.created_at);
+                // Tie-break by the immutable id, NOT last_seq: last_seq advances on
+                // every frame, so a last_seq tie-break would let a non-message event
+                // resurface a conversation whose last_ts ties another's. The server
+                // and the Apple app break the tie on last_seq; the id keeps this
+                // ordering total and stable across non-message frames instead, at
+                // the cost of differing from them only when two newest messages
+                // share a millisecond.
+                return activity || (right.id < left.id ? -1 : right.id > left.id ? 1 : 0);
+            });
     }
 
     public async events(conversationId: string): Promise<JournalEvent[]> {

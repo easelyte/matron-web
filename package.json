@@ -106,6 +106,7 @@
         "design:event-rows": "node scripts/design/event-rows.mjs",
         "design:header-baselines": "node scripts/design/header-baselines.mjs",
         "design:sheet-titles": "node scripts/design/sheet-titles.mjs",
+        "design:people-chat": "node scripts/design/people-chat.mjs",
         "design:people": "node scripts/design/people.mjs",
         "design:sharing": "node scripts/design/sharing.mjs",
         "design:ios-tap": "node scripts/design/ios-tap.mjs",

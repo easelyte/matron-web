@@ -233,6 +233,19 @@ export interface StartSessionPicks {
     effort?: string;
 }
 
+export interface PeopleChat {
+    id: string;
+    convo_id: string;
+    state: "open" | "invited" | "waiting" | "not_delivered" | "ended";
+    role: "starter" | "invitee";
+    hidden?: boolean;
+    undelivered?: boolean;
+    people: { name: string; address?: string; me: boolean }[];
+    agents: { ref: string; name?: string; label?: string; mine: boolean }[];
+    readers?: string[];
+    updated_at: number;
+}
+
 export interface Conversation {
     id: string;
     title: string;
@@ -261,6 +274,9 @@ export interface Conversation {
     /** "channel" for a conversation a script posts into (alerts, digests); null for any other.
      *  Set once by the journal at creation. Absent from journals without the field. */
     kind?: string | null;
+    chat_kind?: "people" | null;
+    people_chat?: PeopleChat;
+    people_chat_agent?: { chat_id: string };
     /** Journal-created conversation (e.g. People). */
     system?: string | null;
     /** The number of the conversation's current mission (null when none, or one this device may
@@ -464,7 +480,7 @@ export type DocsFrame =
     | { kind: "docs"; op: "refresh" }
     | { kind: "docs"; op: "changed"; home: DocHome; doc_id: string; version: number; deleted?: boolean };
 export interface JournalControlFrame {
-    features?: { docs?: boolean };
+    features?: { docs?: boolean; people_chat?: number };
     kind: "control";
     op: string;
     seq?: number;
@@ -817,6 +833,7 @@ export interface FocusTarget {
 
 export interface ClientState {
     docsEnabled?: boolean;
+    peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
     config: MatronConfig;
     session?: Session;

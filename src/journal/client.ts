@@ -779,7 +779,11 @@ export function keepUnchangedConversations(previous: Conversation[], next: Conve
 function sameFields(left: Conversation, right: Conversation): boolean {
     const keys = Object.keys(left) as (keyof Conversation)[];
     if (keys.length !== Object.keys(right).length) return false;
-    return keys.every((key) => Object.is(left[key], right[key]));
+    return keys.every((key) =>
+        key === "people_chat"
+            ? JSON.stringify(left[key]) === JSON.stringify(right[key])
+            : Object.is(left[key], right[key]),
+    );
 }
 
 // How long an unanswered media request is shared before a new call fetches again.
@@ -2627,6 +2631,21 @@ export class MatronJournalClient {
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
         if (!body || !conversationId || !this.database) return false;
         if (this.isChildConvo(conversationId)) return false;
+        const peopleChat = this.state.conversations.find((row) => row.id === conversationId)?.people_chat;
+        if (peopleChat) {
+            if (!this.state.peopleChatEnabled || this.state.connection !== "online" || peopleChat.state === "ended")
+                return false;
+            // The journal deduplicates by local_id but strips it from the stored and live body.
+            // A people-chat send cannot use the outbox's echo-based acknowledgement.
+            const sent = this.sendPendingMessage({
+                localId: crypto.randomUUID(),
+                convoId: conversationId,
+                body,
+                createdAt: Date.now(),
+            });
+            if (sent && this.state.selectedConversationId === conversationId) this.bumpSendTick();
+            return sent;
+        }
         const db = this.database;
         const gen = this.sessionGen;
         const connection = this.connection;
@@ -3026,6 +3045,7 @@ export class MatronJournalClient {
      */
     public stageFiles(files: File[], convoId = this.state.selectedConversationId): void {
         if (files.length === 0 || !convoId || this.isChildConvo(convoId)) return;
+        if (this.state.conversations.find((row) => row.id === convoId)?.people_chat) return;
         const added = files.map((file): ComposerAttachment => {
             const unsendable =
                 file.size === 0
@@ -7868,6 +7888,8 @@ export class MatronJournalClient {
     private async handleReady(hello?: JournalControlFrame): Promise<void> {
         // The connection consumes hello_ok rather than routing it through handleFrame.
         // Listeners reconcile non-replayed notifications after each successful welcome.
+        const peopleChatEnabled = hello?.features?.people_chat === 1;
+        if (peopleChatEnabled !== Boolean(this.state.peopleChatEnabled)) this.patch({ peopleChatEnabled });
         const docsEnabled = hello?.features?.docs === true;
         if (docsEnabled !== Boolean(this.state.docsEnabled)) this.patch({ docsEnabled });
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
@@ -8028,6 +8050,15 @@ export class MatronJournalClient {
             // journal refuses, e.g. one removed meanwhile). Advisory, as on the other apps: never
             // an error banner for something the user didn't do.
             if (frame.ref === "seen" || frame.ref === "item_seen") return;
+            if (
+                this.state.peopleChatEnabled &&
+                frame.ref === "send" &&
+                frame.code === "forbidden" &&
+                frame.detail === "People chats are turned off on this Matron."
+            ) {
+                this.patch({ peopleChatEnabled: false });
+                return;
+            }
             this.patch({ connectionError: frame.detail || `Journal operation failed: ${frame.code ?? "unknown"}` });
         }
     }
@@ -8510,30 +8541,33 @@ export class MatronJournalClient {
         message.errorMessage = "Can't send to a read-only subagent transcript.";
     }
 
-    private sendPendingMessage(message: PendingMessage, connection = this.connection): void {
+    private sendPendingMessage(message: PendingMessage, connection = this.connection): boolean {
         if (this.isChildConvo(message.convoId)) {
             this.patch({ controlError: "Couldn't send to a read-only subagent transcript." });
-            return;
+            return false;
         }
         if (message.kind === "image" || message.kind === "file") {
-            if (!message.blobRef || this.dismissedAttachments.has(message.localId)) return;
+            if (!message.blobRef || this.dismissedAttachments.has(message.localId)) return false;
+            return (
+                connection?.send({
+                    op: "send",
+                    convo_id: message.convoId,
+                    type: message.kind,
+                    blob_ref: message.blobRef,
+                    payload: this.attachmentPayload(message),
+                    local_id: message.localId,
+                }) ?? false
+            );
+        }
+        return (
             connection?.send({
                 op: "send",
                 convo_id: message.convoId,
-                type: message.kind,
-                blob_ref: message.blobRef,
-                payload: this.attachmentPayload(message),
+                type: "text",
+                payload: { body: message.body, local_id: message.localId },
                 local_id: message.localId,
-            });
-            return;
-        }
-        connection?.send({
-            op: "send",
-            convo_id: message.convoId,
-            type: "text",
-            payload: { body: message.body, local_id: message.localId },
-            local_id: message.localId,
-        });
+            }) ?? false
+        );
     }
 
     private scheduleAck(cursor: number): void {

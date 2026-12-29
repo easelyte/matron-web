@@ -55,8 +55,10 @@ export function makeIdSetStore(keyPrefix: string, label: string): IdSetStore {
 }
 
 export function effectiveUnread(
-    conversation: Pick<Conversation, "id" | "unread_count">,
+    conversation: Pick<Conversation, "id" | "unread_count" | "people_chat">,
     unreadOverrideIds: Set<string>,
 ): boolean {
-    return conversation.unread_count > 0 || unreadOverrideIds.has(conversation.id);
+    return (
+        !conversation.people_chat?.hidden && (conversation.unread_count > 0 || unreadOverrideIds.has(conversation.id))
+    );
 }
