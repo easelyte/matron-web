@@ -56,6 +56,9 @@
     "src/journal/new/chats/chat-media.pcss": [
         ["[data-look=\"new\"] .mn_MediaMore, [data-look=\"new\"] .mn_MediaPlay, [data-look=\"new\"] .mn_MediaDuration / color", "white", "Media overlay controls need fixed white ink for contrast over the media scrim in both themes."]
     ],
+    "src/journal/new/docs/docs-panel.pcss": [
+        ["[data-look=\"new\"] .mn_DocsDrawing / background", "white", "A drawing in a document is made for a white page and cannot follow the app's theme."]
+    ],
     "src/journal/new/media-actions.pcss": [
         ["[data-look=\"new\"] .mn_MediaActions_overlay button / color", "white", "Media overlay controls need fixed white ink for contrast over the media scrim in both themes."]
     ],

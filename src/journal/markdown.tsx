@@ -286,6 +286,8 @@ interface MarkdownBodyProps {
     // (they show as their alt text), and only http(s)/mailto links are live — relative paths,
     // fragments and every other scheme render as inert text.
     variant?: "message" | "document";
+    /** Shows an `svg` block of a document as a picture. Must be a stable component. */
+    drawing?: DocumentDrawing;
     skipHtml?: boolean;
 }
 
@@ -483,6 +485,9 @@ function keepItemRefPunctuation() {
     };
 }
 
+/** Draws the source of an `svg` block; `children` is the block as code, for a source it can't draw. */
+export type DocumentDrawing = React.ComponentType<{ source: string; children: React.ReactNode }>;
+
 interface CodeBlockProps extends ComponentPropsWithoutRef<"pre">, ExtraProps {
     source: string;
 }
@@ -573,10 +578,22 @@ function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.
 // <img> at all (an image shows as its alt text, or its URL when it has none), and a link is a live
 // anchor only for http(s)/mailto. Raw HTML is never rendered (no rehype-raw), so `<img>` in the
 // source stays out of the DOM too.
-function documentComponentsFor(source: string, onTrackerLink?: TrackerLinkHandler): Components {
+// Docs passes `Drawing`, which shows an `svg` block as a picture; elsewhere it stays code.
+function documentComponentsFor(
+    source: string,
+    onTrackerLink?: TrackerLinkHandler,
+    Drawing?: DocumentDrawing,
+): Components {
     const shared = componentsFor(source);
     return {
         ...shared,
+        ...(Drawing && {
+            pre(props) {
+                const code = <CodeBlock {...props} source={source} />;
+                if (fenceLanguage(props.node, source)?.toLowerCase() !== "svg") return code;
+                return <Drawing source={props.node ? toString(props.node) : ""}>{code}</Drawing>;
+            },
+        }),
         a({ node: _node, href, children }) {
             if (onTrackerLink && href?.startsWith("matron://")) {
                 const route = parseMatronHref(href);
@@ -842,6 +859,7 @@ function MarkdownBodyComponent({
     label,
     onTrackerLink,
     variant = "message",
+    drawing,
     skipHtml,
     chatMessage = false,
 }: MarkdownBodyProps): React.ReactElement {
@@ -866,7 +884,7 @@ function MarkdownBodyComponent({
         skin && chatMessage && !isDocument
             ? skin.withBlockedLinks(components, urlTransform)
             : {
-                  components: isDocument ? documentComponentsFor(text, onTrackerLink) : components,
+                  components: isDocument ? documentComponentsFor(text, onTrackerLink, drawing) : components,
                   urlTransform,
               };
     return (
@@ -896,6 +914,7 @@ export const MarkdownBody = memo(
         previous.label === next.label &&
         previous.skipHtml === next.skipHtml &&
         previous.variant === next.variant &&
+        previous.drawing === next.drawing &&
         previous.chatMessage === next.chatMessage &&
         (previous.variant !== "document" || previous.onTrackerLink === next.onTrackerLink),
 );
