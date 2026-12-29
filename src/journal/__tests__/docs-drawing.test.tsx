@@ -53,6 +53,18 @@ it("adds a missing namespace, and refuses anything that isn't one whole drawing"
         expect(drawingFrom(source)).toBeNull();
 });
 
+it("tries a missing namespace only once", () => {
+    expect(drawingFrom(`<!-- <svg --><svg><rect width="1" height="1"/></svg>`)).toBeNull();
+});
+
+it("draws a block inside a quote or a list", async () => {
+    for (const mark of ["> ", "- "]) {
+        const indent = mark === "> " ? mark : "  ";
+        await render(`${mark}~~~svg\n${indent}<svg>\n${indent}<circle r="5"/></svg>\n${indent}~~~`);
+        expect(decodeURIComponent(picture()?.src ?? "")).toContain("<circle");
+    }
+});
+
 it("falls back to the code when the drawing is broken or the browser can't show it", async () => {
     await render(fence("<svg viewBox="));
     expect(picture()).toBeNull();

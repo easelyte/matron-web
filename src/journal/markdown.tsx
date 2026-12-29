@@ -591,7 +591,7 @@ function documentComponentsFor(
             pre(props) {
                 const code = <CodeBlock {...props} source={source} />;
                 if (fenceLanguage(props.node, source)?.toLowerCase() !== "svg") return code;
-                return <Drawing source={fencedCodeSource(props.node, source) ?? ""}>{code}</Drawing>;
+                return <Drawing source={props.node ? toString(props.node) : ""}>{code}</Drawing>;
             },
         }),
         a({ node: _node, href, children }) {
