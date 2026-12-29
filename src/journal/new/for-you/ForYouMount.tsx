@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * when `look.for-you` is `new` (see TrackerPane).
  */
 
-import { isPeopleChatConsent } from "../../people-chat-quotes";
+import { isPeopleChatConsent } from "../../tracker/format";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";

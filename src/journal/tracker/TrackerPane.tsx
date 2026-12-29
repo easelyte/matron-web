@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
  * all fetching + mutation lives on the client.
  */
 
-import { isPeopleChatConsent } from "../people-chat-quotes";
+import { isPeopleChatConsent } from "./format";
 import { ErrorView } from "../error-view";
 import React, { lazy, Suspense, useEffect, useRef } from "react";
 

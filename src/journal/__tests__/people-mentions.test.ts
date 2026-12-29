@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { editMentions, messageMentions, mentionQuery, trimMentions } from "../people-mentions";
+import { completePeopleMentions, editMentions, messageMentions, mentionQuery, trimMentions } from "../people-mentions";
 import type { PeopleMention } from "../types";
 
 const agent: PeopleMention = { kind: "agent", ref: "pa_test", start: 3, len: 5 };
@@ -34,4 +34,28 @@ test("finds the query at the caret and ignores addresses and completed mentions"
 
 test("uses the edit selection to distinguish a repeated string inserted before a mention", () => {
     expect(editMentions("@Opus", "@Opus @Opus", [{ ...agent, start: 0 }], [0, 0])).toEqual([{ ...agent, start: 6 }]);
+});
+
+test("fills complete typed agent mentions without treating addresses, longer words or links as calls", () => {
+    const body =
+        "  😀 @oPuS, @Opus2 name@Opus https://test.example/@Opus https://test.example/#@Opus [@Opus](https://test.example) (@Opus)";
+    const spans = completePeopleMentions(body, [], { ref: "pa_test", name: "Opus" });
+    expect(spans.map((span) => body.trim().slice(span.start, span.start + span.len))).toEqual(["@oPuS", "@Opus"]);
+    expect(spans.map((span) => span.start)).toEqual([3, body.trim().lastIndexOf("@Opus")]);
+});
+
+test("obeys explicit spans and matches multiword names", () => {
+    expect(completePeopleMentions("@Agent Smith!", [], { ref: "pa_test", name: "Agent Smith" })).toEqual([
+        { kind: "agent", ref: "pa_test", start: 0, len: 12 },
+    ]);
+    const person = { kind: "person" as const, ref: "peer", start: 0, len: 12 };
+    expect(completePeopleMentions("@Agent Smith!", [person], { ref: "pa_test", name: "Agent Smith" })).toEqual([
+        person,
+    ]);
+});
+
+test("recognizes a mention after punctuation and excludes an address in a mail link", () => {
+    expect(completePeopleMentions("Ask:@Opus mailto:@Opus", [], { ref: "pa_test", name: "Opus" })).toEqual([
+        { kind: "agent", ref: "pa_test", start: 4, len: 5 },
+    ]);
 });

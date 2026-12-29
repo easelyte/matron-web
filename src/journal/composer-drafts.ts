@@ -47,20 +47,9 @@ function parseMap(raw: string): Record<string, string> | undefined {
     return out;
 }
 
-const stores = new WeakMap<Session, DraftStore>();
+export const peopleDraftStores = new WeakMap<Session, DraftStore>();
 
-/** The chat composer and its entry points share in-memory drafts for this session. */
-export function sessionDrafts(session: Session | undefined, fresh = false): DraftStore {
-    if (!session) return NOOP;
-    let store = stores.get(session);
-    if (!store || fresh) {
-        store = makeDraftStore(session);
-        stores.set(session, store);
-    }
-    return store;
-}
-
-export function makeDraftStore(session: Session | undefined): DraftStore {
+export function makeDraftStore(session: Session | undefined, shareWithPeopleChat = false): DraftStore {
     if (!session) return NOOP;
     const namespace = `${encodeURIComponent(session.serverUrl)}:${session.userId}`;
     const legacyKey = `matron:draft:v1:${namespace}`;
@@ -241,7 +230,7 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
 
     migrateLegacy();
 
-    return {
+    const store: DraftStore = {
         read(convoId) {
             const editedAt = itemEditedAt.get(convoId);
             if (editedAt !== undefined && editedAt <= Date.now() - ITEM_DRAFT_TTL) {
@@ -316,4 +305,6 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
             return durabilityByConvo.get(convoId) ?? "ok";
         },
     };
+    if (shareWithPeopleChat) peopleDraftStores.set(session, store);
+    return store;
 }

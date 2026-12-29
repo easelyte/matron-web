@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
  * preview, and other files download.
  */
 
+import { PeopleChatQuote } from "../people-chat-quotes";
 import React, { useEffect, useMemo, useState } from "react";
 
 import { deferred } from "../lazy";
@@ -421,6 +422,7 @@ export function InlineBody({
     label,
     onTrackerLink,
     proseClassName = "mj_TrackerProse",
+    peopleInvite = false,
 }: {
     client: MatronJournalClient;
     body: string;
@@ -428,8 +430,28 @@ export function InlineBody({
     label: string;
     onTrackerLink: TrackerLinkHandler;
     proseClassName?: string;
+    peopleInvite?: boolean;
 }): React.ReactElement | null {
     const { segments, trailing } = useMemo(() => splitInlineAttachments(body, attachments), [body, attachments]);
+    if (peopleInvite)
+        return (
+            <div className={proseClassName}>
+                {body
+                    .split(/((?:^>[^\n]*(?:\n|$))+)/m)
+                    .map((text, index) =>
+                        text.startsWith(">") ? (
+                            <PeopleChatQuote key={index} body={text.trimEnd()} />
+                        ) : text.trim() ? (
+                            <MarkdownBody
+                                key={index}
+                                text={text}
+                                label={`${label}-${index}`}
+                                onTrackerLink={onTrackerLink}
+                            />
+                        ) : null,
+                    )}
+            </div>
+        );
     if (segments.length === 0 && trailing.length === 0) return null;
     return (
         <>

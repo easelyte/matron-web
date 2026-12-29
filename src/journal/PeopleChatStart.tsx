@@ -8,28 +8,36 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { JournalApi, JournalApiError } from "./api";
 import type { MatronJournalClient } from "./client";
-import { sessionDrafts } from "./composer-drafts";
 import { contactName, sortContacts, type Contact } from "./contacts";
 import { DeviceSheet } from "./DevicesSettings";
 import { PromptPeopleGlyph } from "./icons";
 import { PillButton, PopoverMenu } from "./new/primitives/primitives";
 import { PrototypeIcon } from "./new/prototype-icon";
-import { checkPeopleChatText, firstMessageDraftEvents, peerOf } from "./people-chat-model";
+import {
+    checkPeopleChatText,
+    cleanPeopleChatText,
+    firstMessageDraftEvents,
+    peerOf,
+    sessionDrafts,
+} from "./people-chat-model";
 import { Portrait } from "./people-portrait";
-import type { PeopleChat } from "./types";
+import type { PeopleChat, Session } from "./types";
+import { useMinuteClock } from "./use-minute-clock";
 import "./people-chat.pcss";
 
 export function PeopleNewMenu({
     anchor,
+    client,
     close,
     agent,
-    person,
 }: {
     anchor: React.RefObject<HTMLButtonElement | null>;
+    client: MatronJournalClient;
     close: () => void;
     agent: () => void;
-    person: () => void;
 }) {
+    const [picking, setPicking] = useState(false);
+    if (picking) return <PeopleChatStart client={client} close={close} />;
     const rect = anchor.current?.getBoundingClientRect();
     if (!rect) return null;
     return (
@@ -38,6 +46,7 @@ export function PeopleNewMenu({
             align="end"
             anchor={anchor}
             variant="glass"
+            className="mj_PeopleNewMenu"
             heading="New"
             label="New chat"
             onClose={(reason) => {
@@ -47,10 +56,61 @@ export function PeopleNewMenu({
             }}
             items={[
                 { label: "Chat with an agent", icon: <PrototypeIcon name="agentRoom" />, onSelect: agent },
-                { label: "Chat with a person…", icon: <PromptPeopleGlyph />, onSelect: person },
+                { label: "Chat with a person…", icon: <PromptPeopleGlyph />, onSelect: () => setPicking(true) },
             ]}
         />
     );
+}
+
+const attemptedStarts = new Map<string, { body: string; id: string }>();
+type Cooldown = { until?: number; message: string };
+const contactCooldowns = new WeakMap<Session, Map<string, Cooldown>>();
+
+function startAttemptKey(session: Session, contact: Contact): string {
+    return `matron:people-start:${encodeURIComponent(session.serverUrl)}:${session.userId}:${session.deviceId}:${encodeURIComponent(contact.id)}`;
+}
+
+function firstMessageId(key: string, body: string): string {
+    let saved = attemptedStarts.get(key);
+    try {
+        saved ??= JSON.parse(localStorage.getItem(key) ?? "null") ?? undefined;
+    } catch {
+        // The in-memory attempt still covers retries in this page.
+    }
+    if (saved?.body === body && typeof saved.id === "string") return saved.id;
+    const id = crypto.randomUUID();
+    attemptedStarts.set(key, { body, id });
+    try {
+        localStorage.setItem(key, JSON.stringify({ body, id }));
+    } catch {
+        // The in-memory copy stays available.
+    }
+    return id;
+}
+
+function clearFirstMessageId(key: string, id: string): void {
+    if (attemptedStarts.get(key)?.id === id) attemptedStarts.delete(key);
+    try {
+        if (JSON.parse(localStorage.getItem(key) ?? "null")?.id === id) localStorage.removeItem(key);
+    } catch {
+        // A retained id can still be deduplicated.
+    }
+}
+
+async function latestOwnMessage(api: JournalApi, session: Session, convoId: string): Promise<string | undefined> {
+    const limit = 80;
+    let before: number | undefined;
+    for (;;) {
+        const { events } = await api.messages(convoId, before, limit);
+        const own = events
+            .filter((event) => event.type === "text" && event.sender === `user:${session.username}`)
+            .sort((a, b) => b.seq - a.seq)[0];
+        if (own) return typeof own.payload.body === "string" ? own.payload.body : undefined;
+        if (events.length < limit) return;
+        const oldest = Math.min(...events.map((event) => event.seq));
+        if (before !== undefined && oldest >= before) return;
+        before = oldest;
+    }
 }
 
 export function startError(error: unknown, contact: Contact): string {
@@ -87,6 +147,13 @@ export function PeopleChatStart({
     const [attempt, setAttempt] = useState(0);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
+    const [refusal, setRefusal] = useState<{ contact: string; cooldown: Cooldown }>();
+    const cooldown =
+        contact &&
+        ((refusal?.contact === contact.id ? refusal?.cooldown : undefined) ??
+            (session && contactCooldowns.get(session)?.get(contact.id)));
+    const now = useMinuteClock(cooldown?.until ? undefined : 0);
+    const coolingDown = !!cooldown && (cooldown.until === undefined || cooldown.until > now);
     const pending = useRef(false);
     const drafts = sessionDrafts(session);
     const keyOf = (row: Contact): string => `people-invite:${row.id}`;
@@ -141,7 +208,7 @@ export function PeopleChatStart({
     }
 
     async function start(): Promise<void> {
-        if (!session || !contact || !online || pending.current || !state.peopleChatEnabled) return;
+        if (!session || !contact || !online || pending.current || coolingDown || !state.peopleChatEnabled) return;
         const submitted = body.trim();
         const invalid = submitted ? checkPeopleChatText(body) : undefined;
         if (invalid) {
@@ -152,32 +219,77 @@ export function PeopleChatStart({
         setBusy(true);
         setError(undefined);
         try {
+            const api = new JournalApi(session.serverUrl, session.token);
             let chat = liveChat(contact);
-            let created = false;
-            if (!chat) {
-                const api = new JournalApi(session.serverUrl, session.token);
+            const attemptKey = startAttemptKey(session, contact);
+            const localId = submitted ? firstMessageId(attemptKey, body) : undefined;
+            let firstMessage: "posted" | "not_posted" | undefined;
+            if (!chat || submitted) {
                 const res = await api.request("/people-chats", {
                     method: "POST",
-                    body: { contact: contact.id, ...(submitted && { body }) },
+                    body: {
+                        contact: contact.id,
+                        ...(submitted && { body, local_id: localId }),
+                    },
                 });
-                chat = (JSON.parse(new TextDecoder().decode(res.body)) as { people_chat?: PeopleChat }).people_chat;
-                created = res.status === 201;
+                const result = JSON.parse(new TextDecoder().decode(res.body)) as {
+                    people_chat?: PeopleChat;
+                    first_message?: "posted" | "not_posted";
+                };
+                chat = result.people_chat;
+                firstMessage = result.first_message;
             }
             if (!chat?.convo_id) throw new Error("Missing people chat in response");
+            const convoId = chat.convo_id;
+            let preserve = !!submitted && firstMessage !== "posted";
+            if (preserve && firstMessage === undefined) {
+                // Older journals do not return a receipt. A failed history read leaves the draft recoverable.
+                const newest = await latestOwnMessage(api, session, convoId).catch(() => undefined);
+                preserve = newest === undefined || cleanPeopleChatText(newest) !== cleanPeopleChatText(body);
+            }
             if (client.getSnapshot().session !== session) return;
 
-            if (!created && submitted) {
-                // A 200 can return an existing chat without appending the first message.
-                // Keep the text alongside any draft already in that chat.
-                const prior = drafts.read(chat.convo_id).text;
-                drafts.setDraft(chat.convo_id, prior && prior !== body ? `${prior}\n\n${body}` : body);
-                drafts.persist(chat.convo_id);
-                firstMessageDraftEvents(session).dispatchEvent(new Event(chat.convo_id));
+            if (preserve) {
+                const prior = drafts.read(convoId).text;
+                drafts.setDraft(
+                    convoId,
+                    prior && prior !== body
+                        ? `${prior}
+
+${body}`
+                        : body,
+                );
+                drafts.persist(convoId);
+                firstMessageDraftEvents(session).dispatchEvent(new Event(convoId));
             }
-            if (created || drafts.durability(chat.convo_id) === "ok") drafts.clear(keyOf(contact), body);
+            if (!preserve || drafts.durability(convoId) === "ok") {
+                drafts.clear(keyOf(contact), body);
+                if (localId) clearFirstMessageId(attemptKey, localId);
+            }
             openChat(chat);
         } catch (failure) {
-            if (client.getSnapshot().session === session) setError(startError(failure, contact));
+            if (client.getSnapshot().session === session) {
+                const message = startError(failure, contact);
+                if (
+                    failure instanceof JournalApiError &&
+                    failure.status === 409 &&
+                    failure.body?.detail === "cooldown"
+                ) {
+                    const until = failure.body.retry_at;
+                    const cooldown = {
+                        until: typeof until === "number" && Number.isFinite(until) ? until : undefined,
+                        message,
+                    };
+                    if (cooldown.until !== undefined) {
+                        let map = contactCooldowns.get(session);
+                        if (!map) contactCooldowns.set(session, (map = new Map()));
+                        map.set(contact.id, cooldown);
+                    }
+                    setRefusal({ contact: contact.id, cooldown });
+                } else {
+                    setError(message);
+                }
+            }
         } finally {
             pending.current = false;
             setBusy(false);
@@ -221,7 +333,7 @@ export function PeopleChatStart({
                             }}
                         />
                     </label>
-                    {error && <p role="alert">{error}</p>}
+                    {(coolingDown || error) && <p role="alert">{coolingDown ? cooldown.message : error}</p>}
                     <div className="mj_PeopleBanner_actions">
                         {!initial && (
                             <PillButton
@@ -235,7 +347,7 @@ export function PeopleChatStart({
                                 Back
                             </PillButton>
                         )}
-                        <PillButton disabled={!online || busy} type="submit">
+                        <PillButton disabled={!online || busy || coolingDown} type="submit">
                             {busy ? "Opening…" : body.trim() && !liveChat(contact) ? "Send and open chat" : "Open chat"}
                         </PillButton>
                     </div>

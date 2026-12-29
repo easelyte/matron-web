@@ -87,3 +87,37 @@ export function mentionQuery(
     if (mentions.some((span) => span.start <= start && start < span.start + span.len)) return;
     return { start, text: match[1] };
 }
+
+export function completePeopleMentions(
+    text: string,
+    mentions: PeopleMention[],
+    agent: { name: string; ref: string } | undefined,
+): PeopleMention[] {
+    const body = text.trim();
+    const explicit = trimMentions(text, mentions);
+    if (!agent?.name || explicit.length === 8) return explicit;
+
+    const name = agent.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(
+        `(?<![\\p{L}\\p{M}\\p{N}_@./%+~#&?=-])@${name}(?![\\p{L}\\p{M}\\p{N}_@/]|[.+-][\\p{L}\\p{M}\\p{N}])`,
+        "giu",
+    );
+    const links = [
+        ...body.matchAll(
+            /!?\[[^\]\n]*\]\([^\n)]*\)|(?:\b[a-z][a-z\d+.-]*:\/\/|\b(?:https?|ftp|mailto|tel|sms|matron|file|data):|\bwww\.)[^\s<>]+/giu,
+        ),
+    ];
+    const inferred: PeopleMention[] = [];
+    for (const match of body.matchAll(pattern)) {
+        const start = match.index;
+        const len = match[0].length;
+        if (
+            explicit.some((span) => span.start < start + len && start < span.start + span.len) ||
+            links.some((link) => link.index < start + len && start < link.index + link[0].length)
+        )
+            continue;
+        inferred.push({ kind: "agent", ref: agent.ref, start, len });
+        if (explicit.length + inferred.length === 8) break;
+    }
+    return [...explicit, ...inferred].sort((a, b) => a.start - b.start);
+}

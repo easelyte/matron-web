@@ -75,6 +75,10 @@ export function awaitsSeen(item: Pick<TrackerItem, "kind" | "state">): boolean {
 }
 
 /** The label the journal puts on every consent request's item (journal `CONSENT_LABEL`). */
+export function isPeopleChatConsent(kind: string | null | undefined): boolean {
+    return kind === "people_chat" || kind === "people_chat_card";
+}
+
 export const CONSENT_LABEL = "consent";
 // The answers a For you row may offer in place: each is final in one tap. A request whose buttons
 // need more (a hand-over's "Pick a box" opens a picker) is answered from its item instead.

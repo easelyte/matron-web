@@ -490,6 +490,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_PeopleAgentCard {
     display: grid;
+    margin-block-start: var(--matron-space-3);
     gap: var(--matron-space-3);
     padding: var(--matron-space-6);
     border: var(--matron-border-hair) solid var(--matron-line-default);
@@ -503,4 +504,21 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_PeopleAgentCard :is(p, blockquote) {
     margin: 0;
+}
+
+[data-look="new"].mn_Menu.mj_PeopleNewMenu {
+    width: min(var(--matron-width-menu-comfortable), calc(100vw - 2 * var(--matron-space-4)));
+}
+
+[data-look="new"].mj_PeopleNewMenu .mn_Menu_caption {
+    padding: var(--matron-space-2) var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-meta);
+    text-transform: uppercase;
+}
+
+[data-look="new"].mj_PeopleNewMenu .mn_Menu_label {
+    white-space: nowrap;
 }

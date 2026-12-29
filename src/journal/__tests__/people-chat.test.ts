@@ -98,7 +98,7 @@ test("hello enables the capability and a later welcome can turn it off", async (
     const ready = client as unknown as { handleReady(frame: JournalControlFrame): Promise<void> };
     const hello = { kind: "control", op: "hello_ok" } as const;
     await ready.handleReady(hello);
-    expect(client.getSnapshot().peopleChatEnabled).toBeUndefined();
+    expect(client.getSnapshot().peopleChatEnabled).toBe(false);
     await ready.handleReady({ ...hello, features: { people_chat: 1 } });
     expect(client.getSnapshot().peopleChatEnabled).toBe(true);
     await ready.handleReady(hello);

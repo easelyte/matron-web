@@ -7,10 +7,6 @@ Please see LICENSE files in the repository root for full details.
 
 export const ASK_COORDINATOR = "Ask my Coordinator about this";
 
-export function isPeopleChatConsent(kind: string | null | undefined): boolean {
-    return kind === "people_chat" || kind === "people_chat_card";
-}
-
 export function unquotePeopleText(body: string): string {
     return body
         .split("\n")

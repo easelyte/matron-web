@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { SHELL_PHONE_MAX, useWindowAtMost } from "./new/shell/shell-layout";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { PeopleActivity, PeopleChatPanel } from "./PeopleChatPanel";
@@ -25,7 +26,6 @@ import { PillButton } from "./new/primitives/primitives";
 import { rowPreviewText } from "./plain-text";
 import {
     agentName,
-    checkPeopleChatText,
     expiredPeopleInvite,
     firstMessageDraftEvents,
     foldsNotice,
@@ -43,14 +43,12 @@ import "./people-chat.pcss";
 type Action = "open" | "not_now" | "block" | "retry" | "end";
 
 export interface PeopleTimeline {
-    chat: PeopleChat;
-    closedCards: ReadonlySet<unknown>;
     emptyLabel?: string;
     visible: (event: JournalEvent) => boolean;
     folds: typeof foldsNotice;
     announce: (event: JournalEvent) => string | undefined;
-    Row: typeof PeopleMessage;
-    PendingRow: typeof PeoplePendingRow;
+    row(event: JournalEvent, key: string): React.ReactNode;
+    pending(message: PendingMessage, key: string): React.ReactNode;
     Updates: typeof Updates;
 }
 
@@ -58,10 +56,10 @@ export interface PeopleComposer {
     label: string;
     hint: string;
     chat: PeopleChat;
-    Picker?: typeof PeopleMentionPicker;
+    Picker: typeof PeopleMentionPicker;
+    refused?: PendingMessage;
     disabledReason?: string;
     sendBlocked: boolean;
-    validate: typeof checkPeopleChatText;
 }
 
 export function PeopleSection({
@@ -338,11 +336,12 @@ export function PeopleScreen({
     const peer = peerOf(current);
     const online = state.connection === "online";
     const disconnected = useConnectionWarning(state.connection);
-    const off = state.peopleChatEnabled === false || (online && !state.peopleChatEnabled);
+    const available = state.peopleChatEnabled === true;
+    const off = state.peopleChatEnabled === false;
     const invited = current.state === "invited";
     const retry = current.state === "not_delivered" || (current.state === "open" && current.undelivered);
     const ended = current.state === "ended";
-    const enabled = online && !off && !failure?.readOnly;
+    const enabled = online && available && !failure?.readOnly;
     const session = state.session;
     useEffect(() => {
         if (!session) return;
@@ -450,7 +449,8 @@ export function PeopleScreen({
                   : undefined;
     const label = `Message ${peer.name}`;
     const mine = current.agents.find((agent) => agent.mine);
-    const hint = mine ? `${label} · type @ to ask ${agentName(mine)}` : label;
+    const phone = useWindowAtMost(SHELL_PHONE_MAX);
+    const hint = mine && !phone ? `${label} · type @ to ask ${agentName(mine)}` : label;
     const panelProps = {
         chat: current,
         enabled: enabled && !busy,
@@ -478,12 +478,10 @@ export function PeopleScreen({
     );
     const timeline = useMemo<PeopleTimeline>(
         () => ({
-            chat: current,
-            closedCards,
             emptyLabel: current.state === "open" ? "No messages yet." : undefined,
             visible: (event) =>
                 (visible(event) && !(invited && noticeKind(event) === "chat.invited")) ||
-                (!off && isPeopleCardMarker(event) && event.payload.action === "created"),
+                (available && isPeopleCardMarker(event) && event.payload.action === "created"),
             folds: foldsNotice,
             announce: (event) => {
                 if (foldsNotice(event) || typeof event.payload.body !== "string") return;
@@ -491,11 +489,20 @@ export function PeopleScreen({
                 const author = messageAuthor(current, event);
                 return `${author.label}${author.badge ? ` · ${author.badge}` : ""}: ${event.payload.body}`;
             },
-            Row: PeopleMessage,
-            PendingRow: PeoplePendingRow,
+            row: (event, key) => (
+                <PeopleMessage
+                    key={key}
+                    chat={current}
+                    client={client}
+                    online={online}
+                    closed={closedCards.has(event.payload.item_id)}
+                    event={event}
+                />
+            ),
+            pending: (message, key) => <PeoplePendingRow key={key} client={client} message={message} />,
             Updates,
         }),
-        [current, invited, off, closedCards],
+        [current, invited, available, closedCards, client, online],
     );
 
     const chatContent = render(
@@ -518,7 +525,7 @@ export function PeopleScreen({
                     collapse={{ titleCollapsed: false, usageCollapsed: false }}
                     avatar={<Portrait name={peer.name} starter={current.role === "invitee"} />}
                     persistentControls={
-                        !off && (
+                        available && (
                             <>
                                 <button
                                     className="mj_IconButton mj_PeopleDetailsDesktop"
@@ -587,21 +594,26 @@ export function PeopleScreen({
             label,
             hint,
             chat: current,
-            Picker: off ? undefined : PeopleMentionPicker,
+            Picker: PeopleMentionPicker,
+            refused: state.pendingMessages.find(
+                (message) =>
+                    message.convoId === current.convo_id &&
+                    message.peopleDeviceId !== undefined &&
+                    message.errorMessage,
+            ),
             disabledReason,
-            sendBlocked: !online,
-            validate: checkPeopleChatText,
+            sendBlocked: !online || !available,
         },
     );
     return (
-        <div className="mj_PeopleLayout" data-panel={!off && desktopOpen ? "" : undefined}>
+        <div className="mj_PeopleLayout" data-panel={available && desktopOpen ? "" : undefined}>
             {chatContent}
-            {!off && desktopOpen && (
+            {available && desktopOpen && (
                 <aside className="mj_PeoplePanel" aria-label="Chat details">
                     <PeopleChatPanel {...panelProps} />
                 </aside>
             )}
-            {!off && detailsOpen && !confirm && !activity && (
+            {available && detailsOpen && !confirm && !activity && (
                 <DeviceSheet
                     id="mj-people-details"
                     title="Chat details"
@@ -613,11 +625,12 @@ export function PeopleScreen({
                     <PeopleChatPanel {...panelProps} />
                 </DeviceSheet>
             )}
-            {!off && activity && session && (
+            {available && activity && session && (
                 <PeopleActivity {...activity} session={session} close={() => setActivity(undefined)} />
             )}
-            {!off && confirm && (
+            {available && confirm && (
                 <DeviceSheet
+                    look="new"
                     id="mj-people-block-title"
                     title={confirm === "block" ? `Block ${peer.name}?` : "End chat?"}
                     role="alertdialog"
@@ -635,7 +648,12 @@ export function PeopleScreen({
                         <button type="button" data-autofocus disabled={!!busy} onClick={() => setConfirm(undefined)}>
                             Cancel
                         </button>
-                        <button type="button" disabled={!!busy} onClick={() => void act(confirm)}>
+                        <button
+                            type="button"
+                            className="mj_DeviceSheet_destructive"
+                            disabled={!!busy}
+                            onClick={() => void act(confirm)}
+                        >
                             {confirm === "block" ? `Block ${peer.name}` : "End chat"}
                         </button>
                     </div>
