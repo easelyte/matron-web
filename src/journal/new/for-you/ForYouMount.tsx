@@ -27,6 +27,7 @@ export { itemLink } from "../../link-path";
 import { itemLink } from "../../link-path";
 import { itemOwnerChat } from "../../tracker/item-context";
 import type { ShareCard } from "../docs/share-api";
+import { partialShares, useShareList } from "../docs/share-list";
 import type { SharedTarget } from "../docs/SharedDocument";
 
 const ShareCardRow = lazy(() => import("../docs/ShareCardRow"));
@@ -220,6 +221,19 @@ export function ForYouMount({
         () => (inbox ?? []).map((item) => withOwnerChat(item, fromTrackerItem(item, names, threadOf(item)))),
         [inbox, names, threadOf, withOwnerChat],
     );
+    const shareItems = useMemo(
+        () =>
+            new Map(
+                inbox?.filter((item) => item.consent === "doc_share").map((item) => [item.id, item.origin_convo_id]),
+            ),
+        [inbox],
+    );
+    const cards = useShareList(
+        client,
+        sharing,
+        "cards",
+        (frame) => frame.kind === "journal" && frame.type === "item" && frame.payload.consent === "doc_share",
+    );
     const doneItems = useMemo(
         () =>
             done
@@ -344,6 +358,7 @@ export function ForYouMount({
         ...(inbox !== undefined && state.inboxError
             ? [{ text: "Couldn't refresh the inbox, so it may be out of date.", retry: reload }]
             : []),
+        ...(sharing && cards.incomplete ? [{ text: partialShares, retry: cards.refresh }] : []),
         ...(state.inboxTruncated
             ? [{ text: "Showing a partial inbox — too many open items to load them all. Some rows may be missing." }]
             : []),
@@ -361,6 +376,8 @@ export function ForYouMount({
                                       client={client}
                                       account={sharing}
                                       id={id}
+                                      conversationId={shareItems.get(id)}
+                                      cached={cards.rows?.get(id)}
                                       time={time}
                                       onOpen={openShare}
                                   />

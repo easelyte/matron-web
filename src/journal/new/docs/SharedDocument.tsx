@@ -23,6 +23,7 @@ export interface SharedTarget {
     docId?: string;
     threadId?: string;
     card?: ShareCard;
+    ownerName?: string;
 }
 
 export default function SharedDocument({
@@ -85,7 +86,7 @@ export default function SharedDocument({
     }, [docId, archive, value, shareId]);
     const authorized = !!value && (!("thread_share_id" in value) || value.thread_share_id === shareId);
     useLayoutEffect(() => {
-        if (!card?.unread || !authorized) return;
+        if (!card?.unread || !(authorized || view.state.paused || view.state.failed)) return;
         const request = new AbortController();
         void view
             .api(cardsRoot + "/" + encodeURIComponent(card.id), {
@@ -100,9 +101,10 @@ export default function SharedDocument({
                 () => undefined,
             );
         return () => request.abort();
-    }, [card, authorized, view.api, client]);
+    }, [card, authorized, view.state.paused, view.state.failed, view.api, client]);
     const owner = value && "share" in value ? value : undefined;
     const received = value && "owner_label" in value ? value : undefined;
+    const ownerName = target.ownerName ?? received?.owner_label;
     const title = authorized && value ? value.title : "Shared document";
     return (
         <Sheet
@@ -114,7 +116,7 @@ export default function SharedDocument({
                 authorized &&
                 (received ? (
                     <p className="mn_DocShare_from">
-                        From <strong>{received.owner_label}</strong> · can comment
+                        From <strong>{ownerName}</strong> · can comment
                     </p>
                 ) : (
                     owner?.share && (
@@ -162,10 +164,7 @@ export default function SharedDocument({
                     writable={!!received || owner?.share?.share_id === shareId}
                     received={!!received}
                     fullPage
-                    other={
-                        received?.owner_label ??
-                        (owner?.share?.share_id === shareId ? owner.share.recipient_label : "Contact")
-                    }
+                    other={ownerName ?? (owner?.share?.share_id === shareId ? owner.share.recipient_label : "Contact")}
                     refresh={view.refresh}
                     onPaused={received ? view.pause : undefined}
                     header={

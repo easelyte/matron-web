@@ -12,8 +12,7 @@ import { formatClockTime } from "../../date-format";
 import { FileIcon } from "../../icons";
 import type { Session } from "../../types";
 import { Sheet } from "../primitives/primitives";
-import { sharedRoot, type SharedSummary } from "./share-api";
-import { shareRevision, useShareView } from "./share-view";
+import { partialShares, useShareList } from "./share-list";
 import "./docs-share.pcss";
 
 const SharedDocument = lazy(() => import("./SharedDocument"));
@@ -32,37 +31,25 @@ export default function PersonShares({
     onChat?: () => void;
 }) {
     const [selected, select] = useState<string>();
-    const { state, refresh } = useShareView<SharedSummary[]>(client, account, sharedRoot, {
-        async load(api, signal) {
-            const shares: SharedSummary[] = [];
-            let cursor: string | null = null;
-            do {
-                const page: { shares: SharedSummary[]; next_cursor: string | null } = await api(
-                    sharedRoot + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
-                    { signal },
-                );
-                shares.push(...page.shares);
-                cursor = page.next_cursor;
-            } while (cursor && !signal.aborted);
-            return shares;
-        },
-        invalidate: (_, frame) => frame.op === "ended",
-    });
+    const { state, refresh, rows, incomplete } = useShareList(client, account, "shares");
     const address = (isRemoteContact(contact) ? contact.address : contact.peer_user).toLowerCase();
-    const shares = (state.value ?? []).filter(
-        (row) => row.owner_label.toLowerCase() === address && !shareRevision(account, row.share_id)?.ended,
-    );
+    const shares = [...(rows?.values() ?? [])].filter((row) => row.owner_label.toLowerCase() === address);
+    const name = contactName(contact);
     return (
         <>
-            <Sheet
-                className="mn_DocShare_picker mn_DocShare_contactPicker"
-                confirmation
-                title={contactName(contact)}
-                onClose={close}
-            >
+            <Sheet className="mn_DocShare_picker mn_DocShare_contactPicker" confirmation title={name} onClose={close}>
                 <section aria-label="Shared with you">
                     <h3>Shared with you</h3>
-                    {state.stale && <p role="status">Not up to date</p>}
+                    {incomplete ? (
+                        <p role="status">
+                            <small>{partialShares}</small>{" "}
+                            <button type="button" className="mn_DocsAction" onClick={refresh}>
+                                Retry
+                            </button>
+                        </p>
+                    ) : (
+                        state.stale && <p role="status">Not up to date</p>
+                    )}
                     {state.failed && (
                         <button type="button" className="mn_DocsAction" onClick={refresh}>
                             Retry
@@ -88,7 +75,7 @@ export default function PersonShares({
                                 </span>
                             </button>
                         ))}
-                        {state.value && !shares.length && <p>No shared documents.</p>}
+                        {state.value && !incomplete && !shares.length && <p>No shared documents.</p>}
                         {!state.value && !state.failed && <p role="status">Loading shared documents…</p>}
                     </div>
                 </section>
@@ -98,7 +85,7 @@ export default function PersonShares({
                     <SharedDocument
                         client={client}
                         account={account}
-                        target={{ shareId: selected }}
+                        target={{ shareId: selected, ownerName: name }}
                         close={() => select(undefined)}
                         onChat={() => {
                             close();

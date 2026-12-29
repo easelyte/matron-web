@@ -183,6 +183,8 @@ export function installDocsShare(client: MatronJournalClient, account: Session, 
             live("ended");
             return empty();
         }
+        if (path === "/docs/share-cards")
+            return json({ cards: shared ? [{ ...alert, unread: !seen }] : [], next_cursor: null });
         if (path === cardPath) {
             if (!shared) return missing();
             if (method === "PATCH") {

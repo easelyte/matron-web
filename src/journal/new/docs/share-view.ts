@@ -96,6 +96,15 @@ type Policy<T> = {
     onEnd?: () => void;
     load?: (api: ShareApi, signal: AbortSignal) => Promise<T>;
     invalidate?: (value: T, frame: DocsShareFrame) => boolean;
+    removeEnded?: (value: T, shareId: string) => T;
+};
+
+type ShareView<T> = {
+    state: ReturnType<ShareRead<T>["snapshot"]>;
+    api: ShareApi;
+    refresh: () => void;
+    pause: () => void;
+    clear: () => void;
 };
 
 export function useShareView<T>(
@@ -103,8 +112,20 @@ export function useShareView<T>(
     account: Session,
     path: string | undefined,
     policy?: Policy<T>,
+): ShareView<T>;
+export function useShareView<T>(
+    client: MatronJournalClient,
+    account: Session | undefined,
+    path: string | undefined,
+    policy?: Policy<T>,
+): Omit<ShareView<T>, "api">;
+export function useShareView<T>(
+    client: MatronJournalClient,
+    account: Session | undefined,
+    path: string | undefined,
+    policy?: Policy<T>,
 ) {
-    const api = useMemo(() => shareApi(account), [account]);
+    const api = useMemo(() => account && shareApi(account), [account]);
     const read = useRef<ShareRead<T> | undefined>(undefined);
     const rules = useRef(policy);
     rules.current = policy;
@@ -116,7 +137,7 @@ export function useShareView<T>(
     }>();
     useLayoutEffect(() => {
         setResult(undefined);
-        if (!path) return;
+        if (!path || !api || !account) return;
         const revisionOf = (value: T) => (shareId ? ((value as { revision?: number }).revision ?? 0) : 0);
         const reader = new ShareRead(
             (signal) => rules.current?.load?.(api, signal) ?? api<T>(path, { signal }),
@@ -136,7 +157,10 @@ export function useShareView<T>(
                 if (docId && docId !== frame.doc_id) return;
                 if (frame.op === "ended" && shareId) return reader.close(true);
                 // The owner retains archives; re-read to enter the read-only view.
-                const value = reader.snapshot().value;
+                const snapshot = reader.snapshot();
+                const value = snapshot.value;
+                if (frame.op === "ended" && value && rules.current?.removeEnded)
+                    reader.invalidate({ ...snapshot, value: rules.current.removeEnded(value, frame.share_id) });
                 if ((frame.op === "ended" && docId) || (value && rules.current?.invalidate?.(value, frame)))
                     reader.invalidate({});
             }
@@ -163,7 +187,7 @@ export function useShareView<T>(
         };
     }, [client, account, api, path, shareId, docId]);
     return {
-        state: result?.account === account && result.path === path ? result.state : {},
+        state: result && result.account === account && result.path === path ? result.state : {},
         api,
         refresh: () => read.current?.refresh(),
         pause: () => read.current?.invalidate({ paused: true }),

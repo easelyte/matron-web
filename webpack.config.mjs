@@ -163,7 +163,7 @@ export default (_environment, arguments_) => {
                     // readers. Keep their common modules and styles out of the entry.
                     docsShareCommon: {
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:SharedDocument\.tsx|share-(?:api|read|view)\.ts|docs-(?:panel|share)\.pcss)$/,
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|share-(?:api|list|read|view|write)\.ts|docs-(?:panel|share)\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 25,

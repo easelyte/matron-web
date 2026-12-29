@@ -11,6 +11,10 @@ import { JournalApi, JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import { addCommentQuote } from "../new/docs/comment-quote";
 import DocsPanel from "../new/docs/panel";
+import PersonShares from "../new/docs/PersonShares";
+import ShareCardRow from "../new/docs/ShareCardRow";
+import { ForYouMount } from "../new/for-you/ForYouMount";
+import type { Contact } from "../contacts";
 import SharedDocument from "../new/docs/SharedDocument";
 import SharePicker from "../new/docs/SharePicker";
 import type { ChatDocs } from "../new/docs/context";
@@ -18,7 +22,7 @@ import { shareApi } from "../new/docs/share-api";
 import * as ui from "../new/docs/entrances";
 import { quotesFor, resetQuotesForTests } from "../quote-lists";
 import { quoteDraftKey } from "../quote-reply";
-import type { ClientState, Session } from "../types";
+import type { ClientState, Session, TrackerItem } from "../types";
 
 let account: Session = {
     serverUrl: "https://example.test",
@@ -577,4 +581,171 @@ it("reuses the share request key when an answer is lost", async () => {
     await click("Share");
     await click("Retry");
     expect(sent[1]).toEqual(sent[0]);
+});
+
+const localContact: Contact = { id: "local", address: "alice", peer_user: "alice", state: "active" };
+const remoteContact: Contact = {
+    ...localContact,
+    id: "remote",
+    address: "alice@other.example",
+    peer_journal: "other.example",
+    display_name: "Alice Example",
+};
+const localSummary = { ...received, share_id: "local-doc", title: "Local plan", owner_label: "alice" };
+const remoteSummary = { ...received, share_id: "remote-doc", title: "Remote plan", owner_label: "alice@other.example" };
+const sharedList = "/docs/shared-with-me";
+const cardsPath = "/docs/share-cards";
+const partialNotice = "Some documents couldn't be loaded";
+
+it("keeps known shared documents through an incomplete refresh with an empty page", async () => {
+    let partial = false;
+    const paths: string[] = [];
+    route = (path) => {
+        paths.push(path);
+        if (!partial) return { shares: [localSummary], next_cursor: null };
+        if (path === sharedList) return { shares: [], incomplete: true, next_cursor: "more" };
+        return { shares: [{ ...localSummary, share_id: "later", title: "Later plan" }], next_cursor: null };
+    };
+    await act(async () =>
+        root.render(
+            <PersonShares client={client()} account={account} contact={localContact} close={() => undefined} />,
+        ),
+    );
+    expect(button(/Local plan/)).toBeDefined();
+    partial = true;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(paths).toContain(sharedList + "?cursor=more");
+    expect(button(/Later plan/)).toBeDefined();
+    expect(button(/Local plan/)).toBeDefined();
+    expect(document.body.textContent).toContain(partialNotice);
+    expect(button("Retry")).toBeDefined();
+    partial = false;
+    await click("Retry");
+    expect(button(/Later plan/)).toBeUndefined();
+    expect(document.body.textContent).not.toContain(partialNotice);
+});
+
+it.each([
+    [localContact, localSummary, remoteSummary],
+    [remoteContact, remoteSummary, localSummary],
+])(
+    "matches a contact’s exact address and carries its display name into the reader (%s)",
+    async (contact, expected, other) => {
+        const app = client();
+        route = (path) =>
+            path === sharedList ? { shares: [localSummary, remoteSummary], next_cursor: null } : expected;
+        await act(async () =>
+            root.render(<PersonShares client={app} account={account} contact={contact} close={() => undefined} />),
+        );
+        expect(button(new RegExp(other.title))).toBeUndefined();
+        await click(new RegExp(expected.title));
+        await wait(50);
+        expect(document.querySelector(".mn_DocShare_from")?.textContent).toContain(contact.display_name ?? "alice");
+    },
+);
+
+const noticeCard = (id: string, title: string) => ({
+    id,
+    title,
+    share_id: id + "-share",
+    thread_id: thread.id,
+    alert_revision: 3,
+    unread: true,
+});
+const oldCard = noticeCard("old-card", "Alice commented on the first plan");
+const newCard = noticeCard("new-card", "Bob commented on the second plan");
+function trackerCard(id: string, num: number): TrackerItem {
+    return {
+        id,
+        num,
+        title: "New comment on a shared document",
+        kind: "notice",
+        consent: "doc_share",
+        state: "open",
+        awaiting: "user",
+        created_at: 1,
+        updated_at: 1,
+        origin_convo_id: "people",
+        comment_count: 0,
+        labels: [],
+        body: "",
+        resolution: null,
+        rank: num,
+        links: [],
+        supersedes: null,
+        created_by: "agent",
+        closed_at: null,
+        mission_id: null,
+        mission_num: null,
+        last_comment_at: null,
+        attachments: [],
+        has_image: false,
+    };
+}
+
+it("keeps counted cards and shows one notice after an incomplete card list refresh", async () => {
+    const app = client();
+    jest.spyOn(app, "loadInbox").mockResolvedValue(undefined);
+    jest.spyOn(app, "loadApprovalKeys").mockResolvedValue(undefined);
+    const state = { ...app.getSnapshot(), inboxItems: [trackerCard(oldCard.id, 1), trackerCard(newCard.id, 2)] };
+    let partial = false;
+    const paths: string[] = [];
+    route = (path) => {
+        paths.push(path);
+        if (path === cardsPath)
+            return partial
+                ? { cards: [], incomplete: true, next_cursor: "more" }
+                : { cards: [oldCard, newCard], next_cursor: null };
+        if (path === cardsPath + "?cursor=more") return { cards: [newCard], next_cursor: null };
+        if (path === cardsPath + "/" + oldCard.id && partial) throw new JournalApiError("", 503, "peer_unreachable");
+        return path.endsWith(oldCard.id) ? oldCard : newCard;
+    };
+    await act(async () => root.render(<ForYouMount client={app} state={state} />));
+    await wait(50);
+    expect(button(oldCard.title)).toBeDefined();
+    partial = true;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(paths).toContain(cardsPath + "?cursor=more");
+    expect(button(oldCard.title)).toBeDefined();
+    expect(button(newCard.title)).toBeDefined();
+    expect(container.textContent?.split(partialNotice)).toHaveLength(2);
+});
+
+it("shows a paused card and marks its alert seen with the local revision", async () => {
+    const app = client();
+    jest.spyOn(app, "loadInbox").mockResolvedValue(undefined);
+    jest.spyOn(app, "conversationEvents").mockResolvedValue([
+        {
+            seq: 1,
+            convo_id: "people",
+            ts: 1,
+            sender: "journal",
+            type: "item",
+            payload: { item_id: oldCard.id, consent: "doc_share", alert_revision: 3 },
+        },
+    ]);
+    const seen: unknown[] = [];
+    route = (_, { method, body }) => {
+        if (method === "PATCH") {
+            seen.push(body);
+            return undefined;
+        }
+        throw new JournalApiError("", 423, "share_paused");
+    };
+    await act(async () =>
+        root.render(
+            <ShareCardRow
+                client={app}
+                account={account}
+                id={oldCard.id}
+                time=""
+                onOpen={() => undefined}
+                conversationId="people"
+            />,
+        ),
+    );
+    expect(container.textContent).toContain("Sharing is paused.");
+    expect(container.textContent).not.toContain("unavailable");
+    await click("Mark as seen");
+    expect(seen).toEqual([{ alert_revision: 3 }]);
 });
