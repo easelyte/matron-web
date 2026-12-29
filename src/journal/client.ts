@@ -1465,7 +1465,8 @@ export class MatronJournalClient {
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
         this.loggingOut = true;
-        this.peopleBackfill = undefined;
+        this.peopleReplay?.controller.abort();
+        this.peopleReplay = undefined;
         this.approvalKeysRead = undefined;
         if (this.state.approvalSetupEligible) this.patch({ approvalSetupEligible: undefined });
         this.avatarPreviews?.clear();
@@ -2627,7 +2628,7 @@ export class MatronJournalClient {
         return current();
     }
 
-    private peopleBackfill?: Promise<boolean>;
+    private peopleReplay?: { controller: AbortController; pending: boolean };
 
     public async sendMessage(bodyInput: string, targetConvoId?: string): Promise<boolean> {
         const body = bodyInput.trim();
@@ -2636,9 +2637,9 @@ export class MatronJournalClient {
         if (this.isChildConvo(conversationId)) return false;
         const db = this.database;
         const gen = this.sessionGen;
-        if (this.peopleBackfill && !(await this.peopleBackfill)) return false;
-        if (this.database !== db || this.sessionGen !== gen) return false;
-        const peopleChat = this.state.conversations.find((row) => row.id === conversationId)?.people_chat;
+        const conversation = this.state.conversations.find((row) => row.id === conversationId);
+        const peopleChat = conversation?.people_chat;
+        if (!peopleChat && this.isPeopleConversation(conversationId, conversation)) return false;
         const peopleDeviceId = peopleChat ? this.state.session?.deviceId : undefined;
         if (
             peopleChat &&
@@ -7166,7 +7167,8 @@ export class MatronJournalClient {
         this.defaultsServer = undefined;
         this.defaultsPending.clear();
         this.defaultsSaving.clear();
-        this.peopleBackfill = undefined;
+        this.peopleReplay?.controller.abort();
+        this.peopleReplay = undefined;
         this.api = new JournalApi(session.serverUrl, session.token);
         this.database = await JournalDatabase.open(session.serverUrl, session.userId, session.username);
         this.database.marked = this.countsMark;
@@ -7887,19 +7889,47 @@ export class MatronJournalClient {
         }
     }
 
-    private async healPeopleChats(db: JournalDatabase, current: () => boolean): Promise<boolean> {
-        const api = this.api;
-        if (!api) return true;
+    private isPeopleConversation(
+        id: string,
+        row = this.state.conversations.find((candidate) => candidate.id === id),
+    ): boolean {
+        // Older caches may have dropped the metadata for a server-allocated People conversation.
+        return (
+            id.startsWith("pchat_") ||
+            Boolean(row?.people_chat || row?.chat_kind === "people" || row?.system?.startsWith("people_chat:"))
+        );
+    }
+
+    private async replayPeopleChats(db: JournalDatabase, connection: JournalConnection): Promise<void> {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const replay = { controller, pending: true };
+        const gen = this.sessionGen;
+        this.peopleReplay = replay;
         try {
-            if (!(await db.peopleChatBackfillDue())) return true;
-            const snapshot = await this.snapshotWithin(api, RESYNC_SNAPSHOT_TIMEOUT_MS, "chat metadata timeout");
-            if (!current()) return false;
-            await db.backfillPeopleChats(snapshot);
-            if (!current()) return false;
-            await this.refreshConversations();
-            return current();
+            const api = this.api;
+            const deviceId = this.state.session?.deviceId;
+            if (!api || deviceId === undefined) return;
+            const { syncPeopleChats } = await import("./people-chat-sync");
+            await syncPeopleChats(
+                db,
+                api,
+                deviceId,
+                signal,
+                (id) => this.isPeopleConversation(id),
+                async (backfilled) => {
+                    await this.refreshConversations(signal);
+                    const selected = this.selectedConversation();
+                    if (backfilled && !signal.aborted && selected?.people_chat)
+                        await this.refreshSelectedConversation(selected.id, db, gen);
+                },
+                () => {
+                    replay.pending = false;
+                },
+                (row) => this.sendPendingMessage(row, connection),
+            );
         } catch {
-            return false;
+            // Keep person messages in the outbox until a subsequent welcome succeeds.
         }
     }
 
@@ -7927,12 +7957,9 @@ export class MatronJournalClient {
         const ownsReplay = (): boolean =>
             this.sessionGen === gen && this.database === db && this.connection === connection;
 
-        if (peopleChatEnabled) {
-            this.peopleBackfill = this.healPeopleChats(db, ownsReplay);
-            const healed = await this.peopleBackfill;
-            if (!ownsReplay() || !healed) return;
-        }
-        this.peopleBackfill = undefined;
+        this.peopleReplay?.controller.abort();
+        this.peopleReplay = undefined;
+        if (peopleChatEnabled) void this.replayPeopleChats(db, connection);
 
         if (hello?.settings !== undefined) this.applySettingsFrame(hello.settings);
         if (hello !== undefined) this.applyHelloCoordinator(hello);
@@ -7995,14 +8022,8 @@ export class MatronJournalClient {
             if (!ownsReplay()) return;
         }
         for (const message of kept) {
-            const chat = this.state.conversations.find((row) => row.id === message.convoId)?.people_chat;
-            if (chat && message.peopleDeviceId === undefined) {
-                if (message.kind === "image" || message.kind === "file" || !this.state.session) continue;
-                message.peopleDeviceId = this.state.session.deviceId;
-                await db.addToOutbox(message);
-                if (!ownsReplay()) return;
-            }
-            this.sendPendingMessage(message, connection);
+            if (message.peopleDeviceId === undefined && !this.isPeopleConversation(message.convoId))
+                this.sendPendingMessage(message, connection);
         }
         this.lastViewing = undefined;
         this.sendViewing();
@@ -8453,9 +8474,10 @@ export class MatronJournalClient {
         });
     }
 
-    private async refreshConversations(): Promise<void> {
+    private async refreshConversations(signal?: AbortSignal): Promise<void> {
         if (!this.database) return;
         const conversations = await this.database.conversations();
+        if (signal?.aborted) return;
         // Reconcile the fire-and-forget tool-call cards against the durable run-state. The
         // turn-end tool_stream 'end' frame (applyToolStream) is never replayed, so a dropped one
         // would strand a dangling 'running' tool card in this.toolStreams. session_state is the
@@ -8586,7 +8608,8 @@ export class MatronJournalClient {
         }
         if (
             message.peopleDeviceId !== undefined &&
-            (!this.state.peopleChatEnabled ||
+            (this.peopleReplay?.pending ||
+                !this.state.peopleChatEnabled ||
                 message.errorKind ||
                 message.peopleDeviceId !== this.state.session?.deviceId)
         )

@@ -85,7 +85,8 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
         });
     };
     if (variant === "dates") {
-        event("journal", "Quiet again.", { notice: { weight: "fold" }, sent_at: CHATS_DEMO_NOW - 86_400_000 + 1 });
+        event("journal", "Quiet again.", { notice: { weight: "fold" } });
+        state.events[0].ts -= 86_400_000;
         event("journal", "Messages delivered.", { notice: { weight: "fold" } });
         event("person:Priya", "Yesterday’s message.", { via: "user", sent_at: CHATS_DEMO_NOW - 86_400_000 });
         event("user:Sam", "Today’s reply.");

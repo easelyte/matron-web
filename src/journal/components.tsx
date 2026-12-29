@@ -8200,7 +8200,7 @@ function Timeline({
             [
                 ...visibleEvents.map((event) => ({
                     kind: "event" as const,
-                    timestamp: people?.timestamp(event) ?? event.ts,
+                    timestamp: event.ts,
                     event,
                 })),
                 ...state.pendingMessages.map((message) => ({
@@ -8209,7 +8209,7 @@ function Timeline({
                     message,
                 })),
             ].sort((left, right) => left.timestamp - right.timestamp),
-        [visibleEvents, state.pendingMessages, people],
+        [visibleEvents, state.pendingMessages],
     );
     // One entry per element in the list: a day divider before the first row of each calendar day,
     // then the row. Windowing mounts a slice of these.
@@ -9207,6 +9207,7 @@ function Timeline({
                             );
                         }
                         const message = row.message;
+                        if (people) return <people.PendingRow key={row.key} client={client} message={message} />;
                         return message.kind === "image" || message.kind === "file" ? (
                             <PendingAttachment
                                 key={row.key}
@@ -9224,29 +9225,12 @@ function Timeline({
                                 <div className="mj_EventTile_line">
                                     <div className="mj_TextBody mj_EventTile_content">
                                         <div className="mj_Markdown">
-                                            {people ? (
-                                                message.body
-                                            ) : (
-                                                <MarkdownBody text={message.body} label={message.localId} />
-                                            )}
+                                            <MarkdownBody text={message.body} label={message.localId} />
                                         </div>
                                     </div>
                                 </div>
-                                <span
-                                    className="mj_SendingLabel"
-                                    role={people && message.errorMessage ? "alert" : undefined}
-                                >
-                                    {people
-                                        ? (message.errorMessage ?? "Awaiting confirmation…")
-                                        : (chatsSkin?.pendingMessageLabel(state.connection) ?? "Sending…")}
-                                    {people && (
-                                        <button
-                                            type="button"
-                                            onClick={() => void client.dismissAttachment(message.localId)}
-                                        >
-                                            Dismiss
-                                        </button>
-                                    )}
+                                <span className="mj_SendingLabel">
+                                    {chatsSkin?.pendingMessageLabel(state.connection) ?? "Sending…"}
                                 </span>
                             </li>
                         );
@@ -9821,6 +9805,8 @@ function Composer({
             (message) => message.peopleDeviceId !== undefined && message.errorMessage,
         );
         if (!refused || refused.convoId !== convoId) return;
+        const draft = drafts.read(convoId);
+        if (!draft.ok || draft.text) return;
         setBodyDraft(refused.body);
         drafts.persist(convoId);
         setTextError(refused.errorMessage);
@@ -10881,8 +10867,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const newShell = shellLook === "new";
     useGoToNumberShortcut(client, !newShell);
     // Ctrl/⌘F finds in the conversation on screen; with none open the browser keeps the key.
-    const chatOnScreen = Boolean(state.selectedConversationId) && !state.trackerView?.open && !state.opsView?.open;
-    useFindInChatShortcut(client, !newShell && chatOnScreen && !peopleChat);
+    const selectedChat = Boolean(state.selectedConversationId) && !state.trackerView?.open;
+    const chatOnScreen = selectedChat && !state.opsView?.open;
+    useFindInChatShortcut(client, !newShell && selectedChat && (!peopleChat || !chatOnScreen));
     const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
     useShortcutCommand("showShortcuts", () => setShortcutSheetOpen(true));
     const showDestination = (destination: ShellDestination): void => {

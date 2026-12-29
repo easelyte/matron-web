@@ -549,6 +549,7 @@ export class JournalDatabase {
         meta.put(snapshot.seq, CURSOR_KEY);
         if (snapshot.agents !== undefined) meta.put(snapshot.agents, SNAPSHOT_AGENTS_KEY);
         meta.put(true, MEMBERSHIP_BACKFILL_KEY);
+        meta.put(true, PEOPLE_BACKFILL_KEY);
         await transactionDone(transaction);
     }
 
@@ -815,6 +816,22 @@ export class JournalDatabase {
         )) as PendingMessage[];
         await transactionDone(transaction);
         return values.sort((left, right) => left.createdAt - right.createdAt);
+    }
+
+    public async adoptPeopleSend(localId: string, deviceId: number): Promise<PendingMessage | undefined> {
+        const tx = this.database.transaction("outbox", "readwrite");
+        const store = tx.objectStore("outbox");
+        const pending = (await requestResult(store.get(localId))) as PendingMessage | undefined;
+        let message: PendingMessage | undefined;
+        if (pending && pending.kind !== "image" && pending.kind !== "file") {
+            message = pending;
+            if (message.peopleDeviceId === undefined) {
+                message.peopleDeviceId = deviceId;
+                store.put(message);
+            }
+        }
+        await transactionDone(tx);
+        return message;
     }
 
     public async refusePeopleSend(localId: string, reason: string): Promise<PendingMessage | undefined> {

@@ -30,7 +30,7 @@ import {
     peopleMessageTime,
     readersLine,
 } from "./people-chat-model";
-import type { ClientState, Conversation, JournalEvent, PeopleChat } from "./types";
+import type { ClientState, Conversation, JournalEvent, PendingMessage, PeopleChat } from "./types";
 import "./people-chat.pcss";
 
 type Action = "open" | "not_now" | "block" | "retry";
@@ -38,11 +38,11 @@ type Action = "open" | "not_now" | "block" | "retry";
 export interface PeopleTimeline {
     chat: PeopleChat;
     emptyLabel?: string;
-    timestamp: typeof peopleMessageTime;
     visible: (event: JournalEvent) => boolean;
     folds: typeof foldsNotice;
     announce: (event: JournalEvent) => string | undefined;
     Row: typeof PeopleMessage;
+    PendingRow: typeof PeoplePendingRow;
     Updates: typeof Updates;
 }
 
@@ -198,7 +198,7 @@ const PeopleMessage = React.memo(function PeopleMessage({ chat, event }: { chat:
                         </span>
                     )}
                     {server && <span className="mj_PeoplePeerServer">{server}</span>}
-                    <time dateTime={new Date(time).toISOString()}>{formatMessageTime(time)}</time>
+                    <time dateTime={new Date(time).toISOString()}>{formatMessageTime(time, event.ts)}</time>
                 </span>
             )}
             <div className="mj_EventTile_line">
@@ -210,7 +210,7 @@ const PeopleMessage = React.memo(function PeopleMessage({ chat, event }: { chat:
                             dateTime={new Date(time).toISOString()}
                             title={formatFullTime(time)}
                         >
-                            {formatMessageTime(time)}
+                            {formatMessageTime(time, event.ts)}
                         </time>
                     )}
                 </div>
@@ -218,6 +218,35 @@ const PeopleMessage = React.memo(function PeopleMessage({ chat, event }: { chat:
         </li>
     );
 });
+
+function PeoplePendingRow({ client, message }: { client: MatronJournalClient; message: PendingMessage }) {
+    const attachment = message.kind === "image" || message.kind === "file";
+    const name = message.filename || "Attachment";
+    const reason = attachment ? "People chats only send text." : message.errorMessage;
+    return (
+        <li
+            className="mj_EventTile mj_EventTile_sending mj_EventTile_lastInSection"
+            data-layout="bubble"
+            data-self="true"
+        >
+            <div className="mj_EventTile_line">
+                <div className="mj_TextBody mj_EventTile_content" dir="auto">
+                    {attachment ? name : message.body}
+                </div>
+            </div>
+            <span className="mj_SendingLabel" role={reason ? "alert" : undefined}>
+                {reason ?? "Awaiting confirmation…"}
+                <button
+                    type="button"
+                    aria-label={attachment ? `Remove ${name}` : undefined}
+                    onClick={() => void client.dismissAttachment(message.localId)}
+                >
+                    {attachment ? "Remove" : "Dismiss"}
+                </button>
+            </span>
+        </li>
+    );
+}
 
 function Updates({ events, expanded }: { events: JournalEvent[]; expanded: boolean }) {
     return (
@@ -373,7 +402,6 @@ export function PeopleScreen({
     const timeline = useMemo<PeopleTimeline>(
         () => ({
             chat: current,
-            timestamp: peopleMessageTime,
             emptyLabel: current.state === "open" ? "No messages yet." : undefined,
             visible: (event) => visible(event) && !(invited && noticeKind(event) === "chat.invited"),
             folds: foldsNotice,
@@ -384,6 +412,7 @@ export function PeopleScreen({
                 return `${author.label}${author.badge ? ` · ${author.badge}` : ""}: ${event.payload.body}`;
             },
             Row: PeopleMessage,
+            PendingRow: PeoplePendingRow,
             Updates,
         }),
         [current, invited],
