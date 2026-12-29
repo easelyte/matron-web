@@ -233,6 +233,19 @@ export interface StartSessionPicks {
     effort?: string;
 }
 
+export interface PeopleChat {
+    id: string;
+    convo_id: string;
+    state: "open" | "invited" | "waiting" | "not_delivered" | "ended";
+    role: "starter" | "invitee";
+    hidden?: boolean;
+    undelivered?: boolean;
+    people: { name: string; address?: string; me: boolean }[];
+    agents: { ref: string; name?: string; label?: string; mine: boolean }[];
+    readers?: string[];
+    updated_at: number;
+}
+
 export interface Conversation {
     id: string;
     title: string;
@@ -261,6 +274,9 @@ export interface Conversation {
     /** "channel" for a conversation a script posts into (alerts, digests); null for any other.
      *  Set once by the journal at creation. Absent from journals without the field. */
     kind?: string | null;
+    chat_kind?: "people" | null;
+    people_chat?: PeopleChat;
+    people_chat_agent?: { chat_id: string };
     /** Journal-created conversation (e.g. People). */
     system?: string | null;
     /** The number of the conversation's current mission (null when none, or one this device may
@@ -296,7 +312,13 @@ export interface AgentRosterEntry {
 }
 
 export interface SnapshotResponse {
-    conversations: Array<Omit<Conversation, "read_up_to_seq"> & { read_up_to_seq?: number }>;
+    conversations: Array<
+        Omit<Conversation, "read_up_to_seq"> & {
+            read_up_to_seq?: number;
+            /** Only present when the latest people-chat text is the user’s own acknowledged send. */
+            last_message?: { seq: number; payload: { local_id: string } };
+        }
+    >;
     agents?: AgentRosterEntry[];
     seq: number;
     capabilities?: string[];
@@ -464,7 +486,7 @@ export type DocsFrame =
     | { kind: "docs"; op: "refresh" }
     | { kind: "docs"; op: "changed"; home: DocHome; doc_id: string; version: number; deleted?: boolean };
 export interface JournalControlFrame {
-    features?: { docs?: boolean };
+    features?: { docs?: boolean; people_chat?: number };
     kind: "control";
     op: string;
     seq?: number;
@@ -472,6 +494,7 @@ export interface JournalControlFrame {
     detail?: string;
     ref?: string;
     request_id?: string;
+    local_id?: string;
     /** hello_ok: box memory RPCs never wake an offline agent on this relay. */
     /** hello_ok: the account’s agent roster, when supplied. */
     agents?: AgentRosterEntry[];
@@ -718,6 +741,8 @@ export interface PendingMessage {
     convoId: string;
     body: string;
     createdAt: number;
+    /** A people send is deduplicated against this journal device. */
+    peopleDeviceId?: number;
     kind?: "text" | "image" | "file";
     filename?: string;
     size?: number;
@@ -817,6 +842,7 @@ export interface FocusTarget {
 
 export interface ClientState {
     docsEnabled?: boolean;
+    peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
     config: MatronConfig;
     session?: Session;

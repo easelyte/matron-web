@@ -88,9 +88,11 @@ describe("notification settings parsing", () => {
                 { level: "all" },
             ],
         });
+        const legacyEvents = { ...ALL_OFF };
+        delete legacyEvents.people;
         expect(view).toEqual({
             mode: "custom",
-            events: { ...ALL_OFF, prompts: true, notices: true, activity: true },
+            events: { ...legacyEvents, prompts: true, notices: true, activity: true },
             has_coordinator: true,
             convos: [
                 { convo_id: "c1", level: "needs_me", mute_until: null },

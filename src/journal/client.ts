@@ -779,7 +779,11 @@ export function keepUnchangedConversations(previous: Conversation[], next: Conve
 function sameFields(left: Conversation, right: Conversation): boolean {
     const keys = Object.keys(left) as (keyof Conversation)[];
     if (keys.length !== Object.keys(right).length) return false;
-    return keys.every((key) => Object.is(left[key], right[key]));
+    return keys.every((key) =>
+        key === "people_chat"
+            ? JSON.stringify(left[key]) === JSON.stringify(right[key])
+            : Object.is(left[key], right[key]),
+    );
 }
 
 // How long an unanswered media request is shared before a new call fetches again.
@@ -1461,6 +1465,8 @@ export class MatronJournalClient {
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
         this.loggingOut = true;
+        this.peopleReplay?.controller.abort();
+        this.peopleReplay = undefined;
         this.approvalKeysRead = undefined;
         if (this.state.approvalSetupEligible) this.patch({ approvalSetupEligible: undefined });
         this.avatarPreviews?.clear();
@@ -2622,6 +2628,8 @@ export class MatronJournalClient {
         return current();
     }
 
+    private peopleReplay?: { controller: AbortController; pending: boolean };
+
     public async sendMessage(bodyInput: string, targetConvoId?: string): Promise<boolean> {
         const body = bodyInput.trim();
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
@@ -2629,6 +2637,18 @@ export class MatronJournalClient {
         if (this.isChildConvo(conversationId)) return false;
         const db = this.database;
         const gen = this.sessionGen;
+        const conversation = this.state.conversations.find((row) => row.id === conversationId);
+        const peopleChat = conversation?.people_chat;
+        if (!peopleChat && this.isPeopleConversation(conversationId, conversation)) return false;
+        const peopleDeviceId = peopleChat ? this.state.session?.deviceId : undefined;
+        if (
+            peopleChat &&
+            (peopleDeviceId === undefined ||
+                !this.state.peopleChatEnabled ||
+                this.state.connection !== "online" ||
+                peopleChat.state === "ended")
+        )
+            return false;
         const connection = this.connection;
         const owns = (): boolean => this.sessionGen === gen && this.database === db && this.connection === connection;
         const message: PendingMessage = {
@@ -2636,10 +2656,11 @@ export class MatronJournalClient {
             convoId: conversationId,
             body,
             createdAt: Date.now(),
+            ...(peopleDeviceId !== undefined && { peopleDeviceId }),
         };
         await db.addToOutbox(message); // the only awaited durable step
         if (!owns()) return false;
-        if (isStartCommand(body)) {
+        if (!peopleChat && isStartCommand(body)) {
             const box = this.state.conversations.find((candidate) => candidate.id === conversationId)?.agent_device_id;
             this.startIntents.noteBox(box ?? null, Date.now());
         }
@@ -3026,6 +3047,7 @@ export class MatronJournalClient {
      */
     public stageFiles(files: File[], convoId = this.state.selectedConversationId): void {
         if (files.length === 0 || !convoId || this.isChildConvo(convoId)) return;
+        if (this.state.conversations.find((row) => row.id === convoId)?.people_chat) return;
         const added = files.map((file): ComposerAttachment => {
             const unsendable =
                 file.size === 0
@@ -7145,6 +7167,8 @@ export class MatronJournalClient {
         this.defaultsServer = undefined;
         this.defaultsPending.clear();
         this.defaultsSaving.clear();
+        this.peopleReplay?.controller.abort();
+        this.peopleReplay = undefined;
         this.api = new JournalApi(session.serverUrl, session.token);
         this.database = await JournalDatabase.open(session.serverUrl, session.userId, session.username);
         this.database.marked = this.countsMark;
@@ -7865,9 +7889,55 @@ export class MatronJournalClient {
         }
     }
 
+    private isPeopleConversation(
+        id: string,
+        row = this.state.conversations.find((candidate) => candidate.id === id),
+    ): boolean {
+        // Older caches may have dropped the metadata for a server-allocated People conversation.
+        return (
+            id.startsWith("pchat_") ||
+            Boolean(row?.people_chat || row?.chat_kind === "people" || row?.system?.startsWith("people_chat:"))
+        );
+    }
+
+    private async replayPeopleChats(db: JournalDatabase, connection: JournalConnection): Promise<void> {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const replay = { controller, pending: true };
+        const gen = this.sessionGen;
+        this.peopleReplay = replay;
+        try {
+            const api = this.api;
+            const deviceId = this.state.session?.deviceId;
+            if (!api || deviceId === undefined) return;
+            const { syncPeopleChats } = await import("./people-chat-sync");
+            await syncPeopleChats(
+                db,
+                api,
+                deviceId,
+                signal,
+                (id) => this.isPeopleConversation(id),
+                async (backfilled) => {
+                    await this.refreshConversations(signal);
+                    const selected = this.selectedConversation();
+                    if (backfilled && !signal.aborted && selected?.people_chat)
+                        await this.refreshSelectedConversation(selected.id, db, gen);
+                },
+                () => {
+                    replay.pending = false;
+                },
+                (row) => this.sendPendingMessage(row, connection),
+            );
+        } catch {
+            // Keep person messages in the outbox until a subsequent welcome succeeds.
+        }
+    }
+
     private async handleReady(hello?: JournalControlFrame): Promise<void> {
         // The connection consumes hello_ok rather than routing it through handleFrame.
         // Listeners reconcile non-replayed notifications after each successful welcome.
+        const peopleChatEnabled = hello?.features?.people_chat === 1;
+        if (peopleChatEnabled !== Boolean(this.state.peopleChatEnabled)) this.patch({ peopleChatEnabled });
         const docsEnabled = hello?.features?.docs === true;
         if (docsEnabled !== Boolean(this.state.docsEnabled)) this.patch({ docsEnabled });
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
@@ -7886,6 +7956,10 @@ export class MatronJournalClient {
         if (!db || !connection) return;
         const ownsReplay = (): boolean =>
             this.sessionGen === gen && this.database === db && this.connection === connection;
+
+        this.peopleReplay?.controller.abort();
+        this.peopleReplay = undefined;
+        if (peopleChatEnabled) void this.replayPeopleChats(db, connection);
 
         if (hello?.settings !== undefined) this.applySettingsFrame(hello.settings);
         if (hello !== undefined) this.applyHelloCoordinator(hello);
@@ -7947,7 +8021,10 @@ export class MatronJournalClient {
             await this.refreshSelectedConversation(viewedId, db, gen);
             if (!ownsReplay()) return;
         }
-        for (const message of kept) this.sendPendingMessage(message, connection);
+        for (const message of kept) {
+            if (message.peopleDeviceId === undefined && !this.isPeopleConversation(message.convoId))
+                this.sendPendingMessage(message, connection);
+        }
         this.lastViewing = undefined;
         this.sendViewing();
         if (this.state.selectedConversationId) {
@@ -8028,6 +8105,19 @@ export class MatronJournalClient {
             // journal refuses, e.g. one removed meanwhile). Advisory, as on the other apps: never
             // an error banner for something the user didn't do.
             if (frame.ref === "seen" || frame.ref === "item_seen") return;
+            const sendId = frame.ref === "send" && (frame.local_id || frame.request_id);
+            if (typeof sendId === "string" && sendId && this.database) {
+                const db = this.database;
+                const reason = frame.detail || "Couldn't send the message.";
+                const message = await db.refusePeopleSend(sendId, reason);
+                if (this.database !== db) return;
+                if (message) {
+                    if (reason === "People chats are turned off on this Matron.")
+                        this.patch({ peopleChatEnabled: false });
+                    await this.refreshSelectedConversation(message.convoId);
+                    return;
+                }
+            }
             this.patch({ connectionError: frame.detail || `Journal operation failed: ${frame.code ?? "unknown"}` });
         }
     }
@@ -8384,9 +8474,10 @@ export class MatronJournalClient {
         });
     }
 
-    private async refreshConversations(): Promise<void> {
+    private async refreshConversations(signal?: AbortSignal): Promise<void> {
         if (!this.database) return;
         const conversations = await this.database.conversations();
+        if (signal?.aborted) return;
         // Reconcile the fire-and-forget tool-call cards against the durable run-state. The
         // turn-end tool_stream 'end' frame (applyToolStream) is never replayed, so a dropped one
         // would strand a dangling 'running' tool card in this.toolStreams. session_state is the
@@ -8510,30 +8601,42 @@ export class MatronJournalClient {
         message.errorMessage = "Can't send to a read-only subagent transcript.";
     }
 
-    private sendPendingMessage(message: PendingMessage, connection = this.connection): void {
+    private sendPendingMessage(message: PendingMessage, connection = this.connection): boolean {
         if (this.isChildConvo(message.convoId)) {
             this.patch({ controlError: "Couldn't send to a read-only subagent transcript." });
-            return;
+            return false;
         }
+        if (
+            message.peopleDeviceId !== undefined &&
+            (this.peopleReplay?.pending ||
+                !this.state.peopleChatEnabled ||
+                message.errorKind ||
+                message.peopleDeviceId !== this.state.session?.deviceId)
+        )
+            return false;
         if (message.kind === "image" || message.kind === "file") {
-            if (!message.blobRef || this.dismissedAttachments.has(message.localId)) return;
+            if (!message.blobRef || this.dismissedAttachments.has(message.localId)) return false;
+            return (
+                connection?.send({
+                    op: "send",
+                    convo_id: message.convoId,
+                    type: message.kind,
+                    blob_ref: message.blobRef,
+                    payload: this.attachmentPayload(message),
+                    local_id: message.localId,
+                }) ?? false
+            );
+        }
+        return (
             connection?.send({
                 op: "send",
                 convo_id: message.convoId,
-                type: message.kind,
-                blob_ref: message.blobRef,
-                payload: this.attachmentPayload(message),
+                type: "text",
+                payload: { body: message.body, local_id: message.localId },
+                ...(message.peopleDeviceId !== undefined && { request_id: message.localId }),
                 local_id: message.localId,
-            });
-            return;
-        }
-        connection?.send({
-            op: "send",
-            convo_id: message.convoId,
-            type: "text",
-            payload: { body: message.body, local_id: message.localId },
-            local_id: message.localId,
-        });
+            }) ?? false
+        );
     }
 
     private scheduleAck(cursor: number): void {
