@@ -47,7 +47,8 @@ try {
                             borderToken: getComputedStyle(shell).getPropertyValue("--matron-line-default").trim(),
                             top,
                             bars: [...shell.children].filter((el) => el !== app && shown(el)).map((el) => el.className),
-                            title: document.title,
+                            // Without the For you count in front.
+                            title: document.title.replace(/^\(\d+\) /, ""),
                             history: [...shell.querySelectorAll(".mn_ShellHistory_button")].filter(shown).map((el) => ({
                                 name: el.getAttribute("aria-label"),
                                 width: el.offsetWidth,

@@ -145,6 +145,8 @@ async function connectedPeopleClient(initial: Conversation[] = [{ ...row, people
         connection: { send },
         api: { snapshot },
         loadInbox: async () => undefined,
+        // Runs 400 ms later, when a test may have closed its database.
+        flushRead: async () => undefined,
     });
     internals.state = {
         ...client.getSnapshot(),

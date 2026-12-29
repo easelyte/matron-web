@@ -9,8 +9,8 @@ Please see LICENSE files in the repository root for full details.
 // the user, counted per conversation and across the missions, and the sessions that arrived
 // without the user starting them here. Pure; no DOM, no React.
 
-import { needsUser } from "./tracker/format";
-import type { Conversation, Mission, TrackerItem } from "./types";
+import { isPeopleChatConsent, needsUser } from "./tracker/format";
+import type { ClientState, Conversation, Mission, TrackerItem } from "./types";
 
 /**
  * Open items awaiting the user, counted per origin conversation (the Mac's needsUserCounts). Read
@@ -23,6 +23,16 @@ export function needsYouByConversation(items: readonly TrackerItem[] | undefined
         counts.set(item.origin_convo_id, (counts.get(item.origin_convo_id) ?? 0) + 1);
     }
     return counts;
+}
+
+/**
+ * The For you count: open items awaiting the user, the inbox's own "Needs you" filter. Undefined
+ * until the items have loaded.
+ */
+export function forYouCount(state: Pick<ClientState, "inboxItems" | "peopleChatEnabled">): number | undefined {
+    return state.inboxItems?.filter(
+        (item) => (state.peopleChatEnabled || !isPeopleChatConsent(item.consent)) && needsUser(item),
+    ).length;
 }
 
 /**

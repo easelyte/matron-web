@@ -26,10 +26,9 @@ import {
     shouldNotify,
     STALE_EVENT_MS,
     titleWithUnread,
-    unreadTotal,
 } from "../../../src/journal/notifications";
 import { SettingsSheet } from "../../../src/journal/SettingsSheet";
-import type { ClientState, Conversation, JournalEvent, Session } from "../../../src/journal/types";
+import type { ClientState, Conversation, JournalEvent, Session, TrackerItem } from "../../../src/journal/types";
 
 const SESSION: Session = {
     serverUrl: "https://journal.example.com",
@@ -194,16 +193,7 @@ describe("allowed rules", () => {
     });
 });
 
-describe("unread badge", () => {
-    it("counts unread outside the archive, a hand-marked chat once", () => {
-        const total = unreadTotal(
-            [conversation("a", { unread_count: 2 }), conversation("b", { unread_count: 5 }), conversation("c")],
-            new Set(["b"]),
-            new Set(["c"]),
-        );
-        expect(total).toBe(3);
-    });
-
+describe("the title count", () => {
     it("puts the count in front of the title", () => {
         expect(titleWithUnread("Matron", 3)).toBe("(3) Matron");
         expect(titleWithUnread("(3) Matron", 0)).toBe("Matron");
@@ -289,6 +279,9 @@ function notFoundApi(): Api {
     };
 }
 
+const trackerItem = (fields: Partial<TrackerItem> = {}): TrackerItem =>
+    ({ id: "a", state: "open", awaiting: null, ...fields }) as TrackerItem;
+
 function signedIn(client: MatronJournalClient, patch: Partial<ClientState> = {}): void {
     const internals = client as unknown as { state: ClientState; emit(): void };
     internals.state = {
@@ -360,23 +353,45 @@ function setup(
 }
 
 describe("DesktopNotifier", () => {
-    it("puts the unread total in the title and the app badge, and takes it off on stop", () => {
+    it("puts the For you count in the title and the app badge, and takes it off on stop", () => {
         const { client, notifier, doc, setAppBadge, clearAppBadge } = setup();
-        const stop = notifier.start();
-        expect(doc.title).toBe("(2) Matron");
-        expect(setAppBadge).toHaveBeenCalledWith(2);
-
+        const waiting = trackerItem({ id: "a", awaiting: "user" });
         signedIn(client, {
-            conversations: [conversation("c2", { unread_count: 2 })],
-            archivedIds: new Set(["c2"]),
+            inboxItems: [
+                waiting,
+                trackerItem({ id: "b", awaiting: "user" }),
+                trackerItem({ id: "c", awaiting: "user" }),
+                trackerItem({ id: "d", awaiting: "agent" }),
+                trackerItem({ id: "e", awaiting: "user", state: "closed" }),
+            ],
         });
+        const stop = notifier.start();
+        expect(doc.title).toBe("(3) Matron");
+        expect(setAppBadge).toHaveBeenCalledWith(3);
+
+        // Unread chats alone show no number.
+        signedIn(client, { conversations: [conversation("c2", { unread_count: 9 })], inboxItems: [] });
         expect(doc.title).toBe("Matron");
         expect(clearAppBadge).toHaveBeenCalled();
 
-        signedIn(client, { conversations: [conversation("c2", { unread_count: 4 })], archivedIds: new Set() });
-        expect(doc.title).toBe("(4) Matron");
+        signedIn(client, { inboxItems: [waiting] });
+        expect(doc.title).toBe("(1) Matron");
         stop();
         expect(doc.title).toBe("Matron");
+    });
+
+    it("keeps the number it has while the For you items load", () => {
+        const { client, notifier, doc, setAppBadge, clearAppBadge } = setup();
+        signedIn(client, { inboxItems: undefined });
+        notifier.start();
+        expect(doc.title).toBe("Matron");
+        expect(setAppBadge).not.toHaveBeenCalled();
+        expect(clearAppBadge).not.toHaveBeenCalled();
+        signedIn(client, { inboxItems: [trackerItem({ awaiting: "user" })] });
+        expect(setAppBadge).toHaveBeenLastCalledWith(1);
+        signedIn(client, { inboxItems: undefined });
+        expect(doc.title).toBe("(1) Matron");
+        expect(clearAppBadge).not.toHaveBeenCalled();
     });
 
     it("notifies an agent message elsewhere without settings, and a click opens the conversation", async () => {

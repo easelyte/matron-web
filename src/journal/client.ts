@@ -93,7 +93,7 @@ import { SeenTracker } from "./seen-tracker";
 export { observeSeenRows } from "./seen-tracker";
 export { effectiveUnread, watchTabFocus };
 export { isTabFocused, isTabVisible } from "./viewing";
-export { isAgentRoomTitle, needsYouByConversation, projectsNeedsYou } from "./needs-you";
+export { forYouCount, isAgentRoomTitle, needsYouByConversation, projectsNeedsYou } from "./needs-you";
 import {
     type IdDelta,
     type SyncedSetName,
