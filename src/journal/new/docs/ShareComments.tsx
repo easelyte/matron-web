@@ -37,13 +37,23 @@ import { documentQuote } from "./document";
 import { anchorFor, anchorRanges } from "./share-anchor";
 import type { ShareApi, Thread } from "./share-api";
 import { draftsFor, type DraftUpdate, type Passage } from "./share-drafts";
-import { useShareWrites } from "./share-write";
+import { commentUnavailable, useShareWrites } from "./share-write";
 import type { DocVersion } from "./source";
 import { DocumentPaper } from "./version-body";
 import "./docs-share.pcss";
 
 const ChatPicker = lazy(() => import("./CommentChatPicker"));
 const EMPTY: Thread[] = [];
+
+function draftAction(label: string, run: () => void, disabled?: boolean) {
+    return (
+        <button type="button" className="mn_DocsAction" onClick={run} disabled={disabled}>
+            {label}
+        </button>
+    );
+}
+
+const copyDraft = (text: string) => draftAction("Copy", () => void copyText(text));
 
 type ThreadSelection = "list" | { thread: string } | Passage;
 type Highlight = { thread: Thread; boxes: { left: number; top: number; width: number; height: number }[] };
@@ -161,12 +171,21 @@ export function ShareComments({
     const active = thread?.id ?? draft?.key ?? (reply && drafts.entries.has(reply) ? reply : selection && "list");
     const send = writable && active ? drafts.entries.get(active) : undefined;
     const missing = !!reply && !!send && (send.missing || !thread);
-    const unsent = writable ? [...drafts.entries].filter(([, entry]) => entry.error) : [];
+    const saved = [];
+    let unsent = 0;
+    for (const [key, entry] of writable ? drafts.entries : []) {
+        if (entry.busy) continue;
+        const orphan = !entry.passage && (entry.missing || !threads.some(({ id }) => id === key));
+        if (orphan || entry.error) unsent++;
+        if (orphan || entry.error || entry.passage) saved.push({ key, entry, orphan });
+    }
     const action = useShareWrites({ refresh, peer: other })(active);
     const updateDrafts = useEffectEvent(({ key, threadId, paused, refresh: changed }: DraftUpdate) => {
-        if (draft && key === draft.key && threadId) {
-            replyFocus.current = threadId;
-            open(threadId, null);
+        if (threadId && key === active) {
+            if (draft) {
+                replyFocus.current = threadId;
+                open(threadId, null);
+            } else field.current?.focus();
         }
         if (paused) (onPaused ?? refresh)();
         else if (changed) refresh();
@@ -231,6 +250,12 @@ export function ShareComments({
         opener.current = from;
         select({ thread: id });
     }
+    function openDraft(passage: Passage) {
+        const node = body.current;
+        if (node)
+            anchorRanges(node)(passage.anchor)?.startContainer.parentElement?.scrollIntoView?.({ block: "nearest" });
+        select(passage);
+    }
     function quote(source: NonNullable<typeof picker>, destination?: string) {
         if (!destination) {
             pickChat(source);
@@ -277,6 +302,7 @@ export function ShareComments({
         }
     }
     const text = send?.text ?? "";
+    const canSend = text.trim() && !missing && !send?.stale;
     const anchor = thread?.anchor ?? draft?.anchor;
     const content = useRef<HTMLDivElement>(null);
     const field = useRef<HTMLTextAreaElement>(null);
@@ -292,18 +318,12 @@ export function ShareComments({
         node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
     }, [active, text]);
     const base = path + "/threads" + (thread ? "/" + encodeURIComponent(thread.id) : "");
-    const sendingThread = useRef<string | undefined>(undefined);
-    useLayoutEffect(() => {
-        if (active && sendingThread.current === active && !send?.busy && !send?.error && !text) field.current?.focus();
-        sendingThread.current = send?.busy ? active : undefined;
-    }, [active, send?.busy, send?.error, text]);
     function mutate(method: "PATCH" | "DELETE", endpoint: string, data = {}) {
         void action.run(async (signal) => {
             await api(endpoint, { method, body: { share_id: shareId, ...data }, signal });
             if (!signal.aborted) refresh();
         });
     }
-    const countLabel = `${threads.length} comment ${threads.length === 1 ? "thread" : "threads"}`;
     const bodyOfThread = (
         <>
             <div ref={content} className="mn_DocShare_threadContent">
@@ -338,7 +358,7 @@ export function ShareComments({
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!active || !text.trim() || missing || send?.stale) return;
+                        if (!active || !canSend) return;
                         if (send?.retry) return void drafts.send(active, other);
                         const body = {
                             share_id: shareId,
@@ -363,7 +383,7 @@ export function ShareComments({
                             readOnly={!!send?.busy || missing}
                             onChange={(event) => active && drafts.edit(active, event.target.value, draft)}
                         />
-                        {text.trim() && !missing && !send?.retry && !send?.stale && (
+                        {canSend && !send?.retry && (
                             <button
                                 type="submit"
                                 className="mj_ComposerSend"
@@ -376,23 +396,18 @@ export function ShareComments({
                     </div>
                     {(missing || send?.error) && (
                         <p role="alert">
-                            {missing ? "This comment is no longer available." : send?.error}{" "}
+                            {missing ? commentUnavailable : send?.error}{" "}
                             {missing && (
                                 <>
-                                    <button type="button" className="mn_DocsAction" onClick={() => void copyText(text)}>
-                                        Copy
-                                    </button>{" "}
-                                    <button
-                                        type="button"
-                                        className="mn_DocsAction"
-                                        disabled={!!send?.busy}
-                                        onClick={() => {
-                                            if (active) drafts.edit(active, "");
+                                    {copyDraft(text)}{" "}
+                                    {draftAction(
+                                        "Discard",
+                                        () => {
+                                            drafts.edit(reply, "");
                                             select("list");
-                                        }}
-                                    >
-                                        Discard
-                                    </button>
+                                        },
+                                        !!send?.busy,
+                                    )}
                                 </>
                             )}
                             {!missing && send?.retry && (
@@ -404,12 +419,7 @@ export function ShareComments({
                     )}
                     {action.error && (
                         <p role="alert">
-                            {action.error}{" "}
-                            {action.retry && (
-                                <button type="button" className="mn_DocsAction" onClick={() => void action.run()}>
-                                    Retry
-                                </button>
-                            )}
+                            {action.error} {action.retry && draftAction("Retry", () => void action.run())}
                         </p>
                     )}
                     {thread && !missing && (
@@ -445,14 +455,14 @@ export function ShareComments({
                     ref={count}
                     type="button"
                     className="mn_DocsAction mn_DocShare_count"
-                    aria-label={unsent.length ? `${countLabel}, ${unsent.length} unsent` : countLabel}
+                    aria-label={`${threads.length} comment thread${threads.length === 1 ? "" : "s"}${unsent ? `, ${unsent} unsent` : ""}`}
                     onClick={(event) => {
                         opener.current = event.currentTarget;
                         select("list");
                     }}
                 >
                     <ChatBubbleIcon aria-hidden /> {threads.length}
-                    {unsent.length ? " · Not sent" : ""}
+                    {unsent ? " · Not sent" : ""}
                 </button>
             </div>
             <div className="mn_DocShare_layout" data-full={fullPage || undefined}>
@@ -574,37 +584,38 @@ export function ShareComments({
                             <Fragment key={active}>{bodyOfThread}</Fragment>
                         ) : (
                             <div className="mn_DocShare_threadList">
-                                {unsent.map(([key, entry]) => (
-                                    <div key={key} className="mn_DocShare_comment">
-                                        <small>Not sent</small>
-                                        <p>{entry.text}</p>
-                                        <p>{entry.error}</p>
-                                        {entry.retry ? (
+                                {saved.map(({ key, entry, orphan }) => {
+                                    const passage = entry.passage;
+                                    if (passage && !entry.error)
+                                        return (
                                             <button
+                                                key={key}
                                                 type="button"
-                                                className="mn_DocsAction"
-                                                onClick={() => void drafts.send(key, other)}
+                                                className="mn_DocShare_contact"
+                                                onClick={() => openDraft(passage)}
                                             >
-                                                Retry
+                                                <span>
+                                                    <small>Draft</small>
+                                                    <span className="mn_DocShare_threadExcerpt">{entry.text}</span>
+                                                </span>
                                             </button>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                className="mn_DocsAction"
-                                                onClick={() => select(entry.passage ?? { thread: key })}
-                                            >
-                                                Open
-                                            </button>
-                                        )}{" "}
-                                        <button
-                                            type="button"
-                                            className="mn_DocsAction"
-                                            onClick={() => drafts.edit(key, "")}
-                                        >
-                                            Discard
-                                        </button>
-                                    </div>
-                                ))}
+                                        );
+                                    return (
+                                        <div key={key} className="mn_DocShare_comment">
+                                            <small>{entry.error ? "Not sent" : "Draft"}</small>
+                                            <p>{entry.text}</p>
+                                            <p>{orphan ? commentUnavailable : entry.error}</p>
+                                            {orphan
+                                                ? copyDraft(entry.text)
+                                                : entry.retry
+                                                  ? draftAction("Retry", () => void drafts.send(key, other))
+                                                  : draftAction("Open", () =>
+                                                        passage ? openDraft(passage) : select({ thread: key }),
+                                                    )}{" "}
+                                            {draftAction("Discard", () => drafts.edit(key, ""))}
+                                        </div>
+                                    );
+                                })}
                                 {ordered.map((entry) => {
                                     const latest = [...entry.comments].reverse().find(({ text }) => text !== null);
                                     const note = [
@@ -640,7 +651,7 @@ export function ShareComments({
                                         </button>
                                     );
                                 })}
-                                {!threads.length && !unsent.length && <p>No comments yet.</p>}
+                                {!threads.length && !saved.length && <p>No comments yet.</p>}
                             </div>
                         )}
                     </section>

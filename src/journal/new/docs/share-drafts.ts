@@ -143,12 +143,11 @@ class ShareDrafts {
 
     reselect(passage: Passage) {
         if (this.entries.has(passage.key)) return;
-        const previous = [...this.entries]
-            .reverse()
-            .find(([key, draft]) => key !== passage.key && draft.stale && draft.passage);
+        const previous = [...this.entries].reverse().find(([, draft]) => draft.stale && draft.passage);
         if (!previous) return;
-        this.edit(passage.key, previous[1].text, passage);
-        this.edit(previous[0], "");
+        const [key, draft] = previous;
+        this.entries.delete(key);
+        this.edit(passage.key, draft.text, passage);
     }
 
     async send(key: string, peer: string, post?: Post) {

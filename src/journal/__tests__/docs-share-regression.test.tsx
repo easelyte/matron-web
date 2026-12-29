@@ -358,6 +358,61 @@ it.each([
     expect(button("Reply")?.disabled).toBe(false);
 });
 
+it("keeps a typed reply reachable from All comments after its thread is deleted", async () => {
+    let removed = false;
+    route = () => ({ ...received, threads: removed ? [] : received.threads });
+    await open("thread");
+    await type("A reply to recover");
+    removed = true;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await click("All comments");
+
+    const list = document.querySelector(".mn_DocShare_threadList")!;
+    expect(list.textContent).toContain("A reply to recover");
+    await click("Close comments");
+    await click(/^0 comment threads/);
+    expect(list.isConnected).toBe(false);
+    expect(document.querySelector(".mn_DocShare_threadList")?.textContent).toContain("A reply to recover");
+
+    const copy = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+    try {
+        await click("Copy");
+        expect(copy).toHaveBeenCalledWith("A reply to recover");
+        await click("Discard");
+        expect(document.querySelector(".mn_DocShare_threadList")?.textContent).not.toContain("A reply to recover");
+    } finally {
+        Reflect.deleteProperty(navigator, "clipboard");
+    }
+});
+
+it("reopens a new draft from the comments list without changing the count", async () => {
+    let changed = false;
+    route = () => (changed ? { ...received, version: 3, markdown: "Review the release notes." } : received);
+    await open();
+    await select("Second");
+    await click("Comment");
+    await type("A new draft to keep");
+    await click("Close comments");
+    await click("1 comment thread");
+
+    const list = document.querySelector(".mn_DocShare_threadList")!;
+    expect(list.textContent).toContain("A new draft to keep");
+    expect(list.textContent).toContain("Draft");
+    expect(list.textContent).not.toContain("Not sent");
+    await click(/A new draft to keep/);
+    expect(document.querySelector("textarea")?.value).toBe("A new draft to keep");
+    expect(document.querySelector("blockquote")?.textContent).toContain("Second");
+
+    await click("Close comments");
+    changed = true;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await click("1 comment thread");
+    await click(/A new draft to keep/);
+    expect(document.querySelector("textarea")?.value).toBe("A new draft to keep");
+    expect(document.querySelector("blockquote")?.textContent).toContain("Second");
+});
+
 it("lists an unsent new comment after closing the tray, with retry and discard", async () => {
     let fail!: (error: Error) => void;
     const posts: unknown[] = [];

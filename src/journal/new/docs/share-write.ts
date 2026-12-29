@@ -10,8 +10,9 @@ import { JournalApiError } from "../../api";
 
 type Write = (signal: AbortSignal) => Promise<unknown>;
 type Attempt = { busy?: AbortController; retry?: Write; error?: string; stale?: boolean };
+export const commentUnavailable = "This comment is no longer available.";
 const refusals: Record<string, string> = {
-    not_found: "This comment is no longer available.",
+    not_found: commentUnavailable,
     peer_unsupported: "Their journal can’t share documents yet.",
     incoming_share_limit: "This person has too many shared documents.",
     thread_limit: "This document has reached its comment-thread limit.",
