@@ -72,6 +72,7 @@ import {
     workerKind,
     observeSeenRows,
     isAgentRoomTitle,
+    forYouCount,
     needsYouByConversation,
     projectsNeedsYou,
     effectiveUnread,
@@ -289,7 +290,7 @@ import {
     MissionNotice,
     renderItemMarker,
 } from "./tracker/cards";
-import { isPeopleChatConsent, needsUser } from "./tracker/format";
+import { needsUser } from "./tracker/format";
 import { CardDetailsContext, useCardDetails } from "./tracker/card-detail";
 import { NeedsYouBadge } from "./tracker/glyphs";
 import { ActivityDots } from "./tracker/working";
@@ -1674,10 +1675,7 @@ function ConversationListView({
         : state.opsView?.open
           ? "ops"
           : "conversations";
-    // The For you badge: open items awaiting the user, the inbox's own "Needs you" filter.
-    const needsYouTotal = (state.inboxItems ?? []).filter(
-        (item) => (state.peopleChatEnabled || !isPeopleChatConsent(item.consent)) && needsUser(item),
-    ).length;
+    const needsYouTotal = forYouCount(state) ?? 0;
     // The Projects badge: what needs the user across the missions (the Mac's Missions total).
     const projectsNeedsYouTotal = projectsNeedsYou(state.inboxItems, state.missions);
     const closeSettings = (): void => {

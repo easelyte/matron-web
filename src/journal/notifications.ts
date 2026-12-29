@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * Desktop notifications and the unread badge, while a tab is open. Web Push covers hidden and closed tabs
+ * Desktop notifications and the count on the tab and app icon, while a tab is open. Web Push covers hidden and closed tabs
  * through the service worker; this module makes the local decision from the journal
  * events the tab already receives:
  *
@@ -27,7 +27,7 @@ Please see LICENSE files in the repository root for full details.
  * gaining it) clears every other tab's claim: a tab that crashed while focused leaves nothing
  * behind.
  *
- * The document title carries the unread total ("(3) Matron") and so does the app badge where
+ * The document title carries the For you count ("(3) Matron") and so does the app badge where
  * the browser supports it (navigator.setAppBadge).
  */
 
@@ -35,15 +35,9 @@ import { JournalApi, JournalApiError } from "./api";
 import { notificationTag, parseConvoHash } from "./push-shared";
 import { WebPushRegistrar } from "./web-push";
 
-import {
-    effectiveUnread,
-    isTabFocused,
-    isTabVisible,
-    type LiveListener,
-    type MatronJournalClient,
-    watchTabFocus,
-} from "./client";
+import { isTabFocused, isTabVisible, type LiveListener, type MatronJournalClient, watchTabFocus } from "./client";
 import { isJoinedRoom } from "./conversation-rooms";
+import { forYouCount } from "./needs-you";
 import { displayTitle } from "./SessionTag";
 import {
     type ClientState,
@@ -483,23 +477,7 @@ export function notificationBody(event: JournalEvent): string {
     return eventSnippet(event.type, event.payload) || `[${event.type}]`;
 }
 
-// ── Unread badge ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * The unread total the title and the app badge show: every conversation's unread
- * count, archived ones excluded; a conversation marked unread by hand counts once.
- */
-export function unreadTotal(
-    conversations: ReadonlyArray<Pick<Conversation, "id" | "unread_count" | "people_chat">>,
-    archivedIds: ReadonlySet<string>,
-    unreadOverrideIds: Set<string>,
-): number {
-    return conversations.reduce((total, conversation) => {
-        if (archivedIds.has(conversation.id) || conversation.people_chat?.hidden) return total;
-        if (conversation.unread_count > 0) return total + conversation.unread_count;
-        return total + (effectiveUnread(conversation, unreadOverrideIds) ? 1 : 0);
-    }, 0);
-}
+// ── For you count in the title and on the app icon ──────────────────────────────────────────────
 
 const TITLE_COUNT = /^\(\d+\) /;
 
@@ -915,18 +893,16 @@ export class DesktopNotifier {
     }
 
     private updateBadge(state: ClientState): void {
-        const count =
-            state.phase === "signed-in"
-                ? unreadTotal(state.conversations, state.archivedIds, state.unreadOverrideIds)
-                : 0;
+        const count = state.phase === "signed-in" ? forYouCount(state) : 0;
         const doc = this.env.document;
         if (doc && this.baseTitle !== undefined) {
             // The new app frame names the screen in the title ("For you — Matron"); the count
             // goes in front of whatever the title is, so both survive.
-            const title = titleWithUnread(doc.title || this.baseTitle, count);
+            const title = titleWithUnread(doc.title || this.baseTitle, count ?? 0);
             if (doc.title !== title) doc.title = title;
         }
-        if (count === this.lastBadge) return;
+        // Not loaded yet: the icon keeps the number it has.
+        if (count === undefined || count === this.lastBadge) return;
         this.lastBadge = count;
         const badge = count > 0 ? this.env.setAppBadge?.(count) : this.env.clearAppBadge?.();
         badge?.catch(() => undefined);
