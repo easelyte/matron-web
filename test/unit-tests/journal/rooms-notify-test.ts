@@ -399,7 +399,8 @@ describe("chat header rooms and bell", () => {
     });
 
     // Recent enough to share one day in the sidebar.
-    const recent = { created_at: Date.now() - 60 * MINUTE, last_ts: Date.now() - 60 * MINUTE };
+    const anHourAgo = Date.now() - 60 * MINUTE;
+    const recent = { created_at: anHourAgo, last_ts: anHourAgo };
     const conversations = [
         convo("me", recent),
         convo("bob", { ...recent, title: "[bo] Bob's session" }),
