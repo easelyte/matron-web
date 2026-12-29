@@ -35,6 +35,16 @@ export interface TrackerCacheEntry<T> {
     savedAt: number;
     value: T;
 }
+/**
+ * Another tab still runs a version that keeps the store at its old layout, so this one cannot open
+ * it. `cleared` resolves once that tab is gone and the store can be opened.
+ */
+export class OlderTabError extends Error {
+    public constructor(public readonly cleared: Promise<void>) {
+        super("Matron is open in another tab or window on an older version. Close it, then reload this one.");
+    }
+}
+
 // Rows per expireToolLogs transaction (see there).
 const EXPIRE_CHUNK_ROWS = 500;
 const CURSOR_KEY = "cursor";
@@ -400,21 +410,18 @@ export class JournalDatabase {
                 if (!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE);
                 if (!db.objectStoreNames.contains(TRACKER_STORE)) db.createObjectStore(TRACKER_STORE);
             };
-            let gaveUp = false;
+            let gaveUp: (() => void) | undefined;
             request.onsuccess = () => {
-                if (gaveUp) request.result.close();
-                else resolve(new JournalDatabase(request.result, `user:${username}`));
+                if (gaveUp) {
+                    request.result.close();
+                    gaveUp();
+                } else resolve(new JournalDatabase(request.result, `user:${username}`));
             };
             request.onerror = () => reject(request.error ?? new Error("Could not open the local journal"));
             // A tab still running an older version holds the store at its old layout. Once it is gone the
             // upgrade finishes by itself, and the next load opens.
             request.onblocked = () => {
-                gaveUp = true;
-                reject(
-                    new Error(
-                        "Matron is open in another tab or window on an older version. Close it, then reload this one.",
-                    ),
-                );
+                reject(new OlderTabError(new Promise((cleared) => (gaveUp = cleared))));
             };
         });
     }

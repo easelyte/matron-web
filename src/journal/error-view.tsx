@@ -15,10 +15,12 @@ export function ErrorView({
     page = false,
     retry,
     connection = true,
+    olderTab = false,
 }: {
     page?: boolean;
     retry: () => void;
     connection?: boolean;
+    olderTab?: boolean;
 }): React.ReactElement {
     useLayoutEffect(() => {
         if (page) dismissBootSplash();
@@ -27,9 +29,21 @@ export function ErrorView({
         <div className={page ? "mn_ErrorPage" : "mn_ErrorInline"} data-look="new">
             <div className="mn_ErrorContent" role="alert">
                 <RefreshIcon width={28} height={28} aria-hidden="true" />
-                <strong>{page ? "Something went wrong" : "Couldn't load this part"}</strong>
+                <strong>
+                    {olderTab
+                        ? "Close your other Matron tabs"
+                        : page
+                          ? "Something went wrong"
+                          : "Couldn't load this part"}
+                </strong>
                 <span>
-                    {page ? "Reload to try again." : connection ? "Check your connection and try again." : "Try again."}
+                    {olderTab
+                        ? "One of them runs an older version. Close or reload it, and this one opens by itself."
+                        : page
+                          ? "Reload to try again."
+                          : connection
+                            ? "Check your connection and try again."
+                            : "Try again."}
                 </span>
                 <button className="mn_ErrorButton" type="button" onClick={retry}>
                     {page ? "Reload" : "Retry"}

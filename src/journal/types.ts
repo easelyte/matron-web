@@ -867,6 +867,8 @@ export interface ClientState {
     docsEnabled?: boolean;
     peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
+    /** Signed in, but a tab on an older version holds the local store (see OlderTabError). */
+    olderTab?: boolean;
     config: MatronConfig;
     session?: Session;
     conversations: Conversation[];

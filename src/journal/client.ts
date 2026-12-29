@@ -41,7 +41,7 @@ import {
 } from "./coordinator-consent";
 import { isBoxDevice } from "./boxes";
 import { getLook } from "./look";
-import { JournalDatabase, type TrackerCacheEntry } from "./database";
+import { JournalDatabase, OlderTabError, type TrackerCacheEntry } from "./database";
 import { mergeSessionStatus } from "./status";
 import {
     accountStatement,
@@ -1217,8 +1217,18 @@ export class MatronJournalClient {
             // open, a server that could not be reached) keeps it, so the next load tries again
             // instead of asking for the password.
             if (isAuthRefusal(error)) localStorage.removeItem(SESSION_KEY);
+            // Still signed in, so no password is asked for: signing in again would end the older
+            // tab's session, and that tab clears the stored session and queue as it goes.
+            const olderTab = error instanceof OlderTabError;
+            if (olderTab) {
+                void error.cleared.then(() => {
+                    this.patch({ phase: "loading", olderTab: false, connectionError: undefined });
+                    return this.initialise();
+                });
+            }
             this.patch({
                 phase: "signed-out",
+                olderTab,
                 session: undefined,
                 connectionError: error instanceof Error ? error.message : "Could not restore the device session",
             });

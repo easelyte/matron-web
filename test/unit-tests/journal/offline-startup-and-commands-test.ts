@@ -468,7 +468,32 @@ describe("a first sign-in on a poor network", () => {
         await client.initialise();
 
         expect(client.getSnapshot()).toMatchObject({ phase: "signed-out", connectionError: "storage unavailable" });
+        expect(client.getSnapshot().olderTab).toBeFalsy();
         expect(localStorage.getItem(SESSION_KEY)).toBe(JSON.stringify(SESSION));
+    });
+
+    it("stays signed in behind a tab on an older version, and opens by itself once that tab is gone", async () => {
+        localStorage.setItem(SESSION_KEY, JSON.stringify(SESSION));
+        globalThis.fetch = jest.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+        const older = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(`matron-journal:${SESSION.serverUrl}:${SESSION.userId}`, 1);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+        const client = newClient();
+
+        await client.initialise();
+
+        expect(client.getSnapshot()).toMatchObject({ phase: "signed-out", olderTab: true });
+        expect(localStorage.getItem(SESSION_KEY)).toBe(JSON.stringify(SESSION));
+
+        const signedIn = new Promise<void>((resolve) => {
+            client.subscribe(() => client.getSnapshot().phase === "signed-in" && resolve());
+        });
+        older.close();
+        await signedIn;
+
+        expect(client.getSnapshot()).toMatchObject({ phase: "signed-in", session: SESSION });
     });
 });
 
