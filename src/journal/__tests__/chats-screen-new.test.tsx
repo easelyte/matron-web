@@ -1342,7 +1342,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(client.getSnapshot().focusTarget).toBeUndefined();
     });
 
-    it("previews background replies, notices and attachments at word boundaries and opens their full text", async () => {
+    it("previews background replies and notices around a visible attachment", async () => {
         await lookOn();
         const firstWords =
             "Release notes are ready for review. The changelog and installation guide have also been updated.";
@@ -1356,7 +1356,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 ...EVENTS[1],
                 seq: 4,
                 type: "file",
-                payload: { filename: longName, turn_causes: [{ kind: "routine" }] },
+                payload: { blob_ref: "release-notes", filename: longName, turn_causes: [{ kind: "routine" }] },
             },
             {
                 ...EVENTS[1],
@@ -1369,38 +1369,39 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         ];
         setPane(390, 390);
         await render({ coordinatorConvoId: CONVERSATION.id, events });
-        const fold = body().querySelector<HTMLDetailsElement>(".mj_QuietFold")!;
-        await act(async () => fold.querySelector("summary")!.click());
-        expect(fold.open).toBe(true);
-        const entries = [...fold.querySelectorAll<HTMLButtonElement>("button.mj_QuietFoldEntry")];
+        const folds = [...body().querySelectorAll<HTMLDetailsElement>(".mj_QuietFold")];
+        const file = body().querySelector('[data-event-id="4"]')!;
+        expect(folds).toHaveLength(2);
+        expect(file.textContent).toContain(longName);
+        expect(folds[0].compareDocumentPosition(file)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(file.compareDocumentPosition(folds[1])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        await act(async () => folds.forEach((fold) => fold.querySelector("summary")!.click()));
+        expect(folds.every((fold) => fold.open)).toBe(true);
+        const entries = folds.flatMap((fold) => [
+            ...fold.querySelectorAll<HTMLButtonElement>("button.mj_QuietFoldEntry"),
+        ]);
         const previews = () => entries.map((entry) => entry.querySelector(".mj_QuietFoldPreview")?.textContent);
         const expanded = () => entries.map((entry) => entry.getAttribute("aria-expanded"));
         const full = (index: number) =>
             entries[index].parentElement!.querySelector<HTMLDivElement>(".mj_QuietFoldEntry_body")!;
-        expect(previews()).toEqual([
-            "Release notes are ready for review. The…",
-            "Shared a file…",
-            "Command failed · retried",
-        ]);
+        expect(previews()).toEqual(["Release notes are ready for review. The…", "Command failed · retried"]);
         setPane(1200, 1200);
         await act(async () => window.dispatchEvent(new Event("resize")));
         expect(previews()[0]).toBe(`${firstWords}…`);
-        expect(expanded()).toEqual(["false", "false", "false"]);
-        expect(entries.map((_, index) => full(index).textContent)).toEqual(["", "", ""]);
+        expect(expanded()).toEqual(["false", "false"]);
+        expect(entries.map((_, index) => full(index).textContent)).toEqual(["", ""]);
         await act(async () => entries[0].querySelector("time")!.click());
-        expect(expanded()).toEqual(["true", "false", "false"]);
+        expect(expanded()).toEqual(["true", "false"]);
         expect(full(0).hidden).toBe(false);
         expect(full(0).textContent).toBe(reply);
         await act(async () => {
             entries[0].click();
             entries[1].click();
-            entries[2].click();
         });
-        expect(expanded()).toEqual(["false", "true", "true"]);
+        expect(expanded()).toEqual(["false", "true"]);
         expect(full(0).hidden).toBe(true);
         expect(full(0).textContent).toBe("");
-        expect(full(1).textContent).toBe(longName);
-        expect(full(2).textContent).toBe(events[4].payload.body);
+        expect(full(1).textContent).toBe(events[4].payload.body);
     });
 
     it("keeps a user image between two Coordinator background folds in Quiet", async () => {

@@ -134,7 +134,7 @@ async function shotState(page, state, phone) {
             }
         } else {
             const summary = fold.locator(":scope > summary");
-            await expect(summary).toContainText("4 background events: 3 replies, 1 room message");
+            await expect(summary).toContainText("2 background events: 1 reply, 1 room message");
             await expect(routine).toHaveCount(0);
             await expect(summary.locator("time")).toHaveAttribute(
                 "datetime",

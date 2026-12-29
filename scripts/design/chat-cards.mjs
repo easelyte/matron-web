@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import fs from "node:fs";
+import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 import { openPage, serve } from "./lib.mjs";
@@ -393,9 +394,30 @@ async function checkQuietFoldSpacing() {
     }
 }
 
+async function checkQuietAnswer() {
+    const { context, page } = await openMode("quiet", "chat=c-coord&coordinatorQuiet=answers");
+    try {
+        const answer = page.getByRole("link", { name: "release checklist", exact: true });
+        await answer.waitFor();
+        const row = page.locator('[data-event-id="4"]', { has: answer });
+        assert.equal(await row.locator(".mj_SenderName_displayName").innerText(), "Coordinator");
+        const summaries = page.locator(".mj_ChatView_messageList .mj_QuietFold > summary");
+        assert.equal(await summaries.count(), 2);
+        assert.match(await summaries.first().innerText(), /1 background event: 1 room message/);
+        assert.match(await summaries.last().innerText(), /2 background events: 1 notice, 1 reply/);
+        const [before, message, after] = await Promise.all(
+            [summaries.first(), row, summaries.last()].map(async (element) => (await element.boundingBox()).y),
+        );
+        assert.ok(before < message && message < after);
+    } finally {
+        await context.close();
+    }
+}
+
 try {
     await checkQuietMode();
     await checkQuietFoldSpacing();
+    await checkQuietAnswer();
     for (const [platform, width, height, dev] of [
         ["web", 1280, 860, "web"],
         ["iphone", 390, 844, "phone"],

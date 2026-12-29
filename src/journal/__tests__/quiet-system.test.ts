@@ -318,11 +318,11 @@ test("a sending reminder stays grey with or without the event tag, even when the
     }
 });
 
-test("the Coordinator's reply to an unseen nudge folds even though the timeline dropped the nudge", () => {
+test("the Coordinator's sign-off to an unseen nudge folds even though the timeline dropped the nudge", () => {
     const ask = { ...event(1, "text", { body: "Is this fixed?" }), sender: "user:alice" };
     const answer = event(2, "text", { body: "Yes, it is fixed." });
     const nudge = bridgeNotice(3, "unseen", "3 important things have gone unseen");
-    const reply = event(4, "text", { body: "None of these needs you." });
+    const reply = event(4, "text", { body: "Nothing needs you." });
     const { events, folded } = coordinatorQuiet([ask, answer, reply], "alice", true, [ask, answer, nudge, reply]);
     expect(events.map((e) => e.seq)).toEqual([1, 2, 4]);
     expect(folded.get(4)).toEqual([reply]);
@@ -754,6 +754,137 @@ test("preserves older resume, restart and error notices and folds compact notice
     expect([...chat.folded]).toEqual([[compact.seq, [compact]]]);
     expect(quietNoticeFailure(error)).toBe(true);
     expect(coordinatorQuiet(rows, "alice", true).folded.get(resume.seq)).toEqual([resume, compact, restart]);
+});
+
+const roomCause = [{ kind: "room_message", ref: "room:release-review@15" }];
+const question = { ...event(1, "text", { body: "Can you send me the release checklist link?" }), sender: "user:alice" };
+const acknowledgement = event(2, "text", { body: "I’m asking them now.", turn_causes: [{ kind: "user_message" }] });
+const roomReport = event(3, "text", {
+    body: "Alex: The checklist is ready.",
+    notice: { kind: "room_message", summary: "Alex: The checklist is ready." },
+});
+const signOff = event(5, "text", { body: "Thanks. Nothing else needs you.", turn_causes: roomCause });
+
+test.each([
+    ["Markdown link", "text", { body: "Here’s the [release checklist](https://example.com/checklist)." }],
+    ["file", "file", { name: "checklist.pdf" }],
+    ["picture", "image", { name: "checklist.png" }],
+    ["question", "text", { body: "Which version do you need?" }],
+    ["long answer", "text", { body: "The release review is complete. ".repeat(30).trim() }],
+    ["two paragraphs", "text", { body: "The review is complete.\n\nAlex updated the checklist." }],
+    ["short answer", "text", { body: "Yes, Alex merged it." }],
+    ["sign-off with a fact", "text", { body: "Got it, the build failed." }],
+] as const)(
+    "Coordinator Quiet splits the background runs around a %s from a room-triggered turn",
+    (_, type, payload) => {
+        const reply = event(4, type, { ...payload, turn_causes: roomCause });
+        const transcript = [question, acknowledgement, roomReport, reply, signOff];
+        const plan = coordinatorQuiet(transcript, "alice", true);
+        expect(plan.events).toEqual(transcript);
+        expect([...plan.folded]).toEqual([
+            [3, [roomReport]],
+            [5, [signOff]],
+        ]);
+        expect(coordinatorQuiet(transcript, "alice", false).folded.get(4)).toEqual([roomReport, reply, signOff]);
+    },
+);
+
+test.each([
+    "Nothing needs you.",
+    "Nothing else needs you",
+    "Nothing needs Alex",
+    "Nothing to do",
+    "Nothing more to reply.",
+    "Nothing to reply.",
+    "No reply needed",
+    "No action needed!",
+    "Noted.",
+    "Got it",
+    "Understood",
+    "Thanks!",
+    "Still waiting",
+    "No change",
+    "Got it, thanks.",
+    "No change…",
+])("Coordinator Quiet folds the stock closing %s after a room message", (body) => {
+    const reply = event(4, "text", { body, turn_causes: roomCause });
+    expect(coordinatorQuiet([roomReport, reply], "alice", true).folded.get(4)).toEqual([roomReport, reply]);
+});
+
+test.each(
+    [
+        [{ kind: "reminder" }],
+        [{ kind: "spawn_outcome" }],
+        [{ kind: "future_kind" }],
+        [{ kind: "routine" }, { kind: "room_message" }],
+        [{ kind: "alert" }, null],
+        [null, { kind: 42 }],
+        [],
+        undefined,
+    ].map((causes) => ({ causes })),
+)("Coordinator Quiet keeps a fact after a room message with $causes", ({ causes: turn_causes }) => {
+    const reply = event(4, "text", { body: "Yes, Alex merged it.", turn_causes });
+    expect(coordinatorQuiet([roomReport, reply], "alice", true).folded.has(4)).toBe(false);
+});
+
+test.each([
+    ["Routine finished.", ["routine"], true],
+    ["Alert checked.", ["alert"], true],
+    ["Alert checked.", ["routine", "alert"], true],
+    ["Run [details](/results).", ["routine"], false],
+    ["Run [details](/results/(latest)).", ["routine"], false],
+    ["Run [details][result].\n\n[result]: /results", ["routine"], false],
+    ["Run details: https://example.com/results?ref=123", ["routine"], false],
+    ["Can you check this? The run finished.", ["alert"], false],
+    ["Run \`query?\` when needed.", ["routine"], true],
+    ["Run \`https://example.com/results?ref=123\` when needed.", ["alert"], true],
+    ["Example:\n\n~~~sh\nready?\n~~~", ["routine"], true],
+    ["See “https://example.com/results”.", ["routine"], false],
+    ["Open www.example.com/runbook", ["routine"], false],
+    ["Contact <mailto:release@example.com>.", ["routine"], false],
+    ["Open [guide [v2]](/runbook).", ["routine"], false],
+    ['Alex wrote "The build failed.\n\nCan you restart it?', ["routine"], false],
+    ["Code: \`deploy\n\nOpen https://example.com/runbook", ["alert"], false],
+    ["デプロイを承認しますか？", ["routine"], false],
+    ["Can you approve this?🙏", ["alert"], false],
+    ["Alex wrote “All done?”", ["alert"], true],
+    ["I don’t know. Are we done?", ["alert"], false],
+    ["> Are we done?\n\nRoutine completed.", ["routine"], true],
+    ["The identifier is ready?check.", ["alert"], true],
+] as const)("Coordinator Quiet classifies %j with causes %j", (body, kinds, folds) => {
+    const reply = event(4, "text", { body, turn_causes: kinds.map((kind) => ({ kind })) });
+    expect(coordinatorQuiet([roomReport, reply], "alice", true).folded.has(4)).toBe(folds);
+});
+
+test("an untagged message after a tagged answer to the user continues that answer", () => {
+    const rows = [
+        event(1, "text", { notice: { kind: "routine", summary: "Routine fired" } }),
+        event(2, "text", { body: "Alex merged it.", turn_causes: [{ kind: "user_message" }] }),
+        event(3, "text", { body: "The deployment is on Friday." }),
+    ];
+    expect(coordinatorQuiet(rows, "alice", true).folded.has(3)).toBe(false);
+});
+
+test("a long unfinished message is classified quickly", () => {
+    const started = performance.now();
+    for (const part of ["\`\`\`a\n", "“", '"', "[", "\`", "~", "> "]) {
+        const reply = event(4, "text", {
+            body: part.repeat(200_000 / part.length) + " ok?",
+            turn_causes: [{ kind: "routine" }],
+        });
+        coordinatorQuiet([reply], "alice", true);
+    }
+    expect(performance.now() - started).toBeLessThan(2_000);
+});
+
+test("routine and alert attachments and published briefings stay visible in Coordinator Quiet", () => {
+    const routine = [{ kind: "routine" }];
+    const rows = [
+        event(1, "image", { turn_causes: routine }),
+        event(2, "file", { turn_causes: [{ kind: "alert" }] }),
+        event(3, "text", { body: "No changes today.", turn_causes: routine, briefing_id: "daily" }),
+    ];
+    expect(coordinatorQuiet(rows, "alice", true).folded.size).toBe(0);
 });
 
 test("a hidden routine notice still identifies a legacy Coordinator reply as background", () => {
