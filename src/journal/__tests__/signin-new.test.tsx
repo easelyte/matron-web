@@ -142,6 +142,15 @@ it("links the transparent SVG favicon and PNG fallback", () => {
 });
 
 describe("sign-in screen", () => {
+    it("offers a reload, not a password form, when the browser's storage will not open", async () => {
+        const client = signedOutClient();
+        (client as unknown as { state: ClientState }).state = { ...client.getSnapshot(), startProblem: "storage" };
+        await render(client);
+        expect(container.textContent).toContain("Couldn't open this browser's storage");
+        expect(container.querySelector("input")).toBeNull();
+        expect(container.querySelector("button")!.textContent).toBe("Reload");
+    });
+
     it("renders the current look by default", async () => {
         await render(signedOutClient());
         expect($(".mj_Login_column")).not.toBeNull();
