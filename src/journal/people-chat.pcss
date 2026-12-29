@@ -16,24 +16,16 @@ Please see LICENSE files in the repository root for full details.
     block-size: var(--matron-size-status-glyph);
 }
 
-[data-look="new"] .mj_ConversationListItem.mj_PeopleRow {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--matron-space-6);
-    padding-block: var(--matron-space-5);
+[data-look="new"] .mn_ChatRow.mj_PeopleRow {
+    grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
-[data-look="new"] .mj_PeopleRow .mj_ConversationListText {
-    flex: 1;
-    min-inline-size: 0;
-    text-align: start;
+[data-look="new"] .mj_PeopleRow > .mn_ChatRow_text {
+    grid-column: 2;
 }
 
-[data-look="new"] .mj_PeopleRow .mj_ConversationListSnippet {
-    display: block;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+[data-look="new"] .mj_PeopleRow > .mn_ChatRow_side {
+    grid-column: 3;
 }
 
 [data-look="new"] .mj_PeoplePortrait {
@@ -102,33 +94,70 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
-[data-look="new"] .mj_PeopleBanner .mj_UploadConfirm_actions {
+[data-look="new"] .mj_PeopleBanner_actions {
+    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-start;
-    margin-block-start: var(--matron-space-2);
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_PeopleBanner_actions .mn_PillButton {
+    position: relative;
+    border-radius: var(--matron-radius-full);
 }
 
 [data-look="new"] .mj_PeopleLine {
     padding: var(--matron-space-2) var(--matron-space-4);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
 
-[data-look="new"] .mj_PeopleMessage .mj_EventTile_content {
+[data-look="new"] .mj_ChatView_timeline[data-people-chat] .mj_PeopleMessage .mj_EventTile_content {
+    font-size: var(--matron-type-row-title);
+    line-height: var(--mn-message-line);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
 
+[data-look="new"] .mj_PeoplePeerServer,
 [data-look="new"] .mj_PeopleMessage .mj_SenderName time {
     color: var(--matron-text-secondary);
     font-weight: var(--matron-weight-regular);
 }
 
+[data-look="new"] .mj_PeopleAgentBadge {
+    --people-agent-tint: var(--matron-box-4);
+    padding-inline: var(--matron-space-3);
+    border-radius: var(--matron-radius-full);
+    background: color-mix(in srgb, var(--people-agent-tint) var(--matron-tint-chip), var(--matron-surface-card));
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mj_PeopleAgentBadge[data-starter] {
+    --people-agent-tint: var(--matron-box-3);
+}
+
 [data-look="new"] .mj_PeopleUpdates summary {
+    position: relative;
     cursor: pointer;
-    align-content: center;
+}
+
+[data-look="new"] [data-people-readonly] .mj_Composer_wrapper::before {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] [data-people-readonly] .mj_Composer_wrapper .mj_ComposerSend:disabled {
+    opacity: var(--matron-opacity-disabled-ratio);
+}
+
+[data-look="new"] [data-people-readonly] .mj_ComposerInput_input:disabled {
+    cursor: default;
+    color: var(--matron-text-secondary);
 }
 
 [data-look="new"] .mj_PeopleUpdates summary span {
@@ -154,9 +183,30 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
-    [data-look="new"] .mj_PeopleBanner button,
-    [data-look="new"] .mj_PeopleUpdates summary {
+    [data-look="new"] .mj_PeopleBanner_actions {
         min-block-size: var(--matron-size-hit-target);
+    }
+
+    [data-look="new"] .mj_PeopleBanner_actions .mn_PillButton {
+        min-inline-size: var(--matron-size-hit-target);
+    }
+
+    [data-look="new"] .mj_PeopleBanner_actions .mn_PillButton::after,
+    [data-look="new"] .mj_PeopleUpdates summary::after {
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline-start: 0;
+        block-size: var(--matron-size-hit-target);
+        transform: translateY(-50%);
+        content: "";
+    }
+
+    [data-look="new"] .mj_PeopleBanner_actions .mn_PillButton::after {
+        inset-inline-end: 0;
+    }
+
+    [data-look="new"] .mj_PeopleUpdates summary::after {
+        inline-size: var(--matron-size-hit-target);
     }
 
     [data-look="new"] .mj_PeopleReaders {
@@ -168,12 +218,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_PeoplePortrait[data-starter] {
     --people-portrait-fill: var(--matron-box-3);
-}
-
-[data-look="new"] .mj_PeopleRow.mj_ConversationListItem_selected {
-    border-radius: var(--matron-radius-row);
-    background: var(--matron-surface-card);
-    box-shadow: var(--matron-shadow-row-selected);
 }
 
 [data-look="new"].mj_ChatView_body .mj_ChatHeader:has(> .mj_PeoplePortrait) {

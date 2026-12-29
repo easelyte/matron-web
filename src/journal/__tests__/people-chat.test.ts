@@ -16,6 +16,7 @@ import {
     foldsNotice,
     messageAuthor,
     noticeKind,
+    peerServer,
     peopleChatError,
     readersLine,
 } from "../people-chat-model";
@@ -125,7 +126,10 @@ test("people text writes directly through send, and a disconnected or ended chat
 });
 
 test("uses the journal roster for agent labels and groups readers by consent state", () => {
-    expect(messageAuthor(chat, event("agent:example", { agent_ref: "pa_mine" })).label).toBe("Opus · your agent");
+    expect(messageAuthor(chat, event("agent:example", { agent_ref: "pa_mine" }))).toMatchObject({
+        label: "Opus",
+        badge: "your agent",
+    });
     expect(messageAuthor(chat, event("person:Priya", { via: "agent", agent: { ref: "r:pa_peer" } })).label).toBe(
         "Priya's second agent",
     );
@@ -136,6 +140,24 @@ test("uses the journal roster for agent labels and groups readers by consent sta
     expect(readersLine(chat)).toContain("Only you and Priya");
     expect(readersLine({ ...chat, state: "waiting" })).toContain("Only you can read your new messages");
     expect(readersLine({ ...chat, state: "invited" })).toContain("Agents stay out until you open it");
+});
+
+test("resolves copied agent refs with a single label when the roster has no separate display name", () => {
+    const post = event("person:Priya", { via: "agent", agent: { ref: "r:pa_peer" } });
+    expect(messageAuthor(chat, post)).toEqual({ agent: true, mine: false, label: "Priya's second agent" });
+    expect(
+        messageAuthor(
+            {
+                ...chat,
+                agents: [{ ref: "r:pa_peer", mine: false, name: "Example agent", label: "Priya's agent" }],
+            },
+            post,
+        ),
+    ).toMatchObject({ label: "Example agent", badge: "Priya's agent" });
+    expect(peerServer(chat)).toBeUndefined();
+    expect(peerServer({ ...chat, people: [{ name: "Priya", address: "priya@harbor.test", me: false }] })).toBe(
+        "harbor.test",
+    );
 });
 
 test.each([
@@ -174,7 +196,11 @@ test("validates the journal's normalized text limits", () => {
 
 test("recognizes conflict details for cooldown and expiry", () => {
     const conflict = (detail: string) => new JournalApiError("Conflict", 409, "conflict", undefined, { detail });
-    expect(peopleChatError(conflict("cooldown"), "Priya")).toEqual({ message: "You can ask Priya again tomorrow." });
+    expect(peopleChatError(conflict("cooldown"), "Priya")).toEqual({
+        message: "You can ask Priya again tomorrow.",
+        readOnly: true,
+        cooldown: true,
+    });
     expect(peopleChatError(conflict("expired"), "Priya")).toEqual({
         message: "This invite has expired.",
         readOnly: true,

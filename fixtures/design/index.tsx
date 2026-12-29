@@ -2672,7 +2672,15 @@ function mountChats(): void {
     const requestsCase = params.get("quietreq");
     if (requestsCase) coordinatorRequestsFixture(client, state, selected, requestsCase);
     const peopleChat = params.get("peopleChat");
-    if (peopleChat) peopleChatFixture(state, peopleChat, params.has("list"));
+    if (peopleChat) {
+        peopleChatFixture(state, peopleChat, params.has("list"));
+        if (peopleChat === "open") {
+            const setConnection = (connection: ClientState["connection"]): void =>
+                (client as unknown as { patch(value: Partial<ClientState>): void }).patch({ connection });
+            window.addEventListener("offline", () => setConnection("offline"));
+            window.addEventListener("online", () => setConnection("online"));
+        }
+    }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {
         const record = (action: string): void => {

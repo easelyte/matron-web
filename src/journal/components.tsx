@@ -2105,7 +2105,15 @@ function ConversationListView({
                                         "Yesterday", weekday, date); pinned rows keep their own
                                         section first. Each parent row is followed by its nested
                                         running children, as before. */}
-                    {peopleRows.length > 0 && <PeopleSection rows={peopleRows} state={state} open={rowActions.open} />}
+                    {peopleRows.length > 0 && (
+                        <PeopleSection
+                            rows={peopleRows}
+                            state={state}
+                            open={rowActions.open}
+                            quiet={quiet}
+                            now={renderNow}
+                        />
+                    )}
                     {pinSection.length > 0 && (
                         <section className="mj_ConversationListGroup" aria-label="Pinned">
                             <div className="mj_ConversationListGroup_label" aria-hidden="true">
@@ -9793,7 +9801,7 @@ function Composer({
     // While the microphone is starting, a send would post the text alone and leave the note to follow
     // without it; once it records, the recording bar's stop-and-send is the one send, the text with it.
     const send = async (): Promise<void> => {
-        if (people?.disabled) return;
+        if (people?.disabledReason) return;
         const invalid = body.trim() && people?.validate(body);
         if (invalid) {
             setTextError(invalid);
@@ -9829,7 +9837,13 @@ function Composer({
         }
     };
     return (
-        <div className="mj_Composer" role="region" aria-label="Message composer" ref={voice.containerRef}>
+        <div
+            className="mj_Composer"
+            role="region"
+            aria-label="Message composer"
+            ref={voice.containerRef}
+            data-people-readonly={people?.disabledReason ? "" : undefined}
+        >
             <div
                 className="mj_Composer_wrapper"
                 data-look={chatsSkin ? "new" : undefined}
@@ -10019,12 +10033,12 @@ function Composer({
                                     }}
                                     placeholder={
                                         people
-                                            ? `${people.label}…`
+                                            ? (people.disabledReason ?? `${people.label}…`)
                                             : state.connection === "online"
                                               ? "Message…"
                                               : "Reconnecting…"
                                     }
-                                    disabled={people?.disabled}
+                                    disabled={!!people?.disabledReason}
                                     aria-label={people?.label ?? "Message your agent"}
                                     aria-describedby="mj-composer-hint"
                                     role={people ? undefined : "combobox"}
@@ -10044,13 +10058,13 @@ function Composer({
                         {/* Mac: the send glyph (arrow.up.circle.fill) appears only once there is
                             something to send — text, or a file in the tray. */}
                         {/* The new Chats look keeps Send in place (dimmed while empty) so it never moves. */}
-                        {(body.trim() || (!people && tray.length > 0) || chatsSkin) && (
+                        {(body.trim() || (!people && tray.length > 0) || chatsSkin || people) && (
                             <button
                                 className="mj_ComposerSend"
                                 type="button"
                                 disabled={
                                     people
-                                        ? people.disabled || !body.trim()
+                                        ? !!people.disabledReason || !body.trim()
                                         : trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
                                 }
                                 onClick={() => void send()}

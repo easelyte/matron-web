@@ -13,6 +13,9 @@ import { HeaderShell } from "./components";
 import { dateTimeFormat } from "./date-format";
 import { DeviceSheet } from "./DevicesSettings";
 import { Icon, PromptPeopleGlyph } from "./icons";
+import { relativeAge } from "./new/chats/model";
+import { PillButton } from "./new/primitives/primitives";
+import { rowPreviewText } from "./plain-text";
 import {
     checkPeopleChatText,
     expiredPeopleInvite,
@@ -20,6 +23,7 @@ import {
     messageAuthor,
     noticeKind,
     peerOf,
+    peerServer,
     peopleChatError,
     readersLine,
 } from "./people-chat-model";
@@ -40,7 +44,7 @@ export interface PeopleTimeline {
 
 export interface PeopleComposer {
     label: string;
-    disabled: boolean;
+    disabledReason?: string;
     validate: typeof checkPeopleChatText;
 }
 
@@ -68,8 +72,12 @@ export function PeopleSection({
     rows,
     state,
     open,
+    quiet,
+    now,
 }: {
     rows: Conversation[];
+    quiet: boolean;
+    now: number;
     state: ClientState;
     open: (id: string, event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
@@ -95,37 +103,54 @@ export function PeopleSection({
                         ended: "Ended",
                     }[chat.state];
                     const selected = row.id === state.selectedConversationId;
+                    const timestamp = row.last_ts ?? row.created_at;
+                    const preview = rowPreviewText(row.snippet);
                     return (
                         <div className="mj_ConversationListItem_wrapper" key={row.id} role="listitem">
                             <button
-                                className={`mj_ConversationListItem mj_PeopleRow${selected ? " mj_ConversationListItem_selected" : ""}`}
+                                className={`mj_ConversationListItem mn_ChatRow mj_PeopleRow${selected ? " mj_ConversationListItem_selected" : ""}`}
                                 type="button"
                                 aria-current={selected ? "page" : undefined}
                                 aria-label={`Open chat with ${peer.name}, ${status}${unread ? `, ${unread} unread` : ""}`}
                                 onClick={(event) => open(row.id, event)}
                             >
                                 <Portrait name={peer.name} starter={chat.role === "invitee"} />
-                                <span
-                                    className={`mj_ConversationListText${unread ? " mj_ConversationListText_unread" : ""}`}
-                                >
-                                    <span className="mj_ConversationListName" dir="auto">
-                                        {peer.name}
+                                <span className={`mn_ChatRow_text${unread ? " mn_ChatRow_unread" : ""}`}>
+                                    <span className="mn_ChatRow_title" title={peer.name}>
+                                        <span className="mn_ChatRow_titleLabel" dir="auto">
+                                            {peer.name}
+                                        </span>
                                     </span>
-                                    <span className="mj_ConversationListMeta">
-                                        {peer.address && peer.address !== peer.name && `${peer.address} · `}
-                                        {status}
+                                    <span className="mn_ChatRow_meta">
+                                        <span className="mn_ChatRow_box">
+                                            {peer.address && peer.address !== peer.name && `${peer.address} · `}
+                                            {status}
+                                        </span>
                                     </span>
-                                    {row.snippet && (
-                                        <span className="mj_ConversationListSnippet" dir="auto">
-                                            {row.snippet}
+                                    {preview && (
+                                        <span className="mn_ChatRow_preview" title={preview} dir="auto">
+                                            {preview}
                                         </span>
                                     )}
                                 </span>
-                                {unread > 0 && (
-                                    <span className="mj_UnreadBadge" aria-hidden="true">
-                                        {unread}
+                                <span className="mn_ChatRow_side">
+                                    <span
+                                        className="mn_ChatRow_time"
+                                        title={dateTimeFormat(undefined, {
+                                            dateStyle: "medium",
+                                            timeStyle: "short",
+                                        }).format(timestamp)}
+                                    >
+                                        {relativeAge(now - timestamp)}
                                     </span>
-                                )}
+                                    {unread > 0 && (
+                                        <span className="mn_ChatRow_badges">
+                                            <span className="mn_ChatRow_unreadCount" aria-hidden="true">
+                                                {quiet && unread > 9 ? "9+" : unread}
+                                            </span>
+                                        </span>
+                                    )}
+                                </span>
                             </button>
                         </div>
                     );
@@ -146,6 +171,8 @@ function PeopleMessage({ chat, event }: { chat: PeopleChat; event: JournalEvent 
     }
     const author = messageAuthor(chat, event);
     const self = author.mine && !author.agent;
+    const starter = author.mine === (chat.role === "starter");
+    const server = !author.agent && !self ? peerServer(chat) : undefined;
     return (
         <li
             className="mj_EventTile mj_EventTile_lastInSection mj_PeopleMessage"
@@ -155,14 +182,16 @@ function PeopleMessage({ chat, event }: { chat: PeopleChat; event: JournalEvent 
         >
             {!self && (
                 <span className="mj_SenderName">
-                    <Portrait
-                        name={author.label}
-                        agent={author.agent}
-                        starter={author.mine === (chat.role === "starter")}
-                    />
+                    <Portrait name={author.label} agent={author.agent} starter={starter} />
                     <span className="mj_SenderName_displayName" dir="auto">
                         {author.label}
                     </span>
+                    {author.badge && (
+                        <span className="mj_PeopleAgentBadge" data-starter={starter || undefined}>
+                            {author.badge}
+                        </span>
+                    )}
+                    {server && <span className="mj_PeoplePeerServer">{server}</span>}
                     <time>
                         {dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(
                             typeof event.payload.sent_at === "number" && Number.isFinite(event.payload.sent_at)
@@ -302,8 +331,25 @@ export function PeopleScreen({
                     : current.state === "not_delivered"
                       ? `${peer.name}'s Matron can't take people chats yet.`
                       : retry
-                        ? "Not delivered"
+                        ? `Some messages haven’t reached ${peer.name} yet.`
                         : undefined;
+    const cooldown =
+        failure?.cooldown || (ended && state.events.some((event) => noticeKind(event) === "chat.cooldown"));
+    const disabledReason = off
+        ? "People chats are turned off"
+        : !online
+          ? "You’re offline"
+          : cooldown
+            ? "You can ask again tomorrow"
+            : expired || failure?.message === expiredPeopleInvite
+              ? "Invite expired"
+              : ended
+                ? "Chat ended"
+                : failure?.readOnly
+                  ? "Chat unavailable"
+                  : busy
+                    ? "Please wait…"
+                    : undefined;
     const label = `Message ${peer.name}`;
     const address = peer.address && peer.address !== peer.name ? peer.address : undefined;
     const participants = current.agents.length
@@ -317,9 +363,9 @@ export function PeopleScreen({
             folds: foldsNotice,
             announce: (event) => {
                 if (foldsNotice(event) || typeof event.payload.body !== "string") return;
-                return event.sender === "journal"
-                    ? event.payload.body
-                    : `${messageAuthor(current, event).label}: ${event.payload.body}`;
+                if (event.sender === "journal") return event.payload.body;
+                const author = messageAuthor(current, event);
+                return `${author.label}${author.badge ? ` · ${author.badge}` : ""}: ${event.payload.body}`;
             },
             Row: PeopleMessage,
             Updates,
@@ -354,30 +400,25 @@ export function PeopleScreen({
                         <span>{peer.name} will see your messages when they open the chat.</span>
                     )}
                     {invited && enabled && (
-                        <div className="mj_UploadConfirm_actions">
-                            <button
-                                type="button"
-                                className="mj_UploadConfirm_send"
-                                disabled={!!busy}
-                                onClick={() => void act("open")}
-                            >
+                        <div className="mj_PeopleBanner_actions">
+                            <PillButton disabled={!!busy} onClick={() => void act("open")}>
                                 Open chat
-                            </button>
+                            </PillButton>
                             {!current.hidden && (
-                                <button type="button" disabled={!!busy} onClick={() => void act("not_now")}>
+                                <PillButton variant="outline" disabled={!!busy} onClick={() => void act("not_now")}>
                                     Not now
-                                </button>
+                                </PillButton>
                             )}
-                            <button type="button" disabled={!!busy} onClick={() => setConfirm(true)}>
+                            <PillButton variant="outline" disabled={!!busy} onClick={() => setConfirm(true)}>
                                 Block
-                            </button>
+                            </PillButton>
                         </div>
                     )}
                     {retry && enabled && (
-                        <div className="mj_UploadConfirm_actions">
-                            <button type="button" disabled={!!busy} onClick={() => void act("retry")}>
+                        <div className="mj_PeopleBanner_actions">
+                            <PillButton variant="outline" disabled={!!busy} onClick={() => void act("retry")}>
                                 Retry
-                            </button>
+                            </PillButton>
                         </div>
                     )}
                     {failure && !failure.readOnly && <span role="alert">{failure.message}</span>}
@@ -406,6 +447,6 @@ export function PeopleScreen({
             )}
         </>,
         timeline,
-        { label, disabled: !enabled || ended || !!busy, validate: checkPeopleChatText },
+        { label, disabledReason, validate: checkPeopleChatText },
     );
 }

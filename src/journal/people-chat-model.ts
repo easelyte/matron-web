@@ -36,22 +36,30 @@ export function foldsNotice(event: JournalEvent): boolean {
     );
 }
 
-export function messageAuthor(chat: PeopleChat, event: JournalEvent): { label: string; agent: boolean; mine: boolean } {
+export function peerServer(chat: PeopleChat): string | undefined {
+    const address = peerOf(chat).address;
+    if (address?.includes("@")) return address.slice(address.lastIndexOf("@") + 1) || undefined;
+}
+
+export function messageAuthor(
+    chat: PeopleChat,
+    event: JournalEvent,
+): { label: string; badge?: string; agent: boolean; mine: boolean } {
     const mine = event.sender.startsWith("user:") || event.sender.startsWith("agent:");
     const agent = event.sender.startsWith("agent:") || (!mine && event.payload.via === "agent");
     if (agent) {
+        // Both local and federated copies use agent.ref. Only original local posts use agent_ref.
         const ref = mine ? event.payload.agent_ref : (event.payload.agent as { ref?: unknown } | undefined)?.ref;
         const entry = chat.agents.find((row) => row.ref === ref && row.mine === mine);
-        const label = entry?.label || (!mine ? entry?.name : undefined);
-        return {
-            agent,
-            mine,
-            label: mine
-                ? label && label !== "Your agent"
-                    ? `${label} · your agent`
-                    : "Your agent"
-                : label || `${peerOf(chat).name}'s agent`,
-        };
+        if (mine) {
+            const name = entry?.label;
+            return name && name.toLowerCase() !== "your agent"
+                ? { agent, mine, label: name, badge: "your agent" }
+                : { agent, mine, label: name || "Your agent" };
+        }
+        const label = entry?.label || entry?.name || `${peerOf(chat).name}'s agent`;
+        const name = entry?.name;
+        return name && name !== label ? { agent, mine, label: name, badge: label } : { agent, mine, label };
     }
     return { agent, mine, label: mine ? "You" : peerOf(chat).name };
 }
@@ -69,11 +77,14 @@ export function checkPeopleChatText(text: string): string | undefined {
 
 export const expiredPeopleInvite = "This invite has expired.";
 
-export function peopleChatError(error: unknown, peer: string): { message: string; readOnly?: boolean } {
+export function peopleChatError(
+    error: unknown,
+    peer: string,
+): { message: string; readOnly?: boolean; cooldown?: boolean } {
     if (error instanceof JournalApiError) {
         switch (error.body?.detail) {
             case "cooldown":
-                return { message: `You can ask ${peer} again tomorrow.` };
+                return { message: `You can ask ${peer} again tomorrow.`, readOnly: true, cooldown: true };
             case "expired":
                 return { message: expiredPeopleInvite, readOnly: true };
             case "ended":

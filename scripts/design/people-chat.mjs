@@ -21,13 +21,77 @@ const states = {
     invited: "Sam wants to chat with you.",
     waiting: "Waiting for Priya to open the chat.",
     not_delivered: "Priya's Matron can't take people chats yet.",
-    undelivered: "Not delivered",
+    undelivered: "Some messages haven’t reached Priya yet.",
     expired: "This invite has expired.",
     ended: "This chat has ended.",
     cooldown: "You can ask Priya again tomorrow.",
     "switched-off": "People chats are turned off on this Matron.",
     offline: "You’re offline.",
 };
+
+const disabledReasons = {
+    expired: "Invite expired",
+    ended: "Chat ended",
+    cooldown: "You can ask again tomorrow",
+    "switched-off": "People chats are turned off",
+    offline: "You’re offline",
+};
+
+function styles(locator, ...properties) {
+    return locator.evaluate((node, names) => {
+        const style = getComputedStyle(node);
+        return names.map((name) => style.getPropertyValue(name).trim());
+    }, properties);
+}
+
+async function checkHitTarget(locator) {
+    assert.equal(
+        await locator.evaluate((node) => {
+            const rect = node.getBoundingClientRect();
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+            return [-21.5, 21.5].every((offset) => node.contains(document.elementFromPoint(x, y + offset)));
+        }),
+        true,
+        "44px tap target",
+    );
+}
+
+async function checkActions(banner, phone, filled) {
+    const buttons = await banner.getByRole("button").all();
+    const [reference, ...others] = buttons;
+    const smallPill = await styles(
+        reference,
+        "height",
+        "--matron-height-pill",
+        "font-size",
+        "line-height",
+        "padding-inline-start",
+    );
+    assert.equal(smallPill[0], smallPill[1]);
+    for (const button of others) {
+        assert.deepEqual(
+            await styles(button, "height", "--matron-height-pill", "font-size", "line-height", "padding-inline-start"),
+            smallPill,
+        );
+    }
+    for (const button of filled ? others : buttons) {
+        const [width, border, surface, radius, pillRadius] = await styles(
+            button,
+            "border-top-width",
+            "border-top-color",
+            "background-color",
+            "border-top-left-radius",
+            "--matron-radius-full",
+        );
+        assert.ok(parseFloat(width) > 0);
+        assert.notEqual(border, surface);
+        assert.equal(radius, pillRadius);
+    }
+    const cardEdge = await banner.locator("strong").boundingBox();
+    assert.equal((await reference.boundingBox()).x, cardEdge.x);
+    if (phone) for (const button of buttons) await checkHitTarget(button);
+}
 
 async function visit(width, theme, variant, extra = "") {
     return openPage(browser, {
@@ -40,6 +104,7 @@ async function visit(width, theme, variant, extra = "") {
 
 try {
     for (const width of [1440, 390]) {
+        let enabledComposer;
         for (const [variant, copy] of Object.entries(states)) {
             const { context, page } = await visit(width, "light", variant);
             try {
@@ -54,8 +119,23 @@ try {
                 const chat = page.locator(".mj_ChatView_body");
                 assert.ok((await chat.innerText()).includes(copy), variant);
                 const composer = chat.getByRole("textbox", { name: /^Message (Sam|Priya)$/ });
-                const readOnly = ["expired", "ended", "cooldown", "switched-off", "offline"].includes(variant);
-                assert.equal(await composer.isDisabled(), readOnly, variant);
+                const reason = disabledReasons[variant];
+                const send = chat.getByRole("button", { name: "Send message" });
+                const frame = chat.locator(".mj_Composer_wrapper");
+                const frameFill = await frame.evaluate((node) => getComputedStyle(node, "::before").backgroundColor);
+                const fieldSize = await styles(composer, "min-height", "font-size", "line-height");
+                const sendSize = await styles(send, "width", "height");
+                const [sendOpacity] = await styles(send, "opacity");
+                assert.equal(await composer.isDisabled(), !!reason, variant);
+                if (variant === "open") enabledComposer = { frameFill, fieldSize, sendSize, sendOpacity };
+                if (reason) {
+                    assert.equal(await composer.getAttribute("placeholder"), reason);
+                    assert.ok(await send.isDisabled());
+                    assert.notEqual(frameFill, enabledComposer.frameFill);
+                    assert.ok(Number(sendOpacity) < Number(enabledComposer.sendOpacity));
+                    assert.deepEqual(fieldSize, enabledComposer.fieldSize);
+                    assert.deepEqual(sendSize, enabledComposer.sendSize);
+                }
                 for (const title of [/attach/i, /record/i])
                     assert.equal(await chat.getByRole("button", { name: title }).count(), 0);
                 assert.ok(
@@ -66,7 +146,14 @@ try {
 
                 if (variant === "open") {
                     assert.match(await chat.innerText(), /Priya's agent/);
-                    assert.match(await chat.innerText(), /Opus · your agent/);
+                    const own = chat.locator('.mj_PeopleMessage[data-self="true"] .mj_EventTile_content').first();
+                    const other = chat.locator('.mj_PeopleMessage[data-self="false"] .mj_EventTile_content').first();
+                    assert.deepEqual(
+                        await styles(own, "font-size", "line-height"),
+                        await styles(other, "font-size", "line-height"),
+                    );
+                    assert.equal(await chat.locator(".mj_PeopleAgentBadge").innerText(), "your agent");
+                    assert.equal(await chat.locator(".mj_PeoplePeerServer").innerText(), "harbor.test");
                     const summary = chat.locator(".mj_PeopleUpdates summary");
                     assert.equal(await summary.count(), 1);
                     assert.match(await summary.innerText(), /2 updates/);
@@ -74,16 +161,31 @@ try {
                         await chat.getByText("Queued messages delivered.", { exact: true }).isVisible(),
                         false,
                     );
+                    if (width === 390) {
+                        const plain = chat.locator(".mj_PeopleLine[data-event-id]").first();
+                        const fold = chat.locator(".mj_PeopleLine:has(summary)");
+                        assert.deepEqual(
+                            await styles(plain, "padding", "line-height"),
+                            await styles(fold, "padding", "line-height"),
+                        );
+                    }
                     await summary.focus();
                     await page.keyboard.press("Enter");
                     assert.equal(await chat.getByText("Queued messages delivered.", { exact: true }).isVisible(), true);
-                    if (width === 390) assert.ok((await summary.boundingBox()).height >= 44);
                     await composer.fill("/compact");
                     await page.keyboard.press("Control+Shift+k");
                     assert.equal(await page.getByRole("listbox", { name: "Commands" }).count(), 0);
+                    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+                    await chat.locator("textarea:disabled").waitFor();
+                    assert.equal(await composer.inputValue(), "/compact");
+                    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+                    await chat.locator("textarea:not(:disabled)").waitFor();
+                    assert.equal(await composer.inputValue(), "/compact");
+                    assert.equal(await send.isDisabled(), false);
                 }
                 if (variant === "invited") {
                     const actions = chat.locator(".mj_PeopleBanner");
+                    await checkActions(actions, width === 390, true);
                     const block = actions.getByRole("button", { name: "Block", exact: true });
                     await block.focus();
                     await page.keyboard.press("Enter");
@@ -98,7 +200,6 @@ try {
                     await page.keyboard.press("Escape");
                     await confirm.waitFor({ state: "hidden" });
                     assert.equal(await block.evaluate((node) => node === document.activeElement), true);
-                    if (width === 390) assert.ok((await block.boundingBox()).height >= 44);
                     const decisions = [];
                     await page.route("**/people-chats/pr_person-chat/answer", async (route) => {
                         assert.equal(route.request().method(), "POST");
@@ -127,6 +228,9 @@ try {
                     await actions.getByRole("button", { name: "Open chat" }).click();
                     await actions.waitFor({ state: "hidden" });
                     assert.deepEqual(decisions, ["not_now", "open"]);
+                }
+                if (variant === "undelivered" || variant === "not_delivered") {
+                    await checkActions(chat.locator(".mj_PeopleBanner"), width === 390, false);
                 }
                 if (variant === "not_delivered") {
                     await page.route("**/people-chats/pr_person-chat/retry", async (route) => {
@@ -158,7 +262,32 @@ try {
         const { context, page } = await visit(width, "light", "open", "&list=1");
         try {
             const section = page.getByRole("region", { name: "People", exact: true });
-            await section.getByRole("button", { name: "Open chat with Priya, People chat, 2 unread" }).waitFor();
+            const row = section.getByRole("button", { name: "Open chat with Priya, People chat, 2 unread" });
+            await row.waitFor();
+            const regular = page
+                .locator(".mn_ChatRow:not(.mj_PeopleRow):has(.mn_ChatRow_meta):has(.mn_ChatRow_unreadCount)")
+                .first();
+            for (const part of ["title", "meta", "preview", "time", "unreadCount"]) {
+                const props = ["font-size", "font-weight", "line-height", "color"];
+                if (part === "unreadCount") props.push("background-color");
+                const selector = `.mn_ChatRow_${part}`;
+                assert.deepEqual(
+                    await styles(row.locator(selector), ...props),
+                    await styles(regular.locator(selector), ...props),
+                    part,
+                );
+            }
+            assert.deepEqual(
+                await styles(row.locator(".mn_ChatRow_text"), "row-gap"),
+                await styles(regular.locator(".mn_ChatRow_text"), "row-gap"),
+            );
+            assert.deepEqual(
+                await styles(row.locator(".mn_ChatRow_side"), "row-gap"),
+                await styles(regular.locator(".mn_ChatRow_side"), "row-gap"),
+            );
+            const time = await row.locator(".mn_ChatRow_time").boundingBox();
+            const count = await row.locator(".mn_ChatRow_unreadCount").boundingBox();
+            assert.ok(time.y + time.height <= count.y);
             await page.screenshot({ path: `${shots}/list-${width}-light.png` });
         } finally {
             await context.close();
