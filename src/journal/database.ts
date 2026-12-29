@@ -20,6 +20,10 @@ import { eventToStep } from "./turn-assembly";
 import { counted } from "./unread-rule";
 
 const DATABASE_VERSION = 1;
+
+/** The browser would not open the local store. It says nothing about the session, which stays. */
+export class LocalStoreError extends Error {}
+
 // Rows per expireToolLogs transaction (see there).
 const EXPIRE_CHUNK_ROWS = 500;
 const CURSOR_KEY = "cursor";
@@ -326,32 +330,48 @@ export class JournalDatabase {
         private readonly ownSender: string,
     ) {}
 
+    /** A later build has upgraded the store: it may hold queued sends only that build can finish. */
+    public get newer(): boolean {
+        return this.database.version > DATABASE_VERSION;
+    }
+
     /** Whether a chat carries a Mark unread the journal counts; set by the client while sync is on. */
     public marked?: (conversationId: string) => boolean;
 
     public static open(serverUrl: string, userId: number, username: string): Promise<JournalDatabase> {
         const name = `matron-journal:${serverUrl}:${userId}`;
-        return new Promise((resolve, reject) => {
-            const request = indexedDB.open(name, DATABASE_VERSION);
-            request.onupgradeneeded = () => {
-                const db = request.result;
-                if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
-                if (!db.objectStoreNames.contains("conversations")) {
-                    db.createObjectStore("conversations", { keyPath: "id" });
-                }
-                if (!db.objectStoreNames.contains("events")) {
-                    const events = db.createObjectStore("events", { keyPath: ["convo_id", "seq"] });
-                    events.createIndex("byConversation", "convo_id", { unique: false });
-                }
-                if (!db.objectStoreNames.contains("outbox")) {
-                    const outbox = db.createObjectStore("outbox", { keyPath: "localId" });
-                    outbox.createIndex("byConversation", "convoId", { unique: false });
-                }
-            };
-            request.onsuccess = () => resolve(new JournalDatabase(request.result, `user:${username}`));
-            request.onerror = () => reject(request.error ?? new Error("Could not open the local journal"));
-            request.onblocked = () => reject(new Error("The local journal is open in another incompatible tab"));
-        });
+        const open = (version?: number): Promise<JournalDatabase> =>
+            new Promise((resolve, reject) => {
+                const request = indexedDB.open(name, version);
+                request.onupgradeneeded = () => {
+                    const db = request.result;
+                    if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
+                    if (!db.objectStoreNames.contains("conversations")) {
+                        db.createObjectStore("conversations", { keyPath: "id" });
+                    }
+                    if (!db.objectStoreNames.contains("events")) {
+                        const events = db.createObjectStore("events", { keyPath: ["convo_id", "seq"] });
+                        events.createIndex("byConversation", "convo_id", { unique: false });
+                    }
+                    if (!db.objectStoreNames.contains("outbox")) {
+                        const outbox = db.createObjectStore("outbox", { keyPath: "localId" });
+                        outbox.createIndex("byConversation", "convoId", { unique: false });
+                    }
+                };
+                request.onsuccess = () => resolve(new JournalDatabase(request.result, `user:${username}`));
+                request.onerror = () => reject(request.error);
+                request.onblocked = () => reject(new Error("The local journal is open in another incompatible tab"));
+            });
+        return open(DATABASE_VERSION)
+            .catch((error: unknown) => {
+                // A later build upgraded the store, and this older one is back (a rollback, or a cached
+                // copy). Upgrades only ever add stores, so what this build uses is there: open it as it is.
+                if ((error as DOMException | null)?.name === "VersionError") return open();
+                throw error;
+            })
+            .catch((error: unknown) => {
+                throw new LocalStoreError(error instanceof Error ? error.message : "Could not open the local journal");
+            });
     }
 
     public close(): void {
@@ -607,11 +627,10 @@ export class JournalDatabase {
     }
 
     public async reset(): Promise<void> {
-        const transaction = this.database.transaction(["meta", "conversations", "events", "outbox"], "readwrite");
-        transaction.objectStore("meta").clear();
-        transaction.objectStore("conversations").clear();
-        transaction.objectStore("events").clear();
-        transaction.objectStore("outbox").clear();
+        // Every store, including any a later build added.
+        const stores = Array.from(this.database.objectStoreNames);
+        const transaction = this.database.transaction(stores, "readwrite");
+        for (const store of stores) transaction.objectStore(store).clear();
         await transactionDone(transaction);
     }
 

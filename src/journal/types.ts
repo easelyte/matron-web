@@ -860,6 +860,8 @@ export interface ClientState {
     docsEnabled?: boolean;
     peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
+    /** Why a stored session could not start, when the session itself is still good. */
+    startProblem?: "storage";
     config: MatronConfig;
     session?: Session;
     conversations: Conversation[];
