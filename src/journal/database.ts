@@ -101,14 +101,14 @@ function recordOutcomeBackfillResult(meta: IDBObjectStore, snapshot: SnapshotRes
     }
 }
 
-function requestResult<T>(request: IDBRequest<T>): Promise<T> {
+export function requestResult<T>(request: IDBRequest<T>): Promise<T> {
     return new Promise((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
     });
 }
 
-function transactionDone(transaction: IDBTransaction): Promise<void> {
+export function transactionDone(transaction: IDBTransaction): Promise<void> {
     return new Promise((resolve, reject) => {
         transaction.oncomplete = () => resolve();
         transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB transaction failed"));
@@ -311,7 +311,7 @@ function matchesOwnPendingMessage(event: JournalEvent, pending: PendingMessage, 
 
 type SnapshotConversation = SnapshotResponse["conversations"][number];
 
-function snapshotAcknowledges(row: SnapshotConversation, pending: PendingMessage): boolean {
+export function snapshotAcknowledges(row: SnapshotConversation, pending: PendingMessage): boolean {
     return (
         !!row.people_chat &&
         row.id === pending.convoId &&
@@ -602,31 +602,8 @@ export class JournalDatabase {
     /** Fill in metadata ignored by older clients without advancing the replay cursor. */
     public async backfillPeopleChats(snapshot: SnapshotResponse): Promise<void> {
         validateSnapshotRows(snapshot);
-        const tx = this.database.transaction(["conversations", "meta", "outbox"], "readwrite");
-        const rows = tx.objectStore("conversations");
-        for (const summary of snapshot.conversations) {
-            if (!summary.people_chat && !summary.people_chat_agent && !summary.system?.startsWith("people_chat_agent:"))
-                continue;
-            const acknowledged = summary.last_message?.payload?.local_id;
-            if (typeof acknowledged === "string" && acknowledged) {
-                const outbox = tx.objectStore("outbox");
-                const pending = (await requestResult(outbox.get(acknowledged))) as PendingMessage | undefined;
-                if (pending && snapshotAcknowledges(summary, pending)) outbox.delete(acknowledged);
-            }
-            const row = (await requestResult(rows.get(summary.id))) as Conversation | undefined;
-            if (!row || (row.people_chat && row.people_chat.updated_at > (summary.people_chat?.updated_at ?? 0)))
-                continue;
-            rows.put({
-                ...row,
-                system: summary.system,
-                chat_kind: summary.chat_kind ?? (summary.people_chat ? "people" : undefined),
-                people_chat: summary.people_chat,
-                people_chat_agent: summary.people_chat_agent,
-                session_state: summary.people_chat ? "done" : row.session_state,
-            });
-        }
-        tx.objectStore("meta").put(true, PEOPLE_BACKFILL_KEY);
-        await transactionDone(tx);
+        const { backfillPeopleChats } = await import("./people-chat-storage");
+        await backfillPeopleChats(this.database, snapshot, PEOPLE_BACKFILL_KEY);
     }
 
     public async reset(): Promise<void> {
@@ -819,32 +796,13 @@ export class JournalDatabase {
     }
 
     public async adoptPeopleSend(localId: string, deviceId: number): Promise<PendingMessage | undefined> {
-        const tx = this.database.transaction("outbox", "readwrite");
-        const store = tx.objectStore("outbox");
-        const pending = (await requestResult(store.get(localId))) as PendingMessage | undefined;
-        let message: PendingMessage | undefined;
-        if (pending && pending.kind !== "image" && pending.kind !== "file") {
-            message = pending;
-            if (message.peopleDeviceId === undefined) {
-                message.peopleDeviceId = deviceId;
-                store.put(message);
-            }
-        }
-        await transactionDone(tx);
-        return message;
+        const { adoptPeopleSend } = await import("./people-chat-storage");
+        return adoptPeopleSend(this.database, localId, deviceId);
     }
 
     public async refusePeopleSend(localId: string, reason: string): Promise<PendingMessage | undefined> {
-        const tx = this.database.transaction("outbox", "readwrite");
-        const store = tx.objectStore("outbox");
-        const message = (await requestResult(store.get(localId))) as PendingMessage | undefined;
-        if (message?.peopleDeviceId === undefined) {
-            await transactionDone(tx);
-            return;
-        }
-        store.put({ ...message, errorKind: "send_failed", errorMessage: reason });
-        await transactionDone(tx);
-        return message;
+        const { refusePeopleSend } = await import("./people-chat-storage");
+        return refusePeopleSend(this.database, localId, reason);
     }
 
     // A replayed echo lacks the sending device, and a live one can come from another tab

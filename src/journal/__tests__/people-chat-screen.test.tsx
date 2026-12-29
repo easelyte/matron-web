@@ -11,7 +11,7 @@ import { MatronApp } from "../components";
 import { MatronJournalClient } from "../client";
 import { makeDraftStore } from "../composer-drafts";
 import { formatMessageTime } from "../room-sender";
-import type { ClientState, Conversation } from "../types";
+import type { ClientState, Conversation, TrackerItem } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -248,6 +248,143 @@ test("the legacy Boxes page keeps the existing find shortcut", async () => {
             ),
         );
         expect(search).toHaveBeenCalled();
+    } finally {
+        await screen.close();
+    }
+});
+
+test("typed agent names send with a mention after Escape and highlight on the echo", async () => {
+    const chat = {
+        ...conversation.people_chat!,
+        agents: [{ ref: "pa_test", name: "Opus", mine: true, state: "idle" }],
+    };
+    const screen = await renderPeopleScreen({ conversations: [{ ...conversation, people_chat: chat }] });
+    const send = jest.spyOn(screen.client, "sendMessage").mockResolvedValue(true);
+    try {
+        const input = screen.node.querySelector<HTMLTextAreaElement>("textarea")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "😀 @oPuS");
+            input.setSelectionRange(input.value.length, input.value.length);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(screen.node.querySelector('[role="option"]')?.getAttribute("aria-disabled")).toBe("false");
+        await act(async () => {
+            input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            screen.node.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.click();
+        });
+        const mentions = [{ kind: "agent", ref: "pa_test", start: 3, len: 5 }];
+        expect(send).toHaveBeenCalledWith("😀 @oPuS", conversation.id, mentions);
+        const internal = screen.client as unknown as { patch(value: Partial<ClientState>): void };
+        await act(async () =>
+            internal.patch({
+                events: [
+                    {
+                        seq: 2,
+                        convo_id: conversation.id,
+                        ts: Date.now(),
+                        sender: "user:Sam",
+                        type: "text",
+                        payload: { body: "😀 @oPuS", mentions },
+                    },
+                ],
+            }),
+        );
+        expect(screen.node.querySelector(".mj_PeopleMention")?.textContent).toBe("@oPuS");
+    } finally {
+        await screen.close();
+    }
+});
+
+test("a cold cached people chat waits for the capability reply before saying it is off", async () => {
+    const screen = await renderPeopleScreen({ peopleChatEnabled: undefined });
+    try {
+        expect(screen.node.textContent).not.toContain("People chats are turned off");
+        expect(screen.node.querySelector<HTMLButtonElement>('[aria-label="Send message"]')?.disabled).toBe(true);
+        const internal = screen.client as unknown as { patch(value: Partial<ClientState>): void };
+        await act(async () => internal.patch({ peopleChatEnabled: false }));
+        expect(screen.node.textContent).toContain("People chats are turned off");
+    } finally {
+        await screen.close();
+    }
+});
+
+test("a person mention survives a switch, reload, recall and a refused send", async () => {
+    localStorage.clear();
+    const session = { serverUrl: "https://mentions.test", token: "test", username: "Sam", userId: 1, deviceId: 1 };
+    const other: Conversation = { ...conversation, id: "ordinary", people_chat: undefined, chat_kind: undefined };
+    const overrides = { session, conversations: [conversation, other] };
+    const first = await renderPeopleScreen(overrides);
+    const input = () => first.node.querySelector<HTMLTextAreaElement>("textarea")!;
+    const press = async (target: HTMLTextAreaElement, key: string) => {
+        await act(async () =>
+            target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })),
+        );
+    };
+    try {
+        await act(async () => {
+            const field = input();
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "@");
+            field.setSelectionRange(1, 1);
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await press(input(), "Enter");
+        expect(input().value).toBe("@Priya ");
+        const internal = first.client as unknown as { patch(value: Partial<ClientState>): void };
+        await act(async () => internal.patch({ selectedConversationId: other.id }));
+        await act(async () => internal.patch({ selectedConversationId: conversation.id }));
+        expect(input().value).toBe("@Priya ");
+    } finally {
+        await first.close();
+    }
+
+    const reopened = await renderPeopleScreen({ ...overrides, session: { ...session } });
+    const send = jest.spyOn(reopened.client, "sendMessage").mockResolvedValue(true);
+    const mention = { kind: "person", ref: "peer", start: 0, len: 6 } as const;
+    try {
+        const field = reopened.node.querySelector<HTMLTextAreaElement>("textarea")!;
+        expect(field.value).toBe("@Priya ");
+        await press(field, "Enter");
+        expect(send).toHaveBeenLastCalledWith("@Priya ", conversation.id, [mention]);
+        await press(field, "ArrowUp");
+        expect(field.value).toBe("@Priya");
+        await press(field, "Enter");
+        expect(send).toHaveBeenLastCalledWith("@Priya", conversation.id, [mention]);
+        const internal = reopened.client as unknown as { patch(value: Partial<ClientState>): void };
+        await act(async () =>
+            internal.patch({
+                pendingMessages: [
+                    {
+                        localId: "refused",
+                        convoId: conversation.id,
+                        body: "@Priya try again",
+                        createdAt: 1,
+                        peopleDeviceId: 1,
+                        errorMessage: "Try again",
+                        mentions: [mention],
+                    },
+                ],
+            }),
+        );
+        expect(field.value).toBe("@Priya try again");
+        await press(field, "Enter");
+        expect(send).toHaveBeenLastCalledWith("@Priya try again", conversation.id, [mention]);
+    } finally {
+        await reopened.close();
+        localStorage.clear();
+    }
+});
+
+test("the For you badge excludes cached people items until the journal enables them", async () => {
+    const item = { id: "it_test", num: 7, state: "open", awaiting: "user", consent: "people_chat_card" } as TrackerItem;
+    const screen = await renderPeopleScreen({ peopleChatEnabled: undefined, inboxItems: [item] });
+    try {
+        const badge = () => screen.node.querySelector('[data-nav="decisions"] .mj_NavRail_badge')?.textContent;
+        expect(badge()).toBeUndefined();
+        const internal = screen.client as unknown as { patch(value: Partial<ClientState>): void };
+        await act(async () => internal.patch({ peopleChatEnabled: true }));
+        expect(badge()).toBe("1");
+        await act(async () => internal.patch({ peopleChatEnabled: false }));
+        expect(badge()).toBeUndefined();
     } finally {
         await screen.close();
     }

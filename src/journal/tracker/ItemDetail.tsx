@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * the thread live.
  */
 
+import { PeopleChatQuote } from "../people-chat-quotes";
 import { isOwnReply, ItemReplyDeliveryLine, readQueuedWithdrawal, useItemQueue } from "./ItemReplyDeliveryLine";
 import { QUEUE_TIMEOUT, useHoldExpired, useQueuedActions } from "../QueuedReplyControls";
 import { queueAllows, type QueueChoice } from "../queue-command";
@@ -90,6 +91,7 @@ import {
 } from "../types";
 import { useVoiceRecorder, VoiceErrorBanner, VoiceMicButton, VoiceRecordingBar } from "../voice-recorder";
 import {
+    isPeopleChatConsent,
     availableResolutions,
     chosenLabels,
     formatRelativeTime,
@@ -1239,6 +1241,19 @@ function itemReplySends(client: MatronJournalClient, itemId: string): ReturnType
 }
 
 export function ItemDetail(props: React.ComponentProps<typeof ItemThread>): React.ReactElement {
+    const { client, item, onBack } = props;
+    const available = useSyncExternalStore(client.subscribe ?? noSubscription, () =>
+        isPeopleChatConsent(item.consent) ? client.getSnapshot().peopleChatEnabled : true,
+    );
+    if (!available)
+        return (
+            <div className="mj_TrackerEmpty" role="status">
+                <p>{available === false ? "People chats are turned off on this Matron." : "Checking people chats…"}</p>
+                <button type="button" className="mj_TrackerTextButton" onClick={onBack}>
+                    Back
+                </button>
+            </div>
+        );
     return (
         <ItemThread
             key={JSON.stringify([props.client.sessionGeneration, props.item.id, props.item.origin_convo_id])}
@@ -2961,7 +2976,9 @@ function ItemThread({
                         <span className="mj_TrackerComment_time">{detailAgeText(item.created_at)}</span>
                     </div>
                 ) : null}
-                {spawnCardDrawn ? null : (
+                {spawnCardDrawn ? null : item.consent === "people_chat_card" ? (
+                    <PeopleChatQuote body={item.body} />
+                ) : (
                     <InlineBody
                         client={client}
                         body={item.body}
@@ -2969,6 +2986,7 @@ function ItemThread({
                         label={`item-${item.num}`}
                         onTrackerLink={onTrackerLink}
                         proseClassName="mj_TrackerProse mj_TrackerItemBody"
+                        peopleInvite={item.consent === "people_chat"}
                     />
                 )}
                 {choiceMark ? (

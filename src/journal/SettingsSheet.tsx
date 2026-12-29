@@ -1209,6 +1209,7 @@ export function ConnectedSettingsSheet({
             phoneSectionTabs={shell === "new" && phone && shellTabBarVisible(state)}
             onChooseCoordinator={() => openCoordinator("chooser")}
             onOpenRoutines={() => openCoordinator("routines")}
+            onChatOpened={() => setAccountOpen(false)}
             onSignOut={() => {
                 setAccountOpen(false);
                 void client.signOut();
@@ -1281,6 +1282,7 @@ export function SettingsSheet({
     onOpenRoutines,
     onSignOut,
     onClose,
+    onChatOpened,
     phoneSectionTabs = false,
     fullscreen = false,
 }: {
@@ -1305,6 +1307,7 @@ export function SettingsSheet({
     onOpenRoutines?: () => void;
     onSignOut: () => void;
     onClose: () => void;
+    onChatOpened?: () => void;
     phoneSectionTabs?: boolean;
     fullscreen?: boolean;
 }): React.ReactElement {
@@ -1528,7 +1531,7 @@ export function SettingsSheet({
         ),
         people: (
             <>
-                <PeopleSettings client={client} session={session} />
+                <PeopleSettings client={client} session={session} onChatOpened={onChatOpened ?? onClose} />
             </>
         ),
         users: (

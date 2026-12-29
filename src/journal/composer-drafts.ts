@@ -47,7 +47,9 @@ function parseMap(raw: string): Record<string, string> | undefined {
     return out;
 }
 
-export function makeDraftStore(session: Session | undefined): DraftStore {
+export const peopleDraftStores = new WeakMap<Session, DraftStore>();
+
+export function makeDraftStore(session: Session | undefined, shareWithPeopleChat = false): DraftStore {
     if (!session) return NOOP;
     const namespace = `${encodeURIComponent(session.serverUrl)}:${session.userId}`;
     const legacyKey = `matron:draft:v1:${namespace}`;
@@ -228,7 +230,7 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
 
     migrateLegacy();
 
-    return {
+    const store: DraftStore = {
         read(convoId) {
             const editedAt = itemEditedAt.get(convoId);
             if (editedAt !== undefined && editedAt <= Date.now() - ITEM_DRAFT_TTL) {
@@ -303,4 +305,6 @@ export function makeDraftStore(session: Session | undefined): DraftStore {
             return durabilityByConvo.get(convoId) ?? "ok";
         },
     };
+    if (shareWithPeopleChat) peopleDraftStores.set(session, store);
+    return store;
 }

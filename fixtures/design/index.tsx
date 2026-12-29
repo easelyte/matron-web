@@ -54,7 +54,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { approvalSetupFixture } from "../approval-setup";
-import { peopleChatFixture } from "./people-chat";
+import { peopleChatCards, peopleChatFixture } from "./people-chat";
 import { projectArtwork } from "./project-art";
 import { queuedItem } from "./queued-item";
 import { queuedReplyStates } from "./queued-item-data";
@@ -2674,6 +2674,54 @@ function mountChats(): void {
     const peopleChat = params.get("peopleChat");
     if (peopleChat) {
         peopleChatFixture(state, peopleChat, params.has("list"));
+        if (["open", "cards", "start", "no-contacts"].includes(peopleChat)) {
+            const setState = (value: Partial<ClientState>): void =>
+                (client as unknown as { patch(value: Partial<ClientState>): void }).patch(value);
+            client.listContacts = async () =>
+                peopleChat === "no-contacts"
+                    ? []
+                    : [
+                          { id: "ct_sam", address: "sam@north.test", peer_user: "Sam", state: "active" },
+                          { id: "ct_priya", address: "priya@harbor.test", peer_user: "Priya", state: "active" },
+                      ];
+            client.listContactInvites = async () => [];
+            if (peopleChat === "start") {
+                client.selectConversation = async (id) => {
+                    document.documentElement.dataset.peopleOpened = id;
+                    if (state.conversations.some((row) => row.id === id))
+                        setState({ selectedConversationId: id, trackerView: undefined });
+                };
+            }
+            if (peopleChat === "cards") {
+                const cards = peopleChatCards();
+                state.inboxItems = cards;
+                if (params.get("look.for-you") === "new") state.trackerView = { open: true, view: "inbox" };
+                for (const [index, item] of cards.entries())
+                    state.events.push({
+                        seq: 100 + index,
+                        ts: CHATS_DEMO_NOW + index,
+                        convo_id: item.origin_convo_id,
+                        sender: "journal",
+                        type: "item",
+                        payload: {
+                            item_id: item.id,
+                            num: item.num,
+                            kind: item.kind,
+                            consent: item.consent,
+                            title: item.title,
+                            action: "created",
+                        },
+                    });
+                client.readItem = async (num) => {
+                    const item = cards.find((row) => row.num === num);
+                    return item ? { item, comments: [] } : null;
+                };
+                client.tapItem = async ({ label }) => {
+                    document.documentElement.dataset.peopleCardAction = label;
+                    return true;
+                };
+            }
+        }
         if (peopleChat === "open") {
             const setConnection = (connection: ClientState["connection"]): void =>
                 (client as unknown as { patch(value: Partial<ClientState>): void }).patch({ connection });

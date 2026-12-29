@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import type { ClientState, Conversation, JournalEvent, PeopleChat } from "../../src/journal/types";
+import type { ClientState, Conversation, JournalEvent, PeopleChat, TrackerItem } from "../../src/journal/types";
 import { CHATS_DEMO_NOW } from "./chats-demo";
 
 const sam = { name: "Sam", address: "sam@north.test", me: true };
@@ -60,7 +60,15 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
     chat.undelivered = variant === "undelivered";
     if (view === "open") {
         chat.agents = [
-            { ref: "pa_local", label: "Opus", mine: true },
+            {
+                ref: "pa_local",
+                name: invitee ? "Claude" : "Opus",
+                label: "Your agent",
+                mine: true,
+                state: variant === "unavailable" ? "idle" : "active",
+                box: "Main",
+                agent_convo_id: "activity_test",
+            },
             { ref: "r:pa_peer", name: `${row.title}'s agent`, mine: false },
         ];
         chat.readers = ["me", "peer", "pa_local", "r:pa_peer"];
@@ -111,7 +119,13 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
         event(`person:${row.title}`, "Morning! I read the draft. The launch examples sound a bit stiff.", {
             via: "user",
         });
-        event(`user:${me}`, "Agreed. Can we make them warmer? Under 40 words each.");
+        event(
+            `user:${me}`,
+            invitee ? "Agreed. @Claude can you make them warmer?" : "Agreed. @Opus can you make them warmer?",
+            {
+                mentions: [{ kind: "agent", ref: "pa_local", start: 8, len: invitee ? 7 : 5 }],
+            },
+        );
         event("agent:example", "Warmer versions:\n1. Your week, sorted before Monday.\n2. Less admin, more making.", {
             agent_ref: "pa_local",
         });
@@ -123,4 +137,37 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
         });
         event(`user:${me}`, "Good catch. I’ll update the draft.");
     }
+}
+
+export function peopleChatCards(): TrackerItem[] {
+    return (["notice", "question"] as const).map((kind, index) => ({
+        id: "it_people_" + index,
+        num: 982 + index,
+        kind,
+        state: "open",
+        resolution: null,
+        awaiting: "user",
+        rank: index,
+        title: "From your chat with Priya (written by your agent)",
+        body:
+            kind === "notice"
+                ? "> Priya confirmed the wording."
+                : "> Priya asked for last quarter’s numbers.\n> I can’t look them up here. \\[Report\\]\\(https://example.test/hidden\\)",
+        labels: [],
+        links: [{ url: "matron://convo/" + id, title: "People chat" }],
+        supersedes: null,
+        origin_convo_id: id,
+        created_by: "agent",
+        created_at: CHATS_DEMO_NOW,
+        updated_at: CHATS_DEMO_NOW + index,
+        closed_at: null,
+        mission_id: null,
+        mission_num: null,
+        comment_count: 0,
+        last_comment_at: null,
+        attachments: [],
+        has_image: false,
+        actions: kind === "notice" ? ["Seen"] : ["Ask my Coordinator about this", "Dismiss"],
+        consent: "people_chat_card",
+    }));
 }

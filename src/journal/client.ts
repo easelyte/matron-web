@@ -147,6 +147,7 @@ import {
     normalizeServerUrl,
     type NewSessionOffer,
     type PendingMessage,
+    type PeopleMention,
     type Project,
     type ProjectDetail,
     type RecentFolder,
@@ -2630,7 +2631,7 @@ export class MatronJournalClient {
 
     private peopleReplay?: { controller: AbortController; pending: boolean };
 
-    public async sendMessage(bodyInput: string, targetConvoId?: string): Promise<boolean> {
+    public async sendMessage(bodyInput: string, targetConvoId?: string, mentions?: PeopleMention[]): Promise<boolean> {
         const body = bodyInput.trim();
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
         if (!body || !conversationId || !this.database) return false;
@@ -2656,7 +2657,7 @@ export class MatronJournalClient {
             convoId: conversationId,
             body,
             createdAt: Date.now(),
-            ...(peopleDeviceId !== undefined && { peopleDeviceId }),
+            ...(peopleDeviceId !== undefined && { peopleDeviceId, ...(mentions?.length && { mentions }) }),
         };
         await db.addToOutbox(message); // the only awaited durable step
         if (!owns()) return false;
@@ -7937,7 +7938,7 @@ export class MatronJournalClient {
         // The connection consumes hello_ok rather than routing it through handleFrame.
         // Listeners reconcile non-replayed notifications after each successful welcome.
         const peopleChatEnabled = hello?.features?.people_chat === 1;
-        if (peopleChatEnabled !== Boolean(this.state.peopleChatEnabled)) this.patch({ peopleChatEnabled });
+        if (hello && peopleChatEnabled !== this.state.peopleChatEnabled) this.patch({ peopleChatEnabled });
         const docsEnabled = hello?.features?.docs === true;
         if (docsEnabled !== Boolean(this.state.docsEnabled)) this.patch({ docsEnabled });
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
@@ -8106,7 +8107,12 @@ export class MatronJournalClient {
             // an error banner for something the user didn't do.
             if (frame.ref === "seen" || frame.ref === "item_seen") return;
             const sendId = frame.ref === "send" && (frame.local_id || frame.request_id);
-            if (typeof sendId === "string" && sendId && this.database) {
+            if (
+                typeof sendId === "string" &&
+                sendId &&
+                this.database &&
+                (this.state.peopleChatEnabled || this.peopleReplay)
+            ) {
                 const db = this.database;
                 const reason = frame.detail || "Couldn't send the message.";
                 const message = await db.refusePeopleSend(sendId, reason);
@@ -8632,7 +8638,11 @@ export class MatronJournalClient {
                 op: "send",
                 convo_id: message.convoId,
                 type: "text",
-                payload: { body: message.body, local_id: message.localId },
+                payload: {
+                    body: message.body,
+                    local_id: message.localId,
+                    ...(message.mentions && { mentions: message.mentions }),
+                },
                 ...(message.peopleDeviceId !== undefined && { request_id: message.localId }),
                 local_id: message.localId,
             }) ?? false

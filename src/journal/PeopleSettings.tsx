@@ -54,6 +54,11 @@ import type { Session } from "./types";
 import "./new/people/people.pcss";
 import { deferred } from "./lazy";
 
+const PeopleChatStart = deferred(
+    () => import(/* webpackChunkName: "people-chat-start" */ "./PeopleChatStart").then((ui) => ui.PeopleChatStart),
+    () => null,
+    false,
+);
 const NewPeople = deferred<React.ComponentProps<typeof import("./new/people/PeoplePage").PeoplePage>>(
     () => import("./new/people/PeoplePage").then((module) => module.PeoplePage),
     (_props, failed) => <p role="status">{failed ? "Couldn't load People." : "Loading…"}</p>,
@@ -493,10 +498,14 @@ type PeopleDialog = { kind: "invite" } | { kind: "paste" };
 export function PeopleSettings({
     client,
     session,
+    onChatOpened,
 }: {
     client: MatronJournalClient;
     session?: Session;
+    onChatOpened?: () => void;
 }): React.ReactElement | null {
+    const [chatContact, setChatContact] = useState<Contact>();
+    const chatEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().peopleChatEnabled);
     const [contacts, setContacts] = useState<Contact[]>();
     const [invites, setInvites] = useState<ContactInvite[]>([]);
     const [error, setError] = useState<string>();
@@ -548,6 +557,14 @@ export function PeopleSettings({
 
     const dialogs = (
         <>
+            {chatEnabled && chatContact && (
+                <PeopleChatStart
+                    client={client}
+                    initial={chatContact}
+                    opened={onChatOpened}
+                    close={() => setChatContact(undefined)}
+                />
+            )}
             {dialog?.kind === "invite" && (
                 <InviteSheet
                     client={client}
@@ -582,6 +599,7 @@ export function PeopleSettings({
                     inviteError={inviteError}
                     refresh={refresh}
                     withdraw={withdraw}
+                    onMessage={chatEnabled ? setChatContact : undefined}
                     onInvite={() => setDialog({ kind: "invite" })}
                     onPaste={() => setDialog({ kind: "paste" })}
                 />
@@ -627,6 +645,11 @@ export function PeopleSettings({
                                         </span>
                                     )}
                                 </span>
+                                {chatEnabled && contact.state === "active" && !contact.key_changed && (
+                                    <button type="button" onClick={() => setChatContact(contact)}>
+                                        Message {contactName(contact)}
+                                    </button>
+                                )}
                             </li>
                         );
                     })}

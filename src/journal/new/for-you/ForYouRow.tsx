@@ -24,6 +24,7 @@ export const ItemListRow = React.memo(function ItemListRow({
     actionLabel,
     onOpen,
     onAction,
+    onSecondary,
     ...events
 }: {
     as?: "li" | "div";
@@ -36,6 +37,7 @@ export const ItemListRow = React.memo(function ItemListRow({
     actionLabel?: string;
     onOpen: React.MouseEventHandler<HTMLButtonElement>;
     onAction?: React.MouseEventHandler<HTMLButtonElement>;
+    onSecondary?: React.MouseEventHandler<HTMLButtonElement>;
 } & React.DOMAttributes<HTMLElement>): React.ReactElement {
     return (
         <Element
@@ -57,7 +59,9 @@ export const ItemListRow = React.memo(function ItemListRow({
                     <span className="mn_FyRow_title">{row.title}</span>
                     <span className="mn_FyRow_time">{row.time}</span>
                 </span>
-                <span className="mn_FyRow_summary">{rowPreviewText(row.latestMessage)}</span>
+                <span className="mn_FyRow_summary">
+                    {row.peopleCard ? `“${row.latestMessage}”` : rowPreviewText(row.latestMessage)}
+                </span>
                 <span className="mn_FyRow_metadata">
                     <span className="mn_FyRow_meta">
                         <span className="mn_FyRow_num">#{row.num}</span>
@@ -95,19 +99,32 @@ export const ItemListRow = React.memo(function ItemListRow({
                     )}
                 </span>
             </button>
-            {row.button && (
-                <PillButton
-                    className={
-                        row.button.variant === "filled" ? "mn_FyRow_button" : "mn_FyRow_button mn_PillButton_answer"
-                    }
-                    variant={row.button.variant}
-                    disabled={busy}
-                    title={row.button.label}
-                    aria-label={actionLabel ?? row.button.label}
-                    onClick={onAction}
-                >
-                    <span>{row.button.label}</span>
-                </PillButton>
+            {row.peopleCard && row.button ? (
+                <div className="mn_FyPeopleCardActions">
+                    <PillButton disabled={busy} onClick={onAction}>
+                        {row.button.label}
+                    </PillButton>
+                    {row.secondary && (
+                        <PillButton variant="outline" disabled={busy} onClick={onSecondary}>
+                            {row.secondary}
+                        </PillButton>
+                    )}
+                </div>
+            ) : (
+                row.button && (
+                    <PillButton
+                        className={
+                            row.button.variant === "filled" ? "mn_FyRow_button" : "mn_FyRow_button mn_PillButton_answer"
+                        }
+                        variant={row.button.variant}
+                        disabled={busy}
+                        title={row.button.label}
+                        aria-label={actionLabel ?? row.button.label}
+                        onClick={onAction}
+                    >
+                        <span>{row.button.label}</span>
+                    </PillButton>
+                )
             )}
         </Element>
     );

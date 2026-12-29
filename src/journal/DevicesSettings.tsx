@@ -151,7 +151,7 @@ export function DeviceSheet({
             event.stopPropagation();
             const focusable = [
                 ...formRef.current.querySelectorAll<HTMLElement>(
-                    "button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]",
+                    "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]",
                 ),
             ].filter((element) => !fresh || element.tabIndex >= 0);
             if (focusable.length === 0) return;

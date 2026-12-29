@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * when `look.for-you` is `new` (see TrackerPane).
  */
 
+import { isPeopleChatConsent } from "../../tracker/format";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
@@ -156,8 +157,15 @@ export function ForYouMount({
         };
     }, [agents, missions]);
 
-    const inbox = state.inboxItems;
-    const done = state.inboxDone?.items;
+    const doneSource = state.inboxDone?.items;
+    const inbox = useMemo(
+        () => state.inboxItems?.filter((item) => state.peopleChatEnabled || !isPeopleChatConsent(item.consent)),
+        [state.inboxItems, state.peopleChatEnabled],
+    );
+    const done = useMemo(
+        () => doneSource?.filter((item) => state.peopleChatEnabled || !isPeopleChatConsent(item.consent)),
+        [doneSource, state.peopleChatEnabled],
+    );
     const conversations = state.conversations ?? NO_CONVERSATIONS;
     const threadOf = useRowThreads(client, state, inbox);
     // The row menu's "Go to chat": only for a chat in this account's list, as the item header links.

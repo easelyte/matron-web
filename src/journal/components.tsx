@@ -289,7 +289,7 @@ import {
     MissionNotice,
     renderItemMarker,
 } from "./tracker/cards";
-import { needsUser } from "./tracker/format";
+import { isPeopleChatConsent, needsUser } from "./tracker/format";
 import { CardDetailsContext, useCardDetails } from "./tracker/card-detail";
 import { NeedsYouBadge } from "./tracker/glyphs";
 import { ActivityDots } from "./tracker/working";
@@ -1138,6 +1138,19 @@ const PeopleSection = deferred(
     () => null,
     false,
 );
+const PeopleNewMenu = deferred(
+    () => import(/* webpackChunkName: "people-chat-start" */ "./PeopleChatStart").then((ui) => ui.PeopleNewMenu),
+    (_props, failed) =>
+        failed && (
+            <div role="alert" className="mj_ConversationListEmpty">
+                Couldn’t load New chat.{" "}
+                <button type="button" onClick={() => void PeopleNewMenu.preload().catch(() => undefined)}>
+                    Try again
+                </button>
+            </div>
+        ),
+    false,
+);
 const PeopleScreen = deferred(
     () => import(/* webpackChunkName: "people-chat" */ "./people-chat").then((ui) => ui.PeopleScreen),
     ({ client }, failed) => (
@@ -1194,6 +1207,8 @@ function ConversationListView({
     const routedSettings = state.trackerView?.open && state.trackerView.view === "settings";
     const inviteSheetLook = accountOpen || routedSettings ? settingsLook : chatsLook;
     const [newSessionOpen, setNewSessionOpen] = useState(false);
+    const [peopleNew, setPeopleNew] = useState(false);
+    const newChatButton = useRef<HTMLButtonElement>(null);
     const shellVariant = useLook("shell");
     const shellLook = process.env.MATRON_FIXTURES === "false" ? "new" : shellVariant;
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
@@ -1660,7 +1675,9 @@ function ConversationListView({
           ? "ops"
           : "conversations";
     // The For you badge: open items awaiting the user, the inbox's own "Needs you" filter.
-    const needsYouTotal = (state.inboxItems ?? []).filter(needsUser).length;
+    const needsYouTotal = (state.inboxItems ?? []).filter(
+        (item) => (state.peopleChatEnabled || !isPeopleChatConsent(item.consent)) && needsUser(item),
+    ).length;
     // The Projects badge: what needs the user across the missions (the Mac's Missions total).
     const projectsNeedsYouTotal = projectsNeedsYou(state.inboxItems, state.missions);
     const closeSettings = (): void => {
@@ -2004,11 +2021,19 @@ function ConversationListView({
                             className={`mj_IconButton mj_HeaderNavButton mj_IconButton_badged${chatsOn ? " mn_ChatList_new" : ""}`}
                             type="button"
                             aria-label={chatsOn ? "New chat" : "New session"}
-                            title={`New session (${shortcutLabel("n")}) — runs /start`}
+                            title={
+                                state.peopleChatEnabled
+                                    ? "New chat"
+                                    : `New session (${shortcutLabel("n")}) — runs /start`
+                            }
+                            ref={newChatButton}
+                            aria-haspopup={state.peopleChatEnabled ? "menu" : undefined}
+                            aria-expanded={state.peopleChatEnabled ? peopleNew : undefined}
                             onClick={() => {
                                 setAccountOpen(false);
                                 closeConversationMenu();
-                                setNewSessionOpen(true);
+                                if (state.peopleChatEnabled) setPeopleNew(!peopleNew);
+                                else setNewSessionOpen(true);
                             }}
                         >
                             {chatsSkin ? <chatsSkin.NewChatLabel /> : <ComposeIcon />}
@@ -2209,6 +2234,20 @@ function ConversationListView({
             </nav>
             {routedSettings ? settingsHost && createPortal(settingsPanel, settingsHost) : settingsPanel}
             {state.signOutUnsaved && <SignOutUnsavedSheet client={client} switches={state.signOutUnsaved} />}
+            {state.peopleChatEnabled && peopleNew && (
+                <PeopleNewMenu
+                    anchor={newChatButton}
+                    client={client}
+                    close={() => {
+                        setPeopleNew(false);
+                        newChatButton.current?.focus();
+                    }}
+                    agent={() => {
+                        setPeopleNew(false);
+                        setNewSessionOpen(true);
+                    }}
+                />
+            )}
             {newSessionOpen && <NewSessionSheetNew client={client} onClose={() => setNewSessionOpen(false)} />}
             {coordinatorSheet?.kind === "chooser" && (
                 <CoordinatorChooserSheet
@@ -9190,7 +9229,7 @@ function Timeline({
                             );
                         }
                         if (row.kind === "event") {
-                            if (people) return <people.Row key={row.key} chat={people.chat} event={row.event} />;
+                            if (people) return people.row(row.event, row.key);
                             return (
                                 <MemoEventRow
                                     key={row.key}
@@ -9207,7 +9246,7 @@ function Timeline({
                             );
                         }
                         const message = row.message;
-                        if (people) return <people.PendingRow key={row.key} client={client} message={message} />;
+                        if (people) return people.pending(message, row.key);
                         return message.kind === "image" || message.kind === "file" ? (
                             <PendingAttachment
                                 key={row.key}
@@ -9515,7 +9554,7 @@ function Composer({
     people?: import("./people-chat").PeopleComposer;
 }): React.ReactElement {
     const [body, setBody] = useState("");
-    const [textError, setTextError] = useState<string>();
+    const mentionPicker = useRef<import("./PeopleMentionPicker").MentionPickerHandle>(null);
     // The voice-note path reads the draft from a callback that outlives renders.
     const bodyRef = useRef(body);
     bodyRef.current = body;
@@ -9747,6 +9786,7 @@ function Composer({
     // leaving mid-walk can't save a recalled line as the draft. Editing it makes it the draft.
     const showRecalled = (text: string | undefined): void => {
         if (text === undefined) return;
+        mentionPicker.current?.recall(text, sentHistory.isNavigating);
         setBody(text);
         setHighlighted(null);
         setDismissed(null);
@@ -9799,30 +9839,10 @@ function Composer({
             sendingConvos.current.delete(cid);
         }
     };
-    useEffect(() => {
-        if (!people || !convoId || body || sendingConvos.current.has(convoId)) return;
-        const refused = state.pendingMessages.find(
-            (message) => message.peopleDeviceId !== undefined && message.errorMessage,
-        );
-        if (!refused || refused.convoId !== convoId) return;
-        const draft = drafts.read(convoId);
-        if (!draft.ok || draft.text) return;
-        setBodyDraft(refused.body);
-        drafts.persist(convoId);
-        setTextError(refused.errorMessage);
-        if (drafts.durability(convoId) === "ok") void client.dismissAttachment(refused.localId);
-    }, [people, convoId, body, state.pendingMessages, sendingConvos, setBodyDraft, drafts, client]);
-
     // While the microphone is starting, a send would post the text alone and leave the note to follow
     // without it; once it records, the recording bar's stop-and-send is the one send, the text with it.
     const send = async (): Promise<void> => {
         if (people?.disabledReason || people?.sendBlocked) return;
-        if (people) setTextError(undefined);
-        const invalid = body.trim() && people?.validate(body);
-        if (invalid) {
-            setTextError(invalid);
-            return;
-        }
         const cid = convoIdRef.current;
         const submitted = body;
         if (!cid || sendingConvos.current.has(cid) || voiceState === "requesting") return;
@@ -9835,15 +9855,15 @@ function Composer({
         const quoted = people ? { text: submitted, drop: () => undefined } : withQuotes(cid, submitted);
         sendingConvos.current.add(cid);
         try {
-            if (await client.sendMessage(quoted.text, cid)) {
+            const picker = mentionPicker.current;
+            if (await (picker ? picker.send(submitted) : client.sendMessage(quoted.text, cid))) {
                 quoted.drop();
                 // Recall gives back what was typed, not the quotes in front of it.
                 sentHistory.record(submitted.trim(), cid);
                 const folder = people ? undefined : recentFolderArgument(submitted);
                 if (folder) store.record(folder);
                 clearSentDraft(cid, submittedRevision);
-            } else if (people) {
-                setTextError("Couldn't send the message. Try again when you're connected.");
+                picker?.sent();
             }
         } catch (error) {
             console.warn("matron: message not queued (outbox write failed)", error);
@@ -9882,12 +9902,20 @@ function Composer({
                             </button>
                         </div>
                     )}
-                {!people && <VoiceErrorBanner recorder={voice} />}
-                {textError && (
-                    <div className="mj_ConnectionError" role="alert">
-                        {textError}
-                    </div>
+                {people && (
+                    <people.Picker
+                        ref={mentionPicker}
+                        chat={people.chat}
+                        client={client}
+                        disabled={!!people.disabledReason || !state.peopleChatEnabled}
+                        refused={people.refused}
+                        sending={sendingConvos}
+                        body={body}
+                        textarea={textarea}
+                        change={setBodyDraft}
+                    />
                 )}
+                {!people && <VoiceErrorBanner recorder={voice} />}
                 {nonDurable && (
                     <div className="mj_DraftNonDurable" role="status">
                         Draft won't be saved — storage full
@@ -9940,14 +9968,14 @@ function Composer({
                                     value={body}
                                     onBlur={flushDraft}
                                     onChange={(event) => {
-                                        setTextError(undefined);
                                         const nextBody = event.target.value;
+                                        mentionPicker.current?.edited(nextBody);
                                         setBodyDraft(nextBody);
                                         setHighlighted(null);
                                         if (dismissed !== null && nextBody !== dismissed) setDismissed(null);
                                     }}
                                     onKeyDown={(event) => {
-                                        if (isImeComposing(event)) return;
+                                        if (isImeComposing(event) || mentionPicker.current?.keyDown(event)) return;
                                         // An active walk owns Up/Down outright: a recalled one-word
                                         // command opens the palette, and letting it take the arrows
                                         // would trap the walk there. Otherwise the palette's arrows
@@ -10049,7 +10077,7 @@ function Composer({
                                     }}
                                     placeholder={
                                         people
-                                            ? (people.disabledReason ?? `${people.label}…`)
+                                            ? (people.disabledReason ?? people.hint)
                                             : state.connection === "online"
                                               ? "Message…"
                                               : "Reconnecting…"
@@ -10770,7 +10798,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             cancelIdle?.();
         };
     }, []);
-    const drafts = useMemo(() => makeDraftStore(state.session), [state.session]);
+    const drafts = useMemo(() => makeDraftStore(state.session, true), [state.session]);
     const sendingConvos = useRef<Set<string>>(new Set());
     const draftRevisions = useRef<Map<string, number>>(new Map());
     // Sent-message recall is per account, like the drafts; it lives for the page session only.
@@ -11176,6 +11204,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     <PeopleScreen
                         key={peopleChat.convo_id}
                         chat={peopleChat}
+                        reloadDraft={reloadDraft}
+                        draftRevisions={draftRevisions}
                         client={client}
                         state={state}
                         render={(header, timeline, composer) => (

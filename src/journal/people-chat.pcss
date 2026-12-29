@@ -225,21 +225,8 @@ Please see LICENSE files in the repository root for full details.
     --people-portrait-fill: var(--matron-box-3);
 }
 
-[data-look="new"].mj_ChatView_body .mj_ChatHeader:has(> .mj_PeoplePortrait) {
-    grid-template: "portrait title" auto / auto minmax(0, 1fr);
-    gap: var(--matron-space-6);
-}
-
-[data-look="new"] .mj_ChatHeader:has(> .mj_PeoplePortrait) > .mj_HeaderControls:empty {
+[data-look="new"] .mj_PeopleHead .mj_HeaderControls:empty {
     display: none;
-}
-
-[data-look="new"] .mj_ChatHeader:has(> .mj_PeoplePortrait) > .mj_HeaderTitleCluster {
-    grid-area: title;
-}
-
-[data-look="new"] .mj_ChatHeader > .mj_PeoplePortrait {
-    grid-area: portrait;
 }
 
 [data-look="new"] .mj_PeopleSubtitle {
@@ -283,12 +270,255 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
 }
 
-@media (width <= 700px) {
-    [data-look="new"].mj_ChatView_body .mj_ChatHeader:has(> .mj_PeoplePortrait):has(> .mj_BackButton) {
-        grid-template: "back title portrait" auto / auto minmax(0, 1fr) auto;
+[data-look="new"] .mj_PeopleLayout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    min-block-size: 0;
+    flex: 1;
+}
+
+[data-look="new"] .mj_PeopleHead {
+    grid-area: 1 / 1 / 2 / -1;
+    min-inline-size: 0;
+}
+
+[data-look="new"] .mj_PeopleHead .mj_ChatHeader {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+[data-look="new"] .mj_PeopleContext {
+    grid-area: 2 / 1;
+    min-inline-size: 0;
+}
+
+[data-look="new"] .mj_PeopleLayout > .mj_ChatView_timeline {
+    grid-area: 3 / 1;
+}
+
+[data-look="new"] .mj_PeopleLayout > .mj_Composer {
+    grid-area: 4 / 1;
+    min-inline-size: 0;
+}
+
+[data-look="new"] .mj_PeoplePanel,
+[data-look="new"] .mj_ChatHeader .mj_PeopleDetailsPhone {
+    display: none;
+}
+
+@media (width > 1000px) {
+    [data-look="new"] .mj_PeopleLayout[data-panel] {
+        grid-template-columns: minmax(0, 1fr) var(--matron-width-projects-side);
     }
 
-    [data-look="new"] .mj_ChatHeader:has(> .mj_PeoplePortrait) > .mj_BackButton {
-        grid-area: back;
+    [data-look="new"] .mj_PeopleLayout[data-panel] > .mj_ChatView_timeline {
+        --mn-frame-end-gutter: var(--matron-space-panel-gutter);
     }
+
+    [data-look="new"] .mj_PeopleLayout[data-panel] .mj_PeoplePanel {
+        display: block;
+        grid-area: 2 / 2 / 5 / 3;
+        min-block-size: 0;
+        overflow: auto;
+        padding: var(--matron-space-6);
+        border-inline-start: var(--matron-border-hair) solid var(--matron-line-default);
+        background: var(--matron-surface-card);
+    }
+}
+
+@media (701px <= width <= 1000px) {
+    [data-look="new"] .mj_PeopleHead .mj_ChatHeader:has(.mj_PeopleDetailsPhone) {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+}
+
+@media (width <= 700px) {
+    [data-look="new"] .mj_PeopleHead .mj_ChatHeader:has(> .mj_BackButton):not(:has(.mj_PeopleDetailsPhone)) {
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+    }
+}
+
+@media (width <= 1000px) {
+    [data-look="new"] .mj_ChatHeader .mj_PeopleDetailsDesktop,
+    [data-look="new"] .mj_ChatHeader:has(.mj_PeopleDetailsPhone) > .mj_PeoplePortrait {
+        display: none;
+    }
+
+    [data-look="new"] .mj_PeopleHead .mj_ChatHeader .mj_HeaderControls .mj_PeopleDetailsPhone {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--matron-space-2);
+        inline-size: auto;
+        min-inline-size: var(--matron-height-glass);
+        block-size: var(--matron-height-glass);
+        padding-inline: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mj_PeopleDetailsPhone .mj_PeoplePortrait {
+        inline-size: var(--matron-height-pill);
+        block-size: var(--matron-height-pill);
+    }
+}
+
+[data-look="new"] .mj_PeoplePanelContent,
+[data-look="new"] .mj_PeoplePanelContent section,
+[data-look="new"] .mj_PeoplePanelAgent {
+    display: grid;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_PeoplePanelContent {
+    gap: var(--matron-space-7);
+}
+
+[data-look="new"] .mj_PeoplePanelAgent .mn_PillButton {
+    justify-self: start;
+}
+
+[data-look="new"] .mj_PeopleSectionHeading {
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-meta);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mj_PeopleMember,
+[data-look="new"] .mj_PeoplePickerRow {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    min-inline-size: 0;
+}
+
+[data-look="new"] .mj_PeopleIdentity {
+    display: grid;
+    min-inline-size: 0;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mj_PeopleIdentity small,
+[data-look="new"] .mj_PeoplePanelAgent p {
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_PeopleLayout .mj_Composer:has(.mj_PeoplePicker) {
+    z-index: 30;
+}
+
+[data-look="new"] .mj_PeoplePicker {
+    position: absolute;
+    inset-inline-start: var(--matron-space-4);
+    inset-block-end: calc(100% + var(--matron-space-3));
+    inline-size: min(calc(100% - var(--matron-space-4) * 2), var(--matron-width-list));
+    box-sizing: border-box;
+    max-block-size: 40dvh;
+    overflow: auto;
+    padding: var(--matron-space-3);
+    color: var(--matron-text-primary);
+    background-color: var(--matron-surface-card);
+    border-radius: var(--matron-radius-card);
+    box-shadow:
+        0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+        var(--matron-shadow-popover);
+}
+
+[data-look="new"] .mj_PeoplePicker .mj_PeopleSectionHeading {
+    padding: var(--matron-space-2) var(--matron-space-4);
+}
+
+[data-look="new"] .mj_PeoplePickerRow {
+    inline-size: 100%;
+    box-sizing: border-box;
+    min-block-size: var(--matron-height-glass);
+    padding: var(--matron-space-3) var(--matron-space-4);
+    border: 0;
+    border-radius: var(--matron-radius-row);
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_PeoplePickerRow[aria-selected="true"],
+[data-look="new"] .mj_PeoplePickerRow:where(:hover):not([aria-disabled="true"]) {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mj_PeoplePickerRow[aria-disabled="true"] {
+    opacity: var(--matron-opacity-disabled-ratio);
+    cursor: default;
+}
+
+[data-look="new"] .mj_PeopleMention {
+    color: var(--matron-status-working);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mj_PeopleContacts,
+[data-look="new"] .mj_PeopleActivity {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+[data-look="new"] .mj_PeopleActivity li {
+    padding-block: var(--matron-space-3);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+[data-look="new"] .mj_PeopleStart textarea {
+    min-inline-size: 0;
+    margin-block: var(--matron-space-3);
+    padding: var(--matron-space-4);
+    resize: vertical;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-field);
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: max(1em, var(--matron-type-bar));
+}
+
+[data-look="new"] .mj_PeopleAgentCard {
+    display: grid;
+    margin-block-start: var(--matron-space-3);
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mj_PeopleAgentCard :is(p, blockquote) {
+    margin: 0;
+}
+
+[data-look="new"].mn_Menu.mj_PeopleNewMenu {
+    width: min(var(--matron-width-menu-comfortable), calc(100vw - 2 * var(--matron-space-4)));
+}
+
+[data-look="new"].mj_PeopleNewMenu .mn_Menu_caption {
+    padding: var(--matron-space-2) var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-meta);
+    text-transform: uppercase;
+}
+
+[data-look="new"].mj_PeopleNewMenu .mn_Menu_label {
+    white-space: nowrap;
 }

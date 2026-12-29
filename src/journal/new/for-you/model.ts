@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * design repository; rule ids FY-n are cited where they apply).
  */
 
+import { unquotePeopleText } from "../../people-chat-quotes";
 import {
     closedStatusLabel,
     CONSENT_LABEL,
@@ -73,6 +74,7 @@ export interface ForYouItem {
      * user or has an answer that cannot be given in one tap.
      */
     consentAnswers?: string[];
+    peopleCard?: boolean;
     /** The chat that filed the item, when it can be opened from here: the row menu's "Go to chat". */
     ownerChat?: { id: string; title: string };
 }
@@ -102,6 +104,8 @@ export interface ForYouRow {
     comments?: number;
     mission?: string;
     button: RowButton | null;
+    peopleCard?: boolean;
+    secondary?: string;
     muted: boolean;
 }
 
@@ -168,6 +172,10 @@ export function toRow(item: ForYouItem, now: number): ForYouRow {
         comments,
         mission,
         button: rowButton(item),
+        ...(item.peopleCard && {
+            peopleCard: true,
+            secondary: item.open && !item.answered ? consentChoices(item)?.no : undefined,
+        }),
         muted: !item.open || item.spare || item.answered === true,
     };
 }
@@ -273,7 +281,10 @@ export function fromTrackerItem(
         num: item.num,
         kind: approval ? "approval" : item.kind,
         title: item.title,
-        body: item.body,
+        body:
+            item.consent === "people_chat_card" || item.consent === "people_chat"
+                ? unquotePeopleText(item.body)
+                : item.body,
         createdAt: spare ? null : item.created_at,
         updatedAt: item.updated_at,
         rank: item.rank,
@@ -291,5 +302,6 @@ export function fromTrackerItem(
         recommendedIndex: answers.recommended ? answers.options?.indexOf(answers.recommended) : undefined,
         needsDetail: item.step_up === true || answers.multiSelect,
         consentAnswers: approval ? rowConsentAnswers(item) : undefined,
+        ...(item.consent === "people_chat_card" && { peopleCard: true }),
     };
 }

@@ -1,0 +1,155 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { useEffect, useState } from "react";
+import { JournalApi } from "./api";
+import { DeviceSheet } from "./DevicesSettings";
+import { PillButton } from "./new/primitives/primitives";
+import { agentName, peerOf } from "./people-chat-model";
+import { Portrait } from "./people-portrait";
+import type { JournalEvent, PeopleChat, Session } from "./types";
+
+export function PeopleChatPanel({
+    chat,
+    enabled,
+    end,
+    block,
+    activity,
+}: {
+    chat: PeopleChat;
+    enabled: boolean;
+    end: () => void;
+    block: () => void;
+    activity: (name: string, id: string) => void;
+}) {
+    const peer = peerOf(chat).name;
+    const people = [...chat.people].sort((a, b) => Number(b.me) - Number(a.me));
+    const agents = [...chat.agents].sort((a, b) => Number(b.mine) - Number(a.mine));
+    return (
+        <div className="mj_PeoplePanelContent">
+            <section aria-label="People">
+                <h2 className="mj_PeopleSectionHeading">People</h2>
+                {people.map((person) => (
+                    <div className="mj_PeopleMember" key={String(person.me)}>
+                        <Portrait name={person.name} starter={person.me === (chat.role === "starter")} />
+                        <span className="mj_PeopleIdentity">
+                            <strong dir="auto">
+                                {person.name}
+                                {person.me && " (you)"}
+                            </strong>
+                            {person.address && person.address !== person.name && (
+                                <small dir="auto">{person.address}</small>
+                            )}
+                        </span>
+                    </div>
+                ))}
+            </section>
+            {agents.length > 0 && (
+                <section aria-label="Agents">
+                    <h2 className="mj_PeopleSectionHeading">Agents</h2>
+                    {agents.map((agent) => {
+                        const name = agentName(agent);
+                        return (
+                            <div className="mj_PeoplePanelAgent" key={agent.ref}>
+                                <div className="mj_PeopleMember">
+                                    <Portrait name={name} agent starter={agent.mine === (chat.role === "starter")} />
+                                    <span className="mj_PeopleIdentity">
+                                        <strong dir="auto">{name}</strong>
+                                        {agent.mine && (
+                                            <small dir="auto">your agent{agent.box && ` · ${agent.box}`}</small>
+                                        )}
+                                    </span>
+                                </div>
+                                <p>
+                                    {agent.mine
+                                        ? `Joins only when you @mention it. It can only reply here, or send you a card. It can't see your other chats, files or memories. ${peer} reads everything it posts.`
+                                        : `Only ${peer} can ask it in.`}
+                                </p>
+                                {agent.mine && agent.agent_convo_id && (
+                                    <PillButton variant="outline" onClick={() => activity(name, agent.agent_convo_id!)}>
+                                        {name}'s activity
+                                    </PillButton>
+                                )}
+                            </div>
+                        );
+                    })}
+                </section>
+            )}
+            {enabled && chat.state !== "ended" && (
+                <div className="mj_PeopleBanner_actions">
+                    <PillButton variant="outline" onClick={end}>
+                        End chat
+                    </PillButton>
+                    <PillButton variant="outline" onClick={block}>
+                        Block
+                    </PillButton>
+                </div>
+            )}
+        </div>
+    );
+}
+
+export function PeopleActivity({
+    name,
+    id,
+    session,
+    close,
+}: {
+    name: string;
+    id: string;
+    session: Session;
+    close: () => void;
+}) {
+    const [events, setEvents] = useState<JournalEvent[]>([]);
+    const [paging, setPaging] = useState(false);
+    const [more, setMore] = useState(false);
+    const [error, setError] = useState(false);
+    const [load, setLoad] = useState<{ before?: number }>({});
+    useEffect(() => {
+        const abort = new AbortController();
+        const api = new JournalApi(session.serverUrl, session.token);
+        setError(false);
+        setPaging(true);
+        void api.messages(id, load.before, 80, abort.signal).then(
+            (page) => {
+                if (abort.signal.aborted) return;
+                setEvents((rows) => [...page.events, ...rows].sort((a, b) => a.seq - b.seq));
+                setMore(page.events.length === 80);
+                setPaging(false);
+            },
+            () => {
+                if (!abort.signal.aborted) {
+                    setError(true);
+                    setPaging(false);
+                }
+            },
+        );
+        return () => abort.abort();
+    }, [session, id, load]);
+    const lines = events.filter(
+        (event) => event.sender === "journal" && event.type === "text" && typeof event.payload.body === "string",
+    );
+    return (
+        <DeviceSheet id="mj-people-activity" title={`${name}'s activity`} look="new" showClose onClose={close}>
+            {error && <p role="alert">Couldn’t load the activity log.</p>}
+            {error || more ? (
+                <PillButton variant="outline" disabled={paging} onClick={() => setLoad({ before: events[0]?.seq })}>
+                    {error ? "Retry" : "Load earlier activity"}
+                </PillButton>
+            ) : null}
+            {paging && <p role="status">Loading activity…</p>}
+            {!paging && !error && !lines.length && <p>No activity yet.</p>}
+            <ul className="mj_PeopleActivity">
+                {lines.map((line) => (
+                    <li key={line.seq} dir="auto">
+                        {String(line.payload.body)}
+                    </li>
+                ))}
+            </ul>
+        </DeviceSheet>
+    );
+}

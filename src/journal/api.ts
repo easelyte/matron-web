@@ -506,6 +506,8 @@ function messageForCode(code: string | undefined, status: number): string {
 /** The sentence for a journal error code this client knows, or undefined for any other code. */
 export function knownErrorMessage(code: string | undefined): string | undefined {
     switch (code) {
+        case "coordinator_unavailable":
+            return "Your Coordinator isn't available right now. Try again later.";
         case "bad_credentials":
             return "The username or password is incorrect.";
         case "bad_password":
