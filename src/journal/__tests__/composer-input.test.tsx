@@ -9,7 +9,6 @@ import React, { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import {
-    autoGrow,
     COMPOSER_MAX_HEIGHT_PX,
     isImeComposing,
     isSendKey,
@@ -18,61 +17,6 @@ import {
     useAutoGrow,
     useComposerEnterKeyHint,
 } from "../composer-input";
-
-function textareaWith(value: string, scrollHeight: number): HTMLTextAreaElement {
-    const node = document.createElement("textarea");
-    node.value = value;
-    Object.defineProperty(node, "scrollHeight", { configurable: true, get: () => scrollHeight });
-    return node;
-}
-
-describe("autoGrow", () => {
-    it("holds the wrapper's height while it measures, so the layout around it never sees the collapse", () => {
-        const holder = document.createElement("div");
-        const node = document.createElement("textarea");
-        holder.append(node);
-        document.body.append(holder);
-        node.value = "one\ntwo\nthree";
-        Object.defineProperty(node, "offsetHeight", { configurable: true, get: () => 76 });
-        Object.defineProperty(holder, "offsetHeight", { configurable: true, get: () => 76 });
-        const heldWhileMeasuring: string[] = [];
-        Object.defineProperty(node, "scrollHeight", {
-            configurable: true,
-            get: () => {
-                heldWhileMeasuring.push(holder.style.minHeight);
-                return 92;
-            },
-        });
-        autoGrow(node);
-        expect(heldWhileMeasuring).toEqual(["76px"]);
-        expect(node.style.height).toBe("92px");
-        // Released afterwards: the wrapper follows the field again.
-        expect(holder.style.minHeight).toBe("");
-        holder.remove();
-    });
-
-    it("sizes to the content, capped at the composer max", () => {
-        const node = textareaWith("a\nb\nc", 72);
-        autoGrow(node);
-        expect(node.style.height).toBe("72px");
-        Object.defineProperty(node, "scrollHeight", { configurable: true, get: () => 900 });
-        autoGrow(node);
-        expect(node.style.height).toBe(`${COMPOSER_MAX_HEIGHT_PX}px`);
-    });
-
-    it("leaves an empty box at its natural one-row height", () => {
-        const node = textareaWith("", 24);
-        node.style.height = "96px";
-        autoGrow(node);
-        expect(node.style.height).toBe("auto");
-    });
-
-    it("does not collapse a box that is not laid out (scrollHeight 0) to zero", () => {
-        const node = textareaWith("draft\nkept", 0);
-        autoGrow(node);
-        expect(node.style.height).toBe("auto");
-    });
-});
 
 describe("useAutoGrow", () => {
     let root: Root | undefined;
@@ -138,7 +82,85 @@ describe("useAutoGrow", () => {
         await render("one");
         expect(node.style.height).toBe("24px");
         await render("");
-        expect(node.style.height).toBe("auto");
+        expect(node.style.height).toBe("24px");
+    });
+
+    it("caps a long insertion and leaves the capped field's scroll position alone", async () => {
+        heightPerLine = 24;
+        const text = "one\n".repeat(12);
+        const node = await render(text);
+        expect(node.style.height).toBe(`${COMPOSER_MAX_HEIGHT_PX}px`);
+        node.scrollTop = 42;
+        await render(text + "more");
+        expect(node.style.height).toBe(`${COMPOSER_MAX_HEIGHT_PX}px`);
+        expect(node.scrollTop).toBe(42);
+        await render("one\ntwo");
+        expect(node.style.height).toBe("48px");
+    });
+
+    it("does not mutate the field or wrapper style for a same-line edit", async () => {
+        heightPerLine = 24;
+        const node = await render("teh");
+        const writes: MutationRecord[] = [];
+        const observer = new MutationObserver((records) => writes.push(...records));
+        observer.observe(node.parentElement!, { attributes: true, attributeFilter: ["style"], subtree: true });
+        await act(async () => {
+            root!.render(<Probe value="the" />);
+        });
+        writes.push(...observer.takeRecords());
+        observer.disconnect();
+        expect(writes).toHaveLength(0);
+    });
+
+    it("re-measures when a font loads and wraps a line without another input", async () => {
+        const fonts = new EventTarget();
+        const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+        Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+        try {
+            heightPerLine = 24;
+            const node = await render("the draft");
+            heightPerLine = 48;
+            await act(async () => fonts.dispatchEvent(new Event("loadingdone")));
+            expect(node.style.height).toBe("48px");
+        } finally {
+            if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
+            else Reflect.deleteProperty(document, "fonts");
+        }
+    });
+
+    it("re-measures when fonts.ready resolves without a loadingdone event", async () => {
+        let finish!: () => void;
+        const ready = new Promise<void>((resolve) => (finish = resolve));
+        const fonts = Object.assign(new EventTarget(), { ready, status: "loading" });
+        const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+        Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+        try {
+            heightPerLine = 24;
+            const node = await render("the draft");
+            heightPerLine = 48;
+            await act(async () => {
+                fonts.status = "loaded";
+                finish();
+                await ready;
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+            });
+            expect(node.style.height).toBe("48px");
+        } finally {
+            if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
+            else Reflect.deleteProperty(document, "fonts");
+        }
+    });
+
+    it("leaves sizing entirely to the browser when CSS supports it", async () => {
+        const originalCSS = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+        Object.defineProperty(globalThis, "CSS", { configurable: true, value: { supports: () => true } });
+        try {
+            const node = await render("a\n b\n c");
+            expect(node.style.height).toBe("");
+        } finally {
+            if (originalCSS) Object.defineProperty(globalThis, "CSS", originalCSS);
+            else Reflect.deleteProperty(globalThis, "CSS");
+        }
     });
 
     it("re-sizes and re-observes a textarea that was unmounted and remounted with the same value", async () => {

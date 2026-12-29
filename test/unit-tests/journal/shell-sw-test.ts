@@ -141,6 +141,23 @@ describe("installShellHandlers", () => {
         expect(stores.get(SHELL_CACHE_PREFIX + "b")?.size ?? 0).toBe(0);
     });
 
+    it("reuses the HTTP copy of an immutable font during shell installation", async () => {
+        const font = "assets/inter-latin-400-normal.0123abcd.woff2";
+        const network = jest.fn(async (url: string, _init?: { cache?: string }) => ({
+            ok: true,
+            type: "basic",
+            body: url,
+        }));
+        const { scope, stores, fire } = fakeWorker(network);
+        installShellHandlers(scope, ["./", font], "a");
+        await fire("install", {});
+        expect(network.mock.calls).toEqual([
+            [scopeUrl, { cache: "reload" }],
+            [scopeUrl + font, undefined],
+        ]);
+        expect(stores.get(SHELL_CACHE_PREFIX + "a")?.has(scopeUrl + font)).toBe(true);
+    });
+
     it("bypasses the browser HTTP cache when navigating", async () => {
         const network = jest.fn(async (_url: string, _init?: { cache?: string }) => ({
             ok: true,
