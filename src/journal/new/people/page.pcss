@@ -374,3 +374,20 @@ Please see LICENSE files in the repository root for full details.
         padding-bottom: max(var(--matron-space-7), env(safe-area-inset-bottom, 0px));
     }
 }
+
+[data-look="new"] .mn_People_profile {
+    width: fit-content;
+    min-height: var(--matron-height-button);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_People_profile {
+        min-height: var(--matron-height-glass);
+    }
+}

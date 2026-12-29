@@ -8,15 +8,25 @@ Please see LICENSE files in the repository root for full details.
 import { useEffect, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
+import { Icon } from "../../icons";
 import { useFeedback } from "../../feedback";
 import { addQuote } from "../../quote-lists";
 import { MAX_QUOTES, quoteDraftKey } from "../../quote-reply";
 import { SelectionChip } from "../../SelectionChip";
+import { ChatBubbleIcon } from "../shell/rail-icons";
 import type { ChatDocs } from "./context";
 import { documentQuote } from "./document";
 import type { DocVersion } from "./source";
 
-function composer(host?: RefObject<HTMLElement | null>) {
+export function AskSparkle() {
+    return (
+        <Icon>
+            <path d="M12 3a9 9 0 0 0 9 9 9 9 0 0 0-9 9 9 9 0 0 0-9-9 9 9 0 0 0 9-9Z" />
+        </Icon>
+    );
+}
+
+export function composer(host?: RefObject<HTMLElement | null>) {
     return host?.current?.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input:enabled:not([readonly])");
 }
 
@@ -39,14 +49,21 @@ export function Ask({
     version,
     body,
     host,
+    onComment,
+    onAsk,
 }: {
-    docs: ChatDocs;
-    version: DocVersion;
+    docs?: ChatDocs;
+    onComment?: (range: Range) => void;
+    onAsk?: (text: string, section: string) => void;
+    version: Pick<DocVersion, "title" | "id" | "version">;
     body: RefObject<HTMLDivElement | null>;
     host?: RefObject<HTMLElement | null>;
 }) {
     const [position, place] = useState<{ left: number; top: number; below: boolean }>();
     const feedback = useFeedback();
+    const canAsk = !!docs || !!onAsk;
+    const canComment = !!onComment;
+    const pickChat = !!onAsk;
 
     useEffect(() => {
         const node = body.current;
@@ -54,7 +71,7 @@ export function Ask({
         let timer: ReturnType<typeof setTimeout>;
         const update = () => {
             const found = passageIn(node);
-            if (!found || !composer(host)) return place(undefined);
+            if (!found || (!canComment && !pickChat && !(canAsk && composer(host)))) return place(undefined);
             const { rect } = found;
             const below = window.matchMedia?.("(pointer: coarse)").matches ?? false;
             place({ left: rect.left + rect.width / 2, top: below ? rect.bottom : rect.top, below });
@@ -76,7 +93,7 @@ export function Ask({
             clearTimeout(timer);
             document.removeEventListener("selectionchange", change);
         };
-    }, [body, host]);
+    }, [body, host, canAsk, canComment, pickChat]);
     useEffect(() => {
         if (!position) return;
         const dismiss = () => place(undefined);
@@ -108,13 +125,21 @@ export function Ask({
         };
     }, [position, body]);
     if (!position) return null;
-    const action = `Ask ${docs.agent}`;
+    const action = `Ask ${docs?.agent ?? "Claude"}`;
     function ask() {
         const live = passageIn(body.current);
+        if (!live) return;
+        if (onAsk) {
+            onAsk(live.text, live.section);
+            document.getSelection()?.removeAllRanges();
+            place(undefined);
+            return;
+        }
+        if (!docs) return;
         const draft = quoteDraftKey(docs.account, docs.conversationId);
         const input = composer(host);
         place(undefined);
-        if (!live || !draft || !input) return;
+        if (!draft || !input) return;
         const quote = documentQuote(version, draft, docs.conversationId, live.section, live.text);
         if (addQuote(quote) === "full") {
             feedback?.({ message: `${MAX_QUOTES} quotes at most. Remove one first.`, failed: true });
@@ -125,5 +150,27 @@ export function Ask({
         if (docs.narrow) flushSync(() => docs.setReading(false));
         input.focus();
     }
-    return <SelectionChip selection={position} newLook action={action} label={action} onClick={ask} />;
+    return (
+        <SelectionChip
+            selection={position}
+            newLook
+            action={action}
+            label={action}
+            icon={onComment && <AskSparkle />}
+            onClick={pickChat || (canAsk && composer(host)) ? ask : undefined}
+            extra={
+                onComment && {
+                    label: "Comment",
+                    icon: <ChatBubbleIcon aria-hidden />,
+                    onClick: () => {
+                        const selection = document.getSelection();
+                        if (selection?.rangeCount !== 1) return;
+                        onComment(selection.getRangeAt(0));
+                        selection.removeAllRanges();
+                        place(undefined);
+                    },
+                }
+            }
+        />
+    );
 }

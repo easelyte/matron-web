@@ -75,6 +75,7 @@ export interface ForYouItem {
      */
     consentAnswers?: string[];
     peopleCard?: boolean;
+    shareCardId?: string;
     /** The chat that filed the item, when it can be opened from here: the row menu's "Go to chat". */
     ownerChat?: { id: string; title: string };
 }

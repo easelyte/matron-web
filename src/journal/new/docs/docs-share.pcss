@@ -1,0 +1,499 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_DocShare_bar,
+[data-look="new"] .mn_DocShare_actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_DocShare_bar {
+    min-height: var(--matron-height-detail-row);
+    padding-inline: var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_DocShare_bar strong {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_DocShare_bar .mn_DocsAction {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_DocShare_bar svg,
+[data-look="new"] .mn_DocShare_contact svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+[data-look="new"] .mn_DocShare_layout {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_DocShare_layout > .mn_DocsPanel_scroll {
+    min-width: 0;
+}
+
+[data-look="new"] .mn_DocShare_layout:has(> .mn_DocShare_thread) > .mn_DocsPanel_scroll {
+    padding-block-end: calc(var(--matron-space-6) + var(--matron-radius-sheet));
+}
+
+[data-look="new"] .mn_DocShare_paper {
+    position: relative;
+}
+
+[data-look="new"] .mn_DocShare_highlight {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--matron-kind-question) var(--matron-tint-search-mark), transparent);
+}
+
+[data-look="new"] .mn_DocShare_highlight[data-resolved] {
+    background: color-mix(in srgb, var(--matron-text-secondary) var(--matron-tint-search-mark), transparent);
+}
+
+[data-look="new"] .mn_DocShare_thread {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    max-height: 50%;
+    min-height: 0;
+    margin-block-start: calc(-1 * var(--matron-radius-sheet));
+    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+    box-shadow: var(--matron-shadow-popover);
+    background: var(--matron-surface-card);
+    border-block-start: var(--matron-border-hair) solid var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_DocShare_thread > header {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: var(--matron-space-3);
+    min-height: var(--matron-height-glass);
+    padding-inline: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_DocShare_thread h2 {
+    margin: 0;
+    font-size: var(--matron-type-title);
+}
+
+[data-look="new"] .mn_DocShare_threadContent,
+[data-look="new"] .mn_DocShare_threadList,
+[data-look="new"] .mn_DocShare_contacts {
+    overflow: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+}
+
+[data-look="new"] .mn_DocShare_threadContent,
+[data-look="new"] .mn_DocShare_thread form,
+[data-look="new"] .mn_DocShare_threadList {
+    padding: var(--matron-space-4) var(--matron-space-6);
+}
+
+[data-look="new"] .mn_DocShare_thread blockquote {
+    margin: 0 0 var(--matron-space-4);
+    padding-inline-start: var(--matron-space-4);
+    border-inline-start: var(--matron-border-focus-strong) solid
+        color-mix(in srgb, var(--matron-kind-question) 35%, var(--matron-line-default));
+    color: var(--matron-text-secondary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_DocShare_thread small,
+[data-look="new"] .mn_DocShare_contact small {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_DocShare_comment + .mn_DocShare_comment {
+    margin-top: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_DocShare_comment p {
+    margin: var(--matron-space-1) 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_DocShare_thread textarea,
+[data-look="new"].mn_DocShare_picker input:not([type="search"]) {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--matron-height-glass);
+    padding: var(--matron-space-4);
+    background: var(--matron-surface-sunken);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-field);
+    color: var(--matron-text-primary);
+    font: inherit;
+}
+
+[data-look="new"] .mn_DocShare_thread textarea {
+    resize: vertical;
+}
+
+[data-look="new"] .mn_DocShare_contact {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    width: 100%;
+    min-height: var(--matron-height-glass);
+    padding: var(--matron-space-3) var(--matron-space-4);
+    border: 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DocShare_contact span:not(.mj_PeoplePortrait) {
+    flex: 1;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_DocShare_contact small {
+    display: block;
+}
+
+[data-look="new"] .mn_DocShare_contact:hover,
+[data-look="new"] .mn_DocShare_contact[aria-pressed="true"] {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"].mn_DocShare_picker .mn_DocShare_contacts {
+    max-height: min(40dvh, var(--matron-height-item-sheet));
+}
+
+[data-look="new"].mn_DocShare_page {
+    padding: 0;
+}
+
+[data-look="new"].mn_DocShare_page > .mn_Sheet {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: var(--matron-surface-page);
+}
+
+[data-look="new"].mn_DocShare_page .mn_Sheet_header,
+[data-look="new"].mn_DocShare_page .mn_DocShare_bar {
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"].mn_DocShare_page .mn_Sheet_body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0;
+}
+
+[data-look="new"] .mn_DocShare_from {
+    margin: var(--matron-space-1) 0 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+@media (min-width: 800px) {
+    [data-look="new"] .mn_DocShare_layout[data-full] {
+        flex-direction: row;
+    }
+
+    [data-look="new"] .mn_DocShare_layout[data-full]:has(> .mn_DocShare_thread) > .mn_DocsPanel_scroll {
+        padding-block-end: var(--matron-space-6);
+    }
+
+    [data-look="new"] .mn_DocShare_layout[data-full] .mn_DocShare_thread {
+        flex: 0 0 var(--matron-width-list);
+        max-height: none;
+        margin-block-start: 0;
+        border-radius: 0;
+        box-shadow: none;
+        border-block-start: 0;
+        border-inline-start: var(--matron-border-hair) solid var(--matron-line-default);
+    }
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_DocShare_picker .mn_Sheet_footer {
+        flex-direction: column;
+    }
+
+    [data-look="new"].mn_DocShare_picker .mn_Sheet_footer button,
+    [data-look="new"] .mn_DocShare_bar button,
+    [data-look="new"] .mn_DocShare_thread button,
+    [data-look="new"] .mn_DocShare_thread textarea,
+    [data-look="new"].mn_DocShare_page .mn_DocsAction,
+    [data-look="new"] .mn_DocShare_paper .mj_QuoteReplySelection button {
+        min-height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_DocShare_thread .mn_Sheet_close {
+        min-width: var(--matron-height-glass);
+    }
+}
+
+[data-look="new"] .mn_DocShare_count {
+    margin-inline-start: auto;
+}
+
+[data-look="new"] .mn_DocShare_stop {
+    order: 1;
+}
+
+[data-look="new"] .mn_DocShare_bar select {
+    order: 2;
+    max-width: 100%;
+    font: inherit;
+}
+
+[data-look="new"] .mn_DocShare_thread h2:focus {
+    outline: none;
+}
+
+[data-look="new"] .mn_DocShare_commentHead {
+    position: relative;
+}
+
+[data-look="new"] .mn_DocShare_commentHead:has(.mn_DocShare_delete) {
+    padding-inline-end: calc(var(--matron-height-glass) + var(--matron-space-3));
+}
+
+[data-look="new"] .mn_DocShare_commentHead .mn_DocShare_delete {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    align-content: start;
+    min-width: var(--matron-height-glass);
+    padding-block: 0;
+    padding-inline-end: 0;
+    line-height: inherit;
+    text-align: end;
+}
+
+[data-look="new"] .mn_DocShare_thread textarea {
+    min-height: var(--matron-height-field);
+    border-radius: var(--matron-radius-glass);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_DocShare_paper .mj_QuoteReplySelection {
+    display: flex;
+    flex-direction: row;
+    width: max-content;
+}
+
+[data-look="new"] .mn_DocShare_paper .mj_QuoteReplySelection button {
+    display: flex;
+    width: auto;
+    white-space: nowrap;
+}
+
+[data-look="new"].mn_DocShare_page .mn_Sheet_back {
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    border-radius: 50%;
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-popover);
+}
+
+[data-look="new"].mn_DocShare_page .mn_DocShare_bar {
+    min-height: var(--matron-height-field);
+}
+
+[data-look="new"].mn_DocShare_page .mn_DocShare_count {
+    margin-inline-start: 0;
+}
+
+[data-look="new"] .mn_DocShare_download {
+    margin-inline-start: auto;
+}
+
+[data-look="new"]:is(.mn_DocShare_sharePicker, .mn_DocShare_contactPicker) .mn_Sheet_header {
+    --mn-sheet-title-control: var(--mn-sheet-title-line);
+    align-items: center;
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"]:is(.mn_DocShare_sharePicker, .mn_DocShare_contactPicker) .mn_Sheet_close {
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    border-radius: 50%;
+    background: var(--matron-surface-sunken);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mn_DocShare_thread .mn_Sheet_close svg,
+[data-look="new"]:is(.mn_DocShare_sharePicker, .mn_DocShare_contactPicker) .mn_Sheet_close svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+[data-look="new"] .mn_DocShare_ask svg {
+    width: var(--matron-size-glyph-control);
+    height: var(--matron-size-glyph-control);
+}
+
+[data-look="new"].mn_DocShare_sharePicker .mn_DocShare_contacts {
+    margin-block: var(--matron-space-6);
+}
+
+[data-look="new"].mn_DocShare_sharePicker .mn_DocShare_contact[aria-pressed="true"] {
+    background: transparent;
+}
+
+[data-look="new"].mn_DocShare_sharePicker .mn_DocShare_contact .mn_ShareAvatar {
+    flex: none;
+}
+
+[data-look="new"] .mn_DocShare_shareExplanation {
+    color: var(--matron-text-secondary);
+    margin-block: var(--matron-space-5) 0;
+}
+
+[data-look="new"] .mn_DocShare_thread h2 {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_DocShare_thread h2 svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+[data-look="new"] .mn_DocShare_thread form {
+    flex: none;
+}
+
+[data-look="new"].mn_DocShare_reply.mj_Composer_wrapper {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--matron-space-3);
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+[data-look="new"].mn_DocShare_reply.mj_Composer_wrapper::before {
+    content: none;
+}
+
+[data-look="new"] .mn_DocShare_reply textarea {
+    resize: none;
+    box-shadow: none;
+    max-height: calc(3 * var(--matron-height-field));
+}
+
+[data-look="new"] .mn_DocShare_thread .mn_DocShare_ask {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    padding-inline-start: 0;
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_DocShare_commentHead .mn_DocShare_delete,
+[data-look="new"] .mn_DocShare_threadList time {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_DocShare_threadList .mn_DocShare_contact {
+    align-items: flex-start;
+}
+
+[data-look="new"] .mn_DocShare_threadExcerpt {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocShare_layout .mn_DocShare_thread {
+        max-height: 65%;
+    }
+
+    [data-look="new"] .mn_DocShare_thread[style*="--mn-comments-keyboard:"] {
+        position: fixed;
+        inset: auto 0 var(--mn-comments-keyboard);
+        margin-block-start: 0;
+        z-index: var(--matron-layer-preview);
+        max-height: var(--mn-comments-viewport);
+    }
+
+    [data-look="new"].mn_DocShare_page .mn_DocShare_thread[style*="--mn-comments-keyboard:"] {
+        z-index: var(--matron-layer-sheet);
+    }
+
+    [data-look="new"] .mn_DocShare_reply .mj_ComposerSend {
+        min-width: var(--matron-height-glass);
+    }
+}
+
+[data-look="new"].mn_DocShare_page > .mn_Sheet {
+    overflow: visible;
+}
+
+[data-look="new"].mn_DocShare_page > .mn_Sheet > .mn_Sheet_header {
+    flex: none;
+    padding-block: var(--matron-space-6);
+    min-height: var(--matron-height-sheet-header);
+    overflow: visible;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_DocShare_sharePicker .mn_Sheet_header {
+        position: relative;
+        justify-content: center;
+        padding-inline: var(--matron-height-tab);
+    }
+
+    [data-look="new"].mn_DocShare_sharePicker .mn_Sheet_title {
+        text-align: center;
+    }
+
+    [data-look="new"]:is(.mn_DocShare_sharePicker, .mn_DocShare_contactPicker) .mn_Sheet_close {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"].mn_DocShare_sharePicker .mn_Sheet_close {
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline-end: var(--matron-space-6);
+        transform: translateY(-50%);
+    }
+}

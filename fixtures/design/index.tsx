@@ -65,6 +65,7 @@ import { setTheme } from "../../src/journal/theme";
 import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
 import { homeDocs, homeDocsChat } from "./docs";
+import { installDocsShare } from "./docs-share";
 import { DocsSourceContext } from "../../src/journal/new/docs/context";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
@@ -1030,7 +1031,8 @@ function longThread(): JournalEvent[] {
  *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen; &media=1 grouped landscapes and clips. */
 function mountChats(): void {
     const docsMode = params.get("docs");
-    const docsHome = docsMode === "home" || docsMode === "failed" || docsMode === "confirm";
+    const docsShareMode = params.get("docs-share");
+    const docsHome = !!docsShareMode || docsMode === "home" || docsMode === "failed" || docsMode === "confirm";
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
     }
@@ -2731,6 +2733,10 @@ function mountChats(): void {
             window.addEventListener("offline", () => setConnection("offline"));
             window.addEventListener("online", () => setConnection("online"));
         }
+    }
+    if (docsShareMode && state.session) {
+        state.session = { ...state.session, username: docsShareMode.startsWith("received") ? "Priya" : "Alex" };
+        Object.assign(state, installDocsShare(client, state.session, docsShareMode, CHATS_DEMO_NOW));
     }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {

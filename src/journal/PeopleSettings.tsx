@@ -600,6 +600,7 @@ export function PeopleSettings({
                     refresh={refresh}
                     withdraw={withdraw}
                     onMessage={chatEnabled ? setChatContact : undefined}
+                    onChatOpened={onChatOpened}
                     onInvite={() => setDialog({ kind: "invite" })}
                     onPaste={() => setDialog({ kind: "paste" })}
                 />

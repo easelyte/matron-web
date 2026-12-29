@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { reportChunkError } from "./chunk-error";
 import { ShareSurface, preloadSharing } from "./new/sharing/entry";
 import React, {
     type FormEvent,
@@ -56,7 +57,6 @@ import {
     type RememberedAgentChatAnswer,
     unanswerableAgentRequestNotice,
 } from "./agent-chat";
-import { browserToolsMenuRow } from "./browser-tools-menu";
 import { PromptPeopleGlyph } from "./icons";
 const SharingCard = deferred(
     () => import("./new/sharing/SharingCard").then((m) => m.SharingCard),
@@ -3386,6 +3386,17 @@ function HeaderOverflowMenu({
     const chatsSkin = useContext(ChatsLookContext);
     const portal = useWindowAtMost(600) && window.innerWidth <= 600 && !!chatsSkin;
     const [open, setOpen] = useState(Boolean(row));
+    const [browserToolsRow, setBrowserToolsRow] = useState<typeof import("./browser-tools-menu").browserToolsMenuRow>();
+    useEffect(() => {
+        if (!open || browserToolsRow) return;
+        let active = true;
+        void import("./browser-tools-menu").then(({ browserToolsMenuRow }) => {
+            if (active) setBrowserToolsRow(() => browserToolsMenuRow);
+        }, reportChunkError);
+        return () => {
+            active = false;
+        };
+    }, [open, browserToolsRow]);
     const openerRef = useRef<HTMLButtonElement>((row?.opener as HTMLButtonElement | null) ?? null);
     const panelRef = useRef<HTMLDivElement>(null);
     const restoreFrameRef = useRef<number | undefined>(undefined);
@@ -3808,7 +3819,7 @@ function HeaderOverflowMenu({
             </button>
         );
 
-        const browser = browserToolsMenuRow({
+        const browser = browserToolsRow?.({
             client,
             state: targetState,
             conversation,

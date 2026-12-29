@@ -53,6 +53,7 @@ export default function DocsController({
     publish,
 }: Props) {
     const fixture = useContext(DocsSourceContext);
+    const shareEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsShareEnabled === true);
     const cardDocId = fixture?.cardDocId;
     const confirmDelete = fixture?.confirmDelete;
     const feedback = useFeedback();
@@ -151,6 +152,7 @@ export default function DocsController({
                       ui,
                       Panel,
                       account,
+                      shareClient: shareEnabled ? client : undefined,
                       agent: fixture ? "Claude" : agent,
                       conversationId,
                       source,
@@ -181,6 +183,8 @@ export default function DocsController({
         account,
         agent,
         confirmDelete,
+        client,
+        shareEnabled,
         cardDocId,
         selected,
         reading,

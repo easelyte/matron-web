@@ -500,8 +500,11 @@ export type DocHome = { kind: "chat" | "mission"; id: string };
 export type DocsFrame =
     | { kind: "docs"; op: "refresh" }
     | { kind: "docs"; op: "changed"; home: DocHome; doc_id: string; version: number; deleted?: boolean };
+export type DocsShareFrame =
+    | { kind: "docs_share"; op: "refresh" }
+    | { kind: "docs_share"; op: "changed" | "ended"; share_id: string; revision: number; doc_id?: string };
 export interface JournalControlFrame {
-    features?: { docs?: boolean; people_chat?: number };
+    features?: { docs?: boolean; docs_share_v1?: boolean; people_chat?: number };
     kind: "control";
     op: string;
     seq?: number;
@@ -652,6 +655,7 @@ export interface JournalArchiveFrame {
 
 export type ServerFrame =
     | DocsFrame
+    | DocsShareFrame
     | JournalEvent
     | JournalControlFrame
     | JournalEphemeralFrame
@@ -865,6 +869,7 @@ export interface FocusTarget {
 
 export interface ClientState {
     docsEnabled?: boolean;
+    docsShareEnabled?: boolean;
     peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
     /**
