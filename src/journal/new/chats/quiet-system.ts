@@ -709,10 +709,11 @@ const question = /[?？؟](?![\p{L}\p{N}=&])/u;
 
 /** Quiet folds an answer only when it is sure nothing in it is for the reader: one line too many beats a lost answer. */
 function keepReply(event: JournalEvent, input: true | "routine" | "background", quiet: boolean): boolean {
-    if (input === true) return true;
-    if (!quiet) return false;
+    if (!quiet) return input === true;
     if (event.type !== "text") return true;
     const body = asString(event.payload.body).trim();
+    if (!body) return false;
+    if (input === true) return true;
     if (input === "routine") {
         if (!link.test(body) && !question.test(body)) return false;
         const prose = body.replace(closedCode, " ");
