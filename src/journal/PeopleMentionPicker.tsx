@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React, { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { completePeopleMentions, editMentions, mentionQuery } from "./people-mentions";
+import { completePeopleMentions, editMentions, mentionQuery, sameApostrophes } from "./people-mentions";
 import { agentName, checkPeopleChatText, peerOf, sessionDrafts } from "./people-chat-model";
 import { Portrait } from "./people-portrait";
 import type { MatronJournalClient } from "./client";
@@ -76,7 +76,11 @@ export function PeopleMentionPicker({
                         : undefined,
             })),
         { kind: "person" as const, ref: "peer", name: peer, mine: false, blocked: false, reason: undefined },
-    ].filter((option) => !query?.text || option.name.toLowerCase().includes(query.text.toLowerCase()));
+    ].filter(
+        (option) =>
+            !query?.text ||
+            sameApostrophes(option.name).toLowerCase().includes(sameApostrophes(query.text).toLowerCase()),
+    );
     const enabled = options.filter((option) => !option.blocked);
     const current = active === undefined ? (options[0]?.blocked ? undefined : enabled[0]) : enabled[active];
     const visible = Boolean(!disabled && query && (options.length || (!chat.agents.length && chat.state !== "open")));

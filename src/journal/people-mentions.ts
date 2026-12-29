@@ -88,6 +88,9 @@ export function mentionQuery(
     return { start, text: match[1] };
 }
 
+// Phone keyboards type a curly apostrophe where names have a straight one.
+export const sameApostrophes = (text: string): string => text.replace(/’/g, "'");
+
 export function completePeopleMentions(
     text: string,
     mentions: PeopleMention[],
@@ -97,7 +100,7 @@ export function completePeopleMentions(
     const explicit = trimMentions(text, mentions);
     if (!agent?.name || explicit.length === 8) return explicit;
 
-    const name = agent.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const name = agent.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['’]/g, "['’]");
     const pattern = new RegExp(
         `(?<![\\p{L}\\p{M}\\p{N}_@./%+~#&?=-])@${name}(?![\\p{L}\\p{M}\\p{N}_@/]|[.+-][\\p{L}\\p{M}\\p{N}])`,
         "giu",

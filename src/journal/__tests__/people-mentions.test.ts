@@ -36,6 +36,16 @@ test("uses the edit selection to distinguish a repeated string inserted before a
     expect(editMentions("@Opus", "@Opus @Opus", [{ ...agent, start: 0 }], [0, 0])).toEqual([{ ...agent, start: 6 }]);
 });
 
+test("finds a typed agent name with either apostrophe", () => {
+    const agent = { ref: "pa_test", name: "sam's agent" };
+    for (const typed of ["@sam's agent", "@Sam’s agent"]) {
+        expect(completePeopleMentions(`${typed} hi`, [], agent)).toEqual([
+            { kind: "agent", ref: "pa_test", start: 0, len: typed.length },
+        ]);
+    }
+    expect(completePeopleMentions("@sams agent hi", [], agent)).toEqual([]);
+});
+
 test("fills complete typed agent mentions without treating addresses, longer words or links as calls", () => {
     const body =
         "  😀 @oPuS, @Opus2 name@Opus https://test.example/@Opus https://test.example/#@Opus [@Opus](https://test.example) (@Opus)";
