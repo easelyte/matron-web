@@ -2002,11 +2002,12 @@ function ItemThread({
                 rememberAttempted(body, parts);
                 setStaged((current) => [...parts, ...current]);
                 // Only into a box that is still there and still empty. The kept copy is still there
-                // too, unless something was typed and cleared since: then it is kept again.
+                // too, unless something was typed and cleared since: then it is kept again. Text another
+                // tab has kept meanwhile is newer, and stays.
                 if (body && !queueEditRef.current && !replyRef.current.trim() && mountedRef.current) {
                     replyRef.current = draftText;
                     setReply(draftText);
-                    if (readItemDraft(session, item.id).trim() !== body) saveItemDraft(session, item.id, draftText);
+                    if (!readItemDraft(session, item.id).trim()) saveItemDraft(session, item.id, draftText);
                 }
             } else {
                 draftKeysRef.current.delete(draft);

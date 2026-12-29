@@ -337,6 +337,19 @@ describe("ItemDetail reply drafts", () => {
         await remount("current");
         expect(input(view.container).value).toBe("Voice reply text");
     });
+
+    it("leaves a reply another tab kept meanwhile alone when a voice send fails", async () => {
+        const pending = deferred<TrackerCommentOutcome>();
+        client.postTrackerComment.mockReturnValueOnce(pending.promise);
+        view = await mount(detail(first, "current"));
+        await type(view.container, "First reply");
+        await recordVoiceNote(view.container);
+        saveItemDraft(session, "it_1", "Newer reply");
+
+        await act(async () => pending.resolve({ ok: false }));
+        expect(input(view.container).value).toBe("First reply");
+        expect(readItemDraft(session, "it_1")).toBe("Newer reply");
+    });
 });
 
 /** Records a voice note and stops it with "send"; resolves once the recorder has finalized. */

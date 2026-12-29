@@ -8346,6 +8346,8 @@ export class MatronJournalClient {
                     replay.pending = false;
                 },
                 (row) => {
+                    // Dismissed, but still stored because it could not be deleted: held back.
+                    if (this.dismissedAttachments.has(row.localId)) return;
                     if (!this.dispatched.has(row.localId) && this.sendPendingMessage(row, connection))
                         this.dispatched.add(row.localId);
                 },

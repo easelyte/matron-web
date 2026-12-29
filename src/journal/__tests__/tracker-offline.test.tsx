@@ -188,6 +188,25 @@ describe("item reply drafts", () => {
         expect(left).toEqual([`${old}c1`]);
     });
 
+    it("leaves an earlier version's draft where it was when storage will not take it", () => {
+        const dave: Session = { ...ALICE, userId: 78, username: "dave" };
+        const old = `matron:draft:v2:${encodeURIComponent(dave.serverUrl)}:${dave.userId}:item:it_1`;
+        const raw = `${Date.now() - 1000}\ntyped before`;
+        localStorage.setItem(old, raw);
+        const setItem = Storage.prototype.setItem;
+        const full = jest.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+            if (key.startsWith("matron:item-draft:")) throw new DOMException("full", "QuotaExceededError");
+            setItem.call(this, key, value);
+        });
+        expect(readItemDraft(dave, "it_1")).toBe("typed before");
+        expect(localStorage.getItem(old)).toBe(raw);
+        // Sent or cleared: the old copy must not bring it back after a reload.
+        full.mockRestore();
+        saveItemDraft(dave, "it_1", "");
+        expect(localStorage.getItem(old)).toBeNull();
+        expect(readItemDraft(dave, "it_1")).toBe("");
+    });
+
     it("brings the typed reply back after a reload or a Back, on that item only", async () => {
         const client = fakeClient();
         const first = await openItem(client, "it_1");

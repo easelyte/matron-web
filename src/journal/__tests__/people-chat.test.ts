@@ -459,6 +459,25 @@ test("a refused message to a person does not hold back the next one", async () =
     }
 });
 
+test("a dismissed message to a person that could not be deleted does not go out on reconnect", async () => {
+    const { client, db, send, welcome } = await connectedPeopleClient();
+    try {
+        await client.sendMessage("withdrawn", row.id);
+        await client.sendMessage("kept", row.id);
+        const withdrawn = (await db.outbox(row.id)).find((item) => item.body === "withdrawn")!;
+        jest.spyOn(db, "discardOutboxRow").mockRejectedValueOnce(new Error("storage failed"));
+        await expect(client.dismissAttachment(withdrawn.localId)).rejects.toThrow("storage failed");
+        (client as unknown as { dispatched: Set<string> }).dispatched.clear();
+        send.mockClear();
+        await welcome();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const bodies = send.mock.calls.filter(([frame]) => frame.op === "send").map(([frame]) => frame.payload.body);
+        expect(bodies).toEqual(["kept"]);
+    } finally {
+        db.close();
+    }
+});
+
 test("a refusal with local_id gives back the first send and leaves the second pending", async () => {
     const { client, internals, db, send } = await connectedPeopleClient();
     try {

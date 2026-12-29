@@ -33,6 +33,8 @@ export function draftPrefix(session: Session): string {
 /** Drafts storage would not take (full, unavailable, or too long): kept until the page goes. */
 const unstored = new Map<string, StoredDraft>();
 const movedOld = new Set<string>();
+/** Old keys whose draft storage would not take under its new key: left in place until it is changed. */
+const heldOld = new Map<string, string>();
 
 const expired = (draft: StoredDraft): boolean => draft.at <= Date.now() - ITEM_DRAFT_TTL_MS;
 
@@ -60,6 +62,13 @@ function moveOldDrafts(session: Session): void {
         if (!draft.text.trim() || !Number.isFinite(draft.at) || expired(draft)) continue;
         if (unstored.has(prefix + itemId) || localStorage.getItem(prefix + itemId) !== null) continue;
         saveItemDraft(session, itemId, draft.text, { now: draft.at });
+        if (!unstored.has(prefix + itemId)) continue;
+        try {
+            localStorage.setItem(key, raw);
+            heldOld.set(prefix + itemId, key);
+        } catch {
+            // Kept until the page goes.
+        }
     }
 }
 
@@ -151,6 +160,11 @@ export function saveItemDraft(
     const stored: StoredDraft = key ? { text, at: now, key } : { text, at: now };
     unstored.delete(prefix + itemId);
     try {
+        const old = heldOld.get(prefix + itemId);
+        if (old !== undefined) {
+            localStorage.removeItem(old);
+            heldOld.delete(prefix + itemId);
+        }
         if (text.trim() === "" || utf8Length(text) > MAX_ITEM_DRAFT_BYTES) {
             if (text.trim()) unstored.set(prefix + itemId, stored);
             localStorage.removeItem(prefix + itemId);
