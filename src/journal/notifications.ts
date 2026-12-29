@@ -898,10 +898,10 @@ export class DesktopNotifier {
         if (doc && this.baseTitle !== undefined) {
             // The new app frame names the screen in the title ("For you — Matron"); the count
             // goes in front of whatever the title is, so both survive.
-            const title = titleWithUnread(doc.title || this.baseTitle, count ?? 0);
+            const title = titleWithUnread(doc.title || this.baseTitle, count ?? Math.max(this.lastBadge, 0));
             if (doc.title !== title) doc.title = title;
         }
-        // Not loaded yet: the icon keeps the number it has.
+        // Not loaded yet: the icon keeps the number it has, and so does the title above.
         if (count === undefined || count === this.lastBadge) return;
         this.lastBadge = count;
         const badge = count > 0 ? this.env.setAppBadge?.(count) : this.env.clearAppBadge?.();
