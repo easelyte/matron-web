@@ -5,19 +5,28 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { MarkdownBody } from "../../markdown";
 import type { TrackerLinkHandler } from "../../types";
+import type { ChatDocs } from "./context";
+import { Ask } from "./Ask";
+import { downloadDocument } from "./document";
 import type { DocSummary, DocsSource, DocVersion } from "./source";
 
 export default function VersionBody({
+    ask,
+    host,
+    onDownload,
     source,
     conversationId,
     summary,
     visible = true,
     onTrackerLink,
 }: {
+    ask?: ChatDocs;
+    host?: RefObject<HTMLElement | null>;
+    onDownload: (download?: { summary: DocSummary; save: () => void }) => void;
     source: DocsSource;
     conversationId: string;
     summary: DocSummary;
@@ -26,6 +35,7 @@ export default function VersionBody({
 }) {
     const { id: docId, version: number } = summary;
     const [version, setVersion] = useState<DocVersion | null>();
+    const body = useRef<HTMLDivElement>(null);
     const [attempt, retry] = useState(0);
     useEffect(() => {
         if (!visible) return;
@@ -54,12 +64,17 @@ export default function VersionBody({
             request.abort();
         };
     }, [source, conversationId, docId, number, attempt, visible]);
+    useLayoutEffect(() => {
+        if (!version) return;
+        onDownload({ summary: version, save: () => downloadDocument(version) });
+        return () => onDownload(undefined);
+    }, [version, onDownload]);
     return (
         <div className="mn_DocsPanel_scroll" role="region" aria-label="Document content" tabIndex={0}>
             {version?.id === docId && version.version === number ? (
                 <article className="mn_DocsPanel_paper">
                     <h1>{version.title}</h1>
-                    <div className="mj_Markdown">
+                    <div ref={body} className="mj_Markdown">
                         <MarkdownBody
                             text={version.markdown}
                             label="document"
@@ -68,6 +83,7 @@ export default function VersionBody({
                             onTrackerLink={onTrackerLink}
                         />
                     </div>
+                    {visible && ask && <Ask docs={ask} version={version} body={body} host={host} />}
                 </article>
             ) : (
                 <p className="mn_DocsLoading" role="status">

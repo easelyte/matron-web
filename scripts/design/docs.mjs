@@ -11,7 +11,7 @@ import path from "node:path";
 import { chromium, devices, expect } from "@playwright/test";
 import { openPage, serve, OUT } from "./lib.mjs";
 
-const shots = path.resolve(process.argv[2] ?? path.join(OUT, "docs"));
+const shots = path.resolve(process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? path.join(OUT, "docs"));
 fs.mkdirSync(shots, { recursive: true });
 const { server, base } = await serve();
 const browser = await chromium.launch();
@@ -33,17 +33,20 @@ async function checkCount(trigger) {
     await expect(trigger.locator("svg")).toBeInViewport({ ratio: 1 });
 }
 
-async function fixture(width, enabled, check) {
+async function fixture(width, enabled, check, theme = "light") {
     const phone = width < 600;
     const { page, context, errors, blocked } = await openPage(browser, {
         viewport: { width, height: phone ? 844 : 900 },
         device: phone ? devices["iPhone 13"] : undefined,
-        theme: "light",
+        theme,
         now,
-        url: enabled ? `${url}&docs=${enabled === true ? "home" : enabled}` : url,
+        url: (enabled ? `${url}&docs=${enabled === true ? "home" : enabled}` : url).replace(
+            "theme=light",
+            "theme=" + theme,
+        ),
     });
     try {
-        await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await check(page);
         assert.deepEqual(errors, []);
         assert.deepEqual(
@@ -60,7 +63,114 @@ async function fixture(width, enabled, check) {
     }
 }
 
+async function passage(page, phone) {
+    const pane = page.locator(".mn_DocsPanel");
+    const ask = page.getByRole("button", { name: "Ask Claude" });
+    const text = "Put the beach bag in the boot.";
+    const field = page.locator(".mj_ComposerInput_input");
+    const question = "What should we keep within reach instead?";
+    await field.fill(question);
+    await page.getByRole("button", { name: "Packing plan v2 · Claude", exact: false }).click();
+    const paragraph = pane.getByText(text, { exact: false });
+    await expect(paragraph).toBeVisible();
+    const download = pane.getByRole("button", { name: "Download document" });
+    await expect(download).toBeEnabled();
+    await pane
+        .locator(".mn_DocsPanel_version")
+        .screenshot({ path: path.join(shots, phone ? "version-iphone.png" : "version-mac.png") });
+    const saved = page.waitForEvent("download");
+    await download.click();
+    const file = await saved;
+    assert.equal(file.suggestedFilename(), "Packing plan.md");
+    const md = fs.readFileSync(await file.path(), "utf8");
+    assert.ok(md.startsWith("# Packing plan\n\n*Family trip"));
+    assert.ok(md.includes(text));
+    const select = () =>
+        paragraph.evaluate((p, text) => {
+            const node = p.firstChild;
+            const start = node.textContent.indexOf(text);
+            document.getSelection().setBaseAndExtent(node, start, node, start + text.length);
+            return document.getSelection().getRangeAt(0).getBoundingClientRect().toJSON();
+        }, text);
+    // A range that crosses from the reader title into the Markdown is outside the body.
+    await paragraph.evaluate((p) =>
+        document
+            .getSelection()
+            .setBaseAndExtent(p.closest("article").querySelector("h1").firstChild, 0, p.firstChild, 6),
+    );
+    await page.waitForTimeout(170);
+    await expect(ask).toHaveCount(0);
+    const rect = await select();
+    await expect(ask).toBeVisible();
+    const box = await ask.boundingBox();
+    assert.ok(phone ? box.y >= rect.bottom : box.y + box.height <= rect.top);
+    const device = phone ? "iphone" : "mac";
+    await screenshot(page, "ask-" + device);
+    await page.keyboard.press("Escape");
+    await expect(ask).toBeHidden();
+    await expect(pane).toBeVisible();
+    await select();
+    await expect(ask).toBeVisible();
+    if (phone) await ask.tap();
+    else {
+        await page.keyboard.press("Tab");
+        await expect(ask).toBeFocused();
+        await page.keyboard.press("Enter");
+    }
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(question);
+    await expect(pane).toBeVisible({ visible: !phone });
+    const chip = page.locator(".mj_QuoteChip");
+    await expect(chip).toContainText(text);
+    await expect(page.getByTestId("timeline").locator("blockquote")).toHaveCount(0);
+    await screenshot(page, "quote-" + device);
+    if (!phone) {
+        await chip.getByRole("button").click();
+        await expect(chip).toHaveCount(0);
+        await expect(field).toHaveValue(question);
+        await select();
+        await ask.click();
+        await expect(chip).toHaveCount(1);
+    }
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(chip).toHaveCount(0);
+    const quote = page.getByTestId("timeline").locator("blockquote");
+    await expect(quote).toContainText("Packing plan · v2 · In the car");
+    await expect(quote).toContainText(text);
+    await expect(quote.locator("a")).toHaveCount(0);
+    await expect(page.getByTestId("timeline").getByText(question)).toBeVisible();
+    await screenshot(page, "sent-" + device);
+}
+
 try {
+    for (const width of [1280, 390]) await fixture(width, true, (page) => passage(page, width === 390));
+    await fixture(
+        1280,
+        true,
+        async (page) => {
+            await page.locator(".mn_DocCard").click();
+            const pane = page.locator(".mn_DocsPanel");
+            await pane.locator("article p").first().selectText();
+            const ask = page.getByRole("button", { name: "Ask Claude" });
+            await expect(ask).toBeVisible();
+            await screenshot(page, "ask-dark");
+            await pane.getByRole("button", { name: "Budget", exact: true }).click();
+            await expect(ask).toHaveCount(0);
+            await expect(pane.getByRole("heading", { name: "Budget" })).toBeVisible();
+            await pane.locator("article p").first().selectText();
+            await expect(ask).toBeVisible();
+            await pane.getByRole("button", { name: "Close document" }).click();
+            await expect(ask).toHaveCount(0);
+        },
+        "dark",
+    );
+    await fixture(1280, "home&connection=offline", async (page) => {
+        await page.locator(".mn_DocCard").click();
+        const paragraph = page.locator(".mn_DocsPanel article p").first();
+        await paragraph.selectText();
+        await page.waitForTimeout(180);
+        await expect(page.locator(".mj_QuoteReplySelection")).toHaveCount(0);
+    });
     await fixture(1440, true, async (page) => {
         const pane = page.getByRole("complementary", { name: "Document" });
         const chat = page.locator(".mj_ChatView_wrapper");
@@ -186,6 +296,7 @@ try {
         await page.locator(".mn_DocCard").click();
         const retry = page.getByRole("button", { name: "Retry", exact: true });
         await expect(retry).toBeVisible();
+        await expect(page.getByRole("button", { name: "Download document" })).toBeDisabled();
         await retry.click();
         await expect(retry).toBeVisible();
     });

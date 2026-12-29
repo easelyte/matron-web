@@ -10996,7 +10996,20 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         [client, closeDoc],
     );
     const docPanel = docs?.selected && (
-        <docs.Panel docs={docs} narrow={narrowDocs} host={chatAreaRef} onTrackerLink={openDocLink} />
+        <docs.Panel
+            writable={
+                composerConvo === docs.conversationId &&
+                state.connection === "online" &&
+                !state.archivedIds.has(docs.conversationId) &&
+                selected?.session_state !== "closed" &&
+                selected?.session_state !== "archived" &&
+                !failedSends(state.pendingMessages, state.composerAttachments[docs.conversationId]).size
+            }
+            docs={docs}
+            narrow={narrowDocs}
+            host={chatAreaRef}
+            onTrackerLink={openDocLink}
+        />
     );
     const chatView = state.selectedConversationId ? (
         <div className={`mj_ChatView${drop.active ? " mj_ChatView_dragActive" : ""}`} {...drop.handlers}>
