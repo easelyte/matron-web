@@ -947,6 +947,7 @@ function NotifySettingsRows({
     const notifier = notificationsFor(client);
     const { view, error, now } = useSyncExternalStore(notifier.subscribeSettings, notifier.getSettingsSnapshot);
     const conversations = useSyncExternalStore(client.subscribe, () => client.getSnapshot().conversations);
+    const peopleChats = useSyncExternalStore(client.subscribe, () => client.getSnapshot().peopleChatEnabled);
     const fresh = desktop !== undefined;
     // On opening as well as on every connect: a change missed while the socket was down is caught here.
     useEffect(() => {
@@ -998,9 +999,10 @@ function NotifySettingsRows({
         <>
             <h4 className="mj_SettingsSheet_groupTitle">Events</h4>
             <div className="mj_SettingsSheet_rows">
-                {NOTIFY_EVENTS.map((event) => {
+                {NOTIFY_EVENTS.filter((event) => event !== "people" || peopleChats).map((event) => {
                     const id = `mj-settings-notify-event-${event}`;
                     const locked = event === "prompts";
+                    const checked = view.events[event] ?? event === "people";
                     return (
                         <div key={event} className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
                             <span className="mj_SettingsSheet_switchText">
@@ -1016,12 +1018,10 @@ function NotifySettingsRows({
                                 role="switch"
                                 className="mj_SettingsSheet_switch"
                                 data-notify-event={event}
-                                aria-checked={locked || view.events[event]}
+                                aria-checked={locked || checked}
                                 aria-labelledby={id}
                                 disabled={locked}
-                                onClick={() =>
-                                    void notifier.changeSettings({ kind: "event", event, on: !view.events[event] })
-                                }
+                                onClick={() => void notifier.changeSettings({ kind: "event", event, on: !checked })}
                             />
                         </div>
                     );

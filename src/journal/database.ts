@@ -33,6 +33,7 @@ const BACKFILL_ERROR_KEY = "subchat_backfill_error";
 // Set once this store holds every room's membership: by any full snapshot, or by the one-off
 // backfill for a store that synced before membership was kept.
 const MEMBERSHIP_BACKFILL_KEY = "room_membership_backfill_v1";
+const PEOPLE_BACKFILL_KEY = "people_chat_backfill_v1";
 
 /** The room-membership keys a snapshot row or a membership `convo_meta` frame carries, cleaned;
  *  a key that is absent (not a room, or not a membership change) stays absent. */
@@ -181,7 +182,10 @@ async function applyEventToConversation(
             (system.startsWith("people_chat:") || system.startsWith("people_chat_agent:"))
         )
             conversation.system = system;
-        if (event.payload.chat_kind === "people") conversation.chat_kind = "people";
+        if (event.payload.chat_kind === "people") {
+            conversation.chat_kind = "people";
+            conversation.session_state = "done";
+        }
         if (event.payload.people_chat)
             conversation.people_chat = event.payload.people_chat as Conversation["people_chat"];
         if (event.payload.people_chat_agent)
@@ -490,7 +494,8 @@ export class JournalDatabase {
         const outbox = transaction.objectStore("outbox");
         const pendingMessages = (await requestResult(outbox.getAll())) as PendingMessage[];
         for (const message of pendingMessages) {
-            if (!validConversationIds.has(message.convoId)) outbox.delete(message.localId);
+            if (!validConversationIds.has(message.convoId) && message.peopleDeviceId === undefined)
+                outbox.delete(message.localId);
         }
         // `row`, not `summary`: rows themselves now carry a `summary` field (the pinned
         // digest), and `summary.summary` would read as a typo.
@@ -560,6 +565,35 @@ export class JournalDatabase {
             }
             throw error;
         }
+    }
+
+    public async peopleChatBackfillDue(): Promise<boolean> {
+        const tx = this.database.transaction("meta", "readonly");
+        return !(await requestResult(tx.objectStore("meta").get(PEOPLE_BACKFILL_KEY)));
+    }
+
+    /** Fill in metadata ignored by older clients without advancing the replay cursor. */
+    public async backfillPeopleChats(snapshot: SnapshotResponse): Promise<void> {
+        validateSnapshotRows(snapshot);
+        const tx = this.database.transaction(["conversations", "meta"], "readwrite");
+        const rows = tx.objectStore("conversations");
+        for (const summary of snapshot.conversations) {
+            if (!summary.people_chat && !summary.people_chat_agent && !summary.system?.startsWith("people_chat_agent:"))
+                continue;
+            const row = (await requestResult(rows.get(summary.id))) as Conversation | undefined;
+            if (!row || (row.people_chat && row.people_chat.updated_at > (summary.people_chat?.updated_at ?? 0)))
+                continue;
+            rows.put({
+                ...row,
+                system: summary.system,
+                chat_kind: summary.chat_kind ?? (summary.people_chat ? "people" : undefined),
+                people_chat: summary.people_chat,
+                people_chat_agent: summary.people_chat_agent,
+                session_state: summary.people_chat ? "done" : row.session_state,
+            });
+        }
+        tx.objectStore("meta").put(true, PEOPLE_BACKFILL_KEY);
+        await transactionDone(tx);
     }
 
     public async reset(): Promise<void> {
@@ -717,6 +751,21 @@ export class JournalDatabase {
         return values.sort((left, right) => left.createdAt - right.createdAt);
     }
 
+    public async refusePeopleSend(localId: string, reason: string): Promise<PendingMessage | undefined> {
+        const tx = this.database.transaction("outbox", "readwrite");
+        const store = tx.objectStore("outbox");
+        const message = (await requestResult(store.get(localId))) as PendingMessage | undefined;
+        if (message?.peopleDeviceId === undefined) {
+            await transactionDone(tx);
+            return;
+        }
+        store.put({ ...message, errorKind: "send_failed", errorMessage: reason });
+        await transactionDone(tx);
+        return message;
+    }
+
+    // A replayed echo lacks the sending device, and a live one can come from another tab
+    // of the same device. Identical bodies cannot prove which request was accepted.
     public async reconcileOwnMessage(event: JournalEvent): Promise<string | null> {
         const localId = typeof event.payload.local_id === "string" ? event.payload.local_id : undefined;
         if (!localId) return null;
@@ -739,7 +788,12 @@ export class JournalDatabase {
         const byConversation = transaction.objectStore("events").index("byConversation");
         const eventsByConvo = new Map<string, JournalEvent[]>();
         for (const pending of pendingMessages) {
-            if (pending.attachState !== "sending" && pending.errorKind !== "send_failed") continue;
+            if (
+                pending.peopleDeviceId === undefined &&
+                pending.attachState !== "sending" &&
+                pending.errorKind !== "send_failed"
+            )
+                continue;
             let events = eventsByConvo.get(pending.convoId);
             if (!events) {
                 events = (await requestResult(byConversation.getAll(pending.convoId))) as JournalEvent[];

@@ -1465,6 +1465,7 @@ export class MatronJournalClient {
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
         this.loggingOut = true;
+        this.peopleBackfill = undefined;
         this.approvalKeysRead = undefined;
         if (this.state.approvalSetupEligible) this.patch({ approvalSetupEligible: undefined });
         this.avatarPreviews?.clear();
@@ -2626,28 +2627,27 @@ export class MatronJournalClient {
         return current();
     }
 
+    private peopleBackfill?: Promise<boolean>;
+
     public async sendMessage(bodyInput: string, targetConvoId?: string): Promise<boolean> {
         const body = bodyInput.trim();
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
         if (!body || !conversationId || !this.database) return false;
         if (this.isChildConvo(conversationId)) return false;
-        const peopleChat = this.state.conversations.find((row) => row.id === conversationId)?.people_chat;
-        if (peopleChat) {
-            if (!this.state.peopleChatEnabled || this.state.connection !== "online" || peopleChat.state === "ended")
-                return false;
-            // The journal deduplicates by local_id but strips it from the stored and live body.
-            // A people-chat send cannot use the outbox's echo-based acknowledgement.
-            const sent = this.sendPendingMessage({
-                localId: crypto.randomUUID(),
-                convoId: conversationId,
-                body,
-                createdAt: Date.now(),
-            });
-            if (sent && this.state.selectedConversationId === conversationId) this.bumpSendTick();
-            return sent;
-        }
         const db = this.database;
         const gen = this.sessionGen;
+        if (this.peopleBackfill && !(await this.peopleBackfill)) return false;
+        if (this.database !== db || this.sessionGen !== gen) return false;
+        const peopleChat = this.state.conversations.find((row) => row.id === conversationId)?.people_chat;
+        const peopleDeviceId = peopleChat ? this.state.session?.deviceId : undefined;
+        if (
+            peopleChat &&
+            (peopleDeviceId === undefined ||
+                !this.state.peopleChatEnabled ||
+                this.state.connection !== "online" ||
+                peopleChat.state === "ended")
+        )
+            return false;
         const connection = this.connection;
         const owns = (): boolean => this.sessionGen === gen && this.database === db && this.connection === connection;
         const message: PendingMessage = {
@@ -2655,10 +2655,11 @@ export class MatronJournalClient {
             convoId: conversationId,
             body,
             createdAt: Date.now(),
+            ...(peopleDeviceId !== undefined && { peopleDeviceId }),
         };
         await db.addToOutbox(message); // the only awaited durable step
         if (!owns()) return false;
-        if (isStartCommand(body)) {
+        if (!peopleChat && isStartCommand(body)) {
             const box = this.state.conversations.find((candidate) => candidate.id === conversationId)?.agent_device_id;
             this.startIntents.noteBox(box ?? null, Date.now());
         }
@@ -7165,6 +7166,7 @@ export class MatronJournalClient {
         this.defaultsServer = undefined;
         this.defaultsPending.clear();
         this.defaultsSaving.clear();
+        this.peopleBackfill = undefined;
         this.api = new JournalApi(session.serverUrl, session.token);
         this.database = await JournalDatabase.open(session.serverUrl, session.userId, session.username);
         this.database.marked = this.countsMark;
@@ -7885,6 +7887,22 @@ export class MatronJournalClient {
         }
     }
 
+    private async healPeopleChats(db: JournalDatabase, current: () => boolean): Promise<boolean> {
+        const api = this.api;
+        if (!api) return true;
+        try {
+            if (!(await db.peopleChatBackfillDue())) return true;
+            const snapshot = await this.snapshotWithin(api, RESYNC_SNAPSHOT_TIMEOUT_MS, "chat metadata timeout");
+            if (!current()) return false;
+            await db.backfillPeopleChats(snapshot);
+            if (!current()) return false;
+            await this.refreshConversations();
+            return current();
+        } catch {
+            return false;
+        }
+    }
+
     private async handleReady(hello?: JournalControlFrame): Promise<void> {
         // The connection consumes hello_ok rather than routing it through handleFrame.
         // Listeners reconcile non-replayed notifications after each successful welcome.
@@ -7908,6 +7926,13 @@ export class MatronJournalClient {
         if (!db || !connection) return;
         const ownsReplay = (): boolean =>
             this.sessionGen === gen && this.database === db && this.connection === connection;
+
+        if (peopleChatEnabled) {
+            this.peopleBackfill = this.healPeopleChats(db, ownsReplay);
+            const healed = await this.peopleBackfill;
+            if (!ownsReplay() || !healed) return;
+        }
+        this.peopleBackfill = undefined;
 
         if (hello?.settings !== undefined) this.applySettingsFrame(hello.settings);
         if (hello !== undefined) this.applyHelloCoordinator(hello);
@@ -7969,7 +7994,16 @@ export class MatronJournalClient {
             await this.refreshSelectedConversation(viewedId, db, gen);
             if (!ownsReplay()) return;
         }
-        for (const message of kept) this.sendPendingMessage(message, connection);
+        for (const message of kept) {
+            const chat = this.state.conversations.find((row) => row.id === message.convoId)?.people_chat;
+            if (chat && message.peopleDeviceId === undefined) {
+                if (message.kind === "image" || message.kind === "file" || !this.state.session) continue;
+                message.peopleDeviceId = this.state.session.deviceId;
+                await db.addToOutbox(message);
+                if (!ownsReplay()) return;
+            }
+            this.sendPendingMessage(message, connection);
+        }
         this.lastViewing = undefined;
         this.sendViewing();
         if (this.state.selectedConversationId) {
@@ -8050,14 +8084,17 @@ export class MatronJournalClient {
             // journal refuses, e.g. one removed meanwhile). Advisory, as on the other apps: never
             // an error banner for something the user didn't do.
             if (frame.ref === "seen" || frame.ref === "item_seen") return;
-            if (
-                this.state.peopleChatEnabled &&
-                frame.ref === "send" &&
-                frame.code === "forbidden" &&
-                frame.detail === "People chats are turned off on this Matron."
-            ) {
-                this.patch({ peopleChatEnabled: false });
-                return;
+            if (frame.ref === "send" && frame.request_id && this.database) {
+                const db = this.database;
+                const reason = frame.detail || "Couldn't send the message.";
+                const message = await db.refusePeopleSend(frame.request_id, reason);
+                if (this.database !== db) return;
+                if (message) {
+                    if (reason === "People chats are turned off on this Matron.")
+                        this.patch({ peopleChatEnabled: false });
+                    await this.refreshSelectedConversation(message.convoId);
+                    return;
+                }
             }
             this.patch({ connectionError: frame.detail || `Journal operation failed: ${frame.code ?? "unknown"}` });
         }
@@ -8546,6 +8583,13 @@ export class MatronJournalClient {
             this.patch({ controlError: "Couldn't send to a read-only subagent transcript." });
             return false;
         }
+        if (
+            message.peopleDeviceId !== undefined &&
+            (!this.state.peopleChatEnabled ||
+                message.errorKind ||
+                message.peopleDeviceId !== this.state.session?.deviceId)
+        )
+            return false;
         if (message.kind === "image" || message.kind === "file") {
             if (!message.blobRef || this.dismissedAttachments.has(message.localId)) return false;
             return (
@@ -8565,6 +8609,7 @@ export class MatronJournalClient {
                 convo_id: message.convoId,
                 type: "text",
                 payload: { body: message.body, local_id: message.localId },
+                ...(message.peopleDeviceId !== undefined && { request_id: message.localId }),
                 local_id: message.localId,
             }) ?? false
         );

@@ -734,6 +734,8 @@ export interface PendingMessage {
     convoId: string;
     body: string;
     createdAt: number;
+    /** A people send is deduplicated against this journal device. */
+    peopleDeviceId?: number;
     kind?: "text" | "image" | "file";
     filename?: string;
     size?: number;

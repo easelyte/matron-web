@@ -11,6 +11,7 @@ import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import { effectiveUnread } from "../conversation-flags";
 import { JournalDatabase } from "../database";
+import { classifyEvent, eventKey, allowedForDevice } from "../notifications";
 import {
     checkPeopleChatText,
     foldsNotice,
@@ -97,32 +98,117 @@ test("hello enables the capability and a later welcome can turn it off", async (
     expect(client.getSnapshot().peopleChatEnabled).toBe(false);
 });
 
-test("people text writes directly through send, and a disconnected or ended chat retains its draft", async () => {
+const helloPeople = { kind: "control", op: "hello_ok", features: { people_chat: 1 } } as const;
+
+async function connectedPeopleClient(initial: Conversation[] = [{ ...row, people_chat: chat }]) {
+    Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true });
+    const db = await JournalDatabase.open("https://journal.test", 1, "Sam");
+    await db.replaceWithSnapshot({ seq: 10, conversations: initial });
     const client = new MatronJournalClient();
     const send = jest.fn().mockReturnValue(true);
-    const internals = client as unknown as { state: ClientState; database: object; connection: { send: typeof send } };
-    internals.database = {};
-    internals.connection = { send };
+    const snapshot = jest.fn().mockResolvedValue({
+        seq: 10,
+        conversations: [{ ...row, people_chat: chat, chat_kind: "people", session_state: "done" }],
+    });
+    const internals = client as unknown as {
+        state: ClientState;
+        database: JournalDatabase;
+        api: { snapshot: typeof snapshot };
+        connection: { send: typeof send };
+        handleReady(frame: JournalControlFrame): Promise<void>;
+        handleFrame(frame: JournalControlFrame): Promise<void>;
+    };
+    Object.assign(internals, {
+        database: db,
+        connection: { send },
+        api: { snapshot },
+        loadInbox: async () => undefined,
+    });
     internals.state = {
         ...client.getSnapshot(),
-        conversations: [{ ...row, people_chat: chat }],
+        conversations: initial,
         connection: "online",
         peopleChatEnabled: true,
+        session: { serverUrl: "https://journal.test", token: "test", userId: 1, deviceId: 1, username: "Sam" },
     };
-    expect(await client.sendMessage("Hello Priya", row.id)).toBe(true);
-    expect(send).toHaveBeenCalledWith({
-        op: "send",
-        convo_id: row.id,
-        type: "text",
-        payload: { body: "Hello Priya", local_id: expect.any(String) },
-        local_id: expect.any(String),
-    });
-    internals.state.connection = "offline";
-    expect(await client.sendMessage("A draft", row.id)).toBe(false);
-    internals.state.connection = "online";
-    internals.state.conversations = [{ ...row, people_chat: { ...chat, state: "ended" } }];
-    expect(await client.sendMessage("A draft", row.id)).toBe(false);
-    expect(send).toHaveBeenCalledTimes(1);
+    return { client, internals, db, send, snapshot };
+}
+
+test("unconfirmed people sends survive and retry with the same id, and correlated refusals keep the text", async () => {
+    const { client, internals, db, send } = await connectedPeopleClient();
+    try {
+        expect(await client.sendMessage("Hello Priya", row.id)).toBe(true);
+        const [pending] = await db.outbox(row.id);
+        expect(pending).toMatchObject({ body: "Hello Priya" });
+        const sent = () => send.mock.calls.map(([frame]) => frame).filter((frame) => frame.op === "send");
+        await internals.handleReady(helloPeople);
+        expect(sent()).toHaveLength(2);
+        expect(sent()[1].local_id).toBe(sent()[0].local_id);
+        expect(sent()[1].request_id).toBe(pending.localId);
+        await internals.handleFrame({
+            kind: "control",
+            op: "error",
+            ref: "send",
+            request_id: pending.localId,
+            detail: "This chat has ended.",
+        });
+        expect(await db.outbox(row.id)).toEqual([
+            expect.objectContaining({
+                body: "Hello Priya",
+                errorMessage: "This chat has ended.",
+            }),
+        ]);
+        await internals.handleReady(helloPeople);
+        expect(sent()).toHaveLength(2);
+    } finally {
+        db.close();
+    }
+});
+
+test("identical bodies without a send ID never remove a pending person message", async () => {
+    const { client, db } = await connectedPeopleClient();
+    try {
+        await client.sendMessage("Same words", row.id);
+        const [pending] = await db.outbox(row.id);
+        expect(await db.reconcileOwnMessage(event("user:Sam", { body: pending.body }))).toBeNull();
+        expect(
+            await db.reconcileOwnMessage(event("person:Priya", { body: pending.body, local_id: pending.localId })),
+        ).toBeNull();
+        expect(await db.reconcileOwnMessage(event("user:Sam", { body: pending.body, local_id: pending.localId }))).toBe(
+            pending.localId,
+        );
+        expect(await db.outbox(row.id)).toHaveLength(0);
+        await client.sendMessage("Confirmed from history", row.id);
+        const [fromHistory] = await db.outbox(row.id);
+        await db.putHistory([event("user:Sam", { body: fromHistory.body, local_id: fromHistory.localId })]);
+        expect(await db.reconcilePersistedOwnMessages()).toEqual([fromHistory.localId]);
+    } finally {
+        db.close();
+    }
+});
+
+test("welcome heals older rows once before replaying their outbox", async () => {
+    const { internals, db, send, snapshot } = await connectedPeopleClient([row]);
+    try {
+        await db.addToOutbox({ convoId: row.id, body: "Hello", createdAt: 1, localId: "pending" });
+        await internals.handleReady(helloPeople);
+        expect((await db.conversations())[0]).toMatchObject({ people_chat: chat, session_state: "done" });
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ request_id: "pending", local_id: "pending" }));
+        await internals.handleReady(helloPeople);
+        expect(snapshot).toHaveBeenCalledTimes(1);
+    } finally {
+        db.close();
+    }
+});
+
+test("live-created people chats use the journal's done state", async () => {
+    const { db } = await connectedPeopleClient([]);
+    try {
+        await db.applyJournal(event("journal", { chat_kind: "people", people_chat: chat }, "convo_meta"));
+        expect((await db.conversations())[0].session_state).toBe("done");
+    } finally {
+        db.close();
+    }
 });
 
 test("uses the journal roster for agent labels and groups readers by consent state", () => {
@@ -205,4 +291,13 @@ test("recognizes conflict details for cooldown and expiry", () => {
         message: "This invite has expired.",
         readOnly: true,
     });
+});
+
+test("a covered person's message uses the server people switch and Needs me", () => {
+    const peer = event("person:Priya", { body: "Hi", via: "user", sent_at: 20 });
+    const cls = classifyEvent(peer, "done", true)!;
+    const key = eventKey(cls, { isCoordinator: false, isRoom: false });
+    expect(key).toBe("people");
+    expect(allowedForDevice(key, "needs_me")).toBe(true);
+    expect(classifyEvent(peer, "done", false)).not.toHaveProperty("people");
 });

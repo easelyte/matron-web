@@ -68,8 +68,10 @@ export const NOTIFY_EVENTS = [
     "stopped",
     "rooms",
     "activity",
+    "people",
 ] as const;
 export type NotifyEvent = (typeof NOTIFY_EVENTS)[number];
+type NotifyEvents = Record<Exclude<NotifyEvent, "people">, boolean> & { people?: boolean };
 export type NotifyConvoLevel = "all" | "needs_me" | "none";
 export type NotifyDeviceLevel = "all" | "needs_me" | "off";
 
@@ -83,7 +85,7 @@ export interface NotifyConvoOverride {
 /** The synced part: what a `notify` frame carries. */
 export interface NotifySettings {
     mode: NotifyMode;
-    events: Record<NotifyEvent, boolean>;
+    events: NotifyEvents;
     /** Coordinator mode with no Coordinator set acts as "Every session". */
     has_coordinator: boolean;
     convos: NotifyConvoOverride[];
@@ -95,9 +97,9 @@ export interface NotifyView extends NotifySettings {
 }
 
 // What "Needs me" lets through, at conversation and device level alike.
-const NEEDS_ME = new Set<string>(["prompts", "questions", "notices"]);
+const NEEDS_ME = new Set<string>(["prompts", "questions", "notices", "people"]);
 
-const PRESET_ALL: Record<NotifyEvent, boolean> = {
+const PRESET_ALL: NotifyEvents = {
     prompts: true,
     questions: true,
     notices: true,
@@ -106,6 +108,7 @@ const PRESET_ALL: Record<NotifyEvent, boolean> = {
     stopped: true,
     rooms: false,
     activity: false,
+    people: true,
 };
 
 /**
@@ -120,10 +123,11 @@ export function parseNotifySettings(raw: unknown): NotifySettings | null {
     if (obj.mode !== "coordinator" && obj.mode !== "all" && obj.mode !== "custom") return null;
     const rawEvents: Record<string, unknown> =
         obj.events && typeof obj.events === "object" ? (obj.events as Record<string, unknown>) : {};
-    const events = {} as Record<NotifyEvent, boolean>;
+    const events = {} as NotifyEvents;
     for (const event of NOTIFY_EVENTS) {
         const value = rawEvents[event];
-        events[event] = typeof value === "boolean" ? value : event === "notices";
+        if (event !== "people" || typeof value === "boolean")
+            events[event] = typeof value === "boolean" ? value : event === "notices";
     }
     events.prompts = true;
     const convos: NotifyConvoOverride[] = [];
@@ -149,12 +153,12 @@ export function parseNotifyView(raw: unknown): NotifyView | null {
 }
 
 /** The switches in force: Coordinator mode only means something while there is a Coordinator. */
-export function effectiveEvents(settings: NotifySettings): Record<NotifyEvent, boolean> {
+export function effectiveEvents(settings: NotifySettings): NotifyEvents {
     return settings.mode === "coordinator" && !settings.has_coordinator ? { ...PRESET_ALL } : settings.events;
 }
 
 // The switches each preset fixes (journal src/notify.js PRESETS); custom keeps its own.
-const PRESET_COORDINATOR: Record<NotifyEvent, boolean> = {
+const PRESET_COORDINATOR: NotifyEvents = {
     ...PRESET_ALL,
     other_done: false,
     stopped: false,
@@ -308,6 +312,7 @@ export const NOTIFY_EVENT_TITLES: Record<NotifyEvent, string> = {
     stopped: "A session stopped or crashed mid-turn",
     rooms: "Agent room messages",
     activity: "Routine activity (batched)",
+    people: "People chat messages",
 };
 
 export const NOTIFY_CONVO_LEVEL_TITLES: Record<NotifyConvoLevel, string> = {
@@ -357,6 +362,7 @@ export interface NotifyClass {
     question?: boolean;
     notice?: boolean;
     stopped?: boolean;
+    people?: boolean;
 }
 
 /**
@@ -365,13 +371,25 @@ export interface NotifyClass {
  * than a turn ending (running → waiting) or a session stopping mid-work (running → done).
  * `prevState` is the conversation's session state before this event.
  */
-export function classifyEvent(event: JournalEvent, prevState: string | undefined): NotifyClass | null {
+export function classifyEvent(
+    event: JournalEvent,
+    prevState: string | undefined,
+    peopleChat = false,
+): NotifyClass | null {
     const { type, payload, sender } = event;
     if (typeof sender === "string" && sender.startsWith("user:")) return null;
     // An old-client fallback text mirrors a tracker marker that made its own decision.
     if (type === "text" && payload.fallback_for) return null;
     // A silent event is there to be read in the chat, never to tell anyone.
     if (isSilentEvent(event)) return null;
+    if (
+        peopleChat &&
+        type === "text" &&
+        ((sender.startsWith("person:") && payload.via !== "agent") ||
+            (sender === "agent:chat" && payload.agent_ref) ||
+            (sender === "journal" && payload.notice === "chat.invited"))
+    )
+        return { kind: "attention", people: true };
     if (type === "prompt" || type === "permission_request") return { kind: "attention" };
     if (type === "session_status") {
         const state = payload.state;
@@ -404,6 +422,7 @@ export function classifyEvent(event: JournalEvent, prevState: string | undefined
 
 /** The event switch a classified event falls under. */
 export function eventKey(cls: NotifyClass, convo: { isCoordinator: boolean; isRoom: boolean }): NotifyEvent {
+    if (cls.people) return "people";
     if (cls.kind === "attention") return cls.notice ? "notices" : cls.question ? "questions" : "prompts";
     if (cls.kind === "done") {
         if (convo.isCoordinator) return "coordinator_done";
@@ -415,7 +434,7 @@ export function eventKey(cls: NotifyClass, convo: { isCoordinator: boolean; isRo
 /** Whether an event passes the user's switches and this conversation's level or mute. */
 export function allowedForUser(
     key: NotifyEvent,
-    events: Record<NotifyEvent, boolean>,
+    events: NotifyEvents,
     override: NotifyConvoOverride | undefined,
     now: number,
 ): boolean {
@@ -428,7 +447,7 @@ export function allowedForUser(
             return true;
         }
     }
-    return events[key] === true;
+    return events[key] ?? key === "people";
 }
 
 /** This device's own level: all, only what needs the user, or nothing. */
@@ -471,12 +490,12 @@ export function notificationBody(event: JournalEvent): string {
  * count, archived ones excluded; a conversation marked unread by hand counts once.
  */
 export function unreadTotal(
-    conversations: ReadonlyArray<Pick<Conversation, "id" | "unread_count">>,
+    conversations: ReadonlyArray<Pick<Conversation, "id" | "unread_count" | "people_chat">>,
     archivedIds: ReadonlySet<string>,
     unreadOverrideIds: Set<string>,
 ): number {
     return conversations.reduce((total, conversation) => {
-        if (archivedIds.has(conversation.id)) return total;
+        if (archivedIds.has(conversation.id) || conversation.people_chat?.hidden) return total;
         if (conversation.unread_count > 0) return total + conversation.unread_count;
         return total + (effectiveUnread(conversation, unreadOverrideIds) ? 1 : 0);
     }, 0);
@@ -1004,7 +1023,9 @@ export class DesktopNotifier {
         if (typeof event.ts === "number" && event.ts < now - STALE_EVENT_MS) return;
         // A subagent's child conversation never notifies (the journal never pushes for one either).
         if (previous?.parent_convo_id || typeof event.payload.parent_convo_id === "string") return;
-        const cls = classifyEvent(event, this.stateBefore(event, previous));
+        if (previous?.people_chat?.hidden || previous?.system?.startsWith("people_chat_agent:")) return;
+        const coveredChat = !!this.client.getSnapshot().peopleChatEnabled && !!previous?.people_chat;
+        const cls = classifyEvent(event, this.stateBefore(event, previous), coveredChat);
         if (!cls) return;
         const key = eventKey(cls, {
             isCoordinator: event.convo_id === this.coordinatorId,
