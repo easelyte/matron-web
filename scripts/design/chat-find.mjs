@@ -299,7 +299,7 @@ try {
             url: `${base}/?screen=chats&chat=c-coord&coordinatorQuiet=1&look.chats=new&look.shell=new&find=1&mode=quiet${developer ? "&eventWork=1" : ""}`,
         });
         try {
-            const summary = page.getByText("4 background events: 3 replies, 1 room message", {
+            const summary = page.getByText("1 background event: 1 reply", {
                 exact: true,
             });
             const folded = page.locator(".mj_QuietFoldLine", { hasText: "Build monitor update" });
