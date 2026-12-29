@@ -20,13 +20,30 @@ const refusals: Record<string, string> = {
     comment_rate: "You’re commenting too quickly. Wait a minute before sending another comment.",
 };
 
+export function shareWriteFailure(
+    failure: unknown,
+    peer?: string,
+    staleMessage = "The document changed. Select the passage again.",
+) {
+    const status = failure instanceof JournalApiError ? failure.status : 0;
+    const code = failure instanceof JournalApiError ? (failure.code ?? "") : "";
+    const retry = code === "peer_unreachable" || status === 0 || status >= 500;
+    const stale = code === "stale_version";
+    const error = stale
+        ? staleMessage
+        : code === "peer_unreachable" && peer
+          ? `${peer}’s server can’t be reached right now.`
+          : (refusals[code] ?? (retry ? "Couldn’t save. Try again." : "Couldn’t save this change."));
+    return { status, retry, stale, error };
+}
+
 export function useShareWrites({
     refresh,
-    pause,
-    staleMessage = "The document changed. Select the passage again.",
+    peer,
+    staleMessage,
 }: {
     refresh?: () => void;
-    pause?: () => void;
+    peer?: string;
     staleMessage?: string;
 } = {}) {
     const attempts = useRef(new Map<string, Attempt>());
@@ -55,19 +72,9 @@ export function useShareWrites({
                     if (!request.signal.aborted) attempts.current.delete(key);
                 } catch (failure) {
                     if (request.signal.aborted) return;
-                    const error = failure instanceof JournalApiError ? failure : undefined;
-                    const code = error?.code ?? "";
-                    const retry = !error || error.status === 0 || error.status >= 500 ? write : undefined;
-                    const stale = code === "stale_version";
-                    attempts.current.set(key, {
-                        retry,
-                        stale,
-                        error: stale
-                            ? staleMessage
-                            : (refusals[code] ?? (retry ? "Couldn’t save. Try again." : "Couldn’t save this change.")),
-                    });
-                    if (error?.status === 423) pause?.();
-                    if (error?.status === 404 || stale) refresh?.();
+                    const { status, error, retry, stale } = shareWriteFailure(failure, peer, staleMessage);
+                    attempts.current.set(key, { error, retry: retry ? write : undefined, stale });
+                    if (status === 404 || stale) refresh?.();
                 } finally {
                     if (!request.signal.aborted) render();
                 }

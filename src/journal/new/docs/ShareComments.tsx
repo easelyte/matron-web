@@ -11,8 +11,10 @@ import {
     Suspense,
     useCallback,
     useEffect,
+    useEffectEvent,
     useId,
     useLayoutEffect,
+    useReducer,
     useRef,
     useState,
     type ReactNode,
@@ -20,6 +22,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { MatronJournalClient } from "../../client";
+import { copyText } from "../../clipboard";
 import { formatClockTime } from "../../date-format";
 import { ChevronLeftIcon, CloseIcon } from "../../icons";
 import type { Session } from "../../types";
@@ -31,8 +34,9 @@ import { quoteDraftKey } from "../../quote-reply";
 import { addCommentQuote, addShareQuote } from "./comment-quote";
 import type { ChatDocs } from "./context";
 import { documentQuote } from "./document";
-import { anchorFor, anchorRanges, type Anchor } from "./share-anchor";
+import { anchorFor, anchorRanges } from "./share-anchor";
 import type { ShareApi, Thread } from "./share-api";
+import { draftsFor, type DraftUpdate, type Passage } from "./share-drafts";
 import { useShareWrites } from "./share-write";
 import type { DocVersion } from "./source";
 import { DocumentPaper } from "./version-body";
@@ -41,8 +45,7 @@ import "./docs-share.pcss";
 const ChatPicker = lazy(() => import("./CommentChatPicker"));
 const EMPTY: Thread[] = [];
 
-type Draft = { key: string; anchor: Anchor; version: number };
-type ThreadSelection = "list" | { thread: string } | Draft;
+type ThreadSelection = "list" | { thread: string } | Passage;
 type Highlight = { thread: Thread; boxes: { left: number; top: number; width: number; height: number }[] };
 
 function useHighlights(
@@ -150,25 +153,26 @@ export function ShareComments({
         };
     }, []);
     const highlights = useHighlights(paper, body, threads, doc.markdown);
-    const thread =
-        selection && selection !== "list" && "thread" in selection
-            ? threads.find(({ id }) => id === selection.thread)
-            : undefined;
+    const drafts = draftsFor(client, account, shareId, api, path, received);
+    const [, render] = useReducer((current: number) => current + 1, 0);
+    const reply = selection && selection !== "list" && "thread" in selection ? selection.thread : undefined;
+    const thread = reply ? threads.find(({ id }) => id === reply) : undefined;
     const draft = selection && selection !== "list" && "anchor" in selection ? selection : undefined;
-    const active = thread?.id ?? draft?.key ?? (selection ? "list" : undefined);
-    const [drafts, saveDrafts] = useState<Record<string, string>>({});
-    const lastDraft = useRef<string | undefined>(undefined);
-    const activeSelection = useRef(selection);
-    activeSelection.current = selection;
-    const write = useShareWrites({ refresh, pause: onPaused });
-    function saveDraft(key: string, text: string) {
-        saveDrafts((previous) => {
-            const next = { ...previous };
-            if (text) next[key] = text;
-            else delete next[key];
-            return next;
-        });
-    }
+    const active = thread?.id ?? draft?.key ?? (reply && drafts.entries.has(reply) ? reply : selection && "list");
+    const send = writable && active ? drafts.entries.get(active) : undefined;
+    const missing = !!reply && !!send && (send.missing || !thread);
+    const unsent = writable ? [...drafts.entries].filter(([, entry]) => entry.error) : [];
+    const action = useShareWrites({ refresh, peer: other })(active);
+    const updateDrafts = useEffectEvent(({ key, threadId, paused, refresh: changed }: DraftUpdate) => {
+        if (draft && key === draft.key && threadId) {
+            replyFocus.current = threadId;
+            open(threadId, null);
+        }
+        if (paused) (onPaused ?? refresh)();
+        else if (changed) refresh();
+        render();
+    });
+    useLayoutEffect(() => drafts.subscribe((update) => updateDrafts(update)), [drafts]);
     const ordered = [...threads].sort((a, b) => Number(a.state === "resolved") - Number(b.state === "resolved"));
     const seen = new Set(highlights.map(({ thread }) => thread.id));
     useLayoutEffect(() => {
@@ -272,9 +276,7 @@ export function ShareComments({
             });
         }
     }
-    const text = active ? (drafts[active] ?? "") : "";
-    const send = write(active);
-    const action = write("action:" + active);
+    const text = send?.text ?? "";
     const anchor = thread?.anchor ?? draft?.anchor;
     const content = useRef<HTMLDivElement>(null);
     const field = useRef<HTMLTextAreaElement>(null);
@@ -292,15 +294,16 @@ export function ShareComments({
     const base = path + "/threads" + (thread ? "/" + encodeURIComponent(thread.id) : "");
     const sendingThread = useRef<string | undefined>(undefined);
     useLayoutEffect(() => {
-        if (active && sendingThread.current === active && !send.busy && !send.error && !text) field.current?.focus();
-        sendingThread.current = send.busy ? active : undefined;
-    }, [active, send.busy, send.error, text]);
+        if (active && sendingThread.current === active && !send?.busy && !send?.error && !text) field.current?.focus();
+        sendingThread.current = send?.busy ? active : undefined;
+    }, [active, send?.busy, send?.error, text]);
     function mutate(method: "PATCH" | "DELETE", endpoint: string, data = {}) {
         void action.run(async (signal) => {
             await api(endpoint, { method, body: { share_id: shareId, ...data }, signal });
             if (!signal.aborted) refresh();
         });
     }
+    const countLabel = `${threads.length} comment ${threads.length === 1 ? "thread" : "threads"}`;
     const bodyOfThread = (
         <>
             <div ref={content} className="mn_DocShare_threadContent">
@@ -313,7 +316,7 @@ export function ShareComments({
                                 <strong>{comment.mine ? "You" : other}</strong>{" "}
                                 <small>{formatClockTime(comment.created_at)}</small>
                             </span>
-                            {comment.text && writable && comment.mine && (
+                            {comment.text && writable && !missing && comment.mine && (
                                 <button
                                     type="button"
                                     className="mn_DocsAction mn_DocShare_delete"
@@ -335,28 +338,18 @@ export function ShareComments({
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (send.retry) return void send.run();
-                        if (!active || !text.trim() || send.error) return;
+                        if (!active || !text.trim() || missing || send?.stale) return;
+                        if (send?.retry) return void drafts.send(active, other);
                         const body = {
                             share_id: shareId,
                             text,
                             mutation_key: crypto.randomUUID(),
                             ...(draft && { anchor: draft.anchor, base_version: draft.version }),
                         };
-                        void send.run(async (signal) => {
-                            const value = await api<{ thread_id: string }>(thread ? base + "/comments" : base, {
-                                method: "POST",
-                                body,
-                                signal,
-                            });
-                            if (signal.aborted) return;
-                            saveDraft(active, "");
-                            if (draft && activeSelection.current === draft) {
-                                replyFocus.current = value.thread_id;
-                                open(value.thread_id, null);
-                            }
-                            refresh();
-                        });
+                        const endpoint = thread ? base + "/comments" : base;
+                        void drafts.send(active, other, (signal) =>
+                            api<{ thread_id: string }>(endpoint, { method: "POST", body, signal }),
+                        );
                     }}
                 >
                     <div className="mn_DocShare_reply mj_Composer_wrapper" data-look="new">
@@ -367,27 +360,42 @@ export function ShareComments({
                             placeholder={draft ? "Write a comment…" : `Reply to ${other}`}
                             maxLength={2000}
                             value={text}
-                            readOnly={!!send.busy}
-                            onChange={(event) => {
-                                send.reset();
-                                if (active) saveDraft(active, event.target.value);
-                            }}
+                            readOnly={!!send?.busy || missing}
+                            onChange={(event) => active && drafts.edit(active, event.target.value, draft)}
                         />
-                        {text.trim() && !send.error && (
+                        {text.trim() && !missing && !send?.retry && !send?.stale && (
                             <button
                                 type="submit"
                                 className="mj_ComposerSend"
-                                disabled={!!send.busy}
+                                disabled={!!send?.busy}
                                 aria-label={draft ? "Send comment" : "Reply"}
                             >
                                 <SendGlyph />
                             </button>
                         )}
                     </div>
-                    {send.error && (
+                    {(missing || send?.error) && (
                         <p role="alert">
-                            {send.error}{" "}
-                            {send.retry && (
+                            {missing ? "This comment is no longer available." : send?.error}{" "}
+                            {missing && (
+                                <>
+                                    <button type="button" className="mn_DocsAction" onClick={() => void copyText(text)}>
+                                        Copy
+                                    </button>{" "}
+                                    <button
+                                        type="button"
+                                        className="mn_DocsAction"
+                                        disabled={!!send?.busy}
+                                        onClick={() => {
+                                            if (active) drafts.edit(active, "");
+                                            select("list");
+                                        }}
+                                    >
+                                        Discard
+                                    </button>
+                                </>
+                            )}
+                            {!missing && send?.retry && (
                                 <button type="submit" className="mn_DocsAction">
                                     Retry
                                 </button>
@@ -404,7 +412,7 @@ export function ShareComments({
                             )}
                         </p>
                     )}
-                    {thread && (
+                    {thread && !missing && (
                         <div className="mn_DocShare_actions">
                             <button
                                 type="button"
@@ -437,13 +445,14 @@ export function ShareComments({
                     ref={count}
                     type="button"
                     className="mn_DocsAction mn_DocShare_count"
-                    aria-label={`${threads.length} comment ${threads.length === 1 ? "thread" : "threads"}`}
+                    aria-label={unsent.length ? `${countLabel}, ${unsent.length} unsent` : countLabel}
                     onClick={(event) => {
                         opener.current = event.currentTarget;
                         select("list");
                     }}
                 >
                     <ChatBubbleIcon aria-hidden /> {threads.length}
+                    {unsent.length ? " · Not sent" : ""}
                 </button>
             </div>
             <div className="mn_DocShare_layout" data-full={fullPage || undefined}>
@@ -518,14 +527,9 @@ export function ShareComments({
                                               setError(undefined);
                                               opener.current = count.current;
                                               const key = JSON.stringify([doc.version, anchor]);
-                                              const previous = lastDraft.current;
-                                              if (previous && previous !== key && write(previous).stale) {
-                                                  if (!drafts[key]) saveDraft(key, drafts[previous] ?? "");
-                                                  saveDraft(previous, "");
-                                                  write(previous).reset();
-                                              }
-                                              lastDraft.current = key;
-                                              select({ key, anchor, version: doc.version });
+                                              const passage = { key, anchor, version: doc.version };
+                                              drafts.reselect(passage);
+                                              select(passage);
                                           }
                                         : undefined
                                 }
@@ -536,7 +540,7 @@ export function ShareComments({
                 {active && (
                     <section ref={tray} className="mn_DocShare_thread" aria-labelledby={titleId}>
                         <header>
-                            {thread && (
+                            {(thread || missing) && (
                                 <button
                                     className="mn_Sheet_close"
                                     type="button"
@@ -552,7 +556,9 @@ export function ShareComments({
                                     ? "New comment"
                                     : thread
                                       ? `Comment ${ordered.indexOf(thread) + 1} of ${ordered.length}`
-                                      : "Comments"}
+                                      : missing
+                                        ? "Reply"
+                                        : "Comments"}
                             </h2>
                             <button
                                 className="mn_Sheet_close"
@@ -564,10 +570,41 @@ export function ShareComments({
                             </button>
                         </header>
                         {error && <p role="alert">{error}</p>}
-                        {thread || draft ? (
+                        {active !== "list" ? (
                             <Fragment key={active}>{bodyOfThread}</Fragment>
                         ) : (
                             <div className="mn_DocShare_threadList">
+                                {unsent.map(([key, entry]) => (
+                                    <div key={key} className="mn_DocShare_comment">
+                                        <small>Not sent</small>
+                                        <p>{entry.text}</p>
+                                        <p>{entry.error}</p>
+                                        {entry.retry ? (
+                                            <button
+                                                type="button"
+                                                className="mn_DocsAction"
+                                                onClick={() => void drafts.send(key, other)}
+                                            >
+                                                Retry
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className="mn_DocsAction"
+                                                onClick={() => select(entry.passage ?? { thread: key })}
+                                            >
+                                                Open
+                                            </button>
+                                        )}{" "}
+                                        <button
+                                            type="button"
+                                            className="mn_DocsAction"
+                                            onClick={() => drafts.edit(key, "")}
+                                        >
+                                            Discard
+                                        </button>
+                                    </div>
+                                ))}
                                 {ordered.map((entry) => {
                                     const latest = [...entry.comments].reverse().find(({ text }) => text !== null);
                                     const note = [
@@ -603,7 +640,7 @@ export function ShareComments({
                                         </button>
                                     );
                                 })}
-                                {!threads.length && <p>No comments yet.</p>}
+                                {!threads.length && !unsent.length && <p>No comments yet.</p>}
                             </div>
                         )}
                     </section>

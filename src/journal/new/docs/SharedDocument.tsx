@@ -13,6 +13,7 @@ import { Sheet } from "../primitives/primitives";
 import { clearShareQuotes } from "./comment-quote";
 import { downloadDocument } from "./document";
 import { ShareComments } from "./ShareComments";
+import { clearShareDrafts } from "./share-drafts";
 import { cardsRoot, docPath, receivedPath, type OwnerSharing, type Received, type ShareCard } from "./share-api";
 import { shareRevision, useShareView } from "./share-view";
 import "./docs-panel.pcss";
@@ -47,6 +48,7 @@ export default function SharedDocument({
         docId
             ? {
                   docId,
+                  onEnd: () => clearShareDrafts(account, shareId),
                   accept(value) {
                       if (!("share" in value) || !value.share) return true;
                       const known = shareRevision(account, value.share.share_id);
@@ -56,6 +58,7 @@ export default function SharedDocument({
             : {
                   shareId,
                   onEnd() {
+                      clearShareDrafts(account, shareId);
                       clearShareQuotes(account, shareId);
                       document.getSelection()?.removeAllRanges();
                       revoke.current?.();

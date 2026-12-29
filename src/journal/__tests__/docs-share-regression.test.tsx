@@ -108,8 +108,7 @@ async function type(text: string) {
         field.dispatchEvent(new Event("input", { bubbles: true }));
     });
 }
-async function open(threadId?: string) {
-    const app = client();
+async function open(threadId?: string, app = client()) {
     await act(async () =>
         root.render(
             <SharedDocument client={app} account={account} target={{ shareId, threadId }} close={() => undefined} />,
@@ -138,7 +137,7 @@ async function select(word: string) {
     await wait(140);
 }
 async function openThread() {
-    await click(/comment threads?$/);
+    await click(/^\d+ comment threads?(, \d+ unsent)?$/);
     await click(/release notes.*Review this/);
 }
 
@@ -155,6 +154,18 @@ it("re-reads after a thread write returns 404 and only ends on a missing share",
     await click("Reply");
     expect(reads).toBe(2);
     expect(document.body.textContent).toContain("Launch plan");
+    expect(document.querySelector("textarea")?.value).toBe("A reply");
+    expect(document.querySelector("[role=alert]")?.textContent).toContain("This comment is no longer available.");
+    const copy = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+    try {
+        await click("Copy");
+        expect(copy).toHaveBeenCalledWith("A reply");
+        await click("Discard");
+        expect(document.body.textContent).not.toContain("This comment is no longer available.");
+    } finally {
+        Reflect.deleteProperty(navigator, "clipboard");
+    }
     ended = true;
     await act(async () => window.dispatchEvent(new Event("focus")));
     expect(document.body.textContent).toContain("This document is no longer shared with you.");
@@ -305,7 +316,8 @@ function ownerPanel() {
         close() {},
         open() {},
     };
-    return (reading: boolean) => act(async () => root.render(<DocsPanel docs={{ ...docs, reading }} narrow />));
+    return (reading: boolean, selected = doc) =>
+        act(async () => root.render(<DocsPanel docs={{ ...docs, selected, reading }} narrow />));
 }
 
 it("keeps the unshared reader and scroll position when sharing status is unavailable", async () => {
@@ -339,6 +351,138 @@ it.each([
     await click("Reply");
     expect(document.querySelector("[role=alert]")?.textContent).toMatch(message);
     expect(button("Retry")).toBeUndefined();
+    expect(button("Reply")?.disabled).toBe(false);
+});
+
+it("lists an unsent new comment after closing the tray, with retry and discard", async () => {
+    let fail!: (error: Error) => void;
+    const posts: unknown[] = [];
+    route = (_, { method, body }) => {
+        if (!method) return received;
+        posts.push(body);
+        if (posts.length === 1)
+            return new Promise((_, reject) => {
+                fail = reject;
+            });
+        throw new JournalApiError("", 0);
+    };
+    await open();
+    await select("Second");
+    await click("Comment");
+    await type("A new comment to keep");
+    await click("Send comment");
+    await click("Close comments");
+    await act(async () => fail(new JournalApiError("", 0)));
+    await click(/comment thread.*unsent/i);
+    const list = document.querySelector(".mn_DocShare_threadList")!;
+    expect(list.firstElementChild?.textContent).toContain("A new comment to keep");
+    expect(list.textContent).toContain("Not sent");
+    await click("Retry");
+    expect(posts[1]).toEqual(posts[0]);
+    await click("Discard");
+    expect(list.textContent).not.toContain("A new comment to keep");
+    expect(button(/comment thread.*unsent/i)).toBeUndefined();
+});
+
+it("keeps a sent reply alive after leaving and recovers a failed reply on return", async () => {
+    let fail!: (error: Error) => void;
+    let signal: AbortSignal | undefined;
+    route = (_, options) => {
+        if (!options.method) return received;
+        signal = options.signal ?? undefined;
+        return new Promise((_, reject) => {
+            fail = reject;
+        });
+    };
+    const app = await open("thread");
+    await type("Reply to keep across documents");
+    await click("Reply");
+    await act(async () => root.render(null));
+    expect(signal?.aborted).toBe(false);
+    await act(async () => fail(new JournalApiError("", 0)));
+    await open("thread", app);
+    expect(document.querySelector("textarea")?.value).toBe("Reply to keep across documents");
+    expect(button("Retry")).toBeDefined();
+});
+
+it("keeps an owner’s pending comment when switching documents", async () => {
+    let fail!: (error: Error) => void;
+    let signal: AbortSignal | undefined;
+    const ownerShare = { share_id: shareId, revision: 3, contact_id: "contact", recipient_label: "Alex" };
+    route = (path, options) => {
+        if (options.method) {
+            signal = options.signal ?? undefined;
+            return new Promise((_, reject) => {
+                fail = reject;
+            });
+        }
+        const share = path.includes("/other/") ? null : ownerShare;
+        return { ...received, version: 1, share, thread_share_id: share?.share_id, archives: [] };
+    };
+    const show = ownerPanel();
+    await show(true);
+    await wait(50);
+    await openThread();
+    await type("Owner reply to keep");
+    await click("Reply");
+    await show(true, {
+        id: "other",
+        title: "Other",
+        home: { kind: "chat", id: "chat" },
+        version: 1,
+        updated_at: 1,
+        updated_by: "agent",
+        bytes: 5,
+    });
+    expect(signal?.aborted).toBe(false);
+    await act(async () => fail(new JournalApiError("", 0)));
+    await show(true);
+    await openThread();
+    expect(document.querySelector("textarea")?.value).toBe("Owner reply to keep");
+});
+
+it.each(["pause", "account change"])("clears a pending comment after leaving on %s", async (event) => {
+    let signal: AbortSignal | undefined;
+    let paused = false;
+    route = (_, options) => {
+        if (options.method) {
+            signal = options.signal ?? undefined;
+            return new Promise(() => undefined);
+        }
+        if (paused) throw new JournalApiError("", 423, "share_paused");
+        return received;
+    };
+    const app = await open("thread");
+    await type("Pending reply");
+    await click("Reply");
+    await act(async () => root.render(null));
+    expect(signal?.aborted).toBe(false);
+    const state = app as unknown as { state: ClientState };
+    if (event === "pause") paused = true;
+    else state.state = { ...app.getSnapshot(), session: { ...account, userId: 99 } };
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(signal?.aborted).toBe(true);
+    paused = false;
+    state.state = { ...app.getSnapshot(), session: account };
+    await open("thread", app);
+    expect(document.querySelector("textarea")?.value).toBe("");
+});
+
+it("names an unreachable peer and keeps the original comment for Retry", async () => {
+    const posts: unknown[] = [];
+    route = (_, { method, body }) => {
+        if (!method) return received;
+        posts.push(body);
+        if (posts.length === 1) throw new JournalApiError("", 502, "peer_unreachable");
+        return { thread_id: thread.id };
+    };
+    await open("thread");
+    await type("An important reply");
+    await click("Reply");
+    expect(document.querySelector("[role=alert]")?.textContent).toContain("Alex’s server can’t be reached right now.");
+    expect(document.querySelector("textarea")?.value).toBe("An important reply");
+    await click("Retry");
+    expect(posts[1]).toEqual(posts[0]);
 });
 
 it("clips the sent thread, while keeping its passage and attributions", () => {
@@ -379,7 +523,7 @@ it("checks which share is live before retrying Stop after a lost response", asyn
         if (method === "DELETE") {
             removed.push(path);
             if (removed.length === 1) {
-                share = { ...share, share_id: "new-share" };
+                share = { ...share, share_id: "new-share", recipient_label: "Pat" };
                 throw new JournalApiError("", 0);
             }
             return undefined;
@@ -397,6 +541,11 @@ it("checks which share is live before retrying Stop after a lost response", asyn
     await click("Stop sharing");
     await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] .mn_PillButton_danger')!.click());
     await click("Retry");
+    expect(removed).toEqual(["/docs/doc/share/old-share"]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await click("Stop sharing");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Pat will lose access");
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] .mn_PillButton_danger')!.click());
     expect(removed).toEqual(["/docs/doc/share/old-share", "/docs/doc/share/new-share"]);
 });
 

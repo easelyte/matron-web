@@ -13,6 +13,7 @@ import { PillButton, Sheet } from "../primitives/primitives";
 import type { ChatDocs } from "./context";
 import { downloadDocument } from "./document";
 import { ShareComments } from "./ShareComments";
+import { clearShareDrafts } from "./share-drafts";
 import { docPath, type OwnerSharing as OwnerState } from "./share-api";
 import { recordShareEnd, shareRevision, useShareView } from "./share-view";
 import { useShareWrites } from "./share-write";
@@ -39,7 +40,7 @@ export default function OwnerSharing({
     children: ReactNode;
     ask?: ChatDocs;
 }) {
-    const [dialog, setDialog] = useState<"share" | "stop">();
+    const [dialog, setDialog] = useState<"share" | { id: string; name: string }>();
     const [archive, setArchive] = useState<string>();
     const showHistory = archive !== undefined;
     const path = docPath(summary.id) + "/sharing";
@@ -57,13 +58,20 @@ export default function OwnerSharing({
             extra: (frame) => frame.kind === "docs" && (frame.op === "refresh" || frame.doc_id === summary.id),
         },
     );
+    const stopTarget = typeof dialog === "object" ? dialog : undefined;
     const data = view.state.value;
     const live = data?.share;
     const current = data && { ...summary, title: data.title, version: data.version, markdown: data.markdown };
     const recipients = useRef(new Map<string, string>());
+    const lastShare = useRef<string | undefined>(undefined);
     useLayoutEffect(() => {
-        if (live) recipients.current.set(live.share_id, live.recipient_label);
-    }, [live]);
+        if (lastShare.current && (view.state.paused || (data && !archive && lastShare.current !== live?.share_id)))
+            clearShareDrafts(docs.account, lastShare.current);
+        if (live) {
+            lastShare.current = live.share_id;
+            recipients.current.set(live.share_id, live.recipient_label);
+        }
+    }, [live, data, archive, view.state.paused, docs.account]);
     const download = useRef<(() => void) | undefined>(undefined);
     useLayoutEffect(() => {
         if (!live || !current || current.version !== summary.version) return;
@@ -88,7 +96,7 @@ export default function OwnerSharing({
             view.refresh();
         }
     }
-    const stop = useShareWrites({ refresh: view.refresh })(live?.share_id);
+    const stop = useShareWrites({ refresh: view.refresh, peer: stopTarget?.name })(stopTarget?.id);
     const cancelStop = () => {
         stop.reset();
         setDialog(undefined);
@@ -162,7 +170,7 @@ export default function OwnerSharing({
                                 <button
                                     type="button"
                                     className="mn_DocsAction mn_DocShare_stop"
-                                    onClick={() => setDialog("stop")}
+                                    onClick={() => setDialog({ id: live.share_id, name: live.recipient_label })}
                                 >
                                     Stop sharing
                                 </button>
@@ -194,7 +202,7 @@ export default function OwnerSharing({
                     />
                 </Suspense>
             )}
-            {dialog === "stop" && live && (
+            {stopTarget && (
                 <Sheet
                     confirmation
                     title="Stop sharing?"
@@ -210,15 +218,17 @@ export default function OwnerSharing({
                                 disabled={!!stop.busy}
                                 onClick={() => {
                                     void stop.run(async (signal) => {
-                                        const current = stop.error
-                                            ? (await view.api<OwnerState>(path, { signal })).share
-                                            : live;
-                                        if (current)
-                                            await view.api(
-                                                docPath(summary.id) + "/share/" + encodeURIComponent(current.share_id),
-                                                { method: "DELETE", signal },
-                                            );
-                                        if (!signal.aborted) changed(current?.share_id);
+                                        const current = (await view.api<OwnerState>(path, { signal })).share;
+                                        if (signal.aborted) return;
+                                        if (current?.share_id !== stopTarget.id) {
+                                            changed();
+                                            return;
+                                        }
+                                        await view.api(
+                                            docPath(summary.id) + "/share/" + encodeURIComponent(stopTarget.id),
+                                            { method: "DELETE", signal },
+                                        );
+                                        if (!signal.aborted) changed(stopTarget.id);
                                     });
                                 }}
                             >
@@ -228,7 +238,7 @@ export default function OwnerSharing({
                     }
                 >
                     <p className="mn_SheetText">
-                        {live.recipient_label} will lose access to this document and its comments. You can still see the
+                        {stopTarget.name} will lose access to this document and its comments. You can still see the
                         comments.
                     </p>
                     {stop.error && <p role="alert">{stop.error}</p>}

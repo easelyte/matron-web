@@ -35,7 +35,11 @@ export default function SharePicker({
     const [failed, setFailed] = useState(false);
     const [query, search] = useState("");
     const [contact, select] = useState<Contact>();
-    const write = useShareWrites({ staleMessage: "The document changed. Retry to share the current version." })();
+    const name = contact && contactName(contact);
+    const write = useShareWrites({
+        peer: name,
+        staleMessage: "The document changed. Retry to share the current version.",
+    })();
     useEffect(() => {
         let open = true;
         void client.listContacts("active").then(
@@ -50,7 +54,6 @@ export default function SharePicker({
             open = false;
         };
     }, [client]);
-    const name = contact && contactName(contact);
     const rows = contacts?.filter((row) =>
         `${contactName(row)} ${row.address}`.toLowerCase().includes(query.trim().toLowerCase()),
     );
