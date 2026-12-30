@@ -982,6 +982,23 @@ test("a long unfinished message is classified quickly", () => {
     expect(performance.now() - started).toBeLessThan(2_000);
 });
 
+test.each([{ kind: "user_message" }, { kind: "room_message" }, { kind: "routine" }])(
+    "an empty reply folds after %j, but not a picture, a file or a briefing",
+    (cause) => {
+        const turn_causes = [cause];
+        const rows = [
+            event(1, "text", { body: "", turn_causes }),
+            event(2, "text", { body: " \n\t", turn_causes }),
+            event(3, "image", { turn_causes }),
+            event(4, "file", { turn_causes }),
+            event(5, "text", { body: "", turn_causes, briefing_id: "daily" }),
+        ];
+        expect([...coordinatorQuiet(rows, "alice", true).folded.keys()]).toEqual([1, 2]);
+        const off = [event(1, "text", { body: "", turn_causes: [{ kind: "user_message" }] })];
+        expect(coordinatorQuiet(off, "alice", false).folded.size).toBe(0);
+    },
+);
+
 test("routine and alert attachments and published briefings stay visible in Coordinator Quiet", () => {
     const routine = [{ kind: "routine" }];
     const rows = [
