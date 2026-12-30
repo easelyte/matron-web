@@ -208,8 +208,10 @@ describe("media viewer in the new Chats look", () => {
         expect(status?.textContent).toContain("Download failed");
         const retry = status?.querySelector<HTMLButtonElement>("button");
         expect(retry?.textContent).toBe("Retry");
+        const attempts = mediaUrl.mock.calls.length;
         await act(async () => retry!.click());
-        expect(mediaUrl).toHaveBeenCalledTimes(2);
+        expect(mediaUrl).toHaveBeenCalledTimes(attempts + 1);
+        expect(mediaUrl).toHaveBeenLastCalledWith("pdf");
     });
 
     it("styles only under the new look, on the sunken ground", () => {
