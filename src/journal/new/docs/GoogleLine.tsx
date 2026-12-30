@@ -28,6 +28,8 @@ const counted = ({ comments, suggestions, edits }: GoogleDoc["counts"]) =>
 /** What the client said that the owner hasn't been shown yet. Older journals only say whether all of it was. */
 const outstanding = ({ unseen, counts, shown_revision, review_revision }: GoogleDoc) =>
     unseen ? counted(unseen) : shown_revision === review_revision ? "" : counted(counts);
+/** Something was typed during a send that nobody has looked at. */
+const lookFirst = ({ shown_revision, review_revision }: GoogleDoc) => shown_revision !== review_revision;
 /** Sending has to wait for these; anything else is checked again when Send opens. */
 const blocked = ["feedback_too_large", "file_deleted", "access_removed", "unsafe_update"];
 
@@ -148,7 +150,7 @@ export default function GoogleLine({
             status = `Agreed at v${current.agreed_version ?? has} · PDF saved`;
             next = button("Start a new draft", () => void newDraft(current));
         } else if (value.changed_while_sending) {
-            const look = value.shown_revision !== value.review_revision;
+            const look = lookFirst(value);
             status = (
                 <>
                     <strong>
@@ -201,16 +203,24 @@ export default function GoogleLine({
             : value?.counts.edits
               ? "Use or leave the edits first."
               : undefined;
-    const canAgree =
-        !!value &&
-        current?.copied_version === head &&
-        !outstanding(value) &&
-        !value.changed_while_sending &&
-        !value.check_error &&
-        !unsettled &&
-        !expired &&
-        !busy &&
-        !parked;
+    const unread = value && (outstanding(value) || (value.changed_while_sending && lookFirst(value)));
+    /** Why it can't be agreed now: whatever turns the entry off says so under it. */
+    const notYet =
+        busy || parked
+            ? "Another change isn’t finished yet."
+            : expired
+              ? "Reconnect Google first."
+              : [value?.check_error, blockedBy].includes("feedback_too_large")
+                ? agreeBlocked("feedback_too_large", head)
+                : value?.check_error
+                  ? "The Google Doc couldn’t be checked."
+                  : unread
+                    ? "Look at the new feedback first."
+                    : value?.changed_while_sending
+                      ? agreeBlocked("send_again_first", head)
+                      : current?.copied_version !== head
+                        ? `Send v${head} first.`
+                        : unsettled;
     const active = current?.state === "active";
 
     const problem =
@@ -269,8 +279,8 @@ export default function GoogleLine({
                                               { label: "Change who can open it", onSelect: () => show("access") },
                                               {
                                                   label: "Mark as agreed",
-                                                  note: unsettled,
-                                                  disabled: !canAgree,
+                                                  note: notYet,
+                                                  disabled: !!notYet,
                                                   onSelect: () => show("agree"),
                                               },
                                           ]

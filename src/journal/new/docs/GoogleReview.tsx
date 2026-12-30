@@ -161,7 +161,7 @@ export default function GoogleReview({
     };
 
     const acknowledged = useRef(new Set<string>());
-    async function seen(keys: string[], all = false) {
+    async function seen(keys: string[], all = false): Promise<true | undefined> {
         const fresh = keys.filter((key) => !acknowledged.current.has(key));
         if (revision === undefined || (!all && !fresh.length)) return;
         const point_ids = all ? [] : fresh.map(pointOf);
@@ -171,9 +171,10 @@ export default function GoogleReview({
             mark_all: all,
         });
         if (!sent) return;
-        // What the answer is for may be an earlier request, sent again.
-        const { point_ids: told } = sent.body as { point_ids: string[] };
-        for (const key of keys) if (all || told.includes(pointOf(key))) acknowledged.current.add(key);
+        // What was answered may be an earlier request, sent again. It says nothing about words that came after it.
+        const told = sent.body as typeof base & { point_ids: string[] };
+        if (told.file_id !== file.file_id || told.review_revision !== revision) return seen(keys, all);
+        for (const key of keys) if (all || told.point_ids.includes(pointOf(key))) acknowledged.current.add(key);
         reload();
         if (sent.answer.shown_revision === revision) void client.loadInbox();
         return true;

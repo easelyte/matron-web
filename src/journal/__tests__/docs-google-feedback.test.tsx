@@ -114,6 +114,31 @@ it("marks everything seen on one tap, and sends the same request again after a l
     expect(h.loadInbox).toHaveBeenCalled();
 });
 
+it.each([
+    ["on screen", () => screen.show(["posters"])],
+    ["all at once", () => h.click("Mark all as seen")],
+])("tells the journal about words that came after a lost receipt (%s)", async (_, look) => {
+    await review();
+    h.loseAnswer = /seen$/;
+    await look();
+    const { state } = h.journal;
+    // The journal has that receipt. Then Maya changes the comment.
+    state.points = state.points.map((point) =>
+        point.id === "posters" ? { ...point, source_revision: "later", text: "And flyers?", state: "new" } : point,
+    );
+    Object.assign(state, { revision: 2, shown: null });
+    await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 2 });
+    await h.wait(20);
+    expect(h.dialog()).toContain("And flyers?");
+    await look();
+    await h.wait(20);
+    const [first, again, fresh] = seen().map(({ body }) => body);
+    expect(again).toEqual(first);
+    expect(fresh).toMatchObject({ review_revision: 2, mark_all: first.mark_all, point_ids: first.point_ids });
+    expect(fresh.mutation_key).not.toBe(first.mutation_key);
+    expect(state.points.find(({ id }) => id === "posters")!.state).toBe("seen");
+});
+
 it("shows outside words as plain text, whatever is in them", async () => {
     await h.open({ version: 4, sent: 2, feedback: true });
     const nasty = '<img src=x onerror="window.hacked=1"> [win](javascript:alert(1)) **bold** https://evil.example';

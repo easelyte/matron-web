@@ -68,7 +68,42 @@ it("has the four steps in the menu, and only lets a settled version be agreed", 
     h.journal.state.version = 3;
     await h.render();
     await h.click(more);
-    expect(menu()).toContain("Mark as agreed (off)");
+    expect(menu()).toContain("Mark as agreedSend v3 first. (off)");
+});
+
+it.each([
+    ["unseen feedback", { feedback: true, version: 2 }, {}, "Look at the new feedback first."],
+    ["unseen feedback and a newer draft", { feedback: true, version: 3 }, {}, "Look at the new feedback first."],
+    ["words typed during a send", {}, { moved: true, shown: null, revision: 1 }, "Look at the new feedback first."],
+    ["a send to repeat", {}, { moved: true, shown: 1, revision: 1 }, "Send the document once more first."],
+    ["a failed check", {}, { checkError: "offline" }, "The Google Doc couldn’t be checked."],
+    ["too much feedback", {}, { checkError: "feedback_too_large" }, "There’s too much feedback to check here."],
+])("says why it can't be agreed: %s", async (_, sample, state, why) => {
+    for (const plain of [false, true]) {
+        await h.open({ version: 2, sent: 2, ...sample });
+        Object.assign(h.journal.state, state, { plain });
+        await h.frame({ kind: "docs_google", op: "refresh" });
+        await h.wait(20);
+        await h.click(more);
+        expect(menu()).toContain(`Mark as agreed${why} (off)`);
+        await act(async () => {
+            document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        });
+    }
+});
+
+it("says why it can't be agreed: an expired sign-in, and a change that isn't finished", async () => {
+    await h.open({ version: 2, sent: 2 });
+    h.journal.state.file!.account = { ...h.journal.state.file!.account, state: "needs_sign_in" };
+    await h.frame({ kind: "docs_google", op: "refresh" });
+    await h.wait(20);
+    await h.click(more);
+    expect(menu()).toContain("Mark as agreedReconnect Google first. (off)");
+    await h.click("Stop sharing");
+    await act(async () => h.inDialog("Stop sharing")!.click());
+    await h.wait(20);
+    await h.click(more);
+    expect(menu()).toContain("Mark as agreedAnother change isn’t finished yet. (off)");
 });
 
 it("keeps only open and stop once a version is agreed", async () => {

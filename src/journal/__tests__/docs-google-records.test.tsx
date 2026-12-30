@@ -320,6 +320,39 @@ describe("how an unconfirmed change ended", () => {
     );
 });
 
+it("drops a lost answer once its change ended, and asks anew about the next one", async () => {
+    await h.open({ version: 4, sent: 2 });
+    const { state } = h.journal;
+    Object.assign(state.endings, { send_version: unknown, reply: unknown });
+    await h.click("Send v4");
+    await settle();
+    await h.type('textarea[aria-label="Note to Maya"]', "Hello");
+    await h.wait(430);
+    await h.press("Send v4");
+    await h.finish();
+    const lost = loseRequest(/resolve$/);
+    await h.click("It didn’t");
+    await settle();
+    expect(lost).toHaveLength(1);
+    expect(h.button("It went through")).toBeUndefined();
+    // Google confirms the version after all. The note is what nobody knows about now.
+    const [sending] = [...state.ops.values()];
+    delete state.endings.send_version;
+    sending.op = { ...sending.op, error: null };
+    await h.wait(5100);
+    await h.finish();
+    await h.finish();
+    expect(h.text()).toContain("Google may have saved the change.");
+    expect(h.button("Retry")).toBeUndefined();
+    expect(h.button("It didn’t")).toBeDefined();
+    await h.click("It went through");
+    await settle();
+    const answers = h.sent("POST", /resolve$/);
+    expect(answers.map(({ path }) => path)).toEqual(["/google/ops/op_2/resolve"]);
+    expect(answers[0].body.outcome).toBe("went_through");
+    expect(answers[0].body.request_id).not.toBe((lost[0] as { request_id: string }).request_id);
+}, 15_000);
+
 it("keeps Stop open while only the draft changes, and closes Send for that", async () => {
     await h.open({ version: 4, sent: 2 });
     await openMenu("Stop sharing");

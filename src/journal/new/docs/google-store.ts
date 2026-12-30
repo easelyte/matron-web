@@ -43,8 +43,8 @@ export interface Tap {
     ops: GoogleOp[];
     /** The journal refused it, or it never got an answer. */
     refused?: { code: string; email?: string; retry: boolean };
-    /** The owner is telling us how an unknown outcome ended. */
-    resolving?: { body: { request_id: string; outcome: Outcome }; failed?: boolean };
+    /** The owner is telling us how the unknown outcome of one operation ended. */
+    resolving?: { op: string; body: { request_id: string; outcome: Outcome }; failed?: boolean };
 }
 export type Outcome = "went_through" | "did_not" | "start_again";
 /** Signing in runs beside the document's own changes. */
@@ -302,17 +302,22 @@ export class GoogleStore {
     resolve = async (slot: Slot, outcome?: Outcome) => {
         const tap = this.state[slot];
         const op = unknownOp(tap);
-        if (!tap || !op || (tap.resolving && !tap.resolving.failed)) return;
-        const body = tap.resolving?.body ?? (outcome && { request_id: crypto.randomUUID(), outcome });
+        if (!tap || !op) return;
+        // Kept for the operation it was about. The next one in the same change is asked about anew.
+        const given = tap.resolving?.op === op.op_id ? tap.resolving : undefined;
+        if (given && !given.failed) return;
+        const body = given?.body ?? (outcome && { request_id: crypto.randomUUID(), outcome });
         if (!body) return;
-        this.put(slot, { ...tap, resolving: { body } });
+        const resolving = { op: op.op_id, body };
+        this.put(slot, { ...tap, resolving });
         // Polling goes on meanwhile, and may already have seen how it ended.
         const open = () => this.state[slot]?.resolving?.body === body;
         try {
             await this.api(`/google/ops/${encodeURIComponent(op.op_id)}/resolve`, { method: "POST", body });
         } catch (failure) {
             if (!open()) return;
-            if (mayRetry(failure)) return this.put(slot, { ...this.state[slot]!, resolving: { body, failed: true } });
+            if (mayRetry(failure))
+                return this.put(slot, { ...this.state[slot]!, resolving: { ...resolving, failed: true } });
         }
         // Settled here, or refused because Google's answer came first: the next read says which.
         if (open()) this.put(slot);
@@ -344,7 +349,9 @@ export class GoogleStore {
             const ops = current.ops.map((entry) => (entry === op ? next : entry));
             // Ended by the owner's answer, here or on another device: nothing is left to say.
             const told = !running(next) && next.error?.code === "outcome_unknown";
-            this.put(slot, told ? undefined : { ...current, ops });
+            // It ended, so an answer about it goes with it.
+            const over = !running(next) && current.resolving?.op === op.op_id;
+            this.put(slot, told ? undefined : { ...current, ops, ...(over && { resolving: undefined }) });
             if (running(next)) return;
             if (next.kind === "reply" && next.state === "succeeded" && "point_id" in current.body)
                 this.replies.delete(current.body.point_id as string);

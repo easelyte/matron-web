@@ -11,6 +11,7 @@ import { forYouCount } from "../needs-you";
 import { DocsSourceContext, type ChatDocs } from "../new/docs/context";
 import DocsController from "../new/docs/controller";
 import { DOC_GOOGLE_ASK } from "../new/docs/doc-asks";
+import type { GoogleOp } from "../new/docs/google-api";
 import { deletedTitle, start } from "../new/docs/google-cards";
 import { leaveForGoogle, returnedDoc } from "../new/docs/google-return";
 import { FeedbackHost } from "../new/chats/FeedbackHost";
@@ -246,6 +247,33 @@ it("keeps the cards when a later read fails, and follows a live change", async (
     expect(row("New feedback on")).toBeUndefined();
 });
 
+describe("a read that is out when it no longer matters", () => {
+    it.each([
+        ["Google sharing goes off", [{ googleDocsEnabled: false }]],
+        ["the account changes", [{ session: undefined }]],
+        ["it goes off and on again", [{ googleDocsEnabled: false }, { googleDocsEnabled: true }]],
+    ])("stops when %s", async (_, changes: Partial<ClientState>[]) => {
+        await open({}, [ask]);
+        const reads: AbortSignal[] = [];
+        let answer: (page: { status: number; body: unknown }) => void = () => undefined;
+        const paths: string[] = [];
+        h.before = (method, path, { signal }) => {
+            paths.push(path);
+            reads.push(signal!);
+            return new Promise((resolve) => (answer = resolve));
+        };
+        await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 2 });
+        expect(paths).toEqual(["/docs/google-feedback-cards"]);
+        for (const change of changes) await h.patch(change);
+        expect(reads[0].aborted).toBe(true);
+        // Its answer was already here, with more to ask for.
+        await act(async () => answer({ status: 200, body: { cards: [card("one")], next_cursor: "more" } }));
+        await h.wait(20);
+        expect(paths).toHaveLength(1);
+        expect(h.client.getSnapshot().googleForYou?.cards ?? []).toEqual([]);
+    });
+});
+
 it("comes back from signing in to the chat it left, and to nothing on an ordinary visit", async () => {
     const select = jest.spyOn(h.client, "selectConversation").mockResolvedValue(undefined);
     await open({ sent: 2 });
@@ -265,9 +293,16 @@ it("comes back from signing in to the chat it left, and to nothing on an ordinar
 describe("back from Google with nothing to open", () => {
     const connected = "Google is connected. Open the document to share it.";
     const unsure = "Couldn’t confirm the Google sign-in. Open the document to check.";
-    const back = async (inbox: TrackerItem[] = [], connectedNow = true) => {
+    /** A company account is connected all along; `ended` is how this sign-in went. */
+    const back = async (inbox: TrackerItem[] = [], ended: Partial<GoogleOp> | null = { state: "succeeded" }) => {
         window.history.replaceState(null, "", "/app/?google_return=1");
-        await open({ sent: 2, connected: connectedNow }, inbox);
+        h.before = (_, path) =>
+            path !== "/google/ops/op_1"
+                ? undefined
+                : ended
+                  ? { status: 200, body: { op: { op_id: "op_1", kind: "connect_account", ...ended } } }
+                  : { status: 404, body: { error: "not_found" } };
+        await open({ sent: 2 }, inbox);
         expect(window.location.pathname + window.location.search).toBe("/app/");
     };
     const notice = async () => {
@@ -307,14 +342,19 @@ describe("back from Google with nothing to open", () => {
     const leave = (chat: string | null) => leaveForGoogle("https://accounts.google.com/o", "doc", "op_1", chat);
     beforeEach(() => void jest.spyOn(h.client, "selectConversation").mockResolvedValue(undefined));
 
-    it("says Google is connected when this tab no longer knows which document it was", async () => {
+    it("says nothing for sure when this tab no longer knows which sign-in it was", async () => {
         await back();
         expect(h.client.selectConversation).not.toHaveBeenCalled();
-        expect(await notice()).toContain(connected);
+        expect(await notice()).toContain(unsure);
     });
 
-    it("doesn't say so after a sign-in that was turned down", async () => {
-        await back([], false);
+    it.each([
+        ["was turned down", { state: "failed" }],
+        ["ended with no known outcome", { state: "partial" }],
+        ["isn't known any more", null],
+    ] as const)("doesn't say so after a sign-in that %s, though another account is connected", async (_, ended) => {
+        leave("gone");
+        await back([], ended);
         const text = await notice();
         expect(text).toContain(unsure);
         expect(text).not.toContain("is connected");
@@ -333,6 +373,16 @@ describe("back from Google with nothing to open", () => {
         const text = await notice();
         if (words) expect(text).toContain(words);
         else expect(text).not.toContain("connected");
+    });
+
+    it("waits for a sign-in that is still being finished", async () => {
+        leave("gone");
+        const op: Partial<GoogleOp> = { state: "claimed" };
+        await back([], op);
+        expect(await notice()).not.toContain("Google sign-in");
+        op.state = "succeeded";
+        await h.wait(1000);
+        expect(h.text()).toContain(connected);
     });
 
     it("says so when the chat itself is gone", async () => {

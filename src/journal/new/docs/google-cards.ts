@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 import type { MatronJournalClient } from "../../client";
 import type { ClientState, Session } from "../../types";
 import type { ForYouItem } from "../for-you/model";
-import type { GoogleAccounts } from "./google-api";
+import type { GoogleAccounts, GoogleOp } from "./google-api";
 import { isolated, oneLine, personName } from "./google-names";
 import { returnedDoc } from "./google-return";
 import { shareApi } from "./doc-request";
@@ -66,16 +66,28 @@ function keep(client: MatronJournalClient, show: (value: GoogleForYou) => void) 
         again = running;
         if (running) return;
         running = true;
-        const current = () => client.getSnapshot().session === session && !!client.getSnapshot().googleDocsEnabled;
+        // Another account, or the feature gone: the read stops where it is.
+        const { signal, stop } = whileCurrent(client, session);
         try {
-            await read(client, session, (value) => current() && show(value));
+            await read(client, session, (value) => !signal.aborted && show(value), signal);
         } catch {
             // The list keeps what it had; the next change or visit asks again.
         } finally {
+            stop();
             running = false;
         }
         if (again) void refresh();
     };
+}
+
+/** Aborts as soon as the account changes or Google sharing goes off. */
+function whileCurrent(client: MatronJournalClient, session: Session) {
+    const request = new AbortController();
+    const stop = client.subscribe(() => {
+        const state = client.getSnapshot();
+        if (state.session !== session || !state.googleDocsEnabled) request.abort();
+    });
+    return { signal: request.signal, stop };
 }
 
 /** Back from signing in to Google: the chat whose document it started from, or the question. */
@@ -84,13 +96,13 @@ function comeBack(client: MatronJournalClient, patch: Patch) {
     window.history.replaceState(null, "", window.location.pathname);
     const back = returnedDoc();
     if (!back) return void tell(client, patch);
-    const { doc, chat } = back;
+    const { doc, op, chat } = back;
     if (chat) {
         // The chat opens the document. Without it, or without the chat, there is only the notice.
         const done = (found: boolean) => {
             if (client.getSnapshot().googleReturn?.done !== done) return;
             patch({ googleReturn: undefined });
-            if (!found) void tell(client, patch);
+            if (!found) void tell(client, patch, op);
         };
         patch({ googleReturn: { doc, chat, done } });
         return void client.selectConversation(chat).then(() => {
@@ -106,22 +118,40 @@ function comeBack(client: MatronJournalClient, patch: Patch) {
         // First, since opening the question changes the state this listens to.
         stop();
         if (item) void client.reviewDocShare(item.num, item.google_share_ask);
-        else void tell(client, patch);
+        else void tell(client, patch, op);
     });
 }
 
-/** Nothing here to open: how the sign-in ended, as far as the journal knows. */
-async function tell(client: MatronJournalClient, patch: Patch) {
-    const { session } = client.getSnapshot();
-    if (!session) return;
-    const known = await shareApi(session)<GoogleAccounts>("/google/accounts").catch(() => undefined);
-    if (client.getSnapshot().session !== session) return;
-    const connected = known?.accounts.some(({ state }) => state === "connected");
-    patch({ feedback: { kind: connected ? "googleConnected" : "googleReturned" } });
+/** Nothing here to open: how that very sign-in ended. Another account being connected says nothing about it. */
+async function tell(client: MatronJournalClient, patch: Patch, id?: string) {
+    const { session, googleDocsEnabled } = client.getSnapshot();
+    if (!session || !googleDocsEnabled) return;
+    const { signal, stop } = whileCurrent(client, session);
+    let state: GoogleOp["state"] | undefined;
+    // Google's side may still be finishing it when the page is back.
+    for (let turn = 0; id && turn < 5 && !signal.aborted; turn++) {
+        if (turn) await new Promise((resolve) => setTimeout(resolve, 1000));
+        if (signal.aborted) break;
+        const path = "/google/ops/" + encodeURIComponent(id);
+        const known = await shareApi(session)<{ op: GoogleOp }>(path, { signal }).catch(() => undefined);
+        state = known?.op.state;
+        if (state !== "queued" && state !== "claimed") break;
+    }
+    stop();
+    if (!signal.aborted) patch({ feedback: { kind: state === "succeeded" ? "googleConnected" : "googleReturned" } });
 }
 
-async function read(client: MatronJournalClient, session: Session, show: (value: GoogleForYou) => void) {
-    const api = shareApi(session);
+async function read(
+    client: MatronJournalClient,
+    session: Session,
+    show: (value: GoogleForYou) => void,
+    signal: AbortSignal,
+) {
+    const request = shareApi(session);
+    const api = async <T>(path: string) => {
+        signal.throwIfAborted();
+        return request<T>(path, { signal });
+    };
     const cards = new Map<string, Card>();
     const cursors = new Set<string>();
     let cursor: string | null = null;
