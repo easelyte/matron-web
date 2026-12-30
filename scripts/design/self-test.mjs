@@ -402,7 +402,7 @@ expect(
             wrong.join("; "),
         );
         expect("phone: a raw SVG stroke fails", has("path stroke rgb(18,52,86)"), wrong.join("; "));
-        await page.goto(`${base}/?errors=inline&theme=dark`);
+        await page.goto(`${base}/?errors=generic&theme=dark`);
         await page.locator('html[data-ready="1"]').waitFor({ state: "attached" });
         const actualRetry = () => measureStatus(page, ".mn_ErrorButton", 0);
         expect("status states accept the rendered phone Retry", statusProblems(await actualRetry()).length === 0);
