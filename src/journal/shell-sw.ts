@@ -89,9 +89,15 @@ export function installShellHandlers(scope: ShellWorkerScope, shell: readonly st
                 const fetched = await Promise.all(
                     shell.map(async (path) => {
                         const url = new URL(path, scope.registration.scope).href;
-                        // The document can already have preloaded this immutable font.
-                        const options = /\.[0-9a-f]{8}\.woff2$/.test(path) ? undefined : { cache: "reload" as const };
-                        const response = await scope.fetch(url, options);
+                        // Reuse the document's preload for content-hashed fonts.
+                        const response = await scope.fetch(
+                            url,
+                            /\.[0-9a-f]{8}\.woff2$/.test(path)
+                                ? undefined
+                                : {
+                                      cache: "reload",
+                                  },
+                        );
                         if (!response.ok) throw new Error(`Shell file ${url} could not be fetched`);
                         return [url, response] as const;
                     }),

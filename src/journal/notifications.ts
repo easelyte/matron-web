@@ -28,7 +28,7 @@ Please see LICENSE files in the repository root for full details.
  * behind.
  *
  * The document title carries the For you count ("(3) Matron") and so does the app badge where
- * the browser supports it (navigator.setAppBadge).
+ * the browser has one (navigator.setAppBadge).
  */
 
 import { JournalApi, JournalApiError } from "./api";
@@ -479,11 +479,9 @@ export function notificationBody(event: JournalEvent): string {
 
 // ── For you count in the title and on the app icon ──────────────────────────────────────────────
 
-const TITLE_COUNT = /^\(\d+\) /;
-
 /** "(3) Matron"; the bare title at zero. */
 export function titleWithUnread(base: string, count: number): string {
-    const bare = base.replace(TITLE_COUNT, "");
+    const bare = base.replace(/^\(\d+\) /, "");
     return count > 0 ? `(${count}) ${bare}` : bare;
 }
 
@@ -761,7 +759,7 @@ export class DesktopNotifier {
             return !!s && !!this.env.webPush?.active?.(s);
         });
         const doc = this.env.document;
-        this.baseTitle = (doc?.title ?? "Matron").replace(TITLE_COUNT, "");
+        this.baseTitle = titleWithUnread(doc?.title ?? "Matron", 0);
         const live: LiveListener = {
             journalEvent: (event, previous) => this.onJournalEvent(event, previous),
             frame: (frame) => this.onFrame(frame),
@@ -843,7 +841,7 @@ export class DesktopNotifier {
         // Only the count comes off: the title may name a screen the new app frame wrote after this
         // notifier started, which that frame puts back itself when it stops.
         const doc = this.env.document;
-        if (doc && this.baseTitle !== undefined) doc.title = doc.title.replace(TITLE_COUNT, "") || this.baseTitle;
+        if (doc && this.baseTitle !== undefined) doc.title = titleWithUnread(doc.title, 0) || this.baseTitle;
         this.lastBadge = -1;
         clearTimeout(this.expiryTimer);
         this.expiryTimer = undefined;
@@ -893,16 +891,16 @@ export class DesktopNotifier {
     }
 
     private updateBadge(state: ClientState): void {
-        const count = state.phase === "signed-in" ? forYouCount(state) : 0;
+        // While the items load, the number stays as it is.
+        const count = state.phase === "signed-in" ? (forYouCount(state) ?? this.lastBadge) : 0;
         const doc = this.env.document;
         if (doc && this.baseTitle !== undefined) {
             // The new app frame names the screen in the title ("For you — Matron"); the count
             // goes in front of whatever the title is, so both survive.
-            const title = titleWithUnread(doc.title || this.baseTitle, count ?? Math.max(this.lastBadge, 0));
+            const title = titleWithUnread(doc.title || this.baseTitle, count);
             if (doc.title !== title) doc.title = title;
         }
-        // Not loaded yet: the icon keeps the number it has, and so does the title above.
-        if (count === undefined || count === this.lastBadge) return;
+        if (count === this.lastBadge) return;
         this.lastBadge = count;
         const badge = count > 0 ? this.env.setAppBadge?.(count) : this.env.clearAppBadge?.();
         badge?.catch(() => undefined);
