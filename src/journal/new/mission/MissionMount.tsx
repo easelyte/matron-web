@@ -77,6 +77,7 @@ export function MissionMount({
                 onJump={onJump}
                 onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
                 moveTargets={projects ? moveTargets(projects) : []}
+                onEditFacts={(fields) => client.setMissionFacts(mission.id, fields)}
                 onMove={projects ? (projectId) => client.moveTrackerMission(mission.id, projectId) : undefined}
                 onClose={(summary) => client.closeTrackerMission(mission.id, summary)}
                 onCopyLink={onCopyLink}

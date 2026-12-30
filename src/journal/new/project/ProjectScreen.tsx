@@ -25,6 +25,7 @@ import { DetailBack } from "../shell/BackHistory";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
 import type { DeferredStatus } from "../../lazy";
 import type { Feedback } from "../../feedback";
+import { FactsSheet, type SaveFacts } from "../page/FactsSheet";
 import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { addableMissions } from "./model";
 import "../legacy-palette.pcss";
@@ -50,6 +51,7 @@ export interface ProjectScreenProps extends Omit<
     onBack: () => void;
     /** Each resolves to why it did not, or null once done. Without one, its action is not offered. */
     onAddMission?: (missionId: string) => Promise<string | null>;
+    onEditFacts?: SaveFacts;
     onEditStatus?: (status: string) => Promise<string | null>;
     onRename?: (title: string) => Promise<string | null>;
     onMerge?: (intoId: string) => Promise<string | null>;
@@ -297,7 +299,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const open = project.state === "open";
     const menuTrigger = useRef<HTMLButtonElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
-    const [sheet, setSheet] = useState<SheetKind | null>(null);
+    const [sheet, setSheet] = useState<SheetKind | "facts" | null>(null);
     const [asked, setAsked] = useState<"no" | "asking" | "yes" | "failed">("no");
     const [feedback, setFeedback] = useState<Feedback>();
 
@@ -354,6 +356,9 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                       : []),
                   ...(onMerge && merges.length > 0
                       ? [{ label: "Merge into…", icon: <SwapIcon />, onSelect: () => setSheet("merge") }]
+                      : []),
+                  ...(props.onEditFacts && "health" in project
+                      ? [{ label: "Health and due date…", onSelect: () => setSheet("facts") }]
                       : []),
                   ...(onCloseProject
                       ? [
@@ -472,7 +477,11 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     }}
                 />
             ) : null}
-            {sheet ? (
+            {sheet === "facts" ? (
+                props.onEditFacts && (
+                    <FactsSheet facts={project} onSave={props.onEditFacts} onDone={() => setSheet(null)} />
+                )
+            ) : sheet ? (
                 <ActionSheet
                     kind={sheet}
                     project={project}

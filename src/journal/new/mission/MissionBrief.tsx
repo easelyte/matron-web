@@ -21,27 +21,9 @@ import type { Milestone, MissionDetail, MissionItemRef, TrackerItem, TrackerLink
 import { Switch } from "../page/parts";
 import { KindGlyph } from "../primitives/primitives";
 import { claudeNow, decidedItems, decisionWords, doneRows, MILESTONE_STEP, type DoneRow } from "./model";
-import { dueLabel, HEALTH_LABELS, missionHealth, splitStatus, timelineWhen, withoutPrUrls } from "../page/brief-model";
+import { splitStatus, timelineWhen, withoutPrUrls } from "../page/brief-model";
 import { BriefSection, PrLines } from "../page/brief";
 import "./brief.pcss";
-
-/** The head's quiet marks after the title: the health dot and the due date, each only when set. */
-export function BriefHeadMarks({ mission }: { mission: MissionDetail["mission"] }): React.ReactElement | null {
-    const health = missionHealth(mission);
-    const due = dueLabel(mission.due);
-    if (!health && !due) return null;
-    return (
-        <span className="mn_BriefMarks">
-            {health ? (
-                <span className="mn_BriefHealth" data-health={health}>
-                    <span className="mn_BriefHealth_dot" aria-hidden="true" />
-                    {HEALTH_LABELS[health]}
-                </span>
-            ) : null}
-            {due ? <span className="mn_BriefDue">{due}</span> : null}
-        </span>
-    );
-}
 
 /** Where the mission stands: the lead, the paragraph under it, and what Claude is doing now. */
 export function BriefLead({
@@ -158,6 +140,7 @@ function DoneRowView({
  * keeps the user's own milestones.
  */
 export function DoneTimeline({
+    sectionRef,
     milestones,
     closed,
     decisions,
@@ -165,6 +148,7 @@ export function DoneTimeline({
     onJump,
     onOpenItem,
 }: {
+    sectionRef?: React.Ref<HTMLElement>;
     milestones: readonly Milestone[];
     /** The mission's closed items, when loaded: its decisions join the timeline. */
     closed: readonly TrackerItem[] | null;
@@ -181,7 +165,12 @@ export function DoneTimeline({
     const shown = rows.slice(0, limit);
     const more = rows.length - shown.length;
     return (
-        <section className="mn_BriefSection mn_DoneSection" aria-label="Done so far">
+        <section
+            ref={sectionRef}
+            tabIndex={sectionRef ? -1 : undefined}
+            className="mn_BriefSection mn_DoneSection"
+            aria-label="Done so far"
+        >
             <BriefSection
                 title="Done so far"
                 note={rows.length ? "tap a line to open it" : null}

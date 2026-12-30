@@ -439,8 +439,10 @@ Please see LICENSE files in the repository root for full details.
     width: 100%;
 }
 
-[data-look="new"] .mn_PjNow .mn_BriefNow_dot {
+[data-look="new"] .mn_PjNow :is(.mn_BriefNow_dot, .mn_BriefHealth_dot) {
+    align-self: start;
     margin-block-start: var(--matron-space-3);
+    margin-inline-end: var(--matron-space-2);
 }
 
 [data-look="new"] .mn_PjNowText {
