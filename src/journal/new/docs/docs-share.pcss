@@ -343,16 +343,23 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
 }
 
-[data-look="new"]:is(.mn_DocShare_sharePicker, .mn_DocShare_contactPicker) .mn_Sheet_close {
-    width: var(--matron-height-control);
-    height: var(--matron-height-control);
-    border-radius: 50%;
-    background: var(--matron-surface-sunken);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+/* A finger-sized round button on a phone. On a wide screen it is the plain close button every dialog has. */
+@media (max-width: 599px) {
+    [data-look="new"]:is(.mn_DocShare_sharePicker, .mn_DocShare_contactPicker) .mn_Sheet_close {
+        width: var(--matron-height-control);
+        height: var(--matron-height-control);
+        border-radius: 50%;
+        background: var(--matron-surface-sunken);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    }
+
+    [data-look="new"]:is(.mn_DocShare_sharePicker, .mn_DocShare_contactPicker) .mn_Sheet_close svg {
+        width: var(--matron-size-glyph);
+        height: var(--matron-size-glyph);
+    }
 }
 
-[data-look="new"] .mn_DocShare_thread .mn_Sheet_close svg,
-[data-look="new"]:is(.mn_DocShare_sharePicker, .mn_DocShare_contactPicker) .mn_Sheet_close svg {
+[data-look="new"] .mn_DocShare_thread .mn_Sheet_close svg {
     width: var(--matron-size-glyph);
     height: var(--matron-size-glyph);
 }

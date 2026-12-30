@@ -336,7 +336,7 @@ try {
             await style(pane.getByRole("button", { name: "Review now", exact: true }), "recommended");
             await style(pane.getByRole("button", { name: "Review later", exact: true }), "outline");
         });
-        await visit(theme, 390, "screen=mission&look.mission=next&platform=iphone", async (page) => {
+        await visit(theme, 390, "screen=mission&look.mission=new&platform=iphone", async (page) => {
             await style(
                 page.locator(".mn_WaitCard").getByRole("button", { name: "Keep it", exact: true }),
                 "recommended",

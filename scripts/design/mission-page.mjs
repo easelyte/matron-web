@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * The mission page's brief layout (look.mission=next) against the approved prototype's numbers,
+ * The mission brief against the approved prototype's numbers,
  * at 1440 and 390: each type role's size, weight and line height, and the gaps between the parts.
  * The prototype sets every role at line height 1.4: title 16/600 (the bar title), lead 15/500,
  * section heading 15/600, body 13/400, meta 12. The head, the lead and its lines sit 12 and 6
@@ -218,7 +218,7 @@ async function main() {
                 viewport: { width, height },
                 theme: "light",
                 now: "2026-06-10T10:42:00Z",
-                url: `${base}/?screen=mission&look.mission=next&health=on&due=2026-06-12&look.shell=new&look.projects=new&platform=${platform === "phone" ? "iphone" : "web"}&theme=light`,
+                url: `${base}/?screen=mission&look.mission=new&health=on&due=2026-06-12&look.shell=new&look.projects=new&platform=${platform === "phone" ? "iphone" : "web"}&theme=light`,
             });
             try {
                 await page.locator(".mn_BriefLead").waitFor();

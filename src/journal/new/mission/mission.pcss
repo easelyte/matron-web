@@ -5,76 +5,17 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* The mission page in the new look (MissionScreen.tsx): its card order on a narrow page, and the
-   board. The frame, cards and rows are the shared page parts (../page/page.pcss). */
-
-/* One column (narrow): Needs you first, then Chats, Milestones, the tasks, About. On a phone Chats
-   comes before Needs you, and the tasks before Milestones. */
-[data-look="new"] .mn_MissionHost .mn_NeedsCard {
-    order: 1;
-}
-
-[data-look="new"] .mn_MissionHost .mn_ChatsCard {
-    order: 2;
-}
-
-[data-look="new"] .mn_MissionHost .mn_MilestonesCard {
-    order: 3;
-}
-
-[data-look="new"] .mn_MissionHost .mn_TasksCard {
-    order: 4;
-}
-
-[data-look="new"] .mn_MissionHost .mn_AboutCard {
-    order: 5;
-}
-
-@container page (max-width: 599px) {
-    [data-look="new"] .mn_MissionHost .mn_ChatsCard {
-        order: 1;
-    }
-
-    [data-look="new"] .mn_MissionHost .mn_NeedsCard {
-        order: 2;
-    }
-
-    [data-look="new"] .mn_MissionHost .mn_TasksCard {
-        order: 3;
-    }
-
-    [data-look="new"] .mn_MissionHost .mn_MilestonesCard {
-        order: 4;
-    }
-}
+/* Mission header and Board. The frame, cards and rows are shared in ../page/page.pcss. */
 
 /* ---------- Head ---------- */
 
-/* One compact line: "#num title", the Needs you chip, then the Overview | Board switch and the menu on
-   the right. The project breadcrumb sits above it, after the Back link where no Projects column
-   shows (under the stack line). On a phone it is the glass back circle, the title under the
-   breadcrumb and the glass menu circle, then a meta line (number, Needs you) and the full-width
-   switch. The frame is the shared page header (../page/page.pcss). */
+/* The project breadcrumb sits above the title. The view switch and actions share the title row
+   on wide screens. On a phone, the switch sits below the title and glass controls. */
 @container page (min-width: 600px) {
-    [data-look="new"] .mn_MissionHost .mn_PageHead > :is(.mn_MissionNum, .mn_NeedPill, .mn_StateTag),
+    [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_StateTag,
     [data-look="new"] .mn_MissionHost .mn_Heading > .mn_PageTitle {
         align-self: baseline;
     }
-
-    [data-look="new"] .mn_MissionHost .mn_PageHead .mn_PageTitle {
-        margin-block-start: calc(
-            (var(--matron-height-compact-button) - var(--matron-type-row-title) * var(--matron-line-compact-ratio)) / 2
-        );
-    }
-
-    [data-look="new"] .mn_MissionHost .mn_PageTitle {
-        color: var(--matron-text-secondary);
-    }
-}
-
-[data-look="new"] .mn_MissionHost .mn_MissionNum {
-    font-size: var(--matron-type-row-title);
-    letter-spacing: -0.01em;
 }
 
 [data-look="new"] .mn_MissionHost .mn_Seg {
@@ -250,19 +191,8 @@ Please see LICENSE files in the repository root for full details.
         translate: 0 -50%;
     }
 
-    [data-look="new"] .mn_MissionHost .mn_MissionNum {
-        order: 8;
-        font-size: inherit;
-        letter-spacing: normal;
-    }
-
     [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_StateTag {
         order: 9;
-    }
-
-    [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_NeedPill {
-        order: 10;
-        margin-left: auto;
     }
 
     [data-look="new"] .mn_MissionHost .mn_Break_tabs {
@@ -309,22 +239,4 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_MissionChoice[aria-pressed="true"] {
     background: var(--matron-surface-selected);
-}
-
-/* Closure and outstanding actions come first; keep the mission history available below. */
-[data-look="new"] .mn_MissionHost[data-closed] .mn_Cols,
-[data-look="new"] .mn_MissionHost[data-closed] .mn_Col {
-    display: contents;
-}
-[data-look="new"] .mn_MissionHost[data-closed] .mn_NeedsCard {
-    order: 1;
-}
-[data-look="new"] .mn_MissionHost[data-closed] .mn_TasksCard {
-    order: 2;
-}
-[data-look="new"] .mn_MissionHost[data-closed] .mn_ChatsCard {
-    order: 3;
-}
-[data-look="new"] .mn_MissionHost[data-closed] .mn_MilestonesCard {
-    order: 4;
 }

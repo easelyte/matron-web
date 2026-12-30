@@ -52,7 +52,7 @@ export const EDGE_PAGES = {
         go: async (page) => {
             const mission = phoneDetail(page, ".mn_MissionHost");
             await mission.waitFor();
-            await mission.locator(".mn_NeedRow").first().tap();
+            await mission.locator(".mn_WaitAsk .mn_WaitAsk_reply").first().tap();
         },
         wait: ".mj_TrackerDetail_head",
     },
@@ -110,7 +110,10 @@ export const EDGE_PAGES = {
     },
     "share-mission": {
         params: "screen=mission&share-fixture=empty",
-        go: async (page) => page.locator(".mn_SharedList").getByRole("button", { name: "Share", exact: true }).click(),
+        go: async (page) => {
+            await page.getByRole("button", { name: "About", exact: true }).click();
+            await page.locator(".mn_SharedList").getByRole("button", { name: "Share", exact: true }).click();
+        },
         wait: ".mn_ShareSheet",
     },
     "share-project": {

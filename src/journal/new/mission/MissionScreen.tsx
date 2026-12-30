@@ -9,24 +9,10 @@ Please see LICENSE files in the repository root for full details.
  * The mission page in the new look. Presentational: it takes the mission detail and reports taps;
  * MissionMount wires it to the client.
  *
- * Overview: the status card, then Chats (sessions on it now, and earlier), Milestones (with "Only
- * your inputs"), Needs you and Open tasks & decisions. Two columns once the page is wide enough
- * (a container query), else one column with Needs you first. Board: the mission's items in
- * columns by who has them, with the closed ones fetched when the board opens.
- *
- * The "…" menu and the tasks card offer Close mission… and Move to project…; both open a sheet.
- *
- * The brief layout (`layout="brief"`, staged behind look.mission=next) sets the head in the bar
- * title role with the health and due marks, and leads the Overview with where the mission stands
- * (MissionBrief.tsx) in place of the Status card, and shows the Done so far timeline (milestones
- * and the closed decisions, which it loads on open) in place of the Milestones card. Beside it
- * (above it on a narrow page) the Waiting on you card answers the items that wait on the user, and
- * a pill footer opens the chats, decisions and About under it, the board, the project's files,
- * and Close mission…; the other cards are not drawn.
+ * The overview shows the status, waiting questions and timeline. The footer opens the board,
+ * chats, files, decisions and About. The board keeps its closed items across tab changes.
  */
 
-import { snippetText } from "../../plain-text";
-import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -51,10 +37,10 @@ import type {
     TrackerItem,
     TrackerLinkHandler,
 } from "../../types";
-import { closedStatusLabel, missionLabel, statusByline } from "../../tracker/format";
+import { closedStatusLabel, missionLabel } from "../../tracker/format";
 import { DetailBack } from "../shell/BackHistory";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
-import { Card, MiniRow, NeedRow, NeedsYouPill, Switch } from "../page/parts";
+import { Card, MiniRow, NeedRow } from "../page/parts";
 import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import {
     boardColumns,
@@ -63,9 +49,6 @@ import {
     conversationTitle,
     convoDot,
     decidedItems,
-    MILESTONE_STEP,
-    shownMilestones,
-    type MissionLayout,
     type MissionTab,
     type WaitingAsk,
 } from "./model";
@@ -80,7 +63,6 @@ import {
 } from "./MissionBrief";
 import "../legacy-palette.pcss";
 import "./mission.pcss";
-import { shortAge } from "../page/parts";
 
 /** A page of the mission's closed items, newest first; `cursor` null on the last page. */
 export interface ClosedItemsPage {
@@ -90,13 +72,12 @@ export interface ClosedItemsPage {
 
 export interface MissionScreenProps {
     sharedWith?: React.ReactNode;
+    sharedAccess?: React.ReactNode;
     detail: MissionDetail;
     /** The project the mission is filed in, when known: the breadcrumb above the title. */
     project?: Pick<Project, "num" | "title"> | null;
     now: number;
     initialTab?: MissionTab;
-    /** Today's cards, or the brief layout staged behind look.mission=next. */
-    layout?: MissionLayout;
     onBack: () => void;
     onOpenProject?: (num: number) => void;
     onOpenItem: (num: number) => void;
@@ -131,34 +112,6 @@ function ConvoRow({ convo, onOpen }: { convo: MissionConversation; onOpen: (id: 
             <span className={`mn_Dot mn_Dot_${convoDot(convo)}`} aria-hidden="true" />
             <span className="mn_ConvoRow_title">{title}</span>
             <span className="mn_ConvoRow_meta">{[convo.box, convo.state].filter(Boolean).join(" · ")}</span>
-        </button>
-    );
-}
-
-function MilestoneRow({
-    milestone,
-    now,
-    onJump,
-}: {
-    milestone: Milestone;
-    now: number;
-    onJump: (milestone: Milestone) => void;
-}): React.ReactElement {
-    const body = snippetText(milestone.body);
-    const mine = milestone.kind === "user_input";
-    return (
-        <button
-            type="button"
-            className="mn_MilestoneRow"
-            aria-label={`Milestone ${milestone.title || `#${milestone.num}`}${mine ? ", your input" : ""}, open its chat`}
-            onClick={() => onJump(milestone)}
-        >
-            <span className={`mn_Dot mn_Dot_${mine ? "waiting" : "working"}`} aria-hidden="true" />
-            <span className="mn_MilestoneRow_main">
-                <span className="mn_MilestoneRow_title">{milestone.title || `#${milestone.num}`}</span>
-                {body ? <span className="mn_MilestoneRow_body">{body}</span> : null}
-            </span>
-            <span className="mn_MilestoneRow_age">{shortAge(milestone.created_at, now)}</span>
         </button>
     );
 }
@@ -383,7 +336,6 @@ export function MissionScreen({
     project,
     now,
     initialTab = "overview",
-    layout = "cards",
     onBack,
     onOpenProject,
     onOpenItem,
@@ -396,6 +348,7 @@ export function MissionScreen({
     onCopyLink,
     loadClosedItems,
     sharedWith,
+    sharedAccess,
     asks,
     answering,
     onAnswer,
@@ -403,8 +356,6 @@ export function MissionScreen({
 }: MissionScreenProps): React.ReactElement {
     const { mission } = detail;
     const [tab, setTab] = useState<MissionTab>(initialTab);
-    const [inputsOnly, setInputsOnly] = useState(false);
-    const [limit, setLimit] = useState(MILESTONE_STEP);
     const [sheet, setSheet] = useState<"close" | "move" | null>(null);
     const [panel, setPanel] = useState<FootPanel | null>(null);
     const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -442,39 +393,27 @@ export function MissionScreen({
 
     // MissionMount keys the screen by mission id; keep the scan across tab changes. The brief's
     // timeline shows the closed decisions, so it reads the first page on open.
-    const brief = layout === "brief";
     useEffect(() => {
-        if ((tab === "board" || brief) && done === null && !failed && !loading) void load(null);
-    }, [tab, brief, done, failed, loading, loadClosedItems]);
+        if (done === null && !failed && !loading) void load(null);
+    }, [done, failed, loading, loadClosedItems]);
     // An item that closes or reopens leaves or joins the open list, and any item change touches
     // the mission: the brief reads its closed decisions again, so the timeline does not keep a
     // stale snapshot.
     const openKey = `${mission.updated_at}|${detail.items.map((item) => `${item.id}:${item.state}`).join(",")}`;
     const seenOpenKey = useRef(openKey);
     useEffect(() => {
-        if (!brief || seenOpenKey.current === openKey) return;
+        if (seenOpenKey.current === openKey) return;
         seenOpenKey.current = openKey;
         generation.current += 1;
         setDone(null);
         setCursor(null);
         setFailed(false);
-    }, [brief, openKey]);
+    }, [openKey]);
 
     const closed = mission.state === "closed";
     const handedTo = closed ? mission.handed_over?.to?.trim() || null : null;
     const groups = useMemo(() => conversationGroups(detail.conversations), [detail.conversations]);
     const columns = useMemo(() => boardColumns(detail.items), [detail.items]);
-    const milestones = useMemo(
-        () => shownMilestones(detail.milestones ?? [], inputsOnly),
-        [detail.milestones, inputsOnly],
-    );
-    const hasInputs = (detail.milestones ?? []).some((milestone) => milestone.kind === "user_input");
-    const shown = milestones.slice(0, limit);
-    const more = milestones.length - shown.length;
-    const status = mission.status?.trim() ? mission.status : null;
-    const byline = status
-        ? statusByline(mission.status_updated_at, mission.status_by, now, mission.status_contributor)
-        : null;
     const canMove = !closed && !!onMove && moveTargets.some((target) => target.id !== mission.project_id);
     const canClose = !closed && !!onClose;
 
@@ -488,22 +427,6 @@ export function MissionScreen({
 
     const markdown = (text: string, label: string): React.ReactElement => (
         <MarkdownBody text={text} label={label} onTrackerLink={onTrackerLink} />
-    );
-
-    const statusCard = (
-        <Card
-            title="Status"
-            trailing={byline ? <span className="mn_Card_by">{byline}</span> : undefined}
-            className="mn_StatusCard"
-        >
-            <div className="mn_Prose">
-                {status ? (
-                    markdown(status, `mission-status-${mission.num}`)
-                ) : (
-                    <p className="mn_Empty">No status yet.</p>
-                )}
-            </div>
-        </Card>
     );
 
     const closedCard =
@@ -537,98 +460,14 @@ export function MissionScreen({
         </>
     );
 
-    const chatsCard = (
-        <Card title="Chats" count={detail.conversations.length} className="mn_ChatsCard">
-            {chatRows}
-        </Card>
-    );
-
-    const milestonesCard = (
-        <Card
-            title="Milestones"
-            count={detail.milestones?.length || undefined}
-            trailing={
-                hasInputs || inputsOnly ? (
-                    <Switch
-                        checked={inputsOnly}
-                        label="Only your inputs"
-                        onChange={(value) => {
-                            setInputsOnly(value);
-                            setLimit(MILESTONE_STEP);
-                        }}
-                    />
-                ) : undefined
-            }
-            className="mn_MilestonesCard"
-        >
-            {milestones.length === 0 ? <ScreenEmpty icon="flag">No milestones yet.</ScreenEmpty> : null}
-            {shown.map((milestone) => (
-                <MilestoneRow key={milestone.id} milestone={milestone} now={now} onJump={onJump} />
-            ))}
-            {more > 0 ? (
-                <button type="button" className="mn_TextButton" onClick={() => setLimit((n) => n + MILESTONE_STEP)}>
-                    Show more ({more})
-                </button>
-            ) : limit > MILESTONE_STEP ? (
-                <button type="button" className="mn_TextButton" onClick={() => setLimit(MILESTONE_STEP)}>
-                    Show less
-                </button>
-            ) : null}
-        </Card>
-    );
-
-    const needsCard = (
-        <Card
-            title="Needs you"
-            count={columns.needsYou.length || undefined}
-            tone={columns.needsYou.length ? "need" : undefined}
-            className="mn_NeedsCard"
-        >
-            {columns.needsYou.length === 0 ? <ScreenEmpty icon="okc">Nothing waiting.</ScreenEmpty> : null}
-            {columns.needsYou.map((item) => (
-                <NeedRow key={item.id} item={item} now={now} onOpen={onOpenItem} />
-            ))}
-        </Card>
-    );
-
-    const tasksCard = (
-        <Card title="Open tasks & decisions" count={columns.withAgent.length || undefined} className="mn_TasksCard">
-            {columns.withAgent.length === 0 ? <ScreenEmpty icon="tasks">None.</ScreenEmpty> : null}
-            {columns.withAgent.map((item) => (
-                <MiniRow key={item.id} item={item} onOpen={onOpenItem} />
-            ))}
-            {canClose || canMove ? (
-                <div className="mn_CardActions">
-                    {canClose ? (
-                        <PillButton variant="outline" className="mn_PillButton_quiet" onClick={() => setSheet("close")}>
-                            Close mission…
-                        </PillButton>
-                    ) : null}
-                    {canMove ? (
-                        <PillButton variant="outline" className="mn_PillButton_ghost" onClick={() => setSheet("move")}>
-                            Move to project…
-                        </PillButton>
-                    ) : null}
-                </div>
-            ) : null}
-        </Card>
-    );
-
-    const aboutCard = mission.body.trim() ? (
-        <details className="mn_Card mn_Fold mn_AboutCard">
-            <summary className="mn_Card_head mn_Fold_summary">
-                <span className="mn_Card_title">About this mission</span>
-            </summary>
-            <div className="mn_Prose">{markdown(mission.body, `mission-${mission.num}`)}</div>
-        </details>
-    ) : null;
-
-    const closedRead = {
-        more: !!cursor,
-        loading,
-        failed,
-        onMore: () => void load(failed && done === null ? null : cursor),
-    };
+    const closedRead = loadClosedItems
+        ? {
+              more: !!cursor,
+              loading,
+              failed,
+              onMore: () => void load(failed && done === null ? null : cursor),
+          }
+        : undefined;
     // The footer's counts: what the page holds. The decisions count waits for every closed page.
     const openDecisions = detail.items.filter((item) => item.kind === "decision" && item.state === "open");
     const decisionCount = done !== null && !cursor ? openDecisions.length + decidedItems(done).length : undefined;
@@ -727,7 +566,7 @@ export function MissionScreen({
             className="mn_PageHost mn_MissionHost"
             data-closed={closed || undefined}
             data-crumb={project ? "" : undefined}
-            data-layout={brief ? "brief" : undefined}
+            data-layout="brief"
         >
             <div className="mn_Page">
                 <div className="mn_PageHead">
@@ -752,7 +591,6 @@ export function MissionScreen({
                     ) : null}
                     <TrackerHeadArrows />
                     <span className="mn_Break mn_Break_top" aria-hidden="true" />
-                    {brief ? null : <span className="mn_Num mn_MissionNum">#{mission.num}</span>}
                     <div className="mn_Heading">
                         {project ? (
                             <button
@@ -770,11 +608,10 @@ export function MissionScreen({
                         {project ? <span className="mn_Break mn_Break_crumb" aria-hidden="true" /> : null}
                         <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
                     </div>
-                    {brief ? <BriefHeadMarks mission={mission} /> : null}
+                    <BriefHeadMarks mission={mission} />
                     {closed ? (
                         <span className="mn_StateTag">{handedTo ? `Handed to ${handedTo}` : "Closed"}</span>
                     ) : null}
-                    {brief ? null : <NeedsYouPill count={columns.needsYou.length} />}
                     <span className="mn_Break mn_Break_tabs" aria-hidden="true" />
                     {tabs}
                 </div>
@@ -790,10 +627,11 @@ export function MissionScreen({
                         load={load}
                         showDone={!!loadClosedItems}
                     />
-                ) : brief ? (
+                ) : (
                     <>
                         <BriefLead detail={detail} now={now} onTrackerLink={onTrackerLink} />
                         {closedCard}
+                        {sharedAccess}
                         <div className="mn_BriefCols">
                             <WaitingCard
                                 items={columns.needsYou}
@@ -813,24 +651,6 @@ export function MissionScreen({
                         </div>
                         <BriefFoot pills={pills} onClose={canClose ? () => setSheet("close") : undefined} />
                         {footPanel}
-                    </>
-                ) : (
-                    <>
-                        {closedCard}
-                        {closed ? <ScreenEmpty icon="okc">Closed</ScreenEmpty> : statusCard}
-                        {closed && !mission.close_summary && status ? statusCard : null}
-                        <div className="mn_Cols">
-                            <div className="mn_Col">
-                                {chatsCard}
-                                {milestonesCard}
-                            </div>
-                            <div className="mn_Col">
-                                {needsCard}
-                                {tasksCard}
-                                {sharedWith}
-                                {aboutCard}
-                            </div>
-                        </div>
                     </>
                 )}
             </div>

@@ -85,10 +85,8 @@ export function TrackerPane({
         ((forYouLook === "new" && view === "inbox" && selectedProjectId == null) ||
             (memoriesLook === "new" && view === "memories") ||
             newSearch);
-    // The mission page in the new look replaces the current one when its switch is on; `next`
-    // stages its brief layout (look.ts).
+    // The fixture look switch can still show the legacy mission or project page.
     const missionLook = useLook("mission");
-    // Likewise the project page, behind look.projects.
     const projectsLook = useLook("projects");
     // The new tasks look (the app provides the `new` variant while it is on): the item detail and
     // the briefing wear the item skin here, except inside the new For you, which wraps its own.
@@ -355,7 +353,6 @@ export function TrackerPane({
                     {missionLook !== "current" ? (
                         <MissionMount
                             client={client}
-                            layout={missionLook === "next" ? "brief" : "cards"}
                             detail={state.trackerMission}
                             project={state.projectsUnsupported ? null : missionProject}
                             projects={state.projectsUnsupported ? undefined : state.projects}

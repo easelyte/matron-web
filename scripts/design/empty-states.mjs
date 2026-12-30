@@ -72,7 +72,7 @@ try {
         for (const state of states) {
             const screen = state.split("-")[0];
             const key = platform + "-" + state;
-            if (write) {
+            if (write && screen !== "mission") {
                 const page = await browser.newPage({ viewport });
                 await page.goto(
                     `file://${path.resolve(proto)}#empty=${state}&dev=${platform === "web" ? "web" : "phone"}&theme=light&capfreeze=1&nofit=1&chrome=0`,
@@ -92,6 +92,46 @@ try {
                 url: `${base}/?screen=${screen}&platform=${platform}&empty=${state}&look.shell=new&look.chats=new&look.tasks=new&look.projects=new&look.mission=new&look.memories=new`,
             });
             try {
+                if (screen === "mission") {
+                    const mission = page.locator('.mn_MissionHost[data-layout="brief"]');
+                    const timeline = mission.getByRole("region", { name: "Done so far" });
+                    await timeline.waitFor();
+                    if (state === "mission-no-milestones") {
+                        const empty = timeline.getByText("Nothing done yet.", { exact: true });
+                        await empty.waitFor();
+                        const type = await empty.evaluate((el) => {
+                            const style = getComputedStyle(el);
+                            return [parseFloat(style.fontSize), Number(style.fontWeight), parseFloat(style.lineHeight)];
+                        });
+                        check(type[0], 12, key + " empty font size");
+                        check(type[1], 400, key + " empty font weight");
+                        check(type[2], 16.8, key + " empty line height");
+                        check(await timeline.locator(".mn_DoneRow").count(), 0, key + " timeline rows");
+                        check(await timeline.getByRole("alert").count(), 0, key + " timeline errors");
+                    } else {
+                        check(await mission.locator(".mn_StateTag").innerText(), "Closed", key + " state");
+                        check(
+                            await mission.locator(".mn_ClosedCard .mn_Prose").innerText(),
+                            "Finished.",
+                            key + " close summary",
+                        );
+                        check(await mission.locator(".mn_WaitCard").count(), 0, key + " waiting card");
+                        check(await mission.locator(".mn_BriefNow").count(), 0, key + " live activity");
+                        check(await mission.locator(".mn_BriefFoot_close").count(), 0, key + " close action");
+                        await mission.getByRole("button", { name: "Items 0", exact: true }).click();
+                        const board = mission.locator(".mn_Board");
+                        await board.waitFor();
+                        for (const [index, title] of ["Needs you", "With the agent"].entries()) {
+                            const column = board.locator(".mn_BoardColumn").nth(index);
+                            check(await column.locator(".mn_Card_title").innerText(), title, key + " column");
+                            check(await column.locator(".mn_Empty").innerText(), "Empty", key + " " + title);
+                        }
+                        await mission.getByRole("tab", { name: "Overview" }).click();
+                    }
+                    check(errors.length, 0, key + " page errors");
+                    await page.screenshot({ path: path.join(shots, key + "-app.png") });
+                    continue;
+                }
                 if (screen === "projects") {
                     if (platform === "iphone") await page.getByRole("button", { name: "Choose a page" }).click();
                     await (platform === "iphone" ? page.locator(".mn_PxSheet") : page.locator(".mn_PxSide"))

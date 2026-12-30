@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* The mission page's brief layout (MissionBrief.tsx, look.mission=next). Five type roles, line
+/* The mission brief (MissionBrief.tsx). Five type roles, line
    height 1.4 for all: the title in the bar role (16/600), the lead (15/500), section headings
    (15/600), body (13) and meta (12). The head, the lead and what follows sit 12 apart. */
 
@@ -39,7 +39,7 @@ Please see LICENSE files in the repository root for full details.
 /* Health and due: quiet meta after the title. */
 [data-look="new"] .mn_BriefMarks {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--matron-space-6);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
@@ -48,7 +48,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BriefHealth {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--matron-space-2);
     color: var(--matron-text-secondary);
     font-weight: var(--matron-weight-medium);
@@ -68,6 +68,10 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-size-dot);
     border-radius: var(--matron-radius-full);
     background: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_BriefHealth_dot {
+    align-self: center;
 }
 
 [data-look="new"] .mn_BriefHealth[data-health="risk"] .mn_BriefHealth_dot {
@@ -152,7 +156,8 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
-/* "Claude now: … · since … · updated …": one meta line, wrapping between its parts. */
+/* "Claude now: … · since … · updated …": one meta line, wrapping between its parts, each dot staying
+   at the end of the part before it. */
 [data-look="new"] .mn_BriefNow {
     display: flex;
     flex-wrap: wrap;
@@ -223,9 +228,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* The brief uses no 11: the cards' row meta moves up to the 12 meta role, and the sharing card's
    label becomes a section heading like the others. */
-[data-look="new"]
-    .mn_MissionHost[data-layout="brief"]
-    :is(.mn_ConvoRow_meta, .mn_SwitchLabel, .mn_MilestoneRow_body, .mn_MilestoneRow_age, .mn_NeedRow_age) {
+[data-look="new"] .mn_MissionHost[data-layout="brief"] :is(.mn_ConvoRow_meta, .mn_SwitchLabel, .mn_NeedRow_age) {
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-body-ratio);
 }

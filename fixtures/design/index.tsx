@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
  *   ?gallery=1&theme=light                                 one entry per shared component
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
- *   &look.mission=next &health=on|risk|off &due=2026-06-12  the staged brief layout, with its head marks
+ *   &health=on|risk|off &due=2026-06-12                  optional health and due marks
  *   #screen=project                                       the project summary
  *   &pview=history|missions|files                          a project drill-down
  *   &pempty=next,needs,history,missions,files &pneeds=many    empty sections or extra waits
@@ -723,8 +723,14 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     const { detail, others } = missionFixture(now);
     const project = projectFixture(now);
     const empty = params.get("empty");
-    if (params.has("mdTables")) detail.mission.body = PHONE_TABLES;
-    if (params.get("look.mission") === "next") {
+    if (params.has("mdTables")) {
+        // The About panel has more room than a card. Keep a table wide enough to exercise scrolling at 320px.
+        detail.mission.body = PHONE_TABLES.replace(
+            "| E-commerce | Weekly report | Catalogue upkeep, promotions and checkout fixes across every sample storefront. |",
+            "| Internationalization review | Weekly report | Catalogue interoperability and checkout fixes across every sample storefront. |",
+        );
+    }
+    if (screen === "mission" && getLook("mission") === "new") {
         briefMissionFixture(detail, now, { health: params.get("health"), due: params.get("due") });
     }
     if (empty === "mission-no-milestones") detail.milestones = [];
@@ -760,9 +766,15 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     }
     const client = new MatronJournalClient();
     stubClient(client);
-    // The brief's timeline reads the mission's closed decisions on open.
-    if (params.get("look.mission") === "next") {
-        client.fetchMissionClosedItems = async () => ({ items: [closedDecisionFixture(now)], cursor: null });
+    // The brief reads decisions on open and resolves the waiting items into live answers.
+    if (getLook("mission") === "new") {
+        client.fetchMissionClosedItems = async (mission) => ({
+            items:
+                mission.id === detail.mission.id && empty !== "mission-no-milestones"
+                    ? [closedDecisionFixture(now)]
+                    : [],
+            cursor: null,
+        });
         // The waiting card reads each waiting item for its answers and Claude's pick.
         client.readItem = async (num) => {
             const ref = detail.items.find((item) => item.num === num);
