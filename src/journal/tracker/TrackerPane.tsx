@@ -39,6 +39,7 @@ import { MemoriesList } from "./MemoriesList";
 import { MemoryDetail } from "./MemoryDetail";
 import { scopeSuggestions } from "./memory-scope";
 import { MissionDetail } from "./MissionDetail";
+import { MissionLoadFailed } from "./MissionLoadFailed";
 import { MissionsList } from "./MissionsList";
 import { ProjectPage } from "./ProjectPage";
 import { loadedAgo } from "./offline";
@@ -353,7 +354,7 @@ export function TrackerPane({
                             </button>
                         </div>
                     ) : null}
-                    {missionLook !== "current" ? (
+                    {process.env.MATRON_FIXTURES === "false" || missionLook !== "current" ? (
                         <MissionMount
                             client={client}
                             detail={state.trackerMission}
@@ -380,17 +381,9 @@ export function TrackerPane({
             );
         }
         // The selected mission's load failed with nothing loaded to show. Re-tapping its row would
-        // not reload it (the selection doesn't change), so hand MissionDetail a null record: its
-        // empty state says so and its "Try again" reloads the selected mission.
+        // not reload it (the selection doesn't change), so say so and offer to load it again.
         if (view === "missions" && selectedMissionLoadFailed) {
-            return (
-                <MissionDetail
-                    detail={null}
-                    client={client}
-                    onOpenItem={(num) => client.openTrackerItem(num)}
-                    onBack={backFromMission}
-                />
-            );
+            return <MissionLoadFailed client={client} onBack={backFromMission} />;
         }
         // The latest briefing, opened in full from its card at the top of the Projects dashboard.
         const openBriefing = state.briefing?.latest?.briefing;
