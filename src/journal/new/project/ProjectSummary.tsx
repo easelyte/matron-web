@@ -232,7 +232,7 @@ export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
                                     type="button"
                                     onClick={() => onOpenSection?.("missions")}
                                 >
-                                    All missions
+                                    All missions <ChevronRightIcon aria-hidden="true" />
                                 </button>
                             )}
                         </section>

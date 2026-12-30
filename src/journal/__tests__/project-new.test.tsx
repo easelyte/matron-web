@@ -659,7 +659,7 @@ describe("project summary", () => {
             "Waiting for a reply",
             "Idle",
         ]);
-        click(byText("button", "All missions"));
+        click(byText("button", "All missions "));
         expect(onOpenSection).toHaveBeenCalledWith("missions");
         detail.missions = [detail.missions.find((row) => row.activity === "quiet")!];
         render({ detail });

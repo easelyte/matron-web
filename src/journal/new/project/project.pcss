@@ -487,13 +487,13 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
 }
 
-[data-look="new"] .mn_PjDone .mn_BriefMore {
+[data-look="new"] :is(.mn_PjNow, .mn_PjDone, .mn_PjDecisions) .mn_BriefMore {
     display: inline-flex;
     align-items: center;
     color: var(--matron-accent-fill);
 }
 
-[data-look="new"] .mn_PjDone .mn_BriefMore svg {
+[data-look="new"] :is(.mn_PjNow, .mn_PjDone) .mn_BriefMore svg {
     width: var(--matron-type-body);
     height: var(--matron-type-body);
 }
@@ -562,4 +562,8 @@ Please see LICENSE files in the repository root for full details.
         height: var(--matron-height-glass);
         translate: 0 -50%;
     }
+}
+
+[data-look="new"] .mn_ProjectHost .mn_PageHead .mn_PillButton {
+    gap: var(--matron-space-2);
 }
