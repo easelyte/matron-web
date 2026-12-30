@@ -177,7 +177,8 @@ function NewChatDefaults({
     );
 
     useEffect(() => client.showDefaults(), [client]);
-    const fresh = useNewSettings();
+    const newSettings = useNewSettings();
+    const fresh = process.env.MATRON_FIXTURES === "false" || newSettings;
 
     const value = defaults?.value;
     return (
@@ -517,7 +518,8 @@ function CoordinatorSettings({
     const [saveError, setSaveError] = useState<string>();
     // The new Settings look sets the approval-key notes apart from the rows around them, and names
     // the conversation row as the design does.
-    const fresh = useNewSettings();
+    const newSettings = useNewSettings();
+    const fresh = process.env.MATRON_FIXTURES === "false" || newSettings;
     const note = `mj_SettingsSheet_help mj_SettingsSheet_lockNote${fresh ? " mn_SetNote" : ""}`;
 
     useEffect(() => {
@@ -848,7 +850,8 @@ function DesktopNotifications({ client }: { client: MatronJournalClient }): Reac
     const notifier = notificationsFor(client);
     const state = useSyncExternalStore(notifier.subscribe, notifier.getSnapshot);
     const blocked = state.permission === "unsupported" || state.permission === "denied";
-    const fresh = useNewSettings();
+    const newSettings = useNewSettings();
+    const fresh = process.env.MATRON_FIXTURES === "false" || newSettings;
     const desktop = (
         <>
             <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
@@ -948,7 +951,7 @@ function NotifySettingsRows({
     const { view, error, now } = useSyncExternalStore(notifier.subscribeSettings, notifier.getSettingsSnapshot);
     const conversations = useSyncExternalStore(client.subscribe, () => client.getSnapshot().conversations);
     const peopleChats = useSyncExternalStore(client.subscribe, () => client.getSnapshot().peopleChatEnabled);
-    const fresh = desktop !== undefined;
+    const fresh = process.env.MATRON_FIXTURES === "false" || desktop !== undefined;
     // On opening as well as on every connect: a change missed while the socket was down is caught here.
     useEffect(() => {
         void notifier.refreshSettings();
@@ -1390,7 +1393,7 @@ export function SettingsSheet({
     const connectionLabel =
         connection === "online" ? "Connected" : connection === "connecting" ? "Connecting…" : "Offline";
 
-    const fresh = settingsLook === "new";
+    const fresh = process.env.MATRON_FIXTURES === "false" || settingsLook === "new";
     const accountRows: ReadonlyArray<[string, React.ReactNode]> = [
         ["User", session?.username ?? "Signed out"],
         ["Server", session?.serverUrl ? (fullscreen ? new URL(session.serverUrl).host : session.serverUrl) : "—"],

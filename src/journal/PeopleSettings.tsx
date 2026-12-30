@@ -514,7 +514,8 @@ export function PeopleSettings({
     const mounted = useMounted();
     const loadSeq = useRef(0);
     // Settings → People takes the Settings look; its sheets open in the same look.
-    const look = useLook("settings");
+    const settingsLook = useLook("settings");
+    const look = process.env.MATRON_FIXTURES === "false" ? "new" : settingsLook;
 
     const refresh = useCallback(async (): Promise<void> => {
         const seq = ++loadSeq.current;

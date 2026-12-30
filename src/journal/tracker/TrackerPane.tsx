@@ -47,6 +47,9 @@ import { ProjectsDashboard } from "./ProjectsDashboard";
 import { SearchPage } from "./SearchPage";
 import "./tracker-pane.pcss";
 
+// The look switch in tests and fixtures can still show the old pages; the released app never does.
+if (process.env.MATRON_FIXTURES !== "false") require("./old-pages.pcss");
+
 // The client loads the feed helpers through the same deferred entry as the project page.
 export { appendFeedPage, kindsWithMore } from "./projectActivity";
 

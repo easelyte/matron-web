@@ -89,7 +89,7 @@
         [".mj_ProjectNeedsYou / border-color", "rgb(255 59 48 / 0.25)", "The project card belongs to the current Projects screen."],
         [".mj_ProjectNeedsYou / background", "rgb(255 59 48 / 0.06)", "The project card belongs to the current Projects screen."]
     ],
-    "src/journal/tracker/projects.pcss": [
+    "src/journal/tracker/old-pages.pcss": [
         [".mj_ProjectCard / border", "rgb(128 128 128 / 0.12)", "The project card belongs to the current Projects screen."],
         [".mj_ProjectCard:hover / border-color", "rgb(128 128 128 / 0.24)", "The project card belongs to the current Projects screen."],
         [".mj_NeedsYouPill / background", "#d70015", "The pill belongs to the current Projects screen."],
