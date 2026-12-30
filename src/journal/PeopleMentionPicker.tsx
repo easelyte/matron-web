@@ -6,12 +6,20 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React, { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { completePeopleMentions, editMentions, mentionQuery, sameApostrophes } from "./people-mentions";
+import { completePeopleMentions, editMentions, mentionQuery, namesPerson, sameApostrophes } from "./people-mentions";
 import { agentName, checkPeopleChatText, peerOf, sessionDrafts } from "./people-chat-model";
+import { capitalised, ownAgentName, ownAgentReady } from "./people-chat-to";
+import { CloseIcon } from "./icons";
 import { Portrait } from "./people-portrait";
 import type { MatronJournalClient } from "./client";
-import { readPeopleMentions, rememberPeopleMentions, writePeopleMentions } from "./people-mention-drafts";
-import type { PendingMessage, PeopleChat, PeopleMention } from "./types";
+import {
+    type DraftRecipient,
+    readDraftRecipient,
+    readPeopleMentions,
+    rememberPeopleMentions,
+    writePeopleMentions,
+} from "./people-mention-drafts";
+import type { MessageTo, PendingMessage, PeopleChat, PeopleMention } from "./types";
 
 export interface MentionPickerHandle {
     keyDown(event: React.KeyboardEvent<HTMLTextAreaElement>): boolean;
@@ -21,11 +29,23 @@ export interface MentionPickerHandle {
     sent(): void;
 }
 
-export interface MentionPickerProps {
+/** Who the next message is for. Absent on a journal where every message is for the other person. */
+export interface PeopleRecipient {
+    to: MessageTo;
+    change: (to: MessageTo) => void;
+    /** Called by a tap on a message; `undo` takes that back when the tap began a text selection. */
+    reply: React.RefObject<((undo?: boolean) => void) | null>;
+}
+
+export interface PeoplePickerProps {
     chat: PeopleChat;
-    client: MatronJournalClient;
     disabled: boolean;
     refused?: PendingMessage;
+    recipient?: PeopleRecipient;
+}
+
+export interface MentionPickerProps extends PeoplePickerProps {
+    client: MatronJournalClient;
     sending: React.RefObject<Set<string>>;
     body: string;
     textarea: React.RefObject<HTMLTextAreaElement | null>;
@@ -33,11 +53,14 @@ export interface MentionPickerProps {
     ref: React.Ref<MentionPickerHandle>;
 }
 
+const rank = (option: { kind: string; mine: boolean }): number => (option.mine ? 0 : option.kind === "person" ? 1 : 2);
+
 export function PeopleMentionPicker({
     chat,
     client,
     disabled,
     refused,
+    recipient,
     sending,
     body,
     textarea,
@@ -58,6 +81,10 @@ export function PeopleMentionPicker({
     const peer = peerOf(chat).name;
     const unavailable = "Your agent can't join right now: none of your computers can run it.";
     const waiting = `Your agent can join once ${peer} opens the chat.`;
+    const own = ownAgentName(chat);
+    const ready = ownAgentReady(chat);
+    const saved = useRef<DraftRecipient>({ base: "peer" });
+    const beforeTap = useRef<MessageTo>(undefined);
     const options = [
         ...[...chat.agents]
             .sort((a, b) => Number(b.mine) - Number(a.mine))
@@ -66,7 +93,12 @@ export function PeopleMentionPicker({
                 ref: agent.ref,
                 name: agentName(agent),
                 mine: agent.mine,
-                blocked: !agent.mine || agent.state === "removed" || chat.state !== "open",
+                blocked:
+                    !agent.mine ||
+                    agent.state === "removed" ||
+                    chat.state !== "open" ||
+                    // With nobody to pick, the box stays on the other person.
+                    !!(recipient && !ready),
                 reason: !agent.mine
                     ? `only ${peer} can ask it`
                     : chat.state !== "open"
@@ -76,14 +108,42 @@ export function PeopleMentionPicker({
                         : undefined,
             })),
         { kind: "person" as const, ref: "peer", name: peer, mine: false, blocked: false, reason: undefined },
-    ].filter(
-        (option) =>
-            !query?.text ||
-            sameApostrophes(option.name).toLowerCase().includes(sameApostrophes(query.text).toLowerCase()),
-    );
+    ]
+        .filter(
+            (option) =>
+                !query?.text ||
+                sameApostrophes(option.name).toLowerCase().includes(sameApostrophes(query.text).toLowerCase()),
+        )
+        // The two that can be picked come before the other person's agent.
+        .sort((a, b) => (recipient ? rank(a) - rank(b) : 0));
     const enabled = options.filter((option) => !option.blocked);
     const current = active === undefined ? (options[0]?.blocked ? undefined : enabled[0]) : enabled[active];
     const visible = Boolean(!disabled && query && (options.length || (!chat.agents.length && chat.state !== "open")));
+
+    const named = (text: string): boolean =>
+        namesPerson(text, peer, [...chat.agents.map(agentName), `${peer}'s agent`]);
+
+    /** Works out who the text in the box is for, and says so on the line above it. */
+    function settle(text: string): void {
+        if (!recipient) return;
+        const { current } = saved;
+        if (!text) {
+            current.base = ready ? "own" : "peer";
+            if (current.pick === "own") current.pick = undefined;
+        }
+        recipient.change(current.pick ?? (current.base === "own" && named(text) ? "peer" : current.base));
+    }
+
+    function save(text: string): void {
+        if (session)
+            writePeopleMentions(session, convoId, text, draft.current.mentions, recipient && { ...saved.current });
+    }
+
+    function choose(pick: MessageTo | undefined): void {
+        saved.current.pick = pick;
+        settle(body);
+        save(body);
+    }
 
     function select(option: (typeof options)[number]): void {
         const input = textarea.current;
@@ -96,7 +156,8 @@ export function PeopleMentionPicker({
         const spans = editMentions(body, next, draft.current.mentions, [query.start, end]);
         spans.push({ kind: option.kind, ref: option.ref, start: query.start, len: text.length });
         draft.current = { body: next, mentions: spans };
-        if (session) writePeopleMentions(session, convoId, next, spans);
+        if (recipient) saved.current.pick = option.kind === "person" ? "peer" : "own";
+        save(next);
         nextCaret.current = query.start + text.length + 1;
         setQuery(undefined);
         change(next);
@@ -105,24 +166,28 @@ export function PeopleMentionPicker({
     useLayoutEffect(() => {
         if (draft.current.body !== body) {
             draft.current = { body, mentions: session ? readPeopleMentions(session, convoId, body) : [] };
+            if (session && body) saved.current = readDraftRecipient(session, convoId);
             setQuery(undefined);
         }
+        settle(body);
         const caret = nextCaret.current;
         if (caret !== undefined) {
             nextCaret.current = undefined;
             textarea.current?.focus();
             textarea.current?.setSelectionRange(caret, caret);
         }
-    }, [body, convoId, session, textarea]);
+    }, [body, convoId, session, textarea, ready, !recipient]);
 
     useEffect(() => {
         if (!session || !refused || body || sending.current.has(convoId)) return;
         const drafts = sessionDrafts(session);
-        const saved = drafts.read(convoId);
-        if (!saved.ok || saved.text) return;
-        const mentions = refused.mentions ?? [];
-        draft.current = { body: refused.body, mentions };
-        writePeopleMentions(session, convoId, refused.body, mentions);
+        const unsent = drafts.read(convoId);
+        if (!unsent.ok || unsent.text) return;
+        draft.current = { body: refused.body, mentions: refused.mentions ?? [] };
+        // The box says what it said when this was sent.
+        const { to = "peer" } = refused;
+        saved.current = { base: to, pick: to === "own" && named(refused.body) ? to : undefined };
+        save(refused.body);
         change(refused.body);
         drafts.persist(convoId);
         setError(refused.errorMessage);
@@ -174,7 +239,8 @@ export function PeopleMentionPicker({
             const mentions = editMentions(draft.current.body, next, draft.current.mentions, selection.current);
             selection.current = undefined;
             draft.current = { body: next, mentions };
-            if (session) writePeopleMentions(session, convoId, next, mentions);
+            settle(next);
+            save(next);
             setActive(undefined);
             setQuery(mentionQuery(next, textarea.current?.selectionStart ?? next.length, mentions));
         },
@@ -184,7 +250,9 @@ export function PeopleMentionPicker({
             if (error) return false;
             const explicit = draft.current.body === text ? draft.current.mentions : [];
             const mentions = completePeopleMentions(text, explicit, agent);
-            const ok = await client.sendMessage(text, convoId, ...(mentions.length ? ([mentions] as const) : []));
+            const ok = await (recipient
+                ? client.sendMessage(text, convoId, mentions, recipient.to)
+                : client.sendMessage(text, convoId, ...(mentions.length ? ([mentions] as const) : [])));
             if (ok && session) rememberPeopleMentions(session, convoId, text.trim(), mentions);
             if (!ok) setError("Couldn't send the message. Try again when you're connected.");
             return ok;
@@ -198,7 +266,10 @@ export function PeopleMentionPicker({
         },
         sent() {
             if (!session) return;
-            if (!sessionDrafts(session).read(convoId).text) writePeopleMentions(session, convoId, "", []);
+            if (sessionDrafts(session).read(convoId).text) return;
+            writePeopleMentions(session, convoId, "", []);
+            saved.current.pick = undefined;
+            settle("");
         },
         keyDown(event) {
             if (!visible) return false;
@@ -229,16 +300,45 @@ export function PeopleMentionPicker({
         },
     }));
 
+    useImperativeHandle(recipient?.reply, () => (undo) => {
+        if (undo) return choose(beforeTap.current);
+        beforeTap.current = saved.current.pick;
+        choose("peer");
+        textarea.current?.focus();
+    });
+
     return (
         <>
             {error && (
                 <div className="mj_ConnectionError" role="alert">
-                    {error}
+                    {capitalised(error)}
+                </div>
+            )}
+            {recipient && (
+                <div className="mj_PeopleRecipient">
+                    <span role="status" dir="auto">
+                        To {recipient.to === "own" ? own : peer}
+                    </span>
+                    {(ready || recipient.to === "own") && (
+                        <button
+                            type="button"
+                            aria-label={recipient.to === "own" ? undefined : `Back to ${own}`}
+                            // The keyboard stays up while the box has the focus.
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => {
+                                if (recipient.to === "peer") return choose("own");
+                                choose("peer");
+                                textarea.current?.focus();
+                            }}
+                        >
+                            {recipient.to === "own" ? `Talk to ${peer}` : <CloseIcon />}
+                        </button>
+                    )}
                 </div>
             )}
             {visible && (
                 <div className="mj_PeoplePicker">
-                    <div className="mj_PeopleSectionHeading">Ask an agent</div>
+                    <div className="mj_PeopleSectionHeading">{recipient ? "Send to" : "Ask an agent"}</div>
                     <div role="listbox" aria-label="Mentions" id={id}>
                         {!chat.agents.length && chat.state !== "open" && <div role="status">{waiting}</div>}
                         {options.map((option, index) => (
@@ -261,7 +361,13 @@ export function PeopleMentionPicker({
                                     <strong dir="auto">{option.name}</strong>
                                     <small>
                                         {option.reason ??
-                                            (option.mine ? "your agent · answers this message" : "Person")}
+                                            (recipient
+                                                ? option.mine
+                                                    ? "your agent"
+                                                    : "gets a notification"
+                                                : option.mine
+                                                  ? "your agent · answers this message"
+                                                  : "Person")}
                                     </small>
                                 </span>
                             </div>

@@ -5,7 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { completePeopleMentions, editMentions, messageMentions, mentionQuery, trimMentions } from "../people-mentions";
+import {
+    completePeopleMentions,
+    editMentions,
+    messageMentions,
+    mentionQuery,
+    namesPerson,
+    trimMentions,
+} from "../people-mentions";
 import type { PeopleMention } from "../types";
 
 const agent: PeopleMention = { kind: "agent", ref: "pa_test", start: 3, len: 5 };
@@ -68,4 +75,14 @@ test("recognizes a mention after punctuation and excludes an address in a mail l
     expect(completePeopleMentions("Ask:@Opus mailto:@Opus", [], { ref: "pa_test", name: "Opus" })).toEqual([
         { kind: "agent", ref: "pa_test", start: 4, len: 5 },
     ]);
+});
+
+test("a person is called by their full name after @, and their agent is not them", () => {
+    const calls = (text: string) => namesPerson(text, "Priya", ["Claude", "Priya's agent"]);
+    for (const text of ["@Priya", "hi @priya, look", "@Priya's right", "@Priya’s agent and @Priya"])
+        expect([text, calls(text)]).toEqual([text, true]);
+    for (const text of ["Priya", "@Pri", "@Priyanka", "sam@priya", "@Priya's agent", "@priya’s agent, hi", "@Claude"])
+        expect([text, calls(text)]).toEqual([text, false]);
+    expect(namesPerson("@Priya Shah hi", "Priya Shah", [])).toBe(true);
+    expect(namesPerson("@Priya hi", "Priya Shah", [])).toBe(false);
 });

@@ -8357,7 +8357,7 @@ function Timeline({
             const fold = item.kind === "event" && people?.folds(item.event);
             const last = out.at(-1);
             const newDay = !previous || !sameCalendarDay(item.timestamp, previous.timestamp);
-            if (fold && !newDay && last?.kind === "quietFold") {
+            if (fold && !newDay && last?.kind === "quietFold" && fold === people?.folds(last.events[0])) {
                 last.events.push(item.event);
                 return;
             }
@@ -9273,15 +9273,11 @@ function Timeline({
                         }
                         if (row.kind === "quietFold") {
                             if (people)
-                                return (
-                                    <people.Updates
-                                        key={row.key}
-                                        events={row.events}
-                                        expanded={
-                                            displayMode === "developer" ||
-                                            row.events.some((event) => event.seq === focusTarget?.seq)
-                                        }
-                                    />
+                                return people.fold(
+                                    row.events,
+                                    row.key,
+                                    displayMode === "developer" ||
+                                        row.events.some((event) => event.seq === focusTarget?.seq),
                                 );
                             return (
                                 chatsSkin && (
@@ -10003,11 +9999,9 @@ function Composer({
                     )}
                 {people && (
                     <people.Picker
+                        {...people.picker}
                         ref={mentionPicker}
-                        chat={people.chat}
                         client={client}
-                        disabled={!!people.disabledReason || !state.peopleChatEnabled}
-                        refused={people.refused}
                         sending={sendingConvos}
                         body={body}
                         textarea={textarea}

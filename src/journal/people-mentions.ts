@@ -91,16 +91,9 @@ export function mentionQuery(
 // Phone keyboards type a curly apostrophe where names have a straight one.
 export const sameApostrophes = (text: string): string => text.replace(/’/g, "'");
 
-export function completePeopleMentions(
-    text: string,
-    mentions: PeopleMention[],
-    agent: { name: string; ref: string } | undefined,
-): PeopleMention[] {
-    const body = text.trim();
-    const explicit = trimMentions(text, mentions);
-    if (!agent?.name || explicit.length === 8) return explicit;
-
-    const name = agent.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['’]/g, "['’]");
+/** Every whole `@name` typed in `body`, outside links and addresses. */
+function typedNames(body: string, fullName: string): RegExpExecArray[] {
+    const name = fullName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['’]/g, "['’]");
     const pattern = new RegExp(
         `(?<![\\p{L}\\p{M}\\p{N}_@./%+~#&?=-])@${name}(?![\\p{L}\\p{M}\\p{N}_@/]|[.+-][\\p{L}\\p{M}\\p{N}])`,
         "giu",
@@ -110,15 +103,39 @@ export function completePeopleMentions(
             /!?\[[^\]\n]*\]\([^\n)]*\)|(?:\b[a-z][a-z\d+.-]*:\/\/|\b(?:https?|ftp|mailto|tel|sms|matron|file|data):|\bwww\.)[^\s<>]+/giu,
         ),
     ];
+    return [...body.matchAll(pattern)].filter(
+        ({ index, 0: text }) =>
+            !links.some((link) => link.index < index + text.length && index < link.index + link[0].length),
+    );
+}
+
+/** Whether the text calls the other person by their full name after @. "@Priya's agent" is not Priya. */
+export function namesPerson(body: string, name: string, agents: readonly string[]): boolean {
+    // Runs on every keystroke; most messages have no @.
+    if (!name || !body.includes("@")) return false;
+    const plain = (text: string): string => sameApostrophes(text).toLowerCase();
+    return typedNames(body, name).some(
+        ({ index }) =>
+            !agents.some(
+                (agent) => agent.length > name.length && plain(body.slice(index + 1)).startsWith(plain(agent)),
+            ),
+    );
+}
+
+export function completePeopleMentions(
+    text: string,
+    mentions: PeopleMention[],
+    agent: { name: string; ref: string } | undefined,
+): PeopleMention[] {
+    const body = text.trim();
+    const explicit = trimMentions(text, mentions);
+    if (!agent?.name || explicit.length === 8) return explicit;
+
     const inferred: PeopleMention[] = [];
-    for (const match of body.matchAll(pattern)) {
+    for (const match of typedNames(body, agent.name)) {
         const start = match.index;
         const len = match[0].length;
-        if (
-            explicit.some((span) => span.start < start + len && start < span.start + span.len) ||
-            links.some((link) => link.index < start + len && start < link.index + link[0].length)
-        )
-            continue;
+        if (explicit.some((span) => span.start < start + len && start < span.start + span.len)) continue;
         inferred.push({ kind: "agent", ref: agent.ref, start, len });
         if (explicit.length + inferred.length === 8) break;
     }

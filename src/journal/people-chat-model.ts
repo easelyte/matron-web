@@ -18,29 +18,12 @@ export function peerOf(chat: PeopleChat): { name: string; address?: string } {
     return chat.people.find((person) => !person.me) ?? { name: "The other person" };
 }
 
-export function readersLine(chat: PeopleChat): string {
-    const peer = peerOf(chat).name;
-    if (chat.state === "invited")
-        return `Only you and ${peer} can read this chat. Your agent stays out unless you ask it.`;
-    if (chat.state === "waiting" || chat.state === "not_delivered")
-        return `Only you can read your new messages until ${peer} opens the chat.`;
-    return `Only you and ${peer} can read this chat. Your agents read it only when you ask.`;
-}
-
 export function noticeKind(event: JournalEvent): string | undefined {
     if (event.sender !== "journal") return;
     const notice = event.payload.notice;
     if (typeof notice === "string") return notice;
     const kind = (notice as { kind?: unknown } | null)?.kind;
     return typeof kind === "string" ? kind : undefined;
-}
-
-export function foldsNotice(event: JournalEvent): boolean {
-    return (
-        event.sender === "journal" &&
-        event.type === "text" &&
-        (event.payload.notice as { weight?: unknown } | null)?.weight === "fold"
-    );
 }
 
 export function peerServer(chat: PeopleChat): string | undefined {

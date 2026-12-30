@@ -1,0 +1,431 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { MatronApp } from "../components";
+import { MatronJournalClient } from "../client";
+import type { ClientState, Conversation, JournalEvent, PeopleChat, PendingMessage } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const claude = { ref: "pa_mine", name: "Claude", label: "Your agent", mine: true, state: "active" };
+const theirs = { ref: "r:pa_peer", name: "Priya's agent", mine: false };
+const chat: PeopleChat = {
+    id: "pr_test",
+    convo_id: "chat",
+    state: "open",
+    role: "starter",
+    updated_at: 1,
+    people: [
+        { name: "Sam", me: true },
+        { name: "Priya", me: false },
+    ],
+    agents: [claude, theirs],
+};
+const row: Conversation = {
+    id: "chat",
+    title: "Priya",
+    unread_count: 0,
+    snippet: "",
+    session_state: "done",
+    created_at: 1,
+    last_seq: 1,
+    read_up_to_seq: 1,
+    chat_kind: "people",
+    people_chat: chat,
+};
+const session = { serverUrl: "https://to.test", token: "test", username: "Sam", userId: 1, deviceId: 1 };
+const now = Date.parse("2026-06-10T12:00:00Z");
+const fold = { to: "own", notice: { kind: "chat.own_agent", weight: "fold" } };
+
+function event(
+    seq: number,
+    sender: string,
+    body: string,
+    payload: JournalEvent["payload"] = {},
+    ts = now,
+): JournalEvent {
+    return { seq, ts, convo_id: row.id, type: "text", sender, payload: { body, ...payload } };
+}
+
+let close: (() => Promise<void>) | undefined;
+beforeEach(() => localStorage.clear());
+afterEach(async () => {
+    await close?.();
+    close = undefined;
+    getSelection()?.removeAllRanges();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+});
+
+async function open(overrides: Partial<ClientState> = {}, people: Partial<PeopleChat> = {}) {
+    await close?.();
+    const node = document.createElement("div");
+    document.body.append(node);
+    const root = createRoot(node);
+    const client = new MatronJournalClient();
+    const internal = client as unknown as { state: ClientState; patch(patch: Partial<ClientState>): void };
+    const other: Conversation = { ...row, id: "other", people_chat: undefined, chat_kind: undefined };
+    internal.state = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        connection: "online",
+        peopleChatEnabled: true,
+        peopleChatTo: true,
+        conversations: [{ ...row, people_chat: { ...chat, ...people } }, other],
+        selectedConversationId: row.id,
+        session: { ...session },
+        ...overrides,
+    };
+    const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
+    await act(async () => root.render(<MatronApp client={client} />));
+    await act(async () => undefined);
+    close = async () => {
+        await act(async () => root.unmount());
+        node.remove();
+    };
+    const box = () => node.querySelector<HTMLTextAreaElement>("textarea")!;
+    const button = (name: string) =>
+        [...node.querySelectorAll<HTMLButtonElement>("button")].find(
+            (item) => (item.getAttribute("aria-label") ?? item.textContent) === name,
+        );
+    return {
+        node,
+        send,
+        box,
+        button,
+        patch: (patch: Partial<ClientState>) => act(async () => internal.patch(patch)),
+        people: (next: Partial<PeopleChat>) =>
+            act(async () => internal.patch({ conversations: [{ ...row, people_chat: { ...chat, ...next } }, other] })),
+        line: () => node.querySelector(".mj_PeopleRecipient")?.textContent,
+        press: (name: string) => act(async () => button(name)!.click()),
+        key: (key: string) =>
+            act(async () =>
+                box().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })),
+            ),
+        type: (text: string) =>
+            act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box(), text);
+                box().setSelectionRange(text.length, text.length);
+                box().dispatchEvent(new Event("input", { bubbles: true }));
+            }),
+        bubble: (seq: number) => node.querySelector<HTMLElement>(`[data-event-id="${seq}"] .mj_EventTile_content`)!,
+    };
+}
+
+const toClaude = "To ClaudeTalk to Priya";
+const toPriya = "To Priya";
+
+test("a message goes to the own agent, or to the other person for one message", async () => {
+    const screen = await open();
+    expect(screen.line()).toBe(toClaude);
+    expect(screen.box().placeholder).toBe("Message Claude…");
+    expect(screen.box().getAttribute("aria-label")).toBe("Message Claude");
+    await screen.type("which song?");
+    await screen.key("Enter");
+    expect(screen.send).toHaveBeenLastCalledWith("which song?", row.id, [], "own");
+
+    await screen.press("Talk to Priya");
+    expect(screen.line()).toBe(toPriya);
+    expect(screen.box().placeholder).toBe("Message Priya…");
+    expect(document.activeElement).toBe(screen.box());
+    await screen.press("Back to Claude");
+    expect(screen.line()).toBe(toClaude);
+    await screen.press("Talk to Priya");
+    await screen.type("hello");
+    await screen.key("Enter");
+    expect(screen.send).toHaveBeenLastCalledWith("hello", row.id, [], "peer");
+    expect(screen.box().value).toBe("");
+    expect(screen.line()).toBe(toClaude);
+});
+
+test("an agent with no name is called your agent", async () => {
+    const screen = await open({}, { agents: [{ ...claude, name: undefined }, theirs] });
+    expect(screen.line()).toBe("To your agentTalk to Priya");
+    expect(screen.box().placeholder).toBe("Message your agent…");
+});
+
+test("a failed send keeps the choice and the text", async () => {
+    const screen = await open();
+    screen.send.mockResolvedValueOnce(false);
+    await screen.press("Talk to Priya");
+    await screen.type("hello");
+    await screen.key("Enter");
+    expect(screen.node.textContent).toContain("Couldn't send the message.");
+    expect([screen.line(), screen.box().value]).toEqual([toPriya, "hello"]);
+});
+
+test.each([
+    ["own", "hi Claude", toClaude],
+    ["peer", "hi there", toPriya],
+    // Sent to the agent although it names Priya: × had been used.
+    ["own", "tell me about @Priya", toClaude],
+    // Sent before the journal took `to`.
+    [undefined, "hi there", toPriya],
+] as const)("a refused message (%s) comes back addressed as it was sent", async (to, body, line) => {
+    const screen = await open();
+    jest.spyOn(MatronJournalClient.prototype, "dismissAttachment").mockResolvedValue(undefined);
+    const refused: PendingMessage = {
+        localId: "refused",
+        convoId: row.id,
+        body,
+        createdAt: 1,
+        peopleDeviceId: 1,
+        errorMessage: "your agent can't join this chat right now. Tap Talk to Priya to write to Priya",
+        to,
+    };
+    await screen.patch({ pendingMessages: [refused] });
+    expect([screen.line(), screen.box().value]).toEqual([line, body]);
+    expect(screen.node.querySelector(".mj_ConnectionError")?.textContent).toMatch(/^Your agent can't join/);
+});
+
+test("the choice is kept with the draft across chats and a reload", async () => {
+    const first = await open();
+    await first.press("Talk to Priya");
+    await first.type("half a mess");
+    await first.patch({ selectedConversationId: "other" });
+    await first.patch({ selectedConversationId: row.id });
+    expect([first.line(), first.box().value]).toEqual([toPriya, "half a mess"]);
+    const second = await open();
+    expect([second.line(), second.box().value]).toEqual([toPriya, "half a mess"]);
+    await second.press("Back to Claude");
+    const third = await open();
+    expect([third.line(), third.box().value]).toEqual([toClaude, "half a mess"]);
+});
+
+test("a draft written when every message was for the other person still is", async () => {
+    const before = await open({ peopleChatTo: false });
+    await before.type("half a message");
+    const after = await open();
+    expect([after.line(), after.box().value]).toEqual([toPriya, "half a message"]);
+});
+
+test("typing the other person's full name after @ switches the line, their agent's name does not", async () => {
+    const screen = await open();
+    await screen.type("ask @Pri");
+    expect(screen.line()).toBe(toClaude);
+    await screen.type("ask @Priya");
+    expect(screen.line()).toBe(toPriya);
+    await screen.type("ask @Priya's agent");
+    expect(screen.line()).toBe(toClaude);
+    await screen.type("@Priya hi");
+    await screen.key("Enter");
+    expect(screen.send).toHaveBeenLastCalledWith("@Priya hi", row.id, [], "peer");
+});
+
+test("× wins over the typed name until the box is empty", async () => {
+    const screen = await open();
+    await screen.type("@Priya");
+    await screen.press("Back to Claude");
+    expect(screen.line()).toBe(toClaude);
+    await screen.type("@Priya likes blue");
+    expect(screen.line()).toBe(toClaude);
+    await screen.type("");
+    await screen.type("@Priya");
+    expect(screen.line()).toBe(toPriya);
+});
+
+test("the @ list says who it sends to, and picking someone switches the line", async () => {
+    const screen = await open();
+    await screen.type("@");
+    expect(screen.node.querySelector(".mj_PeoplePicker .mj_PeopleSectionHeading")?.textContent).toBe("Send to");
+    const rows = [...screen.node.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(rows.map((item) => item.querySelector(".mj_PeopleIdentity")?.textContent)).toEqual([
+        "Claudeyour agent",
+        "Priyagets a notification",
+        "Priya's agentonly Priya can ask it",
+    ]);
+    expect(rows.map((item) => item.getAttribute("aria-disabled"))).toEqual(["false", "false", "true"]);
+    await act(async () => rows[1].click());
+    expect([screen.line(), screen.box().value]).toEqual([toPriya, "@Priya "]);
+    await screen.type("@Priya @");
+    await act(async () => screen.node.querySelector<HTMLElement>('[role="option"]')!.click());
+    expect([screen.line(), screen.box().value]).toEqual([toClaude, "@Priya @Claude "]);
+});
+
+test("without an agent that can answer, the box is for the other person and offers nothing else", async () => {
+    for (const people of [
+        { agents: [theirs] },
+        { agents: [{ ...claude, state: "idle" }, theirs] },
+        { state: "waiting" as const },
+        { state: "invited" as const },
+    ]) {
+        const screen = await open({}, people);
+        expect(screen.line()).toBe(toPriya);
+        expect(screen.button("Back to Claude")).toBeUndefined();
+        await screen.type("hello");
+        await screen.key("Enter");
+        expect(screen.send).toHaveBeenLastCalledWith("hello", row.id, [], "peer");
+        expect(screen.line()).toBe(toPriya);
+    }
+    const ended = await open({}, { state: "ended" });
+    expect(ended.line()).toBeUndefined();
+});
+
+test("a chat or an agent coming or going never readdresses a half-written message", async () => {
+    const waiting = await open({}, { state: "waiting" });
+    await waiting.type("for Priya");
+    await waiting.people({ state: "open" });
+    expect(waiting.line()).toBe(toPriya);
+    expect(waiting.button("Back to Claude")).toBeDefined();
+    await waiting.type("");
+    expect(waiting.line()).toBe(toClaude);
+
+    await waiting.type("for Claude");
+    await waiting.people({ agents: [{ ...claude, state: "idle" }, theirs] });
+    expect(waiting.line()).toBe("To your agentTalk to Priya");
+    await waiting.press("Talk to Priya");
+    expect(waiting.line()).toBe(toPriya);
+});
+
+const messages = [
+    event(1, "person:Priya", "from Priya", { via: "user", to: "peer" }),
+    event(2, "person:Priya", "@Sam Priya asks", { via: "agent", agent: { ref: theirs.ref }, to: "peer" }),
+    event(3, "agent:chat", "from Claude", { agent_ref: claude.ref, to: "own" }),
+    event(4, "user:Sam", "to Priya", { to: "peer" }),
+];
+
+test("tapping what the other person or their agent wrote to the reader answers them", async () => {
+    const screen = await open({ events: messages });
+    for (const seq of [1, 2]) {
+        await act(async () => screen.bubble(seq).click());
+        expect(screen.line()).toBe(toPriya);
+        expect(document.activeElement).toBe(screen.box());
+        await screen.press("Back to Claude");
+    }
+    for (const seq of [3, 4]) {
+        await act(async () => screen.bubble(seq).click());
+        expect(screen.line()).toBe(toClaude);
+    }
+    const replies = [...screen.node.querySelectorAll<HTMLButtonElement>(".mj_PeopleReply")];
+    expect(replies.map((item) => item.textContent)).toEqual(["Reply to Priya", "Reply to Priya"]);
+    await act(async () => replies[1].click());
+    expect(screen.line()).toBe(toPriya);
+});
+
+test("selecting text or following a link is not a reply", async () => {
+    const screen = await open({ events: messages });
+    const bubble = screen.bubble(1);
+    const press = () => act(async () => bubble.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    const click = (detail = 1, target: Element = bubble) =>
+        act(async () => target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })));
+    const select = () => getSelection()!.selectAllChildren(bubble);
+
+    // A drag ends with a click.
+    await press();
+    select();
+    await click();
+    expect(screen.line()).toBe(toClaude);
+    // The next press lets go of the selection.
+    await press();
+    getSelection()!.removeAllRanges();
+    await click();
+    expect(screen.line()).toBe(toClaude);
+    // A double click selects a word, and takes back the reply its first click began.
+    await press();
+    await click();
+    expect(screen.line()).toBe(toPriya);
+    await press();
+    select();
+    await click(2);
+    expect(screen.line()).toBe(toClaude);
+    getSelection()!.removeAllRanges();
+
+    const link = bubble.appendChild(document.createElement("a"));
+    await press();
+    await click(1, link);
+    expect(screen.line()).toBe(toClaude);
+});
+
+test("the other person's talk with their agent folds by day and apart from the journal's updates", async () => {
+    const update = { notice: { kind: "chat.delivered", weight: "fold" } };
+    const screen = await open({
+        events: [
+            event(1, "person:Priya", "yesterday's", { via: "user", ...fold }, now - 86_400_000),
+            event(2, "person:Priya", "first", { via: "user", ...fold }),
+            event(3, "person:Priya", "second", { via: "agent", agent: { ref: theirs.ref }, ...fold }),
+            event(4, "journal", "Messages delivered.", update),
+            event(5, "person:Priya", "third", { via: "user", ...fold }),
+            event(6, "person:Priya", "for you", { via: "agent", agent: { ref: theirs.ref }, to: "peer" }),
+        ],
+    });
+    const folds = [...screen.node.querySelectorAll("details")];
+    expect(folds.map((item) => item.querySelector("summary strong")?.textContent)).toEqual([
+        "Priya and their agent · 1 message",
+        "Priya and their agent · 2 messages",
+        "1 update",
+        "Priya and their agent · 1 message",
+    ]);
+    expect(screen.bubble(2)).toBeNull();
+    expect(screen.bubble(6).textContent).toContain("for you");
+    await act(async () => {
+        folds[1].open = true;
+        folds[1].dispatchEvent(new Event("toggle"));
+    });
+    expect(
+        [...folds[1].querySelectorAll(".mj_PeopleMessage")].map((item) => item.getAttribute("data-event-id")),
+    ).toEqual(["2", "3"]);
+    expect(folds[1].textContent).not.toContain("For you");
+});
+
+test("marks say who a message was for", async () => {
+    const screen = await open({
+        events: [...messages, event(5, "agent:chat", "@Priya Sam asks", { agent_ref: claude.ref, to: "peer" })],
+    });
+    const text = (seq: number) => screen.node.querySelector(`[data-event-id="${seq}"]`)!.textContent;
+    expect(text(2)).toContain("Priya's agentFor you");
+    expect(text(1)).not.toContain("For you");
+    expect(text(5)).toContain("Priya gets a notification");
+    expect(text(3)).not.toContain("gets a notification");
+    expect(text(4)).toContain("To Priya");
+    expect(text(3)).not.toContain("To Priya");
+});
+
+test("a message to the agent waits, then says that nothing came", async () => {
+    jest.useFakeTimers({ now });
+    const ask = event(2, "user:Sam", "which song?", { to: "own" });
+    const events = [event(1, "user:Sam", "how long?", { to: "own" }), ask];
+    const screen = await open({ events });
+    const waits = () => [...screen.node.querySelectorAll(".mj_SendingLabel")].map((item) => item.textContent);
+    expect(waits()).toEqual(["Waiting for Claude…"]);
+    expect(screen.node.querySelector('[data-event-id="2"]')?.textContent).toContain("Waiting for Claude…");
+    await act(async () => jest.advanceTimersByTimeAsync(34 * 60_000));
+    expect(waits()).toEqual(["Waiting for Claude…"]);
+    await act(async () => jest.advanceTimersByTimeAsync(60_000));
+    expect(waits()).toEqual(["Claude didn't answer. Send it again, or tap Talk to Priya."]);
+    await screen.patch({
+        events: [...events, event(3, "agent:chat", "This one", { agent_ref: claude.ref, to: "own" })],
+    });
+    expect(waits()).toEqual([]);
+});
+
+test("an older journal keeps today's box and words, and gets no `to`", async () => {
+    const screen = await open({ peopleChatTo: false, events: messages });
+    expect(screen.line()).toBeUndefined();
+    expect(screen.box().getAttribute("aria-label")).toBe("Message Priya");
+    expect(screen.box().placeholder).toBe("Message Priya");
+    expect(screen.node.textContent).toContain("Only you and Priya can read this chat. Your agents read it only");
+    expect(screen.node.querySelector(".mj_PeopleReply")).toBeNull();
+    await act(async () => screen.bubble(1).click());
+    expect(document.activeElement).not.toBe(screen.box());
+    await screen.type("@");
+    expect(screen.node.querySelector(".mj_PeoplePicker")?.textContent).toMatch(/^Ask an agent.*answers this message/);
+    await screen.type("hello");
+    await screen.key("Enter");
+    expect(screen.send).toHaveBeenLastCalledWith("hello", row.id);
+});
+
+test("before the welcome the box looks as this journal's last one left it", async () => {
+    const cold = { peopleChatTo: undefined, peopleChatEnabled: undefined };
+    expect((await open(cold)).line()).toBeUndefined();
+    await open();
+    expect((await open(cold)).line()).toBe(toClaude);
+    await open({ peopleChatTo: false });
+    expect((await open(cold)).line()).toBeUndefined();
+});

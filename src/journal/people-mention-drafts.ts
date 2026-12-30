@@ -6,14 +6,38 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { messageMentions } from "./people-mentions";
-import type { PeopleMention, Session } from "./types";
+import type { MessageTo, PeopleMention, Session } from "./types";
 
-type Entry = { body: string; mentions: PeopleMention[] };
+/** Who a half-written message is for. */
+export interface DraftRecipient {
+    /** Who it was for when it was begun: a chat or an agent coming or going never changes it. */
+    base: MessageTo;
+    /** Chosen by a tap or from the @ list, which the typed text then doesn't change. */
+    pick?: MessageTo;
+}
+
+type Mentions = { body: string; mentions: PeopleMention[] };
+type Entry = Mentions & Partial<DraftRecipient>;
 const memory = new Map<string, Entry | null>();
-const history = new WeakMap<Session, Map<string, Entry[]>>();
+const history = new WeakMap<Session, Map<string, Mentions[]>>();
+
+function accountKey(kind: string, session: Session): string {
+    return `matron:people-${kind}:${encodeURIComponent(session.serverUrl)}:${session.userId}`;
+}
 
 function draftKey(session: Session, convoId: string): string {
-    return `matron:people-mentions:${encodeURIComponent(session.serverUrl)}:${session.userId}:${encodeURIComponent(convoId)}`;
+    return `${accountKey("mentions", session)}:${encodeURIComponent(convoId)}`;
+}
+
+function readEntry(session: Session, convoId: string): Entry | null {
+    const key = draftKey(session, convoId);
+    const entry = memory.get(key);
+    if (entry !== undefined) return entry;
+    try {
+        return JSON.parse(localStorage.getItem(key) ?? "null") as Entry | null;
+    } catch {
+        return null;
+    }
 }
 
 export function readPeopleMentions(session: Session, convoId: string, body: string, recalled = false): PeopleMention[] {
@@ -25,29 +49,54 @@ export function readPeopleMentions(session: Session, convoId: string, body: stri
                 ?.get(convoId)
                 ?.find((entry) => entry.body === body)?.mentions ?? []
         );
-    const key = draftKey(session, convoId);
-    let entry = memory.get(key);
-    if (entry === undefined) {
-        try {
-            entry = JSON.parse(localStorage.getItem(key) ?? "null") as Entry | null;
-        } catch {
-            return [];
-        }
-    }
+    const entry = readEntry(session, convoId);
     return entry?.body === body ? messageMentions(body, entry.mentions) : [];
 }
 
-export function writePeopleMentions(session: Session, convoId: string, body: string, mentions: PeopleMention[]): void {
+/** A saved draft that doesn't say was written when every message was for the other person. */
+export function readDraftRecipient(session: Session, convoId: string): DraftRecipient {
+    const { base = "peer", pick } = readEntry(session, convoId) ?? {};
+    return { base, pick };
+}
+
+export function writePeopleMentions(
+    session: Session,
+    convoId: string,
+    body: string,
+    mentions: PeopleMention[],
+    recipient?: DraftRecipient,
+): void {
     const key = draftKey(session, convoId);
-    const entry = mentions.length ? { body, mentions } : null;
-    if (entry === null && memory.get(key) === null) return;
+    const keep = mentions.length > 0 || !!(body && recipient);
+    // The recipient holds for whatever the draft goes on to say, so typing doesn't store it again.
+    const entry = keep ? { body: mentions.length ? body : "", mentions, ...recipient } : null;
+    const raw = entry && JSON.stringify(entry);
     memory.set(key, entry);
     try {
-        if (entry) localStorage.setItem(key, JSON.stringify(entry));
-        else localStorage.removeItem(key);
+        if (raw === null) localStorage.removeItem(key);
+        else if (localStorage.getItem(key) !== raw) localStorage.setItem(key, raw);
         memory.delete(key);
     } catch {
         // Keep the sidecar in memory if the draft's storage is unavailable.
+    }
+}
+
+/** What this account's journal last said about taking `to`, for the time before this page's welcome. */
+export function rememberedTo(session: Session): boolean {
+    try {
+        return localStorage.getItem(accountKey("to", session)) !== null;
+    } catch {
+        return false;
+    }
+}
+
+export function rememberTo(session: Session, takesTo: boolean): void {
+    if (rememberedTo(session) === takesTo) return;
+    try {
+        if (takesTo) localStorage.setItem(accountKey("to", session), "1");
+        else localStorage.removeItem(accountKey("to", session));
+    } catch {
+        // Only the first moments of the next visit depend on it.
     }
 }
 
