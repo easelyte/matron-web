@@ -770,6 +770,10 @@ function sharedItemApi(now: number): ReturnType<MatronJournalClient["timelineApi
         });
     };
     const api = {
+        items: async () => ({
+            items: records.map(({ item }) => item).filter((item) => item.state === "closed"),
+            next_cursor: null,
+        }),
         item: async (id: string | number) => {
             const mode = params.get("shareditem");
             if (mode === "slow") return never();

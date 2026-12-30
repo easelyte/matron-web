@@ -82,7 +82,11 @@ class ProjectsCache {
     private listeners = new Set<() => void>();
     private revision = 0;
 
-    constructor(private client: MatronJournalClient) {}
+    readonly generation: number;
+
+    constructor(private client: MatronJournalClient) {
+        this.generation = client.sessionGeneration;
+    }
 
     subscribe = (listener: () => void): (() => void) => {
         this.listeners.add(listener);
@@ -110,14 +114,18 @@ class ProjectsCache {
         if (pending) return pending;
         // Register before starting the request, so same-turn taps share it.
         const request = Promise.resolve()
-            .then(fetch)
+            .then(() => {
+                if (this.generation !== this.client.sessionGeneration) throw new Error("Session changed");
+                return fetch();
+            })
             .then((out) => {
+                if (this.generation !== this.client.sessionGeneration) return;
                 success(out);
                 this.fetchedAt.set(key, Date.now());
             })
             .catch(() => {
                 this.fetchedAt.delete(key);
-                failure();
+                if (this.generation === this.client.sessionGeneration) failure();
             })
             .finally(() => {
                 this.inFlight.delete(key);
@@ -350,7 +358,7 @@ const caches = new WeakMap<MatronJournalClient, ProjectsCache>();
 
 function cacheFor(client: MatronJournalClient): ProjectsCache {
     let cache = caches.get(client);
-    if (!cache) {
+    if (!cache || cache.generation !== client.sessionGeneration) {
         cache = new ProjectsCache(client);
         caches.set(client, cache);
     }
@@ -394,6 +402,8 @@ export function ProjectsMount({
     /** The detail's project: its sidebar row is marked. */
     selectedProject?: number | null;
 }): React.ReactElement {
+    const session = useCallback(() => client.sessionGeneration, [client]);
+    const generation = useSyncExternalStore(client.subscribe, session);
     const cache = cacheFor(client);
     useSyncExternalStore(cache.subscribe, cache.snapshot);
     const [clock, setClock] = useState(Date.now);
@@ -479,6 +489,7 @@ export function ProjectsMount({
             const project = mission.owner_project ? projectKey(personKey(mission), mission.owner_project.id) : null;
             sharedDetail = (
                 <SharedMissionPage
+                    key={`${generation}:${mission.id}`}
                     client={client}
                     mission={mission}
                     itemId={open.item}
@@ -487,10 +498,12 @@ export function ProjectsMount({
                     now={now}
                     onItem={(item) => {
                         if (!item && toChat) toChat();
-                        else cache.openShared(listed || item ? { ...open, item } : null);
+                        else if (cache.sharedOpen === open) cache.openShared({ ...open, item });
                     }}
+                    refreshAccess={cache.loadShared}
                     onBack={(gone) => {
-                        cache.openShared(open.from ? { kind: "project", key: open.from } : null);
+                        if (toChat) toChat();
+                        else cache.openShared(open.from ? { kind: "project", key: open.from } : null);
                         if (gone) void cache.loadShared();
                     }}
                     onOpenProject={project ? () => cache.openShared({ kind: "project", key: project }) : undefined}

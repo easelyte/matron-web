@@ -36,6 +36,7 @@ function sharedClient(shares: SharedMission[] | "error"): MatronJournalClient {
         const mission = (shares === "error" ? [] : shares).find((row) => row.id === id)!;
         return sharedDetailFixture(mission, NOW);
     });
+    stub.timelineApi = () => ({ items: async () => ({ items: [], next_cursor: null }) });
     stub.mediaUrl = jest.fn(async () => "data:image/png;base64,");
     return client;
 }

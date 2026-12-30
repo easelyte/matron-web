@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
 // and rendered by the app's own markdown renderer in its "document" variant: images never load and
 // only http(s)/mailto links are live.
 
-import React, { useCallback, useMemo, useReducer } from "react";
+import React, { useCallback, useEffect, useMemo, useReducer } from "react";
 
 import type { MatronJournalClient } from "./client";
 
@@ -62,6 +62,7 @@ export function isPreviewableMarkdown(attachment: MarkdownAttachmentLike): boole
 // ---------------------------------------------------------------------------------------
 
 export interface MarkdownPreviewTarget {
+    scope?: AbortSignal;
     blobRef: string;
     name: string;
     size?: number;
@@ -80,7 +81,11 @@ export function markdownPreviewReducer(
 ): MarkdownPreviewState {
     switch (action.type) {
         case "open":
-            if (state.target?.blobRef === action.target.blobRef && state.target.name === action.target.name) {
+            if (
+                state.target?.blobRef === action.target.blobRef &&
+                state.target.name === action.target.name &&
+                state.target.scope === action.target.scope
+            ) {
                 return state;
             }
             return { target: action.target };
@@ -111,7 +116,14 @@ export function useMarkdownPreviewPanel(): {
     const openMarkdownPreview = useCallback((target: MarkdownPreviewTarget) => dispatch({ type: "open", target }), []);
     const close = useCallback(() => dispatch({ type: "close" }), []);
     const context = useMemo(() => ({ openMarkdownPreview }), [openMarkdownPreview]);
-    return { target: state.target, context, close };
+    const scope = state.target?.scope;
+    useEffect(() => {
+        if (!scope) return;
+        if (scope.aborted) close();
+        else scope.addEventListener("abort", close, { once: true });
+        return () => scope.removeEventListener("abort", close);
+    }, [scope, close]);
+    return { target: scope?.aborted ? undefined : state.target, context, close };
 }
 
 // ---------------------------------------------------------------------------------------

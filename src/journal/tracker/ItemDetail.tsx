@@ -76,7 +76,7 @@ import type { SecretEntryProps } from "./SecretEntrySheet";
 import "./item-detail-body.pcss";
 import "./secret-entry-frame.pcss";
 import { itemLink, parseOwnTrackerUrl } from "../link-path";
-import { parseTrackerHref } from "../markdown";
+import { OwnerLocalFilesContext, parseTrackerHref } from "../markdown";
 import { useMediaViewerState, MediaViewerContext } from "../media-viewer";
 import { namedPastedFiles } from "../pasted-files";
 import { passkeyAnswers, passkeyFailureMessage, passkeyMaySign, type PasskeyView } from "../passkeys";
@@ -946,7 +946,11 @@ function LinkChip({
     link: TrackerLink;
     onTrackerLink: TrackerLinkHandler;
 }): React.ReactElement {
+    const ownerLocalFiles = useContext(OwnerLocalFilesContext);
     const label = link.title?.trim() || link.url;
+    if (ownerLocalFiles && viewerFilePath(link.url)) {
+        return <span className="mj_TrackerLinkChip mj_TrackerLinkChip_inert">{label}</span>;
+    }
     const tracker = parseTrackerHref(link.url);
     if (!tracker && parseOwnTrackerUrl(link.url)) {
         return (

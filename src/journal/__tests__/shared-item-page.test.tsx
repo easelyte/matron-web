@@ -5,11 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { act } from "react";
+import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
+import { MarkdownPreviewContext, useMarkdownPreviewPanel } from "../markdown-preview";
+import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { FILE_VIEWER_OPEN } from "../files-link";
 import { projectFixture } from "../new/project/fixtures";
 import { timelineFixture } from "../new/projects/fixtures";
@@ -29,7 +31,13 @@ let root: Root;
 let client: MatronJournalClient;
 let records = sharedItemsFixture(NOW);
 const list = jest.fn();
-const api = { item: jest.fn(), postItemComment: jest.fn(), closeItem: jest.fn(), reopenItem: jest.fn() };
+const api = {
+    items: jest.fn(),
+    item: jest.fn(),
+    postItemComment: jest.fn(),
+    closeItem: jest.fn(),
+    reopenItem: jest.fn(),
+};
 const mediaUrl = jest.fn();
 
 beforeEach(() => {
@@ -40,6 +48,7 @@ beforeEach(() => {
     list.mockReset().mockImplementation(async () => sharedFixture(NOW));
     mediaUrl.mockReset().mockResolvedValue("data:image/png;base64,");
     for (const call of Object.values(api)) call.mockReset().mockResolvedValue({});
+    api.items.mockResolvedValue({ items: [], next_cursor: null });
     api.item.mockImplementation(async (id: string) => {
         const found = records.find(({ item }) => item.id === id);
         if (!found) throw GONE;
@@ -95,10 +104,40 @@ async function tab(label: string): Promise<void> {
     await act(async () => found.click());
 }
 
-async function openItem(role: "Editor" | "Viewer"): Promise<void> {
+function PreviewHarness() {
+    const row = useRef<HTMLDivElement>(null);
+    const host = useRef<HTMLDivElement>(null);
+    const preview = useMarkdownPreviewPanel();
+    return (
+        <MarkdownPreviewContext.Provider value={preview.context}>
+            <div ref={row}>
+                <div ref={host}>
+                    <ProjectsMount client={client} projects={project.projects} missions={project.missions} now={NOW} />
+                </div>
+                <FilePreviewRoot
+                    client={client}
+                    host={host}
+                    row={row}
+                    split={false}
+                    intercept={{ current: undefined }}
+                    othersOpen={Boolean(preview.target)}
+                    closeOthers={preview.close}
+                    viewKey="projects"
+                />
+                {preview.target && <aside data-inspector>{preview.target.name}</aside>}
+            </div>
+        </MarkdownPreviewContext.Provider>
+    );
+}
+
+async function openItem(role: "Editor" | "Viewer", previews = false): Promise<void> {
     await act(async () =>
         root.render(
-            <ProjectsMount client={client} projects={project.projects} missions={project.missions} now={NOW} />,
+            previews ? (
+                <PreviewHarness />
+            ) : (
+                <ProjectsMount client={client} projects={project.projects} missions={project.missions} now={NOW} />
+            ),
         ),
     );
     await tab(role);
@@ -136,6 +175,132 @@ describe("an item on a mission somebody shares", () => {
         await press("Back to Mission");
         expect($(".mn_SharedItem")).toBeNull();
         expect(words()).toContain("Onboarding redesign");
+    });
+
+    it("drops the open share and its cached list on sign-in change", async () => {
+        await openItem("Editor");
+        list.mockResolvedValue([]);
+        jest.spyOn(client, "sessionGeneration", "get").mockReturnValue(2);
+        await act(async () =>
+            root.render(
+                <ProjectsMount client={client} projects={project.projects} missions={project.missions} now={NOW + 1} />,
+            ),
+        );
+        expect(list).toHaveBeenCalledTimes(2);
+        expect($(".mn_SharedItem")).toBeNull();
+        expect(words()).not.toContain("Onboarding redesign");
+    });
+
+    it("keeps denied data hidden during failures and revalidates the parent on Back", async () => {
+        await openItem("Editor");
+        api.item.mockRejectedValueOnce(GONE).mockRejectedValue(new TypeError("offline"));
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        expect($(".mn_SharedGone")).not.toBeNull();
+        let deny!: (error: Error) => void;
+        jest.spyOn(client, "fetchSharedMission").mockImplementation(
+            () => new Promise((_out, reject) => (deny = reject)),
+        );
+        await press("Back");
+        expect($(".mn_MissionHost")).toBeNull();
+        await act(async () => deny(GONE));
+        expect($(".mn_MissionHost")).toBeNull();
+        expect($(".mn_PjBody h1")?.textContent).toBe("Mobile app");
+    });
+
+    it("refreshes the role on a refused write and the mission state on a visible read", async () => {
+        await openItem("Editor");
+        const shares = sharedFixture(NOW);
+        shares[0] = { ...shares[0], access: "read" };
+        list.mockResolvedValue(shares);
+        api.postItemComment.mockRejectedValue(new JournalApiError("Forbidden", 403));
+        await type("Looks good.");
+        await press("Send reply");
+        expect($(".mn_SharedItem textarea")).toBeNull();
+        list.mockResolvedValue([{ ...shares[0], access: "contribute" }, ...shares.slice(1)]);
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        expect($(".mn_SharedItem textarea")).not.toBeNull();
+        list.mockResolvedValue([{ ...shares[0], access: "contribute", state: "closed" }, ...shares.slice(1)]);
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        expect($(".mn_SharedItem textarea")).toBeNull();
+    });
+
+    it("hides an open item that moved to another mission", async () => {
+        await openItem("Editor");
+        records[0] = { ...records[0], item: { ...records[0].item, mission_id: "ms_elsewhere" } };
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        expect($(".mn_SharedGone")).not.toBeNull();
+        expect(words()).not.toContain("Three steps instead of five.");
+    });
+
+    it("opens completed items by id from the paginated Done column", async () => {
+        await openItem("Editor");
+        const closed = {
+            ...records[0].item,
+            id: "it_done",
+            num: 987,
+            title: "Finished shared work",
+            state: "closed" as const,
+        };
+        records.push({ item: closed, comments: [] });
+        api.items.mockResolvedValueOnce({ items: [], next_cursor: "more" }).mockResolvedValue({
+            items: [closed, { ...closed, id: "it_other", mission_id: "ms_other", title: "Other mission work" }],
+            next_cursor: null,
+        });
+        await press("Back to Mission");
+        expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Board");
+        await press("Show more");
+        expect(api.items).toHaveBeenLastCalledWith(
+            expect.objectContaining({ scope: "shared", state: "closed", cursor: "more" }),
+        );
+        expect(words()).not.toContain("Other mission work");
+        await press("Finished shared work", true);
+        expect(api.item).toHaveBeenLastCalledWith("it_done");
+    });
+
+    it("focuses the item Back control and restores focus to the Board row", async () => {
+        await openItem("Editor");
+        expect(document.activeElement).toBe(button("Back to Mission"));
+        await press("Back to Mission");
+        expect(document.activeElement?.textContent).toContain("Redraw the welcome screen");
+        expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Board");
+    });
+
+    it("defers queued reads in a hidden tab and refreshes on visibility", async () => {
+        await openItem("Editor");
+        jest.useFakeTimers();
+        api.postItemComment.mockResolvedValue({ queued: true });
+        await type("Looks good.");
+        await press("Send reply");
+        const visibility = jest.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        await act(async () => jest.advanceTimersByTimeAsync(20_000));
+        expect(api.item).toHaveBeenCalledTimes(1);
+        visibility.mockReturnValue("visible");
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        expect(api.item).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(["desktop", "phone"])("closes a scoped attachment preview on %s when access ends", async (layout) => {
+        const previous = window.matchMedia;
+        window.matchMedia = jest.fn(
+            (query) =>
+                ({
+                    matches: layout === "phone" && query === "(width < 1000px)",
+                    addEventListener: jest.fn(),
+                    removeEventListener: jest.fn(),
+                }) as unknown as MediaQueryList,
+        );
+        try {
+            await openItem("Editor", true);
+            await press("Preview notes.md");
+            const panel = layout === "desktop" ? '[aria-label="File preview"]' : "[data-inspector]";
+            expect($(panel)).not.toBeNull();
+            api.item.mockRejectedValue(GONE);
+            await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+            expect($(panel)).toBeNull();
+        } finally {
+            window.matchMedia = previous;
+        }
     });
 
     it("a Viewer reads: no message bar, no menu", async () => {
@@ -217,7 +382,7 @@ describe("an item on a mission somebody shares", () => {
         expect(words()).not.toContain("Three steps instead of five.");
     });
 
-    it("a share that leaves the list while the item is open says so too, then goes back to Projects", async () => {
+    it("a share that leaves the list while the item is open goes back to its originating project", async () => {
         await openItem("Editor");
         list.mockImplementation(async () => sharedFixture(NOW).filter((row) => row.id !== "ms_s01"));
         jest.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000);
@@ -226,7 +391,7 @@ describe("an item on a mission somebody shares", () => {
         expect($(".mn_SharedGone")).not.toBeNull();
         await press("Back");
         expect($(".mn_SharedItem")).toBeNull();
-        expect($(".mn_PxRoles")).not.toBeNull();
+        expect($(".mn_PjBody h1")?.textContent).toBe("Mobile app");
     });
 
     it("a picture that failed has Retry; one that is gone does not", async () => {
@@ -243,7 +408,6 @@ describe("an item on a mission somebody shares", () => {
         expect(words()).not.toContain("Image failed to load");
         await press("Back to Mission");
         failure = GONE;
-        await tab("Board");
         await press("Redraw the welcome screen", true);
         await settle();
         expect(words()).toContain("Image not available any more");
@@ -252,16 +416,20 @@ describe("an item on a mission somebody shares", () => {
 
     it("a path in the owner's words does not open the user's own file", async () => {
         const body = "The [notes](#files=/srv/reels/notes.md) are ready.";
-        records[0] = { ...records[0], item: { ...records[0].item, body } };
+        records[0] = {
+            ...records[0],
+            item: { ...records[0].item, body, links: [{ url: "#files=/srv/reels/agenda.md", title: "Agenda" }] },
+        };
         const opened = jest.fn();
         window.addEventListener(FILE_VIEWER_OPEN, opened);
         await openItem("Editor");
         const link = [...container.querySelectorAll<HTMLAnchorElement>(".mn_SharedItem a[href]")].find(
-            (el) => el.textContent === "notes",
-        )!;
-        await act(async () => link.click());
+            (el) => el.textContent === "notes" || el.textContent === "Agenda",
+        );
+        expect(link).toBeUndefined();
         window.removeEventListener(FILE_VIEWER_OPEN, opened);
         expect(opened).not.toHaveBeenCalled();
-        expect(words()).toContain("That file is on Priya's computer.");
+        expect(words()).toContain("notes");
+        expect(words()).toContain("Agenda");
     });
 });
