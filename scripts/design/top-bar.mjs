@@ -46,7 +46,9 @@ try {
                             themeColor: document.querySelector('meta[name="theme-color"]')?.content,
                             borderToken: getComputedStyle(shell).getPropertyValue("--matron-line-default").trim(),
                             top,
-                            bars: [...shell.children].filter((el) => el !== app && shown(el)).map((el) => el.className),
+                            bars: [...shell.children]
+                                .filter((el) => el !== app && shown(el) && !el.matches(".mj_ScreenReaderOnly"))
+                                .map((el) => el.className),
                             // Without the For you count in front.
                             title: document.title.replace(/^\(\d+\) /, ""),
                             history: [...shell.querySelectorAll(".mn_ShellHistory_button")].filter(shown).map((el) => ({

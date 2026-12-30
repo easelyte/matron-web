@@ -364,6 +364,18 @@ describe("pane frames", () => {
     });
 });
 
+it("the full-screen Settings frame says it is loading, then offers Retry", () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    act(() => root.render(<TrackerFrame close={jest.fn()} failed={false} retry={jest.fn()} settings />));
+    const status = container.querySelector('[role="status"][aria-label="Settings"][aria-busy="true"]');
+    expect(status?.textContent).toBe("Loading…");
+    act(() => root.render(<TrackerFrame close={jest.fn()} failed retry={jest.fn()} settings />));
+    expect(container.querySelector('[role="status"][aria-label="Settings"]')).toBeNull();
+    expect(container.textContent).toContain("Retry");
+    act(() => root.unmount());
+});
+
 describe("tasks frame on a narrow window", () => {
     const realMatchMedia = window.matchMedia;
     let container: HTMLDivElement;
