@@ -48,7 +48,6 @@ export function MissionMount({
     );
     const onOpenConversation = useCallback((id: string) => void client.selectConversation(id), [client]);
     const [notice, setNotice] = useState<Feedback | null>(null);
-    // The Files pill opens the project page's Files section, which only the new project page has.
     const projectsLook = useLook("projects");
 
     const waiting = useMemo(() => boardColumns(detail.items).needsYou, [detail.items]);
@@ -85,6 +84,7 @@ export function MissionMount({
                 asks={asks}
                 answering={answering}
                 onAnswer={onAnswer}
+                filesClient={client}
                 onOpenFiles={
                     project && projectsLook === "new"
                         ? () => client.openTrackerProject(project.num, "files")

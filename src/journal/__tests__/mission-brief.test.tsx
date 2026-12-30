@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import { getLook, lookStorageKey, reloadLooks } from "../look";
 import { DoneTimeline } from "../new/mission/MissionBrief";
@@ -822,6 +823,43 @@ describe("Pill footer", () => {
         expect(onOpenFiles).toHaveBeenCalled();
         act(() => (one(".mn_BriefFoot_close") as HTMLElement).click());
         expect(document.querySelector(".mn_Sheet, [role='dialog']")).not.toBeNull();
+    });
+
+    it("reads files on demand, retries a failure, and pages inside the mission", async () => {
+        const row = { blob_id: "blob-a", name: "trace.txt", source: { item_num: 12 } };
+        const fetchMissionFiles = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("Unavailable"))
+            .mockResolvedValueOnce({ rows: [row], total: 2, next_before: "older" })
+            .mockResolvedValueOnce({ rows: [{ ...row, blob_id: "blob-b", name: "notes.txt" }], total: 2 });
+        const onOpenFiles = jest.fn();
+        const onOpenItem = jest.fn();
+        render({ filesClient: { fetchMissionFiles } as unknown as MatronJournalClient, onOpenFiles, onOpenItem });
+        expect(fetchMissionFiles).not.toHaveBeenCalled();
+        await act(async () => pill("Files")!.click());
+        const panel = one(".mn_FootPanel")!;
+        expect(panel.textContent).toContain("Couldn't load files.");
+        await act(async () => panel.querySelector("button")!.click());
+        expect(pill("Files")!.textContent).toBe("Files2");
+        expect(panel.textContent).toContain("trace.txt");
+        await act(async () => panel.querySelector<HTMLButtonElement>(".mn_BriefMore")!.click());
+        expect(fetchMissionFiles.mock.calls.map((call) => call[1])).toEqual([undefined, undefined, "older"]);
+        expect(panel.textContent).toContain("notes.txt");
+        act(() => panel.querySelector<HTMLButtonElement>(".mn_PjFiles button")!.click());
+        expect(onOpenItem).toHaveBeenCalledWith(12);
+        expect(onOpenFiles).not.toHaveBeenCalled();
+    });
+
+    it("opens the project's files if the mission files route is unavailable", async () => {
+        const fetchMissionFiles = jest.fn().mockRejectedValue(new JournalApiError("Not found", 404));
+        const onOpenFiles = jest.fn();
+        render({ filesClient: { fetchMissionFiles } as unknown as MatronJournalClient, onOpenFiles });
+        await act(async () => pill("Files")!.click());
+        expect(onOpenFiles).toHaveBeenCalledTimes(1);
+        expect(one(".mn_FootPanel")).toBeNull();
+        act(() => pill("Files")!.click());
+        expect(fetchMissionFiles).toHaveBeenCalledTimes(1);
+        expect(onOpenFiles).toHaveBeenCalledTimes(2);
     });
 
     it("opens the chats, decisions and about panels in turn, and Items opens the board", async () => {

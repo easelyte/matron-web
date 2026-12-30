@@ -146,7 +146,7 @@ export function activityHasMore(detail: ProjectDetail, limit: number | null): bo
     return activityRows(detail, limit).length < activityEvents(detail).length || kindsWithMore(detail).length > 0;
 }
 
-function appendRollupRows<T>(
+export function appendRollupRows<T>(
     have: ProjectFeedPage<T>,
     next: ProjectFeedPage<T>,
     key: (row: T) => string,

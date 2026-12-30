@@ -59,6 +59,7 @@ import {
     type ProjectDetail,
     type ProjectFeedKind,
     type ProjectFeedPage,
+    type ProjectFileRow,
     type TimelineFinishedPage,
     type TimelineProjectHistoryPage,
     type TimelineProjectSummary,
@@ -1048,6 +1049,14 @@ export class JournalApi {
     /** GET /projects — every project, newest activity first, with mission rollups. */
     public projects(): Promise<{ projects: Project[] }> {
         return this.json<{ projects: Project[] }>("/projects");
+    }
+
+    public missionFiles(id: string, before?: string | null, signal?: AbortSignal) {
+        const path = `/missions/${encodeTrackerId(id)}/files`;
+        return this.json<ProjectFeedPage<ProjectFileRow>>(
+            before ? `${path}?before=${encodeURIComponent(before)}` : path,
+            { signal },
+        );
     }
 
     /** GET /projects/:id — the project with its missions, needs-you items, recent milestones and sessions by box. */

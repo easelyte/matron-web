@@ -7398,6 +7398,10 @@ export class MatronJournalClient {
 
     /** The projects timeline (Projects in the new look). Each read throws when signed out or on a
      *  failed request; the screen that asked shows the failure and offers a retry. */
+    public async fetchMissionFiles(...args: Parameters<JournalApi["missionFiles"]>) {
+        return this.api?.missionFiles(...args);
+    }
+
     public async fetchTimelineProject(id: string): Promise<TimelineProjectSummary> {
         return this.timelineApi().timelineProject(id);
     }
