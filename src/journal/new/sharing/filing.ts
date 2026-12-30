@@ -22,7 +22,7 @@ export function filingShare(
 }
 
 export function filingNotice(rows?: ProjectRecipient[], origin?: FilingOrigin, confirmed = false): string | undefined {
-    const people = rows?.map(({ name }) => name).join(", ");
+    const people = rows && new Intl.ListFormat("en").format(rows.map(({ name }) => name));
     if (confirmed)
         return people ? `${people} will see this mission.` : "Sharing changed. Review who can see this mission.";
     if (!people) return;

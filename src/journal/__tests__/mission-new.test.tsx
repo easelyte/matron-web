@@ -544,7 +544,7 @@ it("asks before including a mission and confirms any new recipient separately", 
         { kept_out: false, shared_seen: ["ct_bob"] },
         expect.any(String),
     );
-    expect(dialog()?.textContent).toContain("bob, Priya will see this mission.");
+    expect(dialog()?.textContent).toContain("bob and Priya will see this mission.");
     await act(async () => button("Include").click());
     expect(patchMission).toHaveBeenLastCalledWith(
         shown.mission.id,
