@@ -263,7 +263,7 @@ import { createLongPressController, type LongPressController } from "./longPress
 import { MarkdownBody, RichTextContext } from "./markdown";
 import { quoteDraftKey, quotedSend, removeLastQuote, replyFromMenu, syncQuoteAccount } from "./quote-reply";
 import { snippetText } from "./plain-text";
-import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
+import { ConnectionBanner, mainSurfaceOpen, useConnectionWarning } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
 import { useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
@@ -9577,6 +9577,7 @@ function Composer({
     draftRevisions,
     sentHistory,
     people,
+    dismissError,
 }: {
     client: MatronJournalClient;
     state: ClientState;
@@ -9586,6 +9587,7 @@ function Composer({
     sendingConvos: React.RefObject<Set<string>>;
     draftRevisions: React.RefObject<Map<string, number>>;
     sentHistory: SentMessageHistory;
+    dismissError?: () => void;
     people?: import("./people-chat").PeopleComposer;
 }): React.ReactElement {
     const [body, setBody] = useState("");
@@ -9597,7 +9599,6 @@ function Composer({
     const [dismissed, setDismissed] = useState<string | null>(null);
     const [durability, setDurability] = useState<DraftDurability>("ok");
     const store = useMemo(() => makeRecentFoldersStore(state.session), [state.session]);
-    const [dismissedSeq, setDismissedSeq] = useState(0);
     const textarea = useRef<HTMLTextAreaElement | null>(null);
     const convoId = state.selectedConversationId;
     const feedback = useFeedback();
@@ -9922,7 +9923,7 @@ function Composer({
                 // The new look's working line along the bar runs while the chat's agent works.
                 data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
             >
-                {state.connectionError && state.connectionErrorSeq !== dismissedSeq && (
+                {dismissError && (
                     <div className="mj_ConnectionError">
                         <span role="status">{state.connectionError}</span>
                         <button
@@ -9930,7 +9931,7 @@ function Composer({
                             type="button"
                             aria-label="Dismiss error"
                             title="Dismiss error"
-                            onClick={() => setDismissedSeq(state.connectionErrorSeq)}
+                            onClick={dismissError}
                         >
                             <CloseIcon />
                         </button>
@@ -10765,6 +10766,8 @@ const DeferredFeedbackToast = deferred(
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
     const docAsk = state.docShareAsk;
     const [feedback, showFeedback] = useState<Feedback>();
+    const [dismissedErrorSeq, setDismissedErrorSeq] = useState(0);
+    const connectionWarning = useConnectionWarning(state.connection);
     const shellVariant = useLook("shell");
     const shellLook = process.env.MATRON_FIXTURES === "false" ? "new" : shellVariant;
     const chatsLook = useLook("chats");
@@ -11194,7 +11197,12 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const subagentStrip = <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />;
 
     const connectionInChat = chatOnScreen && !addressNotFound;
-    const connectionBanner = <ConnectionBanner client={client} connection={state.connection} skin={chatsSkin} />;
+    const connectionBanner = connectionWarning && (
+        <ConnectionBanner client={client} connection={connectionWarning} skin={chatsSkin} />
+    );
+    const composerVisible = connectionInChat && !childMode && !(narrowDocs && docs?.reading);
+    const operationError = dismissedErrorSeq !== state.connectionErrorSeq ? state.connectionError : undefined;
+    const dismissError = operationError ? () => setDismissedErrorSeq(state.connectionErrorSeq) : undefined;
     const dropAllowed = !peopleChat && (!chatsSkin || (!shellSteps.phone && !childMode));
     const drop = useFileDrop(
         dropAllowed,
@@ -11247,6 +11255,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                     client={client}
                                     state={state}
                                     people={composer}
+                                    dismissError={dismissError}
                                     drafts={drafts}
                                     draftReloadTick={draftReloadTicks[state.selectedConversationId ?? ""] ?? 0}
                                     reloadDraft={reloadDraft}
@@ -11271,6 +11280,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 }
                             />
                         )}
+                        {connectionInChat && narrowDocs && docs?.reading && connectionBanner}
                         {narrowDocs && docs?.selected && (
                             <>
                                 <docs.ui.DocsPhoneSwitch docs={docs} />
@@ -11292,7 +11302,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         {!chatsSkin && subagentStrip}
                         {!chatsSkin && pinnedSummary}
                         {!chatsSkin && findInChat}
-                        {connectionInChat && connectionBanner}
+                        {connectionInChat && !(narrowDocs && docs?.reading) && connectionBanner}
                         <RichTextContext.Provider value={Boolean(chatsSkin)}>
                             <Timeline client={client} state={state} isReadOnly={childMode} />
                         </RichTextContext.Provider>
@@ -11308,6 +11318,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 sendingConvos={sendingConvos}
                                 draftRevisions={draftRevisions}
                                 sentHistory={sentHistory}
+                                dismissError={dismissError}
                             />
                         )}
                     </>
@@ -11337,6 +11348,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
+                    <div className="mj_ScreenReaderOnly mj_ConnectionAnnouncement" role="status">
+                        {connectionWarning === "offline" ? "Offline" : connectionWarning && "Reconnecting…"}
+                    </div>
                     {!connectionInChat && connectionBanner}
                     <UpdatePrompt skin={chatsSkin} />
                     {state.session &&
@@ -11499,7 +11513,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                     client={client}
                                     state={state}
                                     feedback={feedback}
-                                    composerVisible={connectionInChat && !childMode}
+                                    operationError={
+                                        !composerVisible && state.connection === "online" ? operationError : undefined
+                                    }
                                     show={showFeedback}
                                 />
                             ) : feedback ? (

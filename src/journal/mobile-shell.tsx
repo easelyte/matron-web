@@ -34,7 +34,8 @@ export function mainSurfaceOpen(state: ClientState): boolean {
  *  socket starts; neither should flash a warning. */
 export const CONNECTION_BANNER_DELAY_MS = 2_500;
 
-function useConnectionWarning(down: boolean): boolean {
+export function useConnectionWarning(connection: ConnectionState): "offline" | "connecting" | undefined {
+    const down = connection !== "online";
     const [downLong, setDownLong] = useState(false);
     useEffect(() => {
         if (!down) {
@@ -44,7 +45,7 @@ function useConnectionWarning(down: boolean): boolean {
         const timer = window.setTimeout(() => setDownLong(true), CONNECTION_BANNER_DELAY_MS);
         return () => window.clearTimeout(timer);
     }, [down]);
-    return down && downLong;
+    return down && downLong ? connection : undefined;
 }
 
 export function ConnectionBanner({
@@ -53,14 +54,13 @@ export function ConnectionBanner({
     skin,
 }: {
     client: MatronJournalClient;
-    connection: ConnectionState;
+    connection: "offline" | "connecting";
     skin?: ChatsSkin;
-}): React.ReactElement | null {
-    if (!useConnectionWarning(connection !== "online")) return null;
+}): React.ReactElement {
     const offline = connection === "offline";
     if (skin) return <skin.ConnectionToast connection={offline ? "offline" : "connecting"} />;
     return (
-        <div className={`mj_ConnectionBanner mj_ConnectionBanner_${connection}`} role="status">
+        <div className={`mj_ConnectionBanner mj_ConnectionBanner_${connection}`}>
             <span className="mj_ConnectionBanner_dot" aria-hidden="true" />
             <span className="mj_ConnectionBanner_text">{offline ? "Offline" : "Reconnecting…"}</span>
             {!offline && (

@@ -247,7 +247,9 @@ describe("session-control banners", () => {
         rendered = await renderClient(client);
 
         expect(
-            [...rendered.container.querySelectorAll('[role="status"]')].map((element) => element.textContent),
+            [...rendered.container.querySelectorAll('[role="status"]')]
+                .map((element) => element.textContent)
+                .filter(Boolean),
         ).toEqual([PREFERENCES_UNAVAILABLE_ERROR, "Couldn't save — device storage is full or unavailable."]);
     });
 });

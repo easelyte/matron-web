@@ -9,7 +9,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
-import { CONNECTION_BANNER_DELAY_MS, ConnectionBanner } from "../mobile-shell";
+import { ConnectionBanner } from "../mobile-shell";
 import * as skin from "../new/chats/skin";
 import type { ClientState } from "../types";
 
@@ -36,9 +36,12 @@ afterEach(() => {
 
 function show(connection: ClientState["connection"], withSkin: boolean): void {
     act(() =>
-        root.render(<ConnectionBanner client={client} connection={connection} skin={withSkin ? skin : undefined} />),
+        root.render(
+            connection === "online" ? null : (
+                <ConnectionBanner client={client} connection={connection} skin={withSkin ? skin : undefined} />
+            ),
+        ),
     );
-    act(() => jest.advanceTimersByTime(CONNECTION_BANNER_DELAY_MS));
 }
 
 describe("connection warning in the new Chats look", () => {
@@ -46,7 +49,7 @@ describe("connection warning in the new Chats look", () => {
         show("offline", true);
         const strip = host.querySelector(".mn_ConnectionStrip")!;
         expect(strip).not.toBeNull();
-        expect(strip.getAttribute("role")).toBe("alert");
+        expect(strip.hasAttribute("role")).toBe(false);
         expect(strip.closest("[data-look='new']")).not.toBeNull();
         expect(strip.textContent).toBe("Offline");
         expect(strip.querySelector("svg")).not.toBeNull();
@@ -57,7 +60,7 @@ describe("connection warning in the new Chats look", () => {
     it("reads as reconnecting, without an icon, until online", () => {
         show("connecting", true);
         const strip = host.querySelector(".mn_ConnectionStrip")!;
-        expect(strip.getAttribute("role")).toBe("status");
+        expect(strip.hasAttribute("role")).toBe(false);
         expect(strip.textContent).toBe("Reconnecting…");
         expect(strip.querySelector("svg")).toBeNull();
         show("online", true);

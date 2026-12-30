@@ -23,10 +23,14 @@ import {
     pinnedStore,
     unreadStore,
 } from "../../../src/journal/client";
+import { loadChatsSkin } from "../../../src/journal/chats-look";
+import { reloadLooks, setLook } from "../../../src/journal/look";
 import { MatronApp } from "../../../src/journal/components";
 import type { ClientState, Session } from "../../../src/journal/types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 Object.defineProperty(globalThis, "TextEncoder", { value: NodeTextEncoder, configurable: true });
 
@@ -108,6 +112,7 @@ afterEach(async () => {
     jest.useRealTimers();
     jest.restoreAllMocks();
     localStorage.clear();
+    reloadLooks({ fresh: true });
 });
 
 const sidebar = (container: HTMLElement): HTMLElement => container.querySelector(".mj_Sidebar_outerWrapper")!;
@@ -182,5 +187,70 @@ describe("connection banner (only when there is a problem)", () => {
 
         await patch(client, { connection: "online" });
         expect(banner(container)).toBeNull();
+    });
+});
+
+describe("connection warnings across surfaces", () => {
+    beforeEach(async () => {
+        setLook("chats", "new");
+        await loadChatsSkin();
+    });
+
+    it("keeps the warning and live announcement when leaving and returning to a chat", async () => {
+        jest.useFakeTimers();
+        const client = signedInClient({ selectedConversationId: CONVERSATION.id });
+        const container = await render(client);
+        await patch(client, { connection: "offline" });
+        await act(async () => jest.advanceTimersByTime(2500));
+
+        const strip = () => container.querySelector(".mn_ConnectionStrip");
+        expect(strip()?.closest(".mj_ChatView_body")).toBeTruthy();
+        await patch(client, { selectedConversationId: undefined });
+        expect(strip()?.textContent).toBe("Offline");
+        const announcement = container.querySelector(".mj_ConnectionAnnouncement");
+        expect(announcement?.textContent).toBe("Offline");
+
+        await patch(client, { selectedConversationId: CONVERSATION.id });
+        expect(strip()?.closest(".mj_ChatView_body")).toBeTruthy();
+        expect(container.querySelector(".mj_ConnectionAnnouncement")).toBe(announcement);
+        expect(strip()?.hasAttribute("role")).toBe(false);
+
+        await patch(client, { connection: "connecting" });
+        expect(announcement?.textContent).toBe("Reconnecting…");
+        await patch(client, { connection: "online" });
+        expect(strip()).toBeNull();
+        expect(announcement?.textContent).toBe("");
+    });
+
+    it("keeps a dismissed composer error dismissed across navigation", async () => {
+        const client = signedInClient({ selectedConversationId: CONVERSATION.id });
+        const container = await render(client);
+        await patch(client, { connectionError: "Sample operation refused." });
+        const error = () => container.querySelector(".mj_ConnectionError");
+        await act(async () => error()!.querySelector("button")!.click());
+        expect(error()).toBeNull();
+
+        await patch(client, { selectedConversationId: undefined });
+        expect(document.querySelector(".mn_Toast")).toBeNull();
+        await patch(client, { selectedConversationId: CONVERSATION.id });
+        expect(error()).toBeNull();
+        await patch(client, { connectionError: "Sample operation refused." });
+        expect(error()?.textContent).toBe("Sample operation refused.");
+    });
+
+    it("removes the operation toast when the composer takes over", async () => {
+        const client = signedInClient();
+        const container = await render(client);
+        await patch(client, { connectionError: "Sample operation refused." });
+        expect(document.querySelector(".mn_Toast")?.textContent).toBe("Sample operation refused.");
+
+        await patch(client, { selectedConversationId: CONVERSATION.id });
+        expect(container.querySelector(".mj_ConnectionError")?.textContent).toBe("Sample operation refused.");
+        expect(document.querySelector(".mn_Toast")).toBeNull();
+
+        await patch(client, { selectedConversationId: undefined });
+        expect(document.querySelector(".mn_Toast")).toBeNull();
+        await patch(client, { connectionError: "Another sample operation refused." });
+        expect(document.querySelector(".mn_Toast")?.textContent).toBe("Another sample operation refused.");
     });
 });

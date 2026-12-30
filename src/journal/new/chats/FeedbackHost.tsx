@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { type Feedback } from "../../feedback";
@@ -17,14 +17,14 @@ export function FeedbackHost({
     client,
     state,
     feedback,
-    composerVisible = false,
+    operationError,
     show,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     feedback?: Feedback;
-    composerVisible?: boolean;
-    show: (feedback: Feedback | undefined) => void;
+    operationError?: string;
+    show: React.Dispatch<React.SetStateAction<Feedback | undefined>>;
 }): React.ReactElement {
     const event = state.feedback;
     useEffect(() => {
@@ -58,10 +58,21 @@ export function FeedbackHost({
     useEffect(() => {
         if (state.controlError) show({ message: state.controlError, failed: true });
     }, [state.controlError, state.controlErrorSeq, show]);
+    const operationSeq = state.connectionErrorSeq;
+    const toasted = useRef<number | undefined>(undefined);
     useEffect(() => {
-        if (!composerVisible && state.connectionError && state.connection === "online")
-            show({ message: state.connectionError, failed: true });
-    }, [state.connectionError, state.connectionErrorSeq, state.connection, composerVisible, show]);
+        if (operationError && toasted.current !== operationSeq) {
+            toasted.current = operationSeq;
+            show({ message: operationError, failed: true, operationSeq });
+        } else if (!operationError) {
+            show((current) =>
+                current && "message" in current && current.operationSeq !== undefined ? undefined : current,
+            );
+        }
+    }, [operationError, operationSeq, show]);
 
-    return feedback ? <FeedbackToast feedback={feedback} onExpire={() => show(undefined)} /> : <></>;
+    if (!feedback) return <></>;
+    const shownSeq = "message" in feedback ? feedback.operationSeq : undefined;
+    if (shownSeq !== undefined && (!operationError || shownSeq !== operationSeq)) return <></>;
+    return <FeedbackToast feedback={feedback} onExpire={() => show(undefined)} />;
 }

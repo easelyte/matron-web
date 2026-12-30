@@ -11,11 +11,7 @@ import React from "react";
 export function ConnectionToast({ connection }: { connection: "offline" | "connecting" }): React.ReactElement {
     const offline = connection === "offline";
     return (
-        <div
-            data-look="new"
-            className={`mn_ConnectionStrip mn_ConnectionStrip_${connection}`}
-            role={offline ? "alert" : "status"}
-        >
+        <div data-look="new" className={`mn_ConnectionStrip mn_ConnectionStrip_${connection}`}>
             {offline ? (
                 <>
                     <svg

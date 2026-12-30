@@ -383,6 +383,30 @@ function transportState(name, query, connection, copy, selector, expected) {
 const cases = [
     transportState("reconnecting", chat, "connecting", "Reconnecting…", undefined, 0),
     transportState("offline", chat, "offline", "Offline", undefined, 0),
+    {
+        name: "connection while reading a chat document",
+        query: chat + "&docs=home",
+        expectedWarnings: 1,
+        setup: async (page) => {
+            await click(page, ".mn_DocCard");
+            const documentPanel = page.getByRole("complementary", { name: "Document" });
+            await documentPanel.getByRole("heading", { name: "Packing plan" }).waitFor();
+            if (page.viewportSize().width === 390) {
+                assert.equal(await button(page, "Doc").getAttribute("aria-pressed"), "true");
+            }
+            await patch(page, { connection: "offline" });
+            const strip = page.locator(".mn_ConnectionStrip");
+            await strip.waitFor({ state: "attached" });
+            assert.ok(await strip.isVisible(), "Offline is visible while reading the document");
+            assert.equal(await strip.textContent(), "Offline");
+            if (page.viewportSize().width === 390) {
+                const header = await page.locator(".mj_ChatHeader").boundingBox();
+                const banner = await strip.boundingBox();
+                const tabs = await page.locator(".mn_DocsPhoneSwitch").boundingBox();
+                assert.ok(banner.y >= header.y + header.height - 1 && banner.y + banner.height <= tabs.y);
+            }
+        },
+    },
     ...["text", "file", "image", "voice"].flatMap((kind) =>
         ["queued", "error", "sending", ...(kind === "text" ? [] : ["uploading"])].map((state) => ({
             name: `${state} ${kind}`,
