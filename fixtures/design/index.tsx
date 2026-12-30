@@ -1133,6 +1133,49 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
+        if (params.has("missionDocs")) {
+            state.docsEnabled = true;
+            state.session = { ...SESSION, serverUrl: window.location.origin };
+            state.conversations = [
+                {
+                    id: detail.conversations[0].id,
+                    title: "Reconnect trace",
+                    mission_num: detail.mission.num,
+                    created_at: now,
+                    last_seq: 0,
+                    read_up_to_seq: 0,
+                    unread_count: 0,
+                    snippet: "",
+                    session_state: "idle",
+                },
+            ];
+        }
+        const files = params.get("missionFiles");
+        client.fetchMissionFiles = async (_id, before) => {
+            if (files === "loading") return new Promise(() => {});
+            if (files === "failed") throw new Error("Unavailable");
+            if (!files) throw new JournalApiError("Not found", 404);
+            const rows =
+                files === "empty"
+                    ? []
+                    : [
+                          { blob_id: "fixture-docs-chart", name: "trace-chart.svg", content_type: "image/svg+xml" },
+                          { blob_id: "fixture-soak", name: "soak-report.md", content_type: "text/markdown" },
+                          { blob_id: "fixture-docs-palette", name: "trace-key.svg", content_type: "image/svg+xml" },
+                          { blob_id: "fixture-log", name: "reconnect.log", content_type: "text/plain" },
+                      ].map((file, index) => ({
+                          ...file,
+                          mission_num: detail.mission.num,
+                          posted_at: now - (index + 1) * 3600000,
+                          source: { item_num: detail.items[0]?.num ?? 1 },
+                      }));
+            return {
+                rows: before ? rows.slice(3) : rows.slice(0, 3),
+                total: rows.length,
+                next_before: !before && rows.length > 3 ? "older" : null,
+            };
+        };
+        if (files) client.mediaUrl = async (id) => projectArtwork[id] ?? "";
     }
     // Open the selected project or mission item through the live navigation path.
     if (params.has("edge-nav"))

@@ -39,7 +39,7 @@ import { MemoriesList } from "./MemoriesList";
 import { MemoryDetail } from "./MemoryDetail";
 import { scopeSuggestions } from "./memory-scope";
 import { MissionDetail } from "./MissionDetail";
-import { MissionLoadFailed } from "./MissionLoadFailed";
+import { MissionLoadError } from "./MissionLoadError";
 import { MissionsList } from "./MissionsList";
 import { ProjectPage } from "./ProjectPage";
 import { loadedAgo } from "./offline";
@@ -382,10 +382,8 @@ export function TrackerPane({
                 </>
             );
         }
-        // The selected mission's load failed with nothing loaded to show. Re-tapping its row would
-        // not reload it (the selection doesn't change), so say so and offer to load it again.
         if (view === "missions" && selectedMissionLoadFailed) {
-            return <MissionLoadFailed client={client} onBack={backFromMission} />;
+            return <MissionLoadError onBack={backFromMission} onRetry={retryMission} />;
         }
         // The latest briefing, opened in full from its card at the top of the Projects dashboard.
         const openBriefing = state.briefing?.latest?.briefing;

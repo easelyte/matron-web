@@ -45,7 +45,7 @@ import {
 import { JumpGlyph, MilestoneGlyph, TrackerGlyph } from "./glyphs";
 import { MoveToProjectSheet, moveTargets } from "./ProjectFiling";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
-import { MissionLoadFailed } from "./MissionLoadFailed";
+import { MissionLoadError } from "./MissionLoadError";
 
 // The released app never shows this page (TrackerPane), so it leaves its styles out too.
 if (process.env.MATRON_FIXTURES !== "false") require("./mission-detail.pcss");
@@ -280,7 +280,17 @@ export function MissionDetail({
 
     const itemGroups = useMemo(() => missionItemGroups(detail?.items ?? []), [detail?.items]);
 
-    if (!detail || !detail.mission) return <MissionLoadFailed client={client} onBack={onBack} />;
+    if (!detail || !detail.mission) {
+        return (
+            <MissionLoadError
+                onBack={onBack}
+                onRetry={() => {
+                    const id = client.getSnapshot().trackerView?.selectedMissionId;
+                    if (id) void client.loadMission(id);
+                }}
+            />
+        );
+    }
 
     const { mission } = detail;
     const closed = mission.state === "closed";
