@@ -180,7 +180,10 @@ export async function wake(page) {
 export async function search(page) {
     await page.evaluate(() => {
         const client = window.statusStateClient;
-        client.searchEverything = async () => {};
+        window.statusSearchStarted = false;
+        client.searchEverything = async () => {
+            window.statusSearchStarted = true;
+        };
         client.openSearch("sample notes");
         client.patch({ globalSearch: { query: "sample notes", results: [], chats: [], loading: false, failed: true } });
     });
@@ -350,6 +353,7 @@ const cases = [
         setup: search,
         control: retryIn(look === "new" ? ".mn_Search_notice" : ".mj_TrackerStaleNotice"),
         verify: async (page) => {
+            await page.waitForFunction(() => window.statusSearchStarted);
             await page.evaluate(() => {
                 const client = window.statusStateClient;
                 client.searchEverything = async (query) => {
@@ -413,7 +417,7 @@ const cases = [
             const failure = page.getByRole("dialog").getByText("Didn't wake", { exact: true });
             await failure.waitFor();
             assert.deepEqual(problems(await measure(page, 'button[aria-label="Try again to wake box-c"]', 0)), []);
-            await page.keyboard.press("Escape");
+            await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
             await failure.waitFor({ state: "detached" });
             await blockSettings(page);
         },
