@@ -74,6 +74,9 @@ export interface GoogleFile {
 /** A Google Doc of an earlier round whose access was never stopped. */
 export type OlderFile = Omit<GoogleFile, "format" | "external_access">;
 
+/** What a copy can be made as, in the order the choice shows them. */
+export const FORMATS: Record<string, string> = { doc: "Doc", sheet: "Sheet", slides: "Slides" };
+
 /** GET /docs/:id/google. `version` is null once the Matron document itself is gone. */
 export interface GoogleDoc {
     version: number | null;

@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { useState, type ReactNode } from "react";
 import { ChevronDownIcon, CloseIcon } from "../../icons";
-import { validEmail, type GoogleAccount, type GooglePerson, type GoogleRole } from "./google-api";
+import { FORMATS, validEmail, type GoogleAccount, type GooglePerson, type GoogleRole } from "./google-api";
 import { MenuButton, RoleMenu } from "./google-ui";
 
 const MAX_PEOPLE = 20;
@@ -49,6 +49,7 @@ export type Access = { people: GooglePerson[]; anyone: GoogleRole | null };
 /** What the owner has chosen so far. Kept by the window, so another tab and back loses nothing. */
 export interface FormState {
     account?: string;
+    format?: string;
     emails: string[];
     typed: string;
     role: GoogleRole;
@@ -162,6 +163,8 @@ export function GoogleForm({
     change,
     accounts,
     account,
+    formats,
+    format,
     connectAnother,
     disabled,
     children,
@@ -170,20 +173,33 @@ export function GoogleForm({
     change: (next: Partial<FormState>) => void;
     accounts: GoogleAccount[];
     account: GoogleAccount;
+    formats: string[];
+    format: string;
     connectAnother: () => void;
     disabled: boolean;
     children?: ReactNode;
 }) {
     return (
         <div className="mn_Google_fields">
-            <div className="mn_Google_format">
-                <span className="mn_Google_label">What to make</span>
-                <div className="mn_Seg" role="group" aria-label="What to make">
-                    <button type="button" className="mn_Seg_item mn_Seg_item_on" aria-pressed="true">
-                        Doc
-                    </button>
+            {formats.length > 1 && (
+                <div className="mn_Google_format">
+                    <span className="mn_Google_label">What to make</span>
+                    <div className="mn_Seg" role="group" aria-label="What to make">
+                        {formats.map((entry) => (
+                            <button
+                                type="button"
+                                key={entry}
+                                className={`mn_Seg_item${entry === format ? " mn_Seg_item_on" : ""}`}
+                                aria-pressed={entry === format}
+                                disabled={disabled}
+                                onClick={() => change({ format: entry })}
+                            >
+                                {FORMATS[entry]}
+                            </button>
+                        ))}
+                    </div>
                 </div>
-            </div>
+            )}
             <div className="mn_Google_field">
                 <span className="mn_Google_label">From</span>
                 <MenuButton

@@ -247,7 +247,7 @@ it("shows the prepared draft, keeps changes to its reply, and only then sends", 
     expect(entry("Love this part!").textContent).toContain("No change needed");
     expect(entry("window posters").textContent).toContain("In v5");
     await h.click("See changes");
-    expect(h.dialog()).toContain("The medium package includes window posters.");
+    expect(h.dialog()).toContain("“Photos + social posts” is now “Photos, social posts + window posters”.");
     h.loseAnswer = /PUT .*drafts/;
     await h.type(".mn_Google_draft textarea", "Yes, both posters.");
     expect((h.button("Send v5 and 1 reply") as HTMLButtonElement).disabled).toBe(true);

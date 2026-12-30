@@ -63,7 +63,7 @@ export function installGoogleShare(
             email: "alex@example.com",
             company: "Personal",
         });
-    if (version === 4) journal.state.changes = ["Prices: large package now $1,450.", "New section: Next steps."];
+    if (version === 4) journal.state.changes = ["Prices: “$1,800” is now “$1,450”.", "New section: Next steps."];
     if (mode === "card")
         journal.state.cards = [{ id: "it_feedback", doc_id: proposalId, title: proposalTitle, alert_revision: 1 }];
 

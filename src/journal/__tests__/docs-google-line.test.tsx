@@ -137,7 +137,7 @@ it("explains a new copy before it stops the current link", async () => {
     await h.click("Stop sharing");
     h.journal.state.checkError = null;
     await h.finish();
-    expect(h.dialog()).toContain("What to make");
+    expect(h.dialog()).toContain("Who can open it");
     await h.type('input[inputmode="email"]', "maya@bloom.example ");
     await h.click("Create and share");
     expect(h.sent("POST", /copy$/)[0].body).toMatchObject({ mode: "new", previous_file_id: "g_1", version: 4 });

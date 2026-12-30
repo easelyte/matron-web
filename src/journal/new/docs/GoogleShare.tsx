@@ -10,21 +10,14 @@ import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
 import type { DocsGoogleAsk, Session } from "../../types";
 import { PillButton } from "../primitives/primitives";
-import {
-    googleEnabled,
-    googleLink,
-    shortLink,
-    type GoogleAccount,
-    type GoogleAccounts,
-    type GoogleVersion,
-} from "./google-api";
+import { FORMATS, googleEnabled, type GoogleAccount, type GoogleAccounts, type GoogleVersion } from "./google-api";
 import { CompanyChoice, formAccess, GoogleForm, newForm, type FormState } from "./GoogleForm";
 import { GoogleAccess } from "./GoogleAccess";
 import { GoogleOlder } from "./GoogleOlder";
 import { forgetReturn, leaveForGoogle, returnedDoc } from "./google-return";
 import { tapBusy, unknownOp, useGoogleDoc } from "./google-store";
-import { ProblemNote, UnknownNote } from "./google-ui";
-import { checkProblem, progress, tapProblem } from "./google-words";
+import { OutLink, ProblemNote, UnknownNote } from "./google-ui";
+import { checkProblem, progress, tapProblem, unavailable } from "./google-words";
 import { useShareView } from "./share-view";
 
 /** The Google Docs half of the Share window: sign in, choose, then the link and who has it. */
@@ -104,6 +97,8 @@ export default function GoogleShare({
         usable.find((entry) => entry.id === (fields.account ?? ask?.account_id)) ??
         usable.find((entry) => entry.state === "connected") ??
         usable[0];
+    const formats = Object.keys(FORMATS).filter((entry) => value?.formats.includes(entry));
+    const format = formats.find((entry) => entry === fields.format) ?? formats[0] ?? "doc";
     const busy = tapBusy(tap);
     const shown = useRef(false);
     useLayoutEffect(() => {
@@ -134,7 +129,7 @@ export default function GoogleShare({
                 version: value.version,
                 ...(again ? { mode: "new", previous_file_id: again } : ask?.ask_id && { ask_id: ask.ask_id }),
                 account_id: from.id,
-                format: "doc",
+                format,
                 ...access,
                 notify: true,
                 message: null,
@@ -190,9 +185,7 @@ export default function GoogleShare({
             {known.unused_files.map(({ link }, index) => (
                 <span key={link}>
                     {index > 0 && ", "}
-                    <a href={googleLink(link)} target="_blank" rel="noopener noreferrer">
-                        {shortLink(link)}
-                    </a>
+                    <OutLink link={link} />
                 </span>
             ))}
         </p>
@@ -209,12 +202,7 @@ export default function GoogleShare({
         </PillButton>
     );
     if (failed) {
-        body = (
-            <ProblemNote
-                problem={{ text: "Google sharing is temporarily unavailable. Try again.", fix: "retry" }}
-                fix={{ retry }}
-            />
-        );
+        body = <ProblemNote problem={unavailable} fix={{ retry }} />;
         actions = cancel("Cancel");
     } else if (state.ended || state.paused) {
         body = <p role="alert">Document unavailable</p>;
@@ -238,19 +226,11 @@ export default function GoogleShare({
                 {spare}
             </div>
         );
-        const href = googleLink(current.link);
         actions = (
             <>
-                {href && (
-                    <a
-                        className="mn_PillButton mn_PillButton_outline"
-                        href={href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        Open in Google
-                    </a>
-                )}
+                <OutLink link={current.link} className="mn_PillButton mn_PillButton_outline">
+                    Open in Google
+                </OutLink>
                 <button ref={done} type="button" className="mn_PillButton mn_PillButton_filled" onClick={close}>
                     Done
                 </button>
@@ -293,6 +273,8 @@ export default function GoogleShare({
                 }}
                 accounts={usable}
                 account={from}
+                formats={formats}
+                format={format}
                 connectAnother={() => setAdding(true)}
                 disabled={busy || parked}
             >

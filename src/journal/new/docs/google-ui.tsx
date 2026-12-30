@@ -9,7 +9,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { copyText } from "../../clipboard";
 import { ChevronDownIcon } from "../../icons";
 import { PillButton, PopoverMenu, type MenuItem } from "../primitives/primitives";
-import { googleLink, oneLine, roles, type GoogleRole } from "./google-api";
+import { googleLink, oneLine, roles, shortLink, type GoogleRole } from "./google-api";
 import { unknownOp, type GoogleStore, type Slot, type Tap } from "./google-store";
 import type { Fix, Problem } from "./google-words";
 import "../sharing/share-sheet.pcss";
@@ -104,6 +104,17 @@ export const Name = ({ children }: { children: string }) => (
     <bdi className="mn_Google_name">{oneLine(children) || "Someone"}</bdi>
 );
 
+/** A way out to Google, or nothing for an address that isn't theirs. */
+export function OutLink({ link, className = "mn_DocsRoute", children = shortLink(link) }: OutLinkProps) {
+    const href = googleLink(link);
+    return href ? (
+        <a className={className} href={href} target="_blank" rel="noopener noreferrer">
+            {children}
+        </a>
+    ) : null;
+}
+type OutLinkProps = { link: string; className?: string; children?: ReactNode };
+
 /** Copies on tap and says so; `quiet` is the text button used in rows. */
 export function CopyButton({ text, label = "Copy", quiet }: { text: string; label?: string; quiet?: boolean }) {
     const [copied, setCopied] = useState(false);
@@ -177,7 +188,6 @@ export function UnknownNote({ tap, slot, store, link }: { tap: Tap; slot: Slot; 
             {label}
         </PillButton>
     );
-    const href = link && googleLink(link);
     return (
         <div className="mn_Google_note" role="alert">
             <p>
@@ -193,10 +203,10 @@ export function UnknownNote({ tap, slot, store, link }: { tap: Tap; slot: Slot; 
                     say("start_again", "Start again")
                 ) : (
                     <>
-                        {href && (
-                            <a className="mn_DocsAction" href={href} target="_blank" rel="noopener noreferrer">
+                        {link && (
+                            <OutLink link={link} className="mn_DocsAction">
                                 Open the link
-                            </a>
+                            </OutLink>
                         )}
                         {say("went_through", "It went through")}
                         {say("did_not", "It didn’t")}

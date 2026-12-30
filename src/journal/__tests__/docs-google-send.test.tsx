@@ -26,7 +26,7 @@ const send = () => h.sent("POST", /google\/send$/);
 
 it("lists what changes, what will be removed, and the words that go out", async () => {
     await h.open({ version: 4, sent: 2 });
-    h.journal.state.changes = ["Prices: large package now $1,450.", "New section: Next steps."];
+    h.journal.state.changes = ["Prices: “$1,800” is now “$1,450”.", "New section: Next steps."];
     h.journal.state.removed = [
         { point_id: "a", author_label: "Maya", section: "Payment", old_text: "14 days", new_text: "<b>30 days</b>" },
         { point_id: "b", author_label: "Edited in Google Docs", section: null, old_text: null, new_text: "Hi" },
@@ -45,7 +45,7 @@ it("lists what changes, what will be removed, and the words that go out", async 
     await h.wait(20);
     expect(h.dialog()).toContain("Send v4 to Maya?");
     expect(h.dialog()).toContain("Same link. Maya sees the new version in the same Google Doc.");
-    expect(h.dialog()).toContain("Changes since v2Prices: large package now $1,450.");
+    expect(h.dialog()).toContain("Changes since v2Prices: “$1,800” is now “$1,450”.New section: Next steps.");
     expect(h.dialog()).toContain("Maya’s edit in “Payment” isn’t in v4 and will be removed: 14 days <b>30 days</b>");
     expect(h.dialog()).toContain("An edit isn’t in v4 and will be removed");
     expect(document.querySelector("[role=dialog] b")).toBeNull();

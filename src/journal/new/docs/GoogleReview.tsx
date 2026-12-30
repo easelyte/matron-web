@@ -10,11 +10,11 @@ import type { MatronJournalClient } from "../../client";
 import { CloseIcon } from "../../icons";
 import type { Session } from "../../types";
 import { PillButton, Sheet } from "../primitives/primitives";
-import { googleLink, whoHas, type GoogleFile, type GooglePoint } from "./google-api";
+import { whoHas, type GoogleFile, type GooglePoint } from "./google-api";
 import { useFeedback, useGoogleWrite } from "./google-feedback";
 import { useOnScreen } from "./google-seen";
 import { tapBusy, unknownOp, useGoogleDoc } from "./google-store";
-import { ProblemNote, UnknownNote } from "./google-ui";
+import { OutLink, ProblemNote, UnknownNote } from "./google-ui";
 import { checkProblem, problemFor, progress, tapProblem } from "./google-words";
 import { PointCard } from "./GooglePoint";
 import { DraftReply, ReplyBox } from "./GoogleReply";
@@ -340,14 +340,7 @@ export default function GoogleReview({
                             {one ? name : "Someone"} typed in the Google Doc while v{file.copied_version} was being
                             sent. {look && "Look at it and mark it as seen. "}Then send once more.
                         </p>
-                        <a
-                            className="mn_DocsRoute"
-                            href={googleLink(file.link)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            Open in Google Docs
-                        </a>
+                        <OutLink link={file.link}>Open in Google Docs</OutLink>
                     </div>
                 )}
                 {busy && (

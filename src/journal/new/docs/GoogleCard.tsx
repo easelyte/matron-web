@@ -11,6 +11,7 @@ import { Sheet } from "../primitives/primitives";
 import { GoogleDialogs, type Dialog } from "./GoogleDialogs";
 import { useGoogleDoc } from "./google-store";
 import { ProblemNote } from "./google-ui";
+import { unavailable } from "./google-words";
 import { GoogleStop } from "./GoogleVersions";
 
 /** What a For you card opens: the client's feedback, or the way out once the document is deleted. */
@@ -47,11 +48,7 @@ export default function GoogleCard({
             <Sheet confirmation title={title} className="mn_DocShare_picker mn_Google_sheet" onClose={close}>
                 {gone || state.failed ? (
                     <ProblemNote
-                        problem={
-                            gone
-                                ? { text: "This Google Doc is no longer shared." }
-                                : { text: "Google sharing is temporarily unavailable. Try again.", fix: "retry" }
-                        }
+                        problem={gone ? { text: "This Google Doc is no longer shared." } : unavailable}
                         fix={{ retry: store.refresh }}
                     />
                 ) : (

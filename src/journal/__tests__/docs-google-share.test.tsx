@@ -42,8 +42,8 @@ it("signs in, shares once and keeps the same window through to the link", async 
     expect(h.dialog()).toContain("Connecting Google…");
     await h.finish();
     const window = document.querySelector("[role=dialog]");
-    expect(h.dialog()).toContain("What to make");
-    expect(h.button("Sheet")).toBeUndefined();
+    // One format leaves nothing to choose.
+    expect(h.dialog()).not.toContain("What to make");
     expect((h.button("Create and share") as HTMLButtonElement).disabled).toBe(true);
 
     await fill();
@@ -239,4 +239,19 @@ it("shows unused private copies as one quiet line", async () => {
     h.journal.state.unused = [{ link: "https://docs.google.com/document/d/9Spare/edit" }];
     await openShare();
     expect(h.dialog()).toContain("Unused private copy in Google Drive: docs.google.com/document/d/9Spare");
+});
+
+it("asks what to make only when the journal offers more than one format", async () => {
+    await h.open();
+    h.journal.state.formats = ["slides", "doc", "drawing"];
+    await h.frame({ kind: "docs_google", op: "refresh" });
+    await openShare();
+    const choice = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="What to make"] button')];
+    expect(choice.map(({ textContent }) => textContent)).toEqual(["Doc", "Slides"]);
+    expect(h.button("Doc")?.getAttribute("aria-pressed")).toBe("true");
+    await h.click("Slides");
+    expect(h.button("Slides")?.getAttribute("aria-pressed")).toBe("true");
+    await fill();
+    await h.click("Create and share");
+    expect(h.sent("POST", /google$/)[0].body).toMatchObject({ format: "slides" });
 });

@@ -8,8 +8,8 @@ import { useState, type ReactNode } from "react";
 import { formatClockTime } from "../../date-format";
 import { CheckIcon, FileIcon } from "../../icons";
 import { PillButton } from "../primitives/primitives";
-import { dayName, googleLink, oneLine, type GooglePoint } from "./google-api";
-import { Name } from "./google-ui";
+import { dayName, oneLine, type GooglePoint } from "./google-api";
+import { Name, OutLink } from "./google-ui";
 import { nameless } from "./GoogleSend";
 
 /** Struck out and marked, in its sentence where the journal sent one. */
@@ -74,7 +74,6 @@ export function PointCard({
     const change = kind !== "comment";
     // The journal couldn't tell what changed: its sentence, and the document to look at.
     const vague = change && !point.old_text && !point.new_text;
-    const link = vague && point.google_url && googleLink(point.google_url);
     const open = state === "new" || state === "seen";
     const day = dayName(occurred_at);
     const done =
@@ -114,11 +113,7 @@ export function PointCard({
                 <>
                     {point.quote && <blockquote>{point.quote}</blockquote>}
                     <p>{text}</p>
-                    {link && (
-                        <a className="mn_DocsRoute" href={link} target="_blank" rel="noopener noreferrer">
-                            Open in Google Docs
-                        </a>
-                    )}
+                    {vague && point.google_url && <OutLink link={point.google_url}>Open in Google Docs</OutLink>}
                 </>
             )}
             {!change && point.hidden_removed && <small>Hidden characters were removed</small>}

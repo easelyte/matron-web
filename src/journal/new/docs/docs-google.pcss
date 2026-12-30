@@ -6,7 +6,8 @@ Please see LICENSE files in the repository root for full details.
 */
 
 [data-look="new"] .mn_Google_fields,
-[data-look="new"] .mn_Google_field {
+[data-look="new"] .mn_Google_field,
+[data-look="new"] .mn_Google_people {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--matron-space-3);
@@ -22,6 +23,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Google_format,
+[data-look="new"] .mn_Google_person,
+[data-look="new"] .mn_Google_emails,
 [data-look="new"] .mn_Google_access,
 [data-look="new"] .mn_Google_access label,
 [data-look="new"] .mn_Google_recipient,
@@ -37,19 +40,10 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Google_people {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
     gap: var(--matron-space-2);
     margin: 0;
     padding: 0;
     list-style: none;
-}
-
-[data-look="new"] .mn_Google_person {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--matron-space-4);
 }
 
 [data-look="new"] .mn_Google_person > span {
@@ -57,7 +51,8 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
-[data-look="new"] .mn_Google_format {
+[data-look="new"] .mn_Google_format,
+[data-look="new"] .mn_Google_person {
     justify-content: space-between;
 }
 
@@ -112,13 +107,8 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
 }
 
-[data-look="new"] .mn_Google_emails,
 [data-look="new"] .mn_Google_link {
     padding: var(--matron-space-2) var(--matron-space-4);
-}
-
-[data-look="new"] .mn_Google_emails .mn_PillButton {
-    background: var(--matron-surface-card);
 }
 
 [data-look="new"] .mn_Google_emails .mn_PillButton,
@@ -136,13 +126,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Google_emails {
-    display: flex;
     flex-basis: calc(var(--matron-height-glass) * 4.75);
-    align-items: center;
     flex-wrap: wrap;
     gap: var(--matron-space-2);
     box-sizing: border-box;
-    padding-inline: var(--matron-space-2);
+    padding: var(--matron-space-2);
 }
 
 [data-look="new"] .mn_Google_emails:has(.mn_PillButton) {
@@ -175,6 +163,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Google_emails .mn_PillButton {
     min-width: 0;
+    background: var(--matron-surface-card);
     max-width: 100%;
     overflow-wrap: anywhere;
 }
@@ -375,7 +364,8 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
 }
 
-[data-look="new"].mn_Google_chatReview .mn_DocShare_thread {
+[data-look="new"].mn_Google_chatReview .mn_DocShare_thread,
+[data-look="new"].mn_Google_phoneReview .mn_DocShare_thread {
     flex: 1;
     max-height: none;
     margin: 0;
@@ -455,11 +445,13 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
 }
 
-[data-look="new"] .mn_Google_point del {
+[data-look="new"] .mn_Google_point del,
+[data-look="new"].mn_Google_confirm del {
     color: var(--matron-status-failed);
 }
 
-[data-look="new"] .mn_Google_point ins {
+[data-look="new"] .mn_Google_point ins,
+[data-look="new"].mn_Google_confirm ins {
     color: var(--matron-accent-fill);
     font-weight: var(--matron-weight-semibold);
 }
@@ -490,15 +482,6 @@ Please see LICENSE files in the repository root for full details.
     border-block-end: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
-[data-look="new"].mn_Google_phoneReview .mn_DocShare_thread {
-    flex: 1;
-    max-height: none;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-}
-
 [data-look="new"].mn_Google_phoneReview .mn_Sheet_footer {
     display: block;
     background: var(--matron-surface-card);
@@ -506,10 +489,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @media (max-width: 599px) {
-    [data-look="new"].mn_Google_phoneReview .mn_Google_footer > button {
-        min-height: var(--matron-height-glass);
-    }
-
+    [data-look="new"].mn_Google_phoneReview .mn_Google_footer > button,
     [data-look="new"].mn_Google_phoneReview .mn_Google_actions {
         min-height: var(--matron-height-glass);
     }
@@ -568,14 +548,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Google_point :is(del, ins),
 [data-look="new"].mn_Google_confirm :is(del, ins) {
     white-space: pre-wrap;
-}
-
-[data-look="new"].mn_Google_confirm del {
-    color: var(--matron-status-failed);
-}
-
-[data-look="new"].mn_Google_confirm ins {
-    color: var(--matron-accent-fill);
 }
 
 [data-look="new"] .mn_Google_mark {

@@ -76,6 +76,18 @@ const shots = {
             await page.evaluate(() => document.activeElement.blur());
         },
     ],
+    // A journal that can make more than a Doc.
+    formats: [
+        "form",
+        async (page) => {
+            await page.evaluate(() => {
+                window.googleFixture.state.formats = ["doc", "sheet", "slides"];
+                window.googleFixture.changed();
+            });
+            await shots.form[1](page);
+            await expect(button(dialog(page), "Slides")).toBeVisible();
+        },
+    ],
     connect: ["connect", openShare],
     done: ["form", share],
     added: [

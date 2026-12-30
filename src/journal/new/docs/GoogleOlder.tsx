@@ -6,8 +6,9 @@ Please see LICENSE files in the repository root for full details.
 */
 import { useState } from "react";
 import { PillButton } from "../primitives/primitives";
-import { googleLink, shortLink, whoHas, type OlderFile } from "./google-api";
+import { whoHas, type OlderFile } from "./google-api";
 import type { GoogleStore } from "./google-store";
+import { OutLink } from "./google-ui";
 
 /** Google Docs from earlier rounds that people can still open. Stopping asks once more, in place. */
 export function GoogleOlder({ files, store, busy }: { files: OlderFile[]; store: GoogleStore; busy: boolean }) {
@@ -23,16 +24,7 @@ export function GoogleOlder({ files, store, busy }: { files: OlderFile[]; store:
                     {confirm
                         ? `${file.people.length ? to : "People with the link"} will lose access to the earlier Google Doc.`
                         : `${who} can still open an earlier Google Doc with ${which}: `}
-                    {!confirm && (
-                        <a
-                            className="mn_DocsRoute"
-                            href={googleLink(file.link)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            {shortLink(file.link)}
-                        </a>
-                    )}
+                    {!confirm && <OutLink link={file.link} />}
                 </p>
                 <div className="mn_DocShare_actions">
                     {confirm && (

@@ -18,7 +18,7 @@ export interface Problem {
 }
 
 const later = "Google sharing is temporarily unavailable. Try again.";
-const tooLarge = "This Google Doc is too large to share or check safely.";
+export const unavailable: Problem = { text: later, fix: "retry" };
 const problems: Record<string, Problem> = {
     file_deleted: { text: "This Google Doc was deleted. Stop sharing to start a new round.", fix: "stop" },
     access_removed: { text: "Matron can’t open this Google Doc. Check access in Google and try again.", fix: "access" },
@@ -34,14 +34,13 @@ const problems: Record<string, Problem> = {
         text: "Matron can’t update this link safely. Review in Google Docs or start a new copy.",
         fix: "copy",
     },
-    too_large: { text: tooLarge },
+    too_large: { text: "This Google Doc is too large to share or check safely." },
     unsupported_content: { text: "This draft has content Matron can’t copy safely." },
     rate_limited: { text: "Google sharing limit reached. Try again tomorrow." },
     needs_agent: { text: "Open the document’s chat to ask the agent." },
     already_shared: { text: "This document is already shared." },
     stop_first: { text: "Stop sharing the current Google Doc first.", fix: "stop" },
     send_again_first: { text: "Send the document once more, then agree." },
-    wrong_company: { text: "Choose a Google account from the right company.", fix: "connect" },
     not_found: { text: "This is no longer available." },
 };
 
@@ -55,7 +54,7 @@ export function problemFor(code: string, company?: string, email?: string | null
                 fix: company ? "reconnect" : "connect",
             };
         case "wrong_company":
-            return company ? { text: `Choose a Google account from ${company}.`, fix: "connect" } : problems[code];
+            return { text: `Choose a Google account from ${company ?? "the right company"}.`, fix: "connect" };
         case "recipient_refused":
             return { text: email ? `Google couldn’t add ${email}.` : "Google couldn’t add this person." };
         case "outside_sharing_blocked":
@@ -104,7 +103,7 @@ export function tapProblem(tap: Tap | undefined, company?: string): Problem | un
         return { text: "Who can open it changed on another device. This is the list now." };
     if (tap.refused) {
         const { code, email, retry } = tap.refused;
-        return retry ? { text: later, fix: "retry" } : problemFor(code, company, email);
+        return retry ? unavailable : problemFor(code, company, email);
     }
     const [first] = tap.ops;
     const failed = tap.ops.find(({ state }) => state !== "succeeded");
@@ -143,6 +142,6 @@ export const missedPeople = (tap?: Tap) =>
 export function checkProblem(code: string | null | undefined, company?: string): Problem | undefined {
     if (!code) return;
     if (code === "access_removed") return { text: "Access changed in Google. Check who can open it.", fix: "access" };
-    const problem = code === "changed_since" ? { text: later } : problemFor(code, company);
-    return problem.text === later ? { ...problem, fix: "retry" } : problem;
+    const problem = code === "changed_since" ? unavailable : problemFor(code, company);
+    return problem.text === later ? unavailable : problem;
 }

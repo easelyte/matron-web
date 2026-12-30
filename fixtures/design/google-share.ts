@@ -86,6 +86,7 @@ export function googleJournal(sample: GoogleSample) {
         version: sample.version,
         title: sample.title,
         deleted: false,
+        formats: ["doc"],
         apps: [{ id: "studio", company: "Studio" }],
         accounts: sample.connected === false ? [] : [{ ...studio }],
         unused: [] as { link: string }[],
@@ -179,7 +180,10 @@ export function googleJournal(sample: GoogleSample) {
             point_ids: ids,
             used_ids: ids.slice(0, 2),
             state: "ready",
-            changes: ["Delivery moves to 9 March.", "The medium package includes window posters."],
+            changes: [
+                "“Delivery starts on 2 March.” is now “Delivery starts on 9 March.”",
+                "Packages: “Photos + social posts” is now “Photos, social posts + window posters”.",
+            ],
         };
         s.points = s.points.map((entry, index) =>
             index < 2
@@ -312,7 +316,7 @@ export function googleJournal(sample: GoogleSample) {
         if (rest === "" && method === "GET")
             return {
                 version: s.deleted ? null : s.version,
-                formats: ["doc"],
+                formats: s.formats,
                 file: s.file,
                 older_files: s.older,
                 review_revision: s.file && s.revision,
