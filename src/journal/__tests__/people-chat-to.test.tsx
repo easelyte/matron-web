@@ -652,3 +652,35 @@ test("a send that finishes after leaving the chat and coming back resets the box
         expect([screen.line(), screen.box().value]).toEqual([typed ? toPriya : toClaude, typed]);
     }
 });
+
+test("the header, the details and the box agree on which agents work here", async () => {
+    const idle = { ...claude, name: "Sam's agent", label: undefined, state: "idle" };
+    // What a journal sends for the other person's agent: nothing, "idle" from another journal, or that it worked here.
+    const [unknown, remote, used] = [theirs, { ...theirs, state: "idle" }, { ...theirs, state: "active" }];
+    const spoke = [event(1, "person:Priya", "About 12 seconds.", { via: "agent", agent: { ref: theirs.ref } })];
+    const alone = "You and Priya can read this chat. Your messages go to Priya.";
+    const both = "You and Priya can read this chat. Your messages go to Claude unless you tap Priya.";
+    for (const [agents, events, count, listed, line, readers] of [
+        [[idle, unknown], [], "2 people", [], toPriya, alone],
+        [[idle, remote], [], "2 people", [], toPriya, alone],
+        [[idle, remote], spoke, "2 people, 1 agent", ["Priya's agent"], toPriya, alone],
+        [[idle, used], [], "2 people, 1 agent", ["Priya's agent"], toPriya, alone],
+        [[claude, unknown], [], "2 people, 1 agent", ["Claude"], toClaude, both],
+        [[claude, used], [], "2 people, 2 agents", ["Claude", "Priya's agent"], toClaude, both],
+    ] as const) {
+        const screen = await open({ events: [...events] }, { agents: [...agents] });
+        const panel = screen.node.querySelector<HTMLElement>(".mj_PeoplePanel")!;
+        expect(screen.node.querySelector(".mj_PeopleSubtitle")?.textContent).toBe(`People chat · ${count}`);
+        expect([...panel.querySelectorAll(".mj_PeoplePanelAgent strong")].map((name) => name.textContent)).toEqual(
+            listed,
+        );
+        expect(panel.textContent!.includes("Gets what you write")).toBe(line === toClaude);
+        expect(screen.line()).toBe(line);
+        expect(screen.node.querySelector(".mj_PeopleReaders")?.textContent).toBe(readers);
+    }
+    // The own agent can be set up while the chat is on screen.
+    const screen = await open({}, { agents: [idle, unknown] });
+    await screen.people({ agents: [claude, unknown] });
+    expect(screen.line()).toBe(toClaude);
+    expect(screen.node.querySelector(".mj_PeoplePanel")?.textContent).toContain("Gets what you write");
+});
