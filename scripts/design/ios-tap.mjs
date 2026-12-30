@@ -88,6 +88,14 @@ try {
         await tap(row.locator(".mn_FyRow_title"));
         await page.waitForURL(new RegExp(`/u/[^/]+/${num}(?:\\?|$)`));
     });
+    await check("Project status pencil", "screen=project&look.projects=new", async (page) => {
+        const pencil = page.getByRole("button", { name: "Edit status", exact: true });
+        await pencil.waitFor();
+        const rect = await pencil.boundingBox();
+        assert.ok(rect.width < 44, "the pencil remains visually small");
+        await page.touchscreen.tap(rect.x + rect.width - 22, rect.y + rect.height / 2);
+        await expect(page.getByRole("dialog", { name: "Edit status" })).toBeVisible();
+    });
     await check("Tasks row", "screen=chats&tasks=1", async (page) => {
         await tap(page.locator(".mj_ChatTasks .mn_FyRow_title").first());
         await page.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();

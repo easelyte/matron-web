@@ -61,12 +61,12 @@ semibold. A content title inside, such as a request's own title, is body semibol
 | Caption   | 12 `meta`                                              | 12 `meta`                             | 12 `meta`                                    | secondary lines, notes, field and box labels                  |
 | Label     | 11 `label`                                             | 11 `label`                            | 11 `label`                                   | small-caps section labels, timestamps, counts                 |
 
-**Named exception: the mission and project briefs.** The mission brief and the planned project
-brief use five roles on phone and desktop, each with a line height of 1.4. The title is 16 `bar`
+**Named exception: the mission and project briefs.** The mission and project briefs use
+five roles on phone and desktop, each with a line height of 1.4. The title is 16 `bar`
 semibold, the lead is 15 `row-title` medium, and section headings are 15 `row-title` semibold.
 Body text is 13 and meta text is 12. The 15px lead and headings on a phone are the exception to the
 dense secondary rule above. `design:type-roles` checks them as the `brief` kind, and
-`design:mission-page` checks each role and the gaps against the prototype.
+`design:mission-page` and `design:project-page` check each role and the gaps against the prototypes.
 
 Tokens are `--matron-type-<name>`. Fields are body size where focus cannot zoom. iOS zooms into a
 field under 16px when it takes focus (see `src/journal/controls.pcss`). `src/journal/ios-field-zoom.ts`

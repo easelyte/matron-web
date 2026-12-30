@@ -208,6 +208,8 @@ export function projectSummaryFixture(
     empty = new Set<string>(),
     many = false,
     doneOnly = false,
+    state?: string | null,
+    brief = false,
 ): {
     summary: TimelineProjectSummary;
     history: TimelineProjectHistoryPage;
@@ -239,7 +241,7 @@ export function projectSummaryFixture(
         num: 330 + offset,
         title,
     }));
-    detail.needs_you = empty.has("needs") ? [] : many ? [...waits, waits[10]] : waits.slice(0, 1);
+    detail.needs_you = empty.has("needs") ? [] : many ? waits : waits.slice(0, 1);
 
     const missionRows = [
         ["Getting-started guide", "Drafted. The copy waits on your approval."],
@@ -264,6 +266,45 @@ export function projectSummaryFixture(
         last_activity_at: now - index * HOUR,
     }));
     detail.missions = empty.has("missions") ? [] : doneOnly ? missions.slice(3, 4) : missions;
+
+    for (const wait of detail.needs_you) {
+        wait.mission_id = missions[0].id;
+        wait.mission_num = missions[0].num;
+    }
+    if (empty.has("status") || state === "no-status") project.status = null;
+    if (empty.has("history")) {
+        detail.milestones = { rows: [], total: 0, next_before: null };
+        detail.recent_milestones = [];
+    }
+    if (state === "closed") {
+        project.state = "closed";
+        project.close_summary = "The guide and search shipped together.";
+    }
+    if (state === "no-missions") {
+        detail.missions = [];
+        detail.needs_you = [];
+        detail.recent_milestones = [];
+        detail.milestones = undefined;
+        detail.decisions = undefined;
+        detail.sessions_by_box = {};
+    }
+    if (state === "long-title") {
+        project.title = "Gettingstarted".repeat(15).slice(0, 200);
+        const long = "gettingstarted".repeat(15);
+        project.status = `Read [${long}](https://example.com) and run \`${long}\`.`;
+    }
+    if (state === "user-edited") project.status_by = "user";
+    if (brief) {
+        project.status += "\n\nThe launch checklist is ready for its final review.";
+        detail.needs_you = waits
+            .slice(0, 2)
+            .map((wait) => ({ ...wait, mission_id: missions[0].id, mission_num: missions[0].num }));
+        missions[0].activity = "waiting";
+        missions[1].activity = "quiet";
+        missions[1].last_activity_at = now - 9 * 24 * HOUR;
+        missions[2].activity = "running";
+        detail.recent_milestones[0].body = "Proof: https://github.com/alice/example/pull/12";
+    }
 
     const day = 24 * HOUR;
     const weekMs = 7 * day;
@@ -344,9 +385,10 @@ export function projectSummaryFixture(
         source: index === 6 ? { item_num: 301 } : { convo_id: "c-191", seq: 4 + index },
         posted_at: now - days * day,
     }));
-    detail.files = empty.has("files")
-        ? { total: 0, rows: [], next_before: null }
-        : { total: files.length, rows: files.slice(0, 3), next_before: "older-files" };
+    detail.files =
+        empty.has("files") || state === "no-missions"
+            ? { total: 0, rows: [], next_before: null }
+            : { total: files.length, rows: files.slice(0, 3), next_before: "older-files" };
 
     const open = detail.missions.filter((mission) => mission.state === "open").length;
     return {
@@ -357,7 +399,7 @@ export function projectSummaryFixture(
             sentence_source: empty.has("status") ? null : "status",
             next: empty.has("next") ? null : next,
             needs_you: detail.needs_you.slice(0, 10),
-            needs_you_total: empty.has("needs") ? 0 : many ? waits.length : 1,
+            needs_you_total: detail.needs_you.length,
             counts: {
                 weeks: empty.has("history") ? 0 : history.weeks.length + earlier.length,
                 missions_open: open,

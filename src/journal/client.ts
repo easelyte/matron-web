@@ -7391,14 +7391,24 @@ export class MatronJournalClient {
      * "Rename…" on a project page: renames the project, then refetches the page and the projects
      * list. Resolves to why it did not, for the sheet to show, or null once renamed.
      */
-    public async renameTrackerProject(projectId: string, title: string): Promise<string | null> {
+    public renameTrackerProject(projectId: string, title: string): Promise<string | null> {
+        return this.patchTrackerProject(projectId, { title: title.trim() });
+    }
+
+    public setProjectStatus(projectId: string, status: string): Promise<string | null> {
+        return this.patchTrackerProject(projectId, { status });
+    }
+
+    private async patchTrackerProject(
+        projectId: string,
+        fields: { title?: string; status?: string },
+    ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
-        const name = title.trim();
-        if (!name) return "A project needs a name.";
+        if (fields.title === "") return "A project needs a name.";
         let project: Project;
         try {
-            ({ project } = await api.patchProject(projectId, { title: name }));
+            ({ project } = await api.patchProject(projectId, fields));
         } catch (error) {
             return errorMessage(error);
         }

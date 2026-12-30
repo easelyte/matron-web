@@ -27,23 +27,6 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
 }
 
-[data-look="new"] .mn_BriefNow_dot {
-    display: inline-block;
-    margin-right: var(--matron-space-2);
-    vertical-align: middle;
-}
-
-[data-look="new"] .mn_BriefNow[data-activity="running"] .mn_BriefNow_dot {
-    background: var(--matron-status-working);
-}
-
-[data-look="new"] .mn_BriefNow[data-activity="waiting"] .mn_BriefNow_dot {
-    background: var(--matron-status-needs-you);
-}
-
-[data-look="new"] .mn_BriefNow:is([data-activity="idle"], [data-activity="quiet"]) .mn_BriefNow_dot {
-    background: var(--matron-text-tertiary);
-}
 /* ---------- Done so far ---------- */
 
 /* One line of time: the date column (fits "Today 10:18 AM" and "Yesterday"), the node on a
@@ -119,28 +102,6 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
 }
 
-[data-look="new"] .mn_DoneRow_open {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--matron-space-2);
-    max-width: 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--matron-text-primary);
-    font-family: inherit;
-    text-align: left;
-    overflow-wrap: anywhere;
-    cursor: pointer;
-}
-
-[data-look="new"] .mn_DoneRow_title {
-    font-size: var(--matron-type-body);
-    font-weight: var(--matron-weight-semibold);
-    line-height: var(--matron-line-body-ratio);
-}
-
 [data-look="new"] .mn_DoneRow_decided {
     display: inline-flex;
     align-items: center;
@@ -160,16 +121,6 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
 }
 
-[data-look="new"] .mn_DoneRow_open:hover .mn_DoneRow_title {
-    text-decoration: underline;
-    text-underline-offset: var(--matron-space-1);
-}
-
-[data-look="new"] .mn_DoneRow_open:focus-visible {
-    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
-    outline-offset: var(--matron-space-1);
-    border-radius: var(--matron-radius-inset);
-}
 [data-look="new"] .mn_DoneDecisions {
     margin-top: var(--matron-space-6);
 }

@@ -60,14 +60,20 @@ function PickMark(): React.ReactElement {
  * its live set offers (Claude's pick filled), "Claude would pick X. Why" when Claude gave one,
  * and Reply (or Open, without answers here) to open the item. Nothing when nothing waits.
  */
-export function WaitingCard({
+export function WaitingCard<T extends MissionItemRef>({
     items,
     asks,
+    count = items.length,
+    context,
+    children,
     busy,
     onAnswer,
     onOpenItem,
 }: {
-    items: readonly MissionItemRef[];
+    items: readonly T[];
+    count?: number;
+    context?: (ref: T) => React.ReactNode;
+    children?: React.ReactNode;
     /** Each item's ask once its item and thread are read; an item not in yet shows its title alone. */
     asks?: ReadonlyMap<number, WaitingAsk>;
     /** Items whose answer is being sent: their buttons wait. */
@@ -81,14 +87,16 @@ export function WaitingCard({
             <h2 className="mn_BriefH">
                 <span className="mn_WaitCard_dot" aria-hidden="true" />
                 <span className="mn_BriefH_title">Waiting on you</span>
-                {items.length > 1 ? <span className="mn_BriefH_note">{items.length}</span> : null}
+                {count > 1 ? <span className="mn_BriefH_note">{count}</span> : null}
             </h2>
             {items.map((ref) => {
                 const ask = asks?.get(ref.num) ?? waitingAsk(ref, null, null);
                 const options = onAnswer ? ask.options : [];
                 const sending = busy?.has(ref.num) ?? false;
+                const label = context?.(ref);
                 return (
                     <div key={ref.id} className="mn_WaitAsk">
+                        {label ? <p className="mn_WaitAsk_from">{label}</p> : null}
                         {ask.from && options.length ? <p className="mn_WaitAsk_from">{ask.from}</p> : null}
                         <p className="mn_WaitAsk_q">{options.length || !ask.from ? ask.title : ask.from}</p>
                         {ask.recommended && options.length ? (
@@ -125,6 +133,7 @@ export function WaitingCard({
                     </div>
                 );
             })}
+            {children}
         </section>
     );
 }
@@ -157,6 +166,7 @@ export function BriefFoot({
                     key={pill.id}
                     type="button"
                     className="mn_BriefFoot_pill"
+                    data-pill={pill.id}
                     aria-expanded={pill.expanded}
                     aria-controls={pill.expanded ? pill.controls : undefined}
                     onClick={pill.onSelect}
