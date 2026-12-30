@@ -240,6 +240,9 @@ export interface PeopleMention {
     len: number;
 }
 
+/** Who a message in a people chat is for, seen from its author: their own agent, or the other person. */
+export type MessageTo = "own" | "peer";
+
 export interface PeopleChat {
     id: string;
     convo_id: string;
@@ -507,7 +510,13 @@ export type DocsGoogleFrame =
     | { kind: "docs_google"; op: "refresh" }
     | { kind: "docs_google"; op: "changed"; doc_id: string; review_revision: number | null };
 export interface JournalControlFrame {
-    features?: { docs?: boolean; docs_share_v1?: boolean; google_docs_share_v1?: boolean; people_chat?: number };
+    features?: {
+        docs?: boolean;
+        docs_share_v1?: boolean;
+        google_docs_share_v1?: boolean;
+        people_chat?: number;
+        people_chat_to?: number;
+    };
     kind: "control";
     op: string;
     seq?: number;
@@ -767,6 +776,8 @@ export interface PendingMessage {
     /** A people send is deduplicated against this journal device. */
     peopleDeviceId?: number;
     mentions?: PeopleMention[];
+    /** Absent when the journal didn't say it takes `to`: the message is for the other person. */
+    to?: MessageTo;
     kind?: "text" | "image" | "file";
     filename?: string;
     size?: number;
@@ -880,6 +891,8 @@ export interface ClientState {
     googleReturn?: { doc: string; chat: string; done: (found: boolean) => void };
     docShareAsk?: (DocShareAsk | DocsGoogleAsk) & { account: Session };
     peopleChatEnabled?: boolean;
+    /** Whether the journal takes `to` on people-chat messages. Unknown before the first welcome. */
+    peopleChatTo?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
     /**
      * Why a stored session could not start, when the session itself is still good: a tab on an
