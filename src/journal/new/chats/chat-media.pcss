@@ -212,7 +212,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @container (width < 120px) {
-    [data-look="new"] .mn_MediaGrid .mn_MediaNoPreview span {
+    [data-look="new"] .mn_MediaGrid .mn_MediaNoPreview > span:not(.mn_MediaRecovery_row) {
         display: none;
     }
 }
@@ -237,6 +237,19 @@ Please see LICENSE files in the repository root for full details.
 @container (height < 132px) and (width < 288px) {
     [data-look="new"] .mn_MediaTile[data-media-recovery] .mn_MediaActions {
         display: none;
+    }
+}
+
+[data-look="new"] .mn_MediaRecovery_row {
+    display: grid;
+    place-items: center;
+    max-width: 100%;
+    flex: none;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_MediaRecovery_row {
+        min-height: var(--mj-control-h-touch);
     }
 }
 

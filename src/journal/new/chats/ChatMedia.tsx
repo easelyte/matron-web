@@ -232,23 +232,25 @@ export function MediaTile({
                 {reason ?? (video && !automatic && !playing ? sizeLabel : "Loading…")}
             </span>
             {recovery && (
-                <button
-                    className="mn_MediaRecovery mj_RetryButton"
-                    type="button"
-                    onClick={() => {
-                        if (retry) {
-                            if (video) setPlaying(true);
-                            retry();
-                        } else {
-                            void client.mediaUrl(item.mediaId).then(
-                                (downloadUrl) => saveBlobUrl(downloadUrl, label),
-                                () => undefined,
-                            );
-                        }
-                    }}
-                >
-                    {retry ? "Retry" : "Download"}
-                </button>
+                <span className="mn_MediaRecovery_row">
+                    <button
+                        className="mn_MediaRecovery mj_RetryButton"
+                        type="button"
+                        onClick={() => {
+                            if (retry) {
+                                if (video) setPlaying(true);
+                                retry();
+                            } else {
+                                void client.mediaUrl(item.mediaId).then(
+                                    (downloadUrl) => saveBlobUrl(downloadUrl, label),
+                                    () => undefined,
+                                );
+                            }
+                        }}
+                    >
+                        {retry ? "Retry" : "Download"}
+                    </button>
+                </span>
             )}
         </span>
     );

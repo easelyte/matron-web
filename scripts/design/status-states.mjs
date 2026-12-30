@@ -226,9 +226,9 @@ export async function entrance(page, destination) {
     }
 }
 
-export async function pending(page, kind, queued, state = queued ? "sending" : "error") {
+export async function pending(page, kind, queued, state = queued ? "sending" : "error", caption = "") {
     await page.evaluate(
-        ({ kind, queued, state }) => {
+        ({ kind, queued, state, caption }) => {
             const client = window.statusStateClient;
             const { selectedConversationId: convoId } = client.getSnapshot();
             client.patch({
@@ -240,6 +240,7 @@ export async function pending(page, kind, queued, state = queued ? "sending" : "
                         createdAt: Date.now(),
                         kind: kind === "voice" ? "file" : kind,
                         body: kind === "text" ? "Please review the sample notes." : "",
+                        caption,
                         filename: { voice: "Voice note.webm", image: "example.png", file: "example.txt" }[kind],
                         contentType: { voice: "audio/webm", image: "image/png", file: "text/plain" }[kind],
                         size: 1300,
@@ -255,7 +256,7 @@ export async function pending(page, kind, queued, state = queued ? "sending" : "
                 ],
             });
         },
-        { kind, queued, state },
+        { kind, queued, state, caption },
     );
 }
 
@@ -412,7 +413,19 @@ const cases = [
             name: `${state} ${kind}`,
             query: chat,
             setup: async (page) => {
-                await pending(page, kind, state === "queued", state === "queued" ? "sending" : state);
+                const queued = state === "queued";
+                const caption = queued && kind === "file" ? "sample".repeat(80) : "";
+                await pending(page, kind, queued, queued ? "sending" : state, caption);
+                if (caption) {
+                    const wrapped = await page.locator(".mj_AttachmentChip_caption").evaluate((node) => {
+                        const bubble = node.closest(".mj_AttachmentChip").getBoundingClientRect();
+                        const range = document.createRange();
+                        range.selectNodeContents(node);
+                        const lines = [...range.getClientRects()];
+                        return lines.length > 1 && lines.every(({ left, right }) => left >= bubble.left && right <= bubble.right);
+                    });
+                    assert.ok(wrapped, "the full queued file caption wraps inside its bubble");
+                }
                 if (state === "queued") await page.locator(".mn_ConnectionStrip").waitFor();
                 else await page.locator(".mn_ConnectionStrip").waitFor({ state: "hidden" });
             },
@@ -654,6 +667,24 @@ const cases = [
         reusePage: true,
         setup: (page) => page.locator(`[data-media-event="${seq}"]`).scrollIntoViewIfNeeded(),
         control: `[data-media-event="${seq}"] button:text-is("${label}")`,
+        verify: async (page) => {
+            if (page.viewportSize().width !== 390 || seq !== 17) return;
+            const tile = page.locator(`[data-media-event="${seq}"]`);
+            const overlaps = await tile.locator(".mn_MediaNoPreview_reason").evaluate((node) => {
+                const action = node.parentElement.querySelector("button");
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                return [...range.getClientRects()].some(({ left, right, top, bottom }) => {
+                    for (let y = top + 0.5; y < bottom; y += 1) {
+                        for (let x = left + 0.5; x < right; x += 1) {
+                            if (action.contains(document.elementFromPoint(x, y))) return true;
+                        }
+                    }
+                    return false;
+                });
+            });
+            assert.equal(overlaps, false, "Retry's touch area clears the image failure text");
+        },
     })),
     ...["list", "answers"].map((state) => ({
         name: `requests ${state} load`,
