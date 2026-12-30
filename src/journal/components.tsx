@@ -83,7 +83,7 @@ import {
 } from "./client";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
 import { ComposerAttach, useFileDrop } from "./composer-attachments";
-import { isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
+import { holdComposerFont, isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
 import { chipHeadline, chipLabel, isEarlierLink, linkLine, missionSections } from "./conversation-missions";
 import { type RowContextMenu, useRowContextMenu } from "./context-menu";
@@ -294,7 +294,6 @@ import {
     MissionNotice,
     renderItemMarker,
 } from "./tracker/cards";
-import { needsUser } from "./tracker/format";
 import { CardDetailsContext, useCardDetails } from "./tracker/card-detail";
 import { NeedsYouBadge } from "./tracker/glyphs";
 import { ActivityDots } from "./tracker/working";
@@ -4746,7 +4745,7 @@ function SessionChatHeader({
     }, [skin, narrow, regularPhone]);
     const tasksOpen = chatSidePane(state)?.kind === "tasks";
     const tasksCount = useMemo(
-        () => (state.inboxItems ?? []).filter((item) => item.origin_convo_id === convoId && needsUser(item)).length,
+        () => needsYouByConversation(state.inboxItems).get(convoId ?? "") ?? 0,
         [state.inboxItems, convoId],
     );
     const headline = missionLinks.length ? chipHeadline(missionSections(missionLinks)) : null;
@@ -10066,6 +10065,7 @@ function Composer({
                                     rows={1}
                                     enterKeyHint={enterKeyHint}
                                     value={body}
+                                    onFocus={holdComposerFont}
                                     onBlur={flushDraft}
                                     onChange={(event) => {
                                         const nextBody = event.target.value;

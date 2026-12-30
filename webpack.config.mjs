@@ -80,12 +80,10 @@ class ComposerFontPreloadPlugin {
                 const font = compilation
                     .getAssets()
                     .find(({ name }) => /^assets\/inter-latin-400-normal\.[a-f0-9]{8}\.woff2$/.test(name));
-                if (!font) throw new Error("Missing the Latin Inter regular font used by the composer");
-                data.headTags.unshift(
+                if (!font) throw new Error("Missing the regular Latin Inter font used by the composer");
+                data.headTags.push(
                     HtmlWebpackPlugin.createHtmlTagObject("link", {
                         rel: "preload",
-                        "data-composer-font": true,
-                        media: "not all",
                         as: "font",
                         type: "font/woff2",
                         href: data.publicPath + font.name,

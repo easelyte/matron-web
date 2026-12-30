@@ -1424,6 +1424,17 @@ button {
     field-sizing: fixed;
 }
 
+.mj_ComposerInput,
+.mj_TrackerComposer_row {
+    --mj-font-draft: var(--mj-font-family-ui);
+}
+
+/* Focus on the wrapper, so the measuring copy (composer-input.ts) uses the held font too. */
+.mj_ComposerInput:focus-within .mj_ComposerInput_input,
+.mj_TrackerComposer_row:focus-within .mj_TrackerComposer_input {
+    font-family: var(--mj-font-draft);
+}
+
 /* v5: focus is carried ENTIRELY by the shell border recolor
    (.mj_ComposerField:focus-within → accent). No ring on the textarea — text
    inputs match :focus-visible on every focus (click included), so a ring there shows

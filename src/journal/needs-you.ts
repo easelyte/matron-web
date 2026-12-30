@@ -51,12 +51,9 @@ export function projectsNeedsYou(
     items: readonly TrackerItem[] | undefined,
     missions: readonly Pick<Mission, "id" | "state">[] | undefined,
 ): number {
-    const closed = new Set((missions ?? []).filter((mission) => mission.state !== "open").map((mission) => mission.id));
-    let total = 0;
-    for (const item of items ?? []) {
-        if (needsUser(item) && item.mission_id != null && !closed.has(item.mission_id)) total += 1;
-    }
-    return total;
+    const closed = new Set(missions?.filter((mission) => mission.state !== "open").map((mission) => mission.id));
+    return (items ?? []).filter((item) => needsUser(item) && item.mission_id != null && !closed.has(item.mission_id))
+        .length;
 }
 
 /** Markers that lead an agent-chat room's title (the current one and the legacy one). */
