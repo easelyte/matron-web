@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { SHARE_DOC, isDocAsk, readDocShareAsk } from "./types";
+import { SHARE_DOC, answerTo, isDocAsk, readDocShareAsk } from "./types";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -4907,7 +4907,7 @@ export class MatronJournalClient {
         const { item, comment, label } = target;
         const write: TrackerCommentWrite = comment
             ? { action: label, reply_to: comment.id }
-            : { action: label, body: label };
+            : answerTo(item.consent, label);
         const api = this.api;
         const session = this.state.session;
         const stored = session ? readStoredPasskey(session) : undefined;
@@ -6837,9 +6837,10 @@ export class MatronJournalClient {
         label: string,
         idempotencyKey: string,
         replyTo?: string,
+        consent?: unknown,
     ): Promise<boolean> {
+        const item = this.state.inboxItems?.find((row) => row.num === num);
         if (label === SHARE_DOC && !replyTo) {
-            const item = this.state.inboxItems?.find((row) => row.num === num);
             if (!item || isDocAsk(item.consent)) {
                 await this.reviewDocShare(num, item?.share_ask ?? item?.google_share_ask);
                 return false;
@@ -6848,7 +6849,7 @@ export class MatronJournalClient {
         // `replyTo` is the follow-up comment whose buttons were tapped; absent for the item's own.
         const outcome = await this.postTrackerComment(
             num,
-            replyTo ? { action: label, reply_to: replyTo } : { action: label, body: label },
+            replyTo ? { action: label, reply_to: replyTo } : answerTo(consent ?? item?.consent, label),
             idempotencyKey,
         );
         if (outcome.ok) return true;
@@ -6873,9 +6874,6 @@ export class MatronJournalClient {
         const api = this.api;
         if (!api) return { ok: false };
         let posted: Awaited<ReturnType<JournalApi["postItemComment"]>>;
-        // The journal takes the answer to a Google Docs ask with nothing beside it.
-        if (this.state.inboxItems?.some((item) => item.num === id && item.google_share_ask))
-            body = { action: body.action };
         try {
             signal?.throwIfAborted();
             const key = idempotencyKey ?? crypto.randomUUID();

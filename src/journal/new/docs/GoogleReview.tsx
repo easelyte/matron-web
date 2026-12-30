@@ -13,7 +13,7 @@ import { PillButton, Sheet } from "../primitives/primitives";
 import { whoHas, type GoogleFile, type GooglePoint } from "./google-api";
 import { useFeedback, useGoogleWrite } from "./google-feedback";
 import { useOnScreen } from "./google-seen";
-import { tapBusy, unknownOp, useGoogleDoc } from "./google-store";
+import { tapBusy, tapHeld, useGoogleDoc } from "./google-store";
 import { OutLink, ProblemNote, UnknownNote } from "./google-ui";
 import { checkProblem, problemFor, progress, tapProblem } from "./google-words";
 import { PointCard } from "./GooglePoint";
@@ -153,7 +153,9 @@ export default function GoogleReview({
     const going = ready ? drafts.filter((draft) => draft.state === "draft" && draft.prepared_version === version) : [];
     const replies = going.filter(({ id, text }) => (typed[id] ?? text).trim()).length;
     const busy = tapBusy(tap);
-    const parked = !!unknownOp(tap);
+    const parked = tapHeld(tap);
+    /** Agreed: still there to read, and nothing left to decide. */
+    const fixed = file.state !== "active";
     const base = { file_id: file.file_id, review_revision: revision };
     const waiting = points.filter((point) => open(point) && (point.kind !== "comment" || point.thread_id));
     const reload = () => {
@@ -182,7 +184,7 @@ export default function GoogleReview({
         return true;
     }
     const watch = useOnScreen(
-        value !== undefined && shown !== revision && !writes.seen?.busy,
+        value !== undefined && !fixed && shown !== revision && !writes.seen?.busy,
         (keys) => void seen(keys),
     );
     const changed = writes.seen?.code === "changed_since";
@@ -226,41 +228,40 @@ export default function GoogleReview({
     const problem =
         tapProblem(tap, company) ??
         (codes[0] ? { ...problemFor(codes[0], company), fix: undefined } : checkProblem(value?.check_error, company));
-    const footer =
-        ready && !look ? (
-            <>
-                {edit && (
-                    <PillButton variant="outline" onClick={edit}>
-                        Edit v{version} first
-                    </PillButton>
-                )}
-                <PillButton
-                    disabled={busy || parked || !!value?.check_error || Object.keys(typed).length > 0}
-                    onClick={send}
-                >
-                    {sendLabel(version, replies)}
+    const footer = fixed ? null : ready && !look ? (
+        <>
+            {edit && (
+                <PillButton variant="outline" onClick={edit}>
+                    Edit v{version} first
                 </PillButton>
-            </>
-        ) : (
-            <>
-                <button
-                    type="button"
-                    className="mn_TextButton mn_Google_seen"
-                    disabled={!value || !!writes.all?.busy || !!value.check_error}
-                    onClick={async () => {
-                        if (shown === revision || (await seen([], true))) close();
-                    }}
-                >
-                    Mark all as seen
-                </button>
-                <PillButton
-                    disabled={!waiting.length || working || !!writes.ask?.busy || !!value?.check_error}
-                    onClick={() => void ask()}
-                >
-                    {working || writes.ask?.busy ? "Agent is working these in…" : "Ask agent to work these in"}
-                </PillButton>
-            </>
-        );
+            )}
+            <PillButton
+                disabled={busy || parked || !!value?.check_error || Object.keys(typed).length > 0}
+                onClick={send}
+            >
+                {sendLabel(version, replies)}
+            </PillButton>
+        </>
+    ) : (
+        <>
+            <button
+                type="button"
+                className="mn_TextButton mn_Google_seen"
+                disabled={!value || !!writes.all?.busy || !!value.check_error}
+                onClick={async () => {
+                    if (shown === revision || (await seen([], true))) close();
+                }}
+            >
+                Mark all as seen
+            </button>
+            <PillButton
+                disabled={!waiting.length || working || !!writes.ask?.busy || !!value?.check_error}
+                onClick={() => void ask()}
+            >
+                {working || writes.ask?.busy ? "Agent is working these in…" : "Ask agent to work these in"}
+            </PillButton>
+        </>
+    );
     const card = (point: GooglePoint) => {
         const draft = going.find((entry) => entry.point_id === point.id);
         const wanted = ready && review.point_ids.includes(point.id);
@@ -277,6 +278,7 @@ export default function GoogleReview({
                 key={point.id}
                 point={point}
                 outcome={outcome}
+                fixed={fixed}
                 busy={busy || !!writes["use" + point.id]?.busy || !!writes["leave" + point.id]?.busy}
                 refused={writes["use" + point.id]?.code}
                 use={() => void decide(point, "use")}
@@ -348,7 +350,7 @@ export default function GoogleReview({
                         {progress(tap, whoHas(file).to)}
                     </p>
                 )}
-                {tap && parked && <UnknownNote tap={tap} slot="doc" store={store} link={file.link} />}
+                {tap && parked && <UnknownNote tap={tap} slot="doc" store={store} />}
                 {problem && (
                     <ProblemNote
                         problem={problem}

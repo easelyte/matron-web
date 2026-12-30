@@ -366,6 +366,8 @@ export type MenuItem = {
     /** Set on every item of a pick-one menu: the item is a menuitemradio, and the checked one has focus on open. */
     checked?: boolean;
     disabled?: boolean;
+    /** Why it is disabled, in one line under the label. */
+    note?: string;
 };
 
 /** Why a menu closed: an item was chosen, Escape, or a press outside it. */
@@ -492,6 +494,7 @@ export function PopoverMenu({
                             {item.icon}
                         </span>
                         {heading ? <span className="mn_Menu_label">{item.label}</span> : item.label}
+                        {item.note && <small className="mn_Menu_note">{item.note}</small>}
                     </button>
                 </React.Fragment>
             ))}

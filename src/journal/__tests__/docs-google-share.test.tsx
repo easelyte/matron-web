@@ -4,6 +4,7 @@ Copyright 2026 Matron Contributors.
 SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
+import { act } from "react";
 import { JournalApi } from "../api";
 import { googleHarness, googleTestSetup, type GoogleHarness } from "./docs-google-harness";
 
@@ -75,9 +76,7 @@ it("asks which company when the journal knows several", async () => {
     await openShare();
     expect((h.button("Connect Google") as HTMLButtonElement).disabled).toBe(true);
     const radio = document.querySelectorAll<HTMLInputElement>('input[name="google-company"]')[1];
-    await h.wait();
-    radio.click();
-    await h.wait();
+    await act(async () => radio.click());
     await h.click("Connect Google");
     expect(h.sent("POST", /connect$/)[0].body).toMatchObject({ app_id: "atelier" });
 });
@@ -93,13 +92,7 @@ it("adds a person, changes a role and removes someone, one confirmed change at a
     await h.open({ sent: 2 });
     await openShare();
     await h.type('input[aria-label="Add another person"]', "leo@bloom.example");
-    await h.click("Share");
-    // The button in the panel is also called Share: the window's own is the last one.
-    if (!h.sent("PUT", /access$/).length) {
-        const all = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")];
-        all.find((entry) => entry.textContent === "Share")!.click();
-        await h.wait(5);
-    }
+    await h.press("Share");
     expect(h.dialog()).toContain("Adding leo@bloom.example…");
     // The rows stay as they are until Google confirms.
     expect(document.querySelectorAll(".mn_Google_person")).toHaveLength(1);
@@ -196,7 +189,7 @@ it("says which address Google refused and offers another try", async () => {
     h.journal.state.file!.people = [{ email: "maya@bloom.example", role: "commenter" }];
     await h.wait(1050);
     expect(h.dialog()).toContain("Google couldn’t add leo@bloom.example.");
-    await h.click("Try leo@bloom.example again");
+    await h.click("Try leo@bloom.example again (can comment)");
     expect(h.sent("PUT", /access$/)[0].body).toMatchObject({
         people: [{ email: "maya@bloom.example" }, { email: "leo@bloom.example" }],
     });
@@ -228,9 +221,7 @@ it("asks to sign in again and names the company", async () => {
     await openShare();
     await h.wait(20);
     expect(h.dialog()).toContain("Google sign-in expired. Reconnect Studio.");
-    const buttons = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")];
-    buttons.find((entry) => entry.textContent === "Reconnect Google")!.click();
-    await h.wait(5);
+    await h.press("Reconnect Google");
     expect(h.sent("POST", /connect$/)[0].body).toMatchObject({ account_id: "acct_1", app_id: "studio" });
 });
 
@@ -254,4 +245,117 @@ it("asks what to make only when the journal offers more than one format", async 
     await fill();
     await h.click("Create and share");
     expect(h.sent("POST", /google$/)[0].body).toMatchObject({ format: "slides" });
+});
+
+describe("which company shares it", () => {
+    const pick = "Choose a Google account";
+    const create = () => h.button("Create and share") as HTMLButtonElement;
+    async function two() {
+        await h.open();
+        const [studio] = h.journal.state.accounts;
+        h.journal.state.accounts = [
+            studio,
+            { ...studio, id: "acct_2", email: "hello@atelier.example", company: "Atelier" },
+        ];
+        await openShare();
+        await fill();
+    }
+
+    it("is chosen by the owner when there are several", async () => {
+        await two();
+        expect(h.button(pick)).toBeDefined();
+        expect(create().disabled).toBe(true);
+        await h.click(pick);
+        await h.click("Atelier · hello@atelier.example");
+        await h.click("Create and share");
+        expect(h.sent("POST", /google$/)[0].body).toMatchObject({ account_id: "acct_2" });
+    });
+
+    it("is chosen again once the chosen one is gone, even with one left", async () => {
+        await two();
+        await h.click(pick);
+        await h.click("Atelier · hello@atelier.example");
+        expect(create().disabled).toBe(false);
+        h.journal.state.accounts.pop();
+        await h.frame({ kind: "docs_google", op: "refresh" });
+        await h.wait(20);
+        expect(h.button(pick)).toBeDefined();
+        expect(create().disabled).toBe(true);
+        expect(h.dialog()).toContain("maya@bloom.example");
+    });
+
+    it("can't change the words around its name with hidden characters", async () => {
+        await h.open();
+        Object.assign(h.journal.state.accounts[0], {
+            company: "Stu\u202edio\u200b",
+            email: "hello\u2066@studio.example",
+        });
+        await openShare();
+        await fill();
+        expect(h.button("From Studio, hello@studio.example")).toBeDefined();
+        await h.click("Create and share");
+        h.journal.state.accounts[0].company = "Stu\u202edio";
+        await h.finish();
+        h.journal.state.file!.account.company = "Stu\u202edio";
+        await h.frame({ kind: "docs_google", op: "refresh" });
+        await h.wait(20);
+        expect(h.dialog()).toContain("Google Doc from Studio");
+        expect(h.text()).not.toMatch(/[\u200b\u202e\u2066]/);
+    });
+});
+
+it("tries people again with the role each was given, whatever the menu says", async () => {
+    await h.open({ sent: 2 });
+    await openShare();
+    h.journal.state.endings.set_access = {
+        state: "partial",
+        result: {
+            published: null,
+            not_added: [{ email: "leo@bloom.example", code: "recipient_refused" }],
+            view_only_complete: null,
+            external_people: null,
+            posted_ids: [],
+        },
+    };
+    await h.type('input[aria-label="Add another person"]', "");
+    await h.click("Can comment");
+    await h.click("Can view");
+    await h.type('input[aria-label="Add another person"]', "leo@bloom.example");
+    await h.press("Share");
+    const { people } = h.journal.state.file!;
+    h.journal.settle();
+    h.journal.state.file!.people = people;
+    await h.wait(1050);
+    // The menu is back at "Can comment" for the next person.
+    expect(h.button("Can comment")).toBeDefined();
+    await h.click("Try leo@bloom.example again (can view)");
+    expect(h.sent("PUT", /access$/)[1].body.people).toEqual([
+        { email: "maya@bloom.example", role: "commenter" },
+        { email: "leo@bloom.example", role: "reader" },
+    ]);
+});
+
+it("opens the Google Doc whose change wasn't confirmed, not the current one", async () => {
+    await h.open({ version: 4, sent: 4 });
+    const { state } = h.journal;
+    state.older = [{ ...state.file!, file_id: "g_a", link: "https://docs.google.com/document/d/a", copied_version: 1 }];
+    state.endings.stop = {
+        state: "claimed",
+        error: { code: "outcome_unknown", retry_after_ms: null, email: null },
+    };
+    const enqueued = h.journal.answer;
+    h.before = (method, path, { body }) => {
+        const answer = enqueued(method, path, body ?? {});
+        const { op } = (answer?.body ?? {}) as { op?: { file_id: string } };
+        // The operation names the Google Doc it is about.
+        if (op) return { status: 200, body: { ...(answer!.body as object), op: { ...op, file_id: "g_a" } } };
+        return answer ?? undefined;
+    };
+    await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 0 });
+    await openShare();
+    await h.click("Stop sharing the Google Doc with v1");
+    await h.click("Stop sharing the Google Doc with v1");
+    await h.finish();
+    expect(h.dialog()).toContain("Google may have saved the change.");
+    expect(h.button("Open the link")?.getAttribute("href")).toBe("https://docs.google.com/document/d/a");
 });

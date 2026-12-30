@@ -127,6 +127,17 @@ export function googleHarness() {
             });
             await h.wait(5);
         },
+        /** A button in the open window, where the page behind it has one with the same words. */
+        inDialog: (label: string) =>
+            [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
+                ({ textContent }) => textContent === label,
+            ),
+        async press(label: string) {
+            const target = h.inDialog(label);
+            if (!target) throw new Error(`No button ${label} in: ${h.dialog()}`);
+            await act(async () => target.click());
+            await h.wait(5);
+        },
         async type(field: string, text: string) {
             const target = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(field);
             if (!target) throw new Error(`No field ${field} in: ${document.body.textContent}`);

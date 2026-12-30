@@ -8,10 +8,10 @@ import { useState } from "react";
 import type { MatronJournalClient } from "../../client";
 import type { Session } from "../../types";
 import { Sheet } from "../primitives/primitives";
-import { GoogleDialogs, type Dialog } from "./GoogleDialogs";
+import { Frozen, GoogleDialogs, type Dialog } from "./GoogleDialogs";
 import { useGoogleDoc } from "./google-store";
 import { ProblemNote } from "./google-ui";
-import { unavailable } from "./google-words";
+import { movedText, unavailable } from "./google-words";
 import { GoogleStop } from "./GoogleVersions";
 
 /** What a For you card opens: the client's feedback, or the way out once the document is deleted. */
@@ -30,6 +30,7 @@ export default function GoogleCard({
 }) {
     const { store, state } = useGoogleDoc(client, account, docId);
     const [dialog, setDialog] = useState<Dialog>("review");
+    const [moved, setMoved] = useState(false);
     const { value } = state;
     const file = value?.file;
     const show = (next?: Dialog) => (next ? setDialog(next) : close());
@@ -41,14 +42,25 @@ export default function GoogleCard({
     // A deleted draft leaves nothing to do but stop, one Google Doc at a time.
     const left =
         value?.version === null && [file, ...(value.older_files ?? [])].find((f) => f && f.state !== "stopped");
-    if (left) return <GoogleStop store={store} file={left} deleted close={close} stopped={done} />;
-    if (!value || value.version === null || !file || file.state === "stopped") {
+    if (left && !moved)
+        return (
+            <Frozen store={store} file={left} version={0} moved={() => setMoved(true)}>
+                {(file) => <GoogleStop store={store} file={file} deleted close={close} stopped={done} />}
+            </Frozen>
+        );
+    if (moved || !value || value.version === null || !file || file.state === "stopped") {
         const gone = state.ended || value;
         return (
             <Sheet confirmation title={title} className="mn_DocShare_picker mn_Google_sheet" onClose={close}>
-                {gone || state.failed ? (
+                {moved || gone || state.failed ? (
                     <ProblemNote
-                        problem={gone ? { text: "This Google Doc is no longer shared." } : unavailable}
+                        problem={
+                            moved
+                                ? { text: movedText }
+                                : gone
+                                  ? { text: "This Google Doc is no longer shared." }
+                                  : unavailable
+                        }
                         fix={{ retry: store.refresh }}
                     />
                 ) : (
@@ -68,6 +80,7 @@ export default function GoogleCard({
             file={file}
             dialog={dialog}
             show={show}
+            moved={() => setMoved(true)}
             fix={{
                 reconnect: fix("access"),
                 connect: fix("access"),

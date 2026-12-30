@@ -63,7 +63,7 @@ it("lists what changes, what will be removed, and the words that go out", async 
     expect(send()[0].body).toMatchObject({
         file_id: "g_1",
         version: 4,
-        review_revision: 1,
+        review_revision: 0,
         replies: [],
         note: "Here is the new one",
     });
@@ -192,7 +192,7 @@ it("agrees a version, viewing only unless unticked", async () => {
     expect(h.sent("POST", /agree$/)[0].body).toMatchObject({
         file_id: "g_1",
         version: 4,
-        review_revision: 1,
+        review_revision: 0,
         view_only: true,
     });
     expect(h.line()).toBe("Saving the agreed version…");
@@ -219,4 +219,25 @@ it("lists every version, and fetches the agreed PDF with the sign-in", async () 
     await h.click("Download the agreed PDF of v4");
     await h.wait(5);
     expect(saved).toEqual(["Spring launch proposal v4.pdf"]);
+});
+
+it("sends without a list of changes when the journal gives none", async () => {
+    await openSend();
+    expect(h.dialog()).toContain("Send v4 to Maya?");
+    expect(h.dialog()).not.toContain("Changes since");
+    expect(document.querySelectorAll("[role=dialog] ul")).toHaveLength(0);
+    await press("Send v4");
+    expect(send()).toHaveLength(1);
+});
+
+it("says in plain words why the journal won't agree", async () => {
+    await h.open({ version: 4, sent: 4 });
+    await h.click(more);
+    await h.click("Mark as agreed");
+    await h.wait(30);
+    h.before = (_, path) =>
+        path.endsWith("/agree") ? { status: 409, body: { error: "suggestions_pending" } } : undefined;
+    await press("Mark as agreed");
+    expect(h.dialog()).toContain("suggestions in Google Docs first");
+    expect(h.dialog()).not.toContain("suggestions_pending");
 });

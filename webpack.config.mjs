@@ -194,6 +194,15 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 25,
                     },
+                    // Every document chunk asks the journal through these few lines. One small copy.
+                    docsRequest: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/](?:clean-text|new[\/]docs[\/](?:doc-request|google-names|google-return))\.ts$/,
+                        name: "docs-request",
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
                     documentReaderParts: {
                         chunks: "async",
                         test: /[\/]src[\/]journal[\/]new[\/](?:docs[\/](?:Ask|Drawing)\.tsx|docs[\/]document\.ts|sharing[\/]share-sheet\.pcss)$/,

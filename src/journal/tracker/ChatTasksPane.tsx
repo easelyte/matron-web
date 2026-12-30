@@ -27,7 +27,7 @@ import { DetailBack } from "../new/shell/BackHistory";
 import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import { useModalTabTrap } from "../use-focus-trap";
 import { useSidePanelEscape } from "../new/side-panel/use-side-panel";
-import type { ChatTasksState, Conversation, TrackerItem, TrackerItemCreate } from "../types";
+import { answerTo, type ChatTasksState, type Conversation, type TrackerItem, type TrackerItemCreate } from "../types";
 import { chatTaskSections } from "./chat-tasks";
 import { DetailVariantContext } from "./detail-variant";
 import { itemOriginTitle, kindLabel } from "./format";
@@ -179,7 +179,7 @@ export function ChatTasksPane({
             setBusy(new Set(pendingAnswers.current));
             setAnswerError(undefined);
             try {
-                const result = await client.postTrackerComment(item.id, { action: label, body: label }, key);
+                const result = await client.postTrackerComment(item.id, answerTo(item.consent, label), key);
                 if (result.ok) answerKeys.current.delete(slot);
                 else if (result.reason) setAnswerError({ scope, message: result.reason });
                 await client.loadChatTasks();

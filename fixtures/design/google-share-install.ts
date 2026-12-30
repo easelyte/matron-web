@@ -16,6 +16,8 @@ import { googleEmail, googleJournal, type GoogleSample } from "./google-share";
 
 const modes: Record<string, Partial<GoogleSample> & { version: number }> = {
     form: { version: 2 },
+    /** Two companies to share from. */
+    companies: { version: 2 },
     connect: { version: 2, connected: false },
     ask: { version: 2 },
     "v-same": { version: 2, sent: 2 },
@@ -56,7 +58,7 @@ export function installGoogleShare(
         ...modes[mode],
         changed,
     });
-    if (mode !== "connect")
+    if (mode === "companies")
         journal.state.accounts.push({
             ...journal.state.accounts[0],
             id: "acct_2",

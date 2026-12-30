@@ -9,15 +9,19 @@ import { PillButton } from "../primitives/primitives";
 import { whoHas, type OlderFile } from "./google-api";
 import type { GoogleStore } from "./google-store";
 import { OutLink } from "./google-ui";
+import { movedText } from "./google-words";
 
 /** Google Docs from earlier rounds that people can still open. Stopping asks once more, in place. */
 export function GoogleOlder({ files, store, busy }: { files: OlderFile[]; store: GoogleStore; busy: boolean }) {
+    /** The Google Doc asked about, as it was then. */
     const [asking, ask] = useState<string>();
+    const id = asking && (JSON.parse(asking) as OlderFile).file_id;
     return files.map((file) => {
         const { name, to } = whoHas(file);
         const who = file.people.length ? name : "Anyone with the link";
         const which = `v${file.copied_version}`;
-        const confirm = asking === file.file_id;
+        const asked = JSON.stringify(file);
+        const confirm = asking === asked;
         return (
             <div className="mn_Google_note" key={file.file_id}>
                 <p>
@@ -26,6 +30,7 @@ export function GoogleOlder({ files, store, busy }: { files: OlderFile[]; store:
                         : `${who} can still open an earlier Google Doc with ${which}: `}
                     {!confirm && <OutLink link={file.link} />}
                 </p>
+                {!confirm && id === file.file_id && <p role="alert">{movedText}</p>}
                 <div className="mn_DocShare_actions">
                     {confirm && (
                         <button type="button" className="mn_DocsAction" onClick={() => ask(undefined)}>
@@ -38,7 +43,7 @@ export function GoogleOlder({ files, store, busy }: { files: OlderFile[]; store:
                         disabled={busy}
                         aria-label={`Stop sharing the Google Doc with ${which}`}
                         onClick={() => {
-                            if (!confirm) return ask(file.file_id);
+                            if (!confirm) return ask(asked);
                             ask(undefined);
                             void store.tap("doc", {
                                 kind: "stop",

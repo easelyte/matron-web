@@ -22,25 +22,30 @@ import {
 } from "./google-api";
 import { useAllSeen, useFeedback } from "./google-feedback";
 import { confirmClass, type Fixes } from "./GoogleSend";
-import type { GoogleStore } from "./google-store";
+import { tapHeld, type GoogleStore } from "./google-store";
 import { ProblemNote } from "./google-ui";
 import { checkProblem, tapProblem } from "./google-words";
 import { useShareView } from "./share-view";
 
 /** A tap from a confirmation: the window closes once the journal has it, and says why if it hasn't. */
 function useConfirm(store: GoogleStore, tap: () => Parameters<GoogleStore["tap"]>[1], done: () => void) {
-    const [state, setState] = useState<"busy" | "failed">();
-    const refused = state === "failed" ? store.snapshot().doc : undefined;
+    const [busy, setBusy] = useState(false);
+    const [tried, setTried] = useState(false);
+    const { doc } = store.snapshot();
+    const held = tapHeld(doc);
     return {
-        busy: state === "busy",
-        problem: tapProblem(refused),
-        label: refused?.refused?.retry ? "Retry" : undefined,
+        busy,
+        /** The request whose outcome isn't known yet. Until it is, the button only sends that one again. */
+        held: held ? doc : undefined,
+        problem: tried || held ? tapProblem(doc) : undefined,
         async run() {
-            if (state === "busy") return;
-            const again = store.snapshot().doc?.refused?.retry && refused;
-            setState("busy");
-            if (await (again ? store.retry("doc") : store.tap("doc", tap()))) return done();
-            setState("failed");
+            if (busy) return;
+            const { kind, ...rest } = tap();
+            setBusy(true);
+            const sent = await (held ? store.retry("doc") : store.tap("doc", { kind, ...rest }));
+            setBusy(false);
+            setTried(true);
+            if (sent && (!held || doc?.kind === kind)) done();
         },
     };
 }
@@ -83,7 +88,9 @@ export function GoogleAgree({
         }),
         close,
     );
-    const problem = seen.code ? checkProblem(seen.code, file.account.company) : confirm.problem;
+    // What was sent stays on screen until its outcome is known.
+    const sent = confirm.held?.kind === "agree" && (confirm.held.body as { view_only: boolean });
+    const problem = confirm.problem ?? checkProblem(seen.code, file.account.company);
     return (
         <Sheet
             confirmation
@@ -96,8 +103,11 @@ export function GoogleAgree({
                     <PillButton variant="outline" disabled={confirm.busy} onClick={close}>
                         Cancel
                     </PillButton>
-                    <PillButton disabled={confirm.busy || !seen.ready} onClick={() => void confirm.run()}>
-                        {confirm.label ?? "Mark as agreed"}
+                    <PillButton
+                        disabled={confirm.busy || !(confirm.held || seen.ready)}
+                        onClick={() => void confirm.run()}
+                    >
+                        {confirm.held ? "Retry" : "Mark as agreed"}
                     </PillButton>
                 </>
             }
@@ -109,14 +119,14 @@ export function GoogleAgree({
                 <label className="mn_Google_choice">
                     <input
                         type="checkbox"
-                        checked={viewOnly}
-                        disabled={confirm.busy}
+                        checked={sent ? sent.view_only : viewOnly}
+                        disabled={confirm.busy || !!confirm.held}
                         onChange={(event) => setViewOnly(event.target.checked)}
                     />
                     {file.people.length === 1 ? to : "Everyone"} can only view it from now on
                 </label>
                 {problem ? (
-                    <ProblemNote problem={problem} fix={{ ...fix, retry: () => void confirm.run() }} />
+                    <ProblemNote problem={problem} fix={{ ...fix, retry: confirm.held ? undefined : seen.retry }} />
                 ) : (
                     !seen.ready && (
                         <p className="mn_Google_status" role="status">
@@ -170,7 +180,7 @@ export function GoogleStop({
                         disabled={confirm.busy}
                         onClick={() => void confirm.run()}
                     >
-                        {confirm.label ?? "Stop sharing"}
+                        {confirm.held ? "Retry" : "Stop sharing"}
                     </PillButton>
                 </>
             }
@@ -182,7 +192,7 @@ export function GoogleStop({
                         ? "A new copy has a new link. Feedback stays on this Google Doc. Stop sharing this one first."
                         : `${file.people.length ? to : "People with the link"} will lose access to the Google Doc.`}
                 </p>
-                {confirm.problem && <ProblemNote problem={confirm.problem} fix={{ retry: () => void confirm.run() }} />}
+                {confirm.problem && <ProblemNote problem={confirm.problem} />}
             </div>
         </Sheet>
     );

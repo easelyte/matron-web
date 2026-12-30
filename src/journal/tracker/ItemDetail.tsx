@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * the thread live.
  */
 
-import { SHARE_DOC, isDocAsk } from "../types";
+import { SHARE_DOC, answerTo, isDocAsk } from "../types";
 import { PeopleChatQuote } from "../people-chat-quotes";
 import { isOwnReply, ItemReplyDeliveryLine, readQueuedWithdrawal, useItemQueue } from "./ItemReplyDeliveryLine";
 import { QUEUE_TIMEOUT, useHoldExpired, useQueuedActions } from "../QueuedReplyControls";
@@ -2226,7 +2226,7 @@ function ItemThread({
             const ok = await cardWrite((signal, offClock) =>
                 passkeyAnswers(passkeyGate, { item, comment: null })
                     ? client.tapItem({ item, comment: null, label }, key, signal, offClock)
-                    : client.commentItem(item.num, { action: label, body: label }, key, signal),
+                    : client.commentItem(item.num, answerTo(item.consent, label), key, signal),
             );
             if (ok) {
                 sends.answerKeys.delete(label);

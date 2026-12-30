@@ -96,8 +96,9 @@ export function googleJournal(sample: GoogleSample) {
         points: [] as GooglePoint[],
         drafts: [] as GoogleDraft[],
         review: null as GoogleFeedback["review"],
-        revision: 1,
-        shown: 1 as number | null,
+        // As the journal starts them: nothing said yet, and nothing looked at since the send.
+        revision: 0,
+        shown: null as number | null,
         newRound: false,
         checkError: null as string | null,
         /** They typed while the last version went out. */
@@ -168,7 +169,7 @@ export function googleJournal(sample: GoogleSample) {
                 text: "Love this part!",
             }),
         ];
-        s.shown = null;
+        s.revision = 1;
     }
     function prepare() {
         s.version = Math.max(s.version, 5);
@@ -361,7 +362,8 @@ export function googleJournal(sample: GoogleSample) {
                     };
                     s.newRound = false;
                     s.points = [];
-                    s.shown = s.revision;
+                    s.revision = 0;
+                    s.shown = null;
                     row(s.version)?.sent.push({ file_id: id, at: now, to: s.file.people[0]?.email ?? "Google Doc" });
                     return { published: true };
                 }),
@@ -397,6 +399,7 @@ export function googleJournal(sample: GoogleSample) {
                 enqueue("send_version", () => {
                     s.file = { ...s.file!, copied_version: version };
                     s.points = s.points.filter(({ kind }) => kind !== "edit");
+                    s.shown = null;
                     s.moved = false;
                     if (s.review) s.review = { ...s.review, state: "sent" };
                     row(version)?.sent.push({ file_id: s.file.file_id, at: now, to: googleEmail });

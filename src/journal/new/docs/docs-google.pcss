@@ -568,3 +568,20 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Google_byline > div {
     min-width: 0;
 }
+
+/* An entry that is off, and why, under its label. */
+[data-look="new"].mn_Google_menu .mn_Menu_item:disabled {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"].mn_Menu .mn_Menu_item:has(.mn_Menu_note) {
+    flex-wrap: wrap;
+}
+
+[data-look="new"] .mn_Menu_note {
+    flex-basis: 100%;
+    padding-inline-start: calc(var(--matron-type-body) + var(--matron-space-compact-inline));
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    text-align: start;
+}

@@ -4,13 +4,17 @@ Copyright 2026 Matron Contributors.
 SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
-import { act, useSyncExternalStore } from "react";
+import { act, useState, useSyncExternalStore } from "react";
 import { DocSharePicker } from "../deferred-ui";
+import type { Feedback } from "../feedback";
 import { forYouCount } from "../needs-you";
 import { DOC_GOOGLE_ASK } from "../new/docs/doc-asks";
 import { deletedTitle, start } from "../new/docs/google-cards";
 import { leaveForGoogle, returnedDoc } from "../new/docs/google-return";
+import { FeedbackHost } from "../new/chats/FeedbackHost";
 import { ForYouMount } from "../new/for-you/ForYouMount";
+import { ItemCard } from "../tracker/cards";
+import { ItemDetail } from "../tracker/ItemDetail";
 import { SHARE_DOC, type ClientState, type TrackerItem } from "../types";
 import { googleJournal, type GoogleSample } from "../../../fixtures/design/google-share";
 import { googleHarness, googleTestSetup, type GoogleHarness } from "./docs-google-harness";
@@ -75,6 +79,11 @@ function Screen() {
             )}
         </>
     );
+}
+function Notices() {
+    const [feedback, show] = useState<Feedback>();
+    const state = useSyncExternalStore(h.client.subscribe, h.client.getSnapshot);
+    return <FeedbackHost client={h.client} state={state} feedback={feedback} show={show} />;
 }
 const begin = () =>
     act(async () =>
@@ -170,16 +179,42 @@ it("opens the Google side of Share for the question, filled in, without answerin
     });
 });
 
-it("declines with nothing beside the answer", async () => {
+const askEvent = {
+    kind: "journal" as const,
+    type: "item",
+    sender: "journal",
+    convo_id: "chat",
+    seq: 1,
+    ts: 1,
+    payload: { ...ask, item_id: ask.id, action: "created", by: "agent", google_share_ask: undefined },
+};
+it.each([
+    ["For you", true],
+    ["its own page", true],
+    ["its own page", false],
+    ["the chat", true],
+    ["the chat", false],
+])("declines from %s with nothing beside the answer (in the inbox: %s)", async (surface, listed) => {
     const posted: unknown[] = [];
     (h.client as unknown as { api: object }).api = {
-        postItemComment: async (num: number, body: object) => {
+        postItemComment: async (_: number, body: object) => {
             posted.push(body);
             return { item: { ...ask, state: "closed" }, comment: null };
         },
     };
-    await h.patch({ inboxItems: [ask] });
-    await h.client.answerConsentItem(7, "Decline", "key").catch(() => undefined);
+    await open({}, listed ? [ask] : []);
+    if (surface !== "For you")
+        await act(async () =>
+            h.root.render(
+                surface === "the chat" ? (
+                    <ItemCard client={h.client} event={askEvent as never} />
+                ) : (
+                    <ItemDetail client={h.client} item={ask} comments={[]} onBack={() => undefined} />
+                ),
+            ),
+        );
+    await h.click("Decline");
+    await h.wait(20);
     expect(posted).toEqual([{ action: "Decline" }]);
 });
 
@@ -222,6 +257,16 @@ it("comes back from signing in to the chat it left, and to nothing on an ordinar
     expect(again).toHaveBeenCalledWith("chat");
     expect(window.location.search).toBe("");
     expect(returnedDoc()).toMatchObject({ doc: "doc", op: "op_1" });
+});
+
+it("says Google is connected when this tab no longer knows which document it was", async () => {
+    const select = jest.spyOn(h.client, "selectConversation").mockResolvedValue(undefined);
+    window.history.replaceState(null, "", "/app/?google_return=1");
+    await open({ sent: 2 });
+    await act(async () => h.root.render(<Notices />));
+    expect(select).not.toHaveBeenCalled();
+    expect(window.location.pathname + window.location.search).toBe("/app/");
+    expect(h.text()).toContain("Google is connected. Open the document to share it.");
 });
 
 it("is off, and asks for nothing, unless the journal offers it", async () => {

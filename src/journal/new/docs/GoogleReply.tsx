@@ -47,6 +47,7 @@ export function ReplyBox({
             : undefined,
         true,
     );
+    const from = preview?.account ?? file.account;
     const goesOut = preview?.messages[0]?.text;
     return (
         <div className="mn_Google_draft">
@@ -70,9 +71,7 @@ export function ReplyBox({
                 </p>
             )}
             <small>
-                {preview
-                    ? `Replies appear in Google Docs as ${preview.account.company} (${preview.account.email})`
-                    : `Replies appear in Google Docs as ${file.account.company} (${file.account.email})`}
+                Replies appear in Google Docs as <bdi>{from.company}</bdi> ({from.email})
             </small>
             {code && <ProblemNote problem={wordsProblem(code, file.account.company)} fix={{ retry }} />}
             <div className="mn_DocShare_actions">

@@ -274,3 +274,18 @@ it("drops an answer about an older batch", async () => {
     expect(h.dialog()).toContain("One more thing");
     expect(h.dialog()).not.toContain("window posters");
 });
+
+it("reads whole when the journal gives neither the changes nor the sentence around an edit", async () => {
+    await h.open({ version: 5, sent: 2, feedback: true, prepared: true });
+    delete h.journal.state.review!.changes;
+    const [edit] = h.journal.state.points;
+    h.journal.state.points = [{ ...edit, quote: null }, ...h.journal.state.points.slice(1)];
+    await h.click("Send v5");
+    await h.wait(30);
+    expect(h.dialog()).toContain("v5 is ready, with 2 of Maya’s 3 points");
+    expect(h.button("See changes")).toBeUndefined();
+    expect(document.querySelector(".mn_Google_ready ul")).toBeNull();
+    const card = entry("9 March");
+    expect(card.querySelector("blockquote")).toBeNull();
+    expect(card.querySelector("del")!.parentElement!.textContent).toBe("2 March 9 March");
+});

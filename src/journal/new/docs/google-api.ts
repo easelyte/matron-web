@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { oneLine, personName } from "./google-names";
 import { dateTimeFormat, formatShortDate } from "../../date-format";
 import { JournalApiError } from "../../api";
 import type { ClientState } from "../../types";
@@ -167,6 +168,7 @@ export interface GoogleVersion {
     agreed: { file_id: string; at: number; to: string; pdf_url: string }[];
 }
 
+export { oneLine, personName };
 export const googlePath = (docId: string) => docPath(docId) + "/google";
 export const googleEnabled = (state: ClientState) => state.googleDocsEnabled === true;
 export const errorCode = (failure: unknown) =>
@@ -182,16 +184,12 @@ export const roles: Record<GoogleRole, string> = {
 };
 export const validEmail = (value: string) => /^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(value) && value.length <= 254;
 
-/** "maya@bloom.example" is Maya; an address whose first part isn't a name stays an address. */
-export function personName(email: string) {
-    const name = /^(\p{L}{2,})@/u.exec(email)?.[1];
-    if (name) return name[0].toLocaleUpperCase() + name.slice(1);
-    return email.length > 32 ? email.slice(0, 31) + "…" : email;
-}
-
-/** A name from outside, on one line whatever is in it. */
-export const oneLine = (name: string) =>
-    name.replace(/[\s\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
+/** An account as Google and the owner's setup name it: words from outside, too. */
+export const labelled = <T extends { company: string; email?: string }>(account: T): T => ({
+    ...account,
+    company: oneLine(account.company),
+    ...(account.email && { email: oneLine(account.email) }),
+});
 
 /** Who has the Google Doc, as the line, the windows and the history name them. */
 export function whoHas({ people }: Pick<GoogleFile, "people">) {

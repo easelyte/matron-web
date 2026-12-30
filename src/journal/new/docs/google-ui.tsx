@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { copyText } from "../../clipboard";
 import { ChevronDownIcon } from "../../icons";
 import { PillButton, PopoverMenu, type MenuItem } from "../primitives/primitives";
@@ -20,16 +20,30 @@ export function MenuButton({
     className,
     items,
     disabled,
+    target,
+    moved,
     children,
 }: {
     label: string;
     className: string;
     items: MenuItem[];
+    /** What the choices are about. The menu closes, and says so, when that changes under it. */
+    target?: string;
+    moved?: () => void;
     disabled?: boolean;
     children: ReactNode;
 }) {
     const anchor = useRef<HTMLButtonElement>(null);
-    const [at, setAt] = useState<{ x: number; y: number }>();
+    const [at, setAt] = useState<{ x: number; y: number; target?: string }>();
+    const stale = !!at && at.target !== target;
+    const tell = useRef(moved);
+    tell.current = moved;
+    useEffect(() => {
+        if (!stale) return;
+        setAt(undefined);
+        anchor.current?.focus();
+        tell.current?.();
+    }, [stale]);
     return (
         <>
             <button
@@ -42,15 +56,16 @@ export function MenuButton({
                 disabled={disabled}
                 onClick={(event) => {
                     const box = event.currentTarget.getBoundingClientRect();
-                    setAt(at ? undefined : { x: box.right, y: box.bottom });
+                    setAt(at ? undefined : { x: box.right, y: box.bottom, target });
                 }}
             >
                 {children}
             </button>
-            {at && (
+            {at && !stale && (
                 <PopoverMenu
                     at={at}
                     align="end"
+                    className="mn_Google_menu"
                     anchor={anchor}
                     label={label}
                     items={items}
@@ -70,17 +85,23 @@ export function RoleMenu({
     remove,
     disabled,
     who,
+    target,
+    moved,
 }: {
     value: GoogleRole;
     onChange: (value: GoogleRole) => void;
     remove?: () => void;
     disabled?: boolean;
     who?: string;
+    target?: string;
+    moved?: () => void;
 }) {
     return (
         <MenuButton
             label={who ? `${who}: ${roles[value]}` : roles[value]}
             className="mn_PillButton mn_PillButton_outline mn_Google_role"
+            target={target}
+            moved={moved}
             disabled={disabled}
             items={[
                 ...(Object.keys(roles) as GoogleRole[]).map((role) => ({
@@ -162,7 +183,7 @@ export function ProblemNote({
                 )}
                 {children}
                 {problem.unsent && <CopyButton text={problem.unsent} label="Copy the note" quiet />}
-                {dismiss && (
+                {dismiss && problem.fix !== "retry" && (
                     <button type="button" className="mn_DocsAction" onClick={dismiss}>
                         Dismiss
                     </button>
@@ -173,9 +194,12 @@ export function ProblemNote({
 }
 
 /** Google never confirmed a change: only the owner can say, after looking, how it ended. */
-export function UnknownNote({ tap, slot, store, link }: { tap: Tap; slot: Slot; store: GoogleStore; link?: string }) {
+export function UnknownNote({ tap, slot, store }: { tap: Tap; slot: Slot; store: GoogleStore }) {
     const op = unknownOp(tap);
     if (!op) return null;
+    // The change may have been about an earlier Google Doc.
+    const { file, older_files = [] } = store.snapshot().value ?? {};
+    const link = [file, ...older_files].find((entry) => entry && entry.file_id === op.file_id)?.link;
     const create = op.kind === "create_and_share" || op.kind === "new_copy";
     const busy = !!tap.resolving && !tap.resolving.failed;
     const say = (outcome: Parameters<GoogleStore["resolve"]>[1], label: string) => (

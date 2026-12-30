@@ -11,6 +11,7 @@ import { FORMATS, validEmail, type GoogleAccount, type GooglePerson, type Google
 import { MenuButton, RoleMenu } from "./google-ui";
 
 const MAX_PEOPLE = 20;
+const pick = "Choose a Google account";
 
 export function AccessChoice({
     anyone,
@@ -172,7 +173,8 @@ export function GoogleForm({
     form: FormState;
     change: (next: Partial<FormState>) => void;
     accounts: GoogleAccount[];
-    account: GoogleAccount;
+    /** Absent until one is chosen. */
+    account?: GoogleAccount;
     formats: string[];
     format: string;
     connectAnother: () => void;
@@ -203,24 +205,28 @@ export function GoogleForm({
             <div className="mn_Google_field">
                 <span className="mn_Google_label">From</span>
                 <MenuButton
-                    label={`From ${account.company}, ${account.email}`}
+                    label={account ? `From ${account.company}, ${account.email}` : pick}
                     className="mn_DocShare_contact mn_Google_account"
                     disabled={disabled}
                     items={[
                         ...accounts.map((entry) => ({
                             label: `${entry.company} · ${entry.email}`,
-                            checked: entry.id === account.id,
+                            checked: entry.id === account?.id,
                             onSelect: () => change({ account: entry.id }),
                         })),
                         { label: "Connect another account", separated: true, onSelect: connectAnother },
                     ]}
                 >
-                    <span className="mn_ShareAvatar" aria-hidden>
-                        {Array.from(account.company)[0]?.toLocaleUpperCase()}
-                    </span>
+                    {account && (
+                        <span className="mn_ShareAvatar" aria-hidden>
+                            {Array.from(account.company)[0]?.toLocaleUpperCase()}
+                        </span>
+                    )}
                     <span>
-                        <strong>{account.company}</strong>
-                        <small>{account.email}</small>
+                        <strong>
+                            <bdi>{account?.company ?? pick}</bdi>
+                        </strong>
+                        {account && <small>{account.email}</small>}
                     </span>
                     <ChevronDownIcon aria-hidden />
                 </MenuButton>
@@ -271,7 +277,9 @@ export function CompanyChoice({
                         {Array.from(company)[0]?.toLocaleUpperCase()}
                     </span>
                     <span>
-                        <strong>{company}</strong>
+                        <strong>
+                            <bdi>{company}</bdi>
+                        </strong>
                     </span>
                 </label>
             ))}

@@ -10,12 +10,19 @@ import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
 import type { DocsGoogleAsk, Session } from "../../types";
 import { PillButton } from "../primitives/primitives";
-import { FORMATS, googleEnabled, type GoogleAccount, type GoogleAccounts, type GoogleVersion } from "./google-api";
+import {
+    FORMATS,
+    googleEnabled,
+    labelled,
+    type GoogleAccount,
+    type GoogleAccounts,
+    type GoogleVersion,
+} from "./google-api";
 import { CompanyChoice, formAccess, GoogleForm, newForm, type FormState } from "./GoogleForm";
 import { GoogleAccess } from "./GoogleAccess";
 import { GoogleOlder } from "./GoogleOlder";
 import { forgetReturn, leaveForGoogle, returnedDoc } from "./google-return";
-import { tapBusy, unknownOp, useGoogleDoc } from "./google-store";
+import { tapBusy, tapHeld, useGoogleDoc } from "./google-store";
 import { OutLink, ProblemNote, UnknownNote } from "./google-ui";
 import { checkProblem, progress, tapProblem, unavailable } from "./google-words";
 import { useShareView } from "./share-view";
@@ -92,14 +99,19 @@ export default function GoogleShare({
 
     const file = value?.file;
     const current = file && file.state !== "stopped" && !value.new_round ? file : undefined;
-    const usable = known?.accounts ?? [];
-    const from: GoogleAccount | undefined =
-        usable.find((entry) => entry.id === (fields.account ?? ask?.account_id)) ??
-        usable.find((entry) => entry.state === "connected") ??
-        usable[0];
+    const usable = (known?.accounts ?? []).map(labelled);
+    // With several, or once the chosen one is gone, only the owner says which company shares it.
+    const named = fields.account ?? ask?.account_id;
+    const from: GoogleAccount | undefined = named
+        ? usable.find((entry) => entry.id === named)
+        : usable.length === 1
+          ? usable[0]
+          : undefined;
     const formats = Object.keys(FORMATS).filter((entry) => value?.formats.includes(entry));
     const format = formats.find((entry) => entry === fields.format) ?? formats[0] ?? "doc";
     const busy = tapBusy(tap);
+    const held = tapHeld(tap);
+    const connecting = tapHeld(connect);
     const shown = useRef(false);
     useLayoutEffect(() => {
         // The button that made the copy is gone: keep the keyboard in the window.
@@ -160,7 +172,12 @@ export default function GoogleShare({
             {connectProblem && (
                 <ProblemNote
                     problem={connectProblem}
-                    fix={{ retry: () => void store.retry("connect") }}
+                    fix={{
+                        retry: () => {
+                            leaving.current = true;
+                            void store.retry("connect");
+                        },
+                    }}
                     dismiss={() => store.dismiss("connect")}
                 />
             )}
@@ -169,7 +186,7 @@ export default function GoogleShare({
                     {progress(tap, "Google Docs")}
                 </p>
             )}
-            {tap && <UnknownNote tap={tap} slot="doc" store={store} link={file?.link} />}
+            {tap && <UnknownNote tap={tap} slot="doc" store={store} />}
             {problem && (
                 <ProblemNote
                     problem={problem}
@@ -192,7 +209,7 @@ export default function GoogleShare({
     );
 
     const earlier = !!value?.older_files?.length && (
-        <GoogleOlder files={value.older_files} store={store} busy={busy || !!(tap && unknownOp(tap))} />
+        <GoogleOlder files={value.older_files} store={store} busy={busy || held} />
     );
 
     let body, actions;
@@ -211,15 +228,11 @@ export default function GoogleShare({
         body = <p role="status">Loading…</p>;
         actions = cancel("Cancel");
     } else if (current) {
-        const expiredProblem = !problem && expired && checkProblem("sign_in_expired", expired.company);
+        const expiredProblem =
+            !problem && !connectProblem && expired && checkProblem("sign_in_expired", expired.company);
         body = (
             <div className="mn_Google_fields">
-                <GoogleAccess
-                    file={current}
-                    store={store}
-                    tap={tap}
-                    busy={busy || !!state.behind || !!(tap && unknownOp(tap))}
-                />
+                <GoogleAccess file={current} store={store} tap={tap} busy={busy || !!state.behind || held} />
                 {notes}
                 {expiredProblem && <ProblemNote problem={expiredProblem} fix={{ reconnect: () => signIn(expired) }} />}
                 {earlier}
@@ -236,8 +249,8 @@ export default function GoogleShare({
                 </button>
             </>
         );
-    } else if (!from || adding) {
-        const apps = known?.apps ?? [];
+    } else if (!usable.length || adding) {
+        const apps = (known?.apps ?? []).map(labelled);
         const choice = apps.length > 1;
         body = (
             <div className="mn_Google_fields">
@@ -246,7 +259,9 @@ export default function GoogleShare({
                         ? "Connect a Google account to share a copy from its Drive."
                         : "Google sharing isn’t set up on this journal yet."}
                 </p>
-                {choice && <CompanyChoice apps={apps} chosen={app} choose={chooseApp} disabled={waiting} />}
+                {choice && (
+                    <CompanyChoice apps={apps} chosen={app} choose={chooseApp} disabled={waiting || connecting} />
+                )}
                 {notes}
                 {earlier}
                 {spare}
@@ -255,14 +270,16 @@ export default function GoogleShare({
         actions = (
             <>
                 {adding && cancel("Cancel", () => setAdding(false))}
-                <PillButton disabled={waiting || !apps.length || (choice && !app)} onClick={() => signIn()}>
+                <PillButton
+                    disabled={waiting || connecting || !apps.length || (choice && !app)}
+                    onClick={() => signIn()}
+                >
                     Connect Google
                 </PillButton>
             </>
         );
     } else {
-        const parked = !!(tap && unknownOp(tap));
-        const signInFirst = from.state === "needs_sign_in";
+        const signInFirst = from?.state === "needs_sign_in";
         const again = !problem && !connectProblem && signInFirst && checkProblem("sign_in_expired", from.company);
         body = (
             <GoogleForm
@@ -276,7 +293,7 @@ export default function GoogleShare({
                 formats={formats}
                 format={format}
                 connectAnother={() => setAdding(true)}
-                disabled={busy || parked}
+                disabled={busy || held}
             >
                 {notes}
                 {again && <ProblemNote problem={again} fix={{ reconnect: () => signIn(from) }} />}
@@ -288,7 +305,7 @@ export default function GoogleShare({
             <>
                 {cancel(busy ? "Close" : "Cancel")}
                 <PillButton
-                    disabled={busy || parked || signInFirst || !formAccess(fields) || !value.version}
+                    disabled={busy || held || !from || signInFirst || !formAccess(fields) || !value.version}
                     onClick={share}
                 >
                     Create and share

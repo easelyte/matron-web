@@ -4,12 +4,12 @@ Copyright 2026 Matron Contributors.
 SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MatronJournalClient } from "../../client";
 import { DocSharePicker } from "../../deferred-ui";
 import type { Session } from "../../types";
-import type { GoogleFile } from "./google-api";
-import type { GoogleStore } from "./google-store";
+import type { GoogleFile, OlderFile } from "./google-api";
+import { tapHeld, type GoogleStore } from "./google-store";
 import GoogleReview from "./GoogleReview";
 import { GoogleSend, type Fixes } from "./GoogleSend";
 import { GoogleAgree, GoogleStop } from "./GoogleVersions";
@@ -28,6 +28,7 @@ export function GoogleDialogs({
     tabs = false,
     dialog,
     show,
+    moved,
     fix,
     edit,
     reviewClosed,
@@ -43,6 +44,8 @@ export function GoogleDialogs({
     tabs?: boolean;
     dialog?: Dialog;
     show: (dialog?: Dialog) => void;
+    /** A confirmation closed itself, because what it was about changed. */
+    moved: () => void;
     fix: Fixes;
     /** Opens the draft to change it first; absent where there is no draft to go to. */
     edit?: () => void;
@@ -64,40 +67,84 @@ export function GoogleDialogs({
                 done={close}
             />
         );
-    if (!file) return null;
-    switch (dialog) {
-        case "review":
-            return (
-                <GoogleReview
-                    {...shared}
-                    docId={docId}
-                    file={file}
-                    close={() => {
-                        close();
-                        reviewClosed?.();
-                    }}
-                    edit={edit}
-                    send={() => {
-                        setReviewed(version);
-                        show("send");
-                    }}
-                />
-            );
-        case "send":
-            return <GoogleSend {...shared} file={file} reviewed={reviewed === version} review={() => show("review")} />;
-        case "agree":
-            return <GoogleAgree {...shared} file={file} review={() => show("review")} />;
-        case "stop":
-        case "copy":
-            return (
-                <GoogleStop
-                    store={store}
-                    file={file}
-                    copy={dialog === "copy"}
-                    close={close}
-                    stopped={() => show(dialog === "copy" ? "share" : undefined)}
-                />
-            );
-    }
-    return null;
+    if (dialog === "review")
+        return file ? (
+            <GoogleReview
+                {...shared}
+                docId={docId}
+                file={file}
+                close={() => {
+                    close();
+                    reviewClosed?.();
+                }}
+                edit={edit}
+                send={() => {
+                    setReviewed(version);
+                    show("send");
+                }}
+            />
+        ) : null;
+    if (!dialog) return null;
+    const review = () => show("review");
+    return (
+        <Frozen key={dialog} store={store} file={file} version={version} moved={moved}>
+            {(file, version) =>
+                dialog === "send" ? (
+                    <GoogleSend
+                        {...shared}
+                        file={file}
+                        version={version}
+                        reviewed={reviewed === version}
+                        review={review}
+                        // The line keeps a lost request. From For you there is no line, so Review does.
+                        lost={edit ? close : review}
+                    />
+                ) : dialog === "agree" ? (
+                    <GoogleAgree {...shared} file={file} review={review} />
+                ) : (
+                    <GoogleStop
+                        store={store}
+                        file={file}
+                        copy={dialog === "copy"}
+                        close={close}
+                        stopped={() => show(dialog === "copy" ? "share" : undefined)}
+                    />
+                )
+            }
+        </Frozen>
+    );
+}
+
+/** What a confirmation is about, from when it opens. If that changes first, it closes and nothing goes out. */
+export function Frozen<T extends OlderFile>({
+    store,
+    file,
+    version,
+    moved,
+    children,
+}: {
+    store: GoogleStore;
+    file?: T;
+    version: number;
+    moved: () => void;
+    children: (file: T, version: number) => ReactNode;
+}) {
+    const target = JSON.stringify([
+        file?.file_id,
+        file?.state,
+        file?.copied_version,
+        file?.people,
+        file?.anyone,
+        version,
+    ]);
+    const [first] = useState({ target, file, version });
+    // A request already made, or one whose answer was lost, keeps its window: that change may be its own.
+    const { doc } = store.snapshot();
+    const stale = target !== first.target && !doc?.sending && !tapHeld(doc);
+    const tell = useRef(moved);
+    tell.current = moved;
+    useEffect(() => {
+        if (stale) tell.current();
+    }, [stale]);
+    return first.file && children(first.file, first.version);
 }

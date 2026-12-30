@@ -88,6 +88,15 @@ const shots = {
             await expect(button(dialog(page), "Slides")).toBeVisible();
         },
     ],
+    // Two companies: the owner says which one shares it.
+    companies: [
+        "companies",
+        async (page) => {
+            await openShare(page);
+            await expect(button(dialog(page), "Choose a Google account")).toBeVisible();
+            await expect(button(dialog(page), "Create and share")).toBeDisabled();
+        },
+    ],
     connect: ["connect", openShare],
     done: ["form", share],
     added: [
@@ -124,6 +133,22 @@ const shots = {
         async (page) => {
             await button(line(page), "More Google sharing options").click();
             await expect(page.getByRole("menuitem", { name: "Stop sharing" })).toBeVisible();
+        },
+    ],
+    // Everything has been looked at, and an edit is still open.
+    "menu-seen": [
+        "v-feedback",
+        async (page) => {
+            await page.evaluate(() => {
+                const { state, changed } = window.googleFixture;
+                state.points = state.points.map((point) => ({ ...point, state: "seen" }));
+                state.shown = state.revision;
+                changed();
+            });
+            await says("Maya has v2")(page);
+            await button(line(page), "More Google sharing options").click();
+            await expect(page.getByRole("menuitem", { name: "See feedback" })).toBeVisible();
+            await expect(page.getByText("Use or leave the edits first.")).toBeVisible();
         },
     ],
     review: [
@@ -217,6 +242,20 @@ const shots = {
             await says("Maya typed while v4 was being sent")(page);
             await button(line(page), "Review").click();
             await expect(feedback(page)).toContainText("mark it as seen");
+        },
+    ],
+    // The document changed on another device while Stop was being confirmed.
+    changed: [
+        "v-same",
+        async (page) => {
+            await menu(page, "Stop sharing");
+            await page.evaluate(() => {
+                const { state, changed } = window.googleFixture;
+                state.file = { ...state.file, people: [{ email: "leo@bloom.example", role: "commenter" }] };
+                changed();
+            });
+            await expect(page.getByText("The document changed, so nothing was done.", { exact: false })).toBeVisible();
+            await expect(page.getByRole("dialog")).toHaveCount(0);
         },
     ],
     unknown: [

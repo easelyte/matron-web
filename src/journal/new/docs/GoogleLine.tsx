@@ -13,10 +13,10 @@ import { KebabIcon } from "../../icons";
 import type { ChatDocs } from "./context";
 import { openGoogle, whoHas, type GoogleDoc } from "./google-api";
 import { returnedDoc } from "./google-return";
-import { tapBusy, unknownOp, useGoogleDoc } from "./google-store";
+import { tapBusy, tapHeld, useGoogleDoc } from "./google-store";
 import { useGoogleWrite } from "./google-feedback";
 import { CopyButton, MenuButton, Name, ProblemNote, UnknownNote } from "./google-ui";
-import { checkProblem, problemFor, progress, tapProblem } from "./google-words";
+import { checkProblem, movedText, problemFor, progress, tapProblem } from "./google-words";
 import { GoogleDialogs, type Dialog } from "./GoogleDialogs";
 import { GoogleHistory } from "./GoogleVersions";
 import type { DocSummary } from "./source";
@@ -62,6 +62,7 @@ export default function GoogleLine({
     const [dialog, setDialog] = useState<Dialog | undefined>(() =>
         returnedDoc()?.doc === summary.id ? "share" : undefined,
     );
+    const [moved, setMoved] = useState(false);
     const [history, showHistory] = useState(false);
     const { writes, run, clear } = useGoogleWrite(store);
     const action = useRef<HTMLButtonElement>(null);
@@ -74,10 +75,18 @@ export default function GoogleLine({
     useEffect(() => () => onHistory(undefined), [onHistory]);
 
     const current = file && file.state !== "stopped" && !value?.new_round ? file : undefined;
-    const show = (next: Dialog) => setDialog(next);
+    const show = (next?: Dialog) => {
+        setMoved(false);
+        setDialog(next);
+    };
+    /** Opens the draft, where the owner and the agent work on it. */
+    const edit = () => {
+        show();
+        docs.setReading(false);
+    };
     const slow = useSlow(!value && !state.failed);
     const busy = tapBusy(tap) || !!state.behind;
-    const parked = !!unknownOp(tap);
+    const parked = tapHeld(tap);
     const who = whoHas(current ?? { people: [] });
     const head = Math.max(summary.version, value?.version ?? 0);
     const company = current?.account.company;
@@ -103,7 +112,9 @@ export default function GoogleLine({
             file_id: current.file_id,
             base_version: head,
         });
-        if (started) store.restart();
+        if (!started) return;
+        store.restart();
+        edit();
     }
 
     let status: ReactNode, next: ReactNode;
@@ -164,12 +175,19 @@ export default function GoogleLine({
         }
     }
     const old = current?.state === "active" && (value?.check_error || state.stale) && value?.checked_at;
+    // Agreeing fixes the words both sides have, so nothing may still be open in Google.
+    const unsettled = value?.counts.suggestions
+        ? "Accept or reject the suggestions in Google Docs first."
+        : value?.counts.edits
+          ? "Use or leave the edits first."
+          : undefined;
     const canAgree =
         !!value &&
         current?.copied_version === head &&
         !outstanding(value) &&
         !value.changed_while_sending &&
         !value.check_error &&
+        !unsettled &&
         !expired &&
         !busy &&
         !parked;
@@ -202,7 +220,7 @@ export default function GoogleLine({
             else store.refresh();
         },
     };
-    const notes = problem || parked;
+    const notes = problem || parked || moved;
     return (
         <>
             {shareSlot &&
@@ -227,11 +245,15 @@ export default function GoogleLine({
                                 className="mn_DocsAction mn_Google_more"
                                 items={[
                                     { label: "Open in Google Docs", onSelect: () => openGoogle(current.link) },
+                                    ...(value && (value.review_revision || counted(value.counts))
+                                        ? [{ label: "See feedback", onSelect: () => show("review") }]
+                                        : []),
                                     ...(active
                                         ? [
                                               { label: "Change who can open it", onSelect: () => show("access") },
                                               {
                                                   label: "Mark as agreed",
+                                                  note: unsettled,
                                                   disabled: !canAgree,
                                                   onSelect: () => show("agree"),
                                               },
@@ -241,6 +263,7 @@ export default function GoogleLine({
                                         label: "Stop sharing",
                                         destructive: true,
                                         separated: true,
+                                        disabled: parked,
                                         onSelect: () => show("stop"),
                                     },
                                 ]}
@@ -253,7 +276,8 @@ export default function GoogleLine({
             )}
             {notes && (
                 <div className="mn_Google_notes">
-                    {tap && parked && <UnknownNote tap={tap} slot="doc" store={store} link={file?.link} />}
+                    {tap && parked && <UnknownNote tap={tap} slot="doc" store={store} />}
+                    {moved && <ProblemNote problem={{ text: movedText }} dismiss={() => setMoved(false)} />}
                     {problem && (
                         <ProblemNote
                             problem={problem}
@@ -279,12 +303,13 @@ export default function GoogleLine({
                 file={current}
                 tabs={!!docs.shareClient}
                 dialog={dialog}
-                show={setDialog}
-                fix={fixes}
-                edit={() => {
+                show={show}
+                moved={() => {
                     setDialog(undefined);
-                    docs.setReading(false);
+                    setMoved(true);
                 }}
+                fix={fixes}
+                edit={edit}
                 // The panel over the chat isn't a dialog, so nothing else hands the keyboard back.
                 reviewClosed={() => (action.current ?? more.current?.querySelector("button"))?.focus()}
             />

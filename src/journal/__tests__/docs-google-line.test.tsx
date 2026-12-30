@@ -153,6 +153,8 @@ it("starts a new round from an agreed version with a new link", async () => {
     expect(second.body).toEqual(first.body);
     expect(first.body).toMatchObject({ file_id: "g_1", base_version: 4 });
     await h.wait(20);
+    // On to the draft, as "Edit v5 first" does.
+    expect(h.readings).toEqual([false]);
     expect(h.line()).toBeUndefined();
     await h.click("Share");
     await h.wait(20);
@@ -256,4 +258,40 @@ it("sends one request for two quick taps", async () => {
     });
     await h.wait(20);
     expect(h.sent("DELETE", /google$/)).toHaveLength(1);
+});
+
+it("keeps a way back to feedback that was looked at", async () => {
+    await h.open({ version: 2, sent: 2, feedback: true });
+    Object.assign(h.journal.state, { shown: 1 });
+    h.journal.state.points = h.journal.state.points.map((point) => ({ ...point, state: "seen" }));
+    await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
+    await h.wait(20);
+    expect(h.line()).toBe("Maya has v2");
+    expect(h.button("Review")).toBeUndefined();
+    await h.click(more);
+    await h.click("See feedback");
+    await h.wait(20);
+    expect(h.dialog()).toContain("Can the medium package include the window posters?");
+    expect(h.button("Reply")).toBeDefined();
+});
+
+it.each([
+    ["suggestion", "Accept or reject the suggestions in Google Docs first."],
+    ["edit", "Use or leave the edits first."],
+] as const)("says why a version with an open %s can't be agreed yet", async (kind, why) => {
+    await h.open({ version: 2, sent: 2 });
+    const { state, point } = h.journal;
+    Object.assign(state, { revision: 1, shown: 1, points: [point("p", 1, { kind, text: "x", state: "seen" })] });
+    await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
+    await h.wait(20);
+    await h.click(more);
+    const item = [...document.querySelectorAll<HTMLButtonElement>("[role=menuitem]")].find(({ textContent }) =>
+        textContent!.startsWith("Mark as agreed"),
+    )!;
+    expect(item.textContent).toBe("Mark as agreed" + why);
+    expect(item.disabled).toBe(true);
+    state.points = [];
+    await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
+    await h.wait(20);
+    expect((h.button("Mark as agreed") as HTMLButtonElement).disabled).toBe(false);
 });

@@ -51,6 +51,7 @@ const whyNot = ({ hidden_removed: hidden }: GooglePoint) =>
 export function PointCard({
     point,
     outcome,
+    fixed,
     busy,
     refused,
     use,
@@ -61,6 +62,8 @@ export function PointCard({
     point: GooglePoint;
     /** What became of it in a prepared draft. */
     outcome?: string;
+    /** Nothing can be decided any more. */
+    fixed?: boolean;
     busy: boolean;
     refused?: string;
     use: () => void;
@@ -123,7 +126,7 @@ export function PointCard({
                 </small>
             )}
             {children}
-            {outcome === undefined && open && change && (
+            {!fixed && outcome === undefined && open && change && (
                 <>
                     {!vague && (!point.can_use || refused === "needs_agent") && <small>{whyNot(point)}</small>}
                     <div className="mn_DocShare_actions mn_Google_actions">
@@ -143,7 +146,7 @@ export function PointCard({
                     </div>
                 </>
             )}
-            {outcome === undefined && !children && !change && reply && state !== "answered" && (
+            {!fixed && outcome === undefined && !children && !change && reply && state !== "answered" && (
                 <>
                     {replying ? (
                         reply(() => setReplying(false))

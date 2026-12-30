@@ -7,7 +7,10 @@ Please see LICENSE files in the repository root for full details.
 
 import { JournalApiError } from "./api";
 import { makeDraftStore, peopleDraftStores } from "./composer-drafts";
+import { cleanPeopleChatText } from "./clean-text";
 import type { JournalEvent, PeopleChat, Session } from "./types";
+
+export { cleanPeopleChatText };
 
 export function peopleMessageTime(event: JournalEvent): number {
     const sentAt = event.payload.sent_at;
@@ -71,14 +74,6 @@ export function messageAuthor(
         return name && name !== label ? { agent, mine, label: name, badge: label } : { agent, mine, label };
     }
     return { agent, mine, label: mine ? "You" : peerOf(chat).name };
-}
-
-export function cleanPeopleChatText(text: string): string {
-    return text
-        .trim()
-        .replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n")
-        .replace(/(?![\n\t\u200c\u200d])[\p{Cc}\p{Cf}\u{e0000}-\u{e007f}]/gu, "")
-        .replace(/(?<=^|\n)(?:[^\S\n]*\n){2,}[^\S\n]*(?=\n|$)/gu, "\n");
 }
 
 export function checkPeopleChatText(text: string): string | undefined {

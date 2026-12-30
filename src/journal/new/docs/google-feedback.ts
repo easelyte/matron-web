@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MatronJournalClient } from "../../client";
 import type { Session } from "../../types";
-import { errorCode, googleEnabled, mayRetry, type GoogleFeedback, type GooglePreview } from "./google-api";
+import { errorCode, googleEnabled, labelled, mayRetry, type GoogleFeedback, type GooglePreview } from "./google-api";
 import type { GoogleStore } from "./google-store";
 import { useShareView } from "./share-view";
 
@@ -78,7 +78,8 @@ export type Feedback = ReturnType<typeof useFeedback>;
 export function useAllSeen(feedback: Feedback, store: GoogleStore, review: () => void) {
     const { value } = feedback.state;
     const [seen, setSeen] = useState<number>();
-    const [failed, setFailed] = useState<string>();
+    const [failed, setFailed] = useState<{ code: string; again: boolean }>();
+    const [attempt, setAttempt] = useState(0);
     const open = useRef(review);
     open.current = review;
     const { file_id, review_revision, shown_revision, check_error, changed_while_sending: moved, points } = value ?? {};
@@ -90,26 +91,35 @@ export function useAllSeen(feedback: Feedback, store: GoogleStore, review: () =>
         if (shown_revision === review_revision) return setSeen(review_revision);
         const request = new AbortController();
         setFailed(undefined);
+        // Asked for again after a lost answer, it is the same request.
+        const tap = `seen ${file_id} ${review_revision}`;
+        const mutation_key = store.keys.get(tap) ?? crypto.randomUUID();
+        store.keys.set(tap, mutation_key);
         // Everything in it was on screen before, or it is empty: only the journal can say it is complete.
         store
             .api<{ shown_revision: number | null }>(store.path + "/feedback/seen", {
                 method: "POST",
-                body: { mutation_key: crypto.randomUUID(), file_id, review_revision, point_ids: [], mark_all: false },
+                body: { mutation_key, file_id, review_revision, point_ids: [], mark_all: false },
                 signal: request.signal,
             })
             .then((answer) => {
+                store.keys.delete(tap);
                 if (request.signal.aborted) return;
                 if (answer.shown_revision === review_revision) setSeen(review_revision);
                 else open.current();
             })
             .catch((failure: unknown) => {
-                if (!request.signal.aborted) setFailed(errorCode(failure));
+                if (request.signal.aborted) return;
+                if (!mayRetry(failure)) store.keys.delete(tap);
+                setFailed({ code: errorCode(failure), again: mayRetry(failure) });
             });
         return () => request.abort();
-    }, [store, file_id, review_revision, shown_revision, check_error, moved, unseen]);
+    }, [store, file_id, review_revision, shown_revision, check_error, moved, unseen, attempt]);
     return {
         ready: review_revision !== undefined && seen === review_revision && !check_error && !unseen,
-        code: check_error ?? (feedback.state.failed ? "offline" : failed),
+        code: check_error ?? (feedback.state.failed ? "offline" : failed?.code),
+        /** The receipt again when that is what was lost; otherwise a fresh read. */
+        retry: () => (failed?.again ? setAttempt((count) => count + 1) : feedback.restart()),
     };
 }
 
@@ -140,7 +150,9 @@ export function usePreview(store: GoogleStore, outgoing: Outgoing | undefined, t
                         signal: request.signal,
                     })
                     .then(
-                        (preview) => !request.signal.aborted && setAnswer({ key, preview }),
+                        (preview) =>
+                            !request.signal.aborted &&
+                            setAnswer({ key, preview: { ...preview, account: labelled(preview.account) } }),
                         (failure: unknown) => !request.signal.aborted && setAnswer({ key, code: errorCode(failure) }),
                     ),
             typing ? 400 : 0,

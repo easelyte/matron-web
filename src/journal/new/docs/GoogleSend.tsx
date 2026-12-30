@@ -33,7 +33,7 @@ export function Outward({ preview, to }: { preview: GooglePreview; to: string })
             ))}
             <small>
                 {messages.length === 1 && messages[0].kind === "note" ? "The note appears" : "Replies appear"} in Google
-                Docs as {account.company} ({account.email})
+                Docs as <bdi>{account.company}</bdi> ({account.email})
             </small>
         </div>
     );
@@ -78,6 +78,7 @@ export function GoogleSend({
     review,
     fix,
     close,
+    lost,
 }: {
     client: MatronJournalClient;
     account: Session;
@@ -88,6 +89,8 @@ export function GoogleSend({
     review: () => void;
     fix: Fixes;
     close: () => void;
+    /** Its answer was lost: where the same request can be sent again. */
+    lost: () => void;
 }) {
     const [note, setNote] = useState("");
     const [sending, setSending] = useState(false);
@@ -147,8 +150,8 @@ export function GoogleSend({
         });
         setSending(false);
         const failed = sent ? undefined : store.snapshot().doc?.refused;
-        // The line keeps a lost request, and the same request goes again from there.
-        if (sent || !failed || failed.retry) return close();
+        if (failed?.retry) return lost();
+        if (sent || !failed) return close();
         store.dismiss("doc");
         if (failed.code === "changed_since") return review();
         setRefused(failed.code);
@@ -217,7 +220,7 @@ export function GoogleSend({
                             ...fix,
                             retry: () => {
                                 setRefused(undefined);
-                                if (seen.code) feedback.restart();
+                                if (seen.code) seen.retry();
                                 else retry();
                             },
                         }}

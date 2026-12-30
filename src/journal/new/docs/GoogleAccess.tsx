@@ -8,11 +8,11 @@ Please see LICENSE files in the repository root for full details.
 import { useState } from "react";
 import { LinkIcon } from "../../icons";
 import { PillButton } from "../primitives/primitives";
-import { googleLink, shortLink, validEmail, type GoogleFile, type GoogleRole } from "./google-api";
+import { googleLink, oneLine, roles, shortLink, validEmail, type GoogleFile, type GoogleRole } from "./google-api";
 import { AccessChoice, type Access } from "./GoogleForm";
 import type { GoogleStore, Tap } from "./google-store";
-import { CopyButton, RoleMenu } from "./google-ui";
-import { missedPeople } from "./google-words";
+import { CopyButton, ProblemNote, RoleMenu } from "./google-ui";
+import { missedPeople, movedText } from "./google-words";
 
 /** After the first share: the link, who has it, and room for one more. Each choice saves on its own. */
 export function GoogleAccess({
@@ -31,10 +31,13 @@ export function GoogleAccess({
     const { people, anyone } = file;
     const fixed = file.state !== "active";
     const typed = email.trim().toLowerCase();
-    const missed = missedPeople(tap).filter((address) => !people.some((person) => person.email === address));
+    const missed = missedPeople(tap).filter(({ email }) => !people.some((person) => person.email === email));
+    const target = JSON.stringify([file.file_id, people, anyone]);
+    const [moved, setMoved] = useState(false);
     const outside = (file.external_access ?? []).flatMap(({ email }) => email ?? []);
-    const save = (access: Partial<Access>, added?: string) =>
-        store.tap("doc", {
+    const save = (access: Partial<Access>, added?: string) => {
+        setMoved(false);
+        return store.tap("doc", {
             kind: "set_access",
             path: store.path + "/access",
             method: "PUT",
@@ -50,6 +53,7 @@ export function GoogleAccess({
                 shown: { people: people.map(({ email, role }) => ({ email, role })), anyone },
             },
         });
+    };
     async function add(address: string) {
         if (!validEmail(address) || busy) return;
         const others = people.filter((person) => person.email !== address);
@@ -62,7 +66,7 @@ export function GoogleAccess({
         <>
             <div className="mn_Google_field">
                 <span className="mn_Google_label" role="status">
-                    Google Doc from {file.account.company}
+                    Google Doc from <bdi>{file.account.company}</bdi>
                 </span>
                 <div className="mn_Google_link">
                     <LinkIcon aria-hidden />
@@ -99,6 +103,8 @@ export function GoogleAccess({
                                     who={person.email}
                                     value={person.role}
                                     disabled={busy || fixed}
+                                    target={target}
+                                    moved={() => setMoved(true)}
                                     onChange={(next) =>
                                         void save({
                                             people: people.map((other) =>
@@ -113,8 +119,9 @@ export function GoogleAccess({
                     })}
                 </ul>
             )}
+            {moved && <ProblemNote problem={{ text: movedText }} dismiss={() => setMoved(false)} />}
             {outside.length > 0 && (
-                <p className="mn_DocShare_shareExplanation">Added in Google: {outside.join(", ")}</p>
+                <p className="mn_DocShare_shareExplanation">Added in Google: {outside.map(oneLine).join(", ")}</p>
             )}
             {!fixed && (
                 <div className="mn_Google_recipient">
@@ -138,18 +145,30 @@ export function GoogleAccess({
                 </div>
             )}
             {!fixed && missed.length > 0 && (
-                <PillButton
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() =>
-                        void save(
-                            { people: [...people, ...missed.map((email) => ({ email, role }))] },
-                            missed.join(", "),
-                        )
-                    }
-                >
-                    Try {missed.length === 1 ? missed[0] : `${missed.length} people`} again
-                </PillButton>
+                <>
+                    {missed.length > 1 && (
+                        <ul className="mn_Google_people">
+                            {missed.map(({ email, role }) => (
+                                <li className="mn_Google_person" key={email}>
+                                    <span>{email}</span>
+                                    <span>{roles[role]}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <PillButton
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                            void save({ people: [...people, ...missed] }, missed.map(({ email }) => email).join(", "))
+                        }
+                    >
+                        Try{" "}
+                        {missed.length === 1
+                            ? `${missed[0].email} again (${roles[missed[0].role].toLowerCase()})`
+                            : `${missed.length} people again`}
+                    </PillButton>
+                </>
             )}
         </>
     );

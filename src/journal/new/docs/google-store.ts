@@ -13,6 +13,7 @@ import {
     errorCode,
     googleEnabled,
     googlePath,
+    labelled,
     mayRetry,
     type GoogleDoc,
     type GoogleKind,
@@ -53,6 +54,11 @@ const running = ({ state }: GoogleOp) => state === "queued" || state === "claime
 export const unknownOp = (tap?: Tap) =>
     tap?.ops.find((op) => op.state === "claimed" && op.error?.code === "outcome_unknown");
 export const tapBusy = (tap?: Tap) => !!tap && (tap.sending || (tap.ops.some(running) && !unknownOp(tap)));
+/**
+ * How a change ended isn't known: its answer was lost, or Google never confirmed it. Until it is, nothing else
+ * starts and nothing is dismissed. A lost answer is asked for again as the same request.
+ */
+export const tapHeld = (tap?: Tap) => !!tap?.refused?.retry || !!unknownOp(tap);
 /** Finished with nothing left to tell. */
 const quiet = (tap: Tap) =>
     !tap.sending &&
@@ -125,7 +131,12 @@ export class GoogleStore {
     private open() {
         if (this.reader) return;
         this.reader = new ShareRead<GoogleDoc>(
-            (signal) => this.api(this.path, { signal }),
+            async (signal) => {
+                const doc = await this.api<GoogleDoc>(this.path, { signal });
+                for (const file of [doc.file, ...(doc.older_files ?? [])])
+                    if (file) file.account = labelled(file.account);
+                return doc;
+            },
             () => 0,
             (read) => this.read(read),
             // The journal's own counter for this file never goes back.
@@ -184,7 +195,7 @@ export class GoogleStore {
             if (doc && quiet(doc)) doc = undefined;
             const { op } = value;
             // A change this page didn't make: another device, or before a reload.
-            if (op && !doc?.sending && !doc?.ops.some(({ op_id }) => op_id === op.op_id))
+            if (op && !doc?.sending && !doc?.refused?.retry && !doc?.ops.some(({ op_id }) => op_id === op.op_id))
                 doc = { kind: op.kind, path: "", method: "POST", body: {}, sending: false, ops: [op] };
         }
         this.state = { doc, connect: this.state.connect };
@@ -199,7 +210,7 @@ export class GoogleStore {
     /** True once the journal has the request. A second tap while one is running does nothing. */
     tap = async (slot: Slot, request: Pick<Tap, "kind" | "path" | "method" | "about"> & { body?: object }) => {
         const current = this.state[slot];
-        if (current?.sending || (tapBusy(current) && slot === "doc")) return false;
+        if (current?.sending || tapHeld(current) || (tapBusy(current) && slot === "doc")) return false;
         const tap: Tap = {
             ...request,
             body: { request_id: crypto.randomUUID(), ...request.body },
@@ -217,7 +228,7 @@ export class GoogleStore {
     };
 
     dismiss = (slot: Slot) => {
-        if (!tapBusy(this.state[slot])) this.put(slot);
+        if (!tapBusy(this.state[slot]) && !tapHeld(this.state[slot])) this.put(slot);
     };
 
     private async send(slot: Slot, tap: Tap): Promise<boolean> {

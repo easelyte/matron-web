@@ -5,9 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 import type { MatronJournalClient } from "../../client";
-import type { Session } from "../../types";
+import type { ClientState, Session } from "../../types";
 import type { ForYouItem } from "../for-you/model";
-import { oneLine, personName, type GoogleAccounts } from "./google-api";
+import type { GoogleAccounts } from "./google-api";
+import { oneLine, personName } from "./google-names";
 import { returnedDoc } from "./google-return";
 import { shareApi } from "./doc-request";
 
@@ -29,7 +30,7 @@ export interface GoogleForYou {
 /** The journal's title once the document itself is gone. */
 export const deletedTitle = "Stop sharing a deleted Google Doc";
 
-type Patch = (update: { googleForYou: GoogleForYou | undefined }) => void;
+type Patch = (update: Pick<ClientState, "googleForYou" | "feedback">) => void;
 const started = new WeakMap<MatronJournalClient, () => void>();
 /** When a card was first seen here, for its place in the list: the journal sends no time. */
 const first = new Map<string, number>();
@@ -50,7 +51,7 @@ export function start(client: MatronJournalClient, patch: Patch) {
             inboxLoadedAt = state.inboxLoadedAt;
             refresh!();
         });
-        comeBack(client);
+        comeBack(client, patch);
     }
     refresh();
 }
@@ -78,12 +79,12 @@ function keep(client: MatronJournalClient, show: (value: GoogleForYou) => void) 
 }
 
 /** Back from signing in to Google: the chat whose document it started from, or the question. */
-function comeBack(client: MatronJournalClient) {
+function comeBack(client: MatronJournalClient, patch: Patch) {
     if (!window.location.search.startsWith("?google_return")) return;
     window.history.replaceState(null, "", window.location.pathname);
     const back = returnedDoc();
     if (back?.chat) return void client.selectConversation(back.chat);
-    if (!back) return;
+    if (!back) return patch({ feedback: { kind: "googleConnected" } });
     client.openTrackerView({ view: "inbox" });
     const stop = client.subscribe(() => {
         const { inboxItems } = client.getSnapshot();
@@ -143,7 +144,7 @@ async function read(client: MatronJournalClient, session: Session, show: (value:
         const { email, account_id } = google_share_ask!;
         const from = known?.accounts.find((account) => account.id === account_id)?.company;
         const can = `${personName(email)} can comment`;
-        words[id] = { body: from ? `From ${from} · ${can}` : can, wholeTitle: true };
+        words[id] = { body: from ? `From ${oneLine(from)} · ${can}` : can, wholeTitle: true };
     }
     show({ ...value, asks: words });
 }

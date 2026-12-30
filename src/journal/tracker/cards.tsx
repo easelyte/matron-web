@@ -154,7 +154,13 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
                         type="button"
                         className="mj_TrackerAction"
                         onClick={() =>
-                            void client.answerConsentItem(num, "Decline", (decline.current ??= crypto.randomUUID()))
+                            void client.answerConsentItem(
+                                num,
+                                "Decline",
+                                (decline.current ??= crypto.randomUUID()),
+                                undefined,
+                                payload.consent,
+                            )
                         }
                     >
                         Decline

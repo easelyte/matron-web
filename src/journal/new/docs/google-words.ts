@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import type { GoogleKind } from "./google-api";
+import type { GoogleKind, GooglePerson } from "./google-api";
 import { tapBusy, unknownOp, type Tap } from "./google-store";
 
 /** The one step that gets past a problem, when there is one. */
@@ -63,6 +63,9 @@ export function problemFor(code: string, company?: string, email?: string | null
     return problems[code] ?? { text: later };
 }
 
+/** A confirmation closed itself: what it was about isn't what is there now. */
+export const movedText = "The document changed, so nothing was done. Look at it and try again.";
+
 /** Why the words can't go out as written. */
 export const wordsProblem = (code: string, company: string): Problem =>
     code === "too_large"
@@ -98,6 +101,11 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? one 
 export function tapProblem(tap: Tap | undefined, company?: string): Problem | undefined {
     if (!tap || tapBusy(tap) || unknownOp(tap)) return;
     const last = tap.refused?.code ?? tap.ops[0]?.error?.code;
+    if (tap.kind === "agree" && last === "changed_since")
+        return {
+            text: "The Google Doc isn’t the same as the version you sent. Look at the feedback, or send it once more.",
+            fix: "review",
+        };
     // The journal has already been asked for the list again.
     if (tap.kind === "set_access" && last === "changed_since")
         return { text: "Who can open it changed on another device. This is the list now." };
@@ -134,9 +142,13 @@ export function tapProblem(tap: Tap | undefined, company?: string): Problem | un
         };
 }
 
-/** The addresses Google wouldn't add, for another try. */
-export const missedPeople = (tap?: Tap) =>
-    tapBusy(tap) ? [] : (tap?.ops.flatMap(({ result }) => result?.not_added.map(({ email }) => email) ?? []) ?? []);
+/** The people Google wouldn't add, with what each was going to be allowed, for another try. */
+export function missedPeople(tap?: Tap): GooglePerson[] {
+    if (!tap || tapBusy(tap)) return [];
+    const { people = [] } = tap.body as { people?: GooglePerson[] };
+    const missed = tap.ops.flatMap(({ result }) => result?.not_added ?? []);
+    return people.filter(({ email }) => missed.some((entry) => entry.email === email));
+}
 
 /** A read of the Google Doc that didn't finish. Asking again changes nothing in Google. */
 export function checkProblem(code: string | null | undefined, company?: string): Problem | undefined {

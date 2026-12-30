@@ -911,7 +911,7 @@ export interface ClientState {
     controlError?: string;
     controlErrorSeq?: number;
     feedback?:
-        | { kind: "pinned" | "unpinned" | "pinUpdated" | "pinMoved" | "unarchived" }
+        | { kind: "pinned" | "unpinned" | "pinUpdated" | "pinMoved" | "unarchived" | "googleConnected" }
         | { kind: "pinNamed"; label: string }
         | { kind: "archived"; id: string; message?: string };
     preferencesUnavailable?: boolean;
@@ -1415,6 +1415,9 @@ export interface TrackerHandover {
 
 export const DOC_SHARE_ASK = "doc_share_ask";
 export const SHARE_DOC = "Share…";
+/** The tap on an item's own button. The journal takes the answer to a Google Docs ask with nothing beside it. */
+export const answerTo = (consent: unknown, label: string): TrackerCommentWrite =>
+    consent === "doc_google_share_ask" ? { action: label } : { action: label, body: label };
 export type DocShareAsk = { doc_id: string; contact_id: string; contact: string };
 export type DocsGoogleAsk = { doc_id: string; email: string; account_id: string | null; ask_id?: string };
 
