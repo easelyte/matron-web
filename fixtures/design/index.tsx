@@ -596,6 +596,8 @@ function stubClient(client: MatronJournalClient): void {
         return fixtureUrl(id, preview);
     };
     const stub = client as unknown as Record<string, unknown>;
+    // No journal stands behind a fixture: its reads are the stand-ins below and always allowed.
+    Object.defineProperty(client, "canReadTimeline", { value: true });
     for (const name of [
         "loadInbox",
         "loadInboxDone",

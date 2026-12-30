@@ -5,12 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { mayWrite } from "../new/projects/shared";
 import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import { sharedFixture, sharedItemsFixture } from "../new/projects/shared-fixtures";
 import {
     asSharedItem,
-    mayWrite,
     ownerKey,
     sharedItemClient,
     type SharedItemHost,
@@ -142,6 +142,7 @@ describe("the stand-in client", () => {
             items: [{ id: "it_s45", num: 45 } as SharedItemHost["items"][number]],
             filedBy: "Priya's agent",
             onWritten: jest.fn(async () => undefined),
+            canWrite: () => true,
             onDoubt: jest.fn(),
             onNotice: jest.fn(),
             onOpenItem: jest.fn(),

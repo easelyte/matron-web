@@ -24,6 +24,7 @@ import { OwnerLocalFilesContext } from "../../markdown";
 import type { LoadedPdf } from "../../pdf-render";
 import type { FilePreviewRequest, FilePreviewSource } from "./open";
 import type { PreviewParts } from "./parts";
+import { sharedAttachmentReturnTarget } from "./shared-scope";
 import {
     attachmentPreviewMime,
     chipFor,
@@ -258,6 +259,8 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
 
         // Focus moves to the panel when a file opens there, and back to the chip that opened it on close.
         const openerRef = useRef(opener);
+        const scopeRef = useRef(request.scope);
+        scopeRef.current = request.scope;
         useEffect(() => {
             openerRef.current = opener;
             if (!quiet) closeRef.current?.focus({ preventScroll: true });
@@ -272,7 +275,11 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 // The chip, or the same file's chip after a re-render, or the pane it was in.
                 const last = openerRef.current;
                 const ref = source.kind === "blob" ? source.blobRef : undefined;
-                focusAfterPanel(last.isConnected && last !== host ? last : ref ? chipFor(ref) : null, host);
+                focusAfterPanel(
+                    sharedAttachmentReturnTarget(scopeRef.current) ??
+                        (last.isConnected && last !== host ? last : ref ? chipFor(ref) : null),
+                    host,
+                );
             },
             [],
         );

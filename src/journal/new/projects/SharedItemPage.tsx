@@ -24,16 +24,9 @@ import { ItemDetail } from "../../tracker/ItemDetail";
 import { ItemSkin } from "../../tracker/ItemSkin";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "../../tracker-link-title";
 import type { MissionItemRef, SharedMission } from "../../types";
-import { personName } from "./shared";
+import { mayWrite, personName } from "./shared";
 import { focusSharedBack, SharedGone, SharedItemFrame, SharedItemLoading } from "./SharedItemFrame";
-import {
-    asSharedItem,
-    mayWrite,
-    ownerKey,
-    sharedItemClient,
-    type SharedItemHost,
-    type SharedItemRecord,
-} from "./shared-item";
+import { asSharedItem, ownerKey, sharedItemClient, type SharedItemHost, type SharedItemRecord } from "./shared-item";
 
 // The styles its frame and the detail wear; the same sheet the other item pages load.
 import "../for-you/item-detail.pcss";
@@ -42,11 +35,6 @@ import "../for-you/item-detail.pcss";
 const REFRESH_MS = 60_000;
 /** A write another journal has yet to take: when to look for it. */
 const QUEUED_READS_MS = [2_000, 6_000, 20_000];
-
-function mountDetail(element: HTMLDivElement | null): (() => void) | undefined {
-    focusSharedBack(element);
-    if (element) return bindSharedAttachmentScope(element);
-}
 
 export function SharedItemPage({
     client,
@@ -58,6 +46,7 @@ export function SharedItemPage({
     backLabel = "Mission",
     onBack,
     refreshAccess,
+    onItemStateChange,
 }: {
     client: MatronJournalClient;
     mission: SharedMission;
@@ -69,7 +58,8 @@ export function SharedItemPage({
     /** Where Back goes. */
     backLabel?: string;
     onBack: (denied?: boolean) => void;
-    refreshAccess: () => Promise<void>;
+    refreshAccess: (missionId: string, afterPending: boolean) => Promise<boolean>;
+    onItemStateChange: () => void;
 }): React.ReactElement {
     const [record, setRecord] = useState<SharedItemRecord>();
     const [failure, setFailure] = useState<"failed" | "gone">();
@@ -80,54 +70,87 @@ export function SharedItemPage({
     const styling = useTasksLook.useSkin().loading;
     const owner = personName(mission);
 
-    const reads = useRef(0);
+    const generation = client.sessionGeneration;
+    const read = useMemo(
+        (): {
+            pending?: Promise<void>;
+            live: boolean;
+            denied: boolean;
+            itemState?: SharedItemRecord["item"]["state"];
+        } => ({
+            live: false,
+            denied: false,
+        }),
+        [client, itemId, mission.id, generation],
+    );
+    useEffect(() => {
+        read.live = true;
+        return () => {
+            read.live = false;
+        };
+    }, [read]);
     const gone = ended || failure === "gone";
-    const load = useCallback(async (): Promise<void> => {
-        if (gone) return;
-        const read = ++reads.current;
-        const generation = client.sessionGeneration;
-        const current = (): boolean => read === reads.current && generation === client.sessionGeneration;
-        try {
-            const out = await client.timelineApi().item(itemId);
-            if (!current()) return;
-            if (out.item.mission_id !== mission.id) {
-                setRecord(undefined);
-                setFailure("gone");
-            } else {
-                setRecord(out);
-                setFailure(undefined);
-            }
-        } catch (error) {
-            if (!current()) return;
-            if (isTrackerNotFound(error)) {
-                setRecord(undefined);
-                setFailure("gone");
-            } else setFailure("failed");
-        }
-    }, [client, itemId, mission.id, gone]);
+    const deny = useCallback(() => {
+        read.denied = true;
+        setRecord(undefined);
+        setFailure("gone");
+    }, [read]);
+    const load = useCallback((): Promise<void> => {
+        if (gone || read.denied) return Promise.resolve();
+        if (read.pending) return read.pending;
+        const current = (): boolean => read.live && !read.denied && generation === client.sessionGeneration;
+        read.pending = Promise.resolve()
+            .then(() => (current() ? client.timelineApi().item(itemId) : undefined))
+            .then((out) => {
+                if (!out || !current()) return;
+                if (out.item.mission_id !== mission.id) deny();
+                else {
+                    if (read.itemState !== undefined && read.itemState !== out.item.state) onItemStateChange();
+                    read.itemState = out.item.state;
+                    setRecord(out);
+                    setFailure(undefined);
+                }
+            })
+            .catch((error: unknown) => {
+                if (!current()) return;
+                if (isTrackerNotFound(error)) deny();
+                else setFailure("failed");
+            })
+            .finally(() => {
+                read.pending = undefined;
+            });
+        return read.pending;
+    }, [client, itemId, mission.id, gone, read, generation, deny, onItemStateChange]);
+
+    const [writeBlocked, setWriteBlocked] = useState(false);
+    const refusal = useRef({ version: 0, blocked: false });
     const refresh = useCallback(() => {
         if (gone) return;
-        void refreshAccess();
+        const { version, blocked } = refusal.current;
+        void refreshAccess(mission.id, blocked).then((writable) => {
+            if (writable && refusal.current.version === version && read.live && !read.denied) {
+                refusal.current.blocked = false;
+                setWriteBlocked(false);
+            }
+        });
         void load();
-    }, [gone, refreshAccess, load]);
+    }, [gone, refreshAccess, mission.id, read, load]);
     const visible = useCallback(() => {
         if (document.visibilityState === "visible") refresh();
     }, [refresh]);
     useEffect(() => {
         if (gone) {
-            setRecord(undefined);
-            setFailure("gone");
+            deny();
             return;
         }
         void load();
         const timer = window.setInterval(visible, REFRESH_MS);
         document.addEventListener("visibilitychange", visible);
         return () => {
-            reads.current++;
             window.clearInterval(timer);
             document.removeEventListener("visibilitychange", visible);
         };
-    }, [gone, load, visible]);
+    }, [gone, load, visible, deny]);
     const updatedAt = record?.item.updated_at;
     const waiting = !gone && sentAt !== undefined && sentAt === updatedAt;
     useEffect(() => {
@@ -139,6 +162,12 @@ export function SharedItemPage({
     const back = (): void => onBack(gone);
     const { session } = client.getSnapshot();
     const shown = useMemo(() => record && asSharedItem(record, mission, session), [record, mission, session]);
+    const goneBack = useRef<HTMLButtonElement>(null);
+    const mountDetail = useCallback((element: HTMLDivElement | null) => {
+        focusSharedBack(element);
+        if (element) return bindSharedAttachmentScope(element, () => goneBack.current);
+    }, []);
+    const write = !writeBlocked && mayWrite(mission);
     const host = useRef<SharedItemHost>(null!);
     host.current = {
         client,
@@ -149,15 +178,25 @@ export function SharedItemPage({
         onWritten: async (queued) => {
             setNotice(undefined);
             if (queued) setSentAt(updatedAt);
-            else await load();
+            else {
+                await read.pending;
+                await load();
+            }
         },
-        onDoubt: (denied) => {
-            if (denied) {
-                reads.current++;
-                setRecord(undefined);
-                setFailure("gone");
-            } else refresh();
+        canWrite: () => !refusal.current.blocked && !read.denied && !gone && mayWrite(mission),
+        onDoubt: (denied, refused) => {
+            if (!read.live || read.denied) return;
+            if (denied) deny();
+            else {
+                if (refused) {
+                    refusal.current.version++;
+                    refusal.current.blocked = true;
+                    setWriteBlocked(true);
+                }
+                refresh();
+            }
         },
+        onStateWrite: onItemStateChange,
         onNotice: setNotice,
         onOpenItem,
         onBack: back,
@@ -169,7 +208,7 @@ export function SharedItemPage({
     );
 
     let body: React.ReactElement;
-    if (gone) body = <SharedGone owner={owner} onBack={back} />;
+    if (gone) body = <SharedGone owner={owner} onBack={back} backRef={goneBack} />;
     else if (shown && !styling) {
         const note = notice ?? (waiting ? `Sent to ${owner}. It shows here once their Matron has it.` : undefined);
         return (
@@ -184,7 +223,7 @@ export function SharedItemPage({
                                     client={stand}
                                     back={backLabel}
                                     onBack={back}
-                                    shared={{ client, write: mayWrite(mission) }}
+                                    shared={{ client, write }}
                                     refreshNotice={
                                         failure || note ? (
                                             <div className="mj_TrackerStaleNotice" role="status">

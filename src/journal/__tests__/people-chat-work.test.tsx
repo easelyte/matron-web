@@ -209,6 +209,7 @@ async function open(events: JournalEvent[], overrides: Partial<ClientState> = {}
     const root = createRoot(node);
     const client = new MatronJournalClient();
     const internal = client as unknown as { state: ClientState; patch(patch: Partial<ClientState>): void };
+    jest.spyOn(client, "canReadTimeline", "get").mockReturnValue(true);
     internal.state = {
         ...client.getSnapshot(),
         phase: "signed-in",

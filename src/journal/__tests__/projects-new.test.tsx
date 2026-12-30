@@ -529,6 +529,7 @@ describe("ProjectsScreen", () => {
 function timelineClient(overrides: Partial<Record<string, jest.Mock>> = {}): MatronJournalClient {
     const timeline = timelineFixture(NOW);
     const client = new MatronJournalClient();
+    jest.spyOn(client, "canReadTimeline", "get").mockReturnValue(true);
     const stub = client as unknown as Record<string, unknown>;
     stub.fetchTimelineWeeks = jest.fn(async () => ({ weeks: timeline.weeks, next_before: null }));
     stub.fetchTimelineWeek = jest.fn(async (week: string) => timeline.pages[week]);

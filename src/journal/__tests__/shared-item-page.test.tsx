@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
+import { MarkdownPreviewPanel } from "../markdown-preview-panel";
 import { MarkdownPreviewContext, useMarkdownPreviewPanel } from "../markdown-preview";
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { FILE_VIEWER_OPEN } from "../files-link";
@@ -55,6 +56,7 @@ beforeEach(() => {
         return { ...found };
     });
     client = new MatronJournalClient();
+    jest.spyOn(client, "canReadTimeline", "get").mockReturnValue(true);
     const own = client.getSnapshot();
     const state = { ...own, session: { username: "alice", serverUrl: "https://chat.example.org" } as Session };
     Object.assign(client, {
@@ -124,13 +126,15 @@ function PreviewHarness() {
                     closeOthers={preview.close}
                     viewKey="projects"
                 />
-                {preview.target && <aside data-inspector>{preview.target.name}</aside>}
+                {preview.target && (
+                    <MarkdownPreviewPanel client={client} target={preview.target} onClose={preview.close} />
+                )}
             </div>
         </MarkdownPreviewContext.Provider>
     );
 }
 
-async function openItem(role: "Editor" | "Viewer", previews = false): Promise<void> {
+async function openBoard(role: "Editor" | "Viewer", previews = false): Promise<void> {
     await act(async () =>
         root.render(
             previews ? (
@@ -146,6 +150,10 @@ async function openItem(role: "Editor" | "Viewer", previews = false): Promise<vo
         await press("Onboarding redesign", true);
     } else await press("Brand colours", true);
     await tab("Board");
+}
+
+async function openItem(role: "Editor" | "Viewer", previews = false): Promise<void> {
+    await openBoard(role, previews);
     await press(role === "Editor" ? "Redraw the welcome screen" : "Pick the accent colour", true);
     await settle();
 }
@@ -191,6 +199,24 @@ describe("an item on a mission somebody shares", () => {
         expect(words()).not.toContain("Onboarding redesign");
     });
 
+    it("joins a queued item read on visibility and accepts its denial", async () => {
+        await openItem("Editor");
+        jest.useFakeTimers();
+        api.postItemComment.mockResolvedValue({ queued: true });
+        await type("Looks good.");
+        await press("Send reply");
+        let deny!: (error: Error) => void;
+        api.item
+            .mockImplementationOnce(() => new Promise((_out, reject) => (deny = reject)))
+            .mockRejectedValue(new TypeError("offline"));
+        await act(async () => jest.advanceTimersByTimeAsync(2_000));
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        await act(async () => deny(GONE));
+        expect($(".mn_SharedGone")).not.toBeNull();
+        expect(words()).not.toContain("Three steps instead of five.");
+        expect(api.item).toHaveBeenCalledTimes(2);
+    });
+
     it("keeps denied data hidden during failures and revalidates the parent on Back", async () => {
         await openItem("Editor");
         api.item.mockRejectedValueOnce(GONE).mockRejectedValue(new TypeError("offline"));
@@ -201,11 +227,34 @@ describe("an item on a mission somebody shares", () => {
         jest.spyOn(client, "fetchSharedMission").mockImplementation(
             () => new Promise((_out, reject) => (deny = reject)),
         );
+        button("Back")!.focus();
         await press("Back");
         expect($(".mn_MissionHost")).toBeNull();
         await act(async () => deny(GONE));
         expect($(".mn_MissionHost")).toBeNull();
         expect($(".mn_PjBody h1")?.textContent).toBe("Mobile app");
+        expect(document.activeElement).toBe($('[data-shared-mission="ms_s01"]'));
+    });
+
+    it.each([
+        new JournalApiError("Forbidden", 403),
+        new JournalApiError("Closed", 409, undefined, undefined, { blocked_by: "closed" }),
+    ])("blocks writes after a $status refusal until a fresh access read succeeds", async (error) => {
+        await openItem("Editor");
+        let finishOldRead!: (shares: ReturnType<typeof sharedFixture>) => void;
+        list.mockImplementationOnce(() => new Promise((resolve) => (finishOldRead = resolve)));
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        list.mockRejectedValue(new TypeError("offline"));
+        api.postItemComment.mockRejectedValue(error);
+        await type("Looks good.");
+        await press("Send reply");
+        expect($(".mn_SharedItem textarea")).toBeNull();
+        expect(button("Item actions")).toBeUndefined();
+        await act(async () => finishOldRead(sharedFixture(NOW)));
+        expect($(".mn_SharedItem textarea")).toBeNull();
+        list.mockResolvedValue(sharedFixture(NOW));
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        expect($(".mn_SharedItem textarea")).not.toBeNull();
     });
 
     it("refreshes the role on a refused write and the mission state on a visible read", async () => {
@@ -233,8 +282,7 @@ describe("an item on a mission somebody shares", () => {
         expect(words()).not.toContain("Three steps instead of five.");
     });
 
-    it("opens completed items by id from the paginated Done column", async () => {
-        await openItem("Editor");
+    it("keeps later Done rows, cursor and focus on Back, and refreshes those pages after reopening", async () => {
         const closed = {
             ...records[0].item,
             id: "it_done",
@@ -243,19 +291,42 @@ describe("an item on a mission somebody shares", () => {
             state: "closed" as const,
         };
         records.push({ item: closed, comments: [] });
-        api.items.mockResolvedValueOnce({ items: [], next_cursor: "more" }).mockResolvedValue({
+        api.items.mockResolvedValueOnce({ items: [], next_cursor: "more" }).mockResolvedValueOnce({
             items: [closed, { ...closed, id: "it_other", mission_id: "ms_other", title: "Other mission work" }],
-            next_cursor: null,
+            next_cursor: "older",
         });
-        await press("Back to Mission");
-        expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Board");
+        await openBoard("Editor");
         await press("Show more");
         expect(api.items).toHaveBeenLastCalledWith(
             expect.objectContaining({ scope: "shared", state: "closed", cursor: "more" }),
         );
         expect(words()).not.toContain("Other mission work");
+        const doneRow = '[data-mission-item="987"]';
+        $(doneRow)!.focus();
         await press("Finished shared work", true);
         expect(api.item).toHaveBeenLastCalledWith("it_done");
+        await press("Back to Mission");
+        expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Board");
+        expect(api.items).toHaveBeenCalledTimes(2);
+        expect(document.activeElement).toBe($(doneRow));
+        api.items.mockResolvedValueOnce({ items: [], next_cursor: "oldest" });
+        await press("Show more");
+        expect(api.items).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "older" }));
+
+        await press("Finished shared work", true);
+        api.reopenItem.mockImplementation(async () => {
+            records = records.filter(({ item }) => item.id !== closed.id);
+            records.push({ item: { ...closed, state: "open" }, comments: [] });
+            return {};
+        });
+        if (!button("Reopen")) await press("Item actions");
+        await press("Reopen");
+        api.items
+            .mockResolvedValueOnce({ items: [], next_cursor: "fresh-more" })
+            .mockResolvedValueOnce({ items: [], next_cursor: null });
+        await press("Back to Mission");
+        expect($(doneRow)).toBeNull();
+        expect(api.items).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "fresh-more" }));
     });
 
     it("focuses the item Back control and restores focus to the Board row", async () => {
@@ -293,11 +364,13 @@ describe("an item on a mission somebody shares", () => {
         try {
             await openItem("Editor", true);
             await press("Preview notes.md");
-            const panel = layout === "desktop" ? '[aria-label="File preview"]' : "[data-inspector]";
+            const panel = layout === "desktop" ? '[aria-label="File preview"]' : '[aria-label="Preview of notes.md"]';
             expect($(panel)).not.toBeNull();
+            expect($(panel)!.contains(document.activeElement)).toBe(true);
             api.item.mockRejectedValue(GONE);
             await act(async () => document.dispatchEvent(new Event("visibilitychange")));
             expect($(panel)).toBeNull();
+            expect(document.activeElement).toBe($(".mn_SharedGone button"));
         } finally {
             window.matchMedia = previous;
         }
@@ -392,6 +465,7 @@ describe("an item on a mission somebody shares", () => {
         await press("Back");
         expect($(".mn_SharedItem")).toBeNull();
         expect($(".mn_PjBody h1")?.textContent).toBe("Mobile app");
+        expect(document.activeElement).toBe($(".mn_PjBody h1"));
     });
 
     it("a picture that failed has Retry; one that is gone does not", async () => {
