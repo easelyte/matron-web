@@ -616,6 +616,8 @@ function stubClient(client: MatronJournalClient): void {
         return fixtureUrl(id, preview);
     };
     const stub = client as unknown as Record<string, unknown>;
+    // No journal stands behind a fixture: its reads are the stand-ins below and always allowed.
+    Object.defineProperty(client, "canReadTimeline", { value: true });
     for (const name of [
         "loadInbox",
         "loadInboxDone",
@@ -999,6 +1001,10 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
             state.conversations = [{ id: "chat-example", title: "Plan the release" } as Conversation];
             project.detail.project.shared_with =
                 params.get("project-sharing") === "shared" ? [{ name: "Sam", level: "read" }] : [];
+        }
+        if (params.has("psuggestions")) {
+            state.features = { project_suggestions_v1: true };
+            state.session = { ...SESSION, serverUrl: window.location.origin };
         }
         const patch = (change: Partial<ClientState>): void =>
             (client as unknown as { patch(p: Partial<ClientState>): void }).patch(change);

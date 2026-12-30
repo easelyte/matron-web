@@ -1,0 +1,128 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* — Coordinator briefing: a full-width card heading the Projects dashboard, a sibling of the
+   project cards (same border, radius, canvas fill, shadow and type ramp). — */
+.mj_BriefingCardSlot {
+    margin-bottom: 16px;
+}
+.mj_BriefingCardSlot:empty {
+    display: none;
+}
+/* Above a list that has not loaded yet (or the legacy missions list): the dashboard's own inset. */
+.mj_BriefingCardSlot_standalone {
+    margin: 0;
+    padding: 16px 16px 0;
+}
+.mj_BriefingCard {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    box-sizing: border-box;
+    border: 1px solid var(--mj-briefing-border);
+    border-radius: 12px;
+    background: var(--mj-color-bg-canvas-default);
+    box-shadow: var(--mj-shadow-sm);
+    color: var(--mj-color-text-primary);
+    padding: 6px;
+}
+.mj_BriefingCard:hover {
+    border-color: var(--mj-briefing-border-hover);
+}
+.mj_BriefingCard_empty {
+    align-items: center;
+}
+.mj_BriefingCard_body {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 8px;
+    color: var(--mj-color-text-primary);
+}
+.mj_BriefingCard_open {
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+.mj_BriefingCard_open:focus-visible {
+    outline: 2px solid var(--mj-color-text-action-accent);
+    outline-offset: 2px;
+}
+.mj_BriefingCard_title {
+    font: 600 16px/20px var(--mj-font-family-ui);
+    color: var(--mj-color-text-primary);
+}
+.mj_BriefingCard_age {
+    color: var(--mj-color-text-secondary);
+    font: 400 11px/15px var(--mj-font-family-ui);
+}
+.mj_BriefingCard_preview {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font: 400 13px/18px var(--mj-font-family-ui);
+    color: var(--mj-color-text-primary);
+}
+.mj_BriefingCard_empty .mj_BriefingCard_preview {
+    color: var(--mj-color-text-secondary);
+}
+.mj_BriefingCard_refresh {
+    flex: none;
+    cursor: pointer;
+    font-size: 18px;
+}
+.mj_BriefingCard_refresh:hover:not(:disabled) {
+    background: var(--mj-state-hover);
+    color: var(--mj-color-text-primary);
+}
+.mj_BriefingCard_refresh:disabled,
+.mj_BriefingCard_ask:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.mj_BriefingCard_ask {
+    margin-right: 8px;
+}
+.mj_BriefingCard_footer {
+    flex: 1 0 100%;
+    padding: 0 8px 8px;
+}
+.mj_BriefingCard_status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--mj-color-text-secondary);
+    font: 400 11px/15px var(--mj-font-family-ui);
+}
+.mj_BriefingCard_status_error {
+    color: var(--mj-color-text-critical-primary);
+}
+.mj_BriefingCard_spinner {
+    flex: none;
+    width: 12px;
+    height: 12px;
+}
+.mj_BriefingHead_meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mj-space-3x);
+}
+.mj_BriefingHead_time {
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+}

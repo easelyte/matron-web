@@ -21,10 +21,6 @@ const check = (name, pass) => {
 const close = (a, b) => Math.abs(a - b) <= 1;
 const rect = (node) => node.boundingBox();
 const voiceGeometry = {};
-const reference = process.env.MATRON_VOICE_GEOMETRY;
-// fork/main, the same fixture and viewport: pill, play button, wave and bar count.
-const mainVoice = [[123.828125, 38], [28, 28], [35.828125, 28], 22];
-const baseline = reference ? JSON.parse(fs.readFileSync(reference, "utf8")) : undefined;
 const calls = (page) => page.evaluate(() => window.fixtureMediaCalls);
 const timeout = { timeout: 4000 };
 async function pair(page, scope, name, width, overlay) {
@@ -59,33 +55,54 @@ async function pair(page, scope, name, width, overlay) {
             (overlay ? close(buttons[1].top, box.y + 6) : close(buttons[1].top + size / 2, box.y + box.height / 2)),
     );
 }
+async function checkVoice(voice, name, width) {
+    await voice.locator(".mn_VoiceWave_bars i").first().waitFor(timeout);
+    const geometry = await voice.evaluate((el) => {
+        const rect = (node) => node.getBoundingClientRect().toJSON();
+        const wave = el.querySelector(".mn_VoiceWave_bars");
+        const bars = [...wave.querySelectorAll("i")];
+        return {
+            row: rect(el),
+            play: rect(el.querySelector("button")),
+            wave: rect(wave),
+            time: rect(el.querySelector(".mn_VoicePlayer_duration")),
+            hit: rect(el.querySelector("input")),
+            touchAction: getComputedStyle(el.querySelector("input")).touchAction,
+            gap: getComputedStyle(wave).columnGap,
+            bars: bars.map(rect),
+        };
+    });
+    const { row, play, wave, time, hit, touchAction, gap, bars } = geometry;
+    const center = (box) => box.y + box.height / 2;
+    check(
+        name + " wave fills its width with 3px bars and 2px gaps",
+        bars.length === Math.floor((wave.width + 2) / 5) &&
+            bars.every((bar, i) => close(bar.width, 3) && (!i || bar.left - bars[i - 1].right >= 1.95)) &&
+            gap === "2px" &&
+            close(bars[0].left, wave.left) &&
+            close(bars.at(-1).right, wave.right),
+    );
+    check(
+        name + " play, wave and time aligned",
+        [play, time].every((box) => close(center(wave), center(box))),
+    );
+    check(
+        name + " slider covers wave and has a full-height phone target",
+        close(hit.width, wave.width) &&
+            touchAction === "pan-y" &&
+            (width !== 390 || (hit.height >= 44 && close(hit.height, row.height))),
+    );
+    return geometry;
+}
+
 // A recorded voice note is titled "Voice note" (upstream), not by its file name.
 async function runAudio(page, name, width) {
     const voice = page.locator('.mn_VoicePlayer[title="Voice note"]');
     await voice.waitFor(timeout);
-    voiceGeometry[name] = await voice.evaluate((el) => {
-        const size = (node) => {
-            const r = node.getBoundingClientRect();
-            return [r.width, r.height];
-        };
-        return [
-            size(el),
-            size(el.querySelector("button")),
-            size(el.querySelector(".mn_VoicePlayer_wave")),
-            el.querySelectorAll(".mn_VoicePlayer_wave i").length,
-        ];
-    });
+    voiceGeometry[name] = await checkVoice(voice, name, width);
     check(
-        name + " recorded voice waveform and caption",
-        voiceGeometry[name][3] === 22 &&
-            (await page.getByText("Use the quieter option.", { exact: true }).count()) === 1,
-    );
-    check(
-        name + " voice geometry unchanged",
-        voiceGeometry[name][3] === (baseline?.[name] ?? mainVoice)[3] &&
-            voiceGeometry[name]
-                .slice(0, 3)
-                .every((pair, i) => pair.every((n, j) => close(n, (baseline?.[name] ?? mainVoice)[i][j]))),
+        name + " recorded voice caption",
+        (await page.getByText("Use the quieter option.", { exact: true }).count()) === 1,
     );
     const cards = page.locator(".mn_AudioCard");
     check(name + " exactly two cards", (await cards.count()) === 2);
@@ -206,27 +223,74 @@ async function runAudio(page, name, width) {
 }
 // A voice note with its words: one bubble, the player filling it, the words plain under it, and the
 // wave and length read from the recording.
-async function runWords(page, name) {
-    const voice = page.locator('.mn_VoicePlayer[title="Voice note"]');
-    await voice.waitFor(timeout);
+async function runWords(page, name, width) {
+    const notes = page.locator(".mn_VoicePlayer");
+    const words = page.locator(".mj_VoiceNoteTranscript");
+    await notes.last().waitFor(timeout);
     await page.waitForFunction(
-        () => new Set([...document.querySelectorAll(".mn_VoicePlayer_wave i")].map((i) => i.style.height)).size > 6,
+        () =>
+            [...document.querySelectorAll(".mn_VoicePlayer")].every(
+                (voice) =>
+                    new Set([...voice.querySelectorAll(".mn_VoiceWave_bars i")].map((i) => i.style.height)).size > 6,
+            ),
         null,
         timeout,
     );
-    const words = page.locator(".mj_VoiceNoteTranscript").last();
-    const bubble = voice.locator("xpath=ancestor::*[contains(@class,'mj_EventTile_line')][1]");
-    const [vb, wb, bb] = [await rect(voice), await rect(words), await rect(bubble)];
-    check(name + " words: duration", (await voice.locator(".mn_VoicePlayer_duration").textContent()) === "0:30");
-    check(
-        name + " words: player fills the bubble",
-        vb.width >= bb.width - 24 && vb.x >= bb.x && vb.x + vb.width <= bb.x + bb.width + 1,
-    );
-    check(name + " words: under the player", wb.y >= vb.y + vb.height - 1 && wb.x + wb.width <= bb.x + bb.width + 1);
-    check(
-        name + " words: no quote bar",
-        (await words.evaluate((el) => getComputedStyle(el).borderInlineStartWidth)) === "0px",
-    );
+    for (const [i, side] of ["received", "sent"].entries()) {
+        const voice = notes.nth(i);
+        await checkVoice(voice, name + " " + side, width);
+        check(
+            name + " " + side + " duration",
+            (await voice.locator(".mn_VoicePlayer_duration").textContent()) === "0:07",
+        );
+        if (side === "sent") {
+            const bubble = voice.locator("xpath=ancestor::*[contains(@class,'mj_EventTile_line')][1]");
+            const [vb, wb, bb] = [await rect(voice), await rect(words), await rect(bubble)];
+            check(
+                name + " player fills bubble",
+                vb.width >= bb.width - 24 && vb.x >= bb.x && vb.x + vb.width <= bb.x + bb.width + 1,
+            );
+            check(name + " words below player", wb.y >= vb.y + vb.height - 1 && wb.x + wb.width <= bb.x + bb.width + 1);
+            check(
+                name + " words: no quote bar",
+                (await words.evaluate((el) => getComputedStyle(el).borderInlineStartWidth)) === "0px",
+            );
+        }
+        const slider = voice.getByRole("slider", { name: `Seek ${side === "sent" ? "Voice note" : "voice-note.wav"}` });
+        await slider.press("ArrowRight");
+        check(
+            name + " " + side + " keyboard seek and visible focus",
+            (await slider.getAttribute("aria-valuetext")) === "0:01 of 0:07" &&
+                (await slider.evaluate((node) => getComputedStyle(node.parentElement).outlineStyle)) === "solid",
+        );
+        const box = await rect(slider);
+        await slider.click({ position: { x: box.width * 0.5, y: 3 } });
+        const position = await voice.locator("audio").evaluate((audio) => audio.currentTime);
+        check(name + " " + side + " seeks before play", position > 3 && position < 4);
+        const opacity = await voice
+            .locator(".mn_VoiceWave_bars i")
+            .evaluateAll((bars) => [getComputedStyle(bars[0]).opacity, getComputedStyle(bars.at(-1)).opacity]);
+        check(name + " " + side + " played and unplayed colours", opacity[0] === "1" && Number(opacity[1]) < 1);
+
+        if (width === 390) {
+            const box = await rect(slider);
+            const cdp = await page.context().newCDPSession(page);
+            const point = (fraction) => ({ x: box.x + box.width * fraction, y: box.y + 3 });
+            const startScroll = await page.evaluate(() => window.scrollX);
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(0.25)] });
+            for (const fraction of [0.4, 0.55, 0.7, 0.85]) {
+                await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point(fraction)] });
+            }
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            await cdp.detach();
+            check(
+                name + " " + side + " touch drag seeks without shifting the chat",
+                Number(await slider.inputValue()) > 5 &&
+                    (await page.evaluate(() => window.scrollX)) === startScroll &&
+                    (await page.locator(".mj_QuoteReplySwipe").count()) === 0,
+            );
+        }
+    }
 }
 async function runReply(page, name, width) {
     const card = page.locator(".mj_ReplyCard");
@@ -272,11 +336,12 @@ try {
                 const { context, page, errors } = await openPage(browser, {
                     viewport: { width, height: 844 },
                     theme,
+                    device: { hasTouch: width === 390 },
                     now: Date.parse("2026-06-10T10:42:00Z"),
                     url: `${base}/?screen=chats&look.chats=new&look.shell=new&theme=${theme}&${mode}`,
                 });
                 try {
-                    if (mode.endsWith("audio-words")) await runWords(page, name);
+                    if (mode.endsWith("audio-words")) await runWords(page, name, width);
                     else if (mode.startsWith("media")) await runAudio(page, name, width);
                     else await runReply(page, name, width);
                 } catch (error) {

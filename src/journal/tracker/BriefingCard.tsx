@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  * no Coordinator. All fetching lives on the client (loadBriefing / requestBriefingRefresh).
  */
 
-import "./projects.pcss";
+import "./briefing-card.pcss";
 
 import React, { useEffect, useMemo, useState } from "react";
 

@@ -47,14 +47,14 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
         // once from each side.
         for (const [sender, words] of [
             ["agent:alice", "The polling change is in. Wakeups are down to twelve a minute."],
-            ["user:alice", "Anton, can you tell me what are the recipes we chose for the last shopping batch?"],
+            ["user:alice", "Sam, can you send Priya the photos from Friday? Thank you."],
         ]) {
             add("file", {
                 blob_ref: "fixture-audio-words-" + events.length,
                 filename: "voice-note.wav",
                 content_type: "audio/wav",
                 size: 96000,
-                duration: 30,
+                duration: 7,
                 transcript: words,
             });
             events.at(-1)!.sender = sender;
@@ -169,8 +169,10 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
 
 export function chatMediaBlob(id: string): Blob | undefined {
     if (id.startsWith("fixture-audio-")) {
-        // 30 seconds of a generated tone, no recording or external bytes.
-        const bytes = new Uint8Array(44 + 8000 * 30);
+        const voice = id.startsWith("fixture-audio-words-");
+        const rate = 8000;
+        const seconds = voice ? 7 : 30;
+        const bytes = new Uint8Array(44 + rate * seconds);
         const view = new DataView(bytes.buffer);
         const str = (offset: number, value: string) =>
             bytes.set(
@@ -189,10 +191,41 @@ export function chatMediaBlob(id: string): Blob | undefined {
         view.setUint16(34, 8, true);
         str(36, "data");
         view.setUint32(40, bytes.length - 44, true);
-        // A tone whose loudness swells and fades, so a voice note's decoded wave is not flat.
-        for (let i = 0; i < 8000 * 30; i++) {
-            const loud = 0.15 + 0.85 * Math.abs(Math.sin(i / 8000 / 1.7));
-            bytes[44 + i] = 128 + Math.round(Math.sin(i / 9) * 100 * loud);
+        if (voice) {
+            // Invented syllables with varying pitch, stresses and gaps between phrases.
+            const syllables = [
+                [0.12, 0.38, 0.24],
+                [0.66, 0.22, 0.16],
+                [0.95, 0.19, 0.2],
+                [1.2, 0.29, 0.32],
+                [1.58, 0.3, 0.38],
+                [1.87, 0.19, 0.23],
+                [2.14, 0.17, 0.16],
+                [2.36, 0.24, 0.37],
+                [2.6, 0.24, 0.26],
+                [3.0, 0.29, 0.23],
+                [3.35, 0.38, 0.44],
+                [3.76, 0.22, 0.22],
+                [4.75, 0.42, 0.33],
+                [5.24, 0.38, 0.22],
+                [6.02, 0.04, 0.91],
+            ];
+            bytes.fill(128, 44);
+            syllables.forEach(([start, length, stress], index) => {
+                const pitch = 110 + ((index * 17) % 46);
+                for (let i = 0; i < length * rate; i++) {
+                    const t = i / rate;
+                    const phase = 2 * Math.PI * (pitch * t - 7 * t * t);
+                    const vowel = 0.65 * Math.sin(phase) + 0.23 * Math.sin(2 * phase) + 0.12 * Math.sin(5 * phase);
+                    const attack = Math.sin(Math.PI * (t / length)) ** 0.7;
+                    bytes[44 + Math.round(start * rate) + i] = 128 + Math.round(127 * stress * attack * vowel);
+                }
+            });
+        } else {
+            for (let i = 0; i < rate * seconds; i++) {
+                const loud = 0.15 + 0.85 * Math.abs(Math.sin(i / rate / 1.7));
+                bytes[44 + i] = 128 + Math.round(Math.sin(i / 9) * 100 * loud);
+            }
         }
         return new Blob([bytes], { type: "audio/wav" });
     }

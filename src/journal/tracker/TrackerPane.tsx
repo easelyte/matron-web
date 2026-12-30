@@ -47,6 +47,8 @@ import { ProjectsDashboard } from "./ProjectsDashboard";
 import { SearchPage } from "./SearchPage";
 import "./tracker-pane.pcss";
 
+if (process.env.MATRON_FIXTURES !== "false") require("./legacy-tracker.pcss");
+
 // The client loads the feed helpers through the same deferred entry as the project page.
 export { appendFeedPage, kindsWithMore } from "./projectActivity";
 
@@ -440,7 +442,9 @@ export function TrackerPane({
                 // A failed refresh keeps the last good page but says so, as the item detail does.
                 return (
                     <>
-                        {projectsLook !== "new" && state.projectLoadError?.id === String(selectedProjectId) ? (
+                        {process.env.MATRON_FIXTURES !== "false" &&
+                        projectsLook !== "new" &&
+                        state.projectLoadError?.id === String(selectedProjectId) ? (
                             <div className="mj_TrackerStaleNotice" role="status">
                                 Couldn't refresh this project, so it may be out of date.{" "}
                                 <button
@@ -505,8 +509,31 @@ export function TrackerPane({
                 </div>
             );
         }
+        // The briefing card heads the Projects dashboard whatever the list's own load state. Above
+        // a list still loading (or failed), or the legacy missions list, it carries the
+        // dashboard's inset itself.
+        const briefingCard = (standalone: boolean): React.ReactElement | null =>
+            process.env.MATRON_FIXTURES === "false" || view === "missions" ? (
+                <div className={`mj_BriefingCardSlot${standalone ? " mj_BriefingCardSlot_standalone" : ""}`}>
+                    <LatestBriefingCard client={client} briefing={state.briefing} />
+                </div>
+            ) : null;
+        // Projects in the new look: the weekly timeline, which loads on its own. All projects in it
+        // uses the projects list as far as loaded.
+        if (newProjectsShown) {
+            return (
+                <ProjectsMount
+                    client={client}
+                    projects={state.projects ?? []}
+                    missions={state.missions ?? []}
+                    header={briefingCard(false)}
+                />
+            );
+        }
+        // A released build reaches the list fallback only on a journal without Projects.
+        if (process.env.MATRON_FIXTURES === "false" && view !== "missions") return <></>;
         const list =
-            view === "missions" && !projectsMode
+            process.env.MATRON_FIXTURES === "false" || (view === "missions" && !projectsMode)
                 ? {
                       loaded: state.missions,
                       error: state.missionsError,
@@ -538,27 +565,6 @@ export function TrackerPane({
                           noun: "the inbox",
                           reload: () => client.loadInbox(),
                       };
-        // The briefing card heads the Projects dashboard whatever the list's own load state. Above
-        // a list still loading (or failed), or the legacy missions list, it carries the
-        // dashboard's inset itself.
-        const briefingCard = (standalone: boolean): React.ReactElement | null =>
-            view === "missions" ? (
-                <div className={`mj_BriefingCardSlot${standalone ? " mj_BriefingCardSlot_standalone" : ""}`}>
-                    <LatestBriefingCard client={client} briefing={state.briefing} />
-                </div>
-            ) : null;
-        // Projects in the new look: the weekly timeline, which loads on its own. All projects in it
-        // uses the projects list as far as loaded.
-        if (newProjectsShown) {
-            return (
-                <ProjectsMount
-                    client={client}
-                    projects={state.projects ?? []}
-                    missions={state.missions ?? []}
-                    header={briefingCard(false)}
-                />
-            );
-        }
         if (list.loaded === undefined) {
             return (
                 <>
@@ -583,9 +589,9 @@ export function TrackerPane({
         // out of date and offer a retry; otherwise an empty list would read as current.
         const staleNotice = list.error ? (
             <div className="mj_TrackerStaleNotice" role="status">
-                {view === "inbox" && state.inboxLoadedAt !== undefined
+                {process.env.MATRON_FIXTURES !== "false" && view === "inbox" && state.inboxLoadedAt !== undefined
                     ? `Couldn't refresh the inbox. Showing what was loaded ${loadedAgo(state.inboxLoadedAt)} ago.`
-                    : `Couldn't refresh ${list.noun}, so ${view === "inbox" ? "it" : "they"} may be out of date.`}{" "}
+                    : `Couldn't refresh ${list.noun}, so ${process.env.MATRON_FIXTURES !== "false" && view === "inbox" ? "it" : "they"} may be out of date.`}{" "}
                 <button type="button" className="mj_TrackerTextButton" onClick={() => void list.reload()}>
                     Retry
                 </button>

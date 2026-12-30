@@ -241,7 +241,7 @@ try {
     });
     await check(browser, false, "light", "list-error", async (page) => {
         const dialog = await open(page, false);
-        await dialog.getByRole("button", { name: "Try again" }).click();
+        await dialog.getByRole("button", { name: "Retry" }).click();
         await expect(dialog.locator("[data-request-seq]").first()).toBeVisible();
         await dialog.press("Escape");
         await expect(dialog).toHaveCount(0);
@@ -251,7 +251,7 @@ try {
         const dialog = await open(page, false);
         const row = dialog.getByText("Can Alice review the report?", { exact: true });
         await row.click();
-        await dialog.getByRole("button", { name: "Try again" }).click();
+        await dialog.getByRole("button", { name: "Retry" }).click();
         await expect(dialog.locator("article")).toHaveCount(2);
         await dialog.getByRole("button", { name: "Refresh" }).click();
         await expect(dialog.locator("article")).toHaveCount(2);
