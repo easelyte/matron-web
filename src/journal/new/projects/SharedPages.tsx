@@ -139,7 +139,7 @@ export function SharedMissionPage({
                 onOpenItem={() => undefined}
                 onOpenConversation={() => undefined}
                 onJump={() => undefined}
-                sharedWith={
+                sharedAccess={
                     <Card title="Shared with you">
                         <div className="mn_Prose">
                             <p>

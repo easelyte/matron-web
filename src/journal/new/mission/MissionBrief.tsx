@@ -6,12 +6,8 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * The mission page's brief layout (look.mission=next): the parts MissionScreen draws in place of
- * the Status card. The head's health and due marks, then the lead (where the mission stands, the
- * status's first paragraph), the rest of the status, and the "Claude now" meta line; then the
- * Done so far timeline of milestones and closed decisions; the Waiting on you card and the pill
- * footer. Styles in brief.pcss; every value is fixed until the server pushes a change (no clocks
- * tick here).
+ * The mission brief shows the status, Claude's activity, the timeline, waiting questions and
+ * footer. Styles live in brief.pcss. Timestamps update with the mission data.
  *
  * The timeline's rows are milestones and items, never system or bridge events, so the display
  * mode (Quiet, Standard, Developer) hides none of them.
@@ -101,9 +97,15 @@ export function BriefLead({
                     <span className="mn_BriefNow_doing">
                         <span className="mn_BriefNow_dot" aria-hidden="true" />
                         Claude now: {line.doing}
+                        {line.since || line.updated ? " ·" : null}
                     </span>
-                    {line.since ? <span>· {line.since}</span> : null}
-                    {line.updated ? <span>· {line.updated}</span> : null}
+                    {line.since ? (
+                        <span>
+                            {line.since}
+                            {line.updated ? " ·" : null}
+                        </span>
+                    ) : null}
+                    {line.updated ? <span>{line.updated}</span> : null}
                 </p>
             ) : null}
         </section>
@@ -424,7 +426,7 @@ export function DecisionList({
     onOpenItem: (num: number) => void;
 }): React.ReactElement {
     const decided = decidedItems(closed ?? []);
-    const pending = closed === null && !decisions?.failed;
+    const pending = closed === null && decisions && !decisions.failed;
     const read =
         decisions && (decisions.failed || decisions.more) ? (
             <p className="mn_BriefEmpty mn_DoneDecisions" role={decisions.failed ? "alert" : undefined}>

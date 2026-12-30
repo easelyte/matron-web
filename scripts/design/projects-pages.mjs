@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /* global getComputedStyle */
 
 /*
- * The Projects page, the project page and the mission page in the new look, measured against the
+ * The Projects page and the project page in the new look, measured against the
  * prototype's pages.
  *
  *   node scripts/design/projects-pages.mjs                    compare with design/projects-pages-reference.json
@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  *   node scripts/design/projects-pages.mjs --proto <file> --write   rewrite the reference from the prototype
  *   add --strict to exit non-zero on any measure off by more than its tolerance, except the
  *   known differences in ACCEPTED
- *   add --screen <projects|project|mission|summary> to run one screen
+ *   add --screen <projects|project|summary> to run one screen
  *
  * Run after `pnpm build:design`. Each measure is read from layout boxes and computed styles of
  * the same part of the page on both sides (the selectors below), per screen, at four widths (web
@@ -50,7 +50,7 @@ const NOW = Date.parse("2026-06-10T10:42:00Z");
 const PROJECT_NOW = Date.parse("2026-11-11T10:42:00Z");
 
 /** The prototype's screen key for each page. */
-export const SCREENS = { projects: "weeks", mission: "mission" };
+export const SCREENS = { projects: "weeks" };
 
 const web = (width) => ({ viewport: { width, height: 860 }, app: "web", proto: "web", width });
 const iphone = { viewport: { width: 390, height: 844 }, app: "iphone", proto: "phone" };
@@ -82,8 +82,6 @@ export const PARTS = {
     back: { app: ".mn_Back", proto: ".stkbar .stkback, .nav .back", scope: "document" },
     newMission: { app: ".mn_PageHead .mn_PillButton", proto: ".dh2 button.b" },
     headIcon: { app: ".mn_PageHead .mn_IconButton", proto: ".dh2 .ib" },
-    // The project breadcrumb above the mission title (document-wide: on a phone it sits in the bar)
-    crumb: { app: ".mn_MissionCrumb", proto: ".mcrumb", scope: "document" },
     needPill: { app: ".mn_PageHead .mn_NeedPill", proto: ".dtitle .pill-n", protoPhone: ".pg2 .pill-n" },
     // The view switch (Tiles | List, Summary | Missions | Files), not Owner · Editor · Viewer · All above it.
     seg: {
@@ -113,20 +111,15 @@ export const PARTS = {
     cardLabel: { app: ".mn_Card_head", proto: ".cardx > h4" },
     cardLabelNeeds: { app: ".mn_Card_need > .mn_Card_head", proto: ".cardx.need > h4" },
     cardBy: { app: ".mn_Card_by", proto: ".cardx > h4 > span:last-child" },
-    statusText: { app: ".mn_StatusCard .mn_Prose", proto: ".cardx > h4 + div" },
     // Rows inside the cards
     needRow: { app: ".mn_NeedRow", proto: ".nrow2" },
     needHead: { app: ".mn_NeedRow_head", proto: ".nrow2 .nh" },
     needTitle: { app: ".mn_NeedRow_title", proto: ".nrow2 .nt" },
     needAge: { app: ".mn_NeedRow_age", proto: ".nrow2 .nta" },
     needMore: { app: ".mn_Card_need > .mn_TextButton", proto: ".cardx.need > .bmore" },
-    daySection: { app: ".mn_ChatsCard .mn_Section", proto: ".cardx > .sec" },
     chatRow: { app: ".mn_ConvoRow", proto: ".mrow3" },
     chatTitle: { app: ".mn_ConvoRow_title", proto: ".mrow3 b" },
     chatMeta: { app: ".mn_ConvoRow_meta", proto: ".mrow3 .mm" },
-    milestoneRow: { app: ".mn_MilestoneRow", proto: ".ms2" },
-    milestoneTitle: { app: ".mn_MilestoneRow_title", proto: ".ms2 b" },
-    milestoneAge: { app: ".mn_MilestoneRow_age", proto: ".ms2 > span:last-child" },
     // The Open tasks card is the one with Move to project (a ghost button); chats rows are .mini too.
     miniRow: { app: ".mn_MiniRow", proto: ".cardx:has(button.b.g) > .mini" },
     // The Projects side column: the prototype keeps it beside every page
@@ -219,9 +212,6 @@ const LABEL = [
  * screen, `part.measure`, and a platform pattern. Anything else off by more than its tolerance fails.
  */
 export const ACCEPTED = [
-    // Data the app does not have yet.
-    { screen: "mission", measure: "needRow.height", platforms: /iphone/, why: "fixture titles wrap at 390" },
-    { screen: "mission", measure: "miniRow.height", platforms: /iphone/, why: "fixture task title wraps at 390" },
     // Mock art and frame sizes in the prototype.
     {
         screen: "projects",
@@ -236,11 +226,6 @@ export const ACCEPTED = [
         why: "the app's pane is 12 wider than the design's frame",
     },
     { screen: "projects", measure: "tile.height", platforms: /./, why: "the project-name line on tiles (kept extra)" },
-    // Extras kept by decision, and how the parts map.
-    { screen: "mission", measure: "newMission", platforms: /^iphone/, why: "kept: a way to act" },
-    { screen: "mission", measure: "headIcon", platforms: /^iphone/, why: "kept: a way to act" },
-    { screen: "mission", measure: "seg.right", platforms: /^web/, why: "the menu kept right of the switch" },
-    { screen: "mission", measure: "pageTitle.left", platforms: /^web/, why: "the design's title includes the number" },
     // Type roles (docs/design-tokens.md): text set smaller than the prototype by decision.
     { screen: "projects", measure: "lede.fontSize", platforms: /./, why: "type roles: body" },
     { screen: "projects", measure: "lede.lineHeight", platforms: /./, why: "type roles: body" },
@@ -262,18 +247,6 @@ export const ACCEPTED = [
         measure: "title.lineHeight",
         platforms: /./,
         why: "type roles: page title on desktop, 15px on a phone",
-    },
-    {
-        screen: "mission",
-        measure: "pageTitle.fontSize",
-        platforms: /^iphone/,
-        why: "type roles: the phone's 15px title",
-    },
-    {
-        screen: "mission",
-        measure: "pageTitle.lineHeight",
-        platforms: /^iphone/,
-        why: "type roles: the phone's 15px title",
     },
     {
         screen: "project-summary",
@@ -350,7 +323,6 @@ export const MEASURES = {
         ["borderRadius", 1],
         ["colour", "colour"],
     ],
-    crumb: [["left", 1], ["height", 1], ...SMALL],
     needPill: [...CHIP, ["width", 3]],
     seg: [
         ["right", 1],
@@ -405,7 +377,6 @@ export const MEASURES = {
         ["fontWeight", 0],
         ["colour", "colour"],
     ],
-    statusText: [["left", 1], ...TEXT],
     needRow: ROW,
     needHead: [
         ["left", 1],
@@ -416,13 +387,9 @@ export const MEASURES = {
     needTitle: [["left", 1], ...TEXT],
     needAge: SMALL,
     needMore: [["height", 1], ...SMALL],
-    daySection: LABEL,
     chatRow: ROW,
     chatTitle: [["left", 1], ...TEXT],
     chatMeta: SMALL,
-    milestoneRow: ROW,
-    milestoneTitle: [["left", 1], ...TEXT],
-    milestoneAge: SMALL,
     miniRow: ROW,
     side: [
         ["width", 1],

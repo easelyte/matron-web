@@ -10,7 +10,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../client";
-import { getLook, reloadLooks, setAllLooks, setLook } from "../look";
+import { getLook, lookStorageKey, reloadLooks } from "../look";
 import { DoneTimeline } from "../new/mission/MissionBrief";
 import {
     claudeNow,
@@ -28,9 +28,8 @@ import {
 } from "../new/mission/model";
 import { MissionMount } from "../new/mission/MissionMount";
 import { MissionScreen, type MissionScreenProps } from "../new/mission/MissionScreen";
-import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState, Milestone, MissionDetail, TrackerItem } from "../types";
-import { trackerComment, trackerItem, trackerMission, trackerMissionDetail, trackerProject } from "./tracker-fixtures";
+import { trackerComment, trackerItem, trackerMission, trackerMissionDetail } from "./tracker-fixtures";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,7 +79,6 @@ function render(props: Partial<MissionScreenProps> = {}): void {
         detail: detail(),
         project: { num: 7, title: "Reliability" },
         now: NOW,
-        layout: "brief",
         onBack: jest.fn(),
         onOpenItem: jest.fn(),
         onOpenConversation: jest.fn(),
@@ -172,7 +170,7 @@ describe("MissionScreen, brief layout", () => {
             "Hidden tabs poll once a minute. One animation still fires.",
         );
         expect(one(".mn_BriefNow")!.textContent).toMatch(
-            /^Claude now: working in Hidden-tab trace· last active 10:20.*· updated 12m ago$/,
+            /^Claude now: working in Hidden-tab trace ·last active 10:20.* ·updated 12m ago$/,
         );
         expect(one(".mn_BriefNow")!.getAttribute("data-activity")).toBe("running");
     });
@@ -207,14 +205,6 @@ describe("MissionScreen, brief layout", () => {
         expect(one(".mn_ClosedCard")).not.toBeNull();
     });
 
-    it("keeps the cards layout unchanged by default", () => {
-        render({ layout: undefined });
-        expect(one(".mn_MissionHost")!.hasAttribute("data-layout")).toBe(false);
-        expect(one(".mn_StatusCard")).not.toBeNull();
-        expect(one(".mn_BriefLead")).toBeNull();
-        expect(one(".mn_MissionNum")!.textContent).toBe("#2188");
-    });
-
     it("sets the brief in the five roles and their gaps, with no 11 (brief.pcss)", () => {
         const css = readFileSync("src/journal/new/mission/brief.pcss", "utf8");
         expect(css).not.toMatch(/--matron-type-(label|title|page|item-title)\b/);
@@ -222,39 +212,15 @@ describe("MissionScreen, brief layout", () => {
     });
 });
 
-describe("look.mission=next", () => {
-    it("is a value only the staged mission page takes", () => {
-        window.history.replaceState(null, "", "/?look.mission=next&look.chats=next");
-        reloadLooks({ fresh: true });
-        expect(getLook("mission")).toBe("next");
-        expect(getLook("chats")).toBe("current");
-        setLook("chats", "next");
-        expect(getLook("chats")).toBe("current");
-        setAllLooks("new");
-        expect(getLook("mission")).toBe("new");
-    });
+it("treats a retired mission look in storage or the URL as an unknown value", () => {
+    window.localStorage.setItem(lookStorageKey("mission"), "next");
+    reloadLooks({ fresh: true });
+    expect(getLook("mission")).toBe("current");
 
-    it("mounts the new mission page in its brief layout", () => {
-        setLook("mission", "next");
-        const client = new MatronJournalClient();
-        (client as unknown as { state: ClientState }).state = {
-            ...client.getSnapshot(),
-            phase: "signed-in",
-            inboxItems: [],
-            missions: [],
-            projects: [trackerProject({ id: "pj_1", num: 7, title: "Reliability" })],
-            trackerView: { open: true, view: "missions", selectedMissionId: 2188 },
-            trackerMission: detail({ project_id: "pj_1", project_num: 7 }),
-        } as ClientState;
-        jest.spyOn(client, "loadInbox").mockResolvedValue(undefined as never);
-        jest.spyOn(client, "loadMissions").mockResolvedValue(undefined as never);
-        jest.spyOn(client, "loadMission").mockResolvedValue(undefined as never);
-        jest.spyOn(client, "loadProjects").mockResolvedValue(undefined as never);
-        act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
-        expect(one(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
-        expect(one(".mj_TrackerPane")!.getAttribute("data-head")).toBe("page");
-        expect(one(".mn_MissionHost")!.getAttribute("data-layout")).toBe("brief");
-    });
+    window.localStorage.setItem(lookStorageKey("mission"), "new");
+    window.history.replaceState(null, "", "/?look.mission=next");
+    reloadLooks({ fresh: true });
+    expect(getLook("mission")).toBe("new");
 });
 
 function milestone(over: Partial<Milestone> = {}): Milestone {
@@ -632,9 +598,7 @@ describe("Waiting on you", () => {
         } as ClientState);
         const items = [waitingRef(), waitingRef({ id: "it_3", num: 3, kind: "notice", title: "Trace is clean" })];
         const shown = detail({}, { items });
-        act(() =>
-            root.render(<MissionMount client={client} detail={shown} layout="brief" now={NOW} onBack={jest.fn()} />),
-        );
+        act(() => root.render(<MissionMount client={client} detail={shown} now={NOW} onBack={jest.fn()} />));
         await act(async () => undefined);
         expect(read.mock.calls.map(([num]) => num)).toEqual([1, 3]);
         const tap = async (label: string) => {
@@ -666,9 +630,7 @@ describe("Waiting on you", () => {
         expect(reload).toHaveBeenCalledTimes(2);
         // The item changes: read again, and its answers come back.
         const moved = detail({}, { items: [waitingRef({ updated_at: NOW })] });
-        act(() =>
-            root.render(<MissionMount client={client} detail={moved} layout="brief" now={NOW} onBack={jest.fn()} />),
-        );
+        act(() => root.render(<MissionMount client={client} detail={moved} now={NOW} onBack={jest.fn()} />));
         await act(async () => undefined);
         expect(read).toHaveBeenCalledTimes(3);
         expect(container.querySelectorAll(".mn_WaitAsk")[0].querySelectorAll(".mn_PillButton")).toHaveLength(2);

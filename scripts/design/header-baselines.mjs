@@ -103,10 +103,10 @@ const cases = [
     },
     {
         name: "mission",
-        query: "screen=mission",
+        query: "screen=mission&health=on&due=2026-06-12",
         head: ".mn_MissionHost .mn_PageHead",
         title: ".mn_PageTitle",
-        sub: ".mn_MissionNum, .mn_NeedPill",
+        sub: ".mn_BriefHealth, .mn_BriefDue",
         right: ".mn_Seg, .mn_IconButton",
     },
     {

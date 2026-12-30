@@ -68,6 +68,7 @@ try {
                 page.setDefaultTimeout(8000);
                 const key = `${state}-${width}-${theme}`;
                 try {
+                    if (screen === "mission") await page.getByRole("button", { name: "About", exact: true }).click();
                     const section = page.locator(".mn_SharedList");
                     const sheet = page.locator(".mn_ShareSheet");
                     if (state === "session") {
@@ -182,12 +183,12 @@ try {
                     }
                     if (["shared", "sent", "remove"].includes(state)) {
                         await section.getByRole("heading", { name: "Shared with", exact: true }).waitFor();
-                        await geometry(page, ".mn_SharedList", { padding: "12px", radius: "9px" });
+                        await geometry(page, ".mn_SharedList", { padding: "0px", radius: "0px" });
                         await geometry(page, ".mn_SharedList h4", {
-                            font: "11px",
+                            font: "15px",
                             weight: "600",
-                            transform: "uppercase",
-                            tracking: "0.66px",
+                            transform: "none",
+                            tracking: "normal",
                         });
                         await geometry(page, ".mn_ShareRow", {
                             height: phone ? 57 : 48.578,

@@ -29,7 +29,7 @@ import { shortAge } from "../page/parts";
 
 export { shortAge };
 
-/** The page's two views: the cards (Overview) or the items in columns by who has them (Board). */
+/** The page's two views: the brief (Overview) or the items in columns by who has them (Board). */
 export type MissionTab = "overview" | "board";
 
 /** Session states that mean a session is on the mission now. */
@@ -50,7 +50,7 @@ export function convoDot(convo: Pick<MissionConversation, "state">): ConvoDot {
     return "idle";
 }
 
-/** The Chats card's groups: sessions on the mission now, then the ones that worked on it before. */
+/** The Chats panel's groups: sessions on the mission now, then the ones that worked on it before. */
 export function conversationGroups<T extends Pick<MissionConversation, "state">>(
     conversations: readonly T[],
 ): { now: T[]; earlier: T[] } {
@@ -92,11 +92,6 @@ export function closeQuestion(openItems: number): string {
 export function missionLink(serverUrl: string, user: string, num: number): string {
     return `${serverUrl.replace(/\/+$/, "")}/u/${encodeURIComponent(user)}/${num}`;
 }
-
-/* ---------- The brief layout (look.mission=next) ---------- */
-
-/** The page's two layouts: today's cards, or the brief (lead, done timeline, waiting card). */
-export type MissionLayout = "cards" | "brief";
 
 /**
  * The status split for the brief: when it opens with a paragraph, that paragraph is the lead

@@ -67,14 +67,14 @@ try {
                                 .getByText("Can Alice review the report?")
                                 .click();
                         }
-                        if (mission) await page.locator(".mn_AboutCard > summary").click();
+                        if (mission) await page.getByRole("button", { name: "About", exact: true }).click();
                         const bubble = page
                             .locator(paneSelector)
                             .locator(
                                 item
                                     ? ".mj_TrackerComment_agent .mj_TrackerProse"
                                     : mission
-                                      ? ".mn_Prose"
+                                      ? ".mn_FootPanel .mn_Prose"
                                       : coordinator
                                         ? ".mn_Requests_answer"
                                         : ".mj_Markdown",
