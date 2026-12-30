@@ -146,7 +146,7 @@ export function QueuedReplyButtons({
         actions.findIndex((action) => action.intent === "primary"),
     );
     return (
-        <div className="mj_PromptOptions">
+        <div className="mj_PromptOptions mj_QueuedReplyButtons">
             {actions.map((action, index) => (
                 <button
                     key={action.id}

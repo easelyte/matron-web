@@ -408,6 +408,12 @@ function spawnRequestId(num: number): string {
 
 const SPAWN_REASON = "The task follows the project rules.";
 
+function designClient(): MatronJournalClient {
+    const client = new MatronJournalClient();
+    if (new URLSearchParams(location.search).has("status-states")) Object.assign(window, { statusStateClient: client });
+    return client;
+}
+
 /** The spawn request behind each fixture approval, as the journal's permission_request event. */
 function stubSpawnRequests(client: MatronJournalClient, data: DesignItems, state: string | null): void {
     const automatic = state === "auto-approved";
@@ -805,7 +811,7 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
             });
         }
     }
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     // The brief reads decisions on open and resolves the waiting items into live answers.
     if (getLook("mission") === "new") {
@@ -1159,7 +1165,7 @@ function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
     }
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     if (["timeline", "lane"].includes(params.get("parts") ?? "")) client.sendQueuedReply = () => true;
     const stub = client as unknown as Record<string, unknown>;
@@ -3326,7 +3332,7 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
 function mountMemories(): void {
     const now = Date.now();
     const empty = params.get("empty");
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     const memories = memoriesDemo(now);
     const boxNotes = params.get("box-notes");
@@ -3617,7 +3623,7 @@ async function mountScreen(): Promise<void> {
         // Serve the harness at its usual URL, then let the shell resolve the item address at boot.
         history.replaceState(null, "", `/u/${encodeURIComponent(SESSION.username)}/${st.selected_id}`);
     }
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     stubSpawnRequests(client, data, spawnState);
     if (approvalSetupMode) {
@@ -3936,7 +3942,7 @@ async function mountScreen(): Promise<void> {
 /** Gallery entries, keyed by the component id the design repo uses. Each `probe` names the
  *  element the fingerprint check reads computed styles from. */
 function Gallery({ items }: { items: TrackerItem[] }): React.ReactElement {
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     const noop = (): void => undefined;
     const question = items.find(

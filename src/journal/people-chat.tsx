@@ -19,7 +19,6 @@ import type { MatronJournalClient } from "./client";
 import { HeaderShell } from "./components";
 import { dateTimeFormat } from "./date-format";
 import { formatFullTime, formatMessageTime } from "./room-sender";
-import { useConnectionWarning } from "./mobile-shell";
 import { DeviceSheet } from "./DevicesSettings";
 import { ChevronRightIcon, PromptPeopleGlyph } from "./icons";
 import { relativeAge } from "./new/chats/model";
@@ -451,7 +450,6 @@ export function PeopleScreen({
     const current = response?.before === chat ? response.after : chat;
     const peer = peerOf(current);
     const online = state.connection === "online";
-    const disconnected = useConnectionWarning(state.connection);
     const available = state.peopleChatEnabled === true;
     const off = state.peopleChatEnabled === false;
     const invited = current.state === "invited";
@@ -527,27 +525,23 @@ export function PeopleScreen({
     const deliveryPrefix = stillUndelivered ? "Still not delivered. " : "";
     const status = off
         ? switchedOff
-        : disconnected
-          ? state.connection === "offline"
-              ? "You’re offline. You can read messages already loaded."
-              : "Reconnecting…"
-          : failure?.readOnly
-            ? failure.message
-            : expired
-              ? expiredPeopleInvite
-              : ended
-                ? "This chat has ended."
-                : invited
-                  ? current.hidden
-                      ? `You can open the chat with ${peer.name} any time.`
-                      : `${peer.name} wants to chat with you.`
-                  : current.state === "waiting"
-                    ? `Waiting for ${peer.name} to open the chat.`
-                    : current.state === "not_delivered"
-                      ? `${deliveryPrefix}${peer.name}'s Matron can't take people chats yet.`
-                      : retry
-                        ? `${deliveryPrefix}Some messages haven’t reached ${peer.name} yet.`
-                        : undefined;
+        : failure?.readOnly
+          ? failure.message
+          : expired
+            ? expiredPeopleInvite
+            : ended
+              ? "This chat has ended."
+              : invited
+                ? current.hidden
+                    ? `You can open the chat with ${peer.name} any time.`
+                    : `${peer.name} wants to chat with you.`
+                : current.state === "waiting"
+                  ? `Waiting for ${peer.name} to open the chat.`
+                  : current.state === "not_delivered"
+                    ? `${deliveryPrefix}${peer.name}'s Matron can't take people chats yet.`
+                    : retry
+                      ? `${deliveryPrefix}Some messages haven’t reached ${peer.name} yet.`
+                      : undefined;
     const cooldown =
         failure?.cooldown || (ended && state.events.some((event) => noticeKind(event) === "chat.cooldown"));
     const disabledReason = off

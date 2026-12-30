@@ -203,7 +203,7 @@ it.each(["budget.csv", "notes.md", "report.pdf"])("keeps Expand and retries a fa
     expect(container.querySelector(".mn_FileCardExcerpt")).toBeNull();
     expect(container.querySelector(`[aria-label="Download ${name}"]`)).not.toBeNull();
     expect(container.querySelector(`[aria-label="Open ${name} full screen"]`)).not.toBeNull();
-    expect(tap().textContent).toContain("Preview");
+    expect(tap().textContent).toBe("Retry");
     await act(async () => tap().click());
     expect(client.mediaUrl).toHaveBeenCalledTimes(2);
     expect(container.querySelector(".mn_FileCardExcerpt")).not.toBeNull();

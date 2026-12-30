@@ -110,7 +110,7 @@ async function signedIn(state: ConnectionState = "online"): Promise<MatronJourna
 /** The connection reports a new state to the client, and its socket opens or closes with it. */
 function connectionBecomes(client: MatronJournalClient, state: ConnectionState): void {
     socketOpen = state === "online";
-    connectionCallbacks(client).onState(state, state === "online" ? undefined : "notice");
+    connectionCallbacks(client).onState(state);
 }
 
 /** The send frames the socket took (one offered while it was closed never left). */

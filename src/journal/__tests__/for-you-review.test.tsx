@@ -120,7 +120,7 @@ describe("the inbox's own state in the new look", () => {
     it("offers a retry when the first load failed", () => {
         renderPane({ inboxItems: undefined, inboxError: "offline" } as Partial<ClientState>);
         expect(container.querySelector(".mn_FyEmpty_title")?.textContent).toBe("Couldn't load the inbox");
-        expect(container.querySelector(".mn_FyEmpty button")?.textContent).toBe("Try again");
+        expect(container.querySelector(".mn_FyEmpty button")?.textContent).toBe("Retry");
     });
 
     it("says a failed refresh may be out of date, and that a partial inbox is partial", () => {

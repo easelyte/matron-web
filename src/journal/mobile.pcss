@@ -76,12 +76,12 @@ Please see LICENSE files in the repository root for full details.
     background: var(--mj-color-text-tertiary);
 }
 
-.mj_ConnectionBanner_offline .mj_ConnectionBanner_dot {
-    background: var(--mj-color-text-critical-primary);
+.mj_ConnectionBanner_offline {
+    color: var(--mj-color-text-critical-primary);
 }
 
-.mj_ConnectionBanner_connecting .mj_ConnectionBanner_dot {
-    background: var(--mj-needsyou);
+.mj_ConnectionBanner_offline .mj_ConnectionBanner_dot {
+    background: var(--mj-color-text-critical-primary);
 }
 
 .mj_ConnectionBanner_text {
@@ -185,5 +185,16 @@ Please see LICENSE files in the repository root for full details.
     .mj_MediaViewer {
         padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0)
             env(safe-area-inset-left, 0);
+    }
+}
+
+@media (max-width: 599px) {
+    .mj_ConnectionBanner:has(> .mj_ConnectionBanner_action) {
+        box-sizing: border-box;
+        min-height: var(--mj-control-h-touch);
+    }
+
+    .mj_UpdateBanner {
+        flex-wrap: wrap;
     }
 }

@@ -183,7 +183,7 @@ function ClosedItems({
                     disabled={loading}
                     onClick={() => void load(items === null ? null : cursor)}
                 >
-                    {loading ? "Loading…" : items !== null ? "Show more" : failed ? "Try again" : "Show closed items"}
+                    {loading ? "Loading…" : items !== null ? "Show more" : failed ? "Retry" : "Show closed items"}
                 </button>
             ) : null}
         </section>

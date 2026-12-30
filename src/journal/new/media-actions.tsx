@@ -18,6 +18,7 @@ export function MediaActionPair({
     item,
     onExpand,
     expandable = true,
+    downloadable = true,
     expandAttrs,
     overlay = false,
 }: {
@@ -25,6 +26,7 @@ export function MediaActionPair({
     item: MediaItem;
     onExpand?: (opener: HTMLElement) => void;
     expandable?: boolean;
+    downloadable?: boolean;
     expandAttrs?: Record<string, string | undefined>;
     overlay?: boolean;
 }) {
@@ -36,20 +38,22 @@ export function MediaActionPair({
             onPointerDown={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.stopPropagation()}
         >
-            <button
-                type="button"
-                className="mn_MediaDownload"
-                aria-label={`Download ${label}`}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    void client.mediaUrl(item.mediaId).then(
-                        (url) => saveBlobUrl(url, label),
-                        () => undefined,
-                    );
-                }}
-            >
-                <PrototypeIcon name="download" />
-            </button>
+            {downloadable && (
+                <button
+                    type="button"
+                    className="mn_MediaDownload"
+                    aria-label={`Download ${label}`}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        void client.mediaUrl(item.mediaId).then(
+                            (url) => saveBlobUrl(url, label),
+                            () => undefined,
+                        );
+                    }}
+                >
+                    <PrototypeIcon name="download" />
+                </button>
+            )}
             {expandable && (
                 <button
                     type="button"

@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useState, type RefObject } from "react";
 import type { MatronJournalClient } from "../../client";
-import { formatMediaSize, pauseOtherAudio, useRenderableObjectUrl, type MediaItem } from "../../media-viewer";
+import { useRenderableObjectUrl } from "../../media-playback";
+import { formatMediaSize, pauseOtherAudio, type MediaItem } from "../../media-viewer";
 import { splitFilenameForMiddleTruncation } from "../../tracker/format";
 import { MediaActionPair } from "../media-actions";
 import { PrototypeIcon } from "../prototype-icon";

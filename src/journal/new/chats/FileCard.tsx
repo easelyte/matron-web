@@ -212,13 +212,13 @@ export function FileCard({ client, mediaId, filename, contentType, size, caption
                 (failed || (!automatic && !requested) ? (
                     <button
                         type="button"
-                        className="mn_FileCardTap"
+                        className={failed ? "mn_FileCardTap mj_RetryButton" : "mn_FileCardTap"}
                         onClick={() => {
                             setFailed(false);
                             setRequested((n) => n + 1);
                         }}
                     >
-                        {failed ? "Preview — try again" : "Preview"}
+                        {failed ? "Retry" : "Preview"}
                     </button>
                 ) : (
                     <div

@@ -457,6 +457,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxPhoneRow_line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--matron-space-3);
     min-height: var(--matron-height-pill);
@@ -805,6 +806,10 @@ Please see LICENSE files in the repository root for full details.
         min-width: var(--matron-height-glass);
         padding-block: calc((var(--matron-height-glass) - 1lh) / 2);
         margin-block: calc((var(--matron-height-glass) - 1lh) / -2);
+    }
+
+    [data-look="new"] .mn_BxPhoneRow .mn_BxWake:has(.mn_BxWake_failed) {
+        min-height: var(--matron-height-glass);
     }
 
     [data-look="new"] .mn_BxTab,

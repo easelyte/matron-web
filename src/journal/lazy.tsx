@@ -49,7 +49,7 @@ export type DeferredComponent<P> = ((props: P) => React.ReactElement) & {
  */
 export function deferred<P extends object>(
     load: () => Promise<ComponentType<P>>,
-    fallback: (props: P, failed: boolean) => ReactNode,
+    fallback: (props: P, failed: boolean, retry: () => void) => ReactNode,
     idlePreload = true,
     inlineError = false,
 ): DeferredComponent<P> {
@@ -62,7 +62,7 @@ export function deferred<P extends object>(
         status = next;
         for (const listener of [...listeners]) listener();
     };
-    const retryOnline = (): void => {
+    const retry = (): void => {
         preload().catch(() => undefined);
     };
     const preload = (): Promise<ComponentType<P>> => {
@@ -70,6 +70,7 @@ export function deferred<P extends object>(
         if (status === "idle") setStatus("loading");
         pending = load().then(
             (component) => {
+                if (typeof window !== "undefined") window.removeEventListener("online", retry);
                 loaded = component;
                 setStatus("loaded");
                 return component;
@@ -79,8 +80,8 @@ export function deferred<P extends object>(
                 reportChunkError(error);
                 setStatus("failed");
                 if (typeof window !== "undefined") {
-                    window.removeEventListener("online", retryOnline);
-                    window.addEventListener("online", retryOnline, { once: true });
+                    window.removeEventListener("online", retry);
+                    window.addEventListener("online", retry, { once: true });
                 }
                 throw new DeferredLoadError(String(error));
             },
@@ -116,14 +117,14 @@ export function deferred<P extends object>(
             <LoadBoundary
                 fallback={
                     inlineError && getLook("shell") === "new" ? (
-                        <ErrorView retry={() => void preload().catch(() => undefined)} />
+                        <ErrorView retry={retry} />
                     ) : (
-                        fallback(props, true)
+                        fallback(props, true, retry)
                     )
                 }
                 loaded={current === "loaded"}
             >
-                <Suspense fallback={fallback(props, false)}>
+                <Suspense fallback={fallback(props, false, retry)}>
                     <Resolved {...props} />
                 </Suspense>
             </LoadBoundary>

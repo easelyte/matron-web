@@ -506,10 +506,14 @@ describe("NewSessionSheet", () => {
             expect(probe).toHaveBeenCalledTimes(40);
             await act(async () => jest.advanceTimersByTimeAsync(30_000));
             expect(probe).toHaveBeenCalledTimes(40);
-            expect(row(rendered.container, "Box B").textContent).toBe("Box BDidn't wake — try again" + "Wake");
+            expect(row(rendered.container, "Box B").textContent).toBe("Box BDidn't wakeTry again");
 
             probe.mockResolvedValue("up");
-            await act(async () => wakeButton(rendered!.container, "Box B")!.click());
+            await act(async () =>
+                rendered!.container
+                    .querySelector<HTMLButtonElement>('button[aria-label="Try again to wake Box B"]')!
+                    .click(),
+            );
             expect(row(rendered.container, "Box B").textContent).toBe("Box BConnected");
         });
 
@@ -522,7 +526,7 @@ describe("NewSessionSheet", () => {
             await act(async () => wakeButton(rendered!.container, "Box B")!.click());
 
             expect(probe).toHaveBeenCalledTimes(1);
-            expect(row(rendered.container, "Box B").textContent).toContain("Didn't wake — try again");
+            expect(row(rendered.container, "Box B").textContent).toContain("Didn't wake");
         });
 
         it("keeps waking behind another box's folder step, and Back shows the box awake", async () => {

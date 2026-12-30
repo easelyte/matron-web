@@ -113,6 +113,7 @@
         "design:ios-tap": "node scripts/design/ios-tap.mjs",
         "design:boot": "node scripts/design/boot.mjs",
         "design:empty-states": "node scripts/design/empty-states.mjs",
+        "design:status-states": "node scripts/design/status-states.mjs",
         "design:errors": "node scripts/design/errors.mjs",
         "design:item-drop": "node scripts/design/item-drop.mjs",
         "design:back-history": "node scripts/design/back-history.mjs",

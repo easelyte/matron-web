@@ -10,7 +10,7 @@ import { createContext, useContext } from "react";
 import { useChatsLookOn } from "./chats-look";
 
 export type Feedback =
-    | { message: string; failed?: boolean; undo?: () => void }
+    | { message: string; failed?: boolean; undo?: () => void; operationSeq?: number }
     | { copyOk: boolean }
     | { sendFailure: "message" | "attachments" };
 export const FeedbackContext = createContext<((feedback: Feedback) => void) | undefined>(undefined);

@@ -83,6 +83,28 @@ it.each([404, 405, 0])("tries the original after preview status %s", async (stat
     expect(reason()).toBeUndefined();
 });
 
+it("does not fall back using the next session after a retried preview fails", async () => {
+    jest.useFakeTimers();
+    let generation = 1;
+    Object.defineProperty(client, "sessionGeneration", { get: () => generation });
+    let fail!: (error: Error) => void;
+    preview.mockReturnValue(
+        new Promise((_resolve, reject) => {
+            fail = reject;
+        }),
+    );
+    await render();
+    await act(async () => jest.advanceTimersByTime(20_000));
+    const retry = container.querySelector<HTMLButtonElement>(".mn_MediaRecovery")!;
+    expect(retry.textContent).toBe("Retry");
+    await act(async () => retry.click());
+    expect(preview).toHaveBeenCalledTimes(2);
+
+    generation++;
+    await act(async () => fail(new JournalApiError("Sample preview unavailable", 404)));
+    expect(original).not.toHaveBeenCalled();
+});
+
 it("falls back once after an image decode error, then shows the unavailable face", async () => {
     await render();
     expect(original).not.toHaveBeenCalled();
@@ -92,6 +114,7 @@ it("falls back once after an image decode error, then shows the unavailable face
     await act(async () => image().dispatchEvent(new Event("error")));
     expect(original).toHaveBeenCalledTimes(1);
     expect(reason()).toBe("Image unavailable");
+    expect(container.querySelector(".mn_MediaRecovery")?.textContent).toBe("Retry");
 });
 
 it("shows a face when the preview and original both fail", async () => {
@@ -126,7 +149,7 @@ it("shows a no-preview face on video download failure before play", async () => 
     expect(container.querySelector("video")).toBeNull();
 });
 
-it("seeks a video poster off zero and opens the viewer after a decode error", async () => {
+it("seeks a video poster off zero and offers download and full screen after a decode error", async () => {
     await render(event(true));
     const video = container.querySelector("video")!;
     Object.defineProperty(video, "duration", { value: 0.12 });
@@ -135,8 +158,10 @@ it("seeks a video poster off zero and opens the viewer after a decode error", as
     await act(async () => video.dispatchEvent(new Event("error")));
     expect(reason()).toBe("Can't play here");
     expect(container.querySelector("video")).toBeNull();
-    await act(async () => button("Play clip.webm").click());
-    expect(openViewer).toHaveBeenCalledWith("fixture-media", button("Play clip.webm"));
+    expect(container.querySelector(".mn_MediaRecovery")?.textContent).toBe("Download");
+    const expand = button("Open clip.webm full screen");
+    await act(async () => expand.click());
+    expect(openViewer).toHaveBeenCalledWith("fixture-media", expand);
 });
 
 it("shows a timeout face for a hanging preview", async () => {

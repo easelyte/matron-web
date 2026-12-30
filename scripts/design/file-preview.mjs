@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { DIST, openPage, OUT, serve } from "./lib.mjs";
+import { measure as measureStatus } from "./status-states.mjs";
 
 const NOW = Date.parse("2026-06-10T10:42:00Z");
 const COLORS = {
@@ -262,7 +263,8 @@ async function status(page, root, state, c, retry = true) {
             animationName: "none",
         });
     } else if (retry) {
-        await measure(page, selector + " .mj_FilesRetry", {
+        const action = selector + " .mj_FilesRetry";
+        await measure(page, action, {
             color: c.accent,
             fontSize: "12px",
             fontWeight: "500",
@@ -270,6 +272,11 @@ async function status(page, root, state, c, retry = true) {
             padding: "0px",
             backgroundColor: "rgba(0, 0, 0, 0)",
         });
+        if (page.viewportSize().width === 390) {
+            const { controls: [target] } = await measureStatus(page, action, 0);
+            check("Retry 44 × 44 hit area", target.hits, true);
+            check("Retry visible height within 32px", target.bounds[1] <= 32, true);
+        }
     }
 }
 
@@ -315,7 +322,7 @@ async function chunkFrame(browser, base, width, theme, dir) {
         if (width === 390) await phoneGlass(page, ".mj_MediaViewer_header .mj_MediaViewer_close", c);
         await page.screenshot({ path: path.join(dir, `chunk-${width}-${theme}-loading.png`) });
         release();
-        await status(page, ".mn_MediaViewer", "error", c, false);
+        await status(page, ".mn_MediaViewer", "error", c);
         await measure(page, ".mj_MediaViewer_header .mj_MediaViewer_close", {
             width: width === 390 ? 44 : 32,
             height: width === 390 ? 44 : 32,
