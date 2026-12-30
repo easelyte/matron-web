@@ -67,14 +67,20 @@ export function foldKind(event: JournalEvent): "updates" | "agent" | undefined {
 
 /** The reader's newest message to their own agent, while neither an answer nor a line about it has come. */
 export function unansweredAsk(events: readonly JournalEvent[]): JournalEvent | undefined {
+    const handled = new Set<unknown>();
     for (let index = events.length - 1; index >= 0; index--) {
         const event = events[index];
         const { payload, sender, type } = event;
-        if (type === "text" && payload.to === "own" && sender.startsWith("user:")) return event;
+        if (type === "text" && payload.to === "own" && sender.startsWith("user:"))
+            return handled.has(event.seq) ? undefined : event;
         const kind = noticeKind(event);
+        // Work goes on for a while: its lines, and the post that it is done, answer the message they are about.
+        if (kind === "chat.work") handled.add(payload.ask_seq);
         if (
-            (type === "text" && sender.startsWith("agent:")) ||
-            (type === "item" && payload.consent === "people_chat_card" && payload.action === "created") ||
+            (type === "text" && sender.startsWith("agent:") && !payload.chat_work) ||
+            (type === "item" &&
+                (payload.consent === "people_chat_card" || payload.consent === "people_chat_work") &&
+                payload.action === "created") ||
             kind === "chat.timeout" ||
             kind === "chat.break"
         )

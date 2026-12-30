@@ -77,7 +77,7 @@ export function awaitsSeen(item: Pick<TrackerItem, "kind" | "state">): boolean {
 
 /** The label the journal puts on every consent request's item (journal `CONSENT_LABEL`). */
 export function isPeopleChatConsent(kind: string | null | undefined): boolean {
-    return kind === "people_chat" || kind === "people_chat_card";
+    return kind === "people_chat" || kind === "people_chat_card" || kind === "people_chat_work";
 }
 
 export const CONSENT_LABEL = "consent";
@@ -88,6 +88,7 @@ const AFFIRMATIVE_ANSWERS: ReadonlySet<string> = new Set([
     "Approve",
     "Accept",
     "Open chat",
+    "Yes",
     "Ask my Coordinator about this",
 ]);
 
@@ -104,6 +105,7 @@ export function rowConsentAnswers(
     if (isDocAsk(item.consent)) return actions.filter((label) => label === SHARE_DOC || label === "Decline");
     if (item.consent === "people_chat_card")
         return actions.filter((label) => label === "Ask my Coordinator about this" || label === "Dismiss");
+    if (item.consent === "people_chat_work") return actions.filter((label) => label === "Yes" || label === "Not now");
     if (item.consent === "people_chat") return actions.filter((label) => label === "Open chat" || label === "Not now");
     if (!item.labels.includes(CONSENT_LABEL)) return [];
     return actions.length > 0 && actions.every((label) => ROW_ANSWERS.has(label)) ? actions : [];

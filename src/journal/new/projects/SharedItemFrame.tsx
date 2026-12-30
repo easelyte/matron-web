@@ -40,9 +40,11 @@ export function SharedItemLoading(): React.ReactElement {
 /** The item detail's own head with only the way back, over what there is to say. */
 export function SharedItemFrame({
     onBack,
+    back = "Mission",
     children,
 }: {
     onBack: () => void;
+    back?: string;
     children: React.ReactNode;
 }): React.ReactElement {
     return (
@@ -52,11 +54,11 @@ export function SharedItemFrame({
                     <div className="mj_TrackerDetail_head">
                         <DetailBack
                             className="mj_TrackerBack mj_TrackerBack_labelled"
-                            aria-label="Back to Mission"
+                            aria-label={`Back to ${back}`}
                             onClick={onBack}
                         >
                             <ChevronLeftIcon />
-                            <span className="mj_TrackerBack_text">Mission</span>
+                            <span className="mj_TrackerBack_text">{back}</span>
                         </DetailBack>
                     </div>
                     {children}

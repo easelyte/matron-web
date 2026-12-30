@@ -49,6 +49,7 @@ export function SharedItemPage({
     items,
     ended = false,
     onOpenItem,
+    back = "Mission",
     onBack,
 }: {
     client: MatronJournalClient;
@@ -58,6 +59,8 @@ export function SharedItemPage({
     /** The mission has left the user's shares. */
     ended?: boolean;
     onOpenItem: (id: string) => void;
+    /** Where Back goes. */
+    back?: string;
     onBack: () => void;
 }): React.ReactElement {
     const [record, setRecord] = useState<SharedItemRecord>();
@@ -150,7 +153,7 @@ export function SharedItemPage({
                                 item={shown.item}
                                 comments={shown.comments}
                                 client={stand}
-                                back="Mission"
+                                back={back}
                                 onBack={onBack}
                                 shared={{ client, write: mayWrite(mission) }}
                                 refreshNotice={
@@ -187,5 +190,9 @@ export function SharedItemPage({
     } else {
         body = <SharedItemLoading />;
     }
-    return <SharedItemFrame onBack={onBack}>{body}</SharedItemFrame>;
+    return (
+        <SharedItemFrame onBack={onBack} back={back}>
+            {body}
+        </SharedItemFrame>
+    );
 }

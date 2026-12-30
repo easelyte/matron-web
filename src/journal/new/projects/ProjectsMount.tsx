@@ -28,6 +28,8 @@ import type {
 } from "../../types";
 import type { ProjectsPage } from "./model";
 import { EVERYONE, ProjectsScreen, type Loaded, type SharedView } from "./ProjectsScreen";
+import { ErrorView } from "../../error-view";
+import { SharedGone, SharedItemFrame, SharedItemLoading } from "./SharedItemFrame";
 import { SharedMissionPage, SharedProjectPage } from "./SharedPages";
 import { personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
 
@@ -35,7 +37,14 @@ import { personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
 export type SharedOpen =
     | { kind: "project"; key: string }
     /** `item`: the item open on it, by its `it_…` id. */
-    | { kind: "mission"; id: string; from: string | null; item?: string };
+    | {
+          kind: "mission";
+          id: string;
+          from: string | null;
+          item?: string;
+          /** The people chat the item was opened from, which Back returns to. */
+          chat?: { id: string; peer: string };
+      };
 
 type ListPage = { total: number; rows: TimelineListRow[] };
 
@@ -348,6 +357,23 @@ function cacheFor(client: MatronJournalClient): ProjectsCache {
     return cache;
 }
 
+/** Opens an item on a mission another person shares, from the people chat about it. */
+export function openSharedItem(
+    client: MatronJournalClient,
+    mission: string,
+    item: string,
+    chat: { id: string; peer: string },
+): void {
+    const cache = cacheFor(client);
+    if (!Array.isArray(cache.shared) || !cache.shared.some((row) => row.id === mission)) {
+        // The list as last read says nothing about this one: until it is read again, neither does the page.
+        cache.shared = undefined;
+        void cache.loadShared();
+    }
+    cache.openShared({ kind: "mission", id: mission, from: null, item, chat });
+    client.openTrackerView({ view: "missions", itemId: null, missionId: null, projectId: null });
+}
+
 export function ProjectsMount({
     client,
     projects,
@@ -438,6 +464,14 @@ export function ProjectsMount({
             );
         }
     } else if (open?.kind === "mission") {
+        const { chat } = open;
+        const toChat =
+            chat &&
+            ((): void => {
+                cache.openShared(null);
+                if (client.getSnapshot().selectedConversationId === chat.id) client.closeTrackerView();
+                else void client.selectConversation(chat.id);
+            });
         const listed = sharedRows.find((row) => row.id === open.id);
         const mission = listed ?? (open.item && cache.lastShared?.id === open.id ? cache.lastShared : undefined);
         if (mission) {
@@ -448,15 +482,31 @@ export function ProjectsMount({
                     client={client}
                     mission={mission}
                     itemId={open.item}
+                    itemBack={chat && "Chat"}
                     ended={!listed}
                     now={now}
-                    onItem={(item) => cache.openShared(listed || item ? { ...open, item } : null)}
+                    onItem={(item) => {
+                        if (!item && toChat) toChat();
+                        else cache.openShared(listed || item ? { ...open, item } : null);
+                    }}
                     onBack={(gone) => {
                         cache.openShared(open.from ? { kind: "project", key: open.from } : null);
                         if (gone) void cache.loadShared();
                     }}
                     onOpenProject={project ? () => cache.openShared({ kind: "project", key: project }) : undefined}
                 />
+            );
+        } else if (toChat) {
+            sharedDetail = (
+                <SharedItemFrame onBack={toChat} back="Chat">
+                    {cache.shared === undefined || cache.busy("shared") ? (
+                        <SharedItemLoading />
+                    ) : cache.shared === "error" ? (
+                        <ErrorView retry={() => void cache.loadShared()} />
+                    ) : (
+                        <SharedGone owner={chat!.peer} onBack={toChat} />
+                    )}
+                </SharedItemFrame>
             );
         }
     }

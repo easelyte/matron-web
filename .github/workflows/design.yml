@@ -211,6 +211,7 @@ jobs:
             - run: pnpm design:chat-lane --strict
             - run: pnpm design:chat-sent --strict
             - run: pnpm design:people-chat --strict
+            - run: pnpm design:people-chat-work --strict
             - run: pnpm design:steps-card --strict
             - run: pnpm design:proto-drift
             # The Projects page, project page and mission page against the prototype's numbers

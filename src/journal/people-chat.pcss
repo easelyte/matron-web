@@ -632,3 +632,188 @@ Please see LICENSE files in the repository root for full details.
         justify-content: flex-end;
     }
 }
+
+/* A chat linked to a mission: the work done from it, and the mission in its details. */
+[data-look="new"] .mj_PeopleLink {
+    position: relative;
+    flex: none;
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-semibold);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_PeoplePrivate {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_PeoplePrivate svg,
+[data-look="new"] .mj_PeopleItems svg {
+    flex: none;
+    inline-size: var(--matron-size-glyph-medium);
+    block-size: var(--matron-size-glyph-medium);
+}
+
+[data-look="new"] .mj_PeopleWorkHead {
+    display: block;
+    margin-block-end: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_PeopleAnswer {
+    display: grid;
+    justify-items: start;
+    gap: var(--matron-space-3);
+    margin-block-start: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_PeopleAnswer:empty {
+    display: none;
+}
+
+[data-look="new"] :is(.mj_PeopleAnswer, .mj_PeopleLinked) > small,
+[data-look="new"] .mj_PeopleLinked_row small,
+[data-look="new"] .mj_PeopleItems small {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_MediaCard.mj_PeopleTile {
+    inline-size: calc(3 * var(--matron-size-avatar-header) + 2 * var(--matron-height-glass));
+    white-space: normal;
+}
+
+[data-look="new"] .mj_PeopleLine > .mj_PeopleTile {
+    margin-block-start: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_PeopleTile :is(.mn_MediaTile, .mj_PeopleTile_cover) {
+    block-size: auto;
+    aspect-ratio: 2;
+}
+
+[data-look="new"] .mj_PeopleTile :is(.mn_MediaActions, .mn_MediaNoPreview_name) {
+    display: none;
+}
+
+[data-look="new"] .mj_PeopleTile_cover {
+    display: grid;
+    place-items: center;
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_PeopleTile_cover svg {
+    inline-size: var(--matron-height-control);
+    block-size: var(--matron-height-control);
+}
+
+[data-look="new"] .mj_PeopleTile > button {
+    inline-size: 100%;
+    padding: var(--matron-space-3) var(--matron-space-4);
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_PeopleLinked h2 {
+    margin: 0;
+    font-size: var(--matron-type-root-title);
+    line-height: var(--matron-line-tight-ratio);
+}
+
+[data-look="new"] .mj_PeopleItems {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mj_PeopleItems button {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    inline-size: 100%;
+    padding: var(--matron-space-2) 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-row-title);
+    line-height: var(--matron-line-body-ratio);
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_PeopleItems button > span:last-child {
+    min-inline-size: 0;
+}
+
+[data-look="new"] .mj_PeopleLinked_row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--matron-space-4);
+    padding-block-start: var(--matron-space-4);
+    border-block-start: var(--matron-border-hair) solid var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_PeopleLinked_row > span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mj_PeopleLinked_row span > small {
+    display: block;
+}
+
+[data-look="new"] .mj_PeoplePickerRow[aria-current="true"] {
+    background: var(--matron-surface-selected);
+}
+
+@media (width <= 600px) {
+    [data-look="new"] .mj_PeopleLink::after {
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline: 0;
+        block-size: var(--matron-size-hit-target);
+        transform: translateY(-50%);
+        content: "";
+    }
+
+    [data-look="new"] :is(.mj_PeopleItems button, .mj_PeopleLinked_row, .mj_PeopleAgentCard > .mj_PeopleLink) {
+        min-block-size: var(--matron-size-hit-target);
+    }
+
+    [data-look="new"] .mj_PeopleAgentCard > .mj_PeopleLink {
+        margin-block-end: calc(-1 * var(--matron-space-5));
+    }
+
+    [data-look="new"] .mj_PeopleAnswer > .mn_PillButton {
+        position: relative;
+        margin-block: var(--matron-space-3);
+    }
+
+    [data-look="new"] .mj_PeopleAnswer > .mn_PillButton::after {
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline: 0;
+        block-size: var(--matron-size-hit-target);
+        transform: translateY(-50%);
+        content: "";
+    }
+}

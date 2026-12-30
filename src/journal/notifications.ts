@@ -384,7 +384,8 @@ export function classifyEvent(
         if (
             (person && (payload.via !== "agent" || payload.to === "peer")) ||
             (sender === "agent:chat" && payload.agent_ref) ||
-            (sender === "journal" && payload.notice === "chat.invited")
+            // Work handed over from the chat: its quiet lines are silent, so this one has news.
+            (sender === "journal" && (payload.notice === "chat.invited" || payload.notice === "chat.work"))
         )
             return { kind: "attention", people: true };
     }

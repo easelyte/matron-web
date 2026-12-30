@@ -59,6 +59,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { approvalSetupFixture } from "../approval-setup";
 import { peopleChatCards, peopleChatFixture } from "./people-chat";
+import { peopleWorkFixture } from "./people-chat-work";
 import { projectArtwork } from "./project-art";
 import { queuedItem } from "./queued-item";
 import { queuedReplyStates } from "./queued-item-data";
@@ -2856,7 +2857,8 @@ function mountChats(): void {
     if (requestsCase) coordinatorRequestsFixture(client, state, selected, requestsCase);
     const peopleChat = params.get("peopleChat");
     if (peopleChat) {
-        peopleChatFixture(state, peopleChat, params.has("list"));
+        if (peopleChat.startsWith("link-")) peopleWorkFixture(client, state, peopleChat);
+        else peopleChatFixture(state, peopleChat, params.has("list"));
         if (["open", "cards", "start", "no-contacts"].includes(peopleChat)) {
             const setState = (value: Partial<ClientState>): void =>
                 (client as unknown as { patch(value: Partial<ClientState>): void }).patch(value);
