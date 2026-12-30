@@ -23,7 +23,7 @@ import { OwnerLocalFilesContext } from "../../markdown";
 import { oneLine } from "../../tracker/format";
 import type { MissionDetail, SharedMission } from "../../types";
 import type { MissionTab } from "../mission/model";
-import { MissionScreen } from "../mission/MissionScreen";
+import { MissionScreen, useClosedItems } from "../mission/MissionScreen";
 import { Card } from "../page/parts";
 import { ErrorView } from "../../error-view";
 import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
@@ -61,7 +61,12 @@ export function SharedProjectPage({
 }): React.ReactElement {
     const open = [...group.open].sort((a, b) => sharedActivity(b) - sharedActivity(a));
     const row = (mission: SharedMission, status: string): React.ReactElement => (
-        <button type="button" key={mission.id} onClick={() => onOpenMission(mission.id)}>
+        <button
+            type="button"
+            key={mission.id}
+            data-shared-mission={mission.id}
+            onClick={() => onOpenMission(mission.id)}
+        >
             <strong>
                 {mission.name?.trim() || mission.title} <span className="mn_StateTag">{accessLabel(mission)}</span>
             </strong>
@@ -134,16 +139,19 @@ export function SharedMissionPage({
     /** `gone`: the share turned out to have ended. */
     onBack: (gone?: boolean) => void;
     onOpenProject?: () => void;
-    refreshAccess: () => Promise<void>;
+    refreshAccess: (missionId: string, afterPending: boolean) => Promise<boolean>;
 }): React.ReactElement {
     const [detail, setDetail] = useState<MissionDetail | "error" | "gone">();
     const [attempt, setAttempt] = useState(0);
     const [tab, setTab] = useState<MissionTab>("overview");
     const [returnTo, setReturnTo] = useState<number>();
     const [revalidate, setRevalidate] = useState(false);
+    const [doneVersion, setDoneVersion] = useState(0);
+    const refreshDone = useCallback(() => setDoneVersion((version) => version + 1), []);
     const onBackRef = useRef(onBack);
     onBackRef.current = onBack;
     const missionId = mission.id;
+    const generation = client.sessionGeneration;
     const reading = itemId === undefined;
     useEffect(() => {
         if (!reading) return;
@@ -165,19 +173,29 @@ export function SharedMissionPage({
 
     const loadClosedItems = useCallback(
         async (cursor: string | null) => {
+            if (generation !== client.sessionGeneration) throw new Error("Session changed");
             const page = await client
                 .timelineApi()
                 .items({ scope: "shared", state: "closed", cursor: cursor ?? undefined });
             return { items: page.items.filter((item) => item.mission_id === missionId), cursor: page.next_cursor };
         },
-        [client, missionId],
+        [client, missionId, generation],
     );
 
+    const done = useClosedItems(
+        loadClosedItems,
+        reading && tab === "board" && (!revalidate || typeof detail === "object"),
+        undefined,
+        doneVersion,
+    );
     const shown = typeof detail === "object" ? detail : { mission, milestones: [], items: [], conversations: [] };
     const closeItem = (denied?: boolean): void => {
         if (ended) return onBack(true);
         setRevalidate(Boolean(denied));
-        if (denied) setDetail(undefined);
+        if (denied) {
+            setDetail(undefined);
+            refreshDone();
+        }
         onItem(undefined);
     };
     const project = mission.owner_project;
@@ -193,6 +211,7 @@ export function SharedMissionPage({
                 onOpenItem={onItem}
                 onBack={closeItem}
                 refreshAccess={refreshAccess}
+                onItemStateChange={refreshDone}
             />
         );
     if (revalidate && typeof detail !== "object")
@@ -219,7 +238,7 @@ export function SharedMissionPage({
                 initialTab={tab}
                 onTab={setTab}
                 returnToItem={returnTo}
-                loadClosedItems={loadClosedItems}
+                sharedDone={done}
                 project={project ? { num: project.num, title: project.title } : null}
                 now={now}
                 onBack={() => onBack()}

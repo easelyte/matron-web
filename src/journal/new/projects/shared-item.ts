@@ -28,16 +28,12 @@ import type {
     TrackerLinkHandler,
     TrackerResolution,
 } from "../../types";
-import { accessOf, personName } from "./shared";
+import { personName } from "./shared";
 
 export interface SharedItemRecord {
     item: TrackerItem;
     comments: TrackerComment[];
 }
-
-/** The user may comment, close and reopen: an Editor's share of a mission that is still open. */
-export const mayWrite = (mission: SharedMission): boolean =>
-    accessOf(mission) === "contribute" && mission.state === "open";
 
 /** Whose numbers the item's links name: the owner's address on another journal, else their name. */
 export const ownerKey = (mission: SharedMission): string => mission.owner.address?.trim() || mission.owner.name;
@@ -153,8 +149,10 @@ export interface SharedItemHost {
     filedBy: string | null;
     /** A write landed. `queued`: the owner's journal is another one and has yet to take it. */
     onWritten: (queued: boolean) => Promise<void>;
+    canWrite: () => boolean;
     /** Read it again: something says the share may have ended. */
-    onDoubt: (denied?: boolean) => void;
+    onDoubt: (denied?: boolean, refused?: boolean) => void;
+    onStateWrite?: () => void;
     onNotice: (text: string) => void;
     onOpenItem: (id: string) => void;
     onBack: () => void;
@@ -167,25 +165,35 @@ const nothing = (): void => undefined;
  * now, so one stand-in serves the item for as long as it is open.
  */
 export function sharedItemClient(host: () => SharedItemHost): MatronJournalClient {
-    const write = async (send: (api: JournalApi, id: string) => Promise<unknown>): Promise<string | null> => {
-        const { client, itemId, mission } = host();
+    const write = async (
+        send: (api: JournalApi, id: string) => Promise<unknown>,
+        changesState = false,
+    ): Promise<string | null> => {
+        const { client, itemId, mission, canWrite } = host();
+        if (!canWrite()) return "Writing is unavailable.";
+        const generation = client.sessionGeneration;
         try {
             const out = await send(client.timelineApi(), itemId);
-            await host().onWritten((out as { queued?: boolean } | undefined)?.queued === true);
+            if (generation === client.sessionGeneration) {
+                const queued = (out as { queued?: boolean } | undefined)?.queued === true;
+                if (changesState && !queued) host().onStateWrite?.();
+                await host().onWritten(queued);
+            }
             return null;
         } catch (error) {
             if (
+                generation === client.sessionGeneration &&
                 error instanceof JournalApiError &&
                 (error.status === 403 ||
                     isTrackerNotFound(error) ||
                     (error.status === 409 && error.body?.blocked_by === "closed"))
             )
-                host().onDoubt(error.status === 404);
+                host().onDoubt(error.status === 404, true);
             return writeFailure(error, personName(mission));
         }
     };
     const act = async (send: Parameters<typeof write>[0]): Promise<boolean> => {
-        const failure = await write(send);
+        const failure = await write(send, true);
         if (failure !== null) host().onNotice(failure);
         return failure === null;
     };

@@ -23,6 +23,10 @@ const project = projectFixture(NOW);
 
 function sharedClient(shares: SharedMission[] | "error"): MatronJournalClient {
     const client = new MatronJournalClient();
+    Object.assign(client, {
+        state: { ...client.getSnapshot(), phase: "signed-in", session: { username: "alice", deviceId: 1 } },
+        api: {},
+    });
     const stub = client as unknown as Record<string, unknown>;
     stub.fetchTimelineWeeks = jest.fn(async () => ({ weeks: timeline.weeks, next_before: null }));
     stub.fetchTimelineWeek = jest.fn(async (week: string) => timeline.pages[week]);
@@ -257,6 +261,43 @@ describe("Shared with you on Projects", () => {
         list.mockResolvedValue(shares);
         await refresh(20);
         expect(container.querySelector(".mn_PjBody")).toBeNull();
+    });
+
+    it("starts no Projects reads while signing out, even with a pending list read", async () => {
+        const client = sharedClient(sharedFixture(NOW));
+        let revoked!: () => void;
+        const revokeDevice = jest.fn(() => new Promise<void>((resolve) => (revoked = resolve)));
+        let cleaned!: () => void;
+        const reset = jest.fn(() => new Promise<void>((resolve) => (cleaned = resolve)));
+        Object.assign(client, {
+            api: { revokeDevice },
+            database: { reset, close: jest.fn() },
+        });
+        const list = jest.mocked(client.fetchSharedMissions);
+        let finishList!: (shares: SharedMission[]) => void;
+        list.mockImplementationOnce(() => new Promise((resolve) => (finishList = resolve)));
+        await mount(client);
+        expect(list).toHaveBeenCalledTimes(1);
+        let signingOut!: Promise<void>;
+        await act(async () => {
+            signingOut = client.signOut();
+        });
+        expect(revokeDevice).toHaveBeenCalledTimes(1);
+        await refresh(10);
+        expect(list).toHaveBeenCalledTimes(1);
+        await act(async () => revoked());
+        expect(reset).toHaveBeenCalledTimes(1);
+        await act(async () => finishList(sharedFixture(NOW)));
+        await mount(client);
+        await refresh(20);
+        expect(list).toHaveBeenCalledTimes(1);
+        expect(client.fetchTimelineWeeks).toHaveBeenCalledTimes(1);
+        expect(container.querySelector("[data-shared-group]")).toBeNull();
+        expect(() => MatronJournalClient.prototype.timelineApi.call(client)).toThrow("Not signed in.");
+        await act(async () => {
+            cleaned();
+            await signingOut;
+        });
     });
 
     it("a shared mission is read once per mission, not again when the list refreshes", async () => {

@@ -29,7 +29,7 @@ import type {
 import type { ProjectsPage } from "./model";
 import { EVERYONE, ProjectsScreen, type Loaded, type SharedView } from "./ProjectsScreen";
 import { SharedMissionPage, SharedProjectPage } from "./SharedPages";
-import { personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
+import { mayWrite, personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
 
 /** A shared page open in place of the main pane: an owner's project, or a mission. */
 export type SharedOpen =
@@ -64,6 +64,7 @@ class ProjectsCache {
     shared: Loaded<SharedMission[]> = undefined;
     sharedView: SharedView = { tab: "owner", person: null };
     sharedOpen: SharedOpen | null = null;
+    returnToSharedMission: string | undefined;
     /** The open mission's row as last listed, for an item still open when its share ends. */
     lastShared: SharedMission | undefined;
     /** The week page last shown, where the shares come back to from a list page. */
@@ -95,28 +96,33 @@ class ProjectsCache {
         return this.inFlight.has(key);
     }
 
+    private current(): boolean {
+        return this.generation === this.client.sessionGeneration && this.client.canReadTimeline;
+    }
+
     private read<T>(
         key: string,
         fetch: () => Promise<T>,
         success: (data: T) => void,
         failure: () => void,
     ): Promise<void> {
+        if (!this.current()) return Promise.resolve();
         const pending = this.inFlight.get(key);
         if (pending) return pending;
         // Register before starting the request, so same-turn taps share it.
         const request = Promise.resolve()
             .then(() => {
-                if (this.generation !== this.client.sessionGeneration) throw new Error("Session changed");
+                if (!this.current()) throw new Error("Session changed");
                 return fetch();
             })
             .then((out) => {
-                if (this.generation !== this.client.sessionGeneration) return;
+                if (!this.current()) return;
                 success(out);
                 this.fetchedAt.set(key, Date.now());
             })
             .catch(() => {
                 this.fetchedAt.delete(key);
-                if (this.generation === this.client.sessionGeneration) failure();
+                if (this.current()) failure();
             })
             .finally(() => {
                 this.inFlight.delete(key);
@@ -204,6 +210,13 @@ class ProjectsCache {
             },
         );
 
+    refreshAccess = async (missionId: string, afterPending: boolean): Promise<boolean> => {
+        if (afterPending) await this.inFlight.get("shared");
+        await this.loadShared();
+        const mission = Array.isArray(this.shared) && this.shared.find((row) => row.id === missionId);
+        return this.current() && this.fresh("shared") && !!mission && mayWrite(mission);
+    };
+
     /**
      * A share revoked (or its owner gone) takes its open page with it, for good: sharing it again
      * later does not reopen it. An open item stays, to say so (SharedItemPage). A person filter with
@@ -229,6 +242,7 @@ class ProjectsCache {
     showShared = (view: SharedView): void => {
         this.sharedView = view;
         this.sharedOpen = null;
+        this.returnToSharedMission = undefined;
         if (view.tab !== "owner" && this.page.kind !== "week") {
             // Back to the week the user was on, not the newest one.
             const weeks = Array.isArray(this.weeks) ? this.weeks : [];
@@ -241,13 +255,15 @@ class ProjectsCache {
     /** A sidebar page: Editor and Viewer go back to Owner; All stays, unfiltered, on a week. */
     pageChosen = (page: ProjectsPage): void => {
         this.sharedOpen = null;
+        this.returnToSharedMission = undefined;
         if (page.kind !== "week" || this.sharedView.tab !== "all") this.sharedView = { tab: "owner", person: null };
         else this.sharedView = { tab: "all", person: null };
         this.select(page);
     };
 
-    openShared = (open: SharedOpen | null): void => {
+    openShared = (open: SharedOpen | null, returnTo?: string): void => {
         this.sharedOpen = open;
+        this.returnToSharedMission = returnTo;
         this.changed();
     };
 
@@ -376,8 +392,10 @@ export function ProjectsMount({
     /** The detail's project: its sidebar row is marked. */
     selectedProject?: number | null;
 }): React.ReactElement {
-    const session = useCallback(() => client.sessionGeneration, [client]);
-    const generation = useSyncExternalStore(client.subscribe, session);
+    const session = useCallback(() => `${client.sessionGeneration}:${client.canReadTimeline}`, [client]);
+    useSyncExternalStore(client.subscribe, session);
+    const generation = client.sessionGeneration;
+    const canRead = client.canReadTimeline;
     const cache = cacheFor(client);
     useSyncExternalStore(cache.subscribe, cache.snapshot);
     const [clock, setClock] = useState(Date.now);
@@ -385,13 +403,14 @@ export function ProjectsMount({
     const [creating, setCreating] = useState(false);
 
     useEffect(() => {
+        if (!canRead) return;
         if (!cache.checkRollover(fixedNow ?? Date.now()) && !cache.fresh("weeks")) void cache.loadWeeks();
         if (!cache.fresh("shared")) void cache.loadShared();
         cache.refreshLists(cache.page.kind === "finished" || cache.finished !== undefined);
         for (const [week] of Object.entries(cache.weekPages)) {
             if (!cache.fresh(`week:${week}`)) void cache.loadWeek(week);
         }
-    }, [cache, fixedNow]);
+    }, [cache, canRead, fixedNow]);
 
     useEffect(() => {
         const tick = (): void => {
@@ -464,9 +483,10 @@ export function ProjectsMount({
                     onItem={(item) => {
                         if (cache.sharedOpen === open) cache.openShared({ ...open, item });
                     }}
-                    refreshAccess={cache.loadShared}
+                    refreshAccess={cache.refreshAccess}
                     onBack={(gone) => {
-                        cache.openShared(open.from ? { kind: "project", key: open.from } : null);
+                        const from = open.from && sharedProjects(sharedRows).has(open.from) ? open.from : null;
+                        cache.openShared(from ? { kind: "project", key: from } : null, gone ? open.id : undefined);
                         if (gone) void cache.loadShared();
                     }}
                     onOpenProject={project ? () => cache.openShared({ kind: "project", key: project }) : undefined}
@@ -506,6 +526,7 @@ export function ProjectsMount({
                 shared={cache.shared}
                 sharedView={cache.sharedView}
                 sharedSelected={sharedSelected}
+                returnToSharedMission={detail == null ? cache.returnToSharedMission : undefined}
                 onSharedView={(view) => {
                     if (detail != null)
                         client.openTrackerView({ view: "missions", itemId: null, missionId: null, projectId: null });

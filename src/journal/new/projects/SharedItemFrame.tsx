@@ -17,12 +17,20 @@ import { ItemSkin } from "../../tracker/ItemSkin";
 import { DetailBack } from "../shell/BackHistory";
 
 /** The share ended, or the item is no longer part of it. */
-export function SharedGone({ owner, onBack }: { owner: string; onBack: () => void }): React.ReactElement {
+export function SharedGone({
+    owner,
+    onBack,
+    backRef,
+}: {
+    owner: string;
+    onBack: () => void;
+    backRef?: React.Ref<HTMLButtonElement>;
+}): React.ReactElement {
     return (
         <div className="mj_TrackerEmpty mn_SharedGone" role="alert">
             <p className="mj_TrackerEmpty_title">Not available any more</p>
             <p>{owner} doesn't share this with you now.</p>
-            <button type="button" className="mj_TrackerTextButton" onClick={onBack}>
+            <button type="button" className="mj_TrackerTextButton" onClick={onBack} ref={backRef}>
                 Back
             </button>
         </div>
