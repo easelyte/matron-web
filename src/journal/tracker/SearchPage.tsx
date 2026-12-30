@@ -207,7 +207,10 @@ export function SearchPage({ client, state }: { client: MatronJournalClient; sta
                             <button
                                 type="button"
                                 className="mj_TrackerTextButton"
-                                onClick={() => void client.searchEverything(query)}
+                                onClick={() => {
+                                    inputRef.current?.focus();
+                                    void client.searchEverything(query);
+                                }}
                             >
                                 Retry
                             </button>

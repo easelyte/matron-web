@@ -262,7 +262,14 @@ export function SearchScreen({
                                     {onRetry && (
                                         <>
                                             {" "}
-                                            <button type="button" className="mj_TrackerTextButton" onClick={onRetry}>
+                                            <button
+                                                type="button"
+                                                className="mj_TrackerTextButton"
+                                                onClick={() => {
+                                                    inputRef.current?.focus();
+                                                    onRetry();
+                                                }}
+                                            >
                                                 Retry
                                             </button>
                                         </>
@@ -292,7 +299,6 @@ const ResultRow = memo(function ResultRow({
     row: SearchRow;
     pattern: RegExp | null;
     onOpen: (target: SearchTarget) => void;
-    onRetry?: () => void;
 }): React.ReactElement {
     return (
         <li role="listitem">

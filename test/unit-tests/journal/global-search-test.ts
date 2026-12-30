@@ -5,10 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { act } from "react";
+import React, { act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../../../src/journal/client";
+import { SearchMount } from "../../../src/journal/new/search/SearchMount";
 import { NavRail } from "../../../src/journal/NavRail";
 import {
     goToNumber,
@@ -107,6 +108,36 @@ describe("client.searchEverything", () => {
         resolveFirst(RESPONSE);
         await first;
         expect(client.getSnapshot().globalSearch).toMatchObject({ query: "nginx", results: [] });
+    });
+
+    it.each(["success", "failure"])("ignores a retry ending in %s after signing out", async (outcome) => {
+        let finish!: () => void;
+        const searchAll = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("Sample read failure"))
+            .mockImplementationOnce(
+                () =>
+                    new Promise((resolve, reject) => {
+                        finish = () =>
+                            outcome === "success" ? resolve(RESPONSE) : reject(new Error("Sample read failure"));
+                    }),
+            );
+        const client = makeClient(searchAll);
+        await client.searchEverything("notes");
+        const retry = client.searchEverything("notes");
+        const signal = searchAll.mock.calls[1][2] as AbortSignal;
+        await client.logout();
+        const nextSearch = jest.fn().mockResolvedValue({ results: [], chats: [] });
+        const internals = client as unknown as Internals;
+        internals.state = { ...client.getSnapshot(), phase: "signed-in" };
+        internals.api = { searchAll: nextSearch };
+
+        finish();
+        await retry;
+        expect(client.getSnapshot().globalSearch).toBeUndefined();
+        expect(signal.aborted).toBe(true);
+        await client.searchEverything("notes");
+        expect(nextSearch).toHaveBeenCalledTimes(1);
     });
 
     it("keeps an in-flight request when the same text is searched again", async () => {
@@ -217,12 +248,16 @@ describe("SearchPage", () => {
         }
     });
 
-    async function render(client: MatronJournalClient): Promise<HTMLDivElement> {
+    async function render(client: MatronJournalClient, look = SearchPage): Promise<HTMLDivElement> {
+        function Search(): React.ReactElement {
+            const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
+            return React.createElement(look, { client, state });
+        }
         const container = document.createElement("div");
         document.body.append(container);
         const root = createRoot(container);
         await act(async () => {
-            root.render(React.createElement(SearchPage, { client, state: client.getSnapshot() }));
+            root.render(React.createElement(Search));
         });
         rendered = { container, root };
         return container;
@@ -242,6 +277,27 @@ describe("SearchPage", () => {
             failed: false,
         },
         conversations: [convo("c1", "nginx rollout")],
+    });
+
+    it.each([
+        ["current", SearchPage],
+        ["new", SearchMount],
+    ] as const)("keeps focus and the query when Retry disappears in the %s layout", async (_name, look) => {
+        const client = makeClient(jest.fn().mockResolvedValue({ results: [], chats: [] }), {
+            globalSearchQuery: "nginx",
+            globalSearch: { query: "nginx", results: [], chats: [], loading: false, failed: true },
+        });
+        const container = await render(client, look);
+        const input = container.querySelector("input")!;
+        input.setSelectionRange(2, 2);
+        const retry = [...container.querySelectorAll("button")].find((button) => button.textContent === "Retry")!;
+        retry.focus();
+        await act(async () => retry.click());
+        expect(retry.isConnected).toBe(false);
+        expect(document.activeElement).toBe(input);
+        expect(input.value).toBe("nginx");
+        expect([input.selectionStart, input.selectionEnd]).toEqual([2, 2]);
+        await act(async () => client.logout());
     });
 
     it("groups the hits by kind and opens what is tapped", async () => {
