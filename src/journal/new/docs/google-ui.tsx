@@ -5,15 +5,36 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { copyText } from "../../clipboard";
 import { ChevronDownIcon } from "../../icons";
-import { PillButton, PopoverMenu, type MenuItem } from "../primitives/primitives";
+import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { googleLink, oneLine, roles, shortLink, type GoogleRole } from "./google-api";
-import { unknownOp, type GoogleStore, type Slot, type Tap } from "./google-store";
-import type { Fix, Problem } from "./google-words";
+import {
+    tapBusy,
+    tapHeld,
+    unknownOp,
+    type GoogleStore,
+    type Outcome,
+    type OwnTap,
+    type Slot,
+    type Tap,
+} from "./google-store";
+import { doing, progress, tapProblem, type Fix, type Problem } from "./google-words";
 import "../sharing/share-sheet.pcss";
 import "./docs-google.pcss";
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement>;
+/** A choice beside what it is about. */
+export const Answer = (props: ButtonProps) => (
+    <PillButton variant="outline" className="mn_PillButton_answer" {...props} />
+);
+export const TextAction = (props: ButtonProps) => <button type="button" className="mn_DocsAction" {...props} />;
+export const Status = ({ children }: { children: ReactNode }) => (
+    <p className="mn_Google_status" role="status">
+        {children}
+    </p>
+);
 
 export function MenuButton({
     label,
@@ -141,9 +162,7 @@ export function CopyButton({ text, label = "Copy", quiet }: { text: string; labe
     const [copied, setCopied] = useState(false);
     const copy = async () => setCopied(await copyText(text));
     return quiet ? (
-        <button type="button" className="mn_DocsAction" onClick={copy}>
-            {copied ? "Copied" : label}
-        </button>
+        <TextAction onClick={copy}>{copied ? "Copied" : label}</TextAction>
     ) : (
         <PillButton onClick={copy}>{copied ? "Copied" : label}</PillButton>
     );
@@ -167,7 +186,7 @@ export function ProblemNote({
     children,
 }: {
     problem: Problem;
-    fix?: Partial<Record<Fix, () => void>>;
+    fix?: Fixes;
     dismiss?: () => void;
     children?: ReactNode;
 }) {
@@ -176,20 +195,31 @@ export function ProblemNote({
         <div className="mn_Google_note" role="alert">
             <p>{problem.text}</p>
             <div className="mn_DocShare_actions">
-                {run && (
-                    <PillButton variant="outline" className="mn_PillButton_answer" onClick={run}>
-                        {fixes[problem.fix!]}
-                    </PillButton>
-                )}
+                {run && <Answer onClick={run}>{fixes[problem.fix!]}</Answer>}
                 {children}
                 {problem.unsent && <CopyButton text={problem.unsent} label="Copy the note" quiet />}
-                {dismiss && problem.fix !== "retry" && (
-                    <button type="button" className="mn_DocsAction" onClick={dismiss}>
-                        Dismiss
-                    </button>
-                )}
+                {dismiss && problem.fix !== "retry" && <TextAction onClick={dismiss}>Dismiss</TextAction>}
             </div>
         </div>
+    );
+}
+
+const outcomes = { went_through: "It went through", did_not: "It didn’t", start_again: "Start again" };
+
+/** What else is going on, in the window of another change: that one has its own way on. */
+export function OtherChange({ tap, store }: { tap?: Tap; store: GoogleStore }) {
+    if (!tap) return null;
+    if (tap.refused?.retry)
+        return (
+            <ProblemNote
+                problem={{ text: `Another change got no answer: ${doing(tap)}.`, fix: "retry" }}
+                fix={{ retry: () => void store.retry("doc") }}
+            />
+        );
+    return tapBusy(tap) ? (
+        <Status>{progress(tap, "Google Docs")}</Status>
+    ) : (
+        <UnknownNote tap={tap} slot="doc" store={store} />
     );
 }
 
@@ -201,17 +231,14 @@ export function UnknownNote({ tap, slot, store }: { tap: Tap; slot: Slot; store:
     const { file, older_files = [] } = store.snapshot().value ?? {};
     const link = [file, ...older_files].find((entry) => entry && entry.file_id === op.file_id)?.link;
     const create = op.kind === "create_and_share" || op.kind === "new_copy";
-    const busy = !!tap.resolving && !tap.resolving.failed;
-    const say = (outcome: Parameters<GoogleStore["resolve"]>[1], label: string) => (
-        <PillButton
-            variant="outline"
-            className="mn_PillButton_answer"
-            disabled={busy}
-            onClick={() => void store.resolve(slot, outcome)}
-        >
-            {label}
-        </PillButton>
-    );
+    const { resolving } = tap;
+    const say = (outcome: Outcome) =>
+        // Once given, an answer stays; the other one could undo it.
+        (!resolving || resolving.body.outcome === outcome) && (
+            <Answer disabled={!!resolving} onClick={() => void store.resolve(slot, outcome)}>
+                {outcomes[outcome]}
+            </Answer>
+        );
     return (
         <div className="mn_Google_note" role="alert">
             <p>
@@ -221,10 +248,10 @@ export function UnknownNote({ tap, slot, store }: { tap: Tap; slot: Slot; store:
                       ? "Google hasn’t confirmed the sign-in."
                       : "Google may have saved the change. Check the same link before trying again."}
             </p>
-            {tap.resolving?.failed && <p>Couldn’t save your answer. Try again.</p>}
+            {resolving?.failed && <p>Couldn’t save your answer. Try again.</p>}
             <div className="mn_DocShare_actions">
                 {create ? (
-                    say("start_again", "Start again")
+                    say("start_again")
                 ) : (
                     <>
                         {link && (
@@ -232,11 +259,88 @@ export function UnknownNote({ tap, slot, store }: { tap: Tap; slot: Slot; store:
                                 Open the link
                             </OutLink>
                         )}
-                        {say("went_through", "It went through")}
-                        {say("did_not", "It didn’t")}
+                        {say("went_through")}
+                        {say("did_not")}
                     </>
                 )}
+                {resolving?.failed && <Answer onClick={() => void store.resolve(slot)}>Retry</Answer>}
             </div>
         </div>
+    );
+}
+
+export type Fixes = Partial<Record<Fix, () => void>>;
+
+/**
+ * Asks before something changes in Google. The one button sends it; while its answer is lost, that button
+ * only sends the same request again.
+ */
+export function Confirm({
+    title,
+    action,
+    danger,
+    ready = true,
+    run,
+    close,
+    tap,
+    store,
+    problem,
+    fix,
+    retry,
+    waiting = "Checking the Google Doc…",
+    children,
+}: {
+    title: string;
+    action: string;
+    danger?: boolean;
+    /** False while there is something to wait for, as `waiting` says. */
+    ready?: boolean;
+    run: () => Promise<void>;
+    close: () => void;
+    tap: OwnTap;
+    store: GoogleStore;
+    /** What stands in the way, besides how its own request went. */
+    problem?: Problem;
+    fix?: Fixes;
+    retry?: () => void;
+    waiting?: string;
+    children: ReactNode;
+}) {
+    const busy = !!tap.own?.sending;
+    const held = tapHeld(tap.own);
+    const own = tapProblem(tap.own);
+    const shown = own ?? problem;
+    return (
+        <Sheet
+            confirmation
+            className="mn_DocShare_picker mn_DocShare_sharePicker mn_Google_sheet mn_Google_confirm"
+            title={title}
+            busy={busy}
+            onClose={close}
+            footer={
+                <>
+                    <PillButton variant="outline" disabled={busy} onClick={close}>
+                        Cancel
+                    </PillButton>
+                    <PillButton
+                        className={danger ? "mn_PillButton_danger" : undefined}
+                        disabled={busy || !!tap.other || !(held || ready)}
+                        onClick={() => void run()}
+                    >
+                        {held ? "Retry" : action}
+                    </PillButton>
+                </>
+            }
+        >
+            <div className="mn_Google_fields">
+                {children}
+                <OtherChange tap={tap.other} store={store} />
+                {shown ? (
+                    <ProblemNote problem={shown} fix={{ ...fix, retry: own ? undefined : retry }} />
+                ) : (
+                    !ready && <Status>{waiting}</Status>
+                )}
+            </div>
+        </Sheet>
     );
 }

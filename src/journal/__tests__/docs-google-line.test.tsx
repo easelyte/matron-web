@@ -171,14 +171,20 @@ it("lets the owner say how an unconfirmed change ended", async () => {
     const note = document.querySelector(".mn_Google_note")!;
     expect(note.textContent).toContain("Google may have saved the change. Check the same link before trying again.");
     expect(h.button("Open the link")?.getAttribute("href")).toBe("https://docs.google.com/document/d/1Bloom");
-    h.loseAnswer = /resolve/;
+    h.before = (_, path) => {
+        if (!path.endsWith("/resolve")) return;
+        h.before = undefined;
+        h.journal.state.log.push({ method: "POST", path, body: { lost: true } as never });
+        throw new TypeError("Failed to fetch");
+    };
     await h.click("It didn’t");
     await h.wait(5);
     expect(h.text()).toContain("Couldn’t save your answer. Try again.");
-    await h.click("It didn’t");
-    const [first, second] = h.sent("POST", /resolve$/);
-    expect(first.body).toMatchObject({ outcome: "did_not" });
-    expect(second.body.request_id).toBe(first.body.request_id);
+    // The answer stays as given: the other one could undo it.
+    expect((h.button("It didn’t") as HTMLButtonElement).disabled).toBe(true);
+    expect(h.button("It went through")).toBeUndefined();
+    await h.click("Retry");
+    expect(h.sent("POST", /resolve$/)[1].body).toMatchObject({ outcome: "did_not" });
     await h.wait(20);
     expect(h.text()).not.toContain("Google may have saved");
     expect(h.line()).toBe("Maya has v2");
@@ -276,10 +282,13 @@ it("keeps a way back to feedback that was looked at", async () => {
 });
 
 it.each([
-    ["suggestion", "Accept or reject the suggestions in Google Docs first."],
-    ["edit", "Use or leave the edits first."],
-] as const)("says why a version with an open %s can't be agreed yet", async (kind, why) => {
+    ["suggestion", false, "Accept or reject the suggestions in Google Docs first."],
+    ["suggestion", true, "Accept or reject the suggestions in Google Docs first."],
+    ["edit", false, "The Google Doc isn’t the same as v2. Send it first."],
+    ["edit", true, "Use or leave the edits first."],
+] as const)("says why a version with an open %s can't be agreed yet (older journal: %s)", async (kind, plain, why) => {
     await h.open({ version: 2, sent: 2 });
+    h.journal.state.plain = plain;
     const { state, point } = h.journal;
     Object.assign(state, { revision: 1, shown: 1, points: [point("p", 1, { kind, text: "x", state: "seen" })] });
     await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
@@ -294,4 +303,79 @@ it.each([
     await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
     await h.wait(20);
     expect((h.button("Mark as agreed") as HTMLButtonElement).disabled).toBe(false);
+});
+
+describe("feedback the owner was shown before", () => {
+    const looked = async (sample = {}) => {
+        await h.open({ version: 4, sent: 2, feedback: true, ...sample });
+        const { state } = h.journal;
+        state.points = state.points
+            .filter(({ kind }) => kind === "comment")
+            .map((point) => ({ ...point, state: "seen" as const }));
+        // A send starts the count of what was shown again, whatever was read before.
+        Object.assign(state, { shown: null });
+        await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
+        await h.wait(20);
+    };
+
+    it("isn't asked about again after a send", async () => {
+        await looked();
+        expect(h.line()).toBe("Maya has v2, you’re on v4");
+        await h.click(more);
+        expect(menu()).toContain("See feedback");
+        await act(async () => {
+            document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        });
+        await h.click("Send v4");
+        await h.wait(40);
+        expect(h.sent("POST", /seen$/).map(({ body }) => body)).toMatchObject([{ point_ids: [], mark_all: false }]);
+        expect(h.dialog()).toContain("Send v4 to Maya?");
+    });
+
+    it("counts only what is new beside it", async () => {
+        await looked();
+        h.journal.state.points.push(h.journal.point("late", 1, { text: "Wait" }));
+        await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
+        await h.wait(20);
+        expect(h.line()).toContain("look at that first");
+        h.journal.state.version = 2;
+        await h.render();
+        expect(h.button("Review")).toBeDefined();
+    });
+
+    it.each(["changed_since", "incomplete"])("opens when the journal refuses to send past it (%s)", async (how) => {
+        await looked();
+        h.before = (_, path) =>
+            !path.endsWith("/seen")
+                ? undefined
+                : how === "incomplete"
+                  ? { status: 200, body: { shown_revision: null, seen_revision: 1 } }
+                  : { status: 409, body: { error: "changed_since" } };
+        await h.click("Send v4");
+        await h.wait(40);
+        expect(h.dialog()).toContain("Maya’s feedback");
+    });
+});
+
+it.each([
+    ["feedback_too_large", "There’s too much feedback to check here."],
+    ["send_again_first", "Send the document once more first."],
+    ["changed_since", "The Google Doc isn’t the same as v2. Send it first."],
+    ["suggestions_pending", "Accept or reject the suggestions in Google Docs first."],
+])("says why the journal won't take an agreement: %s", async (code, why) => {
+    await h.open({ version: 2, sent: 2 });
+    h.before = (method, path) => {
+        if (method !== "GET" || !path.endsWith("/google")) return;
+        const answer = h.journal.answer(method, path, {})!;
+        return { ...answer, body: { ...(answer.body as object), agree_blocked: code } };
+    };
+    await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 0 });
+    await h.wait(20);
+    await h.click(more);
+    expect(menu()).toContain(`Mark as agreed${why} (off)`);
+    // The one of these a tap here can settle, though nothing newer was drafted.
+    if (code !== "changed_since") return expect(menu()).not.toContain("Send v2 again");
+    await h.click("Send v2 again");
+    await h.wait(30);
+    expect(h.dialog()).toContain("Send v2 to Maya?");
 });

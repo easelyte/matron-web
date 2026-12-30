@@ -6,10 +6,8 @@ Please see LICENSE files in the repository root for full details.
 */
 import { useState } from "react";
 import { JournalApi } from "../../api";
-import type { MatronJournalClient } from "../../client";
 import { CheckIcon } from "../../icons";
-import type { Session } from "../../types";
-import { PillButton, Sheet } from "../primitives/primitives";
+import { Sheet } from "../primitives/primitives";
 import {
     dayName,
     googleEnabled,
@@ -21,46 +19,27 @@ import {
     type OlderFile,
 } from "./google-api";
 import { useAllSeen, useFeedback } from "./google-feedback";
-import { confirmClass, type Fixes } from "./GoogleSend";
-import { tapHeld, type GoogleStore } from "./google-store";
-import { ProblemNote } from "./google-ui";
-import { checkProblem, tapProblem } from "./google-words";
+import { tapHeld, type GoogleStore, type OwnTap } from "./google-store";
+import { Confirm, ProblemNote, TextAction, type Fixes } from "./google-ui";
+import { checkProblem } from "./google-words";
+import { saveFile } from "./save-file";
 import { useShareView } from "./share-view";
 
-/** A tap from a confirmation: the window closes once the journal has it, and says why if it hasn't. */
-function useConfirm(store: GoogleStore, tap: () => Parameters<GoogleStore["tap"]>[1], done: () => void) {
-    const [busy, setBusy] = useState(false);
-    const [tried, setTried] = useState(false);
-    const { doc } = store.snapshot();
-    const held = tapHeld(doc);
-    return {
-        busy,
-        /** The request whose outcome isn't known yet. Until it is, the button only sends that one again. */
-        held: held ? doc : undefined,
-        problem: tried || held ? tapProblem(doc) : undefined,
-        async run() {
-            if (busy) return;
-            const { kind, ...rest } = tap();
-            setBusy(true);
-            const sent = await (held ? store.retry("doc") : store.tap("doc", { kind, ...rest }));
-            setBusy(false);
-            setTried(true);
-            if (sent && (!held || doc?.kind === kind)) done();
-        },
-    };
+/** Sends what a window asked about, which closes once the journal has it and says why if it hasn't. */
+async function confirm(tap: OwnTap, request: Parameters<OwnTap["send"]>[0], done: () => void) {
+    const sent = await tap.send(request);
+    if (sent && !sent.refused) done();
 }
 
 export function GoogleAgree({
-    client,
-    account,
     store,
+    tap,
     file,
     review,
     fix,
     close,
 }: {
-    client: MatronJournalClient;
-    account: Session;
+    tap: OwnTap;
     store: GoogleStore;
     file: GoogleFile;
     review: () => void;
@@ -68,80 +47,59 @@ export function GoogleAgree({
     close: () => void;
 }) {
     const [viewOnly, setViewOnly] = useState(true);
-    const feedback = useFeedback(client, account, store, file.file_id);
-    const seen = useAllSeen(feedback, store, review);
+    const feedback = useFeedback(store, file.file_id);
+    const seen = useAllSeen(feedback, store, review, tapHeld(tap.own));
     const version = file.copied_version;
     const { to } = whoHas(file);
-    const confirm = useConfirm(
-        store,
-        () => ({
-            kind: "agree",
-            path: store.path + "/agree",
-            method: "POST",
-            about: { version },
-            body: {
-                file_id: file.file_id,
-                version,
-                review_revision: feedback.state.value?.review_revision,
-                view_only: viewOnly,
+    const send = () =>
+        confirm(
+            tap,
+            {
+                kind: "agree",
+                about: { version },
+                body: {
+                    file_id: file.file_id,
+                    version,
+                    review_revision: feedback.state.value?.review_revision,
+                    view_only: viewOnly,
+                },
             },
-        }),
-        close,
-    );
-    // What was sent stays on screen until its outcome is known.
-    const sent = confirm.held?.kind === "agree" && (confirm.held.body as { view_only: boolean });
-    const problem = confirm.problem ?? checkProblem(seen.code, file.account.company);
+            close,
+        );
     return (
-        <Sheet
-            confirmation
-            className={confirmClass}
+        <Confirm
             title={`Mark v${version} as agreed?`}
-            busy={confirm.busy}
-            onClose={close}
-            footer={
-                <>
-                    <PillButton variant="outline" disabled={confirm.busy} onClick={close}>
-                        Cancel
-                    </PillButton>
-                    <PillButton
-                        disabled={confirm.busy || !(confirm.held || seen.ready)}
-                        onClick={() => void confirm.run()}
-                    >
-                        {confirm.held ? "Retry" : "Mark as agreed"}
-                    </PillButton>
-                </>
-            }
+            action="Mark as agreed"
+            ready={seen.ready}
+            run={send}
+            close={close}
+            tap={tap}
+            store={store}
+            problem={checkProblem(seen.code, file.account.company)}
+            fix={fix}
+            retry={seen.retry}
         >
-            <div className="mn_Google_fields">
-                <p className="mn_SheetText">
-                    Matron keeps a PDF of v{version} and stops updating the Google Doc. Later changes get a new link.
-                </p>
-                <label className="mn_Google_choice">
-                    <input
-                        type="checkbox"
-                        checked={sent ? sent.view_only : viewOnly}
-                        disabled={confirm.busy || !!confirm.held}
-                        onChange={(event) => setViewOnly(event.target.checked)}
-                    />
-                    {file.people.length === 1 ? to : "Everyone"} can only view it from now on
-                </label>
-                {problem ? (
-                    <ProblemNote problem={problem} fix={{ ...fix, retry: confirm.held ? undefined : seen.retry }} />
-                ) : (
-                    !seen.ready && (
-                        <p className="mn_Google_status" role="status">
-                            Checking the Google Doc…
-                        </p>
-                    )
-                )}
-            </div>
-        </Sheet>
+            <p className="mn_SheetText">
+                Matron keeps a PDF of v{version} and stops updating the Google Doc. Later changes get a new link.
+            </p>
+            <label className="mn_Google_choice">
+                <input
+                    type="checkbox"
+                    checked={viewOnly}
+                    // What was sent stays on screen until its outcome is known.
+                    disabled={!!tap.own?.sending || tapHeld(tap.own)}
+                    onChange={(event) => setViewOnly(event.target.checked)}
+                />
+                {file.people.length === 1 ? to : "Everyone"} can only view it from now on
+            </label>
+        </Confirm>
     );
 }
 
 /** Ends access. A new copy starts here too: the current link has to stop first. */
 export function GoogleStop({
     store,
+    tap,
     file,
     copy,
     deleted,
@@ -149,6 +107,7 @@ export function GoogleStop({
     stopped,
 }: {
     store: GoogleStore;
+    tap: OwnTap;
     file: OlderFile;
     copy?: boolean;
     /** The Matron document is gone. */
@@ -158,61 +117,38 @@ export function GoogleStop({
 }) {
     const { to } = whoHas(file);
     const several = file.people.length !== 1;
-    const confirm = useConfirm(
-        store,
-        () => ({ kind: "stop", path: store.path, method: "DELETE", body: { file_id: file.file_id } }),
-        stopped,
-    );
     return (
-        <Sheet
-            confirmation
-            className={confirmClass}
+        <Confirm
             title={copy ? "Start a new copy?" : several ? "Stop sharing?" : `Stop sharing with ${to}?`}
-            busy={confirm.busy}
-            onClose={close}
-            footer={
-                <>
-                    <PillButton variant="outline" disabled={confirm.busy} onClick={close}>
-                        Cancel
-                    </PillButton>
-                    <PillButton
-                        className="mn_PillButton_danger"
-                        disabled={confirm.busy}
-                        onClick={() => void confirm.run()}
-                    >
-                        {confirm.held ? "Retry" : "Stop sharing"}
-                    </PillButton>
-                </>
-            }
+            action="Stop sharing"
+            danger
+            run={() => confirm(tap, { kind: "stop", body: { file_id: file.file_id } }, stopped)}
+            close={close}
+            tap={tap}
+            store={store}
         >
-            <div className="mn_Google_fields">
-                {deleted && <p className="mn_SheetText">This draft was deleted. Stop sharing its Google Doc.</p>}
-                <p className="mn_SheetText">
-                    {copy
-                        ? "A new copy has a new link. Feedback stays on this Google Doc. Stop sharing this one first."
-                        : `${file.people.length ? to : "People with the link"} will lose access to the Google Doc.`}
-                </p>
-                {confirm.problem && <ProblemNote problem={confirm.problem} />}
-            </div>
-        </Sheet>
+            {deleted && <p className="mn_SheetText">This draft was deleted. Stop sharing its Google Doc.</p>}
+            <p className="mn_SheetText">
+                {copy
+                    ? "A new copy has a new link. Feedback stays on this Google Doc. Stop sharing this one first."
+                    : `${file.people.length ? to : "People with the link"} will lose access to the Google Doc.`}
+            </p>
+        </Confirm>
     );
 }
 
 export function GoogleHistory({
-    client,
-    account,
     store,
     title,
     agent,
     close,
 }: {
-    client: MatronJournalClient;
-    account: Session;
     store: GoogleStore;
     title: string;
     agent: string;
     close: () => void;
 }) {
+    const { client, account } = store;
     const { state, refresh } = useShareView<{ versions: GoogleVersion[] }>(client, account, store.path + "/history", {
         enabled: googleEnabled,
         extra: store.concerns,
@@ -224,15 +160,8 @@ export function GoogleHistory({
             // The link needs the sign-in the browser wouldn't send, so it can't be a plain anchor.
             const { body } = await new JournalApi(account.serverUrl, account.token).request(url, { cache: "no-store" });
             if (client.getSnapshot().session !== account) return;
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(new Blob([body], { type: "application/pdf" }));
             // The browser replaces what a file name can't hold.
-            link.download = `${oneLine(title).slice(0, 60)} v${version}.pdf`;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            // Safari consumes the object URL asynchronously.
-            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+            saveFile(new Blob([body], { type: "application/pdf" }), `${oneLine(title).slice(0, 60)} v${version}.pdf`);
             setPdf(undefined);
         } catch {
             setPdf({ url, failed: true });
@@ -265,15 +194,13 @@ export function GoogleHistory({
                                         <small>
                                             <CheckIcon aria-hidden /> {withWhom("Agreed", "with", kept.to)}
                                         </small>
-                                        <button
-                                            type="button"
-                                            className="mn_DocsAction"
+                                        <TextAction
                                             aria-label={`Download the agreed PDF of v${version}`}
                                             disabled={pdf?.url === kept.pdf_url && !pdf.failed}
                                             onClick={() => void save(kept.pdf_url, version)}
                                         >
                                             {pdf?.url !== kept.pdf_url ? "PDF" : pdf.failed ? "Retry PDF" : "Saving…"}
-                                        </button>
+                                        </TextAction>
                                     </span>
                                 ) : (
                                     last && (

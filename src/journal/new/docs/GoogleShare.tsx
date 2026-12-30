@@ -23,7 +23,7 @@ import { GoogleAccess } from "./GoogleAccess";
 import { GoogleOlder } from "./GoogleOlder";
 import { forgetReturn, leaveForGoogle, returnedDoc } from "./google-return";
 import { tapBusy, tapHeld, useGoogleDoc } from "./google-store";
-import { OutLink, ProblemNote, UnknownNote } from "./google-ui";
+import { OutLink, ProblemNote, Status, UnknownNote } from "./google-ui";
 import { checkProblem, progress, tapProblem, unavailable } from "./google-words";
 import { useShareView } from "./share-view";
 
@@ -99,14 +99,19 @@ export default function GoogleShare({
 
     const file = value?.file;
     const current = file && file.state !== "stopped" && !value.new_round ? file : undefined;
-    const usable = (known?.accounts ?? []).map(labelled);
-    // With several, or once the chosen one is gone, only the owner says which company shares it.
-    const named = fields.account ?? ask?.account_id;
-    const from: GoogleAccount | undefined = named
-        ? usable.find((entry) => entry.id === named)
-        : usable.length === 1
-          ? usable[0]
-          : undefined;
+    const usable = (known?.accounts ?? []).filter(({ state }) => state !== "disconnected").map(labelled);
+    // The question names its account and takes no other. Otherwise a single working one is taken; once it is on
+    // screen it is the choice, and only the owner makes another.
+    const ready = usable.filter(({ state }) => state === "connected");
+    const named =
+        current?.account.id ?? ask?.account_id ?? fields.account ?? (ready.length === 1 ? ready[0].id : undefined);
+    const from: GoogleAccount | undefined = usable.find((entry) => entry.id === named);
+    const missing = !current && !!ask?.account_id && !from;
+    const pin = useRef(setForm);
+    pin.current = setForm;
+    useEffect(() => {
+        if (named && !current && !fields.account) pin.current({ ...fields, account: named });
+    }, [named, current, fields]);
     const formats = Object.keys(FORMATS).filter((entry) => value?.formats.includes(entry));
     const format = formats.find((entry) => entry === fields.format) ?? formats[0] ?? "doc";
     const busy = tapBusy(tap);
@@ -124,8 +129,6 @@ export default function GoogleShare({
         const app_id = existing?.app_id ?? app;
         void store.tap("connect", {
             kind: "connect_account",
-            path: "/google/accounts/connect",
-            method: "POST",
             body: { ...(app_id && { app_id }), ...(existing && { account_id: existing.id }) },
         });
     }
@@ -135,8 +138,6 @@ export default function GoogleShare({
         const again = file?.file_id;
         void store.tap("doc", {
             kind: again ? "new_copy" : "create_and_share",
-            path: store.path + (again ? "/copy" : ""),
-            method: "POST",
             body: {
                 version: value.version,
                 ...(again ? { mode: "new", previous_file_id: again } : ask?.ask_id && { ask_id: ask.ask_id }),
@@ -154,8 +155,8 @@ export default function GoogleShare({
         ? "Connecting Google…"
         : connect?.ops[0]?.authorize_url && "Finish signing in with Google.";
     const connectProblem = tapProblem(connect, from?.state === "needs_sign_in" ? from.company : undefined);
-    const problem = tapProblem(tap, (current ?? { account: from }).account?.company);
-    const expired: GoogleAccount | undefined = [current?.account, from].find((a) => a?.state === "needs_sign_in");
+    const problem = tapProblem(tap, (current ?? { account: from }).account?.company, current?.file_id);
+    const expired: GoogleAccount | undefined = [from, current?.account].find((a) => a?.state === "needs_sign_in");
     const failed = (!value && state.failed) || (!known && !current && accounts.state.failed);
     const retry = () => {
         store.refresh();
@@ -164,11 +165,7 @@ export default function GoogleShare({
     const notes = (
         <>
             {connect && <UnknownNote tap={connect} slot="connect" store={store} />}
-            {connectStatus && (
-                <p className="mn_Google_status" role="status">
-                    {connectStatus}
-                </p>
-            )}
+            {connectStatus && <Status>{connectStatus}</Status>}
             {connectProblem && (
                 <ProblemNote
                     problem={connectProblem}
@@ -181,11 +178,7 @@ export default function GoogleShare({
                     dismiss={() => store.dismiss("connect")}
                 />
             )}
-            {busy && (
-                <p className="mn_Google_status" role="status">
-                    {progress(tap, "Google Docs")}
-                </p>
-            )}
+            {busy && <Status>{progress(tap, "Google Docs")}</Status>}
             {tap && <UnknownNote tap={tap} slot="doc" store={store} />}
             {problem && (
                 <ProblemNote
@@ -249,15 +242,17 @@ export default function GoogleShare({
                 </button>
             </>
         );
-    } else if (!usable.length || adding) {
+    } else if (!usable.length || adding || missing) {
         const apps = (known?.apps ?? []).map(labelled);
         const choice = apps.length > 1;
         body = (
             <div className="mn_Google_fields">
                 <p className="mn_DocShare_shareExplanation mn_Google_connect">
-                    {apps.length || !known
-                        ? "Connect a Google account to share a copy from its Drive."
-                        : "Google sharing isn’t set up on this journal yet."}
+                    {!apps.length && known
+                        ? "Google sharing isn’t set up on this journal yet."
+                        : missing
+                          ? "The Google account this question is for isn’t connected any more. Connect it to share."
+                          : "Connect a Google account to share a copy from its Drive."}
                 </p>
                 {choice && (
                     <CompanyChoice apps={apps} chosen={app} choose={chooseApp} disabled={waiting || connecting} />
@@ -269,7 +264,7 @@ export default function GoogleShare({
         );
         actions = (
             <>
-                {adding && cancel("Cancel", () => setAdding(false))}
+                {missing ? cancel("Cancel") : adding && cancel("Cancel", () => setAdding(false))}
                 <PillButton
                     disabled={waiting || connecting || !apps.length || (choice && !app)}
                     onClick={() => signIn()}
@@ -288,11 +283,11 @@ export default function GoogleShare({
                     if (tap?.refused) store.dismiss("doc");
                     setForm({ ...fields, ...next });
                 }}
-                accounts={usable}
+                accounts={ask?.account_id && from ? [from] : usable}
                 account={from}
                 formats={formats}
                 format={format}
-                connectAnother={() => setAdding(true)}
+                connectAnother={ask?.account_id ? undefined : () => setAdding(true)}
                 disabled={busy || held}
             >
                 {notes}

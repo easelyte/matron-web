@@ -73,7 +73,7 @@ it("asks the owner to look, even at an empty batch, before a document typed in d
     await settle();
     expect(h.line()).toBe("Maya typed while v4 was being sentLook at that first");
     await h.click(more);
-    expect((h.button("Mark as agreed") as HTMLButtonElement).disabled).toBe(true);
+    expect((h.button(/^Mark as agreed/) as HTMLButtonElement).disabled).toBe(true);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await settle();
     await h.click("Review");

@@ -8,16 +8,19 @@ import { act, useState, useSyncExternalStore } from "react";
 import { DocSharePicker } from "../deferred-ui";
 import type { Feedback } from "../feedback";
 import { forYouCount } from "../needs-you";
+import { DocsSourceContext, type ChatDocs } from "../new/docs/context";
+import DocsController from "../new/docs/controller";
 import { DOC_GOOGLE_ASK } from "../new/docs/doc-asks";
 import { deletedTitle, start } from "../new/docs/google-cards";
 import { leaveForGoogle, returnedDoc } from "../new/docs/google-return";
 import { FeedbackHost } from "../new/chats/FeedbackHost";
+import type { DocSummary } from "../new/docs/source";
 import { ForYouMount } from "../new/for-you/ForYouMount";
 import { ItemCard } from "../tracker/cards";
 import { ItemDetail } from "../tracker/ItemDetail";
 import { SHARE_DOC, type ClientState, type TrackerItem } from "../types";
 import { googleJournal, type GoogleSample } from "../../../fixtures/design/google-share";
-import { googleHarness, googleTestSetup, type GoogleHarness } from "./docs-google-harness";
+import { googleHarness, googleTestSetup, plain, type GoogleHarness } from "./docs-google-harness";
 
 let h: GoogleHarness;
 beforeEach(() => {
@@ -161,7 +164,7 @@ it("shows the agent's whole question, and who shares it, without saying the docu
     expect(question.textContent!.split("maya@bloom.example")).toHaveLength(2);
     expect(question.className).toContain("mn_FyRow_whole");
     expect(h.sent("GET", /history$/)).toHaveLength(0);
-    expect(question.textContent).toContain("From Studio · Maya can comment");
+    expect(plain(question.textContent)).toContain("From Studio · Maya can comment");
     expect(question.textContent).toContain("Decline");
 });
 
@@ -259,14 +262,133 @@ it("comes back from signing in to the chat it left, and to nothing on an ordinar
     expect(returnedDoc()).toMatchObject({ doc: "doc", op: "op_1" });
 });
 
-it("says Google is connected when this tab no longer knows which document it was", async () => {
-    const select = jest.spyOn(h.client, "selectConversation").mockResolvedValue(undefined);
-    window.history.replaceState(null, "", "/app/?google_return=1");
-    await open({ sent: 2 });
-    await act(async () => h.root.render(<Notices />));
-    expect(select).not.toHaveBeenCalled();
-    expect(window.location.pathname + window.location.search).toBe("/app/");
-    expect(h.text()).toContain("Google is connected. Open the document to share it.");
+describe("back from Google with nothing to open", () => {
+    const connected = "Google is connected. Open the document to share it.";
+    const unsure = "Couldn’t confirm the Google sign-in. Open the document to check.";
+    const back = async (inbox: TrackerItem[] = [], connectedNow = true) => {
+        window.history.replaceState(null, "", "/app/?google_return=1");
+        await open({ sent: 2, connected: connectedNow }, inbox);
+        expect(window.location.pathname + window.location.search).toBe("/app/");
+    };
+    const notice = async () => {
+        await act(async () => h.root.render(<Notices />));
+        return h.text();
+    };
+    const still = () => undefined;
+    const host = { current: null };
+    /** The chat that is opened, over the documents it has. */
+    function Chat({ docs }: { docs: string[] }) {
+        const source = {
+            listDocs: () => documents,
+            getVersion: async () => undefined,
+            subscribe: () => () => undefined,
+            remove: async () => undefined,
+            retry: () => undefined,
+        };
+        const [value] = useState({ source, enabled: true });
+        const [documents] = useState(() => docs.map((id) => ({ id, title: id, version: 2 }) as DocSummary));
+        const [published, publish] = useState<ChatDocs>();
+        return (
+            <DocsSourceContext.Provider value={value}>
+                <DocsController
+                    client={h.client}
+                    conversationId="chat"
+                    account={h.account}
+                    agent="Claude"
+                    closeNeighbours={still}
+                    neighboursOpen={false}
+                    host={host}
+                    publish={publish}
+                />
+                <output>{published?.selected?.id}</output>
+            </DocsSourceContext.Provider>
+        );
+    }
+    const leave = (chat: string | null) => leaveForGoogle("https://accounts.google.com/o", "doc", "op_1", chat);
+    beforeEach(() => void jest.spyOn(h.client, "selectConversation").mockResolvedValue(undefined));
+
+    it("says Google is connected when this tab no longer knows which document it was", async () => {
+        await back();
+        expect(h.client.selectConversation).not.toHaveBeenCalled();
+        expect(await notice()).toContain(connected);
+    });
+
+    it("doesn't say so after a sign-in that was turned down", async () => {
+        await back([], false);
+        const text = await notice();
+        expect(text).toContain(unsure);
+        expect(text).not.toContain("is connected");
+    });
+
+    it.each([
+        ["the document", ["other"], "", connected],
+        ["any document", [], "", connected],
+        ["nothing missing", ["other", "doc"], "doc", undefined],
+    ])("says so in a chat without %s", async (_, docs, selected, words) => {
+        leave("chat");
+        await back();
+        await act(async () => h.root.render(<Chat docs={docs} />));
+        await h.wait(20);
+        expect(document.querySelector("output")!.textContent).toBe(selected);
+        const text = await notice();
+        if (words) expect(text).toContain(words);
+        else expect(text).not.toContain("connected");
+    });
+
+    it("says so when the chat itself is gone", async () => {
+        leave("gone");
+        await back();
+        expect(await notice()).toContain(connected);
+    });
+
+    it("says so when the question is gone, and opens it when it is there", async () => {
+        leave(null);
+        await back([{ ...ask, google_share_ask: { ...ask.google_share_ask!, doc_id: "other" } }]);
+        await h.patch({ connection: "online" });
+        await h.wait(20);
+        expect(h.client.getSnapshot().docShareAsk).toBeUndefined();
+        expect(await notice()).toContain(connected);
+        await h.close();
+        sessionStorage.clear();
+
+        h = googleHarness();
+        const review = jest.spyOn(h.client, "reviewDocShare");
+        leave(null);
+        await back([ask]);
+        await h.patch({ connection: "online" });
+        await h.wait(20);
+        expect(review).toHaveBeenCalledTimes(1);
+        expect(h.client.getSnapshot().docShareAsk).toMatchObject({ doc_id: "doc" });
+        expect(await notice()).not.toContain("connected");
+    });
+});
+
+describe("the account a question names", () => {
+    async function openAsk(accounts: (journal: GoogleHarness["journal"]) => void) {
+        await open({}, [ask]);
+        accounts(h.journal);
+        await h.click(SHARE_DOC);
+        await h.wait(50);
+    }
+
+    it("is the only one offered", async () => {
+        await openAsk(({ state }) => state.accounts.push({ ...state.accounts[0], id: "acct_2", company: "Atelier" }));
+        await h.click("From Studio, hello@studio.example");
+        expect(h.text()).not.toContain("Atelier");
+        expect(h.text()).not.toContain("Connect another account");
+    });
+
+    it.each(["gone", "disconnected"])("is asked for again when it is %s, and no other takes its place", async (how) => {
+        await openAsk(({ state }) => {
+            const other = { ...state.accounts[0], id: "acct_2", company: "Atelier" };
+            state.accounts =
+                how === "gone" ? [other] : [{ ...state.accounts[0], state: "disconnected" as never }, other];
+        });
+        expect(h.dialog()).toContain("The Google account this question is for isn’t connected any more.");
+        expect(h.button("Create and share")).toBeUndefined();
+        await h.click("Connect Google");
+        expect(h.sent("POST", /connect$/)).toHaveLength(1);
+    });
 });
 
 it("is off, and asks for nothing, unless the journal offers it", async () => {

@@ -26,7 +26,6 @@ import { JournalApi } from "../../api";
 import { DocsSourceContext, type ChatDocs } from "./context";
 import * as ui from "./entrances";
 import Panel from "./panel";
-import { returnedDoc } from "./google-return";
 import { JournalDocs } from "./journal";
 import type { DocsSource } from "./source";
 
@@ -146,15 +145,15 @@ export default function DocsController({
     }, [showing, close, cover]);
 
     // Back from Google sign-in: the document the sign-in started from. Its line opens Share.
-    const returned = useRef(false);
+    const back = useSyncExternalStore(client.subscribe, () => client.getSnapshot().googleReturn);
     useEffect(() => {
-        if (!googleEnabled || returned.current || !documents.length) return;
-        returned.current = true;
-        const back = returnedDoc();
-        if (!back || !documents.some((doc) => doc.id === back.doc)) return;
+        if (back?.chat !== conversationId || source.status === "loading") return;
+        const found = documents.some((doc) => doc.id === back.doc);
+        back.done(found);
+        if (!found) return;
         select({ docId: back.doc, source });
         setReading(true);
-    }, [googleEnabled, documents, source]);
+    }, [back, conversationId, documents, source]);
 
     // The app owns the header, timeline and side panel slots. Give them one
     // consistent snapshot before paint without remounting the chat when the chunk arrives.

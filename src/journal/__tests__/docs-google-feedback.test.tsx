@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 import { act } from "react";
-import { googleHarness, googleTestSetup, type GoogleHarness } from "./docs-google-harness";
+import { googleHarness, googleTestSetup, plain, type GoogleHarness } from "./docs-google-harness";
 
 let h: GoogleHarness;
 let screen: { observe: Set<Element>; show: (ids: string[] | "all", showing?: boolean) => Promise<void> };
@@ -145,7 +145,7 @@ it("uses an edit and leaves another, building on the version it just made", asyn
     await h.wait(20);
     h.loseAnswer = /use$/;
     await press(entry("9 March"), "Use it");
-    await press(entry("9 March"), "Use it");
+    await press(entry("9 March"), "Retry");
     const [lost, again] = h.sent("POST", /use$/);
     expect(lost.body).toEqual(again.body);
     expect(lost.body).toMatchObject({ base_version: 4, file_id: "g_1", review_revision: 1 });
@@ -215,7 +215,7 @@ it("shows the exact reply and the account before posting it", async () => {
         reply: { point_id: "posters", text: "Yes. See internal.example" },
     });
     expect(entry("window posters").textContent).toContain("Goes out as: Yes. See ");
-    expect(entry("window posters").textContent).toContain(
+    expect(plain(entry("window posters").textContent)).toContain(
         "Replies appear in Google Docs as Studio (hello@studio.example)",
     );
     await h.click("Send reply");
@@ -258,6 +258,8 @@ it("shows the prepared draft, keeps changes to its reply, and only then sends", 
     expect(second.body).toEqual(first.body);
     await h.click("Edit v5 first");
     expect(h.readings).toEqual([false]);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Message");
 });
 
 it("drops an answer about an older batch", async () => {

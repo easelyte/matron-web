@@ -5,11 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 import { useEffect, useRef, useState } from "react";
-import { PillButton } from "../primitives/primitives";
 import type { GoogleDraft, GoogleFile } from "./google-api";
 import { useGoogleWrite, usePreview } from "./google-feedback";
 import type { GoogleStore } from "./google-store";
-import { ProblemNote } from "./google-ui";
+import { Answer, ProblemNote, TextAction } from "./google-ui";
 import { wordsProblem } from "./google-words";
 
 const MAX = 2048;
@@ -71,19 +70,15 @@ export function ReplyBox({
                 </p>
             )}
             <small>
-                Replies appear in Google Docs as <bdi>{from.company}</bdi> ({from.email})
+                Replies appear in Google Docs as {from.company} (<bdi>{from.email}</bdi>)
             </small>
             {code && <ProblemNote problem={wordsProblem(code, file.account.company)} fix={{ retry }} />}
             <div className="mn_DocShare_actions">
-                <PillButton
-                    variant="outline"
-                    className="mn_PillButton_answer"
+                <Answer
                     disabled={disabled || !preview}
                     onClick={() =>
                         void store.tap("doc", {
                             kind: "reply",
-                            path: store.path + "/reply",
-                            method: "POST",
                             body: {
                                 file_id: file.file_id,
                                 point_id: point,
@@ -94,7 +89,7 @@ export function ReplyBox({
                     }
                 >
                     Send reply
-                </PillButton>
+                </Answer>
             </div>
         </div>
     );
@@ -128,21 +123,22 @@ export function DraftReply({
         }
         known.current = draft;
     }
-    const write = writes.save ?? {};
+    const name = "save" + draft.id;
+    const write = writes[name] ?? {};
     async function save() {
         clearTimeout(timer.current);
-        const sent = typed.current;
-        if (sent === known.current.text) return done(sent);
-        const answer = await run<{ draft: GoogleDraft }>(
-            "save",
-            `${store.path}/drafts/${encodeURIComponent(draft.id)}`,
-            { revision: known.current.revision, text: sent },
+        // Words whose answer was lost go out again as they were, before any newer ones.
+        if (!store.writes.has(name) && typed.current === known.current.text) return done(typed.current);
+        const saving = await run<{ draft: GoogleDraft }>(
+            name,
+            `/drafts/${encodeURIComponent(draft.id)}`,
+            { revision: known.current.revision, text: typed.current },
             "PUT",
         );
-        if (!answer) return;
-        known.current = answer.draft;
-        if (typed.current !== sent) return void save();
-        done(sent);
+        if (!saving) return;
+        known.current = saving.answer.draft;
+        if (typed.current !== (saving.body as { text: string }).text) return void save();
+        done(typed.current);
         saved();
     }
     function done(sent: string) {
@@ -187,9 +183,7 @@ export function DraftReply({
             {write.code && (
                 <small role="alert">
                     {write.code === "changed_since" ? "This reply changed somewhere else." : "Not saved."}{" "}
-                    <button
-                        type="button"
-                        className="mn_DocsAction"
+                    <TextAction
                         onClick={() => {
                             if (write.code !== "changed_since") return void save();
                             typed.current = known.current.text;
@@ -199,7 +193,7 @@ export function DraftReply({
                         }}
                     >
                         {write.code === "changed_since" ? "Show it" : "Retry"}
-                    </button>
+                    </TextAction>
                 </small>
             )}
         </label>

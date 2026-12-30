@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import type { ServerFrame, Session } from "../../types";
@@ -24,11 +24,17 @@ import type { ShareApi } from "./share-api";
 import { ShareRead } from "./share-read";
 import { watchSharing } from "./share-view";
 
+/** What was sent, key included. It is sent again as it was until its outcome is known, whatever the screen says by then. */
+interface Write {
+    /** After the document's own. */
+    path: string;
+    method: "POST" | "PUT";
+    body: object;
+    answer?: Promise<unknown>;
+}
 /** One tap that changes something in Google, from the finger to its confirmed outcome. */
 export interface Tap {
     kind: GoogleKind;
-    path: string;
-    method: "POST" | "PUT" | "DELETE";
     /** Fixed when tapped, request key included, so a retry is the same request. */
     body: object;
     /** What the tap was about, for its status and messages. */
@@ -43,6 +49,15 @@ export interface Tap {
 export type Outcome = "went_through" | "did_not" | "start_again";
 /** Signing in runs beside the document's own changes. */
 export type Slot = "doc" | "connect";
+type Request = Pick<Tap, "kind" | "about"> & { body?: object };
+/** Where each change goes, after the document's own path. */
+const paths: Partial<Record<GoogleKind, string>> = {
+    new_copy: "/copy",
+    set_access: "/access",
+    send_version: "/send",
+    reply: "/reply",
+    agree: "/agree",
+};
 type Snapshot = ReturnType<ShareRead<GoogleDoc>["snapshot"]> & {
     doc?: Tap;
     connect?: Tap;
@@ -85,8 +100,8 @@ function storeFor(client: MatronJournalClient, account: Session, docId: string) 
 export class GoogleStore {
     readonly api: ShareApi;
     readonly path: string;
-    /** Request keys of taps whose answer was lost. */
-    readonly keys = new Map<string, string>();
+    /** Taps that change something here and nothing in Google, by name, until their outcome is known. */
+    readonly writes = new Map<string, Write>();
     /** Replies being written, by point, until they are posted. */
     readonly replies = new Map<string, string>();
     private state: Snapshot = {};
@@ -96,9 +111,9 @@ export class GoogleStore {
     private timer?: ReturnType<typeof setTimeout>;
 
     constructor(
-        private client: MatronJournalClient,
-        private account: Session,
-        private docId: string,
+        readonly client: MatronJournalClient,
+        readonly account: Session,
+        readonly docId: string,
     ) {
         this.api = shareApi(account);
         this.path = googlePath(docId);
@@ -188,15 +203,16 @@ export class GoogleStore {
     };
 
     private read(read: ReturnType<ShareRead<GoogleDoc>["snapshot"]>) {
-        const { value } = read;
+        const { value, stale } = read;
         let { doc } = this.state;
-        if (value) {
+        // A failed read shows the last answer again, which says nothing new about any change.
+        if (value && !stale) {
             // This read began after the outcome arrived, so it shows it.
             if (doc && quiet(doc)) doc = undefined;
             const { op } = value;
             // A change this page didn't make: another device, or before a reload.
-            if (op && !doc?.sending && !doc?.refused?.retry && !doc?.ops.some(({ op_id }) => op_id === op.op_id))
-                doc = { kind: op.kind, path: "", method: "POST", body: {}, sending: false, ops: [op] };
+            if (op && !doc?.sending && !tapHeld(doc) && !doc?.ops.some(({ op_id }) => op_id === op.op_id))
+                doc = { kind: op.kind, body: {}, sending: false, ops: [op] };
         }
         this.state = { doc, connect: this.state.connect };
         this.publish(read);
@@ -207,10 +223,10 @@ export class GoogleStore {
         this.publish({ [slot]: tap });
     }
 
-    /** True once the journal has the request. A second tap while one is running does nothing. */
-    tap = async (slot: Slot, request: Pick<Tap, "kind" | "path" | "method" | "about"> & { body?: object }) => {
+    /** Sends a request once, and gives it back with what came of it. A second one while one is open does nothing. */
+    tap = async (slot: Slot, request: Request) => {
         const current = this.state[slot];
-        if (current?.sending || tapHeld(current) || (tapBusy(current) && slot === "doc")) return false;
+        if (current?.sending || tapHeld(current) || (tapBusy(current) && slot === "doc")) return;
         const tap: Tap = {
             ...request,
             body: { request_id: crypto.randomUUID(), ...request.body },
@@ -223,7 +239,7 @@ export class GoogleStore {
     /** The same request again, after a lost answer. */
     retry = async (slot: Slot) => {
         const tap = this.state[slot];
-        if (!tap?.refused?.retry || tap.sending) return false;
+        if (!tap?.refused?.retry || tap.sending) return;
         return this.send(slot, { ...tap, refused: undefined, sending: true });
     };
 
@@ -231,19 +247,19 @@ export class GoogleStore {
         if (!tapBusy(this.state[slot]) && !tapHeld(this.state[slot])) this.put(slot);
     };
 
-    private async send(slot: Slot, tap: Tap): Promise<boolean> {
+    private async send(slot: Slot, tap: Tap): Promise<Tap | undefined> {
         this.put(slot, tap);
+        let done: Tap;
         try {
-            const { path, method, body } = tap;
-            const answer = await this.api<{ op?: GoogleOp; ops?: GoogleOp[] }>(path, { method, body });
-            if (this.state[slot] !== tap) return false;
-            this.put(slot, { ...tap, sending: false, ops: answer.ops ?? (answer.op ? [answer.op] : []) });
-            this.restart();
-            return true;
+            const { kind, body } = tap;
+            const answer = await this.api<{ op?: GoogleOp; ops?: GoogleOp[] }>(
+                kind === "connect_account" ? "/google/accounts/connect" : this.path + (paths[kind] ?? ""),
+                { method: kind === "stop" ? "DELETE" : kind === "set_access" ? "PUT" : "POST", body },
+            );
+            done = { ...tap, sending: false, ops: answer.ops ?? (answer.op ? [answer.op] : []) };
         } catch (failure) {
-            if (this.state[slot] !== tap) return false;
             const email = failure instanceof JournalApiError ? failure.body?.email : undefined;
-            this.put(slot, {
+            done = {
                 ...tap,
                 sending: false,
                 refused: {
@@ -251,28 +267,55 @@ export class GoogleStore {
                     email: typeof email === "string" ? email : undefined,
                     retry: mayRetry(failure),
                 },
-            });
-            if (!mayRetry(failure)) this.restart();
-            return false;
+            };
         }
+        if (this.state[slot] !== tap) return;
+        this.put(slot, done);
+        if (!done.refused?.retry) this.restart();
+        return done;
     }
 
-    resolve = async (slot: Slot, outcome: Outcome) => {
+    /**
+     * A write named after what it changes. While the outcome of the last one by that name is unknown,
+     * that one goes out again and the new request waits: the answer comes with the body it was for.
+     */
+    write = async <T>(name: string, request?: Omit<Write, "answer">) => {
+        const write: Write | undefined =
+            this.writes.get(name) ??
+            (request && { ...request, body: { mutation_key: crypto.randomUUID(), ...request.body } });
+        if (!write) return;
+        this.writes.set(name, write);
+        const forget = () => this.writes.get(name) === write && this.writes.delete(name);
+        try {
+            const { path, method, body } = write;
+            const answer = await (write.answer ??= this.api(this.path + path, { method, body }));
+            forget();
+            return { answer: answer as T, body };
+        } catch (failure) {
+            write.answer = undefined;
+            if (!mayRetry(failure)) forget();
+            throw failure;
+        }
+    };
+
+    /** The owner's answer, kept as given: without one, the last goes out again. */
+    resolve = async (slot: Slot, outcome?: Outcome) => {
         const tap = this.state[slot];
         const op = unknownOp(tap);
         if (!tap || !op || (tap.resolving && !tap.resolving.failed)) return;
-        const body =
-            tap.resolving?.body.outcome === outcome ? tap.resolving.body : { request_id: crypto.randomUUID(), outcome };
-        const next: Tap = { ...tap, resolving: { body } };
-        this.put(slot, next);
+        const body = tap.resolving?.body ?? (outcome && { request_id: crypto.randomUUID(), outcome });
+        if (!body) return;
+        this.put(slot, { ...tap, resolving: { body } });
+        // Polling goes on meanwhile, and may already have seen how it ended.
+        const open = () => this.state[slot]?.resolving?.body === body;
         try {
             await this.api(`/google/ops/${encodeURIComponent(op.op_id)}/resolve`, { method: "POST", body });
         } catch (failure) {
-            if (this.state[slot] !== next) return;
-            if (mayRetry(failure)) return this.put(slot, { ...next, resolving: { body, failed: true } });
+            if (!open()) return;
+            if (mayRetry(failure)) return this.put(slot, { ...this.state[slot]!, resolving: { body, failed: true } });
         }
         // Settled here, or refused because Google's answer came first: the next read says which.
-        if (this.state[slot] === next) this.put(slot);
+        if (open()) this.put(slot);
         this.restart();
     };
 
@@ -299,7 +342,9 @@ export class GoogleStore {
             const current = this.state[slot];
             if (!current?.ops.includes(op)) return;
             const ops = current.ops.map((entry) => (entry === op ? next : entry));
-            this.put(slot, { ...current, ops });
+            // Ended by the owner's answer, here or on another device: nothing is left to say.
+            const told = !running(next) && next.error?.code === "outcome_unknown";
+            this.put(slot, told ? undefined : { ...current, ops });
             if (running(next)) return;
             if (next.kind === "reply" && next.state === "succeeded" && "point_id" in current.body)
                 this.replies.delete(current.body.point_id as string);
@@ -325,7 +370,7 @@ export class GoogleStore {
             result: null,
             authorize_url: null,
         };
-        this.put("connect", { kind: op.kind, path: "", method: "POST", body: {}, sending: false, ops: [op] });
+        this.put("connect", { kind: op.kind, body: {}, sending: false, ops: [op] });
         this.poll();
     };
 }
@@ -335,3 +380,22 @@ export function useGoogleDoc(client: MatronJournalClient, account: Session, docI
     const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store]);
     return { store, state: useSyncExternalStore(subscribe, store.snapshot) };
 }
+
+/** The one change a window sent, by its request key. Whatever else is open is not its to send again or to act on. */
+export function useOwnTap(store: GoogleStore) {
+    const [id, setId] = useState<string>();
+    const { doc } = store.snapshot();
+    const own = id && (doc?.body as { request_id?: string })?.request_id === id ? doc : undefined;
+    return {
+        own,
+        other: !own && (tapBusy(doc) || tapHeld(doc)) ? doc : undefined,
+        send: (request: Request) => {
+            // Only this same request leaves while its outcome is unknown.
+            if (tapHeld(own)) return store.retry("doc");
+            const request_id = crypto.randomUUID();
+            setId(request_id);
+            return store.tap("doc", { ...request, body: { request_id, ...request.body } });
+        },
+    };
+}
+export type OwnTap = ReturnType<typeof useOwnTap>;

@@ -18,6 +18,8 @@ type Options = NonNullable<Parameters<JournalApi["request"]>[1]>;
 type Answer = { status: number; body: unknown };
 
 const title = "Spring launch proposal";
+/** Words as they read, without the marks that keep a name from outside in its place. */
+export const plain = (text?: string | null) => (text ?? "").replace(/[\u2068\u2069]/g, "");
 
 /** The document panel over a journal that shares as a Google Doc. */
 export function googleHarness() {
@@ -78,6 +80,7 @@ export function googleHarness() {
                 bytes: 5,
             };
             const state = client.getSnapshot();
+            const host = { current: container };
             const docs: ChatDocs = {
                 ui,
                 Panel: DocsPanel,
@@ -101,7 +104,14 @@ export function googleHarness() {
                 close() {},
                 open() {},
             };
-            await act(async () => root.render(<DocsPanel docs={docs} narrow />));
+            await act(async () =>
+                root.render(
+                    <>
+                        <textarea className="mj_ComposerInput_input" aria-label="Message" />
+                        <DocsPanel docs={docs} narrow host={host} />
+                    </>,
+                ),
+            );
             await h.wait(20);
         },
         wait: (ms = 0) =>
@@ -115,7 +125,7 @@ export function googleHarness() {
         },
         button: (name: string | RegExp) =>
             [...document.querySelectorAll<HTMLButtonElement>("button, a[href]")].find((entry) => {
-                const label = entry.getAttribute("aria-label") ?? entry.textContent?.trim() ?? "";
+                const label = plain(entry.getAttribute("aria-label") ?? entry.textContent).trim();
                 return typeof name === "string" ? label === name : name.test(label);
             }),
         async click(name: string | RegExp) {
@@ -147,8 +157,8 @@ export function googleHarness() {
                 target.dispatchEvent(new Event("input", { bubbles: true }));
             });
         },
-        text: () => document.body.textContent ?? "",
-        dialog: () => document.querySelector("[role=dialog]")?.textContent ?? "",
+        text: () => plain(document.body.textContent),
+        dialog: () => plain(document.querySelector("[role=dialog]")?.textContent),
         line: () => document.querySelector(".mn_Google_row [role=status]")?.textContent ?? undefined,
         /** The bodies sent to one address. */
         sent: (method: string, path: RegExp) =>

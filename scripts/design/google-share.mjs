@@ -59,8 +59,18 @@ const fill = async (page) => {
 const share = async (page) => {
     await fill(page);
     await button(dialog(page), "Create and share").click();
-    await expect(dialog(page)).toContainText("Google Doc from Studio", { timeout: 15_000 });
+    await expect(dialog(page)).toContainText(/Google Doc from .?Studio/u, { timeout: 15_000 });
 };
+/** From here on, writes to an address that ends like this get no answer. */
+const lose = (page, end) =>
+    page.evaluate((end) => {
+        const { fetch } = window;
+        window.fetch = async (input, init) => {
+            if ((init?.method ?? "GET") !== "GET" && String(input).endsWith(end))
+                throw new TypeError("Failed to fetch");
+            return fetch(input, init);
+        };
+    }, end);
 const review = (page) =>
     line(page)
         .getByRole("button", { name: /^(Review|Send v5)$/ })
@@ -118,8 +128,22 @@ const shots = {
         "ask",
         async (page) => {
             const ask = page.getByRole("listitem").filter({ hasText: "as a Google Doc?" });
-            await expect(ask).toContainText("From Studio · Maya can comment");
+            await expect(ask).toContainText(/From .?Studio.? · Maya can comment/u);
             await expect(button(ask, "Decline")).toBeVisible();
+        },
+    ],
+    // The account the question names was disconnected. Another one doesn't take its place.
+    "ask-gone": [
+        "ask",
+        async (page) => {
+            await page.evaluate(() => {
+                const { accounts } = window.googleFixture.state;
+                accounts.push({ ...accounts[0], id: "acct_2", company: "Personal", email: "alex@example.com" });
+                accounts[0].state = "disconnected";
+            });
+            const ask = page.getByRole("listitem").filter({ hasText: "as a Google Doc?" });
+            await button(ask, "Share…").click();
+            await expect(dialog(page)).toContainText("isn’t connected any more");
         },
     ],
     card: ["card", (page) => expect(page.getByText("New feedback on Spring launch proposal")).toBeVisible()],
@@ -135,7 +159,7 @@ const shots = {
             await expect(page.getByRole("menuitem", { name: "Stop sharing" })).toBeVisible();
         },
     ],
-    // Everything has been looked at, and an edit is still open.
+    // Everything has been looked at, and an edit keeps the Google Doc from being the draft.
     "menu-seen": [
         "v-feedback",
         async (page) => {
@@ -148,7 +172,8 @@ const shots = {
             await says("Maya has v2")(page);
             await button(line(page), "More Google sharing options").click();
             await expect(page.getByRole("menuitem", { name: "See feedback" })).toBeVisible();
-            await expect(page.getByText("Use or leave the edits first.")).toBeVisible();
+            await expect(page.getByRole("menuitem", { name: "Send v2 again" })).toBeVisible();
+            await expect(page.getByText("The Google Doc isn’t the same as v2. Send it first.")).toBeVisible();
         },
     ],
     review: [
@@ -157,6 +182,15 @@ const shots = {
             await review(page);
             await expect(button(feedback(page), "Ask agent to work these in")).toBeVisible();
             await expect(feedback(page).getByText("in Google Docs", { exact: false })).toHaveCount(3);
+        },
+    ],
+    "review-lost": [
+        "v-both",
+        async (page) => {
+            await review(page);
+            await lose(page, "/use");
+            await button(feedback(page), "Use it").first().click();
+            await expect(feedback(page)).toContainText("No answer yet to “Use it”.");
         },
     ],
     "review-draft": [
@@ -171,6 +205,16 @@ const shots = {
         async (page) => {
             await button(line(page), "Send v4").click();
             await expect(button(dialog(page), "Send v4")).toBeEnabled();
+        },
+    ],
+    // No answer: the window keeps what was sent, and only that can go out again.
+    "send-lost": [
+        "v-ahead",
+        async (page) => {
+            await shots.send[1](page);
+            await lose(page, "/send");
+            await button(dialog(page), "Send v4").click();
+            await expect(button(dialog(page), "Retry")).toBeEnabled();
         },
     ],
     "send-draft": [

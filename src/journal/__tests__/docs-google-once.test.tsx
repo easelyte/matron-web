@@ -195,23 +195,34 @@ describe("a tap whose answer was lost", () => {
         expect(inDialog("Retry")).toBeUndefined();
     });
 
-    it("keeps a lost send on the line, and sends that one again", async () => {
+    it("keeps a lost send in its window, and on the line once that is closed", async () => {
         await h.open({ version: 4, sent: 2 });
         await h.click("Send v4");
         await settle();
-        h.loseAnswer = /google\/send$/;
+        await h.type('textarea[aria-label="Note to Maya"]', "Hello");
+        await h.wait(430);
+        const lose = () => (h.loseAnswer = /google\/send$/);
+        lose();
         await press("Send v4");
-        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(inDialog("Send v4")).toBeUndefined();
+        expect(document.querySelector<HTMLTextAreaElement>("[role=dialog] textarea")!.disabled).toBe(true);
+        lose();
+        await press("Retry");
+        expect(inDialog("Retry")!.disabled).toBe(false);
+        await press("Cancel");
         expect(h.button("Dismiss")).toBeUndefined();
         expect((h.button("Send v4") as HTMLButtonElement).disabled).toBe(true);
         await h.click(more);
         expect((h.button("Stop sharing") as HTMLButtonElement).disabled).toBe(true);
-        expect((h.button("Mark as agreed") as HTMLButtonElement).disabled).toBe(true);
+        expect((h.button(/^Mark as agreed/) as HTMLButtonElement).disabled).toBe(true);
         await h.click("Retry");
-        const [first, second] = h.sent("POST", /google\/send$/);
+        const [first, second, third] = h.sent("POST", /google\/send$/);
+        expect(first.body).toMatchObject({ note: "Hello", version: 4 });
         expect(second.body).toEqual(first.body);
+        expect(third.body).toEqual(first.body);
         await h.finish();
-        expect(h.line()).toBe("Maya has v4");
+        await h.wait(1100);
+        expect(h.journal.state.file!.copied_version).toBe(4);
     });
 
     it("stops with the same request, though the document has changed since", async () => {

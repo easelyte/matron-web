@@ -307,6 +307,7 @@ export default function DocsPanel({
                     client={docs.googleClient}
                     docs={docs}
                     summary={selected}
+                    host={host}
                     shareSlot={docs.shareClient ? null : shareSlot}
                     onHistory={setHistory}
                 />

@@ -16,3 +16,8 @@ export function personName(email: string) {
 
 /** A name from outside, on one line whatever is in it. */
 export const oneLine = (name: string) => cleanPeopleChatText(name).replace(/\s+/g, " ").trim();
+
+/** The same, inside a sentence: letters that read the other way can't move the words around it. */
+export const isolated = (name: string) => `\u2068${oneLine(name)}\u2069`;
+/** The letter that stands for a name. */
+export const initial = (name: string) => Array.from(oneLine(name))[0]?.toLocaleUpperCase();

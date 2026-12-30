@@ -105,6 +105,8 @@ export function googleJournal(sample: GoogleSample) {
         moved: false,
         checkedAt: at(1),
         removed: [] as object[],
+        /** An older journal, which says neither what is unseen nor why a version can't be agreed. */
+        plain: false,
         changes: undefined as string[] | undefined,
         ops: new Map<string, { op: GoogleOp; apply: () => void }>(),
         requests: new Map<string, unknown>(),
@@ -207,11 +209,20 @@ export function googleJournal(sample: GoogleSample) {
 
     const changed = () => sample.changed?.();
     const live = () => s.points.filter(({ state }) => state === "new" || state === "seen");
-    const counts = () => ({
-        comments: live().filter(({ kind }) => kind === "comment").length,
-        suggestions: live().filter(({ kind }) => kind === "suggestion").length,
-        edits: live().filter(({ kind }) => kind === "edit").length,
+    const counts = (points = live()) => ({
+        comments: points.filter(({ kind }) => kind === "comment").length,
+        suggestions: points.filter(({ kind }) => kind === "suggestion").length,
+        edits: points.filter(({ kind }) => kind === "edit").length,
     });
+    /** Why the version they have can't be agreed yet, the feedback nobody looked at apart. */
+    const blocked = () => {
+        if (s.file?.state !== "active") return null;
+        if (s.checkError === "feedback_too_large") return s.checkError;
+        if (s.moved) return "send_again_first";
+        // An edit stays in the Google Doc until the next send, whatever the owner made of it.
+        if (s.file.copied_version !== s.version || s.points.some(({ kind }) => kind === "edit")) return "changed_since";
+        return s.points.some(({ kind }) => kind === "suggestion") ? "suggestions_pending" : null;
+    };
     const pending = () => [...s.ops.values()].find(({ op }) => op.state === "queued" || op.state === "claimed");
     function enqueue(kind: GoogleKind, apply: () => Partial<NonNullable<GoogleOp["result"]>> | void, after?: string) {
         const op: GoogleOp = {
@@ -230,6 +241,8 @@ export function googleJournal(sample: GoogleSample) {
                 const result = apply() ?? {};
                 entry.op = {
                     ...entry.op,
+                    // A new Google Doc is known by its id once it is made.
+                    file_id: kind === "create_and_share" || kind === "new_copy" ? s.file!.file_id : entry.op.file_id,
                     state: "succeeded",
                     result: {
                         published: null,
@@ -323,6 +336,10 @@ export function googleJournal(sample: GoogleSample) {
                 review_revision: s.file && s.revision,
                 shown_revision: s.file && s.shown,
                 counts: counts(),
+                ...(!s.plain && {
+                    unseen: counts(s.points.filter(({ state }) => state === "new")),
+                    agree_blocked: blocked(),
+                }),
                 checked_at: s.file && s.checkedAt,
                 check_error: s.checkError,
                 changed_while_sending: s.moved,
@@ -435,7 +452,8 @@ export function googleJournal(sample: GoogleSample) {
             };
         if (rest === "/agree") {
             seenAll();
-            if (s.moved) refuse(409, "send_again_first");
+            const code = blocked();
+            if (code) refuse(409, code);
             return {
                 op: enqueue("agree", () => {
                     s.file = { ...s.file!, state: "agreed", agreed_version: s.file!.copied_version };
@@ -537,7 +555,7 @@ export function googleJournal(sample: GoogleSample) {
         answer(method: string, address: string, body: object = {}): { status: number; body: unknown } | undefined {
             const { pathname, searchParams } = new URL(address, "https://journal.example");
             const sent = body as Body;
-            const key = sent.request_id as string | undefined;
+            const key = (sent.request_id ?? sent.mutation_key) as string | undefined;
             const google = pathname.startsWith("/google/") || /^\/docs\/([^/]+\/google|google-)/.test(pathname);
             if (!google) return undefined;
             s.log.push({ method, path: pathname, body: sent });

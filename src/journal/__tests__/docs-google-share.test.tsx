@@ -284,6 +284,61 @@ describe("which company shares it", () => {
         expect(h.dialog()).toContain("maya@bloom.example");
     });
 
+    it("stays the one that was on screen, when another takes its place in the list", async () => {
+        await h.open();
+        await openShare();
+        await fill();
+        expect(h.button("From Studio, hello@studio.example")).toBeDefined();
+        const [studio] = h.journal.state.accounts;
+        h.journal.state.accounts = [{ ...studio, id: "acct_2", company: "Atelier" }];
+        await h.frame({ kind: "docs_google", op: "refresh" });
+        await h.wait(20);
+        expect(h.button(pick)).toBeDefined();
+        expect(create().disabled).toBe(true);
+    });
+
+    it("is never one that has to sign in again, unless the owner says so", async () => {
+        await h.open();
+        const [studio] = h.journal.state.accounts;
+        h.journal.state.accounts = [
+            { ...studio, state: "needs_sign_in" },
+            { ...studio, id: "acct_2", company: "Atelier" },
+        ];
+        await openShare();
+        expect(h.button("From Atelier, hello@studio.example")).toBeDefined();
+        h.journal.state.accounts = [{ ...studio, state: "needs_sign_in" }];
+        await h.frame({ kind: "docs_google", op: "refresh" });
+        await h.wait(20);
+        expect(h.button(pick)).toBeDefined();
+        await h.click(pick);
+        await h.click("Studio · hello@studio.example");
+        expect(h.dialog()).toContain("Google sign-in expired. Reconnect Studio.");
+    });
+
+    it("keeps its name in its place in every sentence and menu", async () => {
+        await h.open();
+        const [studio] = h.journal.state.accounts;
+        // Letters that read from right to left turn the words around them unless they are kept apart.
+        const company = "סטודיו";
+        h.journal.state.accounts = [
+            { ...studio, company, state: "needs_sign_in" },
+            { ...studio, id: "acct_2", company },
+        ];
+        await openShare();
+        await h.click(new RegExp(`^From ${company}`));
+        const loose = new RegExp(`(?<!\\u2068)${company}|${company}(?!\\u2069)`);
+        const words = () => [
+            document.body.textContent!,
+            ...[...document.querySelectorAll("[aria-label]")].map((entry) => entry.getAttribute("aria-label")!),
+        ];
+        expect(words().join()).toContain(company);
+        expect(words().filter((text) => loose.test(text))).toEqual([]);
+        await h.click(new RegExp(`^${company} · `));
+        expect(h.dialog()).toContain(`Reconnect ${company}.`);
+        expect(words().filter((text) => loose.test(text))).toEqual([]);
+        expect(document.querySelector(".mn_ShareAvatar")!.textContent).toBe("ס");
+    });
+
     it("can't change the words around its name with hidden characters", async () => {
         await h.open();
         Object.assign(h.journal.state.accounts[0], {

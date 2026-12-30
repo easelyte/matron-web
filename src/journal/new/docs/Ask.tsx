@@ -14,6 +14,7 @@ import { addQuote } from "../../quote-lists";
 import { MAX_QUOTES, quoteDraftKey } from "../../quote-reply";
 import { SelectionChip } from "../../SelectionChip";
 import { ChatBubbleIcon } from "../shell/rail-icons";
+import { composer } from "./composer";
 import type { ChatDocs } from "./context";
 import { documentQuote } from "./document";
 import type { DocVersion } from "./source";
@@ -24,10 +25,6 @@ export function AskSparkle() {
             <path d="M12 3a9 9 0 0 0 9 9 9 9 0 0 0-9 9 9 9 0 0 0-9-9 9 9 0 0 0 9-9Z" />
         </Icon>
     );
-}
-
-export function composer(host?: RefObject<HTMLElement | null>) {
-    return host?.current?.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input:enabled:not([readonly])");
 }
 
 function passageIn(body: HTMLElement | null) {

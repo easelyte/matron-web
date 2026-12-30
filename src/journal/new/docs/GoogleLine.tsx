@@ -5,27 +5,29 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal, flushSync } from "react-dom";
 import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
 import { KebabIcon } from "../../icons";
+import { composer } from "./composer";
 import type { ChatDocs } from "./context";
-import { openGoogle, whoHas, type GoogleDoc } from "./google-api";
+import { openGoogle, whoHas, type GoogleDoc, type GoogleFile } from "./google-api";
 import { returnedDoc } from "./google-return";
 import { tapBusy, tapHeld, useGoogleDoc } from "./google-store";
 import { useGoogleWrite } from "./google-feedback";
-import { CopyButton, MenuButton, Name, ProblemNote, UnknownNote } from "./google-ui";
-import { checkProblem, movedText, problemFor, progress, tapProblem } from "./google-words";
-import { GoogleDialogs, type Dialog } from "./GoogleDialogs";
+import { CopyButton, MenuButton, Name, ProblemNote, TextAction, UnknownNote } from "./google-ui";
+import { agreeBlocked, checkProblem, movedText, problemFor, progress, tapProblem } from "./google-words";
+import { fixes, GoogleDialogs, type Dialog } from "./GoogleDialogs";
 import { GoogleHistory } from "./GoogleVersions";
 import type { DocSummary } from "./source";
 
 const count = (amount: number, word: string) => (amount ? [`${amount} ${word}${amount === 1 ? "" : "s"}`] : []);
 const counted = ({ comments, suggestions, edits }: GoogleDoc["counts"]) =>
     [...count(comments, "comment"), ...count(suggestions, "suggestion"), ...count(edits, "edit")].join(", ");
-/** What the client said that the owner hasn't been through yet. Seen points stay in Review. */
-const outstanding = (value: GoogleDoc) => (value.shown_revision === value.review_revision ? "" : counted(value.counts));
+/** What the client said that the owner hasn't been shown yet. Older journals only say whether all of it was. */
+const outstanding = ({ unseen, counts, shown_revision, review_revision }: GoogleDoc) =>
+    unseen ? counted(unseen) : shown_revision === review_revision ? "" : counted(counts);
 /** Sending has to wait for these; anything else is checked again when Send opens. */
 const blocked = ["feedback_too_large", "file_deleted", "access_removed", "unsafe_update"];
 
@@ -48,12 +50,14 @@ export default function GoogleLine({
     client,
     docs,
     summary,
+    host,
     shareSlot,
     onHistory,
 }: {
     client: MatronJournalClient;
     docs: ChatDocs;
     summary: DocSummary;
+    host?: RefObject<HTMLElement | null>;
     shareSlot: HTMLElement | null;
     onHistory: (history?: { open: () => void }) => void;
 }) {
@@ -79,10 +83,13 @@ export default function GoogleLine({
         setMoved(false);
         setDialog(next);
     };
-    /** Opens the draft, where the owner and the agent work on it. */
+    /** To the chat's message box, where the owner and the agent work on the draft. */
     const edit = () => {
-        show();
-        docs.setReading(false);
+        flushSync(() => {
+            show();
+            docs.setReading(false);
+        });
+        composer(host)?.focus();
     };
     const slow = useSlow(!value && !state.failed);
     const busy = tapBusy(tap) || !!state.behind;
@@ -106,16 +113,24 @@ export default function GoogleLine({
             </button>
         );
     }
-    async function newDraft() {
-        if (!current) return;
-        const started = await run("draft", store.path + "/new-draft", {
-            file_id: current.file_id,
-            base_version: head,
-        });
+    async function newDraft(file?: GoogleFile) {
+        const started = await run("draft", file && "/new-draft", file && { file_id: file.file_id, base_version: head });
         if (!started) return;
         store.restart();
         edit();
     }
+    // Its answer was lost, and the document says it went through.
+    const begun = !!value?.new_round && !state.stale && !!writes.draft?.retry;
+    const complete = useRef(edit);
+    complete.current = edit;
+    useEffect(() => {
+        if (!begun) return;
+        store.writes.delete("draft");
+        clear("draft");
+        // React is still finishing the render that showed it.
+        queueMicrotask(() => complete.current());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [begun, store]);
 
     let status: ReactNode, next: ReactNode;
     if (current && value) {
@@ -131,7 +146,7 @@ export default function GoogleLine({
         );
         if (current.state === "agreed") {
             status = `Agreed at v${current.agreed_version ?? has} · PDF saved`;
-            next = button("Start a new draft", () => void newDraft());
+            next = button("Start a new draft", () => void newDraft(current));
         } else if (value.changed_while_sending) {
             const look = value.shown_revision !== value.review_revision;
             status = (
@@ -176,11 +191,16 @@ export default function GoogleLine({
     }
     const old = current?.state === "active" && (value?.check_error || state.stale) && value?.checked_at;
     // Agreeing fixes the words both sides have, so nothing may still be open in Google.
-    const unsettled = value?.counts.suggestions
-        ? "Accept or reject the suggestions in Google Docs first."
-        : value?.counts.edits
-          ? "Use or leave the edits first."
-          : undefined;
+    const blockedBy = value?.agree_blocked;
+    const unsettled = blockedBy
+        ? agreeBlocked(blockedBy, head)
+        : blockedBy === null
+          ? undefined
+          : value?.counts.suggestions
+            ? agreeBlocked("suggestions_pending", head)
+            : value?.counts.edits
+              ? "Use or leave the edits first."
+              : undefined;
     const canAgree =
         !!value &&
         current?.copied_version === head &&
@@ -194,7 +214,7 @@ export default function GoogleLine({
     const active = current?.state === "active";
 
     const problem =
-        tapProblem(tap, company) ??
+        tapProblem(tap, company, current?.file_id) ??
         (writes.draft?.code
             ? { ...problemFor(writes.draft.code, company), ...(writes.draft.retry && { fix: "retry" as const }) }
             : undefined) ??
@@ -206,31 +226,18 @@ export default function GoogleLine({
         (!value && state.failed
             ? { text: "Couldn’t check Google sharing. Try again.", fix: "retry" as const }
             : undefined);
-    const fromTap = !!tapProblem(tap, company);
-    const fixes = {
-        reconnect: () => show("access"),
-        connect: () => show("access"),
-        access: () => show("access"),
-        review: () => show("review"),
-        stop: () => show("stop"),
-        copy: () => show("copy"),
-        retry: () => {
-            if (fromTap) void store.retry("doc");
-            else if (writes.draft?.code) void newDraft();
-            else store.refresh();
-        },
+    const fromTap = !!tapProblem(tap, company, current?.file_id);
+    const retry = () => {
+        if (fromTap) void store.retry("doc");
+        else if (writes.draft?.code) void newDraft();
+        else store.refresh();
     };
     const notes = problem || parked || moved;
     return (
         <>
             {shareSlot &&
                 value &&
-                createPortal(
-                    <button type="button" className="mn_DocsAction" onClick={() => show("share")}>
-                        Share
-                    </button>,
-                    shareSlot,
-                )}
+                createPortal(<TextAction onClick={() => show("share")}>Share</TextAction>, shareSlot)}
             {(current || running) && (
                 <div className="mn_DocShare_bar mn_Google_row">
                     <span role="status">
@@ -247,6 +254,15 @@ export default function GoogleLine({
                                     { label: "Open in Google Docs", onSelect: () => openGoogle(current.link) },
                                     ...(value && (value.review_revision || counted(value.counts))
                                         ? [{ label: "See feedback", onSelect: () => show("review") }]
+                                        : []),
+                                    ...(active && blockedBy === "changed_since" && current.copied_version === head
+                                        ? [
+                                              {
+                                                  label: `Send v${head} again`,
+                                                  disabled: busy || parked,
+                                                  onSelect: () => show("send"),
+                                              },
+                                          ]
                                         : []),
                                     ...(active
                                         ? [
@@ -281,7 +297,7 @@ export default function GoogleLine({
                     {problem && (
                         <ProblemNote
                             problem={problem}
-                            fix={fixes}
+                            fix={{ ...fixes(show), retry }}
                             dismiss={
                                 fromTap
                                     ? () => store.dismiss("doc")
@@ -294,10 +310,7 @@ export default function GoogleLine({
                 </div>
             )}
             <GoogleDialogs
-                client={client}
-                account={docs.account}
                 store={store}
-                docId={summary.id}
                 title={summary.title}
                 version={head}
                 file={current}
@@ -308,15 +321,12 @@ export default function GoogleLine({
                     setDialog(undefined);
                     setMoved(true);
                 }}
-                fix={fixes}
                 edit={edit}
                 // The panel over the chat isn't a dialog, so nothing else hands the keyboard back.
                 reviewClosed={() => (action.current ?? more.current?.querySelector("button"))?.focus()}
             />
             {history && (
                 <GoogleHistory
-                    client={client}
-                    account={docs.account}
                     store={store}
                     title={summary.title}
                     agent={docs.agent}

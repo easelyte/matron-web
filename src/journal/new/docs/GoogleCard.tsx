@@ -34,7 +34,6 @@ export default function GoogleCard({
     const { value } = state;
     const file = value?.file;
     const show = (next?: Dialog) => (next ? setDialog(next) : close());
-    const fix = (next: Dialog) => () => setDialog(next);
     const done = () => {
         close();
         void client.loadInbox();
@@ -44,8 +43,8 @@ export default function GoogleCard({
         value?.version === null && [file, ...(value.older_files ?? [])].find((f) => f && f.state !== "stopped");
     if (left && !moved)
         return (
-            <Frozen store={store} file={left} version={0} moved={() => setMoved(true)}>
-                {(file) => <GoogleStop store={store} file={file} deleted close={close} stopped={done} />}
+            <Frozen store={store} file={left} moved={() => setMoved(true)}>
+                {(file, tap) => <GoogleStop store={store} tap={tap} file={file} deleted close={close} stopped={done} />}
             </Frozen>
         );
     if (moved || !value || value.version === null || !file || file.state === "stopped") {
@@ -71,24 +70,13 @@ export default function GoogleCard({
     }
     return (
         <GoogleDialogs
-            client={client}
-            account={account}
             store={store}
-            docId={docId}
             title={title}
             version={value.version}
             file={file}
             dialog={dialog}
             show={show}
             moved={() => setMoved(true)}
-            fix={{
-                reconnect: fix("access"),
-                connect: fix("access"),
-                access: fix("access"),
-                review: fix("review"),
-                stop: fix("stop"),
-                copy: fix("copy"),
-            }}
         />
     );
 }

@@ -8,7 +8,16 @@ Please see LICENSE files in the repository root for full details.
 import { useState } from "react";
 import { LinkIcon } from "../../icons";
 import { PillButton } from "../primitives/primitives";
-import { googleLink, oneLine, roles, shortLink, validEmail, type GoogleFile, type GoogleRole } from "./google-api";
+import {
+    accessKey,
+    googleLink,
+    oneLine,
+    roles,
+    shortLink,
+    validEmail,
+    type GoogleFile,
+    type GoogleRole,
+} from "./google-api";
 import { AccessChoice, type Access } from "./GoogleForm";
 import type { GoogleStore, Tap } from "./google-store";
 import { CopyButton, ProblemNote, RoleMenu } from "./google-ui";
@@ -31,16 +40,16 @@ export function GoogleAccess({
     const { people, anyone } = file;
     const fixed = file.state !== "active";
     const typed = email.trim().toLowerCase();
-    const missed = missedPeople(tap).filter(({ email }) => !people.some((person) => person.email === email));
-    const target = JSON.stringify([file.file_id, people, anyone]);
+    const missed = missedPeople(tap, file.file_id).filter(
+        ({ email }) => !people.some((person) => person.email === email),
+    );
+    const target = accessKey(file);
     const [moved, setMoved] = useState(false);
     const outside = (file.external_access ?? []).flatMap(({ email }) => email ?? []);
     const save = (access: Partial<Access>, added?: string) => {
         setMoved(false);
         return store.tap("doc", {
             kind: "set_access",
-            path: store.path + "/access",
-            method: "PUT",
             about: { email: added },
             body: {
                 file_id: file.file_id,
@@ -57,7 +66,8 @@ export function GoogleAccess({
     async function add(address: string) {
         if (!validEmail(address) || busy) return;
         const others = people.filter((person) => person.email !== address);
-        if (await save({ people: [...others, { email: address, role }] }, address)) {
+        const sent = await save({ people: [...others, { email: address, role }] }, address);
+        if (sent && !sent.refused) {
             setEmail("");
             setRole("commenter");
         }
@@ -66,7 +76,7 @@ export function GoogleAccess({
         <>
             <div className="mn_Google_field">
                 <span className="mn_Google_label" role="status">
-                    Google Doc from <bdi>{file.account.company}</bdi>
+                    Google Doc from {file.account.company}
                 </span>
                 <div className="mn_Google_link">
                     <LinkIcon aria-hidden />

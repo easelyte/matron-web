@@ -6,19 +6,17 @@ Please see LICENSE files in the repository root for full details.
 */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { MatronJournalClient } from "../../client";
 import { CloseIcon } from "../../icons";
-import type { Session } from "../../types";
 import { PillButton, Sheet } from "../primitives/primitives";
 import { whoHas, type GoogleFile, type GooglePoint } from "./google-api";
 import { useFeedback, useGoogleWrite } from "./google-feedback";
 import { useOnScreen } from "./google-seen";
-import { tapBusy, tapHeld, useGoogleDoc } from "./google-store";
-import { OutLink, ProblemNote, UnknownNote } from "./google-ui";
+import { tapBusy, tapHeld, type GoogleStore } from "./google-store";
+import { OutLink, ProblemNote, Status, UnknownNote, type Fixes } from "./google-ui";
 import { checkProblem, problemFor, progress, tapProblem } from "./google-words";
 import { PointCard } from "./GooglePoint";
 import { DraftReply, ReplyBox } from "./GoogleReply";
-import { sendLabel, type Fixes } from "./GoogleSend";
+import { sendLabel } from "./GoogleSend";
 
 const open = ({ state }: GooglePoint) => state === "new" || state === "seen";
 
@@ -100,11 +98,12 @@ function Frame({
     );
 }
 
+/** The point in what the screen marks as shown: its revision, a colon, its id. */
+const pointOf = (key: string) => key.slice(key.indexOf(":") + 1);
+
 /** What the client said about the version they have, and what the owner makes of it. */
 export default function GoogleReview({
-    client,
-    account,
-    docId,
+    store,
     file,
     version,
     close,
@@ -112,9 +111,7 @@ export default function GoogleReview({
     send,
     fix,
 }: {
-    client: MatronJournalClient;
-    account: Session;
-    docId: string;
+    store: GoogleStore;
     file: GoogleFile;
     version: number;
     close: () => void;
@@ -122,9 +119,9 @@ export default function GoogleReview({
     send: () => void;
     fix: Fixes;
 }) {
-    const { store, state } = useGoogleDoc(client, account, docId);
-    const tap = state.doc;
-    const feedback = useFeedback(client, account, store, file.file_id);
+    const { client } = store;
+    const tap = store.snapshot().doc;
+    const feedback = useFeedback(store, file.file_id);
     const { writes, run } = useGoogleWrite(store);
     const { value, failed } = feedback.state;
     const [typed, setTyped] = useState<Record<string, string>>({});
@@ -167,20 +164,18 @@ export default function GoogleReview({
     async function seen(keys: string[], all = false) {
         const fresh = keys.filter((key) => !acknowledged.current.has(key));
         if (revision === undefined || (!all && !fresh.length)) return;
-        const point_ids = all ? [] : fresh.map((key) => key.slice(key.indexOf(":") + 1));
-        const answer = await run<{ shown_revision: number | null }>(
-            all ? "all" : "seen",
-            store.path + "/feedback/seen",
-            {
-                ...base,
-                point_ids,
-                mark_all: all,
-            },
-        );
-        if (!answer) return;
-        fresh.forEach((key) => acknowledged.current.add(key));
+        const point_ids = all ? [] : fresh.map(pointOf);
+        const sent = await run<{ shown_revision: number | null }>(all ? "all" : "seen", "/feedback/seen", {
+            ...base,
+            point_ids,
+            mark_all: all,
+        });
+        if (!sent) return;
+        // What the answer is for may be an earlier request, sent again.
+        const { point_ids: told } = sent.body as { point_ids: string[] };
+        for (const key of keys) if (all || told.includes(pointOf(key))) acknowledged.current.add(key);
         reload();
-        if (answer.shown_revision === revision) void client.loadInbox();
+        if (sent.answer.shown_revision === revision) void client.loadInbox();
         return true;
     }
     const watch = useOnScreen(
@@ -198,21 +193,22 @@ export default function GoogleReview({
     }, [changed, busy]);
 
     async function decide(point: GooglePoint, what: "use" | "leave") {
-        const answer = await run<{ point: GooglePoint; doc?: { version: number } }>(
-            what + point.id,
-            `${store.path}/feedback/${encodeURIComponent(point.id)}/${what}`,
+        const sent = await run<{ point: GooglePoint; doc?: { version: number } }>(
+            "point" + point.id,
+            `/feedback/${encodeURIComponent(point.id)}/${what}`,
             {
                 ...base,
                 ...(what === "use" && { base_version: head }),
             },
         );
-        if (!answer) return;
+        if (!sent) return;
+        const { answer } = sent;
         setDecided((all) => [...all, { point: answer.point, after: value }]);
         if (answer.doc) setSaved(answer.doc.version);
         reload();
     }
     async function ask() {
-        const answer = await run("ask", store.path + "/feedback/review", {
+        const answer = await run("ask", "/feedback/review", {
             ...base,
             base_version: head,
             point_ids: waiting.map(({ id }) => id),
@@ -222,11 +218,11 @@ export default function GoogleReview({
         reload();
     }
 
-    const codes = [writes.all, writes.ask, ...waiting.flatMap(({ id }) => [writes["use" + id], writes["leave" + id]])]
+    const codes = [writes.all, writes.ask, ...waiting.map(({ id }) => writes["point" + id])]
         .map((write) => write?.code)
         .filter((code) => code && (code !== "needs_agent" || code === writes.ask?.code));
     const problem =
-        tapProblem(tap, company) ??
+        tapProblem(tap, company, file.file_id) ??
         (codes[0] ? { ...problemFor(codes[0], company), fix: undefined } : checkProblem(value?.check_error, company));
     const footer = fixed ? null : ready && !look ? (
         <>
@@ -264,6 +260,7 @@ export default function GoogleReview({
     );
     const card = (point: GooglePoint) => {
         const draft = going.find((entry) => entry.point_id === point.id);
+        const decision = writes["point" + point.id];
         const wanted = ready && review.point_ids.includes(point.id);
         const outcome = !wanted
             ? undefined
@@ -279,8 +276,16 @@ export default function GoogleReview({
                 point={point}
                 outcome={outcome}
                 fixed={fixed}
-                busy={busy || !!writes["use" + point.id]?.busy || !!writes["leave" + point.id]?.busy}
-                refused={writes["use" + point.id]?.code}
+                busy={busy || !!decision?.busy}
+                refused={decision?.code}
+                lost={
+                    decision?.retry
+                        ? store.writes
+                              .get("point" + point.id)
+                              ?.path.split("/")
+                              .pop()
+                        : undefined
+                }
                 use={() => void decide(point, "use")}
                 leave={() => void decide(point, "leave")}
                 reply={
@@ -345,11 +350,7 @@ export default function GoogleReview({
                         <OutLink link={file.link}>Open in Google Docs</OutLink>
                     </div>
                 )}
-                {busy && (
-                    <p className="mn_Google_status" role="status">
-                        {progress(tap, whoHas(file).to)}
-                    </p>
-                )}
+                {busy && <Status>{progress(tap, whoHas(file).to)}</Status>}
                 {tap && parked && <UnknownNote tap={tap} slot="doc" store={store} />}
                 {problem && (
                     <ProblemNote
@@ -359,7 +360,7 @@ export default function GoogleReview({
                             review: undefined,
                             retry: () => (tap?.refused?.retry ? void store.retry("doc") : reload()),
                         }}
-                        dismiss={tapProblem(tap, company) ? () => store.dismiss("doc") : undefined}
+                        dismiss={tapProblem(tap, company, file.file_id) ? () => store.dismiss("doc") : undefined}
                     />
                 )}
                 {value

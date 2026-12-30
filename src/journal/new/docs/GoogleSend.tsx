@@ -5,17 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MatronJournalClient } from "../../client";
-import type { Session } from "../../types";
-import { PillButton, Sheet } from "../primitives/primitives";
 import { whoHas, type GoogleFile, type GooglePreview } from "./google-api";
 import { useAllSeen, useFeedback, usePreview } from "./google-feedback";
-import type { GoogleStore } from "./google-store";
-import { Name, ProblemNote } from "./google-ui";
-import { checkProblem, problemFor, wordsProblem, type Fix } from "./google-words";
+import { tapHeld, type GoogleStore, type OwnTap } from "./google-store";
+import { Confirm, Name, type Fixes } from "./google-ui";
+import { checkProblem, problemFor, wordsProblem } from "./google-words";
 
-export const confirmClass = "mn_DocShare_picker mn_DocShare_sharePicker mn_Google_sheet mn_Google_confirm";
-export type Fixes = Partial<Record<Fix, () => void>>;
 /** The journal has no name for someone who typed straight into the Google Doc. */
 export const nameless = "Edited in Google Docs";
 
@@ -33,7 +28,7 @@ export function Outward({ preview, to }: { preview: GooglePreview; to: string })
             ))}
             <small>
                 {messages.length === 1 && messages[0].kind === "note" ? "The note appears" : "Replies appear"} in Google
-                Docs as <bdi>{account.company}</bdi> ({account.email})
+                Docs as {account.company} (<bdi>{account.email}</bdi>)
             </small>
         </div>
     );
@@ -69,35 +64,32 @@ function Removed({ edits, version }: { edits: GooglePreview["removed_edits"]; ve
 
 /** Everything that goes out with one tap, exactly as it will read. */
 export function GoogleSend({
-    client,
-    account,
     store,
+    tap,
     file,
     version,
     reviewed,
     review,
     fix,
     close,
-    lost,
 }: {
-    client: MatronJournalClient;
-    account: Session;
     store: GoogleStore;
+    tap: OwnTap;
     file: GoogleFile;
     version: number;
     reviewed: boolean;
     review: () => void;
     fix: Fixes;
     close: () => void;
-    /** Its answer was lost: where the same request can be sent again. */
-    lost: () => void;
 }) {
     const [note, setNote] = useState("");
-    const [sending, setSending] = useState(false);
+    const sending = !!tap.own?.sending;
+    /** It got no answer: everything stays as it was sent, and only that goes out again. */
+    const held = tapHeld(tap.own);
     const [refused, setRefused] = useState<string>();
-    const feedback = useFeedback(client, account, store, file.file_id);
+    const feedback = useFeedback(store, file.file_id);
     const { value } = feedback.state;
-    const seen = useAllSeen(feedback, store, review);
+    const seen = useAllSeen(feedback, store, review, held);
     const prepared = value?.review?.state === "ready" && value.review.prepared_version === version;
     // The agent's draft and its replies are looked at once before they can go out.
     const unread = prepared && !reviewed;
@@ -131,109 +123,78 @@ export function GoogleSend({
     const replies = outgoing?.replies.length ?? 0;
 
     async function send() {
-        if (!outgoing || !preview || sending) return;
-        const { file_id, review_revision, replies } = outgoing;
-        setSending(true);
-        const sent = await store.tap("doc", {
+        if (!held && (!outgoing || !preview)) return;
+        const sent = await tap.send({
             kind: "send_version",
-            path: store.path + "/send",
-            method: "POST",
-            about: { version, ...(outgoing.note && { note: outgoing.note }) },
-            body: {
-                file_id,
-                version,
-                review_revision,
-                replies,
-                note: outgoing.note,
-                preview_sha256: preview.preview_sha256,
-            },
+            about: { version, ...(outgoing?.note && { note: outgoing.note }) },
+            body: { ...outgoing, reply: undefined, preview_sha256: preview?.preview_sha256 },
         });
-        setSending(false);
-        const failed = sent ? undefined : store.snapshot().doc?.refused;
-        if (failed?.retry) return lost();
-        if (sent || !failed) return close();
+        if (!sent || sent.refused?.retry) return;
+        if (!sent.refused) return close();
         store.dismiss("doc");
-        if (failed.code === "changed_since") return review();
-        setRefused(failed.code);
+        if (sent.refused.code === "changed_since") return review();
+        setRefused(sent.refused.code);
         retry();
     }
 
+    const { company } = file.account;
     const problem = seen.code
-        ? checkProblem(seen.code, file.account.company)
+        ? checkProblem(seen.code, company)
         : refused
-          ? problemFor(refused, file.account.company)
-          : code && wordsProblem(code, file.account.company);
+          ? problemFor(refused, company)
+          : code
+            ? wordsProblem(code, company)
+            : undefined;
     return (
-        <Sheet
-            confirmation
-            className={confirmClass}
+        <Confirm
             title={`Send v${version} to ${to}?`}
-            busy={sending}
-            onClose={close}
-            footer={
-                <>
-                    <PillButton variant="outline" disabled={sending} onClick={close}>
-                        Cancel
-                    </PillButton>
-                    <PillButton disabled={!preview || sending} onClick={() => void send()}>
-                        {sendLabel(version, replies)}
-                    </PillButton>
-                </>
-            }
+            action={sendLabel(version, replies)}
+            ready={!!preview}
+            waiting={shown && "Checking the words…"}
+            run={send}
+            close={close}
+            tap={tap}
+            store={store}
+            problem={problem}
+            fix={fix}
+            retry={() => {
+                setRefused(undefined);
+                if (seen.code) seen.retry();
+                else retry();
+            }}
         >
-            <div className="mn_Google_fields">
-                <p className="mn_SheetText">
-                    {file.people.length > 1
-                        ? "Same link. They see the new version in the same Google Doc."
-                        : `Same link. ${file.people.length ? to : "Everyone with it"} sees the new version in the same Google Doc.`}
-                </p>
-                {!!shown?.changes?.length && (
-                    <div className="mn_Google_field">
-                        <strong>Changes since v{file.copied_version}</strong>
-                        <ul>
-                            {shown.changes.map((change, index) => (
-                                <li key={index}>{change}</li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
-                {shown && <Removed edits={shown.removed_edits} version={version} />}
-                <details>
-                    <summary>Add a note</summary>
-                    <textarea
-                        aria-label={`Note to ${to}`}
-                        rows={2}
-                        maxLength={2048}
-                        value={note}
-                        disabled={sending}
-                        onChange={(event) => {
-                            setRefused(undefined);
-                            setNote(event.target.value);
-                        }}
-                    />
-                </details>
-                {shown && <Outward preview={shown} to={to} />}
-                {problem ? (
-                    <ProblemNote
-                        problem={problem}
-                        fix={{
-                            ...fix,
-                            retry: () => {
-                                setRefused(undefined);
-                                if (seen.code) seen.retry();
-                                else retry();
-                            },
-                        }}
-                    />
-                ) : (
-                    !preview && (
-                        <p className="mn_Google_status" role="status">
-                            {shown ? "Checking the words…" : "Checking the Google Doc…"}
-                        </p>
-                    )
-                )}
-            </div>
-        </Sheet>
+            <p className="mn_SheetText">
+                {file.people.length > 1
+                    ? "Same link. They see the new version in the same Google Doc."
+                    : `Same link. ${file.people.length ? to : "Everyone with it"} sees the new version in the same Google Doc.`}
+            </p>
+            {!!shown?.changes?.length && (
+                <div className="mn_Google_field">
+                    <strong>Changes since v{file.copied_version}</strong>
+                    <ul>
+                        {shown.changes.map((change, index) => (
+                            <li key={index}>{change}</li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+            {shown && <Removed edits={shown.removed_edits} version={version} />}
+            <details>
+                <summary>Add a note</summary>
+                <textarea
+                    aria-label={`Note to ${to}`}
+                    rows={2}
+                    maxLength={2048}
+                    value={note}
+                    disabled={sending || held}
+                    onChange={(event) => {
+                        setRefused(undefined);
+                        setNote(event.target.value);
+                    }}
+                />
+            </details>
+            {shown && <Outward preview={shown} to={to} />}
+        </Confirm>
     );
 }
 

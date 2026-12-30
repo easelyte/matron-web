@@ -73,32 +73,37 @@ export const wordsProblem = (code: string, company: string): Problem =>
         : (checkProblem(code, company) ?? problemFor(code, company));
 
 /** What a change says while it runs. */
-export function progress(tap: Tap | undefined, to: string) {
-    if (!tap || !tapBusy(tap)) return;
+export const progress = (tap: Tap | undefined, to: string) => (tap && tapBusy(tap) ? doing(tap, to) + "…" : undefined);
+
+export function doing(tap: Tap, to = "Google Docs") {
     const { version, email } = tap.about ?? {};
     const kind: GoogleKind = tap.ops.find(({ state }) => state === "queued" || state === "claimed")?.kind ?? tap.kind;
     switch (kind) {
         case "create_and_share":
         case "new_copy":
-            return "Making the Google Doc…";
+            return "Making the Google Doc";
         case "set_access":
-            return email ? `Adding ${email}…` : "Saving who can open it…";
+            return email ? `Adding ${email}` : "Saving who can open it";
         case "send_version":
-            return version ? `Sending v${version} to ${to}…` : `Sending to ${to}…`;
+            return version ? `Sending v${version} to ${to}` : `Sending to ${to}`;
         case "reply":
-            return "Posting in Google Docs…";
+            return "Posting in Google Docs";
         case "agree":
-            return "Saving the agreed version…";
+            return "Saving the agreed version";
         case "stop":
-            return "Stopping…";
+            return "Stopping";
     }
-    return "Connecting Google…";
+    return "Connecting Google";
 }
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
-/** How a finished or refused change went wrong, if it did. */
-export function tapProblem(tap: Tap | undefined, company?: string): Problem | undefined {
+/** Whose invitations failed matters only on the Google Doc they were for. */
+const about = ({ body, ops }: Tap, file?: string) =>
+    !!file && [(body as { file_id?: string }).file_id, ...ops.map((op) => op.file_id)].includes(file);
+
+/** How a finished or refused change went wrong, if it did, as told next to the Google Doc on screen. */
+export function tapProblem(tap: Tap | undefined, company?: string, file?: string): Problem | undefined {
     if (!tap || tapBusy(tap) || unknownOp(tap)) return;
     const last = tap.refused?.code ?? tap.ops[0]?.error?.code;
     if (tap.kind === "agree" && last === "changed_since")
@@ -129,7 +134,9 @@ export function tapProblem(tap: Tap | undefined, company?: string): Problem | un
     }
     const missed = tap.ops.flatMap(({ result }) => result?.not_added ?? []);
     if (missed.length)
-        return { text: missed.map(({ code, email }) => problemFor(code, company, email).text).join(" ") };
+        return about(tap, file)
+            ? { text: missed.map(({ code, email }) => problemFor(code, company, email).text).join(" ") }
+            : undefined;
     if (failed) {
         if (tap.kind === "agree" && failed.result?.view_only_complete === false)
             return { text: "Agreement wasn’t saved. Check who can open the Google Doc.", fix: "access" };
@@ -143,12 +150,20 @@ export function tapProblem(tap: Tap | undefined, company?: string): Problem | un
 }
 
 /** The people Google wouldn't add, with what each was going to be allowed, for another try. */
-export function missedPeople(tap?: Tap): GooglePerson[] {
-    if (!tap || tapBusy(tap)) return [];
+export function missedPeople(tap: Tap | undefined, file: string): GooglePerson[] {
+    if (!tap || tapBusy(tap) || !about(tap, file)) return [];
     const { people = [] } = tap.body as { people?: GooglePerson[] };
     const missed = tap.ops.flatMap(({ result }) => result?.not_added ?? []);
     return people.filter(({ email }) => missed.some((entry) => entry.email === email));
 }
+
+/** Why a version can't be agreed yet, as the journal tells it before anyone tries. */
+export const agreeBlocked = (code: string, version: number) =>
+    ({
+        feedback_too_large: "There’s too much feedback to check here.",
+        send_again_first: "Send the document once more first.",
+        suggestions_pending: problems.suggestions_pending.text,
+    })[code] ?? `The Google Doc isn’t the same as v${version}. Send it first.`;
 
 /** A read of the Google Doc that didn't finish. Asking again changes nothing in Google. */
 export function checkProblem(code: string | null | undefined, company?: string): Problem | undefined {

@@ -5,23 +5,29 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { MatronJournalClient } from "../../client";
 import { DocSharePicker } from "../../deferred-ui";
-import type { Session } from "../../types";
-import type { GoogleFile, OlderFile } from "./google-api";
-import { tapHeld, type GoogleStore } from "./google-store";
+import { accessKey, type GoogleFile, type OlderFile } from "./google-api";
+import { tapHeld, useOwnTap, type GoogleStore, type OwnTap } from "./google-store";
 import GoogleReview from "./GoogleReview";
-import { GoogleSend, type Fixes } from "./GoogleSend";
+import type { Fixes } from "./google-ui";
+import { GoogleSend } from "./GoogleSend";
 import { GoogleAgree, GoogleStop } from "./GoogleVersions";
 
 export type Dialog = "share" | "access" | "review" | "send" | "agree" | "stop" | "copy";
 
+/** The window that gets past each problem. */
+export const fixes = (show: (dialog: Dialog) => void): Fixes => ({
+    reconnect: () => show("access"),
+    connect: () => show("access"),
+    access: () => show("access"),
+    review: () => show("review"),
+    stop: () => show("stop"),
+    copy: () => show("copy"),
+});
+
 /** The windows about one Google Doc, opened from its line or from a For you card. */
 export function GoogleDialogs({
-    client,
-    account,
     store,
-    docId,
     title,
     version,
     file,
@@ -33,10 +39,7 @@ export function GoogleDialogs({
     edit,
     reviewClosed,
 }: {
-    client: MatronJournalClient;
-    account: Session;
     store: GoogleStore;
-    docId: string;
     title?: string;
     version: number;
     file?: GoogleFile;
@@ -46,7 +49,7 @@ export function GoogleDialogs({
     show: (dialog?: Dialog) => void;
     /** A confirmation closed itself, because what it was about changed. */
     moved: () => void;
-    fix: Fixes;
+    fix?: Fixes;
     /** Opens the draft to change it first; absent where there is no draft to go to. */
     edit?: () => void;
     reviewClosed?: () => void;
@@ -54,12 +57,12 @@ export function GoogleDialogs({
     /** The version whose draft and replies were looked at; Send doesn't go back to Review for it. */
     const [reviewed, setReviewed] = useState<number>();
     const close = () => show();
-    const shared = { client, account, store, version, fix, close };
+    const shared = { store, version, fix: { ...fixes(show), ...fix }, close };
     if (dialog === "share" || dialog === "access")
         return (
             <DocSharePicker
-                client={client}
-                id={docId}
+                client={store.client}
+                id={store.docId}
                 title={title}
                 version={version}
                 google={{ first: true, only: dialog === "access" || !tabs }}
@@ -71,7 +74,6 @@ export function GoogleDialogs({
         return file ? (
             <GoogleReview
                 {...shared}
-                docId={docId}
                 file={file}
                 close={() => {
                     close();
@@ -87,23 +89,30 @@ export function GoogleDialogs({
     if (!dialog) return null;
     const review = () => show("review");
     return (
-        <Frozen key={dialog} store={store} file={file} version={version} moved={moved}>
-            {(file, version) =>
+        <Frozen
+            key={dialog}
+            store={store}
+            file={file}
+            // Stop is about the Google Doc and its people, whatever was drafted since.
+            version={dialog === "send" || dialog === "agree" ? version : undefined}
+            moved={moved}
+        >
+            {(file, tap, version = 0) =>
                 dialog === "send" ? (
                     <GoogleSend
                         {...shared}
+                        tap={tap}
                         file={file}
                         version={version}
                         reviewed={reviewed === version}
                         review={review}
-                        // The line keeps a lost request. From For you there is no line, so Review does.
-                        lost={edit ? close : review}
                     />
                 ) : dialog === "agree" ? (
-                    <GoogleAgree {...shared} file={file} review={review} />
+                    <GoogleAgree {...shared} tap={tap} file={file} review={review} />
                 ) : (
                     <GoogleStop
                         store={store}
+                        tap={tap}
                         file={file}
                         copy={dialog === "copy"}
                         close={close}
@@ -115,7 +124,7 @@ export function GoogleDialogs({
     );
 }
 
-/** What a confirmation is about, from when it opens. If that changes first, it closes and nothing goes out. */
+/** What a confirmation is about, from when it opens. If that changes first, it is gone at once and nothing goes out. */
 export function Frozen<T extends OlderFile>({
     store,
     file,
@@ -125,26 +134,21 @@ export function Frozen<T extends OlderFile>({
 }: {
     store: GoogleStore;
     file?: T;
-    version: number;
+    /** The draft it is about too, and so the version they have. */
+    version?: number;
     moved: () => void;
-    children: (file: T, version: number) => ReactNode;
+    children: (file: T, tap: OwnTap, version?: number) => ReactNode;
 }) {
-    const target = JSON.stringify([
-        file?.file_id,
-        file?.state,
-        file?.copied_version,
-        file?.people,
-        file?.anyone,
-        version,
-    ]);
+    const target =
+        accessKey(file) + (version === undefined ? "" : JSON.stringify([version, file?.copied_version, file?.state]));
     const [first] = useState({ target, file, version });
-    // A request already made, or one whose answer was lost, keeps its window: that change may be its own.
-    const { doc } = store.snapshot();
-    const stale = target !== first.target && !doc?.sending && !tapHeld(doc);
+    const tap = useOwnTap(store);
+    // While its own request is out, or its answer lost, it stays: that change may be its own.
+    const stale = target !== first.target && !(tap.own && (!tap.own.refused || tapHeld(tap.own)));
     const tell = useRef(moved);
     tell.current = moved;
     useEffect(() => {
         if (stale) tell.current();
     }, [stale]);
-    return first.file && children(first.file, first.version);
+    return first.file && !stale && children(first.file, tap, first.version);
 }

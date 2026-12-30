@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { useState, type ReactNode } from "react";
 import { ChevronDownIcon, CloseIcon } from "../../icons";
 import { FORMATS, validEmail, type GoogleAccount, type GooglePerson, type GoogleRole } from "./google-api";
+import { initial } from "./google-names";
 import { MenuButton, RoleMenu } from "./google-ui";
 
 const MAX_PEOPLE = 20;
@@ -177,7 +178,8 @@ export function GoogleForm({
     account?: GoogleAccount;
     formats: string[];
     format: string;
-    connectAnother: () => void;
+    /** Absent when the question names the account. */
+    connectAnother?: () => void;
     disabled: boolean;
     children?: ReactNode;
 }) {
@@ -214,18 +216,18 @@ export function GoogleForm({
                             checked: entry.id === account?.id,
                             onSelect: () => change({ account: entry.id }),
                         })),
-                        { label: "Connect another account", separated: true, onSelect: connectAnother },
+                        ...(connectAnother
+                            ? [{ label: "Connect another account", separated: true, onSelect: connectAnother }]
+                            : []),
                     ]}
                 >
                     {account && (
                         <span className="mn_ShareAvatar" aria-hidden>
-                            {Array.from(account.company)[0]?.toLocaleUpperCase()}
+                            {initial(account.company)}
                         </span>
                     )}
                     <span>
-                        <strong>
-                            <bdi>{account?.company ?? pick}</bdi>
-                        </strong>
+                        <strong>{account?.company ?? pick}</strong>
                         {account && <small>{account.email}</small>}
                     </span>
                     <ChevronDownIcon aria-hidden />
@@ -274,7 +276,7 @@ export function CompanyChoice({
                         onChange={() => choose(id)}
                     />
                     <span className="mn_ShareAvatar" aria-hidden>
-                        {Array.from(company)[0]?.toLocaleUpperCase()}
+                        {initial(company)}
                     </span>
                     <span>
                         <strong>

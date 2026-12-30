@@ -8,7 +8,7 @@ import type { MatronJournalClient } from "../../client";
 import type { ClientState, Session } from "../../types";
 import type { ForYouItem } from "../for-you/model";
 import type { GoogleAccounts } from "./google-api";
-import { oneLine, personName } from "./google-names";
+import { isolated, oneLine, personName } from "./google-names";
 import { returnedDoc } from "./google-return";
 import { shareApi } from "./doc-request";
 
@@ -30,7 +30,7 @@ export interface GoogleForYou {
 /** The journal's title once the document itself is gone. */
 export const deletedTitle = "Stop sharing a deleted Google Doc";
 
-type Patch = (update: Pick<ClientState, "googleForYou" | "feedback">) => void;
+type Patch = (update: Pick<ClientState, "googleForYou" | "googleReturn" | "feedback">) => void;
 const started = new WeakMap<MatronJournalClient, () => void>();
 /** When a card was first seen here, for its place in the list: the journal sends no time. */
 const first = new Map<string, number>();
@@ -83,16 +83,41 @@ function comeBack(client: MatronJournalClient, patch: Patch) {
     if (!window.location.search.startsWith("?google_return")) return;
     window.history.replaceState(null, "", window.location.pathname);
     const back = returnedDoc();
-    if (back?.chat) return void client.selectConversation(back.chat);
-    if (!back) return patch({ feedback: { kind: "googleConnected" } });
+    if (!back) return void tell(client, patch);
+    const { doc, chat } = back;
+    if (chat) {
+        // The chat opens the document. Without it, or without the chat, there is only the notice.
+        const done = (found: boolean) => {
+            if (client.getSnapshot().googleReturn?.done !== done) return;
+            patch({ googleReturn: undefined });
+            if (!found) void tell(client, patch);
+        };
+        patch({ googleReturn: { doc, chat, done } });
+        return void client.selectConversation(chat).then(() => {
+            const { conversations } = client.getSnapshot();
+            if (conversations.length && !conversations.some(({ id }) => id === chat)) done(false);
+        });
+    }
     client.openTrackerView({ view: "inbox" });
     const stop = client.subscribe(() => {
         const { inboxItems } = client.getSnapshot();
-        const item = inboxItems?.find(({ google_share_ask: ask }) => ask?.doc_id === back.doc);
+        const item = inboxItems?.find(({ google_share_ask: ask }) => ask?.doc_id === doc);
         if (!inboxItems) return;
-        queueMicrotask(stop);
+        // First, since opening the question changes the state this listens to.
+        stop();
         if (item) void client.reviewDocShare(item.num, item.google_share_ask);
+        else void tell(client, patch);
     });
+}
+
+/** Nothing here to open: how the sign-in ended, as far as the journal knows. */
+async function tell(client: MatronJournalClient, patch: Patch) {
+    const { session } = client.getSnapshot();
+    if (!session) return;
+    const known = await shareApi(session)<GoogleAccounts>("/google/accounts").catch(() => undefined);
+    if (client.getSnapshot().session !== session) return;
+    const connected = known?.accounts.some(({ state }) => state === "connected");
+    patch({ feedback: { kind: connected ? "googleConnected" : "googleReturned" } });
 }
 
 async function read(client: MatronJournalClient, session: Session, show: (value: GoogleForYou) => void) {
@@ -144,7 +169,7 @@ async function read(client: MatronJournalClient, session: Session, show: (value:
         const { email, account_id } = google_share_ask!;
         const from = known?.accounts.find((account) => account.id === account_id)?.company;
         const can = `${personName(email)} can comment`;
-        words[id] = { body: from ? `From ${oneLine(from)} · ${can}` : can, wholeTitle: true };
+        words[id] = { body: from ? `From ${isolated(from)} · ${can}` : can, wholeTitle: true };
     }
     show({ ...value, asks: words });
 }

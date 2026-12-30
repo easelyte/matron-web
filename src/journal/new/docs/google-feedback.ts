@@ -6,41 +6,33 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MatronJournalClient } from "../../client";
-import type { Session } from "../../types";
 import { errorCode, googleEnabled, labelled, mayRetry, type GoogleFeedback, type GooglePreview } from "./google-api";
 import type { GoogleStore } from "./google-store";
 import { useShareView } from "./share-view";
 
 type Write = { busy?: boolean; code?: string; retry?: boolean };
 
-/**
- * Taps that change something here and nothing in Google. A lost answer keeps its request key on the
- * document's store, so the same tap again, even after closing the window, is the same request.
- */
+/** Taps that change something here, for one window. The store keeps what was sent, so closing it loses nothing. */
 export function useGoogleWrite(store: GoogleStore) {
-    const [writes, setWrites] = useState<Record<string, Write>>({});
+    const [writes, setWrites] = useState<Record<string, Write>>(() =>
+        Object.fromEntries(
+            [...store.writes].flatMap(([name, { answer }]) =>
+                answer ? [] : [[name, { code: "offline", retry: true }]],
+            ),
+        ),
+    );
     const running = useRef(new Set<string>());
-    async function run<T>(
-        name: string,
-        path: string,
-        body: object,
-        method: "POST" | "PUT" = "POST",
-    ): Promise<T | undefined> {
+    /** Without a request, or while the last answer was lost, the last one again. */
+    async function run<T>(name: string, path?: string, body: object = {}, method: "POST" | "PUT" = "POST") {
         if (running.current.has(name)) return;
         running.current.add(name);
         const put = (write: Write) => setWrites((all) => ({ ...all, [name]: write }));
         put({ busy: true });
-        const tap = method + path + JSON.stringify(body);
-        const key = store.keys.get(tap) ?? crypto.randomUUID();
-        store.keys.set(tap, key);
         try {
-            const answer = await store.api<T>(path, { method, body: { mutation_key: key, ...body } });
-            store.keys.delete(tap);
+            const sent = await store.write<T>(name, path ? { path, method, body } : undefined);
             put({});
-            return answer;
+            return sent;
         } catch (failure) {
-            if (!mayRetry(failure)) store.keys.delete(tap);
             put({ code: errorCode(failure), retry: mayRetry(failure) });
         } finally {
             running.current.delete(name);
@@ -50,11 +42,11 @@ export function useGoogleWrite(store: GoogleStore) {
 }
 
 /** What the client said, read when a window that shows it opens. */
-export function useFeedback(client: MatronJournalClient, account: Session, store: GoogleStore, fileId?: string) {
+export function useFeedback(store: GoogleStore, fileId?: string) {
     const latest = useRef<{ fileId?: string; revision: number }>({ revision: 0 });
     return useShareView<GoogleFeedback>(
-        client,
-        account,
+        store.client,
+        store.account,
         fileId && `${store.path}/feedback?file_id=${encodeURIComponent(fileId)}`,
         {
             enabled: googleEnabled,
@@ -75,13 +67,14 @@ export type Feedback = ReturnType<typeof useFeedback>;
  * Nothing goes out, and nothing is agreed, before the owner has seen everything the client said.
  * True once the journal agrees that the whole current batch was on screen; otherwise opens Review.
  */
-export function useAllSeen(feedback: Feedback, store: GoogleStore, review: () => void) {
+export function useAllSeen(feedback: Feedback, store: GoogleStore, review: () => void, held: boolean) {
     const { value } = feedback.state;
     const [seen, setSeen] = useState<number>();
     const [failed, setFailed] = useState<{ code: string; again: boolean }>();
     const [attempt, setAttempt] = useState(0);
     const open = useRef(review);
-    open.current = review;
+    // A window whose request got no answer stays, to send it again.
+    open.current = held ? () => undefined : review;
     const { file_id, review_revision, shown_revision, check_error, changed_while_sending: moved, points } = value ?? {};
     const unseen = !!points?.some(({ state }) => state === "new");
     useEffect(() => {
@@ -89,31 +82,29 @@ export function useAllSeen(feedback: Feedback, store: GoogleStore, review: () =>
         // What they typed during a send may have no points: the owner says it was looked at, not this window.
         if (unseen || (moved && shown_revision !== review_revision)) return open.current();
         if (shown_revision === review_revision) return setSeen(review_revision);
-        const request = new AbortController();
+        let left = false;
         setFailed(undefined);
-        // Asked for again after a lost answer, it is the same request.
-        const tap = `seen ${file_id} ${review_revision}`;
-        const mutation_key = store.keys.get(tap) ?? crypto.randomUUID();
-        store.keys.set(tap, mutation_key);
         // Everything in it was on screen before, or it is empty: only the journal can say it is complete.
         store
-            .api<{ shown_revision: number | null }>(store.path + "/feedback/seen", {
+            .write<{ shown_revision: number | null }>(`receipt ${file_id} ${review_revision}`, {
+                path: "/feedback/seen",
                 method: "POST",
-                body: { mutation_key, file_id, review_revision, point_ids: [], mark_all: false },
-                signal: request.signal,
+                body: { file_id, review_revision, point_ids: [], mark_all: false },
             })
-            .then((answer) => {
-                store.keys.delete(tap);
-                if (request.signal.aborted) return;
-                if (answer.shown_revision === review_revision) setSeen(review_revision);
+            .then((sent) => {
+                if (left) return;
+                if (sent?.answer.shown_revision === review_revision) setSeen(review_revision);
                 else open.current();
             })
             .catch((failure: unknown) => {
-                if (request.signal.aborted) return;
-                if (!mayRetry(failure)) store.keys.delete(tap);
-                setFailed({ code: errorCode(failure), again: mayRetry(failure) });
+                if (left) return;
+                const code = errorCode(failure);
+                if (code === "changed_since") open.current();
+                else setFailed({ code, again: mayRetry(failure) });
             });
-        return () => request.abort();
+        return () => {
+            left = true;
+        };
     }, [store, file_id, review_revision, shown_revision, check_error, moved, unseen, attempt]);
     return {
         ready: review_revision !== undefined && seen === review_revision && !check_error && !unseen,

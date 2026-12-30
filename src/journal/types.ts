@@ -876,6 +876,8 @@ export interface ClientState {
     docsShareEnabled?: boolean;
     googleDocsEnabled?: boolean;
     googleForYou?: import("./new/docs/google-cards").GoogleForYou;
+    /** Back from signing in to Google: the document its chat opens, and where to say whether it could. */
+    googleReturn?: { doc: string; chat: string; done: (found: boolean) => void };
     docShareAsk?: (DocShareAsk | DocsGoogleAsk) & { account: Session };
     peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
@@ -911,7 +913,16 @@ export interface ClientState {
     controlError?: string;
     controlErrorSeq?: number;
     feedback?:
-        | { kind: "pinned" | "unpinned" | "pinUpdated" | "pinMoved" | "unarchived" | "googleConnected" }
+        | {
+              kind:
+                  | "pinned"
+                  | "unpinned"
+                  | "pinUpdated"
+                  | "pinMoved"
+                  | "unarchived"
+                  | "googleConnected"
+                  | "googleReturned";
+          }
         | { kind: "pinNamed"; label: string }
         | { kind: "archived"; id: string; message?: string };
     preferencesUnavailable?: boolean;

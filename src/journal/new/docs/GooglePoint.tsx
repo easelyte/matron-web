@@ -7,9 +7,8 @@ Please see LICENSE files in the repository root for full details.
 import { useState, type ReactNode } from "react";
 import { formatClockTime } from "../../date-format";
 import { CheckIcon, FileIcon } from "../../icons";
-import { PillButton } from "../primitives/primitives";
 import { dayName, oneLine, type GooglePoint } from "./google-api";
-import { Name, OutLink } from "./google-ui";
+import { Answer, Name, OutLink } from "./google-ui";
 import { nameless } from "./GoogleSend";
 
 /** Struck out and marked, in its sentence where the journal sent one. */
@@ -40,6 +39,8 @@ function Edit({ quote, old_text: old, new_text: now }: Pick<GooglePoint, "quote"
     );
 }
 
+const choices: Record<string, string> = { use: "Use it", leave: "Leave it" };
+
 /** Why an edit can't go straight into the draft: one short line in place of "Use it". */
 const whyNot = ({ hidden_removed: hidden }: GooglePoint) =>
     hidden ? "Hidden characters were removed. Ask the agent to work this in." : "Ask the agent to work this in";
@@ -54,6 +55,7 @@ export function PointCard({
     fixed,
     busy,
     refused,
+    lost,
     use,
     leave,
     reply,
@@ -66,6 +68,8 @@ export function PointCard({
     fixed?: boolean;
     busy: boolean;
     refused?: string;
+    /** The choice that got no answer, "use" or "leave". Only that one can go out again. */
+    lost?: string;
     use: () => void;
     leave: () => void;
     /** Shown after a tap on Reply; undefined when the thread can't take one. */
@@ -128,21 +132,19 @@ export function PointCard({
             {children}
             {!fixed && outcome === undefined && open && change && (
                 <>
+                    {lost && <small>{`No answer yet to “${choices[lost]}”.`}</small>}
                     {!vague && (!point.can_use || refused === "needs_agent") && <small>{whyNot(point)}</small>}
                     <div className="mn_DocShare_actions mn_Google_actions">
-                        {point.can_use && refused !== "needs_agent" && (
-                            <PillButton
-                                variant="outline"
-                                className="mn_PillButton_answer"
-                                disabled={busy}
-                                onClick={use}
-                            >
-                                Use it
-                            </PillButton>
+                        {point.can_use && refused !== "needs_agent" && lost !== "leave" && (
+                            <Answer disabled={busy} onClick={use}>
+                                {lost ? "Retry" : choices.use}
+                            </Answer>
                         )}
-                        <PillButton variant="outline" className="mn_PillButton_answer" disabled={busy} onClick={leave}>
-                            Leave it
-                        </PillButton>
+                        {lost !== "use" && (
+                            <Answer disabled={busy} onClick={leave}>
+                                {lost ? "Retry" : choices.leave}
+                            </Answer>
+                        )}
                     </div>
                 </>
             )}
@@ -152,13 +154,7 @@ export function PointCard({
                         reply(() => setReplying(false))
                     ) : (
                         <div className="mn_DocShare_actions mn_Google_actions">
-                            <PillButton
-                                variant="outline"
-                                className="mn_PillButton_answer"
-                                onClick={() => setReplying(true)}
-                            >
-                                Reply
-                            </PillButton>
+                            <Answer onClick={() => setReplying(true)}>Reply</Answer>
                         </div>
                     )}
                 </>

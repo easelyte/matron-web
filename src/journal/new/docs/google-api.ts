@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { oneLine, personName } from "./google-names";
+import { isolated, oneLine, personName } from "./google-names";
 import { dateTimeFormat, formatShortDate } from "../../date-format";
 import { JournalApiError } from "../../api";
 import type { ClientState } from "../../types";
@@ -87,6 +87,10 @@ export interface GoogleDoc {
     review_revision: number | null;
     shown_revision: number | null;
     counts: { comments: number; suggestions: number; edits: number };
+    /** Those the owner hasn't been shown. Older journals leave it out, and the next. */
+    unseen?: { comments: number; suggestions: number; edits: number };
+    /** Why the version they have can't be agreed yet. */
+    agree_blocked?: string | null;
     checked_at: number | null;
     check_error: string | null;
     /** They typed while the last version was going out: look, then send once more. */
@@ -184,12 +188,15 @@ export const roles: Record<GoogleRole, string> = {
 };
 export const validEmail = (value: string) => /^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(value) && value.length <= 254;
 
-/** An account as Google and the owner's setup name it: words from outside, too. */
+/** An account as Google and the owner's setup name it: words from outside, which can't turn the text around them. */
 export const labelled = <T extends { company: string; email?: string }>(account: T): T => ({
     ...account,
-    company: oneLine(account.company),
+    company: isolated(account.company),
     ...(account.email && { email: oneLine(account.email) }),
 });
+
+/** Which Google Doc, and who can open it. */
+export const accessKey = (file?: OlderFile) => JSON.stringify([file?.file_id, file?.people, file?.anyone]);
 
 /** Who has the Google Doc, as the line, the windows and the history name them. */
 export function whoHas({ people }: Pick<GoogleFile, "people">) {
