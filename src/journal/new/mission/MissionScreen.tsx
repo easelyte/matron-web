@@ -27,6 +27,8 @@ import {
     ImageFileIcon,
     KebabIcon,
     ProjectsIcon,
+    PersonCheckIcon,
+    ShieldXIcon,
 } from "../../icons";
 import { MarkdownBody } from "../../markdown";
 import type {
@@ -429,19 +431,28 @@ export function MissionScreen({
         ...(!closed && onEditFacts && "health" in mission
             ? [{ label: "Health and due date…", onSelect: () => setSheet("facts") }]
             : []),
-        ...(canClose
-            ? [{ label: "Close mission…", destructive: true, icon: <CloseIcon />, onSelect: () => setSheet("close") }]
-            : []),
         ...(canMove ? [{ label: "Move to project…", icon: <ProjectsIcon />, onSelect: () => setSheet("move") }] : []),
         ...(onKeepOut
             ? [
                   {
                       label: mission.kept_out ? "Include in project sharing" : "Keep out of sharing",
+                      icon: mission.kept_out ? <PersonCheckIcon /> : <ShieldXIcon />,
                       onSelect: () => void onKeepOut(),
                   },
               ]
             : []),
         ...(onCopyLink ? [{ label: "Copy link", icon: <ClipboardIcon />, onSelect: onCopyLink }] : []),
+        ...(canClose
+            ? [
+                  {
+                      label: "Close mission…",
+                      destructive: true,
+                      separated: true,
+                      icon: <CloseIcon />,
+                      onSelect: () => setSheet("close"),
+                  },
+              ]
+            : []),
     ];
 
     const markdown = (text: string, label: string): React.ReactElement => (

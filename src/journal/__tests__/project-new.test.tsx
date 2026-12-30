@@ -584,7 +584,7 @@ describe("project summary", () => {
             expect(onOpenSection).toHaveBeenLastCalledWith(section);
         }
         click(container.querySelector('[aria-label="Project actions"]'));
-        click(byText('[role="menuitem"]', "Transfer ownership"));
+        click(byText('[role="menuitem"]', "Transfer ownership…"));
         expect(text(".mn_FootPanel")[0]).toContain("Sharing");
         expect(onTransfer).toHaveBeenCalledTimes(1);
     });
@@ -941,7 +941,7 @@ describe("project timeline reads", () => {
         await act(async () => {
             container.querySelector<HTMLButtonElement>('button[aria-label="Project actions"]')!.click();
         });
-        await act(async () => byText('[role="menuitem"]', "Transfer ownership").click());
+        await act(async () => byText('[role="menuitem"]', "Transfer ownership…").click());
         const dialog = document.querySelector('[role="dialog"]');
         expect(dialog?.querySelector("h2")?.textContent).toBe("Transfer ownership");
         expect(dialog?.textContent).toContain("Updating sharing…");

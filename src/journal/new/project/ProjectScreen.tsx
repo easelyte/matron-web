@@ -16,6 +16,7 @@ import {
     FileEditIcon,
     KebabIcon,
     PersonCheckIcon,
+    PromptPeopleGlyph,
     PlusCircleIcon,
     ProjectsIcon,
 } from "../../icons";
@@ -449,29 +450,29 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                   ...(props.onEditFacts && "health" in project
                       ? [{ label: "Health and due date…", onSelect: () => setSheet("facts") }]
                       : []),
-                  ...(onCloseProject
-                      ? [
-                            {
-                                label: "Close project…",
-                                destructive: true,
-                                separated: true,
-                                icon: <CloseIcon />,
-                                onSelect: () => setSheet("close"),
-                            },
-                        ]
-                      : []),
               ] as MenuItem[])
             : []),
-        ...(props.onShare ? [{ label: "Share", icon: <PersonCheckIcon />, onSelect: openSharing }] : []),
+        ...(props.onShare ? [{ label: "Share…", icon: <PersonCheckIcon />, onSelect: openSharing }] : []),
         ...(props.onTransfer
             ? [
                   {
-                      label: "Transfer ownership",
-                      icon: <PersonCheckIcon />,
+                      label: "Transfer ownership…",
+                      icon: <SwapIcon />,
                       onSelect: () => {
                           setPanel("about");
                           props.onTransfer?.();
                       },
+                  },
+              ]
+            : []),
+        ...(open && onCloseProject
+            ? [
+                  {
+                      label: "Close project…",
+                      destructive: true,
+                      separated: true,
+                      icon: <CloseIcon />,
+                      onSelect: () => setSheet("close"),
                   },
               ]
             : []),
@@ -517,9 +518,10 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     {actions}
                 </header>
                 {people && (
-                    <PillButton className="mn_PjShared" variant="outline" onClick={openSharing}>
-                        Shared with {people}
-                    </PillButton>
+                    <button type="button" className="mn_PjShared" onClick={openSharing}>
+                        <PromptPeopleGlyph />
+                        <span>Shared with {people}</span>
+                    </button>
                 )}
                 {asked === "asking" && (
                     <p className="mn_PjNote" role="status">

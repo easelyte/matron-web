@@ -387,3 +387,15 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 [data-look="new"] .mn_ProjectSharedList header {
     flex-wrap: wrap;
 }
+
+[data-look="new"] .mn_ShareManageButton {
+    position: relative;
+}
+
+[data-look="new"] .mn_ShareManageButton::after {
+    position: absolute;
+    inset: 50% 0 auto;
+    height: var(--matron-height-glass);
+    content: "";
+    translate: 0 -50%;
+}

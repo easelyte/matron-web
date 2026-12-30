@@ -327,11 +327,11 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
-[data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_PageHead {
+[data-look="new"] .mn_ProjectHost:is([data-layout="brief"], [data-shared-project]) .mn_PageHead {
     flex-wrap: nowrap;
 }
 
-[data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_PageTitle {
+[data-look="new"] .mn_ProjectHost:is([data-layout="brief"], [data-shared-project]) .mn_PageHead > .mn_PageTitle {
     order: 2;
     flex: 0 1 auto;
     min-width: 0;
@@ -538,7 +538,7 @@ Please see LICENSE files in the repository root for full details.
         --project-section-space: var(--matron-space-4);
     }
 
-    [data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_PageTitle {
+    [data-look="new"] .mn_ProjectHost:is([data-layout="brief"], [data-shared-project]) .mn_PageHead > .mn_PageTitle {
         align-self: center;
         padding: 0;
         inset-block-start: var(--matron-space-optical-inset);
@@ -576,17 +576,69 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ProjectHost .mn_PjShared {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
     align-self: flex-start;
+    gap: var(--matron-space-2);
     max-width: 100%;
-    height: auto;
-    min-height: var(--matron-height-pill);
-    border-radius: var(--matron-radius-chip);
-    overflow-wrap: anywhere;
-    white-space: normal;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_PjShared > svg {
+    flex: none;
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_PjShared > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_PjShared::after {
+    position: absolute;
+    inset: 50% 0 auto;
+    height: var(--matron-height-glass);
+    content: "";
+    translate: 0 -50%;
+}
+
+[data-look="new"] .mn_PjSummaryHost[data-shared-project] .mn_PageHead {
+    margin-block-end: 0;
+}
+
+[data-look="new"] .mn_PjSummaryHost[data-shared-project] .mn_PageHead > .mn_PjBack {
+    order: 1;
+}
+
+[data-look="new"] .mn_PjSummaryHost[data-shared-project] .mn_PageTitle {
+    font-size: var(--matron-type-bar);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_PjBody .mn_PjSharedCaption {
+    margin-block-end: var(--matron-space-6);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"].mn_NewProjectMission .mn_Field + * {
+    margin-block-start: var(--matron-space-6);
 }
 
 @media (max-width: 600px) {
-    [data-look="new"] .mn_ProjectHost .mn_PjShared,
+    [data-look="new"] .mn_PjSummaryHost[data-shared-project] .mn_PageHead {
+        padding-block-start: var(--matron-space-4);
+    }
+
     [data-look="new"].mn_NewProjectMission .mn_Field_input {
         min-height: 44px;
     }

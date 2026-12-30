@@ -21,7 +21,8 @@ import type { MissionDetail, SharedMission } from "../../types";
 import { MissionScreen } from "../mission/MissionScreen";
 import { Card } from "../page/parts";
 import { KebabIcon } from "../../icons";
-import { PillButton, PopoverMenu, Sheet } from "../primitives/primitives";
+import { PopoverMenu } from "../primitives/primitives";
+import { ShareModal } from "../sharing/ShareModal";
 import { ErrorView } from "../../error-view";
 import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
 import { finishedAgo } from "./model";
@@ -71,6 +72,7 @@ export function SharedProjectPage({
         <ProjectSectionFrame
             section="missions"
             title={group.project.title}
+            caption={leave ? `Shared by ${group.personName}, project #${group.project.num}` : undefined}
             backLabel={backLabel}
             onBack={onBack}
             actions={
@@ -92,10 +94,11 @@ export function SharedProjectPage({
                 )
             }
         >
-            <p className="mn_PjSentence">
-                Shared by {group.personName}
-                {leave ? `, project #${group.project.num}` : ` · project #${group.project.num}`}
-            </p>
+            {!leave && (
+                <p className="mn_PjSentence">
+                    Shared by {group.personName} · project #{group.project.num}
+                </p>
+            )}
             {leave && !open.length && !done.length && <p className="mn_PjSentence">No missions yet</p>}
             {open.length > 0 && (
                 <section data-mission-state="open">
@@ -143,31 +146,34 @@ export function SharedProjectPage({
                 />
             )}
             {confirm && leave && (
-                <Sheet
-                    confirmation
+                <ShareModal
                     title="Stop seeing this project?"
                     busy={busy}
-                    onClose={() => setConfirm(false)}
+                    close={() => setConfirm(false)}
                     footer={
                         <>
-                            <PillButton variant="outline" disabled={busy} onClick={() => setConfirm(false)}>
+                            <button
+                                type="button"
+                                className="mn_ShareButton"
+                                disabled={busy}
+                                onClick={() => setConfirm(false)}
+                            >
                                 Cancel
-                            </PillButton>
-                            <PillButton className="mn_PillButton_danger" disabled={busy} onClick={() => void stop()}>
+                            </button>
+                            <button
+                                type="button"
+                                className="mn_ShareButton mn_ShareDanger"
+                                disabled={busy}
+                                onClick={() => void stop()}
+                            >
                                 Stop seeing this project
-                            </PillButton>
+                            </button>
                         </>
                     }
                 >
-                    <p className="mn_SheetNote">
-                        You’ll lose access to this project. Any missions shared with you one by one stay shared.
-                    </p>
-                    {error && (
-                        <p className="mn_SheetError" role="alert">
-                            {error}
-                        </p>
-                    )}
-                </Sheet>
+                    <p>You’ll lose access to this project. Any missions shared with you one by one stay shared.</p>
+                    {error && <p role="alert">{error}</p>}
+                </ShareModal>
             )}
         </ProjectSectionFrame>
     );

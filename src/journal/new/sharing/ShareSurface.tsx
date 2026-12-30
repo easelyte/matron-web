@@ -2,15 +2,13 @@
 Copyright 2026 Matron Contributors.
 SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 */
-import React, { useCallback, useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { MatronJournalClient } from "../../client";
 import { isRemoteContact, type Contact } from "../../contacts";
 import type { ProjectSharePreview } from "../../types";
 import { JournalApiError } from "../../api";
-import { CheckIcon, CloseIcon, KebabIcon } from "../../icons";
-import { useFocusTrap } from "../../use-focus-trap";
-import { PopoverMenu } from "../primitives/primitives";
+import { CheckIcon, KebabIcon } from "../../icons";
+import { PillButton, PopoverMenu } from "../primitives/primitives";
 import {
     canWithdrawRaise,
     grantRow,
@@ -24,7 +22,7 @@ import {
     type Row,
 } from "./share-model";
 import { ProjectShareWarning } from "./ProjectShareWarning";
-import "./share-sheet.pcss";
+import { ShareModal } from "./ShareModal";
 
 export interface ShareSurfaceProps {
     client: MatronJournalClient;
@@ -54,61 +52,6 @@ const Avatar = ({ name }: { name: string }): React.ReactElement => (
         {name.slice(0, 1).toUpperCase()}
     </span>
 );
-
-function Modal({
-    title,
-    close,
-    busy,
-    children,
-    footer,
-}: {
-    title: string;
-    close: () => void;
-    busy: boolean;
-    children: React.ReactNode;
-    footer?: React.ReactNode;
-}): React.ReactElement {
-    const ref = useRef<HTMLDivElement>(null);
-    const id = useId();
-    useFocusTrap(ref);
-    return createPortal(
-        <div
-            ref={ref}
-            data-look="new"
-            className="mn_ShareScrim"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={id}
-            onMouseDown={(e) => {
-                if (!busy && e.target === e.currentTarget) close();
-            }}
-            onKeyDown={(e) => {
-                if (e.key === "Escape" && !busy) {
-                    e.stopPropagation();
-                    close();
-                }
-            }}
-        >
-            <div className="mn_ShareSheet">
-                <header className="mn_ShareHead">
-                    <h2 id={id}>{title}</h2>
-                    <button
-                        type="button"
-                        className="mn_ShareIcon mn_ShareClose"
-                        aria-label="Close"
-                        disabled={busy}
-                        onClick={close}
-                    >
-                        <CloseIcon />
-                    </button>
-                </header>
-                <div className="mn_ShareContent">{children}</div>
-                {footer && <footer className="mn_ShareFoot">{footer}</footer>}
-            </div>
-        </div>,
-        document.body,
-    );
-}
 
 function ShareRow({
     row,
@@ -468,6 +411,7 @@ export function ShareSurface({
         setRemoving(row.id);
         setMode("remove");
     };
+    const ShareButton = wholeProject && mode === "info" ? PillButton : "button";
     const list = (
         <section
             ref={listRef}
@@ -476,10 +420,10 @@ export function ShareSurface({
         >
             <header>
                 <h4 aria-label="Shared with">Shared with</h4>
-                <button
+                <ShareButton
                     ref={shareButton}
                     type="button"
-                    className="mn_ShareButton"
+                    className={wholeProject && mode === "info" ? "mn_ShareManageButton" : "mn_ShareButton"}
                     disabled={busy || (!loaded && !loadError)}
                     onClick={() => {
                         if (mode === "info") returnFocus.current = "";
@@ -487,7 +431,7 @@ export function ShareSurface({
                     }}
                 >
                     {kind === "project" && !wholeProject ? "Transfer ownership" : "Share"}
-                </button>
+                </ShareButton>
                 {wholeProject && mode !== "info" && (
                     <button className="mn_ShareButton" type="button" disabled={busy} onClick={() => open(true)}>
                         Transfer ownership
@@ -557,7 +501,7 @@ export function ShareSurface({
         <>
             {kind !== "session" && mode !== "info" && list}
             {picker && (
-                <Modal
+                <ShareModal
                     title={mode === "transfer" ? "Transfer ownership" : `Share ${kind}`}
                     close={close}
                     busy={busy}
@@ -673,16 +617,16 @@ export function ShareSurface({
                         </p>
                     )}
                     {error && <p role="alert">{error}</p>}
-                </Modal>
+                </ShareModal>
             )}
             {mode === "info" && (
-                <Modal title={wholeProject ? "Share project" : "Session info"} close={close} busy={busy}>
+                <ShareModal title={wholeProject ? "Share project" : "Session info"} close={close} busy={busy}>
                     {list}
                     {error && <p role="alert">{error}</p>}
-                </Modal>
+                </ShareModal>
             )}
             {mode === "remove" && (
-                <Modal
+                <ShareModal
                     title={
                         !removing
                             ? "Sharing changed"
@@ -748,7 +692,7 @@ export function ShareSurface({
                         </p>
                     )}
                     {error && <p role="alert">{error}</p>}
-                </Modal>
+                </ShareModal>
             )}
         </>
     );

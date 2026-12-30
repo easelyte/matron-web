@@ -296,7 +296,8 @@ it("shows an empty active project grant and leaves it through the project menu",
     expect(read).toHaveBeenCalledWith("in");
     expect(container.textContent).toContain("No missions yet");
     await click("Release checklist");
-    expect(container.querySelector(".mn_PjBody h1")?.textContent).toBe("Release checklist");
+    expect(container.querySelector(".mn_PageHead h1")?.textContent).toBe("Release checklist");
+    expect(container.querySelector(".mn_PjSharedCaption")?.textContent).toBe("Shared by Sam, project #12");
     const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Project actions"]')!;
     await act(async () => trigger.click());
     const control = (selector: string) =>

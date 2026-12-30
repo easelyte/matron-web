@@ -341,7 +341,7 @@ describe("MissionScreen", () => {
             ],
         });
         click(document.querySelector('[aria-label="Mission actions"]'));
-        expect(text('[role="menuitem"]')).toEqual(["Close mission…", "Move to project…", "Copy link"]);
+        expect(text('[role="menuitem"]')).toEqual(["Move to project…", "Copy link", "Close mission…"]);
         click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === "Move to project…")!);
         // The mission's own project is not a choice.
         expect(text(".mn_Choice_title")).toEqual(["Visual refresh"]);
