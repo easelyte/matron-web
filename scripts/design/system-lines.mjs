@@ -141,7 +141,8 @@ try {
                                 title: parseFloat(getComputedStyle(el.querySelector(".mj_SystemCard_desc b")).fontSize),
                             }));
                             // Approved compact card and the consent variant's separate action row.
-                            const expected = (metrics.menu ? 46 : 81) + (width === 390 ? 16 : 0);
+                            // The consent title names both chats, so it has no computer line, and wraps on a phone.
+                            const expected = metrics.menu ? (width === 390 ? 62 : 46) : width === 390 ? 98 : 68.5;
                             assert.ok(Math.abs(metrics.height - expected) <= 1, JSON.stringify(metrics));
                             assert.equal(metrics.gap, 8);
                             assert.equal(metrics.title, 13);
@@ -152,9 +153,9 @@ try {
                             "Asked",
                         ]);
                         assert.deepEqual(await cards.locator(".mj_SystemCard_desc b").allTextContents(), [
-                            "alice · Chat request · Review checklist",
+                            "alice wants to chat with box-a: Review checklist",
                             "bob · Review release notes",
-                            "carol · Chat request · Review checklist",
+                            "carol wants to chat with box-a: Review checklist",
                         ]);
                         await page.screenshot({ path: `${shots}/${width}-${theme}.png` });
                         for (const card of await cards.all()) {

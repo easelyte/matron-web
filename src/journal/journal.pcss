@@ -2176,34 +2176,6 @@ textarea {
     overflow-wrap: anywhere;
 }
 
-@media (max-width: 599px) {
-    /* Keep the tap target outside the code row. Only the code itself scrolls. */
-    .mj_CodeBlock {
-        overflow: visible;
-        max-height: none;
-    }
-
-    .mj_CodeBlock > code {
-        max-width: 100%;
-        max-height: 330px;
-        overflow: auto;
-    }
-
-    .mj_CodeBlock_copy {
-        position: relative;
-        min-width: 44px;
-        white-space: nowrap;
-    }
-
-    .mj_CodeBlock_copy::after {
-        content: "";
-        position: absolute;
-        inset: 50% 0 auto;
-        height: 44px;
-        translate: 0 -50%;
-    }
-}
-
 .mj_CodeBlock > code {
     display: block;
     width: max-content;
