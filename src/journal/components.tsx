@@ -4286,7 +4286,7 @@ function pick5hResetLimit(
 }
 
 // Header subtitle that replaces the workdir path: when BOTH usage windows reset, if present:
-// "resets 3pm / in 6 d", the 5-hour session limit always before the weekly (all-models) one. With
+// "resets 3pm / in 6 days", the 5-hour session limit always before the weekly (all-models) one. With
 // neither in the frame, the soonest other listed reset (a bare rate limit). Bare values, no "5h"/"wk"
 // labels; the tooltip has the full times. Renders nothing when no reset is known. Same reset data as
 // the pressure bars — no new source.

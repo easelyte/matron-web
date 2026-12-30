@@ -3412,7 +3412,12 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                             as_of: T,
                             lines: [
                                 { id: "week_all", label: "Week (all models)", percent: 63, resets: "in 2 days" },
-                                { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 41, resets: "in 3 days" },
+                                {
+                                    id: "codex:codex:secondary",
+                                    label: "Codex · Weekly",
+                                    percent: 41,
+                                    resets: "in 3 days",
+                                },
                             ],
                         },
                     },

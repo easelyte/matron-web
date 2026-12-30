@@ -69,7 +69,7 @@ export interface UsageGroup {
     meters: Meter[];
     login?: { text: string; broken: boolean };
     /**
-     * When the account's week resets ("in 6 d"), shown once on the provider heading. A meter
+     * When the account's week resets ("in 6 days"), shown once on the provider heading. A meter
      * keeps its own reset only when it differs from this one.
      */
     reset?: string;
@@ -130,7 +130,7 @@ export interface BoxRow {
 
 /** The "Most spare" pill: which weekly meter makes it, and by how much. */
 export interface MostSpare {
-    /** "Claude Week: 78% left, resets in 6 d, about 13% a day". */
+    /** "Claude Week: 78% left, resets in 6 days, about 13% a day". */
     title: string;
 }
 
