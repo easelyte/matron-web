@@ -201,6 +201,25 @@ export async function measureBrief(page, elements, gaps, hostSelector) {
     );
 }
 
+export async function markProblems(page, selector, health, due) {
+    return page.locator(selector).evaluateAll(
+        (marks, expected) => {
+            const [mark] = marks;
+            const word = mark?.querySelector(".mn_BriefHealth");
+            const dot = word?.querySelector(".mn_BriefHealth_dot");
+            const date = mark?.querySelector(".mn_BriefDue");
+            return marks.length === 1 &&
+                word?.textContent === expected.health &&
+                date?.textContent === expected.due &&
+                dot?.getBoundingClientRect().width > 0 &&
+                [word, date].every((el) => getComputedStyle(el).fontSize === "12px")
+                ? []
+                : ["expected a visible dot, health word and due date in the meta role"];
+        },
+        { health, due },
+    );
+}
+
 const PLATFORMS = [
     ["phone", 390, 844],
     ["desktop", 1440, 900],
@@ -224,6 +243,7 @@ async function main() {
                 await page.locator(".mn_BriefLead").waitFor();
                 await page.waitForLoadState("networkidle");
                 const list = problems(platform, await measureBrief(page, ELEMENTS, GAPS, ".mn_MissionHost"));
+                list.push(...(await markProblems(page, ".mn_PageHead > .mn_BriefMarks", "On track", "Due Jun 12")));
                 found += list.length;
                 console.log(`${list.length ? "FAIL" : "ok  "} ${platform} ${width}`);
                 for (const line of list) console.log(`       ${line}`);

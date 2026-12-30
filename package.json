@@ -134,6 +134,7 @@
         "design:secret-entry": "node scripts/design/secret-entry.mjs",
         "design:type-roles": "node scripts/design/type-roles.mjs",
         "design:project-page": "node scripts/design/project-page.mjs",
+        "design:mission-track": "node scripts/design/mission-track.mjs",
         "design:mission-page": "node scripts/design/mission-page.mjs",
         "design:google-share": "node scripts/design/google-share.mjs"
     },

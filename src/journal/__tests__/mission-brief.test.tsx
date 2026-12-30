@@ -12,7 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MatronJournalClient } from "../client";
 import { getLook, lookStorageKey, reloadLooks } from "../look";
 import { DoneTimeline } from "../new/mission/MissionBrief";
-import { claudeNow, decisionWords, doneRows, missionActivity } from "../new/mission/model";
+import { claudeNow, decisionWords, doneRows, missionActivity, trackSteps } from "../new/mission/model";
 import {
     dueLabel,
     missionHealth,
@@ -86,6 +86,166 @@ function render(props: Partial<MissionScreenProps> = {}): void {
 }
 
 const one = (selector: string): Element | null => container.querySelector(selector);
+
+function openFacts(): void {
+    act(() => (one('[aria-label="Mission actions"]') as HTMLButtonElement).click());
+    const option = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+        (item) => item.textContent === "Health and due date…",
+    );
+    expect(option).toBeDefined();
+    act(() => option!.click());
+}
+
+describe("mission facts", () => {
+    it.each([
+        ["On track", "on"],
+        ["At risk", "risk"],
+        ["Off track", "off"],
+    ])("saves %s without sending the date", async (label, health) => {
+        const save = jest.fn().mockResolvedValue(null);
+        render({ detail: detail({ health: null, due: "2026-01-20" }), onEditFacts: save });
+        openFacts();
+        const dialog = document.querySelector('[role="dialog"]')!;
+        act(() =>
+            (
+                [...dialog.querySelectorAll("label")].find((el) => el.textContent === label)!
+                    .control as HTMLInputElement
+            ).click(),
+        );
+        await act(async () => [...dialog.querySelectorAll("button")].find((el) => el.textContent === "Save")!.click());
+        expect(save).toHaveBeenCalledWith({ health });
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("keeps a date draft after failure and can hand both values back", async () => {
+        const save = jest.fn().mockResolvedValueOnce("Try again.").mockResolvedValue(null);
+        render({
+            detail: detail({ health: "on", health_by: "user", due: "2026-01-20", due_by: "user" }),
+            onEditFacts: save,
+        });
+        openFacts();
+        const dialog = document.querySelector('[role="dialog"]')!;
+        const date = dialog.querySelector('input[type="date"]') as HTMLInputElement;
+        const submit = [...dialog.querySelectorAll("button")].find((el) => el.textContent === "Save")!;
+        expect(dialog.textContent!.match(/Set by you/g)).toHaveLength(2);
+        expect(submit.disabled).toBe(true);
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(date, "2026-02-02");
+            date.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => submit.click());
+        expect(save).toHaveBeenLastCalledWith({ due: "2026-02-02" });
+        expect(dialog.querySelector('[role="alert"]')?.textContent).toBe("Try again.");
+        expect(date.value).toBe("2026-02-02");
+        for (const field of ["health", "due date"]) {
+            act(() => (dialog.querySelector(`[aria-label="Let Claude decide ${field}"]`) as HTMLButtonElement).click());
+        }
+        await act(async () => submit.click());
+        expect(save).toHaveBeenLastCalledWith({ health: null, due: null });
+    });
+
+    it.each([{}, { health: null, state: "closed" as const }])("omits editing for %j", (mission) => {
+        render({ detail: detail(mission), onEditFacts: jest.fn(), onClose: jest.fn() });
+        const menu = one('[aria-label="Mission actions"]') as HTMLButtonElement | null;
+        act(() => menu?.click());
+        expect(document.querySelector('[role="menu"]')?.textContent ?? "").not.toContain("Health and due date");
+    });
+});
+
+describe("step track", () => {
+    const plan = [
+        { title: "Check the trace", due: "2026-01-16" },
+        { title: "Roll out", due: "2026-01-23" },
+    ];
+    const milestone = (num: number): Milestone => ({
+        id: `ml_${num}`,
+        num,
+        mission_id: "ms_sample",
+        convo_id: "c1",
+        seq: num,
+        device_id: 1,
+        kind: "progress",
+        title: `Step ${num}`,
+        body: "",
+        created_by: "agent",
+        created_at: NOW - num * MIN,
+    });
+
+    it("requires a nonempty plan on an open mission", () => {
+        for (const mission of [{}, { plan: null }, { plan: [] }, { state: "closed" as const, plan }]) {
+            expect(trackSteps(detail(mission), NOW)).toBeNull();
+        }
+    });
+
+    it("allows all eight future steps without progress or waiting items", () => {
+        const future = [...plan, ...Array.from({ length: 6 }, () => ({ title: "Review" }))];
+        const steps = trackSteps(
+            detail(
+                {
+                    plan: future,
+                    activity: "idle",
+                    body: "First line\nExtra detail.",
+                    due: "2026-01-24",
+                },
+                { milestones: [], items: [] },
+            ),
+            NOW,
+        );
+        expect(steps).toMatchObject({
+            done: [],
+            doneCount: 0,
+            current: "Idle",
+            waiting: undefined,
+            future: [
+                { title: "Check the trace", day: "Fri" },
+                { title: "Roll out", day: "Jan 23" },
+                ...future.slice(2).map(({ title }) => ({ title, day: null })),
+            ],
+            end: { title: "First line", due: "Due Jan 24" },
+        });
+        expect(trackSteps(detail({ plan, body: "x".repeat(141) }), NOW)?.end.title).toBe("Done");
+    });
+
+    it("keeps the newest three progress milestones in chronological order", () => {
+        const rows = [
+            milestone(4),
+            milestone(1),
+            { ...milestone(5), kind: "user_input" as const },
+            milestone(3),
+            milestone(2),
+        ];
+        const steps = trackSteps(detail({ plan }, { milestones: rows }), NOW);
+        expect(steps?.doneCount).toBe(4);
+        expect(steps?.done.map(({ milestone, day }) => [milestone.num, day])).toEqual([
+            [3, "Thu"],
+            [2, "Thu"],
+            [1, "Thu"],
+        ]);
+        // A weekday only names the last seven days; older steps show their date.
+        const later = trackSteps(detail({ plan }, { milestones: rows }), NOW + 7 * 86_400_000);
+        expect(later?.done.map(({ day }) => day)).toEqual(["Jan 15", "Jan 15", "Jan 15"]);
+    });
+
+    it("jumps to progress, opens the first waiting item, and takes the fold to the timeline", () => {
+        const rows = [milestone(1), milestone(2), milestone(3), milestone(4)];
+        const waiting = [
+            trackerItem({ id: "it_first", num: 15, awaiting: "user", title: "Approve?" }),
+            trackerItem({ id: "it_second", num: 16, awaiting: "user" }),
+        ];
+        const onJump = jest.fn();
+        const onOpenItem = jest.fn();
+        render({ detail: detail({ plan }, { milestones: rows, items: waiting }), onJump, onOpenItem });
+        const track = one(".mn_Track")!;
+        expect([...track.querySelectorAll("li")].at(-1)?.getAttribute("data-step")).toBe("end");
+        const actions = [...track.querySelectorAll("button")];
+        act(() => actions.find((button) => button.title === "Step 1")!.click());
+        expect(onJump).toHaveBeenCalledWith(rows[0]);
+        act(() => actions.find((button) => button.title === "Approve?")!.click());
+        expect(onOpenItem).toHaveBeenCalledWith(15);
+        act(() => actions.find((button) => button.title === "1 earlier")!.click());
+        expect(document.activeElement).toBe(one(".mn_DoneSection"));
+    });
+});
 
 describe("brief model", () => {
     it("splits the status into the lead and the rest", () => {
