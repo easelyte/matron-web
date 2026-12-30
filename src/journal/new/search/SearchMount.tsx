@@ -102,6 +102,7 @@ export function SearchMount({
             onQueryChange={onQueryChange}
             onEnter={onEnter}
             onOpen={onOpen}
+            onRetry={() => void client.searchEverything(query)}
             number={number}
             titles={titles}
             coordinatorId={state.coordinatorConvoId}

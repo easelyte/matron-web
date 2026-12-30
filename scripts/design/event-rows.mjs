@@ -70,7 +70,7 @@ async function openGroup(group, width, headerText) {
             assert.ok(inset >= 7 && inset <= 20, "expanded text starts at the guide inset");
         }
         const time = row.locator("time").first();
-        assert.match(await time.innerText(), /^\d{2}:\d{2}$/);
+        assert.match(await time.innerText(), /^\d{1,2}:\d{2} [AP]M$/);
         assert.equal(await time.evaluate((el) => getComputedStyle(el).fontSize), "11px");
         await tokenColor(time, "--matron-text-tertiary");
         const timeRight = (await time.boundingBox()).x + (await time.boundingBox()).width;
@@ -114,7 +114,7 @@ try {
                                     assert.equal(await groups.count(), 1);
                                     const group = groups.first();
                                     const head = await openGroup(group, width, "3 updates");
-                                    assert.equal(await head.locator("time").innerText(), "10:26");
+                                    assert.equal(await head.locator("time").innerText(), "10:26 AM");
                                     assert.deepEqual(
                                         await group.locator(".mj_SystemNotice_summary").allTextContents(),
                                         [
@@ -124,9 +124,9 @@ try {
                                         ],
                                     );
                                     assert.deepEqual(await group.locator("ol time").allTextContents(), [
-                                        "10:24",
-                                        "10:25",
-                                        "10:26",
+                                        "10:24 AM",
+                                        "10:25 AM",
+                                        "10:26 AM",
                                     ]);
                                     await head.click();
                                     assert.equal(await group.getAttribute("open"), null);

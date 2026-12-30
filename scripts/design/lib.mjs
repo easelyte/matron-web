@@ -72,7 +72,7 @@ const MIME = {
 };
 
 /** Serves the harness build at / and the design checkout's fixtures and generated files under /design/. */
-export function serve({ productionWorker = false } = {}) {
+export function serve({ productionWorker = false, localOnly = false } = {}) {
     return new Promise((resolve) => {
         const server = http.createServer((req, res) => {
             const urlPath = decodeURIComponent(req.url.split("?")[0]);
@@ -103,7 +103,13 @@ export function serve({ productionWorker = false } = {}) {
                     res.end("not found");
                     return;
                 }
-                res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream" });
+                const headers = { "content-type": MIME[path.extname(file)] ?? "application/octet-stream" };
+                if (localOnly) {
+                    // Keep fixtures local without routing every asset through Playwright, which disables its cache.
+                    headers["content-security-policy"] = "default-src 'self' blob: data: 'unsafe-inline'";
+                    if (urlPath.startsWith("/assets/")) headers["cache-control"] = "max-age=3600";
+                }
+                res.writeHead(200, headers);
                 res.end(data);
             });
         });

@@ -39,7 +39,7 @@ import { MemoriesList } from "./MemoriesList";
 import { MemoryDetail } from "./MemoryDetail";
 import { scopeSuggestions } from "./memory-scope";
 import { MissionDetail } from "./MissionDetail";
-import { MissionLoadFailed } from "./MissionLoadFailed";
+import { MissionLoadError } from "./MissionLoadError";
 import { MissionsList } from "./MissionsList";
 import { ProjectPage } from "./ProjectPage";
 import { loadedAgo } from "./offline";
@@ -84,16 +84,17 @@ export function TrackerPane({
     // Memories and Search, so the new For you, Memories and Search have no tracker bar above them:
     // each screen's own header carries its title and, in the installed window, Back and Forward (SH-8).
     const newShell = useLook("shell") === "new";
-    // An item opened from a project keeps the project; without an item, the inbox is For you.
-    const forYouHostsDetail =
-        forYouLook === "new" && view === "inbox" && (selectedProjectId == null || selectedItemId == null);
     const screenOwnsTop =
-        newShell && (forYouHostsDetail || (memoriesLook === "new" && view === "memories") || newSearch);
+        newShell &&
+        ((forYouLook === "new" && view === "inbox" && selectedProjectId == null) ||
+            (memoriesLook === "new" && view === "memories") ||
+            newSearch);
     // The fixture look switch can still show the legacy mission or project page.
     const missionLook = useLook("mission");
     const projectsLook = useLook("projects");
     // The new tasks look (the app provides the `new` variant while it is on): the item detail and
     // the briefing wear the item skin here, except inside the new For you, which wraps its own.
+    const forYouHostsDetail = forYouLook === "new" && view === "inbox" && selectedProjectId == null;
     const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
     const phoneForYou = phone && forYouHostsDetail;
     const tasksLook = useTasksLook();
@@ -296,7 +297,7 @@ export function TrackerPane({
                         ? "Couldn't refresh this item, so it may be out of date."
                         : `Couldn't refresh this item. Showing what was loaded ${loadedAgo(state.trackerItemLoadedAt)} ago.`}{" "}
                     <button type="button" className="mj_TrackerTextButton" onClick={retryItem}>
-                        Try again
+                        Retry
                     </button>
                 </div>
             ) : null;
@@ -329,7 +330,7 @@ export function TrackerPane({
                 <div className="mj_TrackerEmpty" role="status">
                     <p className="mj_TrackerEmpty_title">Couldn't load this item</p>
                     <button type="button" className="mj_TrackerTextButton" onClick={retryItem}>
-                        Try again
+                        Retry
                     </button>
                     <button type="button" className="mj_TrackerTextButton" onClick={() => switchView("inbox")}>
                         Back to For you
@@ -349,7 +350,7 @@ export function TrackerPane({
                         <div className="mj_TrackerStaleNotice" role="status">
                             Couldn't refresh this mission, so it may be out of date.{" "}
                             <button type="button" className="mj_TrackerTextButton" onClick={retryMission}>
-                                Try again
+                                Retry
                             </button>
                         </div>
                     ) : null}
@@ -379,10 +380,8 @@ export function TrackerPane({
                 </>
             );
         }
-        // The selected mission's load failed with nothing loaded to show. Re-tapping its row would
-        // not reload it (the selection doesn't change), so say so and offer to load it again.
         if (view === "missions" && selectedMissionLoadFailed) {
-            return <MissionLoadFailed client={client} onBack={backFromMission} />;
+            return <MissionLoadError onBack={backFromMission} onRetry={retryMission} />;
         }
         // The latest briefing, opened in full from its card at the top of the Projects dashboard.
         const openBriefing = state.briefing?.latest?.briefing;
@@ -422,14 +421,6 @@ export function TrackerPane({
                 );
             }
         }
-        // The same for an item opened from a project page.
-        if (view === "inbox" && !forYouHostsDetail && forYouLook === "new" && selectedItemId != null) {
-            return (
-                <div className="mj_TrackerEmpty" role="status">
-                    <p className="mj_TrackerEmpty_title">Loading…</p>
-                </div>
-            );
-        }
         // Until a list's first load lands there is nothing to reason over: an empty list would read
         // as a false "No missions yet" / "Nothing needs you". A failed load says so and offers a retry;
         // each list has its own error for this, since any other tracker load clears the shared banner.
@@ -456,7 +447,7 @@ export function TrackerPane({
                                     className="mj_TrackerTextButton"
                                     onClick={() => void client.loadProject(selectedProjectId)}
                                 >
-                                    Try again
+                                    Retry
                                 </button>
                             </div>
                         ) : null}
@@ -501,7 +492,7 @@ export function TrackerPane({
                         className="mj_TrackerTextButton"
                         onClick={() => void client.loadProject(selectedProjectId)}
                     >
-                        Try again
+                        Retry
                     </button>
                     <button type="button" className="mj_TrackerTextButton" onClick={() => switchView("missions")}>
                         Back to projects
@@ -575,7 +566,7 @@ export function TrackerPane({
                         <div className="mj_TrackerEmpty" role="status">
                             <p className="mj_TrackerEmpty_title">Couldn't load {list.noun}</p>
                             <button type="button" className="mj_TrackerTextButton" onClick={() => void list.reload()}>
-                                Try again
+                                Retry
                             </button>
                         </div>
                     ) : (
@@ -595,12 +586,12 @@ export function TrackerPane({
                     ? `Couldn't refresh the inbox. Showing what was loaded ${loadedAgo(state.inboxLoadedAt)} ago.`
                     : `Couldn't refresh ${list.noun}, so ${view === "inbox" ? "it" : "they"} may be out of date.`}{" "}
                 <button type="button" className="mj_TrackerTextButton" onClick={() => void list.reload()}>
-                    Try again
+                    Retry
                 </button>
             </div>
         ) : null;
         if (view === "missions") {
-            return process.env.MATRON_FIXTURES !== "false" && projectsMode ? (
+            return projectsMode ? (
                 <>
                     {state.projectsError ? (
                         <div className="mj_TrackerStaleNotice" role="status">
@@ -610,7 +601,7 @@ export function TrackerPane({
                                 className="mj_TrackerTextButton"
                                 onClick={() => void client.loadProjects()}
                             >
-                                Try again
+                                Retry
                             </button>
                         </div>
                     ) : null}
@@ -622,7 +613,7 @@ export function TrackerPane({
                                 className="mj_TrackerTextButton"
                                 onClick={() => void client.loadMissions()}
                             >
-                                Try again
+                                Retry
                             </button>
                         </div>
                     ) : null}
@@ -650,8 +641,6 @@ export function TrackerPane({
                 </>
             );
         }
-        // The released app shows the new Memories and For you, never these lists.
-        if (process.env.MATRON_FIXTURES === "false") return <></>;
         if (view === "memories") {
             // A refresh that failed after a load keeps the list (loaders never clear data on
             // failure) but says it may be out of date and offers a retry, as the item detail does.
@@ -690,7 +679,7 @@ export function TrackerPane({
     const pageHead =
         newMissionShown || newProjectShown || newProjectsShown || (memoriesLook === "new" && view === "memories");
     const screenLook =
-        view === "inbox" && (selectedProjectId == null || forYouHostsDetail)
+        view === "inbox" && selectedProjectId == null
             ? forYouLook
             : view === "memories"
               ? memoriesLook
@@ -752,7 +741,9 @@ export function TrackerPane({
                 </div>
             )}
 
-            {state.trackerError && !(phoneForYou && itemDetail && selectedItemLoadFailed) ? (
+            {state.trackerError &&
+            !(view === "inbox" && state.trackerError === state.inboxError) &&
+            !(phoneForYou && itemDetail && selectedItemLoadFailed) ? (
                 <div className="mj_TrackerErrorBanner" role="alert">
                     {state.trackerError}
                 </div>

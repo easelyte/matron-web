@@ -216,9 +216,10 @@ describe("archiving conversations", () => {
         expect(client.getSnapshot().controlError).toBe("Couldn't save — device storage is full or unavailable.");
         expect(client.getSnapshot().connectionError).toBeUndefined();
 
-        connectionInternals(state.connection!).callbacks.onState("offline", "network unavailable");
+        connectionInternals(state.connection!).callbacks.onState("offline");
         expect(client.getSnapshot().controlError).toBe("Couldn't save — device storage is full or unavailable.");
-        expect(client.getSnapshot().connectionError).toBe("network unavailable");
+        expect(client.getSnapshot().connection).toBe("offline");
+        expect(client.getSnapshot().connectionError).toBeUndefined();
         await client.logout();
     });
 

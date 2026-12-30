@@ -117,7 +117,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     const attachments = showPicture
         ? comment?.attachments?.filter((a) => !visual.some((item) => item.mediaId === a.blob_ref))
         : comment?.attachments;
-    const hasBody = Boolean(body || comment?.attachments?.length);
+    const hasBody = Boolean(body.trim() || attachments?.length);
     const answered =
         sent ??
         (comment
@@ -157,7 +157,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         const observer = new ResizeObserver(measure);
         observer.observe(node);
         return () => observer.disconnect();
-    }, [body, expanded, answered]);
+    }, [body, hasBody, expanded, answered]);
     async function write(label?: string): Promise<void> {
         if (busy) return;
         setBusy(true);
@@ -284,8 +284,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                             </DetailVariantContext.Provider>
                         </div>
                     )}
-                    {!hasBody && payload.action === "reopened" && <span>Reopened</span>}
-                    {!inQuietDisclosure && (overflow || expanded) && (
+                    {hasBody && !inQuietDisclosure && (overflow || expanded) && (
                         <button
                             type="button"
                             className="mj_ReplyCard_text"

@@ -43,7 +43,8 @@
 }
 
 @media (max-width: 599px) {
-    [data-look="new"] .mn_ErrorButton {
+    [data-look="new"] .mn_ErrorButton:not(.mj_RetryButton) {
+        min-width: var(--matron-height-glass);
         min-height: var(--matron-height-glass);
     }
 }

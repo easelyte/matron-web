@@ -398,8 +398,12 @@ export function MemoriesScreen({
                                         {notice.retry && (
                                             <>
                                                 {" "}
-                                                <button type="button" className="mn_MemLink" onClick={notice.retry}>
-                                                    Try again
+                                                <button
+                                                    type="button"
+                                                    className="mn_MemLink mj_RetryButton"
+                                                    onClick={notice.retry}
+                                                >
+                                                    Retry
                                                 </button>
                                             </>
                                         )}

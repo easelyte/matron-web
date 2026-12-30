@@ -10,8 +10,6 @@ import {
     PING_INTERVAL_MS,
     PONG_TIMEOUT_MS,
     QUICK_PONG_TIMEOUT_MS,
-    OFFLINE_NOTICE,
-    RECONNECTING_NOTICE,
 } from "../../../src/journal/connection";
 import { type ServerFrame } from "../../../src/journal/types";
 
@@ -767,7 +765,7 @@ describe("JournalConnection liveness check", () => {
 
         // Dropped without waiting for a close event that a dead socket never sends.
         expect(socket.close).toHaveBeenCalledWith(4001, "ping timeout");
-        expect(cbs.onState).toHaveBeenLastCalledWith("connecting", RECONNECTING_NOTICE);
+        expect(cbs.onState).toHaveBeenLastCalledWith("connecting");
         expect(connection.send({ op: "ack", cursor: 1 })).toBe(false);
         await expect(reply).resolves.toEqual({ ok: false, origin: "relay", code: "not_connected" });
         jest.advanceTimersByTime(1);
@@ -779,13 +777,13 @@ describe("JournalConnection liveness check", () => {
         const { cbs } = await welcomed();
 
         jest.advanceTimersByTime(PING_INTERVAL_MS + PONG_TIMEOUT_MS);
-        expect(cbs.onState).toHaveBeenLastCalledWith("connecting", RECONNECTING_NOTICE);
+        expect(cbs.onState).toHaveBeenLastCalledWith("connecting");
         cbs.onState.mockClear();
 
         // The new attempt reaches a journal that never answers: the banner must not go while it waits.
         jest.advanceTimersByTime(1);
         const second = FakeSocket.instances[1];
-        expect(cbs.onState.mock.calls).toEqual([["connecting", RECONNECTING_NOTICE]]);
+        expect(cbs.onState.mock.calls).toEqual([["connecting"]]);
 
         second.onopen?.();
         await settle();
@@ -869,7 +867,7 @@ describe("JournalConnection liveness check", () => {
 
         window.dispatchEvent(new Event("offline"));
         expect(socket.close).toHaveBeenCalled();
-        expect(cbs.onState).toHaveBeenLastCalledWith("offline", expect.any(String));
+        expect(cbs.onState).toHaveBeenLastCalledWith("offline");
         jest.advanceTimersByTime(120_000);
         expect(FakeSocket.instances).toHaveLength(1);
 
@@ -890,7 +888,7 @@ describe("JournalConnection liveness check", () => {
         connection.start();
 
         expect(FakeSocket.instances).toHaveLength(0);
-        expect(cbs.onState).toHaveBeenLastCalledWith("offline", OFFLINE_NOTICE);
+        expect(cbs.onState).toHaveBeenLastCalledWith("offline");
     });
 
     it("fetches a snapshot on the welcome when the store has never held one", async () => {

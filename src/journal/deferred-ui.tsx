@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, {
     useEffect,
+    useLayoutEffect,
     useRef,
     useState,
     useSyncExternalStore,
@@ -22,7 +23,8 @@ import React, {
 import { createPortal } from "react-dom";
 
 import { NavRail } from "./NavRail";
-import { CloseIcon } from "./icons";
+import { ChevronLeftIcon, CloseIcon } from "./icons";
+import { ErrorView } from "./error-view";
 import { deferred } from "./lazy";
 import { hasStoredSession } from "./client";
 import { loadChatsSkin } from "./chats-look";
@@ -58,28 +60,52 @@ type WelcomeScreenProps = ComponentProps<typeof import("./new/signin/SignInScree
 
 const LOAD_FAILED = "Couldn't load this. Check your connection and try again.";
 
+export function DeferredLoadFailure({
+    retry,
+    children = LOAD_FAILED,
+}: {
+    retry: () => void;
+    children?: string;
+}): React.ReactElement {
+    return (
+        <div className="mj_DeferredFailed" role="alert">
+            {children}{" "}
+            <button type="button" className="mj_TrackerTextButton" onClick={retry}>
+                Retry
+            </button>
+        </div>
+    );
+}
+
 /**
- * While a frame covers the page: Escape closes it, as on the real sheet or pane, and Tab is held,
- * so focus stays on the opener rather than moving to the page behind. The frame takes no focus
- * itself: the real component remembers the element focused when it mounts, to return to on close,
- * and that must still be the opener.
+ * Escape closes a modal frame. Tab stays on the opener while loading, then cycles through the
+ * failure controls if loading fails. Restore the opener before the loaded sheet takes focus.
  */
-function useModalKeys(onClose: () => void, active = true): void {
+function useModalKeys(onClose: () => void, active = true, frame?: React.RefObject<HTMLElement | null>): void {
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!active) return;
+        const opener = frame && document.activeElement;
         const onKeyDown = (event: KeyboardEvent): void => {
             if (event.key === "Tab") {
                 event.preventDefault();
+                const buttons = frame?.current?.querySelectorAll("button");
+                if (!buttons?.length) return;
+                const current = Array.from(buttons).findIndex((button) => button === document.activeElement);
+                const next = current < 0 ? 0 : (current + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
+                buttons[next]?.focus();
             } else if (event.key === "Escape") {
                 event.preventDefault();
                 onCloseRef.current();
             }
         };
         document.addEventListener("keydown", onKeyDown);
-        return () => document.removeEventListener("keydown", onKeyDown);
-    }, [active]);
+        return () => {
+            document.removeEventListener("keydown", onKeyDown);
+            if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+        };
+    }, [active, frame]);
 }
 
 /** An empty modal sheet in the given classes. */
@@ -88,6 +114,7 @@ export function SheetFrame({
     sheetClassName,
     label,
     failed,
+    retry,
     onClose,
     newLook,
 }: {
@@ -96,9 +123,11 @@ export function SheetFrame({
     sheetClassName: string;
     label: string;
     failed: boolean;
+    retry?: () => void;
     onClose: () => void;
 }): React.ReactElement {
-    useModalKeys(onClose);
+    const frame = useRef<HTMLDivElement>(null);
+    useModalKeys(onClose, true, failed ? frame : undefined);
     return createPortal(
         <div
             className={scrimClassName}
@@ -108,12 +137,15 @@ export function SheetFrame({
                 if (event.target === event.currentTarget) onClose();
             }}
         >
-            <div className={sheetClassName} role="dialog" aria-modal="true" aria-label={label} aria-busy={!failed}>
-                {failed ? (
-                    <p className="mj_DeferredFailed" role="alert">
-                        {LOAD_FAILED}
-                    </p>
-                ) : null}
+            <div
+                ref={frame}
+                className={sheetClassName}
+                role="dialog"
+                aria-modal="true"
+                aria-label={label}
+                aria-busy={!failed}
+            >
+                {failed && retry && <DeferredLoadFailure retry={retry} />}
             </div>
         </div>,
         document.body,
@@ -124,13 +156,14 @@ type MediaBrowserSheetProps = ComponentProps<typeof import("./media-browser").Me
 
 export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
     () => import("./media-browser").then((module) => module.MediaBrowserSheet),
-    (props, failed) => (
+    (props, failed, retry) => (
         <SheetFrame
             scrimClassName="mj_MediaBrowser_scrim"
             sheetClassName="mj_MediaBrowser"
             label="Media, files and links"
             newLook={getLook("chats") === "new"}
             failed={failed}
+            retry={retry}
             onClose={props.onClose}
         />
     ),
@@ -146,11 +179,11 @@ export const MessageSearchResults = deferred<
     ComponentProps<typeof import("./MessageSearchResults").MessageSearchResults>
 >(
     () => import("./MessageSearchResults").then((module) => module.MessageSearchResults),
-    (_props, failed) =>
+    (_props, failed, retry) =>
         failed ? (
-            <p className="mj_ConversationListEmpty" role="status">
-                Search is unavailable right now.
-            </p>
+            <div className="mj_ConversationListEmpty">
+                <DeferredLoadFailure retry={retry}>Search is unavailable right now.</DeferredLoadFailure>
+            </div>
         ) : null,
 );
 
@@ -162,11 +195,9 @@ export const NumberSearchResult = deferred<ComponentProps<typeof import("./numbe
 
 export const SettingsSheet = deferred<SettingsSheetProps>(
     () => import("./SettingsSheet").then((module) => module.ConnectedSettingsSheet),
-    (props, failed) =>
+    (props, failed, retry) =>
         props.fullscreen ? (
-            <div role="status" aria-label="Settings" aria-busy={!failed}>
-                {failed ? LOAD_FAILED : "Loading…"}
-            </div>
+            <TrackerFrame close={props.onClose} failed={failed} retry={retry} settings />
         ) : (
             <SheetFrame
                 scrimClassName="mj_SettingsScrim"
@@ -174,6 +205,7 @@ export const SettingsSheet = deferred<SettingsSheetProps>(
                 label="Settings"
                 newLook={getLook("settings") === "new"}
                 failed={failed}
+                retry={retry}
                 onClose={props.onClose}
             />
         ),
@@ -183,13 +215,14 @@ export const SettingsSheet = deferred<SettingsSheetProps>(
 
 export const NewSessionSheet = deferred<NewSessionSheetProps>(
     () => import("./NewSessionSheet").then((module) => module.NewSessionSheet),
-    (props, failed) => (
+    (props, failed, retry) => (
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim"
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
             label={props.title ?? "New session"}
             newLook={false}
             failed={failed}
+            retry={retry}
             onClose={props.onClose}
         />
     ),
@@ -212,12 +245,13 @@ const CurrentCoordinatorChooserSheet = legacyShell
               const [module] = await Promise.all([import("./CoordinatorSheets"), preloadCoordinatorNewChat()]);
               return module.CoordinatorChooserSheet;
           },
-          (props, failed) => (
+          (props, failed, retry) => (
               <SheetFrame
                   scrimClassName="mj_UploadConfirm_scrim"
                   sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_PinSheet"
                   label="Coordinator"
                   failed={failed}
+                  retry={retry}
                   onClose={props.onClose}
               />
           ),
@@ -227,12 +261,13 @@ const CurrentCoordinatorChooserSheet = legacyShell
 const CurrentRoutinesSheet = legacyShell
     ? deferred<RoutinesSheetProps>(
           () => import("./CoordinatorSheets").then((module) => module.RoutinesSheet),
-          (props, failed) => (
+          (props, failed, retry) => (
               <SheetFrame
                   scrimClassName="mj_UploadConfirm_scrim"
                   sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_RoutinesSheet"
                   label="Routines"
                   failed={failed}
+                  retry={retry}
                   onClose={props.onClose}
               />
           ),
@@ -251,10 +286,12 @@ const loadNewCoordinatorSheets = (): Promise<typeof import("./new/coordinator/Co
 function NewSheetFrame({
     label,
     failed,
+    retry,
     onClose,
 }: {
     label: string;
     failed: boolean;
+    retry?: () => void;
     onClose: () => void;
 }): React.ReactElement {
     return (
@@ -263,6 +300,7 @@ function NewSheetFrame({
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
             label={label}
             failed={failed}
+            retry={retry}
             onClose={onClose}
         />
     );
@@ -273,24 +311,27 @@ const NewCoordinatorChooserSheet = deferred<CoordinatorChooserProps>(
         const [module] = await Promise.all([loadNewCoordinatorSheets(), preloadCoordinatorNewChat()]);
         return module.CoordinatorChooserSheetNew;
     },
-    (props, failed) => <NewSheetFrame label="Coordinator" failed={failed} onClose={props.onClose} />,
+    (props, failed, retry) => (
+        <NewSheetFrame label="Coordinator" failed={failed} retry={retry} onClose={props.onClose} />
+    ),
     false,
 );
 
 const NewRoutinesSheet = deferred<RoutinesSheetProps>(
     () => loadNewCoordinatorSheets().then((module) => module.RoutinesSheetNew),
-    (props, failed) => <NewSheetFrame label="Routines" failed={failed} onClose={props.onClose} />,
+    (props, failed, retry) => <NewSheetFrame label="Routines" failed={failed} retry={retry} onClose={props.onClose} />,
     false,
 );
 
 const CurrentPinDialog = deferred<PinDialogProps>(
     () => import("./PinDialogs").then((module) => module.PinDialog),
-    (props, failed) => (
+    (props, failed, retry) => (
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim"
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_PinSheet"
             label={props.target.kind === "move" ? "Move pin" : "Pin"}
             failed={failed}
+            retry={retry}
             onClose={props.onClose}
         />
     ),
@@ -298,7 +339,7 @@ const CurrentPinDialog = deferred<PinDialogProps>(
 
 const NewPinDialog = deferred<PinDialogProps>(
     () => loadNewCoordinatorSheets().then((module) => module.PinDialogNew),
-    (props, failed) => <NewSheetFrame label="Pin" failed={failed} onClose={props.onClose} />,
+    (props, failed, retry) => <NewSheetFrame label="Pin" failed={failed} retry={retry} onClose={props.onClose} />,
     false,
 );
 
@@ -324,15 +365,25 @@ type GoToNumberDialogProps = Pick<ComponentProps<typeof import("./GoToNumberDial
 
 const CurrentGoToNumberDialog = deferred<GoToNumberDialogProps>(
     () => import("./GoToNumberDialog").then((module) => module.GoToNumberDialog),
-    (props, failed) => (
-        <NewSheetFrame label="Go to number" failed={failed} onClose={() => props.client.closeGoToNumber()} />
+    (props, failed, retry) => (
+        <NewSheetFrame
+            label="Go to number"
+            failed={failed}
+            retry={retry}
+            onClose={() => props.client.closeGoToNumber()}
+        />
     ),
 );
 
 const NewGoToNumberDialog = deferred<GoToNumberDialogProps>(
     () => loadNewCoordinatorSheets().then((module) => module.GoToNumberDialogNew),
-    (props, failed) => (
-        <NewSheetFrame label="Go to number" failed={failed} onClose={() => props.client.closeGoToNumber()} />
+    (props, failed, retry) => (
+        <NewSheetFrame
+            label="Go to number"
+            failed={failed}
+            retry={retry}
+            onClose={() => props.client.closeGoToNumber()}
+        />
     ),
     false,
 );
@@ -346,7 +397,7 @@ type MarkdownPreviewPanelProps = ComponentProps<typeof import("./markdown-previe
 
 export const MarkdownPreviewPanel = deferred<MarkdownPreviewPanelProps>(
     () => import("./markdown-preview-panel").then((module) => module.MarkdownPreviewPanel),
-    (props, failed) => <MarkdownPreviewFrame {...props} failed={failed} />,
+    (props, failed, retry) => <MarkdownPreviewFrame {...props} failed={failed} retry={retry} />,
 );
 
 /** The preview's header, with its close button: on a phone the panel covers the whole view. */
@@ -354,7 +405,8 @@ function MarkdownPreviewFrame({
     target,
     onClose,
     failed,
-}: MarkdownPreviewPanelProps & { failed: boolean }): React.ReactElement {
+    retry,
+}: MarkdownPreviewPanelProps & { failed: boolean; retry?: () => void }): React.ReactElement {
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent): void => {
             if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -375,33 +427,38 @@ function MarkdownPreviewFrame({
                     </button>
                 </div>
             </header>
-            <div className="mj_MdPreview_body">
-                {failed ? (
-                    <p className="mj_DeferredFailed" role="alert">
-                        {LOAD_FAILED}
-                    </p>
-                ) : null}
-            </div>
+            <div className="mj_MdPreview_body">{failed && retry && <DeferredLoadFailure retry={retry} />}</div>
         </aside>
     );
 }
 
 export const ChatTasksPane = deferred<ChatTasksPaneProps>(
     () => import("./tracker/ChatTasksPane").then((module) => module.ChatTasksPane),
-    (props, failed) => <ChatTasksFrame close={() => props.client.toggleChatTasks(false)} failed={failed} />,
+    (props, failed, retry) => (
+        <ChatTasksFrame close={() => props.client.toggleChatTasks(false)} failed={failed} retry={retry} />
+    ),
 );
 
 /**
  * The tasks pane's header, with its close button: on a narrow window the pane covers the whole
  * chat, including the button that opened it, so the frame must be closable on its own.
  */
-export function ChatTasksFrame({ close, failed }: { close: () => void; failed: boolean }): React.ReactElement {
+export function ChatTasksFrame({
+    close,
+    failed,
+    retry,
+}: {
+    close: () => void;
+    failed: boolean;
+    retry?: () => void;
+}): React.ReactElement {
     // Beside the chat the pane is not modal; covering it (a narrow window) it is.
     // The tasks pane's own width line (chatOverlayQuery): below it the pane covers the chat.
     const [overlay] = useState(() => window.matchMedia?.(chatOverlayQuery()).matches ?? false);
-    useModalKeys(close, overlay);
+    const frame = useRef<HTMLElement>(null);
+    useModalKeys(close, overlay, failed ? frame : undefined);
     return (
-        <aside className="mj_ChatTasks" aria-label="Tasks and decisions" aria-busy={!failed}>
+        <aside ref={frame} className="mj_ChatTasks" aria-label="Tasks and decisions" aria-busy={!failed}>
             <header className="mj_ChatTasks_header">
                 <h1 className="mj_ChatTasks_title">Tasks &amp; decisions</h1>
                 <button
@@ -415,25 +472,23 @@ export function ChatTasksFrame({ close, failed }: { close: () => void; failed: b
                 </button>
                 <ShellHistoryArrows at="tasks" />
             </header>
-            {failed ? (
-                <p className="mj_DeferredFailed" role="alert">
-                    {LOAD_FAILED}
-                </p>
-            ) : null}
+            {failed && retry && <DeferredLoadFailure retry={retry} />}
         </aside>
     );
 }
 
 export const TrackerPane = deferred<TrackerPaneProps>(
     () => import("./tracker/TrackerPane").then((module) => module.TrackerPane),
-    (props, failed) => <TrackerFrame close={() => props.client.closeTrackerView()} failed={failed} />,
+    (props, failed, retry) => (
+        <TrackerFrame close={() => props.client.closeTrackerView()} failed={failed} retry={retry} />
+    ),
     true,
     true,
 );
 
 export const BoxesPage = deferred<BoxesPageProps>(
     () => import("./new/boxes/BoxesPage").then((module) => module.BoxesPage),
-    (props, failed) => {
+    (props, failed, retry) => {
         const newLook = getLook("shell") === "new";
         return (
             <div className="mj_BoxesPage" aria-busy={!failed} data-look={newLook ? "new" : undefined}>
@@ -459,11 +514,7 @@ export const BoxesPage = deferred<BoxesPageProps>(
                         <ShellHistoryArrows at="ops" />
                     </div>
                 )}
-                {failed ? (
-                    <p className="mj_DeferredFailed" role="alert">
-                        {LOAD_FAILED}
-                    </p>
-                ) : null}
+                {failed && retry && <DeferredLoadFailure retry={retry} />}
             </div>
         );
     },
@@ -472,26 +523,36 @@ export const BoxesPage = deferred<BoxesPageProps>(
 );
 
 /** The tracker's top bar, with its close button. */
-export function TrackerFrame({ close, failed }: { close: () => void; failed: boolean }): React.ReactElement {
+export function TrackerFrame({
+    close,
+    failed,
+    retry,
+    settings = false,
+}: {
+    close: () => void;
+    failed: boolean;
+    retry?: () => void;
+    settings?: boolean;
+}): React.ReactElement {
     return (
         <div className="mj_TrackerPane" aria-busy={!failed}>
-            <div className="mj_TrackerPane_top">
+            <header className={settings ? "mj_SettingsFallback_head" : "mj_TrackerPane_top"}>
                 <button
                     type="button"
-                    className="mj_IconButton mj_TrackerPane_close"
-                    aria-label="Close tracker"
+                    className="mj_IconButton mj_TrackerPane_close mj_RetryButton"
+                    aria-label={settings ? "Back to More" : "Close tracker"}
                     onClick={close}
                 >
-                    <CloseIcon />
+                    {settings ? <ChevronLeftIcon /> : <CloseIcon />}
                 </button>
-                <h1 className="mj_TrackerPane_title">Tracker</h1>
+                <h1 className={settings ? "mj_SettingsFallback_title" : "mj_TrackerPane_title"}>
+                    {settings ? "Settings" : "Tracker"}
+                </h1>
                 <ShellHistoryArrows at="tracker" />
-            </div>
-            {failed ? (
-                <div className="mj_TrackerEmpty" role="alert">
-                    <p className="mj_TrackerEmpty_title">{LOAD_FAILED}</p>
-                </div>
-            ) : null}
+            </header>
+            {failed &&
+                retry &&
+                (settings ? <ErrorView compact retry={retry} /> : <DeferredLoadFailure retry={retry} />)}
         </div>
     );
 }
@@ -500,48 +561,31 @@ export function TrackerFrame({ close, failed }: { close: () => void; failed: boo
  * The sign-in screen's code step. Only two-factor accounts reach it, so it stays out of the first
  * download; the screen starts fetching it when the password is submitted.
  */
+function signInStepFrame(backLabel: string) {
+    return ({ onBack }: { onBack: () => void }, failed: boolean, retry: () => void): React.ReactElement => (
+        <div className="mj_LoginForm mj_TwoFactorStep" aria-busy={!failed}>
+            {failed ? (
+                <DeferredLoadFailure retry={retry} />
+            ) : (
+                <p className="mj_TwoFactorStep_text" role="status">
+                    Loading…
+                </p>
+            )}
+            <button className="mj_TwoFactorStep_back" type="button" onClick={() => onBack()}>
+                {backLabel}
+            </button>
+        </div>
+    );
+}
+
 export const TwoFactorSignIn = deferred<TwoFactorSignInProps>(
     () => import("./TwoFactor").then((module) => module.TwoFactorSignIn),
-    (props, failed) => (
-        <div className="mj_LoginForm mj_TwoFactorStep" aria-busy={!failed}>
-            {failed ? (
-                <div className="mj_Error mj_Login_error" role="alert">
-                    {LOAD_FAILED}
-                </div>
-            ) : (
-                <p className="mj_TwoFactorStep_text" role="status">
-                    Loading…
-                </p>
-            )}
-            <button className="mj_TwoFactorStep_back" type="button" onClick={() => props.onBack()}>
-                Back
-            </button>
-        </div>
-    ),
+    signInStepFrame("Back"),
 );
 
-/**
- * The sign-in screen's Forgot password? step. The screen starts fetching it once the server says
- * it sends mail, so it is usually here before the link is pressed.
- */
 export const ForgotPasswordForm = deferred<ForgotPasswordFormProps>(
     () => import("./PasswordReset").then((module) => module.ForgotPasswordForm),
-    (props, failed) => (
-        <div className="mj_LoginForm mj_TwoFactorStep" aria-busy={!failed}>
-            {failed ? (
-                <div className="mj_Error mj_Login_error" role="alert">
-                    {LOAD_FAILED}
-                </div>
-            ) : (
-                <p className="mj_TwoFactorStep_text" role="status">
-                    Loading…
-                </p>
-            )}
-            <button className="mj_TwoFactorStep_back" type="button" onClick={() => props.onBack()}>
-                Back to sign in
-            </button>
-        </div>
-    ),
+    signInStepFrame("Back to sign in"),
 );
 
 /**
@@ -550,7 +594,7 @@ export const ForgotPasswordForm = deferred<ForgotPasswordFormProps>(
  */
 export const ResetPasswordPage = deferred<ResetPasswordPageProps>(
     () => import("./PasswordReset").then((module) => module.ResetPasswordPage),
-    (props, failed) =>
+    (props, failed, retry) =>
         !failed && getLook("signin") === "new" ? (
             <SignInFrame title={RESET_TITLE} brand={props.brand} />
         ) : (
@@ -558,9 +602,7 @@ export const ResetPasswordPage = deferred<ResetPasswordPageProps>(
                 <main className="mj_Login_column">
                     <img className="mj_Login_logo" src={props.logo} alt={props.brand} />
                     {failed ? (
-                        <div className="mj_Error mj_Login_error" role="alert">
-                            {LOAD_FAILED}
-                        </div>
+                        <DeferredLoadFailure retry={retry} />
                     ) : (
                         <p className="mj_TwoFactorStep_text" role="status">
                             Loading…
@@ -573,13 +615,14 @@ export const ResetPasswordPage = deferred<ResetPasswordPageProps>(
 
 export const AcceptInviteSheet = deferred<AcceptInviteSheetProps>(
     () => import("./PeopleSettings").then((module) => module.AcceptInviteSheet),
-    (props, failed) => (
+    (props, failed, retry) => (
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim mj_DeviceSheet_scrim"
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_DeviceSheet"
             label="Contact invite"
             newLook={props.look === "new"}
             failed={failed}
+            retry={retry}
             onClose={props.onClose}
         />
     ),
@@ -633,12 +676,13 @@ export const InviteAskSection = deferred<InviteAskSectionProps>(
 /** The new frame's shortcut list ("?"). Its styles come with its chunk, so the frame is bare. */
 export const ShortcutSheet = deferred<ShortcutSheetProps>(
     () => import("./new/shell/ShortcutSheet").then((module) => module.ShortcutSheet),
-    (props, failed) => (
+    (props, failed, retry) => (
         <SheetFrame
             scrimClassName="mn_ShortcutSheet_scrim"
             sheetClassName="mn_ShortcutSheet"
             label="Keyboard shortcuts"
             failed={failed}
+            retry={retry}
             onClose={props.onClose}
         />
     ),
@@ -684,11 +728,9 @@ void preloadShellChunks();
  */
 export const NewSearchScreen = deferred<SearchMountProps>(
     () => import("./new/search/SearchMount").then((module) => module.SearchMount),
-    (_props, failed) =>
+    (_props, failed, retry) =>
         failed ? (
-            <div className="mj_TrackerEmpty" role="alert">
-                <p className="mj_TrackerEmpty_title">{LOAD_FAILED}</p>
-            </div>
+            <DeferredLoadFailure retry={retry} />
         ) : (
             <div className="mj_TrackerEmpty" role="status">
                 <p className="mj_TrackerEmpty_title">Loading…</p>
@@ -703,7 +745,7 @@ export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projec
     // The detail belongs to ProjectsScreen's layout. Rendering an interactive copy in
     // the Suspense fallback unmounts it (and any open menu/sheet) as the chunk arrives.
     // Wait for the real layout rather than offer controls whose state will be lost.
-    (_props, failed) => <p role={failed ? "alert" : "status"}>{failed ? LOAD_FAILED : "Loading…"}</p>,
+    (_props, failed, retry) => (failed ? <DeferredLoadFailure retry={retry} /> : <p role="status">Loading…</p>),
     false,
     true,
 );
@@ -711,13 +753,14 @@ export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projec
 /** The New session sheet: fetched when it first opens. */
 export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
     () => import("./new/newsession/NewSessionSheetNew").then((module) => module.NewSessionSheetNew),
-    (props, failed) => (
+    (props, failed, retry) => (
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim"
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
             label="New Chat"
             newLook
             failed={failed}
+            retry={retry}
             onClose={() => props.onClose(false)}
         />
     ),
@@ -857,6 +900,6 @@ export const DocShareAskWindow = deferred<ComponentProps<typeof import("./new/do
 
 export const DocsController = deferred<ComponentProps<typeof import("./new/docs/controller").default>>(
     () => import("./new/docs/controller").then((module) => module.default),
-    (_, failed) => (failed ? <span role="alert">Couldn’t load Docs</span> : null),
+    (_, failed, retry) => (failed ? <DeferredLoadFailure retry={retry}>Couldn’t load Docs</DeferredLoadFailure> : null),
     false,
 );

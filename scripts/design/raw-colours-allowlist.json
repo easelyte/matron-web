@@ -49,7 +49,7 @@
     "src/journal/journal.pcss": [
         [".mj_CompactNudge / color", "#fff", "The new-look compact nudge overrides this paint in timeline-parts.pcss."],
         ["[data-theme=\"dark\"] .mj_CompactNudge / background", "black", "The new-look compact nudge overrides this dark fill in timeline-parts.pcss."],
-        ["li.mj_AttachmentChip_error / border-color", "rgb(189 32 32 / 24%)", "The new-look composer overrides this border in composer-parts.pcss."],
+        [".mj_AttachmentChip_error > .mj_AttachmentChip / border-color", "rgb(189 32 32 / 24%)", "The new-look composer overrides this border in composer-parts.pcss."],
         [".mj_VoiceNoteIndicator / box-shadow", "rgb(0 0 0 / 0.12)", "The new-look voice note overrides this shadow in composer-parts.pcss."],
         [".mj_MediaBrowser_tab[aria-selected=\"true\"] / box-shadow", "rgb(0 0 0 / 12%)", "The new-look media browser removes this shadow."]
     ],

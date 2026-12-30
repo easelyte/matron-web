@@ -1,0 +1,45 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { formatClockTime } from "../../date-format";
+import { ChevronRightIcon, FileIcon } from "../../icons";
+import type { DocSummary } from "./source";
+import "./docs-entrances.pcss";
+
+export function DocRow({
+    doc,
+    menu,
+    card,
+    onOpen,
+    agent,
+}: {
+    doc: DocSummary;
+    agent?: string;
+    menu?: boolean;
+    card?: boolean;
+    onOpen?: (trigger: HTMLButtonElement) => void;
+}) {
+    const Row = onOpen ? "button" : "div";
+    return (
+        <Row
+            type={onOpen ? "button" : undefined}
+            className={`mn_DocRow${card ? " mn_DocCard" : ""}`}
+            role={menu ? "menuitem" : undefined}
+            tabIndex={menu ? -1 : undefined}
+            onClick={onOpen ? (event) => onOpen(event.currentTarget as HTMLButtonElement) : undefined}
+        >
+            <span className="mn_DocIcon">
+                <FileIcon aria-hidden />
+            </span>
+            <span className="mn_DocRow_text">
+                <strong>{doc.title}</strong>
+                <small>{`v${doc.version}\u00a0· ${agent ?? "Agent"}\u00a0· ${formatClockTime(doc.updated_at)}`}</small>
+            </span>
+            {onOpen && <ChevronRightIcon aria-hidden />}
+        </Row>
+    );
+}

@@ -109,9 +109,9 @@ try {
                             "4 updates",
                         ]);
                         assert.deepEqual(await groups.locator(":scope > summary time").allTextContents(), [
-                            "08:12",
-                            "09:05",
-                            "16:42",
+                            "8:12 AM",
+                            "9:05 AM",
+                            "4:42 PM",
                         ]);
                         assert.doesNotMatch(text, /Queued messages delivered/);
                         for (const group of await groups.all()) {

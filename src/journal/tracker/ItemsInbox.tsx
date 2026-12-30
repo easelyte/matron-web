@@ -230,7 +230,10 @@ export function ItemsInbox({
 
             {filter === "done" && done?.error ? (
                 <p className="mj_TrackerStaleNotice" role="alert">
-                    Couldn't load the Done list: {done.error}
+                    Couldn't load the Done list: {done.error}{" "}
+                    <button type="button" className="mj_TrackerTextButton" onClick={() => void client.loadInboxDone()}>
+                        Retry
+                    </button>
                 </p>
             ) : null}
 

@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { WAKING, WAKE_FAILED, wakeAction } from "./new/boxes/wake-copy";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { type RowWake, wakeUntilAnswer } from "./box-wake";
@@ -111,8 +112,8 @@ function agentName(agent: DeviceDTO): string {
 
 function agentStatus(agent: DeviceDTO, wake?: RowWake): string {
     if (agent.connected) return "Connected";
-    if (wake === "waking") return "Waking…";
-    if (wake === "failed") return "Didn't wake — try again";
+    if (wake === "waking") return WAKING;
+    if (wake === "failed") return WAKE_FAILED;
     if (agent.last_seen_at === undefined) return "Offline · last seen unknown";
     const timestamp = agent.last_seen_at < 1_000_000_000_000 ? agent.last_seen_at * 1000 : agent.last_seen_at;
     return `Offline · last seen ${new Date(timestamp).toLocaleString()}`;
@@ -371,10 +372,10 @@ export function NewSessionSheet({
                                                     <button
                                                         type="button"
                                                         className="mj_NewSessionSheet_wake"
-                                                        aria-label={`Wake ${agentName(agent)}`}
+                                                        aria-label={wakeAction(agentName(agent), rowWake === "failed")}
                                                         onClick={() => void wake(agent)}
                                                     >
-                                                        Wake
+                                                        {rowWake === "failed" ? "Try again" : "Wake"}
                                                     </button>
                                                 )
                                             )}

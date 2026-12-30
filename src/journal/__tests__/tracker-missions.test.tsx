@@ -497,7 +497,7 @@ describe("MissionDetail page (Mac parity)", () => {
         const closed = container.querySelector('[aria-label="Closed items"]')!;
         await act(async () => closed.querySelector<HTMLButtonElement>(".mj_TrackerShowMore")!.click());
         expect(closed.textContent).toContain("Couldn't load closed items.");
-        expect(closed.querySelector(".mj_TrackerShowMore")?.textContent).toBe("Try again");
+        expect(closed.querySelector(".mj_TrackerShowMore")?.textContent).toBe("Retry");
         await act(async () => closed.querySelector<HTMLButtonElement>(".mj_TrackerShowMore")!.click());
         expect(fetchMissionClosedItems).toHaveBeenLastCalledWith(expect.objectContaining({ id: "ms_1" }), null, 50);
         expect(closed.textContent).toContain("No closed items.");

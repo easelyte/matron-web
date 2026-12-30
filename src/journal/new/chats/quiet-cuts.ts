@@ -26,7 +26,7 @@ import { asNumber, asString, isObject, spawnOutcomeKind, type EventPayload, type
 import { liveReplyActions, type ItemDetail } from "../../tracker/card-detail";
 import { newestActionSet, offeredItemActions } from "../../tracker/format";
 import { isPersonSender } from "../../room-sender";
-import { malformedAgentRequest } from "./quiet-system";
+import { malformedAgentRequest, quietSystemEvent } from "./quiet-system";
 
 const OTHER_KINDS = ["question", "decision", "notice"];
 
@@ -84,6 +84,34 @@ export function quietItemNumbers(events: readonly JournalEvent[], itemCards: Ite
     return [...numbers];
 }
 
+const ITEM_UPDATE_WINDOW = 5 * 60_000;
+
+function commentMarker(p: EventPayload): EventPayload {
+    return isObject(p.comment) ? p.comment : {};
+}
+
+function replacedUpdate(p: EventPayload, later: EventPayload, detail: ItemDetail): boolean {
+    const earlier = commentMarker(p);
+    const next = commentMarker(later);
+    const comment = detail?.comments.find((entry) => entry.id === earlier.id);
+    const latest = detail?.comments.find((entry) => entry.id === next.id);
+    if (
+        p.consent ||
+        liveReplyActions(detail, comment) ||
+        (!comment && (earlier.id || (Array.isArray(earlier.actions) && earlier.actions.length)))
+    )
+        return false;
+    const body = (comment?.body ?? asString(earlier.body)).trim();
+    const question = asString(earlier.question) || (p.kind === "question" || /[?？؟]/u.test(body) ? body : "");
+    if (question && !(latest?.body ?? asString(next.body)).includes(question)) return false;
+    const attachmentIds = new Set(latest?.attachments?.map((attachment) => attachment.blob_ref));
+    return [earlier.attachments, comment?.attachments].every(
+        (attachments) =>
+            !Array.isArray(attachments) ||
+            attachments.every((attachment) => isObject(attachment) && attachmentIds.has(asString(attachment.blob_ref))),
+    );
+}
+
 /** Quiet only: mark tracker replies for the background disclosure, keeping the original cards. */
 export function collapseItemReplies(
     events: readonly JournalEvent[],
@@ -95,16 +123,52 @@ export function collapseItemReplies(
     const itemKey = (event: JournalEvent) =>
         JSON.stringify([event.convo_id, asString(event.payload.item_id) || event.payload.num]);
     const latest = new Map<string, EventPayload>();
-    for (const event of all) {
-        if (isRenderableItemMarker(event)) latest.set(itemKey(event), event.payload);
+    const recent = new Map<string, JournalEvent>();
+    const visible = new Set(events.map((event) => event.seq));
+    const updates = new Map<number, boolean>();
+    // The newest visible update anchors each five-minute window. Scan the full journal
+    // so even a message filtered out of the transcript ends the window.
+    for (let i = all.length - 1; i >= 0; i--) {
+        const event = all[i];
+        if (!isRenderableItemMarker(event)) {
+            if (
+                ["text", "image", "file", "audio"].includes(event.type) &&
+                (personWrote(event, event.payload) || !quietSystemEvent(event, true))
+            )
+                recent.clear();
+            continue;
+        }
+        const key = itemKey(event);
+        const p = event.payload;
+        if (!latest.has(key)) latest.set(key, p);
+        if (!visible.has(event.seq) || p.action === "created" || !(asString(p.item_id) || asNumber(p.num) > 0))
+            continue;
+        const later = recent.get(key);
+        if (!later || later.ts < event.ts || later.ts - event.ts > ITEM_UPDATE_WINDOW) {
+            recent.set(key, event);
+            continue;
+        }
+        updates.set(later.seq, false);
+        updates.set(
+            event.seq,
+            !personWrote(event, p) &&
+                replacedUpdate(
+                    p,
+                    itemCards.restated.get(later.seq) ?? later.payload,
+                    details.get(asNumber(p.num)) ?? null,
+                ),
+        );
     }
     return events.map((event) => {
         if (!isRenderableItemMarker(event)) return event;
-        const p = itemCards.restated.get(event.seq) ?? event.payload;
-        const detail = details.get(asNumber(p.num));
-        if (!backgroundItem(event, p) || latest.get(itemKey(event))?.awaiting === "user" || itemAwaitsPerson(p, detail))
-            return event;
-        return { ...event, payload: { ...p, quietDone: true } };
+        const update = updates.get(event.seq);
+        const p = update ? event.payload : (itemCards.restated.get(event.seq) ?? event.payload);
+        const fold =
+            update ??
+            (backgroundItem(event, p) &&
+                latest.get(itemKey(event))?.awaiting !== "user" &&
+                !itemAwaitsPerson(p, details.get(asNumber(p.num))));
+        return fold ? { ...event, payload: { ...p, quietDone: true } } : event;
     });
 }
 
