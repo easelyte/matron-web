@@ -932,8 +932,6 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     tracker.inboxItems = [];
     tracker.missions = screen === "mission" ? [] : project.missions;
     tracker.projects = screen === "projects" ? project.projects : others;
-    // The Projects sidebar reads fixture data without a journal API.
-    Object.defineProperty(client, "canReadTimeline", { get: () => client.getSnapshot().phase === "signed-in" });
     const timeline = timelineFixture(now);
     const timelineStub = client as unknown as Record<string, unknown>;
     // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
