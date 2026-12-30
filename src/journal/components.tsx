@@ -9459,7 +9459,8 @@ function Timeline({
             <span className="mj_ScreenReaderOnly mj_JumpToBottom_sent" aria-live="polite">
                 {sentAnnouncement(staySent)}
             </span>
-            {!isReadOnly && state.selectedConversationId && (
+            {/* A people chat sends no quotes: its own tap to reply says who the message is for. */}
+            {!isReadOnly && !people && state.selectedConversationId && (
                 <QuoteReplyLayer
                     panel={scrollRef}
                     events={state.events}

@@ -429,3 +429,43 @@ test("before the welcome the box looks as this journal's last one left it", asyn
     await open({ peopleChatTo: false });
     expect((await open(cold)).line()).toBeUndefined();
 });
+
+test("a people chat has no general Reply: no arrow, swipe or button on selected text", async () => {
+    const dispatch = async (target: EventTarget, type: string, props: object = {}) =>
+        act(async () => {
+            target.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), props));
+        });
+    const rect = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = () => new DOMRect(100, 200, 80, 16);
+    try {
+        for (const convo of ["other", row.id]) {
+            const screen = await open({
+                selectedConversationId: convo,
+                events: [{ ...event(1, "agent:one", "hello there"), convo_id: convo }],
+            });
+            // The controls load on demand.
+            await act(async () => void (await import("../QuoteReply")));
+            const tile = screen.node.querySelector<HTMLElement>('[data-event-id="1"]')!;
+            const text = [...tile.querySelectorAll("*")].find((node) => node.firstChild?.nodeValue === "hello there")!;
+            const found: string[] = [];
+            const look = (name: string, selector: string) => {
+                if (document.querySelector(selector)) found.push(name);
+            };
+            await dispatch(text, "pointerover", { pointerType: "mouse" });
+            look("arrow", ".mj_QuoteReplyHover");
+            await dispatch(text, "touchstart", { touches: [{ clientX: 10, clientY: 10 }] });
+            await dispatch(text, "touchmove", { touches: [{ clientX: 90, clientY: 11 }] });
+            look("swipe", ".mj_QuoteReplySwipe");
+            expect(tile.style.transform).toBe(convo === row.id ? "" : "translateX(64px)");
+            await dispatch(text, "touchend", { touches: [] });
+            getSelection()!.selectAllChildren(text);
+            await dispatch(document, "selectionchange");
+            await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+            look("selection", ".mj_QuoteReplySelection");
+            expect(found).toEqual(convo === row.id ? [] : ["arrow", "swipe", "selection"]);
+            getSelection()!.removeAllRanges();
+        }
+    } finally {
+        Range.prototype.getBoundingClientRect = rect;
+    }
+});
