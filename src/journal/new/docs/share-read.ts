@@ -72,7 +72,8 @@ export class ShareRead<T> {
             else if (
                 this.state.value &&
                 (error instanceof TypeError ||
-                    (error instanceof JournalApiError && (error.status === 0 || error.status >= 500)))
+                    (error instanceof JournalApiError &&
+                        (error.status === 0 || error.status === 429 || error.status >= 500)))
             )
                 this.set({ value: this.state.value, stale: true });
             else this.set({ failed: true });

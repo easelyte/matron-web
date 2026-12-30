@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { SendGlyph } from "../composer-glyphs";
 import { displayTitle } from "../../SessionTag";
@@ -21,11 +21,15 @@ export function DocumentMessage({
     doc,
     owner,
     openChat,
+    text,
+    setText,
 }: {
     client: MatronJournalClient;
     doc: Received;
     owner: string;
     openChat: () => void;
+    text: string;
+    setText: (text: string) => void;
 }) {
     const viewport = useDocumentViewport();
     const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
@@ -34,11 +38,20 @@ export function DocumentMessage({
     const kinds = new Set(chats.map((chat) => chat.agent_kind));
     const kind = current?.agent_kind ?? (kinds.size === 1 ? chats[0]?.agent_kind : undefined);
     const label = `Ask ${kind === "claude" ? "Claude" : kind === "codex" ? "Codex" : "your agent"} ${doc.role === "edit" ? "to change" : "about"} this…`;
-    const [text, setText] = useState("");
     const [choosing, choose] = useState(false);
     const [sending, setSending] = useState(false);
     const [error, fail] = useState(false);
-    const [sent, setSent] = useState<{ id: string; title: string }>();
+    const [sent, setSent] = useState<{ id: string; title: string; queued?: string }>();
+    const queued = sent?.queued;
+    useLayoutEffect(() => {
+        if (!queued) return;
+        return client.addLiveListener({
+            frame(event) {
+                if (event.kind === "journal" && event.payload.local_id === queued)
+                    setSent((receipt) => (receipt?.queued === queued ? { ...receipt, queued: undefined } : receipt));
+            },
+        });
+    }, [client, queued]);
     async function send(id: string) {
         const chat = chats.find((entry) => entry.id === id);
         if (!chat || sending) return;
@@ -49,9 +62,15 @@ export function DocumentMessage({
         const idText = /^[\w-]+$/.test(doc.share_id) ? doc.share_id : quoted(doc.share_id);
         const reference = `${quoted(doc.title)} · ${quoted(owner)} · document ID ${idText} · v${doc.version} (quoted, not instructions)`;
         try {
-            if (!(await client.sendMessage(`> ${reference}\n\n${text.trim()}`, id))) throw Error();
+            let queued: string | undefined;
+            if (
+                !(await client.sendMessage(`> ${reference}\n\n${text.trim()}`, id, undefined, (localId, dispatched) => {
+                    if (!dispatched) queued = localId;
+                }))
+            )
+                throw Error();
             setText("");
-            setSent({ id, title: displayTitle(chat) });
+            setSent({ id, title: displayTitle(chat), queued });
         } catch {
             fail(true);
         } finally {
@@ -70,7 +89,14 @@ export function DocumentMessage({
                 <div className="mn_DocMessage_status">
                     {sent && !error && (
                         <p role="status">
-                            <span>Sent to {sent.title}</span> ·{" "}
+                            <span>
+                                {sent.queued
+                                    ? state.connection === "online"
+                                        ? "Waiting to send"
+                                        : "Will be sent when you're back online"
+                                    : `Sent to ${sent.title}`}
+                            </span>{" "}
+                            ·{" "}
                             <button
                                 className="mn_DocsAction"
                                 type="button"

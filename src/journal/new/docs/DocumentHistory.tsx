@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { MatronJournalClient } from "../../client";
-import { formatClockTime } from "../../date-format";
+import { formatMessageTime } from "../../room-sender";
 import { CheckIcon } from "../../icons";
 import type { ServerFrame, Session } from "../../types";
 import { PillButton, Sheet } from "../primitives/primitives";
@@ -172,7 +172,7 @@ export default function DocumentHistory({
                                             <span>
                                                 <strong>v{item.version}</strong>
                                                 <small>
-                                                    {item.by_name} · {formatClockTime(item.updated_at)}
+                                                    {item.by_name} · {formatMessageTime(item.updated_at)}
                                                 </small>
                                             </span>
                                             {selected === item.version && <CheckIcon aria-hidden />}

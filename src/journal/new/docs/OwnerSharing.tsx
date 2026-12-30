@@ -115,7 +115,6 @@ export default function OwnerSharing({
                         account={docs.account}
                         id={summary.id}
                         title={summary.title}
-                        share={live?.share_id ?? lastShare.current}
                         updated={() => {
                             view.restart();
                             docs.source.retry();

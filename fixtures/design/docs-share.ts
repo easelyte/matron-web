@@ -60,7 +60,7 @@ export function installDocsShare(
         .map((by_name, index) => ({
             version: 4 + index,
             by_name,
-            updated_at: now - [30, 18, 6, 1][index] * 60000,
+            updated_at: now - [60 * 24 * 10, 18, 6, 1][index] * 60000,
             title: editing?.proposalVersion().title,
         }))
         .reverse();
@@ -164,7 +164,8 @@ export function installDocsShare(
     };
     const inbox = () => (ask ? [askItem] : mode !== "ask" && shared && !seen ? [item] : []);
     client.loadInbox = async () => internal.patch({ inboxItems: inbox() });
-    client.sendMessage = async (text, id) => {
+    client.sendMessage = async (text, id, _mentions, receipt) => {
+        receipt?.("fixture-message", client.getSnapshot().connection === "online");
         window.dispatchEvent(new CustomEvent("fixture-doc-share-sent", { detail: text }));
         window.dispatchEvent(new CustomEvent("fixture-doc-message", { detail: { text, id } }));
         return true;
@@ -205,7 +206,12 @@ export function installDocsShare(
             lastBy = action.slice(3) as typeof lastBy;
             live("changed");
         } else if (action === "fail-comment") fail = true;
-        else if (action === "fail-read") readStatus = 503;
+        else if (action === "offline") internal.patch({ connection: "offline" });
+        else if (action === "online") internal.patch({ connection: "online" });
+        else if (action === "rate-limited") {
+            readStatus = 429;
+            live("changed");
+        } else if (action === "fail-read") readStatus = 503;
         else if (action === "restore-read") readStatus = 0;
         else if (action === "hold") holdNext = true;
         else if (action === "release") hold?.();
@@ -309,6 +315,7 @@ export function installDocsShare(
                     { error },
                     (
                         {
+                            not_found: 404,
                             peer_unreachable: 503,
                             private_address: 400,
                             hidden_characters: 400,

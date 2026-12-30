@@ -174,7 +174,8 @@ try {
             await expect(history.getByRole("region", { name: "Read-only preview of v5" })).toContainText(
                 "seasonal menu",
             );
-            await shot("versions");
+            await expect(history.getByRole("button", { name: /v4 Priya · May 31/ })).toBeVisible();
+            await shot("w5-version-day");
             await history.getByRole("button", { name: /^v6 / }).click();
             await button(history, "Go back to this version").click();
             const normal = page.getByRole("dialog", { name: "Go back to v6?" });
@@ -349,6 +350,132 @@ try {
             assert.ok(!("base_version" in writes.at(-1).body));
         });
 
+        await fixture(width, "edit-received-card", async (page, shot) => {
+            await button(page, `Sam commented on ${title}`).click();
+            const reader = page.getByRole("dialog", { name: title });
+            await button(reader, "Close comments").click();
+            const composer = reader.getByRole("textbox", { name: "Ask Claude to change this…" });
+            await composer.fill("Please shorten the second paragraph.");
+            await action(page, "rate-limited");
+            await expect(reader.getByText("Not up to date")).toBeVisible();
+            await expect(composer).toHaveValue("Please shorten the second paragraph.");
+            await shot("w5-rate-limited");
+            await action(page, "restore-read");
+            await action(page, "reconnect");
+            await expect(reader.getByText("Not up to date")).toHaveCount(0);
+            await action(page, "offline");
+            await button(reader, "Send").click();
+            await page
+                .getByRole("dialog", { name: "Choose a chat" })
+                .getByRole("group", { name: "Your chats" })
+                .getByRole("button")
+                .first()
+                .click();
+            await expect(reader.getByText("Will be sent when you're back online")).toBeVisible();
+            await shot("w5-offline-queued");
+            await action(page, "online");
+            await expect(reader.getByText("Waiting to send")).toBeVisible();
+            await shot("w5-waiting-to-send");
+
+            await button(reader, "Edit").click();
+            const editor = page.getByRole("dialog", { name: `Edit ${title}` });
+            const field = editor.getByRole("textbox", { name: "Markdown source", exact: true });
+            const original = await field.inputValue();
+            const draft = "Priya’s draft: announce the seasonal menu on Friday.";
+            await field.fill(draft);
+            await button(editor, "Cancel").click();
+            await button(reader, "Edit").click();
+            await expect(field).toHaveValue(draft);
+            await expect(editor.getByText(/Your unsent text from/)).toBeVisible();
+            await shot("w5-resumed-draft");
+            await button(editor, "Start from the document").click();
+            await expect(field).toHaveValue(original);
+            await expect(editor.getByRole("textbox", { name: "Yours" })).toHaveValue(draft);
+            await shot("w5-start-from-document");
+            let edited = "Priya’s revision: open the seasonal menu next week.";
+            await field.fill(edited);
+            await action(page, "edit-error-not_found");
+            await button(editor, "Save").click();
+            await expect(editor.getByRole("alert")).toContainText("Your text is still here.");
+            await expect(field).toHaveValue(edited);
+            await shot("w5-save-retry");
+            edited += " Update the opening too.";
+            await field.fill(edited);
+            await field.focus();
+            await action(page, "owner-saved");
+            await expect(editor.getByText("There is a newer version. You'll see both when you save.")).toBeVisible();
+            await expect(field).toBeFocused();
+            await expect(field).toHaveValue(edited);
+            await shot("w5-newer-while-typing");
+            await button(editor, "Save").click();
+            await expect(editor.getByRole("textbox", { name: "Yours" })).toHaveValue(edited);
+            await expect(editor.getByRole("textbox", { name: "Earlier text" })).toHaveValue(draft);
+            await expect(button(editor, "Edit the new text")).toBeInViewport({ ratio: 1 });
+            await shot("w5-compare-with-two-drafts");
+            await action(page, "uneditable");
+            await expect(editor.getByText("You can comment on this document, not change it.")).toBeVisible();
+            await expect(editor.getByRole("textbox", { name: "Yours" })).toHaveValue(edited);
+            await expect(button(editor, "Save")).toHaveCount(0);
+            await shot("w5-edit-access-lost");
+            const copies = editor.getByRole("button", { name: "Copy my text" });
+            await copies.first().click();
+            await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(edited);
+            await copies.last().click();
+            await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(draft);
+            await button(editor, "Cancel").click();
+            await expect(reader.getByText("From Sam · can comment")).toBeVisible();
+            await expect(button(reader, "View unsent text")).toBeVisible();
+            await shot("w5-non-editable-header");
+            await button(reader, "View unsent text").click();
+            await expect(editor.getByRole("textbox", { name: "Yours" })).toHaveValue(edited);
+            await expect(editor.getByText(/Your unsent text from/)).toBeVisible();
+            await shot("w5-read-only-recovery");
+        });
+
+        await fixture(width, "edit-received-card", async (page, shot, url) => {
+            const yesterday = Date.parse("2026-06-09T10:42:00Z");
+            const open = async (tab) => {
+                await button(tab, `Sam commented on ${title}`).click();
+                const reader = tab.getByRole("dialog", { name: title });
+                await button(reader, "Close comments").click();
+                await button(reader, "Edit").click();
+                return reader;
+            };
+            const other = await page.context().newPage();
+            await other.route("**/*", (route) =>
+                new URL(route.request().url()).host === new URL(url).host ? route.continue() : route.abort(),
+            );
+            await other.clock.setFixedTime(yesterday);
+            await other.goto(url);
+            await open(other);
+            const otherEditor = other.getByRole("dialog", { name: `Edit ${title}` });
+            await otherEditor.getByRole("textbox", { name: "Markdown source" }).fill("Save the menu draft for Monday.");
+            await expect
+                .poll(() => page.evaluate(() => localStorage.getItem("matron.doc-edits")))
+                .toContain("Save the menu draft for Monday.");
+            await page.clock.setFixedTime(Date.parse("2026-06-10T10:42:00Z"));
+
+            const reader = await open(page);
+            const editor = page.getByRole("dialog", { name: `Edit ${title}` });
+            const field = editor.getByRole("textbox", { name: "Markdown source" });
+            await field.fill("Put the menu in the first paragraph.");
+            await expect
+                .poll(() => other.evaluate(() => localStorage.getItem("matron.doc-edits")))
+                .toContain("Put the menu in the first paragraph.");
+            await button(editor, "Cancel").click();
+            await button(otherEditor, "Cancel").click();
+            await other.close();
+            await button(reader, "Edit").click();
+            await expect(field).toHaveValue("Put the menu in the first paragraph.");
+            const drafts = editor.getByRole("combobox", { name: "Unsent drafts" });
+            await expect(drafts.getByRole("option")).toHaveCount(2);
+            await shot("w5-resumed-draft-picker");
+            await drafts.selectOption({ index: 1 });
+            await expect(field).toHaveValue("Save the menu draft for Monday.");
+            await expect(editor.getByText(/Your unsent text from Jun 9/)).toBeVisible();
+            await shot("w5-resumed-older-draft");
+        });
+
         await fixture(width, "edit-shared", async (page, shot) => {
             await page.locator(".mn_DocCard").click();
             await expect(button(page, "Shared with Priya · can edit")).toBeVisible();
@@ -362,6 +489,9 @@ try {
             await field.fill(markdown + "\n\nApproved by Sam.");
             if (width === 390) await keyboard(page, button(editor, "Save"));
             await shot("owner-editor");
+            await action(page, "end");
+            await expect(field).toHaveValue(markdown + "\n\nApproved by Sam.");
+            await shot("w5-owner-share-ended");
             await button(editor, "Save").click();
             await expect(editor).toHaveCount(0);
             await expect(version(page, 8)).toContainText("You");

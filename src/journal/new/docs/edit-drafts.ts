@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import type { Session } from "../../types";
-import { receivedPath, shareApi, type OwnerSharing } from "./share-api";
+import { receivedPath, shareApi } from "./share-api";
 import { recordShareEnd, shareRevision, watchSharing } from "./share-view";
 
 export interface EditDraft {
@@ -16,30 +16,114 @@ export interface EditDraft {
     markdown: string;
     share?: string;
     mutation?: string;
-    previous?: string;
+    previous?: string[];
+    clean?: boolean;
+    at: number;
 }
 
+type Drafts = Record<string, Record<string, EditDraft>>;
 const storageKey = "matron.doc-edits";
 const watchers = new WeakSet<Session>();
+const open = new Set<string>();
+const lockPrefix = storageKey + ":";
+let pending: Promise<unknown> = Promise.resolve();
 
-function drafts(account: Session): Record<string, EditDraft> {
+function drafts(account: Session): Drafts {
     try {
         const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
-        if (saved?.server === account.serverUrl && saved?.user === account.userId && saved?.device === account.deviceId)
-            return saved.drafts ?? {};
+        if (
+            saved?.server === account.serverUrl &&
+            saved?.user === account.userId &&
+            saved?.device === account.deviceId
+        ) {
+            const entries = saved.drafts ?? {};
+            // Before each editor had its own ID, a path held a single draft.
+            for (const [path, entry] of Object.entries(entries) as [
+                string,
+                Omit<EditDraft, "previous"> & { previous?: string },
+            ][]) {
+                if (typeof entry.markdown !== "string") continue;
+                const { previous, share, ...draft } = entry;
+                entries[path] = {
+                    [path]: {
+                        ...draft,
+                        at: 0,
+                        share: share && path === receivedPath(share) ? share : undefined,
+                        previous: previous === undefined ? undefined : [previous],
+                    },
+                };
+            }
+            return entries;
+        }
     } catch {
         // Storage can be unavailable.
     }
     return {};
 }
 
-export const readEditDraft = (account: Session, path: string): EditDraft | undefined => drafts(account)[path];
+const sorted = (entries: Drafts[string] = {}) => Object.entries(entries).sort((a, b) => b[1].at - a[1].at);
+export const hasEditDraft = (account: Session, path: string) => !!Object.keys(drafts(account)[path] ?? {}).length;
 
-export function writeEditDraft(account: Session, path: string, value?: EditDraft) {
+// Serialize changes to the shared storage record. An editor holds a second lock
+// for its draft, which the browser releases if the tab closes or reloads.
+async function transaction<T>(change: () => T | Promise<T>): Promise<T> {
+    if (navigator.locks) return await navigator.locks.request(storageKey, change);
+    const next = pending.then(change);
+    pending = next.catch(() => undefined);
+    return next;
+}
+
+async function activeDrafts() {
+    const held = (await navigator.locks?.query())?.held ?? [];
+    return new Set([
+        ...open,
+        ...held.flatMap(({ name }) => (name?.startsWith(lockPrefix) ? [name.slice(lockPrefix.length)] : [])),
+    ]);
+}
+
+export function openEditDraft(client: MatronJournalClient, account: Session, path: string, preferred?: string) {
+    return transaction(async () => {
+        const active = await activeDrafts();
+        const available = sorted(drafts(account)[path]);
+        const [source, draft] =
+            available.find(([id]) => id === preferred) ??
+            available.find(([id]) => !active.has(id)) ??
+            available[0] ??
+            [];
+        // Starting from another open editor's text makes a separate draft.
+        const id = source && !active.has(source) ? source : crypto.randomUUID();
+        open.add(id);
+        let releaseLock: (() => void) | undefined;
+        if (navigator.locks) {
+            await new Promise<void>((ready) => {
+                void navigator.locks
+                    .request(
+                        lockPrefix + id,
+                        () =>
+                            new Promise<void>((release) => {
+                                releaseLock = release;
+                                ready();
+                            }),
+                    )
+                    .catch(ready);
+            });
+        }
+        return {
+            id,
+            source,
+            draft,
+            available,
+            release() {
+                open.delete(id);
+                releaseLock?.();
+                void changeDrafts(client, account, path, () => undefined);
+            },
+        };
+    });
+}
+
+function store(account: Session, entries: Drafts) {
     try {
-        const entries = drafts(account);
-        if (value) entries[path] = value;
-        else delete entries[path];
         if (Object.keys(entries).length)
             localStorage.setItem(
                 storageKey,
@@ -56,6 +140,41 @@ export function writeEditDraft(account: Session, path: string, value?: EditDraft
     }
 }
 
+function changeDrafts(
+    client: MatronJournalClient,
+    account: Session,
+    path: string,
+    change: (versions: Drafts[string]) => void,
+) {
+    return transaction(async () => {
+        const active = await activeDrafts();
+        if (client.getSnapshot().session !== account) return;
+        const entries = drafts(account);
+        const versions = entries[path] ?? {};
+        change(versions);
+        for (const [older] of sorted(versions).slice(5)) {
+            if (!active.has(older)) delete versions[older];
+        }
+        if (Object.keys(versions).length) entries[path] = versions;
+        else delete entries[path];
+        store(account, entries);
+    });
+}
+
+export function writeEditDraft(
+    client: MatronJournalClient,
+    account: Session,
+    path: string,
+    id: string,
+    value?: EditDraft,
+) {
+    return changeDrafts(client, account, path, (versions) => {
+        if (value) {
+            if (!editShareEnded(account, value.share)) versions[id] = value;
+        } else delete versions[id];
+    });
+}
+
 export function watchEditDrafts(client: MatronJournalClient) {
     const { session, docsEditEnabled } = client.getSnapshot();
     if (!session || !docsEditEnabled || watchers.has(session)) return;
@@ -64,24 +183,27 @@ export function watchEditDrafts(client: MatronJournalClient) {
     const api = shareApi(account);
     let read: AbortController | undefined;
     function ended(share: string) {
-        for (const [path, draft] of Object.entries(drafts(account)))
-            if (draft.share === share) writeEditDraft(account, path);
+        void transaction(() => {
+            if (client.getSnapshot().session !== account) return;
+            const entries = drafts(account);
+            delete entries[receivedPath(share)];
+            store(account, entries);
+        });
     }
     function verify() {
         read?.abort();
         const signal = (read = new AbortController()).signal;
-        for (const [path, { share }] of Object.entries(drafts(account))) {
-            if (!share) continue;
-            const received = path === receivedPath(share);
-            void api<OwnerSharing>(received ? path : path + "/sharing", { signal }).then(
-                (value) => {
-                    if (!signal.aborted && !received && value.share?.share_id !== share) recordShareEnd(account, share);
-                },
-                (error: unknown) => {
-                    if (!signal.aborted && error instanceof JournalApiError && error.status === 404)
-                        recordShareEnd(account, share);
-                },
-            );
+        for (const [path, versions] of Object.entries(drafts(account))) {
+            const share = Object.values(versions)[0]?.share;
+            if (!share || path !== receivedPath(share)) continue;
+            if (editShareEnded(account, share)) {
+                ended(share);
+                continue;
+            }
+            void api(path, { signal }).catch((error: unknown) => {
+                if (!signal.aborted && error instanceof JournalApiError && error.status === 404)
+                    recordShareEnd(account, share);
+            });
         }
     }
     const stop = watchSharing(

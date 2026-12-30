@@ -2710,7 +2710,12 @@ export class MatronJournalClient {
 
     private peopleReplay?: { controller: AbortController; pending: boolean };
 
-    public async sendMessage(bodyInput: string, targetConvoId?: string, mentions?: PeopleMention[]): Promise<boolean> {
+    public async sendMessage(
+        bodyInput: string,
+        targetConvoId?: string,
+        mentions?: PeopleMention[],
+        receipt?: (localId: string, dispatched: boolean) => void,
+    ): Promise<boolean> {
         const body = bodyInput.trim();
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
         if (!body || !conversationId || !this.database) return false;
@@ -2794,6 +2799,7 @@ export class MatronJournalClient {
                 this.liveCommands.delete(message.localId);
                 void this.failRefusedSend(message.localId, undefined, DROPPED_COMMAND_NOTICE);
             }
+            receipt?.(message.localId, !!connection && this.dispatched.has(message.localId));
         } catch (error) {
             console.warn("matron: post-send dispatch threw", error);
         }
@@ -8503,7 +8509,7 @@ export class MatronJournalClient {
                 (cards) => cards.start(this, (update) => this.patch(update)),
                 () => undefined,
             );
-        if (docs_edit_v1 === true && localStorage.getItem(DOCUMENT_DRAFTS_KEY))
+        if (this.state.docsEditEnabled && localStorage.getItem(DOCUMENT_DRAFTS_KEY))
             void import("./new/docs/edit-drafts").then(
                 (drafts) => drafts.watchEditDrafts(this),
                 () => undefined,

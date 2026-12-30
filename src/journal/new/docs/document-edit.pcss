@@ -134,6 +134,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_DocMessage textarea,
     [data-look="new"] .mn_DocEditor_fields textarea {
-        font-size: max(16px, var(--matron-type-body));
+        /* Keep the phone editor at 16px so iOS does not zoom on focus. */
+        font-size: var(--matron-type-bar);
     }
 }

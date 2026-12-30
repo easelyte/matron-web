@@ -7,13 +7,14 @@ Please see LICENSE files in the repository root for full details.
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { copyText } from "../../clipboard";
+import { formatMessageTime } from "../../room-sender";
 import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import type { Session } from "../../types";
 import { PillButton, Sheet } from "../primitives/primitives";
-import { editShareEnded, readEditDraft, watchEditDrafts, writeEditDraft, type EditDraft } from "./edit-drafts";
+import { editShareEnded, openEditDraft, watchEditDrafts, writeEditDraft, type EditDraft } from "./edit-drafts";
 import { docPath, type ShareApi } from "./share-api";
-import { recordShareEnd, useShareView, watchSharing } from "./share-view";
+import { useShareView, watchSharing } from "./share-view";
 import type { DocVersion } from "./source";
 import { useDocumentViewport } from "./document-viewport";
 import "./document-edit.pcss";
@@ -33,14 +34,12 @@ export function OwnerEditButton({
     account,
     id,
     title,
-    share,
     updated,
 }: {
     client: MatronJournalClient;
     account: Session;
     id: string;
     title: string;
-    share?: string;
     updated: () => void;
 }) {
     const [open, setOpen] = useState(false);
@@ -55,7 +54,6 @@ export function OwnerEditButton({
                     account={account}
                     id={id}
                     title={title}
-                    share={share}
                     close={() => setOpen(false)}
                     updated={updated}
                 />
@@ -64,12 +62,11 @@ export function OwnerEditButton({
     );
 }
 
-function OwnerEditor({
+export function OwnerEditor({
     client,
     account,
     id,
     title,
-    share,
     close,
     updated,
 }: {
@@ -77,7 +74,6 @@ function OwnerEditor({
     account: Session;
     id: string;
     title: string;
-    share?: string;
     close: () => void;
     updated: () => void;
 }) {
@@ -93,8 +89,7 @@ function OwnerEditor({
             client={client}
             account={account}
             path={path}
-            share={share}
-            title={title}
+            title={doc?.title ?? title}
             head={doc && { markdown: doc.markdown, base: doc.version }}
             unavailable={view.state.failed || view.state.ended}
             api={view.api}
@@ -114,6 +109,7 @@ export function DocumentEditor({
     head,
     owner,
     unavailable,
+    readOnly,
     api,
     refresh,
     close,
@@ -127,68 +123,113 @@ export function DocumentEditor({
     head?: Pick<EditDraft, "base" | "markdown">;
     owner?: string;
     unavailable?: boolean;
+    readOnly?: boolean;
     api: ShareApi;
     refresh: () => void;
     close: () => void;
     saved: () => void;
 }) {
-    const [draft, setDraft] = useState(() => readEditDraft(account, path));
+    const [draft, setDraft] = useState<EditDraft>();
+    const [restored, setRestored] = useState<EditDraft>();
+    const [opened, setOpened] = useState<Awaited<ReturnType<typeof openEditDraft>>>();
+    const [preferred, setPreferred] = useState<string>();
     const [error, fail] = useState("");
     const [lockedBase, setLockedBase] = useState<EditDraft["base"]>();
-    const [stale, setStale] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const [review, setReview] = useState(false);
     const [busy, setBusy] = useState(false);
     const writing = useRef<AbortController | undefined>(undefined);
     const viewport = useDocumentViewport();
-    const yoursId = useId();
     const newer = !!head && !!draft && head.base !== draft.base;
+    const comparing = !readOnly && review && newer && !busy;
+    const waiting = !readOnly && review && !newer;
     const markdown = draft?.markdown ?? head?.markdown;
-    const yours = newer ? draft.markdown : draft?.previous;
+    const previous = draft?.previous ?? [];
+    const ownTexts =
+        (comparing || readOnly) && draft && (!draft.clean || !previous.length)
+            ? [draft.markdown, ...previous]
+            : previous;
     const lifecycle = useRef({ close, share });
     lifecycle.current = { close, share };
 
     useLayoutEffect(() => {
+        let closed = false;
+        let release: (() => void) | undefined;
         watchEditDrafts(client);
-        const ended = () => {
+        void openEditDraft(client, account, path, preferred).then((next) => {
+            if (closed) return next.release();
+            release = next.release;
+            setOpened(next);
+            setDraft(next.draft);
+            setRestored(next.draft);
+        });
+        const revoked = () => {
             writing.current?.abort();
-            writeEditDraft(account, path);
             lifecycle.current.close();
         };
-        if (editShareEnded(account, lifecycle.current.share)) ended();
+        if (editShareEnded(account, lifecycle.current.share)) revoked();
         const stop = watchSharing(
             client,
             account,
             (frame) => {
-                if (frame?.op === "ended" && frame.share_id === lifecycle.current.share) ended();
+                if (frame?.op === "ended" && frame.share_id === lifecycle.current.share) revoked();
             },
-            () => {
-                writing.current?.abort();
-                lifecycle.current.close();
-            },
+            revoked,
             undefined,
             undefined,
             (state) => state.docsEditEnabled === true,
         );
         return () => {
+            closed = true;
+            release?.();
             stop();
             writing.current?.abort();
         };
-    }, [client, account, path]);
+    }, [client, account, path, preferred]);
 
     function update(value?: EditDraft) {
         setDraft(value);
-        writeEditDraft(account, path, value);
+        if (opened) void writeEditDraft(client, account, path, opened.id, value);
+    }
+
+    function complete() {
+        update();
+        saved();
+        close();
+    }
+
+    useLayoutEffect(() => {
+        if (!busy && newer && draft.mutation && draft.markdown === head.markdown) complete();
+    });
+
+    function startFromHead() {
+        if (!head || !draft) return;
+        fail("");
+        setReview(false);
+        setRestored(undefined);
+        update({
+            ...head,
+            share,
+            clean: true,
+            previous: draft.clean ? previous : [draft.markdown, ...previous],
+            at: Date.now(),
+        });
     }
 
     async function save() {
-        if (!head || markdown === undefined || newer || stale || writing.current) return;
+        if (!head || !draft || readOnly || writing.current) return;
+        if (newer) {
+            fail("");
+            setReview(true);
+            return;
+        }
+        const { markdown } = draft;
         const mutation = draft?.mutation ?? crypto.randomUUID();
         const { base } = head;
         const request = new AbortController();
         writing.current = request;
         setBusy(true);
         fail("");
-        update({ base, markdown, share, mutation, previous: draft?.previous });
+        update({ ...draft, mutation, at: Date.now() });
         try {
             await api(path, {
                 method: "PUT",
@@ -200,18 +241,16 @@ export function DocumentEditor({
                 signal: request.signal,
             });
             if (request.signal.aborted) return;
-            update();
-            saved();
-            close();
+            complete();
         } catch (failure) {
             if (request.signal.aborted) return;
             const code = failure instanceof JournalApiError ? failure.code : undefined;
             const status = failure instanceof JournalApiError ? failure.status : undefined;
             if (code === "stale_version") {
-                setStale(true);
+                setReview(true);
                 refresh();
-            } else if (status === 404 && owner && share) {
-                recordShareEnd(account, share);
+            } else if (status === 404 || code === "edit_not_allowed" || code === "not_editable") {
+                fail(errors[code ?? ""] ?? "Couldn’t save the document. Your text is still here.");
                 refresh();
             } else if (code === "locked_text" && owner) {
                 setLockedBase(base);
@@ -249,33 +288,39 @@ export function DocumentEditor({
                     <PillButton variant="outline" disabled={busy} onClick={close}>
                         Cancel
                     </PillButton>
-                    {newer ? (
-                        <PillButton
-                            disabled={busy}
-                            onClick={() => {
-                                fail("");
-                                setStale(false);
-                                update({ ...head, share, previous: draft.markdown });
-                            }}
-                        >
-                            Edit the new text
-                        </PillButton>
+                    {comparing ? (
+                        <PillButton onClick={startFromHead}>Edit the new text</PillButton>
                     ) : (
-                        <PillButton disabled={!head || !draft || busy || stale} onClick={() => void save()}>
-                            {busy ? "Saving…" : "Save"}
-                        </PillButton>
+                        !readOnly && (
+                            <PillButton
+                                disabled={!head || !draft || !opened || busy || waiting}
+                                onClick={() => void save()}
+                            >
+                                {busy ? "Saving…" : "Save"}
+                            </PillButton>
+                        )
                     )}
                 </>
             }
         >
             <div className="mn_DocEditor_fields" ref={viewport}>
-                {newer && <p role="alert">{conflict}</p>}
-                {error ? (
+                {comparing ? (
+                    <p role="alert">{conflict}</p>
+                ) : (
+                    newer &&
+                    !busy &&
+                    !readOnly && (
+                        <p className="mn_SheetText">There is a newer version. You'll see both when you save.</p>
+                    )
+                )}
+                {readOnly ? (
+                    <p className="mn_SheetText">{errors.edit_not_allowed}</p>
+                ) : error ? (
                     <p role="alert">{error}</p>
                 ) : (
                     owner && head && lockedBase === head.base && <p className="mn_SheetText">{locked}</p>
                 )}
-                {(unavailable || (stale && !newer)) && (
+                {(unavailable || waiting) && (
                     <p role="status">
                         {unavailable ? "Couldn’t load the document." : "The document changed."}{" "}
                         <button type="button" className="mn_DocsAction" onClick={refresh}>
@@ -283,44 +328,89 @@ export function DocumentEditor({
                         </button>
                     </p>
                 )}
-                {newer ? (
+                {!!opened && opened.available.length > 1 && (
+                    <select
+                        aria-label="Unsent drafts"
+                        value={opened.source}
+                        disabled={busy}
+                        onChange={(event) => {
+                            setOpened(undefined);
+                            setReview(false);
+                            fail("");
+                            setPreferred(event.target.value);
+                        }}
+                    >
+                        {opened.available.map(([id, value]) => (
+                            <option key={id} value={id}>
+                                {value.at ? formatMessageTime(value.at) : "Unsent text"} ·{" "}
+                                {value.markdown.trim().slice(0, 40)}
+                            </option>
+                        ))}
+                    </select>
+                )}
+                {restored && !comparing && (
+                    <p className="mn_SheetText">
+                        {restored.at ? `Your unsent text from ${formatMessageTime(restored.at)}.` : "Your unsent text."}{" "}
+                        {!!head && !readOnly && (
+                            <button type="button" className="mn_DocsAction" disabled={busy} onClick={startFromHead}>
+                                Start from the document
+                            </button>
+                        )}
+                    </p>
+                )}
+                {comparing ? (
                     <textarea key="newer" aria-label="New Markdown source" readOnly value={head.markdown} />
-                ) : markdown === undefined ? (
+                ) : !opened || markdown === undefined ? (
                     !unavailable && <p role="status">Loading document…</p>
                 ) : (
-                    <textarea
-                        key="source"
-                        aria-label="Markdown source"
-                        value={markdown}
-                        readOnly={busy || stale || !head}
-                        onChange={(event) => {
-                            if (!head) return;
-                            fail("");
-                            update({ base: head.base, markdown: event.target.value, share, previous: draft?.previous });
-                        }}
-                    />
+                    !readOnly && (
+                        <textarea
+                            key="source"
+                            aria-label="Markdown source"
+                            value={markdown}
+                            readOnly={busy || waiting || !head}
+                            onChange={(event) => {
+                                if (!head) return;
+                                fail("");
+                                update({
+                                    base: draft?.base ?? head.base,
+                                    markdown: event.target.value,
+                                    share,
+                                    previous,
+                                    at: Date.now(),
+                                });
+                            }}
+                        />
+                    )
                 )}
-                {yours !== undefined && (
-                    <div className="mn_DocEditor_yours">
-                        <div className="mn_DocEditor_yoursBar">
-                            <label htmlFor={yoursId}>Yours</label>
-                            <PillButton
-                                variant="outline"
-                                onClick={() => {
-                                    void copyText(yours).then((ok) => {
-                                        if (ok) setCopied(true);
-                                        else fail("Couldn’t copy your text. Select it to copy it.");
-                                    });
-                                }}
-                            >
-                                Copy my text
-                            </PillButton>
-                            {copied && <span role="status">Copied</span>}
-                        </div>
-                        <textarea id={yoursId} readOnly value={yours} />
-                    </div>
-                )}
+                {ownTexts.map((text, index) => (
+                    <OwnText key={index} text={text} label={index ? "Earlier text" : "Yours"} />
+                ))}
             </div>
         </Sheet>
+    );
+}
+
+function OwnText({ text, label }: { text: string; label: string }) {
+    const id = useId();
+    const [copyStatus, setCopyStatus] = useState("");
+    return (
+        <div className="mn_DocEditor_yours">
+            <div className="mn_DocEditor_yoursBar">
+                <label htmlFor={id}>{label}</label>
+                <PillButton
+                    variant="outline"
+                    onClick={() =>
+                        void copyText(text).then((ok) =>
+                            setCopyStatus(ok ? "Copied" : "Couldn’t copy your text. Select it to copy it."),
+                        )
+                    }
+                >
+                    Copy my text
+                </PillButton>
+                {copyStatus && <span role="status">{copyStatus}</span>}
+            </div>
+            <textarea id={id} readOnly value={text} />
+        </div>
     );
 }

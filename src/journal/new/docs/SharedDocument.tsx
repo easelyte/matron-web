@@ -11,9 +11,10 @@ import { formatClockTime } from "../../date-format";
 import type { Session } from "../../types";
 import { Sheet } from "../primitives/primitives";
 import { clearShareQuotes } from "./comment-quote";
-import { DocumentEditor, OwnerEditButton } from "./DocumentEditor";
+import { DocumentEditor, OwnerEditor } from "./DocumentEditor";
 import { DocumentMessage } from "./DocumentMessage";
 import { downloadDocument } from "./document";
+import { hasEditDraft } from "./edit-drafts";
 import { OwnerVersion } from "./OwnerVersion";
 import { ShareAccess } from "./ShareAccess";
 import { ShareComments } from "./ShareComments";
@@ -48,6 +49,7 @@ export default function SharedDocument({
     const path = docId ? docPath(docId) + "/sharing" : receivedPath(shareId);
     const [editOpen, setEditOpen] = useState(false);
     const [archive, setArchive] = useState(false);
+    const [message, setMessage] = useState("");
     const view = useShareView<Received | OwnerSharing>(
         client,
         account,
@@ -114,8 +116,8 @@ export default function SharedDocument({
     const ownerName = target.ownerName ?? received?.owner_label;
     const base = received?.role === "edit" && received.editable ? received.base : undefined;
     useLayoutEffect(() => {
-        if (received && base === undefined) setEditOpen(false);
-    }, [received, base]);
+        if (view.state.ended) setMessage("");
+    }, [view.state.ended]);
     const title = authorized && value ? value.title : "Shared document";
     const by =
         editing &&
@@ -137,8 +139,7 @@ export default function SharedDocument({
                 authorized &&
                 (received ? (
                     <p className="mn_DocShare_from">
-                        From <strong>{ownerName}</strong> · can{" "}
-                        {editing && received.role === "edit" ? "edit" : "comment"}
+                        From <strong>{ownerName}</strong> · can {editing && base !== undefined ? "edit" : "comment"}
                     </p>
                 ) : (
                     owner?.share &&
@@ -224,22 +225,16 @@ export default function SharedDocument({
                                 >
                                     Download
                                 </button>
-                                {editing && base !== undefined && (
-                                    <button type="button" className="mn_DocsAction" onClick={() => setEditOpen(true)}>
-                                        Edit
-                                    </button>
-                                )}
-                                {editing && docId && (
-                                    <OwnerEditButton
-                                        key={`edit-${docId}`}
-                                        client={client}
-                                        account={account}
-                                        id={docId}
-                                        title={title}
-                                        share={owner?.share?.share_id}
-                                        updated={view.restart}
-                                    />
-                                )}
+                                {editing &&
+                                    (docId || (received && (base !== undefined || hasEditDraft(account, path)))) && (
+                                        <button
+                                            type="button"
+                                            className="mn_DocsAction"
+                                            onClick={() => setEditOpen(true)}
+                                        >
+                                            {docId || base !== undefined ? "Edit" : "View unsent text"}
+                                        </button>
+                                    )}
                                 {view.state.stale && <span role="status">Not up to date</span>}
                                 {editing && docId && owner?.share?.share_id === shareId && (
                                     <ShareAccess
@@ -262,11 +257,13 @@ export default function SharedDocument({
                             key={`message-${shareId}`}
                             client={client}
                             doc={received}
+                            text={message}
+                            setText={setMessage}
                             owner={ownerName ?? "the owner"}
                             openChat={onChat ?? close}
                         />
                     )}
-                    {editing && received && base !== undefined && editOpen && (
+                    {editing && received && editOpen && (
                         <DocumentEditor
                             key={`edit-${shareId}`}
                             client={client}
@@ -274,7 +271,8 @@ export default function SharedDocument({
                             path={path}
                             share={shareId}
                             title={title}
-                            head={{ base, markdown: received.markdown }}
+                            head={base === undefined ? undefined : { base, markdown: received.markdown }}
+                            readOnly={base === undefined}
                             owner={ownerName ?? "the owner"}
                             api={view.api}
                             refresh={view.refresh}
@@ -283,6 +281,17 @@ export default function SharedDocument({
                         />
                     )}
                 </>
+            )}
+            {editing && docId && editOpen && (
+                <OwnerEditor
+                    key={docId}
+                    client={client}
+                    account={account}
+                    id={docId}
+                    title={title}
+                    close={() => setEditOpen(false)}
+                    updated={view.restart}
+                />
             )}
         </Sheet>
     );
