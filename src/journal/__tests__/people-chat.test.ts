@@ -10,17 +10,11 @@ import { IDBFactory } from "fake-indexeddb";
 import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import { effectiveUnread } from "../conversation-flags";
+import { counted } from "../unread-rule";
 import { JournalDatabase } from "../database";
 import { classifyEvent, eventKey, allowedForDevice } from "../notifications";
-import {
-    checkPeopleChatText,
-    foldsNotice,
-    messageAuthor,
-    noticeKind,
-    peerServer,
-    peopleChatError,
-    readersLine,
-} from "../people-chat-model";
+import { checkPeopleChatText, messageAuthor, noticeKind, peerServer, peopleChatError } from "../people-chat-model";
+import { foldKind, readersLine, unansweredAsk } from "../people-chat-to";
 import type {
     ClientState,
     Conversation,
@@ -575,19 +569,19 @@ test.each([
     "chat.future",
 ])("%s stays visible without a fold tag", (kind) => {
     expect(noticeKind(event("journal", { notice: kind }))).toBe(kind);
-    expect(foldsNotice(event("journal", { notice: kind }))).toBe(false);
-    expect(foldsNotice(event("journal", { notice: { kind, weight: "show" } }))).toBe(false);
+    expect(foldKind(event("journal", { notice: kind }))).toBeUndefined();
+    expect(foldKind(event("journal", { notice: { kind, weight: "show" } }))).toBeUndefined();
 });
 
 test.each(["chat.listening_expired", "chat.agent_removed", "chat.delivered"])(
     "%s can fold only as a journal text notice",
     (kind) => {
         const payload = { notice: { kind, weight: "fold" } };
-        expect(foldsNotice(event("journal", payload))).toBe(true);
-        expect(foldsNotice(event("person:Priya", payload))).toBe(false);
-        expect(foldsNotice(event("agent:example", payload))).toBe(false);
-        expect(foldsNotice(event("user:Sam", payload))).toBe(false);
-        expect(foldsNotice(event("journal", payload, "item"))).toBe(false);
+        expect(foldKind(event("journal", payload))).toBe("updates");
+        expect(foldKind(event("person:Priya", payload))).toBeUndefined();
+        expect(foldKind(event("agent:example", payload))).toBeUndefined();
+        expect(foldKind(event("user:Sam", payload))).toBeUndefined();
+        expect(foldKind(event("journal", payload, "item"))).toBeUndefined();
     },
 );
 
@@ -663,3 +657,172 @@ test.each(["image", "file"] as const)(
         }
     },
 );
+
+// ── Who a message is for (`to`) ──────────────────────────────────────────────────────────────
+
+const body = "make the second reel shorter";
+const agent = { ref: "r:pa_peer" };
+const person = { name: "Priya" };
+const sent_at = 20;
+const folded = { kind: "chat.own_agent", weight: "fold" };
+
+/** The five stored messages the journal, the bridge and the app agree on. */
+const stored = {
+    own: event("user:Priya", { body: "make the second reel shorter", to: "own", local_id: "l1" }),
+    ownCopy: event("person:Priya", { body, person, via: "user", sent_at, to: "own", notice: folded }),
+    answer: event("agent:chat", { body, agent_ref: "pa_mine", to: "own" }),
+    answerCopy: event("person:Priya", { body, person, via: "agent", agent, sent_at, to: "own", notice: folded }),
+    passedOn: event("agent:chat", {
+        body: "@Sam Priya asks: do you like the blue cover?",
+        agent_ref: "pa_mine",
+        to: "peer",
+        mentions: [{ kind: "person", ref: "peer", start: 0, len: 4 }],
+    }),
+    passedOnCopy: event("person:Priya", {
+        body: "@Sam Priya asks: do you like the blue cover?",
+        person,
+        via: "agent",
+        agent,
+        sent_at,
+        to: "peer",
+        mentions: [{ kind: "person", ref: "me", start: 0, len: 4 }],
+    }),
+};
+
+test("only the other person's talk with their own agent folds, apart from the journal's updates", () => {
+    expect(Object.entries(stored).filter(([, message]) => foldKind(message))).toEqual([
+        ["ownCopy", stored.ownCopy],
+        ["answerCopy", stored.answerCopy],
+    ]);
+    expect(foldKind(stored.ownCopy)).toBe("agent");
+    // `to` alone folds nothing: only the reader's own journal decides that.
+    expect(foldKind(event("person:Priya", { body, via: "user", to: "own" }))).toBeUndefined();
+});
+
+test.each([
+    ["a message to the reader", event("person:Priya", { body, via: "user", sent_at, to: "peer" }), true, "people"],
+    ["a message from an app that sends no `to`", event("person:Priya", { body, via: "user", sent_at }), true, "people"],
+    ["one passed on by their agent", stored.passedOnCopy, true, "people"],
+    ["their agent, from an older side", event("person:Priya", { body, via: "agent", sent_at }), true, "activity"],
+    ["their message to their agent", stored.ownCopy, false, undefined],
+    ["their agent's answer to them", stored.answerCopy, false, undefined],
+    ["the reader's own agent", stored.answer, true, "people"],
+] as const)("unread and notifications: %s", (_, message, unread, notifies) => {
+    expect(counted(message)).toBe(unread);
+    const cls = classifyEvent(message, "done", true);
+    expect(cls && eventKey(cls, { isCoordinator: false, isRoom: false })).toBe(notifies ?? null);
+});
+
+test("the wait for an answer ends with an answer, a card or a line about it, and nothing else", () => {
+    const at = (seq: number, message: JournalEvent): JournalEvent => ({ ...message, seq });
+    const ask = at(1, event("user:Sam", { body, to: "own" }));
+    expect(unansweredAsk([ask])).toBe(ask);
+    for (const later of [
+        event("person:Priya", { body, via: "user" }),
+        event("user:Sam", { body, to: "peer" }),
+        event("journal", { body, notice: "chat.opened" }),
+        stored.answerCopy,
+        event("journal", { consent: "people_chat_card", action: "closed" }, "item"),
+    ])
+        expect(unansweredAsk([ask, at(2, later)])).toBe(ask);
+    for (const later of [
+        stored.answer,
+        stored.passedOn,
+        event("journal", { body, notice: "chat.timeout" }),
+        event("journal", { body, notice: "chat.break" }),
+        event("journal", { consent: "people_chat_card", action: "created" }, "item"),
+    ])
+        expect(unansweredAsk([ask, at(2, later)])).toBeUndefined();
+    // Written before the journal took `to`: nobody waits for those.
+    expect(unansweredAsk([event("user:Sam", { body })])).toBeUndefined();
+});
+
+test("the line at the top says where messages go", () => {
+    const mine = { ref: "pa_mine", name: "Claude", label: "Your agent", mine: true, state: "active" };
+    const open: PeopleChat = { ...chat, agents: [mine] };
+    expect(readersLine(open, true)).toBe(
+        "You and Priya can read this chat. Your messages go to Claude unless you tap Priya.",
+    );
+    expect(readersLine({ ...open, agents: [{ ...mine, name: undefined }] }, true)).toBe(
+        "You and Priya can read this chat. Your messages go to your agent unless you tap Priya.",
+    );
+    for (const agents of [[], [{ ...mine, state: "idle" }]])
+        expect(readersLine({ ...open, agents }, true)).toBe(
+            "You and Priya can read this chat. Your messages go to Priya.",
+        );
+    expect(readersLine({ ...open, state: "invited" }, true)).toBe("Only you and Priya can read this chat.");
+    expect(readersLine(open)).toBe("Only you and Priya can read this chat. Your agents read it only when you ask.");
+});
+
+const helloTo = { ...helloPeople, features: { people_chat: 1, people_chat_to: 1 } };
+
+test("the journal's welcome says whether it takes `to`", async () => {
+    const { client, internals, db, settlePeople } = await connectedPeopleClient();
+    try {
+        await internals.handleReady(helloTo);
+        await settlePeople();
+        expect(client.getSnapshot()).toMatchObject({ peopleChatEnabled: true, peopleChatTo: true });
+        await internals.handleReady(helloPeople);
+        await settlePeople();
+        expect(client.getSnapshot()).toMatchObject({ peopleChatEnabled: true, peopleChatTo: false });
+    } finally {
+        db.close();
+    }
+});
+
+test("who a message is for is stored with it and sent, and only in a people chat", async () => {
+    const { client, internals, db, send, settlePeople } = await connectedPeopleClient([
+        { ...row, people_chat: chat },
+        ordinary,
+    ]);
+    const sends = () => send.mock.calls.map(([frame]) => frame).filter((frame) => frame.op === "send");
+    try {
+        await internals.handleReady(helloTo);
+        await settlePeople();
+        await client.sendMessage("to my agent", row.id, [], "own");
+        await client.sendMessage("to Priya", row.id, [], "peer");
+        await client.sendMessage("no word", row.id);
+        await client.sendMessage("elsewhere", ordinary.id, [], "own");
+        // As it goes on the wire: absent, not null, when there is nothing to say.
+        const wire = sends().map(({ payload }) => JSON.parse(JSON.stringify(payload)));
+        expect(wire.map(({ body, to }) => [body, to])).toEqual([
+            ["to my agent", "own"],
+            ["to Priya", "peer"],
+            ["no word", undefined],
+            ["elsewhere", undefined],
+        ]);
+        expect(Object.keys(wire[2])).toEqual(["body", "local_id"]);
+        send.mockClear();
+        await internals.handleReady(helloTo);
+        await settlePeople();
+        const again = sends().filter((frame) => frame.convo_id === row.id);
+        expect(again.map(({ payload }) => payload.to)).toEqual(["own", "peer", undefined]);
+    } finally {
+        db.close();
+    }
+});
+
+test("a waiting message that says who it is for never goes to a journal that would drop that", async () => {
+    const { client, internals, db, send, settlePeople } = await connectedPeopleClient();
+    const sent = () => send.mock.calls.filter(([frame]) => frame.op === "send").map(([frame]) => frame.payload.body);
+    try {
+        internals.state.selectedConversationId = row.id;
+        await internals.handleReady(helloTo);
+        await settlePeople();
+        await client.sendMessage("for my agent", row.id, [], "own");
+        await client.sendMessage("from an older app", row.id);
+        send.mockClear();
+        await internals.handleReady(helloPeople);
+        await settlePeople();
+        expect(sent()).toEqual(["from an older app"]);
+        const refused = { body: "for my agent", to: "own", errorMessage: "Not sent: this Matron needs an update." };
+        expect(await db.outbox(row.id)).toContainEqual(expect.objectContaining(refused));
+        // The composer reads it from here, and takes the text back.
+        expect(client.getSnapshot().pendingMessages).toContainEqual(expect.objectContaining(refused));
+        await internals.handleReady(helloTo);
+        await settlePeople();
+        expect(sent()).not.toContain("for my agent");
+    } finally {
+        db.close();
+    }
+});

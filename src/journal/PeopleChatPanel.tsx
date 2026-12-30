@@ -15,12 +15,15 @@ import type { JournalEvent, PeopleChat, Session } from "./types";
 
 export function PeopleChatPanel({
     chat,
+    addressed,
     enabled,
     end,
     block,
     activity,
 }: {
     chat: PeopleChat;
+    /** The journal takes `to`: what the reader writes goes to their own agent first. */
+    addressed: boolean;
     enabled: boolean;
     end: () => void;
     block: () => void;
@@ -65,9 +68,13 @@ export function PeopleChatPanel({
                                     </span>
                                 </div>
                                 <p>
-                                    {agent.mine
-                                        ? `Joins only when you @mention it. It can only reply here, or send you a card. It can't see your other chats, files or memories. ${peer} reads everything it posts.`
-                                        : `Only ${peer} can ask it in.`}
+                                    {addressed
+                                        ? agent.mine
+                                            ? `Gets what you write unless you tap ${peer}. It can only post here or send you a card. It can't see your other chats, files or memories. ${peer} can read everything it posts.`
+                                            : `Only ${peer} can ask it.`
+                                        : agent.mine
+                                          ? `Joins only when you @mention it. It can only reply here, or send you a card. It can't see your other chats, files or memories. ${peer} reads everything it posts.`
+                                          : `Only ${peer} can ask it in.`}
                                 </p>
                                 {agent.mine && agent.agent_convo_id && (
                                     <PillButton variant="outline" onClick={() => activity(name, agent.agent_convo_id!)}>
