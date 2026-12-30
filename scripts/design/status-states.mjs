@@ -178,7 +178,8 @@ export async function measure(page, control, expectedWarnings, pendingCopy) {
               ) {
                   issues.push("pending caption and buttons must sit below the message and share its right edge");
               }
-              if (parseFloat(caption.fontSize) > 12 || !["end", "right"].includes(caption.textAlign)) {
+              const captionSize = parseFloat(caption.getPropertyValue("--matron-type-label"));
+              if (parseFloat(caption.fontSize) !== captionSize || !["end", "right"].includes(caption.textAlign)) {
                   issues.push("pending caption must be small and right-aligned");
               }
               if (copy === "Failed." && (!correctColor || !status.querySelector(".mj_SendFailure svg"))) {
@@ -629,6 +630,20 @@ const cases = [
         reusePage: true,
         setup: (page) => page.locator(`[data-media-event="${seq}"]`).scrollIntoViewIfNeeded(),
         control: `[data-media-event="${seq}"] button:text-is("${label}")`,
+    })),
+    ...["list", "answers"].map((state) => ({
+        name: `requests ${state} load`,
+        query: chat + `&chat=c-coord&mode=quiet&quietreq=${state}-error`,
+        setup: async (page) => {
+            const direct = button(page, "Your requests");
+            if (await direct.isVisible()) await direct.click();
+            else {
+                await button(page, "Conversation actions").click();
+                await page.getByRole("menuitem", { name: "Your requests", exact: true }).click();
+            }
+            if (state === "answers") await page.getByText("Can Alice review the report?", { exact: true }).click();
+        },
+        control: retryIn(".mn_Requests_error"),
     })),
     {
         name: "current release update",
