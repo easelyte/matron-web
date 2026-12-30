@@ -151,27 +151,27 @@ export function trackSteps(detail: MissionDetail, now: number) {
     const goal = snippetText((mission.body ?? "").split(/\r?\n/, 1)[0]);
     const today = new Date(now);
     today.setHours(0, 0, 0, 0);
-    const nextWeek = new Date(today);
-    nextWeek.setDate(today.getDate() + 7);
+    const near = (at: number, from: number): string => {
+        const start = new Date(today);
+        start.setDate(today.getDate() + from);
+        const end = new Date(start);
+        end.setDate(start.getDate() + 7);
+        return at >= +start && at < +end ? weekday.format(at) : formatShortDate(at);
+    };
     return {
         done: progress
             .slice(0, 3)
             .reverse()
             .map((milestone) => ({
                 milestone,
-                day: weekday.format(milestone.created_at),
+                day: near(milestone.created_at, -6),
             })),
         doneCount: progress.length,
-        current: current.doing,
+        current: current.doing[0].toUpperCase() + current.doing.slice(1),
         waiting,
         future: mission.plan.map(({ title, due }) => {
             const at = due ? Date.parse(`${due}T12:00:00`) : NaN;
-            const day = !Number.isFinite(at)
-                ? null
-                : at >= +today && at < +nextWeek
-                  ? weekday.format(at)
-                  : formatShortDate(at);
-            return { title, day };
+            return { title, day: Number.isFinite(at) ? near(at, 0) : null };
         }),
         end: { title: goal && goal.length <= 140 ? goal : "Done", due: dueLabel(mission.due) },
     };

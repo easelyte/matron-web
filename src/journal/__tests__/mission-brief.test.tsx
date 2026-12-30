@@ -194,7 +194,7 @@ describe("step track", () => {
         expect(steps).toMatchObject({
             done: [],
             doneCount: 0,
-            current: "idle",
+            current: "Idle",
             waiting: undefined,
             future: [
                 { title: "Check the trace", day: "Fri" },
@@ -221,6 +221,9 @@ describe("step track", () => {
             [2, "Thu"],
             [1, "Thu"],
         ]);
+        // A weekday only names the last seven days; older steps show their date.
+        const later = trackSteps(detail({ plan }, { milestones: rows }), NOW + 7 * 86_400_000);
+        expect(later?.done.map(({ day }) => day)).toEqual(["Jan 15", "Jan 15", "Jan 15"]);
     });
 
     it("jumps to progress, opens the first waiting item, and takes the fold to the timeline", () => {
