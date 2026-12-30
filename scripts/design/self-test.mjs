@@ -33,6 +33,7 @@ import {
     problems as missionProblems,
 } from "./mission-page.mjs";
 import { ELEMENTS as PROJECT_ELEMENTS, GAPS as PROJECT_GAPS, problems as projectProblems } from "./project-page.mjs";
+import { problems as trackProblems } from "./mission-track.mjs";
 import { findings as typeRoleFindings } from "./type-roles.mjs";
 
 import { measure as measureStatus, pending, problems as statusProblems } from "./status-states.mjs";
@@ -82,6 +83,18 @@ expect("colour compare rejects a one-step change", !same("colour", "rgb(10, 96, 
 expect("colour compare accepts hex against rgb", same("colour", "rgb(10, 96, 109)", "#0a606d"));
 expect("length compare rejects 1px off", !same("length", "15px", "16px"));
 expect("weight compare is exact", !same("weight", "600", "700"));
+const trackMeasures = {
+    phone: true,
+    steps: ["7 done", "Now", "Your call", "8 more", "end"],
+    overflow: false,
+    oneLine: true,
+    ellipsis: true,
+    above: 12,
+    below: 12,
+    hairline: 12,
+};
+expect("mission track passes when folded on one line", trackProblems(trackMeasures).length === 0);
+expect("mission track rejects a second line", trackProblems({ ...trackMeasures, oneLine: false }).length === 1);
 // The mission page's brief: right measures pass; a 14px lead, a 10px gap and the lead role on a
 // row title each fail; the phone's 15px lead passes as the brief kind and fails as secondary.
 const missionMeasures = (role, gap, outside = [], platform = "phone") => ({

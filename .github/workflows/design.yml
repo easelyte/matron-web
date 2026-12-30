@@ -238,6 +238,7 @@ jobs:
             # The mission page's brief layout against the prototype: each type role and the gaps
             # between its parts, at 1440 and 390.
             - run: pnpm design:mission-page --strict
+            - run: pnpm design:mission-track --strict
             - run: pnpm design:project-page --strict
             - run: pnpm design:header-baselines --strict
             - run: pnpm design:sharing --strict

@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { chromium } from "@playwright/test";
 import { ensureDesign, openPage, serve } from "./lib.mjs";
-import { measureBrief, ROLES } from "./mission-page.mjs";
+import { markProblems, measureBrief, ROLES } from "./mission-page.mjs";
 
 const HOST = '.mn_ProjectHost[data-layout="brief"]';
 export const ELEMENTS = [
@@ -113,7 +113,7 @@ async function main() {
             ["desktop", 1440, 900],
         ]) {
             for (const theme of ["light", "dark"]) {
-                const url = `${base}/?screen=project&pbrief=1&look.shell=new&look.projects=new&platform=${platform === "phone" ? "iphone" : "web"}&theme=${theme}`;
+                const url = `${base}/?screen=project&pbrief=1&facts=agent&look.shell=new&look.projects=new&platform=${platform === "phone" ? "iphone" : "web"}&theme=${theme}`;
                 const { context, page, errors } = await openPage(browser, {
                     viewport: { width, height },
                     theme,
@@ -125,6 +125,16 @@ async function main() {
                     await host.locator(".mn_PjNext").waitFor();
                     await page.waitForLoadState("networkidle");
                     const list = [...problems(platform, await measure(page)), ...errors];
+                    list.push(...(await markProblems(page, ".mn_PjStatus .mn_BriefMarks", "At risk", "Due Jun 15")));
+                    const nowWithoutWords = await host.locator(".mn_PjNow [data-health]").evaluateAll(
+                        (rows) =>
+                            rows.length === 0 ||
+                            rows.some((row) => {
+                                const word = { on: "On track", risk: "At risk", off: "Off track" }[row.dataset.health];
+                                return !row.querySelector(".mn_BriefHealth_dot") || !row.textContent.includes(word);
+                            }),
+                    );
+                    if (nowWithoutWords) list.push("Now health dots must have their health words");
                     // Exercise overflow with a title, link and code longer than the phone.
                     if (platform === "phone") {
                         await page.goto(`${url}&projectState=long-title`);

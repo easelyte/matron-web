@@ -177,3 +177,109 @@ Please see LICENSE files in the repository root for full details.
         order: 8;
     }
 }
+
+/* The page's 12px gap sits above and below the track. Each step owns the line to its right. */
+[data-look="new"] .mn_Track {
+    display: flex;
+    gap: var(--matron-space-3);
+    margin: 0;
+    padding: 0 0 var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    list-style: none;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_Track > li {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_Track > li:not(:last-child)::after {
+    position: absolute;
+    inset-block-start: calc((var(--matron-type-meta) - var(--matron-border-hair)) / 2);
+    inset-inline: calc(var(--matron-type-meta) + var(--matron-space-2)) 0;
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    content: "";
+    pointer-events: none;
+}
+
+[data-look="new"] .mn_Track > li[data-step="done"]::after {
+    border-color: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_TrackStep {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+}
+
+[data-look="new"] button.mn_TrackStep {
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_TrackNode {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+    margin-block-end: var(--matron-space-2);
+    border: var(--matron-badge-ring) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-full);
+}
+
+[data-look="new"] [data-step="done"] .mn_TrackNode {
+    border: 0;
+    background: var(--matron-status-done);
+    color: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_TrackNode svg {
+    width: 85%;
+    height: 85%;
+}
+
+[data-look="new"] [data-step="now"] .mn_TrackNode {
+    border-color: var(--matron-status-working);
+    background: var(--matron-status-working);
+    outline: var(--matron-badge-ring) solid color-mix(in srgb, var(--matron-status-working) 35%, transparent);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] [data-step="waiting"] .mn_TrackNode {
+    border-color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] [data-step="end"] .mn_TrackNode {
+    border: 0;
+    line-height: var(--matron-line-tight-ratio);
+}
+
+[data-look="new"] :is(.mn_TrackTitle, .mn_TrackNote) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] :is([data-step="now"], [data-step="waiting"]) .mn_TrackTitle {
+    color: var(--matron-text-primary);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] [data-step="now"] .mn_TrackNote {
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] [data-step="waiting"] .mn_TrackNote {
+    color: var(--matron-status-needs-you);
+}

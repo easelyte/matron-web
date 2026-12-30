@@ -14,8 +14,8 @@ import { MarkdownBody } from "../../markdown";
 import { snippetText } from "../../plain-text";
 import { decisionAt, fileRowId, isImage } from "../../tracker/projectActivity";
 import type { Milestone, ProjectDecisionRow, ProjectDetail, ProjectSection, TrackerLinkHandler } from "../../types";
-import { BriefFoot, BriefSection, PrLines, WaitingCard, type FootPill } from "../page/brief";
-import { fixedWhen, prLinks, splitStatus, withoutPrUrls } from "../page/brief-model";
+import { BriefHeadMarks, BriefFoot, BriefSection, PrLines, WaitingCard, type FootPill } from "../page/brief";
+import { HEALTH_LABELS, missionHealth, fixedWhen, prLinks, splitStatus, withoutPrUrls } from "../page/brief-model";
 import { shortAge } from "../page/parts";
 import type { useWaitingCard } from "../page/waiting";
 import { FileTile } from "./FileTile";
@@ -154,7 +154,11 @@ export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
         <>
             {showGoal && <p className="mn_PjGoal mn_BriefLead_big">{goal}</p>}
             <section className="mn_BriefLead mn_PjStatus" data-goal={showGoal || undefined}>
-                <BriefSection title={open ? "Where we are" : "How it ended"} trailing={props.editStatus} />
+                <BriefSection
+                    title={open ? "Where we are" : "How it ended"}
+                    note={open && <BriefHeadMarks facts={project} />}
+                    trailing={props.editStatus}
+                />
                 {status?.lead && (
                     <div className="mn_BriefLead_big">
                         <MarkdownBody text={status.lead} label="project-lead" onTrackerLink={onTrackerLink} />
@@ -198,6 +202,7 @@ export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
                                 <ul>
                                     {active.slice(0, 5).map((mission) => {
                                         const title = missionName(mission);
+                                        const health = missionHealth(mission);
                                         const { activity, label, summary } = missionNow(mission, detail, now);
                                         return (
                                             <li key={mission.id}>
@@ -205,14 +210,22 @@ export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
                                                     type="button"
                                                     title={title}
                                                     data-activity={activity}
+                                                    data-health={health ?? undefined}
                                                     className="mn_DoneRow_open mn_BriefNow"
                                                     onClick={() => props.onOpenMission?.(mission.num)}
                                                 >
-                                                    <span className="mn_BriefNow_dot" aria-hidden="true" />
+                                                    <span
+                                                        className={health ? "mn_BriefHealth_dot" : "mn_BriefNow_dot"}
+                                                        aria-hidden="true"
+                                                    />
                                                     <span className="mn_PjNowText">
                                                         <span className="mn_DoneRow_title">{title}</span>
                                                         <span className="mn_BriefEmpty">
-                                                            {metaLine(label, summary)}
+                                                            {metaLine(
+                                                                health ? HEALTH_LABELS[health] : undefined,
+                                                                label,
+                                                                summary,
+                                                            )}
                                                         </span>
                                                     </span>
                                                 </button>
