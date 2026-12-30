@@ -112,6 +112,30 @@ describe("ProjectScreen", () => {
         expect(text(".mn_FootPanel")[0]).toContain("Shared with alice");
     });
 
+    it("pairs health dots with words and exposes the facts editor on supported open projects", async () => {
+        const { detail } = projectFixture(NOW);
+        Object.assign(detail.project, { health: "risk", due: "2026-11-15" });
+        const mission = detail.missions.find((row) => row.state === "open")!;
+        mission.health = "off";
+        const save = jest.fn().mockResolvedValue(null);
+        render({ detail, onEditFacts: save });
+        expect(text(".mn_PjStatus .mn_BriefMarks")[0]).toContain("At risk");
+        expect(text('.mn_PjNow [data-health="off"]')[0]).toContain("Off track");
+        click(document.querySelector('[aria-label="Project actions"]'));
+        click(byText('[role="menuitem"]', "Health and due date…"));
+        click(document.querySelector('[aria-label="Let Claude decide due date"]'));
+        await act(async () => byText('[role="dialog"] button', "Save").click());
+        expect(save).toHaveBeenCalledWith({ due: null });
+    });
+
+    it.each(["older", "closed"] as const)("omits the facts action on %s projects", (kind) => {
+        const { detail } = projectFixture(NOW);
+        if (kind === "closed") Object.assign(detail.project, { state: "closed", health: null });
+        render({ detail, onEditFacts: jest.fn(), onTransfer: jest.fn() });
+        click(document.querySelector('[aria-label="Project actions"]'));
+        expect(text('[role="menuitem"]')).not.toContain("Health and due date…");
+    });
+
     it("offers the actions menu in order, with no actions on a closed project", () => {
         render({
             onAddMission: jest.fn(),
