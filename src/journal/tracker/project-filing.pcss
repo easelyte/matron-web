@@ -1,0 +1,60 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+.mj_ProjectSheet textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-field);
+    background: var(--mj-color-bg-canvas-default);
+    color: var(--mj-color-text-primary);
+    padding: 8px 12px;
+    font: 400 13.5px/20px var(--mj-font-family-ui);
+    resize: vertical;
+}
+
+.mj_ProjectSheet textarea:focus {
+    border-color: var(--mj-color-border-interactive-primary);
+    outline: none;
+}
+
+.mj_ProjectSheet .mj_ProjectSheet_note {
+    margin: 6px 0 0;
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+}
+
+.mj_NewSessionSheet [role="listitem"].mj_ProjectSheet_target {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mj_NewSessionSheet [role="listitem"].mj_ProjectSheet_target[aria-current="true"] {
+    opacity: 1;
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_ProjectSheet_targetTitle {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_UploadConfirm_actions button.mj_UploadConfirm_send.mj_ProjectSheet_danger {
+    background: var(--mj-color-text-critical-primary);
+    color: #fff;
+}
+
+.mj_TrackerMenu_list.mj_RowMoveMenu {
+    position: fixed;
+    right: auto;
+    z-index: 1000;
+}

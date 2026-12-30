@@ -150,3 +150,76 @@ Please see LICENSE files in the repository root for full details.
     letter-spacing: 0.08em;
     user-select: all;
 }
+
+/* ── Settings → Coordinator ── */
+
+.mj_SettingsSheet_coordinatorRow {
+    align-items: center;
+}
+
+.mj_SettingsSheet_coordinatorTitle {
+    overflow: hidden;
+    margin: 0;
+    color: var(--mj-color-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_SettingsSheet_rowActions {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+}
+
+.mj_SettingsSheet_rowButton {
+    flex: none;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+    background: transparent;
+    color: var(--mj-color-text-primary);
+    cursor: pointer;
+    padding: 3px 10px;
+    font: 500 12px/16px var(--mj-font-family-ui);
+}
+
+.mj_SettingsSheet_rowButton:hover:not(:disabled) {
+    background: var(--mj-color-bg-subtle-primary);
+}
+
+/* Locked by an approval key: looks as unavailable as the switches beside it. */
+.mj_SettingsSheet_rowButton:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.mj_SettingsSheet_rowButton:focus-visible,
+.mj_SettingsSheet_rowButton:has(:focus-visible) {
+    outline: 2px solid var(--mj-color-text-action-accent);
+    outline-offset: 2px;
+}
+
+/* "Couldn't check approval keys" with its Retry, on one line. */
+.mj_SettingsSheet_lockNote_retry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mj-space-2x);
+}
+
+.mj_SettingsSheet_rowButton_critical {
+    color: var(--mj-color-text-critical-primary);
+}
+
+/* Settings → Passkey: the name of a new passkey, or the question before one is removed, with its
+   buttons at the end of the row. */
+.mj_PasskeySettings_form {
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-2x);
+}
+
+.mj_PasskeySettings_form .mj_SettingsSheet_input,
+.mj_PasskeySettings_form .mj_SettingsSheet_help {
+    flex: 1;
+    min-width: 0;
+}

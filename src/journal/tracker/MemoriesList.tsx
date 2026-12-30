@@ -13,27 +13,13 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
-import type { Memory, MemoryType } from "../types";
+import type { Memory } from "../types";
 import { formatRelativeTime, oneLine } from "./format";
+import { memoryTypeLabel } from "./memory-label";
 import { memoryScope, scopeSummary } from "./memory-scope";
 
 // The released app shows the new Memories; these styles are for the look switch in tests and fixtures.
 if (process.env.MATRON_FIXTURES !== "false") require("./memories-list.pcss");
-
-export function memoryTypeLabel(type: MemoryType): string {
-    switch (type) {
-        case "user":
-            return "About you";
-        case "feedback":
-            return "How to work";
-        case "project":
-            return "Project";
-        case "reference":
-            return "Reference";
-        default:
-            return type;
-    }
-}
 
 function MemoryRow({ memory, onOpen }: { memory: Memory; onOpen: (name: string) => void }): React.ReactElement {
     return (
