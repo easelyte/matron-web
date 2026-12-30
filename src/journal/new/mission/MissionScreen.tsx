@@ -97,6 +97,7 @@ export interface MissionScreenProps {
     asks?: ReadonlyMap<number, WaitingAsk>;
     answering?: ReadonlySet<number>;
     onAnswer?: (ask: WaitingAsk, label: string) => void;
+    documents?: React.ReactNode;
     filesClient?: MatronJournalClient;
     /** Older journals send Files to the project. */
     onOpenFiles?: () => void;
@@ -355,6 +356,7 @@ export function MissionScreen({
     onAnswer,
     onOpenFiles,
     filesClient,
+    documents,
 }: MissionScreenProps): React.ReactElement {
     const { mission } = detail;
     const [tab, setTab] = useState<MissionTab>(initialTab);
@@ -693,6 +695,7 @@ export function MissionScreen({
                                 onJump={onJump}
                                 onOpenItem={onOpenItem}
                             />
+                            {documents}
                         </div>
                         <BriefFoot pills={pills} onClose={canClose ? () => setSheet("close") : undefined} />
                         {footPanel}

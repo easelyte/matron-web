@@ -1058,6 +1058,23 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
+        if (params.has("missionDocs")) {
+            state.docsEnabled = true;
+            state.session = { ...SESSION, serverUrl: window.location.origin };
+            state.conversations = [
+                {
+                    id: detail.conversations[0].id,
+                    title: "Reconnect trace",
+                    mission_num: detail.mission.num,
+                    created_at: now,
+                    last_seq: 0,
+                    read_up_to_seq: 0,
+                    unread_count: 0,
+                    snippet: "",
+                    session_state: "idle",
+                },
+            ];
+        }
         const files = params.get("missionFiles");
         client.fetchMissionFiles = async (_id, before) => {
             if (files === "loading") return new Promise(() => {});

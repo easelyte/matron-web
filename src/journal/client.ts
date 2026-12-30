@@ -2112,6 +2112,18 @@ export class MatronJournalClient {
         await history;
     }
 
+    public async openChatDocument(chat: string, doc: string, onResult?: (found: boolean) => void): Promise<void> {
+        const done = (found: boolean) => {
+            if (this.state.documentTarget?.done !== done) return;
+            this.patch({ documentTarget: undefined });
+            onResult?.(found);
+        };
+        this.patch({ documentTarget: { doc, chat, done } });
+        await this.selectConversation(chat);
+        const { conversations } = this.state;
+        if (conversations.length && !conversations.some(({ id }) => id === chat)) done(false);
+    }
+
     /**
      * Every conversation opened goes on this window's recent list. Which of them was the
      * Coordinator is decided when the list is read (lastChat): hello_ok can name the Coordinator

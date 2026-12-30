@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
  * Connects the mission page to the live client.
  */
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { lazy, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import type { Feedback } from "../../feedback";
@@ -22,6 +22,8 @@ import { useWaitingCard } from "../page/waiting";
 import { boardColumns, missionLink } from "./model";
 import { ShareSurface } from "../sharing/entry";
 import { MissionScreen } from "./MissionScreen";
+
+const MissionDocuments = lazy(() => import("../docs/MissionDocuments"));
 
 export function MissionMount({
     client,
@@ -49,6 +51,10 @@ export function MissionMount({
     const onOpenConversation = useCallback((id: string) => void client.selectConversation(id), [client]);
     const [notice, setNotice] = useState<Feedback | null>(null);
     const projectsLook = useLook("projects");
+    const docsAccount = useSyncExternalStore(client.subscribe, () => {
+        const state = client.getSnapshot();
+        return state.docsEnabled ? state.session : undefined;
+    });
 
     const waiting = useMemo(() => boardColumns(detail.items).needsYou, [detail.items]);
     const reload = useCallback(() => {
@@ -84,6 +90,13 @@ export function MissionMount({
                 asks={asks}
                 answering={answering}
                 onAnswer={onAnswer}
+                documents={
+                    docsAccount && (
+                        <Suspense fallback={null}>
+                            <MissionDocuments account={docsAccount} client={client} mission={mission} />
+                        </Suspense>
+                    )
+                }
                 filesClient={client}
                 onOpenFiles={
                     project && projectsLook === "new"

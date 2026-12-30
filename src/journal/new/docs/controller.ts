@@ -155,8 +155,8 @@ export default function DocsController({
         return () => window.removeEventListener("popstate", onPopState);
     }, [showing, close, cover]);
 
-    // Back from Google sign-in: the document the sign-in started from. Its line opens Share.
-    const back = useSyncExternalStore(client.subscribe, () => client.getSnapshot().googleReturn);
+    // A link targeting a document in this chat waits for the document list.
+    const back = useSyncExternalStore(client.subscribe, () => client.getSnapshot().documentTarget);
     useEffect(() => {
         if (back?.chat !== conversationId || source.status === "loading") return;
         const found = documents.some((doc) => doc.id === back.doc);
