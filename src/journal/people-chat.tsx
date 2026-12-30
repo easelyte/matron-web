@@ -12,7 +12,7 @@ import { PeopleActivity, PeopleChatPanel } from "./PeopleChatPanel";
 import { Portrait } from "./people-portrait";
 import { PeopleMentionPicker, type PeoplePickerProps } from "./PeopleMentionPicker";
 import { PeopleChatCard, isPeopleCardMarker } from "./PeopleChatCard";
-import { rememberedTo, rememberTo } from "./people-mention-drafts";
+import { rememberedTo } from "./people-mention-drafts";
 import { messageMentions } from "./people-mentions";
 import { JournalApi } from "./api";
 import type { MatronJournalClient } from "./client";
@@ -196,6 +196,8 @@ function AgentWait({ since, name, peer }: { since: number; name: string; peer: s
 
 // Whether the press now under way began with text selected: letting go of a selection is not a tap.
 let selecting = false;
+// Whether the last click was a tap, which a second one that selects a word takes back.
+let tapped = false;
 const textSelected = (): boolean => getSelection()?.isCollapsed === false;
 
 const PeopleMessage = React.memo(function PeopleMessage({
@@ -274,10 +276,16 @@ const PeopleMessage = React.memo(function PeopleMessage({
                     onClick={
                         tap &&
                         ((click) => {
+                            const undo = tapped && click.detail > 1;
+                            tapped = false;
                             if (selecting || (click.target as Element).closest("a")) return;
-                            if (!textSelected()) tap();
                             // The second click of a double click selects a word: the first was no reply.
-                            else if (click.detail > 1) tap(true);
+                            if (textSelected()) {
+                                if (undo) tap(true);
+                            } else if (click.detail <= 1) {
+                                tapped = true;
+                                tap();
+                            }
                         })
                     }
                 >
@@ -548,10 +556,7 @@ export function PeopleScreen({
                   ? "Please wait…"
                   : undefined;
     const addressed = state.peopleChatTo ?? (session !== undefined && rememberedTo(session));
-    useEffect(() => {
-        if (session && state.peopleChatTo !== undefined) rememberTo(session, state.peopleChatTo);
-    }, [session, state.peopleChatTo]);
-    const [to, setTo] = useState<MessageTo>(ownAgentReady(current) ? "own" : "peer");
+    const [to, setTo] = useState<MessageTo>(addressed && ownAgentReady(current) ? "own" : "peer");
     const replyRef = useRef<(undo?: boolean) => void>(null);
     const reply = useCallback((undo?: boolean) => replyRef.current?.(undo), []);
     const canReply = addressed && !disabledReason;
@@ -559,7 +564,7 @@ export function PeopleScreen({
         () => (addressed && current.state === "open" ? unansweredAsk(state.events)?.seq : undefined),
         [addressed, current.state, state.events],
     );
-    const label = `Message ${addressed && to === "own" ? ownAgentName(current) : peer.name}`;
+    const label = `Message ${to === "own" ? ownAgentName(current) : peer.name}`;
     const mine = current.agents.find((agent) => agent.mine);
     const phone = useWindowAtMost(SHELL_PHONE_MAX);
     const hint = addressed ? `${label}…` : mine && !phone ? `${label} · type @ to ask ${agentName(mine)}` : label;
@@ -726,10 +731,11 @@ export function PeopleScreen({
                         message.peopleDeviceId !== undefined &&
                         message.errorMessage,
                 ),
-                recipient: canReply ? { to, change: setTo, reply: replyRef } : undefined,
+                recipient: disabledReason ? undefined : { addressed, to, change: setTo, reply: replyRef },
             },
             disabledReason,
-            sendBlocked: !!disabledReason || !online || !available,
+            // Text for the own agent waits for a journal that can say so.
+            sendBlocked: !!disabledReason || !online || !available || (!addressed && to === "own"),
         },
     );
     return (

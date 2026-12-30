@@ -53,10 +53,10 @@ export function readPeopleMentions(session: Session, convoId: string, body: stri
     return entry?.body === body ? messageMentions(body, entry.mentions) : [];
 }
 
-/** A saved draft that doesn't say was written when every message was for the other person. */
-export function readDraftRecipient(session: Session, convoId: string): DraftRecipient {
-    const { base = "peer", pick } = readEntry(session, convoId) ?? {};
-    return { base, pick };
+/** Who this very text was saved for. Another tab may have saved its own draft's recipient since, or removed it. */
+export function readDraftRecipient(session: Session, convoId: string, body: string): DraftRecipient | undefined {
+    const entry = readEntry(session, convoId);
+    return entry?.base && entry.body === body ? { base: entry.base, pick: entry.pick } : undefined;
 }
 
 export function writePeopleMentions(
@@ -67,9 +67,7 @@ export function writePeopleMentions(
     recipient?: DraftRecipient,
 ): void {
     const key = draftKey(session, convoId);
-    const keep = mentions.length > 0 || !!(body && recipient);
-    // The recipient holds for whatever the draft goes on to say, so typing doesn't store it again.
-    const entry = keep ? { body: mentions.length ? body : "", mentions, ...recipient } : null;
+    const entry = body && (mentions.length || recipient) ? { body, mentions, ...recipient } : null;
     const raw = entry && JSON.stringify(entry);
     memory.set(key, entry);
     try {
@@ -81,22 +79,42 @@ export function writePeopleMentions(
     }
 }
 
-/** What this account's journal last said about taking `to`, for the time before this page's welcome. */
-export function rememberedTo(session: Session): boolean {
+// What storage couldn't keep of the answers below.
+const unsaved = new Map<string, string>();
+
+function lastTo(session: Session): string | null {
+    const key = accountKey("to", session);
     try {
-        return localStorage.getItem(accountKey("to", session)) !== null;
+        return unsaved.get(key) ?? localStorage.getItem(key);
     } catch {
-        return false;
+        return null;
     }
 }
 
-export function rememberTo(session: Session, takesTo: boolean): void {
-    if (rememberedTo(session) === takesTo) return;
+/** What this account's journal last said about taking `to`, for the time before this page's welcome. */
+export const rememberedTo = (session: Session): boolean => lastTo(session) === "1";
+
+/** Whether this account's journal ever took `to`: until then every draft is for the other person. */
+export const everTookTo = (session: Session): boolean => lastTo(session) !== null;
+
+/** `drafts` are the people chats' unsent texts, by conversation. */
+export function rememberTo(session: Session, takesTo: boolean, drafts: () => (readonly [string, string])[]): void {
+    const last = lastTo(session);
+    const next = takesTo ? "1" : "0";
+    if (last === next || (last === null && !takesTo)) return;
+    // The first time only: what was written before then was for the other person.
+    if (last === null)
+        for (const [convoId, text] of drafts())
+            if (text && !readDraftRecipient(session, convoId, text))
+                writePeopleMentions(session, convoId, text, readPeopleMentions(session, convoId, text), {
+                    base: "peer",
+                });
+    const key = accountKey("to", session);
     try {
-        if (takesTo) localStorage.setItem(accountKey("to", session), "1");
-        else localStorage.removeItem(accountKey("to", session));
+        localStorage.setItem(key, next);
+        unsaved.delete(key);
     } catch {
-        // Only the first moments of the next visit depend on it.
+        unsaved.set(key, next);
     }
 }
 

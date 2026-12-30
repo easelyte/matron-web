@@ -9,6 +9,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MatronApp } from "../components";
 import { MatronJournalClient } from "../client";
+import { makeDraftStore } from "../composer-drafts";
+import { readDraftRecipient, writePeopleMentions } from "../people-mention-drafts";
 import type { ClientState, Conversation, JournalEvent, PeopleChat, PendingMessage } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -467,5 +469,186 @@ test("a people chat has no general Reply: no arrow, swipe or button on selected 
         }
     } finally {
         Range.prototype.getBoundingClientRect = rect;
+    }
+});
+
+const sendButton = (node: HTMLElement) => node.querySelector<HTMLButtonElement>(".mj_ComposerSend")!;
+const alertText = (node: HTMLElement) => node.querySelector(".mj_ConnectionError")?.textContent;
+const needsUpdate = "Not sent: this Matron needs an update.";
+
+test("a held-back message for the own agent stays theirs on a journal that went back", async () => {
+    await open();
+    const screen = await open({ peopleChatTo: false });
+    jest.spyOn(MatronJournalClient.prototype, "dismissAttachment").mockResolvedValue(undefined);
+    const refused: PendingMessage = {
+        localId: "refused",
+        convoId: row.id,
+        body: "a note for Claude",
+        createdAt: 1,
+        peopleDeviceId: 1,
+        errorMessage: needsUpdate,
+        to: "own",
+    };
+    await screen.patch({ pendingMessages: [refused] });
+    await screen.patch({ pendingMessages: [] });
+    expect([screen.line(), screen.box().value]).toEqual([toClaude, "a note for Claude"]);
+    expect(alertText(screen.node)).toBe(needsUpdate);
+    expect(sendButton(screen.node).disabled).toBe(true);
+    await screen.key("Enter");
+    // Writing on, or naming the other person, doesn't let it go either.
+    await screen.type("a note for Claude about @Priya");
+    await screen.key("Enter");
+    expect(screen.line()).toBe(toClaude);
+    expect(screen.send).not.toHaveBeenCalled();
+
+    await screen.press("Talk to Priya");
+    expect(screen.line()).toBeUndefined();
+    expect(alertText(screen.node)).toBeUndefined();
+    expect(document.activeElement).toBe(screen.box());
+    await screen.key("Enter");
+    expect(screen.send.mock.calls).toEqual([["a note for Claude about @Priya", row.id]]);
+});
+
+test("a draft for the own agent waits while the journal takes no `to`; new text goes as before", async () => {
+    const before = await open();
+    await before.type("a note for Claude");
+    // While the page is open, and after a reload.
+    await before.patch({ peopleChatTo: false });
+    expect([before.line(), sendButton(before.node).disabled]).toEqual([toClaude, true]);
+    const back = await open({ peopleChatTo: false });
+    expect([back.line(), back.box().value]).toEqual([toClaude, "a note for Claude"]);
+    await back.key("Enter");
+    expect(back.send).not.toHaveBeenCalled();
+    await back.patch({ peopleChatTo: true });
+    expect([back.line(), sendButton(back.node).disabled]).toEqual([toClaude, false]);
+    await back.patch({ peopleChatTo: false });
+
+    await back.type("");
+    expect(back.line()).toBeUndefined();
+    await back.type("hello");
+    expect(back.line()).toBeUndefined();
+    await back.key("Enter");
+    expect(back.send.mock.calls).toEqual([["hello", row.id]]);
+    // Text begun there stays for the other person, also after a reload and an update.
+    await back.type("see you");
+    expect((await open({ peopleChatTo: false })).line()).toBeUndefined();
+    expect((await open()).line()).toBe(toPriya);
+});
+
+test("another tab's send or choice never readdresses this tab's draft", async () => {
+    const text = "a note for Claude";
+    await (await open()).type(text);
+    await close!();
+    const stored = () => readDraftRecipient(session, row.id, text);
+    expect(stored()).toEqual({ base: "own" });
+    // The other tab sent something and removed the recipient, or chose Priya for its own text.
+    for (const other of [
+        () => writePeopleMentions(session, row.id, "", []),
+        () => writePeopleMentions(session, row.id, "hi", [], { base: "own", pick: "peer" }),
+    ]) {
+        other();
+        expect(stored()).toBeUndefined();
+        const screen = await open();
+        expect([screen.line(), screen.box().value]).toEqual([toClaude, text]);
+        await screen.key("Enter");
+        expect(screen.send).toHaveBeenLastCalledWith(text, row.id, [], "own");
+        const drafts = makeDraftStore(session);
+        drafts.setDraft(row.id, text);
+        drafts.persist(row.id);
+    }
+    // Nor does the older journal get it, when nothing says who it was for.
+    writePeopleMentions(session, row.id, "", []);
+    const back = await open({ peopleChatTo: false });
+    expect([back.line(), sendButton(back.node).disabled]).toEqual([toClaude, true]);
+});
+
+test("closing the page stores the draft's recipient again after another tab removed it", async () => {
+    const screen = await open();
+    await screen.press("Talk to Priya");
+    await screen.type("hi Priya");
+    writePeopleMentions(session, row.id, "", []);
+    await act(async () => window.dispatchEvent(new Event("pagehide")));
+    expect(readDraftRecipient(session, row.id, "hi Priya")).toEqual({ base: "own", pick: "peer" });
+});
+
+test("only drafts from before the journal first took `to` are for the other person", async () => {
+    const drafts = makeDraftStore(session);
+    const write = (id: string, text: string) => {
+        drafts.setDraft(id, text);
+        drafts.persist(id);
+    };
+    const second = { ...row, id: "chat2", people_chat: { ...chat, id: "pr_2", convo_id: "chat2" } };
+    const conversations = [row, second];
+    write(row.id, "from before");
+    write(second.id, "also from before");
+    expect((await open({ conversations })).line()).toBe(toPriya);
+    // Marked at once, for the chats not opened yet too.
+    expect((await open({ conversations, selectedConversationId: second.id })).line()).toBe(toPriya);
+    await close!();
+    // A journal that goes back and forth doesn't mark again.
+    write(second.id, "unknown");
+    await open({ conversations, peopleChatTo: false });
+    expect((await open({ conversations, selectedConversationId: second.id })).line()).toBe(toClaude);
+});
+
+test("a draft with no recipient in a chat that isn't open yet is for the other person", async () => {
+    await open();
+    await close!();
+    const drafts = makeDraftStore(session);
+    drafts.setDraft(row.id, "a first message");
+    drafts.persist(row.id);
+    expect((await open({}, { state: "waiting" })).line()).toBe(toPriya);
+    expect((await open()).line()).toBe(toPriya);
+});
+
+test("a double click takes back only the tap it began with", async () => {
+    const screen = await open({ events: messages });
+    const bubble = screen.bubble(1);
+    const press = () => act(async () => bubble.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    const click = (detail = 1) =>
+        act(async () => bubble.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })));
+    await screen.press("Talk to Priya");
+    await press();
+    await click();
+    await screen.press("Back to Claude");
+    await screen.type("a note for Claude");
+    getSelection()!.selectAllChildren(bubble);
+    // The first click only lets go of the selection.
+    await press();
+    getSelection()!.removeAllRanges();
+    await click();
+    await press();
+    getSelection()!.selectAllChildren(bubble);
+    await click(2);
+    expect(screen.line()).toBe(toClaude);
+});
+
+test("a tap on a message changes nothing once there is text in the box", async () => {
+    const screen = await open({ events: messages });
+    await screen.type("a note for Claude");
+    await act(async () => screen.box().blur());
+    await act(async () => screen.bubble(1).click());
+    await act(async () => screen.node.querySelector<HTMLButtonElement>(".mj_PeopleReply")!.click());
+    expect([screen.line(), screen.box().value]).toEqual([toClaude, "a note for Claude"]);
+    expect(document.activeElement).not.toBe(screen.box());
+    await screen.type("");
+    await act(async () => screen.bubble(1).click());
+    expect(screen.line()).toBe(toPriya);
+});
+
+test("a send that finishes after leaving the chat and coming back resets the box", async () => {
+    for (const typed of ["", "and another"]) {
+        const screen = await open();
+        let accept: (ok: boolean) => void = () => undefined;
+        screen.send.mockImplementationOnce(() => new Promise((resolve) => (accept = resolve)));
+        await screen.press("Talk to Priya");
+        await screen.type("hello");
+        await screen.key("Enter");
+        await screen.patch({ selectedConversationId: "other" });
+        await screen.patch({ selectedConversationId: row.id });
+        if (typed) await screen.type(typed);
+        await act(async () => accept(true));
+        // What was written meanwhile keeps its recipient.
+        expect([screen.line(), screen.box().value]).toEqual([typed ? toPriya : toClaude, typed]);
     }
 });
