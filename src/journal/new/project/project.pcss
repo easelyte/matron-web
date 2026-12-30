@@ -18,9 +18,12 @@ Please see LICENSE files in the repository root for full details.
     resize: none;
 }
 
-[data-look="new"] .mn_PjSummaryHost .mn_Page {
+[data-look="new"] :is(.mn_PjSummaryHost .mn_Page, .mn_FootPanel .mn_PjFiles) {
     --project-rule: color-mix(in srgb, var(--matron-text-primary) 10%, transparent);
     --project-control: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
+}
+
+[data-look="new"] .mn_PjSummaryHost .mn_Page {
     gap: 0;
     padding: var(--matron-height-button) var(--matron-height-control) var(--matron-height-control);
     line-height: var(--matron-line-body-ratio);
@@ -420,6 +423,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PjWaiting .mn_BriefMore,
+[data-look="new"] .mn_FootPanel .mn_PjFiles ~ .mn_BriefMore,
+[data-look="new"] .mn_MissionDocs > .mn_BriefMore,
 [data-look="new"] .mn_PjNow > :is(.mn_BriefMore, .mn_PillButton) {
     margin-block-start: var(--matron-space-5);
 }
@@ -479,6 +484,10 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
+[data-look="new"] .mn_PjNext p + .mn_PjSuggestions {
+    margin-block-start: var(--matron-space-5);
+}
+
 [data-look="new"] .mn_PjSuggestions .mn_DoneRow_title {
     display: block;
     margin-block-end: var(--matron-space-2);
@@ -522,7 +531,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] :is(.mn_PjNow, .mn_PjDone, .mn_PjDecisions) .mn_BriefMore {
     display: inline-flex;
     align-items: center;
-    color: var(--matron-accent-fill);
 }
 
 [data-look="new"] :is(.mn_PjNow, .mn_PjDone) .mn_BriefMore svg {
