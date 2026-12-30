@@ -382,13 +382,14 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
-                    // The preview placement helper already serves all these consumers.
+                    // The preview placement helper already serves all these consumers. So does the
+                    // small module that ties a preview to the shared item it was opened from.
                     // Keep the scoped preview styles with it instead of adding another
                     // independent runtime chunk mapping.
                     previewStylesShared: {
                         name: "preview",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/]new[\\/]file-preview[\\/](?:place\.ts|(?:preview-chrome|file-card)\.pcss)$/,
+                        test: /[\\/]src[\\/]journal[\\/]new[\\/]file-preview[\\/](?:(?:place|shared-scope)\.ts|(?:preview-chrome|file-card)\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
@@ -408,7 +409,7 @@ export default (_environment, arguments_) => {
                     newLookShared: {
                         name: "new-look-shared",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/](?:boxes\.pcss|titles\.ts)|legacy-palette\.pcss))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:page[\\/]segment\.pcss|prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/](?:boxes\.pcss|titles\.ts)|legacy-palette\.pcss))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
