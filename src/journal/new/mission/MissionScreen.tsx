@@ -83,6 +83,8 @@ export interface MissionScreenProps {
     onTrackerLink?: TrackerLinkHandler;
     /** Open projects the mission could move to. Without any besides its own, no move. */
     moveTargets?: Project[];
+    projectShare?: boolean;
+    onKeepOut?: () => Promise<void>;
     /** Resolves to why it did not move, or null once moved. */
     onEditFacts?: SaveFacts;
     onMove?: (projectId: string) => Promise<string | null>;
@@ -186,11 +188,13 @@ function CloseMissionSheet({
 
 function MoveSheet({
     currentProjectId,
+    shareWarning,
     targets,
     onMove,
     onDone,
 }: {
     currentProjectId: string | null | undefined;
+    shareWarning?: boolean;
     targets: Project[];
     onMove: (projectId: string) => Promise<string | null>;
     onDone: () => void;
@@ -205,7 +209,9 @@ function MoveSheet({
         [],
     );
     const [selected, setSelected] = useState<string | null>(null);
-    const projectId = targets.find((project) => project.id === selected && project.id !== currentProjectId)?.id;
+    const target = targets.find((project) => project.id === selected && project.id !== currentProjectId);
+    const projectId = target?.id;
+    const people = shareWarning && target?.shared_with?.map(({ name }) => name).join(", ");
     const move = async (): Promise<void> => {
         if (busy || !projectId) return;
         setBusy(true);
@@ -250,6 +256,7 @@ function MoveSheet({
                         </button>
                     ))}
             </div>
+            {people && <p className="mn_SheetNote">{people} will see this mission and everything already in it.</p>}
             {error ? (
                 <p className="mn_SheetError" role="alert">
                     {error}
@@ -340,6 +347,8 @@ export function MissionScreen({
     onJump,
     onTrackerLink,
     moveTargets = [],
+    projectShare,
+    onKeepOut,
     onMove,
     onEditFacts,
     onClose,
@@ -424,6 +433,14 @@ export function MissionScreen({
             ? [{ label: "Close mission…", destructive: true, icon: <CloseIcon />, onSelect: () => setSheet("close") }]
             : []),
         ...(canMove ? [{ label: "Move to project…", icon: <ProjectsIcon />, onSelect: () => setSheet("move") }] : []),
+        ...(onKeepOut
+            ? [
+                  {
+                      label: mission.kept_out ? "Include in project sharing" : "Keep out of sharing",
+                      onSelect: () => void onKeepOut(),
+                  },
+              ]
+            : []),
         ...(onCopyLink ? [{ label: "Copy link", icon: <ClipboardIcon />, onSelect: onCopyLink }] : []),
     ];
 
@@ -687,6 +704,7 @@ export function MissionScreen({
             {sheet === "move" && onMove ? (
                 <MoveSheet
                     currentProjectId={mission.project_id}
+                    shareWarning={projectShare && !mission.kept_out}
                     targets={moveTargets}
                     onMove={onMove}
                     onDone={() => setSheet(null)}

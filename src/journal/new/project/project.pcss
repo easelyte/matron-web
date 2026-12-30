@@ -569,3 +569,20 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_ProjectHost .mn_PageHead .mn_PillButton {
     gap: var(--matron-space-2);
 }
+
+[data-look="new"] .mn_ProjectHost .mn_PjShared {
+    align-self: flex-start;
+    max-width: 100%;
+    height: auto;
+    min-height: var(--matron-height-pill);
+    border-radius: var(--matron-radius-chip);
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+@media (max-width: 600px) {
+    [data-look="new"] .mn_ProjectHost .mn_PjShared,
+    [data-look="new"].mn_NewProjectMission .mn_Field_input {
+        min-height: 44px;
+    }
+}

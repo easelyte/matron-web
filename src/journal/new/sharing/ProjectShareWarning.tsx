@@ -1,0 +1,44 @@
+/*
+Copyright 2026 Matron Contributors.
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+*/
+import type { ProjectSharePreview, SharedAccess } from "../../types";
+
+export function ProjectShareWarning({
+    name,
+    preview,
+    level,
+}: {
+    name: string;
+    preview: ProjectSharePreview;
+    level: SharedAccess;
+}) {
+    return (
+        <div className="mn_ShareWarning">
+            {!!preview.missions && (
+                <p>
+                    {name} will see every mission in this project: {preview.missions} now
+                    {preview.finished ? `, ${preview.finished} of them finished` : ""}. That includes tasks, comments
+                    and attached files.
+                </p>
+            )}
+            <p>
+                <strong>
+                    Anything you or Claude add to this project later is shared too, without asking you again.
+                </strong>
+            </p>
+            <p>
+                Not shared: your chats, your documents
+                {preview.kept_out
+                    ? `, and ${preview.kept_out} ${preview.kept_out === 1 ? "mission that is" : "missions that are"} kept out`
+                    : ""}
+                .
+            </p>
+            <p>
+                {level === "read"
+                    ? `${name} can read, but not change anything.`
+                    : `${name} and ${name}'s assistant can also add steps, tasks and comments, close tasks, and set a mission's status.`}
+            </p>
+        </div>
+    );
+}

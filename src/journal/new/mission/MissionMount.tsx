@@ -42,6 +42,7 @@ export function MissionMount({
     now?: number;
 }): React.ReactElement {
     const { mission } = detail;
+    const { projectShareEnabled } = client.getSnapshot();
     const onJump = useCallback(
         (milestone: Milestone) => void client.focusMessage(milestone.convo_id, milestone.seq),
         [client],
@@ -78,6 +79,22 @@ export function MissionMount({
                 onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
                 moveTargets={projects ? moveTargets(projects) : []}
                 onEditFacts={(fields) => client.setMissionFacts(mission.id, fields)}
+                projectShare={projectShareEnabled}
+                onKeepOut={
+                    projectShareEnabled
+                        ? async () => {
+                              const error = await client.keepMissionOut(mission.id, !mission.kept_out);
+                              setNotice({
+                                  failed: !!error,
+                                  message:
+                                      error ??
+                                      (mission.kept_out
+                                          ? "Included in project sharing"
+                                          : "Kept out of project sharing"),
+                              });
+                          }
+                        : undefined
+                }
                 onMove={projects ? (projectId) => client.moveTrackerMission(mission.id, projectId) : undefined}
                 onClose={(summary) => client.closeTrackerMission(mission.id, summary)}
                 onCopyLink={onCopyLink}

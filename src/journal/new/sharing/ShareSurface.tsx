@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
-import type { Contact } from "../../contacts";
+import { isRemoteContact, type Contact } from "../../contacts";
+import type { ProjectSharePreview } from "../../types";
 import { JournalApiError } from "../../api";
 import { CheckIcon, CloseIcon, KebabIcon } from "../../icons";
 import { useFocusTrap } from "../../use-focus-trap";
@@ -22,6 +23,7 @@ import {
     type Level,
     type Row,
 } from "./share-model";
+import { ProjectShareWarning } from "./ProjectShareWarning";
 import "./share-sheet.pcss";
 
 export interface ShareSurfaceProps {
@@ -32,6 +34,10 @@ export interface ShareSurfaceProps {
     initial?: "pick" | "info";
     onClose?: () => void;
     transfer?: boolean;
+    projectShare?: "manage" | "pick" | true;
+    onProjectShareClose?: () => void;
+    onProjectShareChange?: () => void;
+    projectMissionIds?: string[];
     onTransferClose?: () => void;
 }
 
@@ -110,12 +116,14 @@ function ShareRow({
     onChange,
     onRemove,
     onDecline,
+    projectShare,
 }: {
     row: Row;
     busy: boolean;
     onChange: (level: Level) => void;
     onRemove: () => void;
     onDecline: () => void;
+    projectShare?: boolean;
 }): React.ReactElement {
     const trigger = useRef<HTMLButtonElement>(null);
     const [at, setAt] = useState<{ x: number; y: number } | null>(null);
@@ -169,7 +177,12 @@ function ShareRow({
                               ? [{ label: "Withdraw Editor request", onSelect: () => onChange("read") }]
                               : []),
                         {
-                            label: row.state === "active" ? "Remove" : "Withdraw request",
+                            label:
+                                row.state === "active"
+                                    ? projectShare
+                                        ? "Stop sharing"
+                                        : "Remove"
+                                    : "Withdraw request",
                             destructive: true,
                             separated:
                                 choices.length > 0 || canWithdrawRaise(row) || row.requestedState === "awaiting_owner",
@@ -190,6 +203,10 @@ export function ShareSurface({
     onClose,
     transfer,
     onTransferClose,
+    projectShare,
+    onProjectShareClose,
+    onProjectShareChange,
+    projectMissionIds,
 }: ShareSurfaceProps): React.ReactElement {
     const [mode, setMode] = useState<"pick" | "info" | "transfer" | "remove" | null>(initial || null);
     const [rows, setRows] = useState<Row[]>([]);
@@ -208,7 +225,10 @@ export function ShareSurface({
     const [error, setError] = useState("");
     const [loadError, setLoadError] = useState("");
     const [busy, setBusy] = useState(false);
-    const [sent, setSent] = useState(false);
+    const [sent, setSent] = useState("");
+    const [preview, setPreview] = useState<ProjectSharePreview>();
+    const [overlap, setOverlap] = useState<number>();
+    const wholeProject = kind === "project" && !!projectShare;
     const seq = useRef(0);
     const contactSeq = useRef(0);
     const listSettled = useRef<{ promise: Promise<void>; resolve: () => void } | undefined>(undefined);
@@ -232,12 +252,17 @@ export function ShareSurface({
         const settled = listSettled.current;
         void (async () => {
             try {
+                const details = wholeProject ? await client.projectShares(id) : undefined;
                 const next =
                     kind === "session"
                         ? (await client.listSessionShares(id)).map(sessionRow)
-                        : (await client.listSubjectShares(kind, id)).map(grantRow).filter((r): r is Row => r !== null);
+                        : (details?.grants ?? (await client.listSubjectShares(kind, id)))
+                              .filter((grant) => kind !== "project" || wholeProject || grant.level === "owner")
+                              .map(grantRow)
+                              .filter((r): r is Row => r !== null);
                 if (n === seq.current) {
                     setRows(next);
+                    setPreview(details?.preview);
                     setLoaded(true);
                 }
             } catch {
@@ -250,7 +275,7 @@ export function ShareSurface({
             }
         })();
         return settled.promise;
-    }, [client, kind, id]);
+    }, [client, kind, id, wholeProject]);
     const refreshContacts = useCallback(async () => {
         const n = ++contactSeq.current;
         setContactsLoaded(false);
@@ -300,35 +325,49 @@ export function ShareSurface({
         (target || shareButton.current)?.focus();
         returnFocus.current = null;
     }, [mode, loaded, busy]);
-    const open = useCallback((): void => {
-        setContactsLoaded(false);
-        setContactError("");
-        setContacts([]);
-        setPicked("");
-        setSearch("");
-        setBrief("");
-        setLevel("read");
-        setError("");
-        setSent(false);
-        setMode(kind === "project" ? "transfer" : "pick");
-        void refresh();
-    }, [kind, refresh]);
+    const open = useCallback(
+        (handover = false): void => {
+            setContactsLoaded(false);
+            setContactError("");
+            setContacts([]);
+            setPicked("");
+            setSearch("");
+            setBrief("");
+            setLevel("read");
+            setError("");
+            setSent("");
+            setMode(handover || (kind === "project" && !wholeProject) ? "transfer" : "pick");
+            void refresh();
+        },
+        [kind, refresh, wholeProject],
+    );
     useEffect(() => {
-        if (transfer) open();
+        if (transfer) open(true);
     }, [transfer, open]);
+    useEffect(() => {
+        if (projectShare === "manage") {
+            setMode("info");
+            void refresh();
+        } else if (projectShare === "pick") open();
+    }, [open, projectShare, refresh]);
     const close = (): void => {
         setError("");
         setRemoving(undefined);
+        if (projectShare === "manage" && picker) {
+            backToList();
+            return;
+        }
         if (kind === "session" && infoOpened && picker) setMode("info");
         else if (onClose) onClose();
         else setMode(null);
         if (transfer) onTransferClose?.();
+        onProjectShareClose?.();
     };
     const backToList = (): void => {
         setError("");
         setRemoving(undefined);
         if (kind === "session") setInfoOpened(true);
-        setMode(kind === "session" ? "info" : null);
+        setMode(kind === "session" || typeof projectShare === "string" ? "info" : null);
         if (transfer) onTransferClose?.();
     };
     const chosen = contacts.find((c) => c.id === picked);
@@ -350,6 +389,12 @@ export function ShareSurface({
                 contactName(a).localeCompare(contactName(b))
             );
         });
+    const disabledContact = (contact: Contact) => wholeProject && isRemoteContact(contact);
+    const canShare =
+        chosen &&
+        available.includes(chosen) &&
+        !disabledContact(chosen) &&
+        (mode === "transfer" ? !!brief.trim() : !wholeProject || !!preview);
     const inFlight = useRef(false);
     // Mutation replies are snapshots from the time of the write, not authoritative
     // list updates. Never install them over a newer live refresh; re-read after every write.
@@ -376,16 +421,7 @@ export function ShareSurface({
         }
     };
     const send = (): void => {
-        if (
-            !loaded ||
-            loadError ||
-            !contactsLoaded ||
-            contactError ||
-            !chosen ||
-            !available.includes(chosen) ||
-            (mode === "transfer" && !brief.trim())
-        )
-            return;
+        if (!loaded || loadError || !contactsLoaded || contactError || !chosen || !canShare) return;
         void perform(async () => {
             if (kind === "session") await client.shareSession(id, chosen.id);
             else {
@@ -397,7 +433,14 @@ export function ShareSurface({
             }
             recent.set(client, [chosen.id, ...(recent.get(client) || []).filter((x) => x !== chosen.id)]);
             await refresh();
-            setSent(true);
+            setSent(
+                wholeProject && mode === "pick"
+                    ? `Sent. Waiting for ${contactName(chosen)} to accept.`
+                    : kind === "session"
+                      ? "Session shared"
+                      : "Request sent",
+            );
+            if (wholeProject) onProjectShareChange?.();
             backToList();
         });
     };
@@ -405,11 +448,32 @@ export function ShareSurface({
         setError("");
         setReshare(undefined);
         if (kind === "session") returnFocus.current = row.id;
+        setOverlap(undefined);
+        if (wholeProject && row.state === "active" && row.contactId && projectMissionIds) {
+            void client.listGrants().then(
+                (grants) => {
+                    setOverlap(
+                        grants.filter(
+                            (grant) =>
+                                grant.state === "active" &&
+                                grant.subject_kind === "mission" &&
+                                grant.contact_id === row.contactId &&
+                                projectMissionIds.includes(grant.subject_id ?? ""),
+                        ).length,
+                    );
+                },
+                () => {},
+            );
+        }
         setRemoving(row.id);
         setMode("remove");
     };
     const list = (
-        <section ref={listRef} className="mn_SharedList" aria-label="Shared with">
+        <section
+            ref={listRef}
+            className={wholeProject ? "mn_SharedList mn_ProjectSharedList" : "mn_SharedList"}
+            aria-label="Shared with"
+        >
             <header>
                 <h4 aria-label="Shared with">Shared with</h4>
                 <button
@@ -422,8 +486,13 @@ export function ShareSurface({
                         open();
                     }}
                 >
-                    {kind === "project" ? "Transfer ownership" : "Share"}
+                    {kind === "project" && !wholeProject ? "Transfer ownership" : "Share"}
                 </button>
+                {wholeProject && mode !== "info" && (
+                    <button className="mn_ShareButton" type="button" disabled={busy} onClick={() => open(true)}>
+                        Transfer ownership
+                    </button>
+                )}
             </header>
             {loadError ? (
                 <p role="alert">
@@ -441,13 +510,16 @@ export function ShareSurface({
                     <ShareRow
                         key={row.id}
                         row={row}
+                        projectShare={wholeProject}
                         busy={busy}
                         onChange={(next) => {
                             setReshare(undefined);
                             if (lowerNeedsReshare(row, next)) return setReshare(row);
                             void perform(async () => {
                                 try {
-                                    await client.changeMissionShare(id, row.id, next);
+                                    if (wholeProject) await client.changeMissionShare(id, row.id, next, "project");
+                                    else await client.changeMissionShare(id, row.id, next);
+                                    if (wholeProject) onProjectShareChange?.();
                                     await refresh();
                                 } catch (e) {
                                     if (next === "read" && levelUnavailable(e)) setReshare(row);
@@ -475,7 +547,7 @@ export function ShareSurface({
             )}
             {sent && (
                 <span role="status" className="mn_ShareNotice">
-                    {kind === "session" ? "Session shared" : "Request sent"}
+                    {sent}
                 </span>
             )}
             {!mode && error && <p role="alert">{error}</p>}
@@ -483,7 +555,7 @@ export function ShareSurface({
     );
     return (
         <>
-            {kind !== "session" && list}
+            {kind !== "session" && mode !== "info" && list}
             {picker && (
                 <Modal
                     title={mode === "transfer" ? "Transfer ownership" : `Share ${kind}`}
@@ -491,12 +563,13 @@ export function ShareSurface({
                     busy={busy}
                     footer={
                         <>
-                            {kind === "mission" && mode !== "transfer" && (
+                            {(kind === "mission" || wholeProject) && mode !== "transfer" && (
                                 <button
                                     className="mn_ShareButton"
                                     disabled={busy}
                                     onClick={() => {
-                                        setMode("transfer");
+                                        if (wholeProject) open(true);
+                                        else setMode("transfer");
                                         setError("");
                                     }}
                                 >
@@ -506,14 +579,7 @@ export function ShareSurface({
                             <button
                                 className="mn_ShareButton mn_SharePrimary"
                                 disabled={
-                                    busy ||
-                                    !loaded ||
-                                    !!loadError ||
-                                    !contactsLoaded ||
-                                    !!contactError ||
-                                    !chosen ||
-                                    !available.includes(chosen) ||
-                                    (mode === "transfer" && !brief.trim())
+                                    busy || !loaded || !!loadError || !contactsLoaded || !!contactError || !canShare
                                 }
                                 onClick={send}
                             >
@@ -538,14 +604,18 @@ export function ShareSurface({
                                 key={c.id}
                                 type="button"
                                 className="mn_SharePerson"
-                                disabled={!contactsLoaded || !!contactError || busy}
+                                disabled={!contactsLoaded || !!contactError || busy || disabledContact(c)}
                                 aria-pressed={c.id === picked}
                                 onClick={() => setPicked(c.id)}
                             >
                                 <Avatar name={contactName(c)} />
                                 <span className="mn_SharePersonText">
                                     <b>{contactName(c)}</b>
-                                    <small>{c.address}</small>
+                                    <small>
+                                        {disabledContact(c)
+                                            ? "Project sharing is only available on your server."
+                                            : c.address}
+                                    </small>
                                 </span>
                                 {picked === c.id && <CheckIcon />}
                             </button>
@@ -577,6 +647,17 @@ export function ShareSurface({
                             ))}
                         </div>
                     )}
+                    {wholeProject && mode === "pick" && chosen && preview && (
+                        <ProjectShareWarning name={contactName(chosen)} preview={preview} level={level} />
+                    )}
+                    {wholeProject && mode === "pick" && loaded && !preview && (
+                        <p role="alert">
+                            Unable to load the share preview.{" "}
+                            <button className="mn_ShareButton" onClick={() => void refresh()}>
+                                Retry
+                            </button>
+                        </p>
+                    )}
                     {!loaded && !loadError && <p role="status">Updating sharing…</p>}
                     {(contactError || loadError) && (
                         <p role="alert">
@@ -595,7 +676,7 @@ export function ShareSurface({
                 </Modal>
             )}
             {mode === "info" && (
-                <Modal title="Session info" close={close} busy={busy}>
+                <Modal title={wholeProject ? "Share project" : "Session info"} close={close} busy={busy}>
                     {list}
                     {error && <p role="alert">{error}</p>}
                 </Modal>
@@ -624,12 +705,15 @@ export function ShareSurface({
                                     void perform(async () => {
                                         if (kind === "session") await client.unshareSession(removing.id);
                                         else if (
-                                            kind === "project" ||
+                                            (kind === "project" && !wholeProject) ||
                                             removing.level === "owner" ||
                                             removing.requested === "owner"
                                         )
                                             await client.revokeGrant(removing.id);
+                                        else if (wholeProject)
+                                            await client.removeMissionShare(id, removing.id, "project");
                                         else await client.removeMissionShare(id, removing.id);
+                                        if (wholeProject) onProjectShareChange?.();
                                         await refresh();
                                         backToList();
                                     })
@@ -651,9 +735,11 @@ export function ShareSurface({
                                     : "This cancels the outstanding request. If already accepted, it ends their access."
                               : kind === "session"
                                 ? "They can no longer make new requests to this session. Existing rooms are unaffected."
-                                : removing.requested
-                                  ? "This ends their current access and cancels the outstanding request. Sharing again needs their accept."
-                                  : "They lose access now. Sharing again needs their accept."}
+                                : wholeProject
+                                  ? `They lose this project now. ${overlap ? `${overlap} ${overlap === 1 ? "mission you shared one by one stays" : "missions you shared one by one stay"} shared.` : "Any missions you shared one by one stay shared."}`
+                                  : removing.requested
+                                    ? "This ends their current access and cancels the outstanding request. Sharing again needs their accept."
+                                    : "They lose access now. Sharing again needs their accept."}
                     </p>
                     {!loaded && !loadError && <p role="status">Updating sharing…</p>}
                     {loadError && (

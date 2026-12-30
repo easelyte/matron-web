@@ -449,19 +449,22 @@ const BOX_PICTURE = "fixture-box-picture";
 
 function stubClient(client: MatronJournalClient): void {
     // Sharing uses only fixture contacts/grants. The default is an empty list in other checks.
-    const contacts: Contact[] = ["alice", "bob", "carol"].map((name, i) => ({
-        id: "ct_" + name,
-        address: i === 1 ? name + "@example.test" : name,
-        peer_user: name,
-        display_name: name,
-        state: "active",
-        accepted_at: 3 - i,
-    }));
+    const projectSharing = params.has("project-sharing");
+    const contacts: Contact[] = (projectSharing ? ["Sam", "Priya", "Maya"] : ["alice", "bob", "carol"]).map(
+        (name, i) => ({
+            id: "ct_" + name,
+            address: i === 1 ? name + "@example.test" : name,
+            peer_user: name,
+            display_name: name,
+            state: "active",
+            accepted_at: 3 - i,
+        }),
+    );
     const fixtureGrant = (name: string, level: Grant["level"], state: Grant["state"]): Grant => ({
         id: "gr_" + name,
         contact_id: "ct_" + name,
         direction: "out",
-        subject_kind: "mission",
+        subject_kind: projectSharing ? "project" : "mission",
         level,
         state,
         grantee: { name, address: contacts.find((c) => c.peer_user === name)?.address },
@@ -476,6 +479,14 @@ function stubClient(client: MatronJournalClient): void {
             : params.get("share-fixture") === "remote"
               ? [fixtureGrant("bob", "contribute", "active")]
               : [];
+    if (params.get("project-sharing") === "shared") grants = [fixtureGrant("Sam", "read", "active")];
+    client.projectShares = async () => ({
+        grants: grants.filter((row) => row.subject_kind === "project"),
+        preview: { missions: 12, finished: 5, kept_out: 2 },
+    });
+    client.listGrants = async () => grants;
+    client.createProjectMission = async () => null;
+    client.keepMissionOut = async () => null;
     let sessions: SessionShare[] = [];
     client.listSubjectShares = async (kind) => grants.filter((row) => row.subject_kind === kind);
     client.listSessionShares = async () => sessions;
@@ -487,7 +498,7 @@ function stubClient(client: MatronJournalClient): void {
         }
         return client.getSnapshot().conversations.map((c) => c.id);
     };
-    if (params.has("share-fixture")) {
+    if (projectSharing || params.has("share-fixture")) {
         client.listContacts = async () => contacts;
         client.shareSubject = async (kind, _id, body) => {
             const row = { ...fixtureGrant(body.contact.replace("ct_", ""), body.level, "pending"), subject_kind: kind };
@@ -833,6 +844,7 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         pendingMessages: [],
         connection: "online",
     };
+    if (params.has("project-sharing")) state.projectShareEnabled = true;
     const tracker = state as unknown as Record<string, unknown>;
     tracker.inboxItems = [];
     tracker.missions = screen === "mission" ? [] : project.missions;
@@ -874,6 +886,12 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
+        if (params.has("project-sharing")) {
+            state.projectShareEnabled = true;
+            state.conversations = [{ id: "chat-example", title: "Plan the release" } as Conversation];
+            project.detail.project.shared_with =
+                params.get("project-sharing") === "shared" ? [{ name: "Sam", level: "read" }] : [];
+        }
         const patch = (change: Partial<ClientState>): void =>
             (client as unknown as { patch(p: Partial<ClientState>): void }).patch(change);
         const emptySummary = new Set(params.get("pempty")?.split(","));

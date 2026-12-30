@@ -175,6 +175,15 @@ export default (_environment, arguments_) => {
             mangleExports: development ? false : "size",
             splitChunks: {
                 cacheGroups: {
+                    // The project's consent card and sharing sheet use the same warning and controls.
+                    projectSharing: {
+                        name: "people-shared",
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]sharing[\/](?:ProjectShareWarning|ShareSurface|SharingCard)\.tsx$/,
+                        minChunks: 1,
+                        minSize: 0,
+                        priority: 20,
+                    },
                     // pdf.js and the one module that drives it load together, only when a PDF
                     // opens. One named chunk lets the perf budget count it apart from our code.
                     pdfViewer: {
@@ -186,6 +195,7 @@ export default (_environment, arguments_) => {
                     // The document panel, received reader and alert cards share their data
                     // readers. Keep their common modules and styles out of the entry.
                     docsShareCommon: {
+                        name: "docs-share",
                         chunks: "async",
                         test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|docs-(?:panel|share)\.pcss)$/,
                         minChunks: 2,
@@ -246,6 +256,7 @@ export default (_environment, arguments_) => {
                         priority: 25,
                     },
                     documentReaderParts: {
+                        name: "docs-share",
                         chunks: "async",
                         test: /[\/]src[\/]journal[\/]new[\/](?:docs[\/](?:Ask|Drawing)\.tsx|docs[\/]document\.ts|sharing[\/]share-sheet\.pcss)$/,
                         minChunks: 2,
@@ -261,6 +272,7 @@ export default (_environment, arguments_) => {
                         priority: 25,
                     },
                     numberLookup: {
+                        name: "shared-ui",
                         chunks: "async",
                         test: /[\/]src[\/]journal[\/]number-lookup\.tsx$/,
                         minChunks: 2,
@@ -305,6 +317,7 @@ export default (_environment, arguments_) => {
                     // The sheet heading and focus trap are shared across deferred dialogs. The two session sheets
                     // also share the box wake and usage helpers that used to live in main.
                     deferredDialogHelpers: {
+                        name: "dialog-helpers",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/](?:sheet-parts\.tsx|use-focus-trap\.ts|box-wake\.ts|new-session-ui\.tsx)$/,
                         minChunks: 2,
@@ -351,11 +364,21 @@ export default (_environment, arguments_) => {
                     },
                     // Chat and Sharing both render People cards, including the handover card.
                     peopleShared: {
+                        name: "people-shared",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|people-chat\.pcss|people-portrait\.tsx|handover-card\.tsx|people-card\.tsx|people-chat-quotes\.tsx|new[\\/]people[\\/]people\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
+                    },
+                    // Projects and missions share their detail components and filing controls.
+                    projectScreens: {
+                        name: "project-screens",
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/](?:new[\/](?:projects|project|mission)[\/](?!ProjectSections|FileTile)[^/\\]+\.tsx?$|tracker[\/]projectActivity\.ts$)/,
+                        minChunks: 1,
+                        minSize: 0,
+                        priority: 12,
                     },
                     // The queued reply composer and timeline cards share the same state and buttons.
                     queuedReplyShared: {
@@ -418,11 +441,11 @@ export default (_environment, arguments_) => {
                     terserOptions: { ecma: 2020, module: true, compress: { passes: 2 } },
                 }),
                 // Webpack minifies only JS by default. Without this the stylesheet ships with its
-                // comments and indentation, nearly doubling its compressed size.
+                // comments and indentation. Merge duplicate rules without restructuring selectors.
                 new MinimizerPlugin({
                     test: /\.css$/i,
                     minify: MinimizerPlugin.cleanCssMinify,
-                    minimizerOptions: { level: 1 },
+                    minimizerOptions: { level: { 1: {}, 2: { restructureRules: false } } },
                 }),
             ],
         },

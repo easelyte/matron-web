@@ -4023,12 +4023,21 @@ export class MatronJournalClient {
         return this.deviceAdminApi().subjectShares(kind, id);
     }
 
-    public changeMissionShare(id: string, grant: string, level: "read" | "contribute"): Promise<Grant> {
-        return this.deviceAdminApi().changeMissionShare(id, grant, level);
+    public projectShares(id: string) {
+        return this.deviceAdminApi().subjectShareDetails("project", id);
     }
 
-    public removeMissionShare(id: string, grant: string): Promise<void> {
-        return this.deviceAdminApi().removeMissionShare(id, grant);
+    public changeMissionShare(
+        id: string,
+        grant: string,
+        level: "read" | "contribute",
+        kind?: "project",
+    ): Promise<Grant> {
+        return this.deviceAdminApi().changeMissionShare(id, grant, level, kind);
+    }
+
+    public removeMissionShare(id: string, grant: string, kind?: "project"): Promise<void> {
+        return this.deviceAdminApi().removeMissionShare(id, grant, kind);
     }
 
     public revokeGrant(id: string): Promise<void> {
@@ -7292,9 +7301,24 @@ export class MatronJournalClient {
         return this.patchTrackerMission(id, fields);
     }
 
+    public keepMissionOut(id: string, kept_out: boolean) {
+        return this.patchTrackerMission(id, { kept_out });
+    }
+
+    public async createProjectMission(
+        project: Project,
+        title: string,
+        convoId: string,
+        key: string,
+    ): Promise<string | null> {
+        const api = this.api;
+        const { createProjectMission } = await import("./new/project/create-mission");
+        return createProjectMission(this, this.api === api ? api : undefined, project, title, convoId, key);
+    }
+
     private async patchTrackerMission(
         id: number | string,
-        fields: FactsPatch & { title?: string; body?: string },
+        fields: FactsPatch & { title?: string; body?: string; kept_out?: boolean },
     ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
@@ -7377,14 +7401,26 @@ export class MatronJournalClient {
      * only the Coordinator. Resolves to why it did not merge, for the sheet to show (the page
      * stays), or null once merged.
      */
-    public async mergeTrackerProject(sourceId: string, intoId: string): Promise<string | null> {
+    public async mergeTrackerProject(
+        sourceId: string,
+        intoId: string,
+        confirmShared?: boolean,
+    ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
         if (sourceId === intoId) return "A project cannot merge into itself.";
         let into: Project;
         try {
-            ({ project: into } = await api.mergeProject(sourceId, intoId));
+            ({ project: into } = await (confirmShared
+                ? api.mergeProject(sourceId, intoId, true)
+                : api.mergeProject(sourceId, intoId)));
         } catch (error) {
+            if (
+                this.state.projectShareEnabled &&
+                error instanceof JournalApiError &&
+                error.body?.blocked_by === "shared_project"
+            )
+                return "This project has a share. Its recipients will see the missions you move here and everything in them.";
             return projectFilingFailure(error, "merge");
         }
         if (this.api !== api) return null;
@@ -8565,6 +8601,7 @@ export class MatronJournalClient {
         const features: Partial<ClientState> = {
             ...(hello && { peopleChatEnabled, peopleChatTo: flags.people_chat_to === 1 }),
             docsEnabled: flags.docs === true,
+            projectShareEnabled: flags.project_share_v1 === true,
             docsShareEnabled: flags.docs_share_v1 === true,
             docsEditEnabled: flags.docs_edit_v1 === true,
             googleDocsEnabled: flags.google_docs_share_v1 === true,

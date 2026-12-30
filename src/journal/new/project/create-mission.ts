@@ -1,0 +1,33 @@
+/*
+Copyright 2026 Matron Contributors.
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+*/
+import type { JournalApi } from "../../api";
+import { errorMessage, type MatronJournalClient } from "../../client";
+import type { Project } from "../../types";
+
+export async function createProjectMission(
+    client: MatronJournalClient,
+    api: JournalApi | undefined,
+    project: Project,
+    title: string,
+    convoId: string,
+    key: string,
+): Promise<string | null> {
+    if (!api) return "Not signed in.";
+    const { session } = client.getSnapshot();
+    try {
+        await api.request("/missions", {
+            method: "POST",
+            body: { title, project: project.id, convo_id: convoId, attach: false },
+            headers: { "Idempotency-Key": key },
+        });
+    } catch (error) {
+        return errorMessage(error);
+    }
+    const state = client.getSnapshot();
+    if (state.session !== session) return null;
+    if (state.trackerProject?.project.id === project.id) await client.loadProject(project.num);
+    if (state.missions && client.getSnapshot().session === session) await client.loadMissions();
+    return null;
+}

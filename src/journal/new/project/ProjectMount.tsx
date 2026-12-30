@@ -10,9 +10,18 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import type { MatronJournalClient } from "../../client";
 import { deferred, useDeferredStatus } from "../../lazy";
 import { ErrorView } from "../../error-view";
-import type { Mission, Project, ProjectDetail, ProjectSection, Session, TimelineProjectSummary } from "../../types";
+import {
+    conversationTitle,
+    type Mission,
+    type Project,
+    type ProjectDetail,
+    type ProjectSection,
+    type Session,
+    type TimelineProjectSummary,
+} from "../../types";
 import { MoreNavigationContext } from "../shell/routes";
 import { ShareSurface } from "../sharing/entry";
+import { sharingChanged } from "../sharing/share-model";
 import { useWaitingCard } from "../page/waiting";
 import { ProjectScreen } from "./ProjectScreen";
 import { ProjectSectionFrame } from "./ProjectSectionFrame";
@@ -65,6 +74,8 @@ export function ProjectMount({
     const thumbUrl = useCallback((blobId: string) => client.mediaUrl(blobId), [client]);
     const navigation = useContext(MoreNavigationContext);
     const [transfer, setTransfer] = useState<string>();
+    const [share, setShare] = useState<{ id: string; mode: "manage" | "pick" }>();
+    const { projectShareEnabled, conversations } = client.getSnapshot();
     const shareStatus = useDeferredStatus(ShareSurface);
     const previousSection = useRef<ProjectSection | undefined>(section);
     const [attempt, retry] = useState(0);
@@ -114,6 +125,14 @@ export function ProjectMount({
         if (view?.selectedProjectId === num && !view.selectedMissionId && !view.selectedItemId && !view.projectSection)
             void client.loadProject(num);
     }, [client, num]);
+    useEffect(() => {
+        if (!projectShareEnabled) return;
+        return client.addLiveListener?.({
+            frame: (frame) => {
+                if (sharingChanged(frame)) reload();
+            },
+        });
+    }, [client, projectShareEnabled, reload]);
     const waiting = useWaitingCard(client, shown, reload);
     const openMission = (missionId: number): void => client.openTrackerView({ view: "missions", missionId });
     const openItem = (itemId: number): void => client.openTrackerItem(itemId, { keepProject: true });
@@ -148,6 +167,10 @@ export function ProjectMount({
                     client={client}
                     kind="project"
                     id={id}
+                    projectShare={projectShareEnabled ? (share?.id === id ? share.mode : true) : undefined}
+                    onProjectShareClose={() => setShare(undefined)}
+                    onProjectShareChange={reload}
+                    projectMissionIds={projectShareEnabled ? detail.missions.map((mission) => mission.id) : undefined}
                     transfer={transfer === id}
                     onTransferClose={() => setTransfer(undefined)}
                 />
@@ -161,7 +184,27 @@ export function ProjectMount({
                 setTransfer(id);
                 void ShareSurface.preload().catch(() => undefined);
             }}
-            transferStatus={transfer === id ? shareStatus : undefined}
+            onShare={
+                projectShareEnabled
+                    ? () => {
+                          setShare({ id, mode: project.shared_with?.length ? "manage" : "pick" });
+                          void ShareSurface.preload().catch(() => undefined);
+                      }
+                    : undefined
+            }
+            transferStatus={transfer === id || (projectShareEnabled && share?.id === id) ? shareStatus : undefined}
+            missionChats={
+                projectShareEnabled
+                    ? conversations
+                          .filter((chat) => !chat.system && !chat.kind && !chat.chat_kind && !chat.parent_convo_id)
+                          .map((chat) => ({ id: chat.id, title: conversationTitle(chat) }))
+                    : undefined
+            }
+            onCreateMission={
+                projectShareEnabled
+                    ? (title, chat, key) => client.createProjectMission(project, title, chat, key)
+                    : undefined
+            }
             loadingMore={loadingMore}
             onLoadMoreDecisions={() => client.loadMoreProjectActivity("decisions")}
             retryStatus={retryStatus}
@@ -183,7 +226,7 @@ export function ProjectMount({
             onEditFacts={(fields) => client.setProjectFacts(id, fields)}
             onEditStatus={(status) => client.setProjectStatus(id, status)}
             onRename={(title) => client.renameTrackerProject(id, title)}
-            onMerge={(intoId) => client.mergeTrackerProject(id, intoId)}
+            onMerge={(intoId, confirmShared) => client.mergeTrackerProject(id, intoId, confirmShared)}
             onCloseProject={(summary) => client.closeTrackerProject(id, summary)}
             onAskCoordinator={() => client.askCoordinatorAboutProject(project.title)}
         />

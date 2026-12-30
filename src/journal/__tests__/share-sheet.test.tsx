@@ -545,3 +545,53 @@ it("blocks stale list actions during a live read and after its failure", async (
     await act(async () => retry.click());
     expect(submit.disabled).toBe(false);
 });
+
+it("previews future project access and disables contacts on another server", async () => {
+    jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [],
+        preview: { missions: 12, finished: 5, kept_out: 2 },
+    });
+    jest.spyOn(client, "listContacts").mockResolvedValue([
+        { id: "ct_sam", address: "sam", peer_user: "sam", display_name: "Sam", state: "active" },
+        { id: "ct_priya", address: "priya@example.com", peer_user: "priya", state: "active" },
+    ]);
+    const offer = jest.spyOn(client, "shareSubject").mockResolvedValue({ ...grant, subject_kind: "project" });
+    await act(async () => root.render(<ShareSurface client={client} kind="project" id="fixture" projectShare />));
+    await click("Share");
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const people = [...dialog.querySelectorAll<HTMLButtonElement>(".mn_SharePerson")];
+    expect(people.find((person) => person.textContent?.includes("priya"))?.disabled).toBe(true);
+    await act(async () => people.find((person) => person.textContent?.includes("Sam"))!.click());
+    expect(dialog.querySelector("strong")?.textContent).toBe(
+        "Anything you or Claude add to this project later is shared too, without asking you again.",
+    );
+    expect(dialog.textContent).toContain("12 now, 5 of them finished");
+    expect(dialog.textContent).toContain("2 missions that are kept out");
+    await click("Editor");
+    await act(async () => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Share")!.click());
+    expect(offer).toHaveBeenCalledWith("project", "fixture", { contact: "ct_sam", level: "contribute" });
+    expect(container.textContent).toContain("Sent. Waiting for Sam to accept.");
+});
+
+it("changes and stops a project grant on the project route", async () => {
+    const read = jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [{ ...grant, subject_kind: "project" }],
+        preview: { missions: 0, finished: 0 },
+    });
+    const change = jest.spyOn(client, "changeMissionShare").mockResolvedValue(grant);
+    const stop = jest.spyOn(client, "removeMissionShare").mockImplementation(async () => {
+        read.mockResolvedValue({ grants: [], preview: { missions: 0, finished: 0 } });
+    });
+    await act(async () =>
+        root.render(<ShareSurface client={client} kind="project" id="fixture" projectShare="manage" />),
+    );
+    await more();
+    await click("Editor");
+    expect(change).toHaveBeenCalledWith("fixture", grant.id, "contribute", "project");
+    await more();
+    await click("Stop sharing");
+    expect(document.body.textContent).toContain("They lose this project now.");
+    await click("Stop sharing");
+    expect(stop).toHaveBeenCalledWith("fixture", grant.id, "project");
+    expect(document.body.textContent).toContain("Not shared");
+});

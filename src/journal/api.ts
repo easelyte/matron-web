@@ -57,6 +57,7 @@ import {
     type MemoryWrite,
     type Project,
     type ProjectDetail,
+    type ProjectSharePreview,
     type ProjectFeedKind,
     type ProjectFeedPage,
     type TimelineFinishedPage,
@@ -865,13 +866,24 @@ export class JournalApi {
     }
 
     public async subjectShares(kind: "mission" | "project", id: string): Promise<Grant[]> {
-        return (await this.json<{ grants: Grant[] }>(`/${kind}s/${encodeURIComponent(id)}/shares`)).grants;
+        return (await this.subjectShareDetails(kind, id)).grants;
     }
 
-    public async changeMissionShare(id: string, grant: string, level: "read" | "contribute"): Promise<Grant> {
+    public subjectShareDetails(kind: "mission" | "project", id: string) {
+        return this.json<{ grants: Grant[]; preview?: ProjectSharePreview }>(
+            `/${kind}s/${encodeURIComponent(id)}/shares`,
+        );
+    }
+
+    public async changeMissionShare(
+        id: string,
+        grant: string,
+        level: "read" | "contribute",
+        kind = "mission",
+    ): Promise<Grant> {
         return (
             await this.json<{ grant: Grant }>(
-                `/missions/${encodeURIComponent(id)}/shares/${encodeURIComponent(grant)}`,
+                `/${kind}s/${encodeURIComponent(id)}/shares/${encodeURIComponent(grant)}`,
                 {
                     method: "PATCH",
                     body: { level },
@@ -880,8 +892,8 @@ export class JournalApi {
         ).grant;
     }
 
-    public async removeMissionShare(id: string, grant: string): Promise<void> {
-        await this.json(`/missions/${encodeURIComponent(id)}/shares/${encodeURIComponent(grant)}`, {
+    public async removeMissionShare(id: string, grant: string, kind = "mission"): Promise<void> {
+        await this.json(`/${kind}s/${encodeURIComponent(id)}/shares/${encodeURIComponent(grant)}`, {
             method: "DELETE",
         });
     }
@@ -1120,10 +1132,14 @@ export class JournalApi {
     }
 
     /** POST /projects/:id/merge — every mission of `id` moves to `into`, and `id` closes as merged. */
-    public mergeProject(id: string | number, into: string | number): Promise<{ project: Project; merged: Project }> {
+    public mergeProject(
+        id: string | number,
+        into: string | number,
+        confirmShared?: boolean,
+    ): Promise<{ project: Project; merged: Project }> {
         return this.json<{ project: Project; merged: Project }>(`/projects/${encodeTrackerId(id)}/merge`, {
             method: "POST",
-            body: { into },
+            body: { into, ...(confirmShared && { confirm_shared: true }) },
         });
     }
 
@@ -1675,7 +1691,7 @@ export class JournalApi {
     /** PATCH /missions/:id — edit the mission title/body, or move it to another project. */
     public patchMission(
         id: string | number,
-        body: FactsPatch & { title?: string; body?: string; project?: string | number },
+        body: FactsPatch & { title?: string; body?: string; project?: string | number; kept_out?: boolean },
         idemKey?: string,
     ): Promise<{ mission: Mission }> {
         return this.json<{ mission: Mission }>(`/missions/${encodeTrackerId(id)}`, {

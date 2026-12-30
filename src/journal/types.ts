@@ -512,6 +512,7 @@ export type DocsGoogleFrame =
 export interface JournalControlFrame {
     features?: {
         docs?: boolean;
+        project_share_v1?: boolean;
         docs_share_v1?: boolean;
         google_docs_share_v1?: boolean;
         docs_edit_v1?: boolean;
@@ -885,6 +886,7 @@ export interface FocusTarget {
 
 export interface ClientState {
     docsEnabled?: boolean;
+    projectShareEnabled?: boolean;
     docsShareEnabled?: boolean;
     docsEditEnabled?: boolean;
     googleDocsEnabled?: boolean;
@@ -1340,6 +1342,12 @@ export interface TrackerContributor {
     via: "user" | "agent";
 }
 
+export interface ProjectSharePreview {
+    missions: number;
+    finished: number;
+    kept_out?: number;
+}
+
 /** A share of a mission or project with another person (journal `GET /grants/:id`), as much of it
  *  as the apps read. */
 export interface Grant {
@@ -1616,6 +1624,7 @@ export interface MissionLastMilestone {
 }
 
 export interface Mission extends TrackerFacts {
+    kept_out?: boolean;
     id: string;
     num: number;
     state: TrackerMissionState;
@@ -1742,6 +1751,7 @@ export interface MissionConversation {
 
 /** A project (journal `GET /projects`): groups missions; carries rollups of its missions. */
 export interface Project extends TrackerFacts {
+    shared_with?: { name: string; level: SharedAccess }[];
     id: string;
     num: number;
     state: "open" | "closed";
