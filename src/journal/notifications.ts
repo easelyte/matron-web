@@ -43,6 +43,7 @@ import {
     type ClientState,
     type Conversation,
     eventSnippet,
+    isObject,
     isSilentEvent,
     type JournalEvent,
     type Session,
@@ -376,14 +377,17 @@ export function classifyEvent(
     if (type === "text" && payload.fallback_for) return null;
     // A silent event is there to be read in the chat, never to tell anyone.
     if (isSilentEvent(event)) return null;
-    if (
-        peopleChat &&
-        type === "text" &&
-        ((sender.startsWith("person:") && payload.via !== "agent") ||
+    if (peopleChat && type === "text") {
+        const person = sender.startsWith("person:");
+        // The other person talking with their own agent, folded by the reader's journal.
+        if (person && isObject(payload.notice)) return null;
+        if (
+            (person && (payload.via !== "agent" || payload.to === "peer")) ||
             (sender === "agent:chat" && payload.agent_ref) ||
-            (sender === "journal" && payload.notice === "chat.invited"))
-    )
-        return { kind: "attention", people: true };
+            (sender === "journal" && payload.notice === "chat.invited")
+        )
+            return { kind: "attention", people: true };
+    }
     if (type === "prompt" || type === "permission_request") return { kind: "attention" };
     if (type === "session_status") {
         const state = payload.state;
