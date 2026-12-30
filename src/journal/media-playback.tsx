@@ -167,7 +167,7 @@ export function InlineAudioPlayer({
                 {!error && sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
             </div>
             {error ? (
-                <div className="mj_Error">
+                <div className="mj_Error mj_RecoveryNotice">
                     {error}{" "}
                     <button
                         type="button"

@@ -297,7 +297,6 @@ Please see LICENSE files in the repository root for full details.
 /* Pending attachments follow the timeline's own-message bubble. */
 [data-look="new"].mj_ChatView_body .mj_AttachmentChip {
     max-width: var(--mn-pending-bubble-max);
-    gap: var(--matron-space-4);
     padding: var(--matron-space-3) var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-bubble);
@@ -320,18 +319,15 @@ Please see LICENSE files in the repository root for full details.
     border-top-color: var(--matron-accent-fill);
 }
 
-[data-look="new"].mj_ChatView_body li.mj_AttachmentChip_error {
+[data-look="new"].mj_ChatView_body .mj_AttachmentChip_error > .mj_AttachmentChip {
     border-color: var(--matron-line-default);
     background: var(--matron-surface-card);
 }
 
-[data-look="new"].mj_ChatView_body .mj_AttachmentChip > .mj_AttachmentChip_error {
-    grid-column: 1 / -1;
-    flex-wrap: wrap;
+[data-look="new"].mj_ChatView_body .mj_EventTile_pending > .mj_AttachmentChip_error {
     color: var(--matron-status-failed);
-    font-size: var(--matron-type-meta);
+    font-size: var(--matron-type-label);
     line-height: var(--matron-line-meta);
-    overflow-wrap: anywhere;
 }
 
 [data-look="new"].mj_ChatView_body .mj_AttachmentChip_actions button {
@@ -344,11 +340,9 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
 }
 
-@media (max-width: 599px) {
-    [data-look="new"].mj_ChatView_body .mj_AttachmentChip_actions button {
-        min-height: var(--matron-height-glass);
-        font-size: var(--matron-type-body);
-    }
+[data-look="new"].mj_ChatView_body .mj_SendingLabel_cancel {
+    color: var(--matron-accent-fill);
+    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"].mj_ChatView_body .mj_AttachmentChip_actions button:hover {

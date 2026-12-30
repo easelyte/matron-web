@@ -189,8 +189,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @media (max-width: 599px) {
-    .mj_ConnectionBanner_action {
-        min-width: var(--mj-control-h-touch);
+    .mj_ConnectionBanner:has(> .mj_ConnectionBanner_action) {
+        box-sizing: border-box;
         min-height: var(--mj-control-h-touch);
     }
 

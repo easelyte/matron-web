@@ -936,7 +936,7 @@ export function BoxesScreen({
                 </header>
                 {notice ? (
                     <p
-                        className={`mn_BxNote mn_BxNote_${notice.tone ?? "quiet"}`}
+                        className={`mn_BxNote mn_BxNote_${notice.tone ?? "quiet"}${notice.retry ? " mj_RecoveryNotice" : ""}`}
                         role={notice.tone === "error" ? "alert" : undefined}
                     >
                         {notice.text}

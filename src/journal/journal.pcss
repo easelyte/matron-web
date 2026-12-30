@@ -2239,19 +2239,19 @@ textarea {
 }
 
 .mj_SendingLabel_cancel {
-    margin-left: var(--mj-space-2x);
+    margin-inline-start: var(--mj-space-2x);
     padding: 0;
     border: 0;
     background: none;
-    color: var(--mj-color-text-secondary);
+    color: var(--mj-color-text-action-accent);
     font: inherit;
-    text-decoration: underline;
+    font-weight: 500;
     cursor: pointer;
 }
 
 .mj_SendingLabel_cancel:hover,
 .mj_SendingLabel_cancel:focus-visible {
-    color: var(--mj-color-text-primary);
+    text-decoration: underline;
 }
 
 .mj_ChatView_dragActive {
@@ -2611,15 +2611,11 @@ textarea {
 }
 
 .mj_AttachmentChip {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     width: fit-content;
     max-width: min(76.75%, 520px);
-    align-self: flex-end;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--mj-space-3x);
     box-sizing: border-box;
-    margin-left: auto !important;
     border: 1px solid var(--mj-color-border-accent);
     border-radius: var(--mj-radius-bubble);
     background: var(--mj-color-bg-self-bubble);
@@ -2628,12 +2624,6 @@ textarea {
     padding: var(--mj-space-2x) var(--mj-space-3x);
     font: var(--mj-font-body-sm-regular);
     list-style: none;
-}
-
-.mj_AttachmentChip_content {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
 }
 
 .mj_AttachmentChip_caption {
@@ -2662,6 +2652,43 @@ textarea {
     white-space: nowrap;
 }
 
+.mj_EventTile_pending {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.mj_EventTile_pending > :is(.mj_SendingLabel, .mj_AttachmentChip_status, .mj_AttachmentChip_error) {
+    max-width: 100%;
+    margin-block-start: var(--mj-space-1x);
+    text-align: end;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.mj_EventTile_pending > .mj_AttachmentChip_error {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--mj-space-1x);
+    color: var(--mj-color-text-critical-primary);
+    font: var(--mj-font-body-xs-regular);
+}
+
+.mj_SendFailure {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: var(--mj-space-1x);
+}
+
+.mj_SendFailure svg {
+    width: var(--mj-icon-sm);
+    height: var(--mj-icon-sm);
+    flex: none;
+    align-self: center;
+}
+
 .mj_AttachmentChip_spinner {
     width: 12px;
     height: 12px;
@@ -2672,24 +2699,19 @@ textarea {
     animation: mj-spin 0.8s linear infinite;
 }
 
-.mj_AttachmentChip_sending {
+.mj_AttachmentChip_sending > .mj_AttachmentChip {
     border-color: var(--mj-color-border-interactive-secondary);
-}
-
-.mj_AttachmentChip > .mj_AttachmentChip_error {
-    display: flex;
-    align-items: center;
-    gap: var(--mj-space-2x);
-    color: var(--mj-color-text-critical-primary);
-    font: var(--mj-font-body-xs-regular);
 }
 
 .mj_AttachmentChip_actions {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--mj-space-1x);
 }
 
 .mj_AttachmentChip_actions button {
+    cursor: pointer;
     min-height: var(--mj-control-h-sm);
     border: 1px solid var(--mj-color-border-interactive-secondary);
     border-radius: var(--mj-radius-md);
@@ -2708,7 +2730,7 @@ textarea {
     outline-offset: var(--mj-focus-offset);
 }
 
-li.mj_AttachmentChip_error {
+.mj_AttachmentChip_error > .mj_AttachmentChip {
     border-color: rgb(189 32 32 / 24%);
     background: var(--mj-color-bg-canvas-default);
 }
@@ -6155,14 +6177,51 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
         .mj_Audio_retry,
         .mj_FilesRetry,
         .mj_TrackerTextButton,
-        .mj_RetryButton
+        .mj_RetryButton,
+        .mj_ConnectionBanner_action,
+        .mj_LoginSubmit,
+        .mj_TwoFactorStep .mj_RecoveryCodes_done,
+        .mn_ScreenEmpty > button
     ) {
-        min-inline-size: var(--mj-control-h-touch);
-        min-block-size: var(--mj-control-h-touch);
-        font-size: var(--mj-font-size-sm);
+        position: relative;
     }
 
-    .mj_AttachmentChip_actions {
-        flex-wrap: wrap;
+    :is(
+        .mj_SendingLabel_cancel,
+        .mj_AttachmentChip_actions button,
+        .mj_QueuedReplyButtons button,
+        .mj_Audio_retry,
+        .mj_FilesRetry,
+        .mj_TrackerTextButton,
+        .mj_RetryButton,
+        .mj_ConnectionBanner_action,
+        .mj_LoginSubmit,
+        .mj_TwoFactorStep .mj_RecoveryCodes_done,
+        .mn_ScreenEmpty > button
+    )::after {
+        position: absolute;
+        inset: 50% auto auto 50%;
+        width: var(--mj-control-h-touch);
+        height: var(--mj-control-h-touch);
+        transform: translate(-50%, -50%);
+        content: "";
+    }
+
+    .mj_RecoveryNotice {
+        padding-block: var(--mj-space-3x);
+    }
+
+    /* Leave room for both halves of the target when the actions wrap. */
+    :is(.mj_QueuedReplyButtons, .mj_AttachmentChip_actions) {
+        align-items: center;
+        gap: var(--mj-space-5x) var(--mj-space-2x);
+        padding-block: calc(var(--mj-space-5x) / 2);
+    }
+
+    .mj_EventTile_pending > :is(.mj_SendingLabel, .mj_AttachmentChip_status):has(.mj_SendingLabel_cancel) {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        min-height: var(--mj-control-h-touch);
     }
 }

@@ -7788,7 +7788,7 @@ function PendingText({
     const failed = message.attachState === "error";
     return (
         <li
-            className={`mj_EventTile mj_EventTile_sending mj_EventTile_lastInSection${failed ? " mj_EventTile_sendFailed" : ""}`}
+            className={`mj_EventTile mj_EventTile_pending mj_EventTile_sending mj_EventTile_lastInSection${failed ? " mj_EventTile_sendFailed" : ""}`}
             data-layout="bubble"
             data-self="true"
         >
@@ -7801,7 +7801,10 @@ function PendingText({
             </div>
             {failed ? (
                 <div className="mj_AttachmentChip_error" role="alert">
-                    <span>Failed. {attachmentErrorMessage(message)}</span>
+                    <span className="mj_SendFailure">
+                        <FailedIcon aria-hidden="true" />
+                        <span>Failed. {attachmentErrorMessage(message)}</span>
+                    </span>
                     {recoveryError && <span>{recoveryError}</span>}
                     <div className="mj_AttachmentChip_actions">
                         <button
@@ -7858,11 +7861,11 @@ function PendingAttachment({
 
     return (
         <li
-            className={`mj_EventTile mj_EventTile_lastInSection mj_AttachmentChip mj_AttachmentChip_${message.attachState ?? "sending"}`}
+            className={`mj_EventTile mj_EventTile_pending mj_EventTile_lastInSection mj_AttachmentChip_${message.attachState ?? "sending"}`}
             data-layout="bubble"
             data-self="true"
         >
-            <div className="mj_AttachmentChip_content">
+            <div className="mj_AttachmentChip">
                 <span className="mj_AttachmentChip_name">{filename}</span>
                 {message.caption && <span className="mj_AttachmentChip_caption">{message.caption}</span>}
                 {detail && <span className="mj_AttachmentChip_size">{detail}</span>}
@@ -7880,20 +7883,23 @@ function PendingAttachment({
                     </button>
                 </span>
             )}
-            {message.attachState === "uploading" && online && (
+            {message.attachState === "uploading" && online && !recoveryError && (
                 <span className="mj_AttachmentChip_status" role="status">
                     <span className="mj_AttachmentChip_spinner" aria-hidden="true" />
                     Uploading…
                 </span>
             )}
-            {message.attachState === "sending" && online && (
+            {message.attachState === "sending" && online && !recoveryError && (
                 <span className="mj_AttachmentChip_status" role="status">
                     Sending…
                 </span>
             )}
             {message.attachState === "error" && (
                 <div className="mj_AttachmentChip_error" role="alert">
-                    <span>Failed. {attachmentErrorMessage(message)}</span>
+                    <span className="mj_SendFailure">
+                        <FailedIcon aria-hidden="true" />
+                        <span>Failed. {attachmentErrorMessage(message)}</span>
+                    </span>
                     {recoveryError && <span>{recoveryError}</span>}
                     {recoveryResult && <span role="status">{recoveryResult}</span>}
                     <div className="mj_AttachmentChip_actions">

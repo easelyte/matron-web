@@ -165,7 +165,11 @@ export default function SharedDocument({
                     {view.state.failed ? (
                         <>
                             Document unavailable{" "}
-                            <button type="button" className="mn_DocsAction mj_RetryButton" onClick={view.refresh}>
+                            <button
+                                type="button"
+                                className="mn_DocsAction mn_DocsRetry mj_RetryButton"
+                                onClick={view.refresh}
+                            >
                                 Retry
                             </button>
                         </>

@@ -550,7 +550,9 @@ export function TrackerFrame({
                 </h1>
                 <ShellHistoryArrows at="tracker" />
             </header>
-            {failed && retry && (settings ? <ErrorView retry={retry} /> : <DeferredLoadFailure retry={retry} />)}
+            {failed &&
+                retry &&
+                (settings ? <ErrorView compact retry={retry} /> : <DeferredLoadFailure retry={retry} />)}
         </div>
     );
 }

@@ -16,8 +16,10 @@ export function ErrorView({
     retry,
     connection = true,
     problem,
+    compact = false,
 }: {
     page?: boolean;
+    compact?: boolean;
     retry: () => void;
     connection?: boolean;
     problem?: "older-tab" | "storage";
@@ -49,7 +51,11 @@ export function ErrorView({
                               ? "Check your connection and try again."
                               : "Try again."}
                 </span>
-                <button className="mn_ErrorButton" type="button" onClick={retry}>
+                <button
+                    className={compact ? "mn_ErrorButton mj_RetryButton" : "mn_ErrorButton"}
+                    type="button"
+                    onClick={retry}
+                >
                     {page ? "Reload" : "Retry"}
                 </button>
             </div>

@@ -221,6 +221,12 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 
+[data-look="new"] .mn_DocsLoading .mn_DocsAction {
+    padding-block: var(--matron-space-2);
+    color: var(--matron-accent-fill);
+    font-weight: var(--matron-weight-medium);
+}
+
 [data-look="new"] .mn_DocsAction:disabled {
     opacity: var(--matron-opacity-disabled-ratio);
     cursor: default;
@@ -237,10 +243,6 @@ Please see LICENSE files in the repository root for full details.
 @media (max-width: 599px) {
     [data-look="new"] .mn_DocsPanel_version {
         padding-block: var(--matron-space-2);
-    }
-
-    [data-look="new"] .mn_DocsLoading .mn_DocsAction {
-        font-size: var(--matron-type-body);
     }
 
     [data-look="new"] .mn_DocsPanel_version button,
