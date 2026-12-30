@@ -75,7 +75,7 @@ export function unansweredAsk(events: readonly JournalEvent[]): JournalEvent | u
             return handled.has(event.seq) ? undefined : event;
         const kind = noticeKind(event);
         // Work goes on for a while: its lines, and the post that it is done, answer the message they are about.
-        if (kind === "chat.work") handled.add(payload.ask_seq);
+        if (sender === "journal" && payload.ask_seq !== undefined) handled.add(payload.ask_seq);
         if (
             (type === "text" && sender.startsWith("agent:") && !payload.chat_work) ||
             (type === "item" &&

@@ -133,6 +133,11 @@ async function run(width, theme) {
         await page.getByTestId("timeline").getByText("Codex is on it: Reel 2", { exact: true }).waitFor();
         await shot(page, "busy");
     });
+    await scene("link-sign-in", async (page) => {
+        await page.locator(".mj_PeopleLine", { hasText: "Codex needs to sign in again on your computer." }).waitFor();
+        assert.equal(await page.locator(".mj_PeopleFold, .mj_SendingLabel").count(), 0);
+        await shot(page, "sign-in");
+    });
     await scene("link-done", async (page, calls) => {
         const answer = page.locator(".mj_PeopleMessage", { hasText: "Only you see this" });
         await answer.getByText("Reel 2 is 22 seconds now. I cut the opening.").waitFor();

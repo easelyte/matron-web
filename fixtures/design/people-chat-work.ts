@@ -147,6 +147,12 @@ export function peopleWorkFixture(client: MatronJournalClient, state: ClientStat
         if (variant === "link-ask" || variant === "link-off") showCard("allow");
         else if (variant === "link-words") showCard("peer_words");
         else if (variant === "link-busy") line("cw_1", "started", "Codex is on it: Reel 2", ask);
+        else if (variant === "link-sign-in")
+            event(
+                "journal",
+                "Codex needs to sign in again on your computer. Then send your message again, or tap Talk to Sam.",
+                { notice: "chat.timeout", reason: "signed_out" },
+            );
         else if (variant === "link-states") {
             state.events = [];
             const one = event("user:Priya", "make the second one shorter", { to: "own" });

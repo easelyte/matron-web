@@ -116,7 +116,7 @@ export { ReplyCard } from "./ReplyCard";
 export { HelperGlyph, HelperChip, HelperLabel, HelperPaneHeader, HelperPaneScrim } from "./Subagents";
 export { StepsCard } from "./StepsBody";
 
-export { ChatMedia, AttachmentThumb, AttachmentRow } from "./ChatMedia";
+export { ChatMedia, MediaTile, AttachmentThumb, AttachmentRow } from "./ChatMedia";
 export { groupMediaRows, mediaMessage, groupableMedia, mediaSegments } from "./media-groups";
 
 export { readerInput, followReaderScroll } from "./reader-input";

@@ -168,6 +168,9 @@ describe("what the lines say", () => {
         expect(unansweredAsk([ask, card(2, "created")])).toBeUndefined();
         const second = event(3, "user:Priya", "and the third", { to: "own" });
         expect(unansweredAsk([ask, second, line(4, "done", "Codex finished", { text: "Done." })])).toBe(second);
+        // A reason this app does not know yet still answers the message.
+        const reason = event(2, "journal", "Codex needs to sign in again.", { notice: "chat.other", ask_seq: 1 });
+        expect(unansweredAsk([ask, reason])).toBeUndefined();
     });
 
     it("notifies of what is not quiet", () => {
@@ -315,6 +318,25 @@ test("an answer already shown says so, and one the other person can't open does 
     expect(view.timeline()).not.toContain("can open it");
 });
 
+test("a reason this app does not know yet shows as its plain line", async () => {
+    const view = await open([ask, line(2, "sign_in", "Codex needs to sign in again.")]);
+    expect(view.node.querySelector('[data-event-id="2"].mj_PeopleLine')?.textContent?.trim()).toBe(
+        "Codex needs to sign in again.",
+    );
+});
+
+test("an agent that has to sign in again says so on a plain line, linked or not, and the wait ends", async () => {
+    const body = "Codex needs to sign in again on your computer. Then send your message again, or tap Talk to Sam.";
+    const signIn = event(2, "journal", body, { notice: "chat.timeout", reason: "signed_out" });
+    expect(unansweredAsk([ask, signIn])).toBeUndefined();
+    const view = await open([ask, signIn]);
+    const shown = (): string | undefined =>
+        view.node.querySelector('[data-event-id="2"].mj_PeopleLine')?.textContent?.trim();
+    expect(shown()).toBe(body);
+    await view.patch({ peopleChatWork: false });
+    expect(shown()).toBe(body);
+});
+
 test("a line that needs the reader leads to the work chat", async () => {
     const view = await open([ask, line(2, "needs_ok", "Codex needs your OK")]);
     const select = jest.spyOn(view.client, "selectConversation").mockResolvedValue();
@@ -359,9 +381,9 @@ test("the card asks once; another work chat rewrites it and answers nothing", as
 
 test("the card about the other person's words quotes them and offers no work chat", async () => {
     const view = await open([ask]);
-    view.read.mockResolvedValue({ item: { ...cardItem, body: "> feels long" }, comments: [] });
+    view.read.mockResolvedValue({ item: { ...cardItem, body: "> feels long\n\n> and loud" }, comments: [] });
     await view.patch({ events: [ask, card(2, "created", "peer_words")] });
-    expect(view.node.querySelector("blockquote")?.textContent).toBe("feels long");
+    expect(view.node.querySelector("blockquote")?.textContent).toBe("feels long\n\nand loud");
     expect(view.button("Change work chat")).toBeUndefined();
 });
 
@@ -389,7 +411,7 @@ test("a list of items that did not load can be read again", async () => {
     await view.patch({
         conversations: [{ ...row, people_chat: { ...chat, link: { ...link, mission_id: "ms_other" } } }],
     });
-    expect(view.panel()).toContain("Couldn’t load the items.");
+    expect(view.panel()).toContain("Couldn’t load the list.");
     await view.press("Retry");
     expect(view.panel()).toContain("Reel 3 · Open");
 });

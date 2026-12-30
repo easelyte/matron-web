@@ -13,10 +13,10 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useRef, useState } from "react";
 
 import { isTrackerNotFound } from "./api";
+import { useChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
 import { DeviceSheet } from "./DevicesSettings";
 import { ShieldCheckIcon } from "./icons";
-import { MediaTile } from "./new/chats/ChatMedia";
 import { PillButton, StatusGlyph } from "./new/primitives/primitives";
 import { PrototypeIcon } from "./new/prototype-icon";
 import { peerOf } from "./people-chat-model";
@@ -82,6 +82,17 @@ function Link({ children, onClick }: { children: React.ReactNode; onClick: () =>
     );
 }
 
+function Unread({ retry }: { retry: () => void }): React.ReactElement {
+    return (
+        <div className="mj_PeopleBanner_actions" role="alert">
+            Couldn’t load the list.
+            <PillButton variant="outline" onClick={retry}>
+                Retry
+            </PillButton>
+        </div>
+    );
+}
+
 export function ChangeWorkChat({ work }: { work: PeopleWork }): React.ReactElement | null {
     return work.enabled && work.chat.link ? <Link onClick={() => work.pick("chat")}>Change work chat</Link> : null;
 }
@@ -108,11 +119,11 @@ function WorkTile({
         );
     };
     const { file } = item;
-    const video = file?.mime?.startsWith("video/");
+    const Media = useChatsSkin()?.MediaTile;
     return (
         <div className="mn_MediaCard mn_MediaCard_captioned mj_PeopleTile">
-            {file && video ? (
-                <MediaTile
+            {Media && file?.mime?.startsWith("video/") ? (
+                <Media
                     client={work.client}
                     event={{ ...event, type: "file", payload: { content_type: file.mime } }}
                     anchorSeq={event.seq}
@@ -256,6 +267,7 @@ function Items({
 }): React.ReactElement | null {
     const { client } = work;
     const id = link.mission_id;
+    const mine = link.shared_by === "me";
     const [items, setItems] = useState<{ id: string; rows: MissionItemRef[] }>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -267,54 +279,60 @@ function Items({
         setFailed(false);
         client
             .fetchSharedMission(id)
-            .then((mission) => live && setItems({ id, rows: mission.items }))
+            .then(({ mission, items: open }) => {
+                if (!live) return;
+                setItems({ id, rows: open });
+                // Finished ones follow; the list is good without them.
+                void (
+                    mine
+                        ? client.fetchMissionClosedItems(mission, null, FEW)
+                        : client.timelineApi().items({ scope: "shared", state: "closed" })
+                )
+                    .then(({ items: closed }) => {
+                        const done = closed.filter((item) => item.mission_id === id);
+                        if (live) setItems({ id, rows: [...open, ...done] });
+                    })
+                    .catch(() => undefined);
+            })
             .catch(() => live && setFailed(true));
         return () => {
             live = false;
         };
-    }, [client, id, last, attempt]);
+    }, [client, id, mine, last, attempt]);
     if (!id) return null;
     const rows = items?.id === id ? items.rows : undefined;
-    if (!rows)
-        return failed ? (
-            <div className="mj_PeopleBanner_actions" role="alert">
-                Couldn’t load the items.
-                <PillButton variant="outline" onClick={() => setAttempt(attempt + 1)}>
-                    Retry
-                </PillButton>
-            </div>
-        ) : (
-            <small role="status">Loading…</small>
-        );
-    if (!rows.length) return <small>No open items.</small>;
+    if (!rows) return failed ? <Unread retry={() => setAttempt(attempt + 1)} /> : <small role="status">Loading…</small>;
+    if (!rows.length) return <small>No items yet.</small>;
     return (
         <>
             <ul className="mj_PeopleItems">
-                {(all ? rows : rows.slice(0, FEW)).map((item) => {
-                    const done = item.state === "closed";
-                    const file = !done && fresh.has(item.id);
-                    return (
-                        <li key={item.id}>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setUnopened(undefined);
-                                    work.openItem(item.id).catch(() => setUnopened(item.id));
-                                }}
-                            >
-                                {file ? (
-                                    <PrototypeIcon name="file" />
-                                ) : (
-                                    <StatusGlyph status={done ? "done" : "working"} />
-                                )}
-                                <span dir="auto">
-                                    {item.title} · {done ? "Done" : file ? "New file" : "Open"}
-                                </span>
-                            </button>
-                            {unopened === item.id && <small role="alert">Couldn’t open it. Tap to retry.</small>}
-                        </li>
-                    );
-                })}
+                {[...(all ? rows : rows.slice(0, FEW))]
+                    .sort((a, b) => a.num - b.num)
+                    .map((item) => {
+                        const done = item.state === "closed";
+                        const file = !done && fresh.has(item.id);
+                        return (
+                            <li key={item.id}>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setUnopened(undefined);
+                                        work.openItem(item.id).catch(() => setUnopened(item.id));
+                                    }}
+                                >
+                                    {file ? (
+                                        <PrototypeIcon name="file" />
+                                    ) : (
+                                        <StatusGlyph status={done ? "done" : "working"} />
+                                    )}
+                                    <span dir="auto">
+                                        {item.title} · {done ? "Done" : file ? "New file" : "Open"}
+                                    </span>
+                                </button>
+                                {unopened === item.id && <small role="alert">Couldn’t open it. Tap to retry.</small>}
+                            </li>
+                        );
+                    })}
             </ul>
             {!all && rows.length > FEW && <Link onClick={() => setAll(true)}>Show all {rows.length}</Link>}
         </>
@@ -442,12 +460,7 @@ export function LinkSheet({
             onClose={close}
         >
             {failed ? (
-                <div className="mj_PeopleBanner_actions" role="alert">
-                    Couldn’t load the list.
-                    <PillButton variant="outline" onClick={() => setAttempt(attempt + 1)}>
-                        Retry
-                    </PillButton>
-                </div>
+                <Unread retry={() => setAttempt(attempt + 1)} />
             ) : !choices ? (
                 <p role="status">Loading…</p>
             ) : what === "chat" ? (
