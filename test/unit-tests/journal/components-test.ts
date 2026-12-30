@@ -4324,9 +4324,10 @@ describe("attachment composer", () => {
                 connectionError: "Could not load message history",
                 connectionErrorSeq: 1,
             };
-            rendered = await renderClient(client);
+            const view = await renderClient(client);
+            rendered = view;
 
-            const error = () => rendered.container.querySelector(".mj_ConnectionError");
+            const error = () => view.container.querySelector(".mj_ConnectionError");
             expect(error()?.textContent).toBe("Could not load message history");
             await act(async () => {
                 internals(client).state = { ...client.getSnapshot(), connection: "online" };

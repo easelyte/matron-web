@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { viewerRetypeMime, useTypedMediaUrl } from "../../media-playback";
 import React, { useEffect, useRef, useState } from "react";
 import { ExpiredFile, ExpiredImage } from "../../expired-media";
 import { MediaActionPair } from "../media-actions";
@@ -18,8 +19,6 @@ import {
     buildMediaCorpus,
     formatMediaSize,
     useMediaViewer,
-    viewerRetypeMime,
-    useTypedMediaUrl,
     useNearMedia,
     useObjectUrl,
     type MediaItem,
@@ -224,7 +223,7 @@ export function MediaTile({
             <PrototypeIcon name="play" />
         </button>
     );
-    const recovery = retry || unsupported;
+    const recovery = Boolean(retry) || unsupported;
     const face = !ready && (
         <span className="mn_MediaNoPreview" data-media-failed={recovery ? "" : undefined}>
             {!recovery && (video ? playButton : <PrototypeIcon name="image" />)}
@@ -259,6 +258,7 @@ export function MediaTile({
             className={`mn_MediaTile${hidden ? " mn_MediaTile_hidden" : ""}`}
             ref={ref}
             data-media-event={event.seq}
+            data-media-recovery={recovery ? "" : undefined}
             {...mediaRowAttrs(event, anchorSeq, findMatch)}
             onClick={
                 video && !playing && !hidden && !recovery
@@ -329,7 +329,7 @@ export function MediaTile({
                     {face}
                 </button>
             )}
-            {!hidden && !recovery && <MediaActionPair client={client} item={item} overlay />}
+            {!hidden && <MediaActionPair client={client} item={item} downloadable={!unsupported} overlay />}
             {!!more && (
                 <button
                     className="mn_MediaMore"

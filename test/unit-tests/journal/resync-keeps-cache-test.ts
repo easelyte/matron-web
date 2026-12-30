@@ -101,7 +101,7 @@ afterEach(() => {
 describe("reloading the journal from a snapshot", () => {
     it("keeps what is stored and on screen when the snapshot cannot be fetched", async () => {
         send.mockReturnValue(false);
-        connectionCallbacks(client).onState("connecting", "Connection lost. Reconnecting…");
+        connectionCallbacks(client).onState("connecting");
         await client.sendMessage("typed while away", "c1");
         await settle();
         snapshot.mockRejectedValue(new TypeError("Failed to fetch"));
@@ -135,7 +135,7 @@ describe("reloading the journal from a snapshot", () => {
 
     it("shows the old chat until the new snapshot is in, then swaps to it with unsent rows kept", async () => {
         send.mockReturnValue(false);
-        connectionCallbacks(client).onState("connecting", "Connection lost. Reconnecting…");
+        connectionCallbacks(client).onState("connecting");
         await client.sendMessage("typed while away", "c1");
         await settle();
         let arrive: (value: { seq: number; conversations: Omit<Conversation, "read_up_to_seq">[] }) => void = () => {};
@@ -165,7 +165,7 @@ describe("reloading the journal from a snapshot", () => {
         await settle();
         const [row] = (await internals(client).database?.outbox()) ?? [];
         expect(client.getSnapshot().pendingMessages).toHaveLength(1);
-        connectionCallbacks(client).onState("connecting", "Connection lost. Reconnecting…");
+        connectionCallbacks(client).onState("connecting");
 
         // It had arrived: the journal's history has it, under the id it was sent with.
         snapshot.mockResolvedValue({ seq: 900, conversations: [conversation("c1", 900)] });

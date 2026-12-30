@@ -384,11 +384,10 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
-                    // The chat file card is also lazy-loaded by item details. Share its media
-                    // styles between those paths rather than shipping a second copy.
-                    chatMediaStyles: {
+                    // Share playback code and media styles across the viewers and the chat.
+                    chatMediaShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/]new[\\/](?:media-actions|chats[\\/](?:audio-card|file-card))\.pcss$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:media-playback\.tsx|new[\\/](?:media-actions|chats[\\/](?:audio-card|file-card))\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,

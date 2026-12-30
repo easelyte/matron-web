@@ -498,7 +498,7 @@ describe("New session sheet, new look", () => {
         expect(dialog.textContent).toContain("Wake a box to start a session on it.");
         expect(options).not.toHaveBeenCalled();
         await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Wake box-c"]')!.click());
-        expect(boxRowFor(dialog, "box-c").q(".mn_Ns_state")?.textContent).toBe("Waking… (up to 5 min)");
+        expect(boxRowFor(dialog, "box-c").q(".mn_Ns_state")?.textContent).toBe("Waking…");
         expect(dialog.querySelector('[aria-label="Waking box-c"]')).not.toBeNull();
         expect(dialog.querySelector('[aria-label="Wake box-c"]')).toBeNull();
         await act(async () => jest.advanceTimersByTimeAsync(3_000));

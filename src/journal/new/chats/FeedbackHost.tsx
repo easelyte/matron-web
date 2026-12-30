@@ -17,13 +17,13 @@ export function FeedbackHost({
     client,
     state,
     feedback,
-    composerVisible,
+    composerVisible = false,
     show,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     feedback?: Feedback;
-    composerVisible: boolean;
+    composerVisible?: boolean;
     show: (feedback: Feedback | undefined) => void;
 }): React.ReactElement {
     const event = state.feedback;

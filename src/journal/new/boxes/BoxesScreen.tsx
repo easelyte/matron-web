@@ -364,7 +364,7 @@ function WakeControl({
         <span className="mn_BxWake">
             {phase === "waking" ? (
                 <span className="mn_BxSub" role="status">
-                    {WAKING}
+                    {WAKING} (up to 5 min)
                 </span>
             ) : (
                 <>

@@ -338,7 +338,6 @@ import {
     type MediaUrlSource,
     MediaViewer,
     useMediaViewer,
-    useRenderableObjectUrl,
 } from "./media-viewer";
 import {
     applyArgument,
@@ -5958,79 +5957,16 @@ function InlineAudio({
     );
 }
 
-function InlineAudioPlayer({
-    client,
-    mediaId,
-    filename,
-    title,
-    contentType,
-    sizeLabel,
-    autoPlay,
-}: {
-    client: MatronJournalClient;
-    mediaId: string;
-    filename?: string;
-    title?: string;
-    contentType?: string;
-    sizeLabel?: string;
-    autoPlay: boolean;
-}): React.ReactElement {
-    // Same authenticated blob as every other attachment, re-typed so an octet-stream blob still
-    // plays.
-    const { url, error, expired, retry } = useRenderableObjectUrl(client, {
-        mediaId,
-        kind: "audio",
-        filename,
-        contentType,
-    });
-    const skin = useContext(ChatsLookContext);
-    const audioRef = useRef<HTMLAudioElement>(null);
-    // A click on Play starts playback once the blob arrives. The fetch outlives the click's
-    // user-activation window, so a browser with a strict autoplay policy may refuse: the player
-    // is on screen with its own controls by then, so a refusal just leaves it paused.
-    useEffect(() => {
-        if (!autoPlay || !url) return;
-        const played = audioRef.current?.play();
-        played?.catch(() => undefined);
-    }, [autoPlay, url]);
-    if (expired) return <ExpiredFile filename={title || filename} contentType={contentType} />;
-    const name = title || filename || "audio";
-    if (skin && url && !error) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
-    return (
-        <div className="mj_Audio">
-            <div className="mj_Audio_head">
-                <AudioFileIcon className="mj_FileIcon" aria-hidden />
-                <span className="mj_FileName">{name}</span>
-                {!error && sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
-            </div>
-            {error ? (
-                <div className="mj_Error">
-                    {error}{" "}
-                    <button
-                        type="button"
-                        className="mj_Audio_retry"
-                        onClick={retry}
-                        aria-label={`Retry loading ${name}`}
-                    >
-                        Retry
-                    </button>
-                </div>
-            ) : url ? (
-                // eslint-disable-next-line jsx-a11y/media-has-caption
-                <audio
-                    ref={audioRef}
-                    className="mj_Audio_player"
-                    src={url}
-                    controls
-                    preload="metadata"
-                    aria-label={`Play ${name}`}
-                />
-            ) : (
-                <div className="mj_MediaLoading">Loading audio…</div>
-            )}
-        </div>
-    );
-}
+const InlineAudioPlayer = deferred<React.ComponentProps<typeof import("./media-playback").InlineAudioPlayer>>(
+    () => import("./media-playback").then((module) => module.InlineAudioPlayer),
+    (_props, failed, retry) =>
+        failed ? (
+            <DeferredLoadFailure retry={retry}>Couldn't load audio.</DeferredLoadFailure>
+        ) : (
+            <div className="mj_MediaLoading">Loading audio…</div>
+        ),
+    false,
+);
 
 function AuthenticatedMedia({
     client,
@@ -8784,11 +8720,12 @@ function Timeline({
         const node = scrollRef.current;
         if (!node || typeof ResizeObserver === "undefined") return;
         let height = node.clientHeight;
-        let top = node.offsetTop;
+        let top = node.getBoundingClientRect().top;
         const observer = new ResizeObserver(() => {
             const { clientHeight, scrollHeight, scrollTop } = node;
-            const shift = node.offsetTop - top;
-            top = node.offsetTop;
+            const nextTop = node.getBoundingClientRect().top;
+            const shift = nextTop - top;
+            top = nextTop;
             if (clientHeight === height && !shift) return;
             // WebKit can resize the timeline before delivering its scroll event at the tail.
             const wasAtTail = chatsSkin && isNearBottom(scrollTop, scrollHeight, height, 1);
@@ -10166,13 +10103,7 @@ function Composer({
                                             client.stageFiles(files);
                                         }
                                     }}
-                                    placeholder={
-                                        people
-                                            ? people.hint
-                                            : state.connection === "online"
-                                              ? "Message…"
-                                              : "Reconnecting…"
-                                    }
+                                    placeholder={people?.hint ?? "Message…"}
                                     disabled={!!people?.disabledReason}
                                     aria-label={people?.label ?? "Message your agent"}
                                     aria-describedby="mj-composer-hint"
@@ -11334,7 +11265,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 }
                             />
                         )}
-                        {connectionInChat && connectionBanner}
                         {narrowDocs && docs?.selected && (
                             <>
                                 <docs.ui.DocsPhoneSwitch docs={docs} />
@@ -11356,6 +11286,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         {!chatsSkin && subagentStrip}
                         {!chatsSkin && pinnedSummary}
                         {!chatsSkin && findInChat}
+                        {connectionInChat && connectionBanner}
                         <RichTextContext.Provider value={Boolean(chatsSkin)}>
                             <Timeline client={client} state={state} isReadOnly={childMode} />
                         </RichTextContext.Provider>

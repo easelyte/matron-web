@@ -183,11 +183,10 @@ describe("media viewer in the new Chats look", () => {
         }
     });
 
-    it.each([true, false])("shows PDF failure under the correct look (%s)", async (skinned) => {
+    it.each([true, false])("retries a failed PDF fetch under the correct look (%s)", async (skinned) => {
         const skin = skinned ? await loadChatsSkin() : undefined;
-        const failedClient = {
-            mediaUrl: jest.fn().mockRejectedValue(new Error("Invalid PDF")),
-        } as unknown as MatronJournalClient;
+        const mediaUrl = jest.fn().mockRejectedValue(new Error("Download failed"));
+        const failedClient = { mediaUrl } as unknown as MatronJournalClient;
         const items: MediaItem[] = [
             { mediaId: "pdf", kind: "pdf", fileKind: "pdf", isImageEvent: false, filename: "report.pdf" },
         ];
@@ -205,15 +204,12 @@ describe("media viewer in the new Chats look", () => {
             ),
         );
         expect(scrim().hasAttribute("data-look")).toBe(skinned);
-        if (skinned) {
-            const empty = scrim().querySelector(".mn_EmptyState");
-            expect(empty?.textContent).toBe("Couldn't show this PDF");
-            expect(empty?.querySelector('svg[data-empty-icon="file"]')).not.toBeNull();
-        } else {
-            expect(scrim().querySelector(".mj_MediaViewer_error")?.textContent).toBe("Invalid PDF");
-            expect(scrim().querySelector(".mj_MediaViewer_retry")).not.toBeNull();
-            expect(scrim().querySelector(".mn_EmptyState")).toBeNull();
-        }
+        const status = scrim().querySelector(skinned ? ".mj_FilesPreview_status_error" : ".mj_MediaViewer_errorGroup");
+        expect(status?.textContent).toContain("Download failed");
+        const retry = status?.querySelector<HTMLButtonElement>("button");
+        expect(retry?.textContent).toBe("Retry");
+        await act(async () => retry!.click());
+        expect(mediaUrl).toHaveBeenCalledTimes(2);
     });
 
     it("styles only under the new look, on the sunken ground", () => {

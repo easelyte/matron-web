@@ -224,7 +224,25 @@ Please see LICENSE files in the repository root for full details.
     display: block;
 }
 
+[data-look="new"] .mn_MediaTile[data-media-recovery] {
+    container-type: size;
+}
+
+[data-look="new"] .mn_MediaTile[data-media-recovery] .mn_MediaMore {
+    inset: 0 auto auto 0;
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+}
+
+@container (height < 132px) and (width < 288px) {
+    [data-look="new"] .mn_MediaTile[data-media-recovery] .mn_MediaActions {
+        display: none;
+    }
+}
+
 [data-look="new"] .mn_MediaRecovery {
+    position: relative;
+    z-index: 1;
     flex: none;
     max-width: 100%;
     padding-inline: var(--matron-space-3);

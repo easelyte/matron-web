@@ -18,7 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * whose account has the most weekly allowance left per remaining day.
  */
 
-export const WAKING = "Waking… (up to 5 min)";
+export const WAKING = "Waking…";
 export const WAKE_FAILED = "Didn't wake";
 
 export function wakeAction(name: string, failed: boolean): string {

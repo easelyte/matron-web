@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, {
     useEffect,
+    useLayoutEffect,
     useRef,
     useState,
     useSyncExternalStore,
@@ -85,8 +86,9 @@ export function DeferredLoadFailure({
 function useModalKeys(onClose: () => void, active = true, frame?: React.RefObject<HTMLElement | null>): void {
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!active) return;
+        const opener = frame && document.activeElement;
         const onKeyDown = (event: KeyboardEvent): void => {
             if (event.key === "Tab") {
                 event.preventDefault();
@@ -101,7 +103,10 @@ function useModalKeys(onClose: () => void, active = true, frame?: React.RefObjec
             }
         };
         document.addEventListener("keydown", onKeyDown);
-        return () => document.removeEventListener("keydown", onKeyDown);
+        return () => {
+            document.removeEventListener("keydown", onKeyDown);
+            if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+        };
     }, [active, frame]);
 }
 
@@ -194,26 +199,7 @@ export const SettingsSheet = deferred<SettingsSheetProps>(
     () => import("./SettingsSheet").then((module) => module.ConnectedSettingsSheet),
     (props, failed, retry) =>
         props.fullscreen ? (
-            <section className="mj_TrackerPane" aria-label="Settings" aria-busy={!failed}>
-                <header className="mj_TrackerPane_top">
-                    <button
-                        className="mj_IconButton mj_TrackerPane_close mj_RetryButton"
-                        type="button"
-                        aria-label="Back to More"
-                        onClick={props.onClose}
-                    >
-                        <ChevronLeftIcon />
-                    </button>
-                    <h1 className="mj_TrackerPane_title">Settings</h1>
-                </header>
-                {failed ? (
-                    <ErrorView retry={retry} />
-                ) : (
-                    <p className="mj_DeferredFailed" role="status">
-                        Loading…
-                    </p>
-                )}
-            </section>
+            <TrackerFrame close={props.onClose} failed={failed} retry={retry} settings />
         ) : (
             <SheetFrame
                 scrimClassName="mj_SettingsScrim"
@@ -543,26 +529,30 @@ export function TrackerFrame({
     close,
     failed,
     retry,
+    settings = false,
 }: {
     close: () => void;
     failed: boolean;
     retry?: () => void;
+    settings?: boolean;
 }): React.ReactElement {
     return (
         <div className="mj_TrackerPane" aria-busy={!failed}>
-            <div className="mj_TrackerPane_top">
+            <header className={settings ? "mj_SettingsFallback_head" : "mj_TrackerPane_top"}>
                 <button
                     type="button"
-                    className="mj_IconButton mj_TrackerPane_close"
-                    aria-label="Close tracker"
+                    className="mj_IconButton mj_TrackerPane_close mj_RetryButton"
+                    aria-label={settings ? "Back to More" : "Close tracker"}
                     onClick={close}
                 >
-                    <CloseIcon />
+                    {settings ? <ChevronLeftIcon /> : <CloseIcon />}
                 </button>
-                <h1 className="mj_TrackerPane_title">Tracker</h1>
+                <h1 className={settings ? "mj_SettingsFallback_title" : "mj_TrackerPane_title"}>
+                    {settings ? "Settings" : "Tracker"}
+                </h1>
                 <ShellHistoryArrows at="tracker" />
-            </div>
-            {failed && retry && <DeferredLoadFailure retry={retry} />}
+            </header>
+            {failed && retry && (settings ? <ErrorView retry={retry} /> : <DeferredLoadFailure retry={retry} />)}
         </div>
     );
 }
@@ -571,44 +561,31 @@ export function TrackerFrame({
  * The sign-in screen's code step. Only two-factor accounts reach it, so it stays out of the first
  * download; the screen starts fetching it when the password is submitted.
  */
+function signInStepFrame(backLabel: string) {
+    return ({ onBack }: { onBack: () => void }, failed: boolean, retry: () => void): React.ReactElement => (
+        <div className="mj_LoginForm mj_TwoFactorStep" aria-busy={!failed}>
+            {failed ? (
+                <DeferredLoadFailure retry={retry} />
+            ) : (
+                <p className="mj_TwoFactorStep_text" role="status">
+                    Loading…
+                </p>
+            )}
+            <button className="mj_TwoFactorStep_back" type="button" onClick={() => onBack()}>
+                {backLabel}
+            </button>
+        </div>
+    );
+}
+
 export const TwoFactorSignIn = deferred<TwoFactorSignInProps>(
     () => import("./TwoFactor").then((module) => module.TwoFactorSignIn),
-    (props, failed, retry) => (
-        <div className="mj_LoginForm mj_TwoFactorStep" aria-busy={!failed}>
-            {failed ? (
-                <DeferredLoadFailure retry={retry} />
-            ) : (
-                <p className="mj_TwoFactorStep_text" role="status">
-                    Loading…
-                </p>
-            )}
-            <button className="mj_TwoFactorStep_back" type="button" onClick={() => props.onBack()}>
-                Back
-            </button>
-        </div>
-    ),
+    signInStepFrame("Back"),
 );
 
-/**
- * The sign-in screen's Forgot password? step. The screen starts fetching it once the server says
- * it sends mail, so it is usually here before the link is pressed.
- */
 export const ForgotPasswordForm = deferred<ForgotPasswordFormProps>(
     () => import("./PasswordReset").then((module) => module.ForgotPasswordForm),
-    (props, failed, retry) => (
-        <div className="mj_LoginForm mj_TwoFactorStep" aria-busy={!failed}>
-            {failed ? (
-                <DeferredLoadFailure retry={retry} />
-            ) : (
-                <p className="mj_TwoFactorStep_text" role="status">
-                    Loading…
-                </p>
-            )}
-            <button className="mj_TwoFactorStep_back" type="button" onClick={() => props.onBack()}>
-                Back to sign in
-            </button>
-        </div>
-    ),
+    signInStepFrame("Back to sign in"),
 );
 
 /**

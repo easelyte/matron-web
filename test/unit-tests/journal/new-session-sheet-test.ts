@@ -450,7 +450,7 @@ describe("NewSessionSheet", () => {
             rendered = await render(React.createElement(NewSessionSheet, { client, onClose: jest.fn() }));
             await act(async () => wakeButton(rendered!.container, "Box B")!.click());
 
-            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking… (up to 5 min)");
+            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking…");
             expect(wakeButton(rendered.container, "Box B")).toBeNull();
             expect(probe).toHaveBeenCalledTimes(1);
 
@@ -483,12 +483,12 @@ describe("NewSessionSheet", () => {
             await act(async () => wakeButton(rendered!.container, "Box C")!.click());
 
             expect(probe.mock.calls.map(([id]) => id)).toEqual([ASLEEP_B.device_id, ASLEEP_C.device_id]);
-            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking… (up to 5 min)");
-            expect(row(rendered.container, "Box C").textContent).toBe("Box CWaking… (up to 5 min)");
+            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking…");
+            expect(row(rendered.container, "Box C").textContent).toBe("Box CWaking…");
 
             await act(async () => answers.get(ASLEEP_C.device_id)!.resolve("up"));
 
-            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking… (up to 5 min)");
+            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking…");
             expect(row(rendered.container, "Box C").textContent).toBe("Box CConnected");
         });
 
@@ -509,7 +509,11 @@ describe("NewSessionSheet", () => {
             expect(row(rendered.container, "Box B").textContent).toBe("Box BDidn't wakeTry again");
 
             probe.mockResolvedValue("up");
-            await act(async () => wakeButton(rendered!.container, "Box B")!.click());
+            await act(async () =>
+                rendered!.container
+                    .querySelector<HTMLButtonElement>('button[aria-label="Try again to wake Box B"]')!
+                    .click(),
+            );
             expect(row(rendered.container, "Box B").textContent).toBe("Box BConnected");
         });
 

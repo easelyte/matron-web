@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 // The media viewer's overlay (see ./media-viewer for the decision table and the shared model).
 // Its own chunk: it loads the first time a viewer opens.
+import { useRenderableObjectUrl } from "./media-playback";
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ChatsLookContext, useChatsLookOn } from "./chats-look";
@@ -41,7 +42,6 @@ import {
     type MediaUrlSource,
     mediaTypeLabel,
     useObjectUrl,
-    useRenderableObjectUrl,
 } from "./media-viewer";
 import "./media-viewer-panel.pcss";
 
