@@ -7421,7 +7421,7 @@ export class MatronJournalClient {
         return this.timelineApi().mission(id);
     }
 
-    private timelineApi(): JournalApi {
+    public timelineApi(): JournalApi {
         const api = this.api;
         if (!api) throw new Error("Not signed in.");
         return api;

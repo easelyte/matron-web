@@ -1265,6 +1265,7 @@ function ItemThread({
     passkeyRefusedItems,
     passkeyBusy = false,
     session: givenSession,
+    shared,
 }: {
     item: TrackerItem;
     comments: TrackerComment[];
@@ -1288,6 +1289,9 @@ function ItemThread({
     passkeyRefusedItems?: ReadonlySet<string>;
     /** A passkey step is running (the browser's prompt is up). */
     passkeyBusy?: boolean;
+    /** Another person's item (new/projects/SharedItemPage.tsx): read only, unless its share lets the
+     *  user comment, close and reopen. `client` here is a stand-in; `shared.client` is the app's. */
+    shared?: { client: MatronJournalClient; write: boolean };
 }): React.ReactElement {
     const snapshot = client.getSnapshot();
     const session = givenSession ?? snapshot.session;
@@ -1452,7 +1456,7 @@ function ItemThread({
         setReplyFailure(null);
     };
     const addFiles = (files: File[]): void => {
-        if (files.length === 0 || queueEditRef.current) return;
+        if (files.length === 0 || queueEditRef.current || shared) return;
         setStaged((current) => [...current, ...files.map(stageFile)]);
         setReplyFailure(null);
     };
@@ -1511,7 +1515,7 @@ function ItemThread({
 
     const selectedConvoId = snapshot.selectedConversationId;
     const variant = useDetailVariant();
-    const secretRequest = variant === "new" && isSecretRequest(item);
+    const secretRequest = variant === "new" && !shared && isSecretRequest(item);
     const [activeSecret, setActiveSecret] = useState<{
         itemId: string;
         href: string;
@@ -1606,7 +1610,9 @@ function ItemThread({
     // honest ones, and dismissing it would hide an ask that stays open on the journal. The journal
     // closes the item itself once the ask is decided. One whose outcome is in has nothing to hide.
     const awaitingConsent = isConsentItem(item) && !spawnRows?.outcome;
-    const resolutions = item.state === "open" && !awaitingConsent ? availableResolutions(item, hasUserReply) : [];
+    const mayWrite = !shared || shared.write;
+    const resolutions =
+        mayWrite && item.state === "open" && !awaitingConsent ? availableResolutions(item, hasUserReply) : [];
     const agents = snapshot.agents;
     const originLabel = useMemo(() => itemOriginLabel(item, conversations, agents), [item, conversations, agents]);
     const sharedComposer = variant === "new" && !inPreview;
@@ -1657,7 +1663,7 @@ function ItemThread({
         };
     }, [client, item.num, pendingWithdrawals, queueFeed.live]);
     const drop = useFileDrop(
-        variant === "new" && !loading && !busy && !askOnly && !showSecret && !queueEdit,
+        variant === "new" && !shared && !loading && !busy && !askOnly && !showSecret && !queueEdit,
         addFiles,
         item.id,
     );
@@ -2075,8 +2081,9 @@ function ItemThread({
         setHeldVoice((current) => current.filter((entry) => entry !== held));
     };
     const voice = useVoiceRecorder({
-        contextKey: String(item.num),
-        client,
+        // Another person's #12 is not the user's own, which may have a note going.
+        contextKey: shared ? undefined : String(item.num),
+        client: shared?.client ?? client,
         onRecorded: (blob) => void sendVoiceNote(blob),
         kind: "item",
         bars: sharedComposer,
@@ -2179,7 +2186,7 @@ function ItemThread({
         !!spawnRequestId &&
         item.step_up !== true &&
         (spawnRows === undefined || (!!spawnRows.request && isAnswerableAgentSpawn(spawnRows.request.payload)));
-    const offeredActions = cardAnswers || secretLink ? [] : offeredItemActions(item);
+    const offeredActions = cardAnswers || secretLink || shared ? [] : offeredItemActions(item);
     const [sendingAction, setSendingAction] = useState<string | null>(null);
     const [actionFailure, setActionFailure] = useState<{ text: string; settled?: boolean }>();
     const chosenAction =
@@ -2300,10 +2307,10 @@ function ItemThread({
 
     // A consent card closes when its request is decided and the journal refuses to reopen it (409),
     // so a closed one offers no Reopen.
-    const canReopen = item.state === "closed" && !isConsentItem(item);
+    const canReopen = mayWrite && item.state === "closed" && !isConsentItem(item);
     // Even an item with no close/reopen action can toggle the route-elsewhere routing label, but a
     // spawn consent card is answered in place and routing it elsewhere makes no sense.
-    const canRoute = !isConsentItem(item);
+    const canRoute = !shared && !isConsentItem(item);
     const showMenu = canRoute || canReopen || resolutions.length > 0;
     const canMove = variant === "new" && canRoute;
     const openMove = async (): Promise<void> => {
@@ -2514,7 +2521,13 @@ function ItemThread({
             rows={1}
             enterKeyHint={variant === "new" ? replyEnterKeyHint : undefined}
             placeholder={
-                awaitingApproval ? "Tap to decide…" : variant === "new" ? "Reply to " + replyTarget + "…" : "Reply…"
+                awaitingApproval
+                    ? "Tap to decide…"
+                    : shared
+                      ? "Write a comment…"
+                      : variant === "new"
+                        ? "Reply to " + replyTarget + "…"
+                        : "Reply…"
             }
             value={reply}
             disabled={busy}
@@ -2616,18 +2629,24 @@ function ItemThread({
                 )
             ) : (
                 <div className={sharedComposer ? "mj_ComposerRow" : "mj_TrackerComposer_row"}>
-                    <ComposerAttach
-                        className="mj_TrackerComposer_attach"
-                        inputClassName="mj_TrackerComposer_file"
-                        label="Attach photos or files"
-                        disabled={busy || !!queueEdit}
-                        phoneMenu={sharedComposer}
-                        contextKey={item.num}
-                        glyph={
-                            inPreview ? <PrototypeIcon name="clip" /> : variant === "new" ? <AttachGlyph /> : undefined
-                        }
-                        onFiles={addFiles}
-                    />
+                    {shared ? null : (
+                        <ComposerAttach
+                            className="mj_TrackerComposer_attach"
+                            inputClassName="mj_TrackerComposer_file"
+                            label="Attach photos or files"
+                            disabled={busy || !!queueEdit}
+                            phoneMenu={sharedComposer}
+                            contextKey={item.num}
+                            glyph={
+                                inPreview ? (
+                                    <PrototypeIcon name="clip" />
+                                ) : variant === "new" ? (
+                                    <AttachGlyph />
+                                ) : undefined
+                            }
+                            onFiles={addFiles}
+                        />
+                    )}
                     {sharedComposer ? (
                         <div className="mj_ComposerField">
                             <div className="mj_ComposerInput">{replyInput}</div>
@@ -2635,15 +2654,21 @@ function ItemThread({
                     ) : (
                         replyInput
                     )}
-                    <VoiceMicButton
-                        recorder={voice}
-                        className="mj_ComposerControl mj_ComposerMic mj_TrackerComposer_mic"
-                        label="Record a voice reply"
-                        disabled={!!queueEdit}
-                        icon={
-                            sharedComposer ? <MicGlyph /> : variant === "new" ? <PrototypeIcon name="mic" /> : undefined
-                        }
-                    />
+                    {shared ? null : (
+                        <VoiceMicButton
+                            recorder={voice}
+                            className="mj_ComposerControl mj_ComposerMic mj_TrackerComposer_mic"
+                            label="Record a voice reply"
+                            disabled={!!queueEdit}
+                            icon={
+                                sharedComposer ? (
+                                    <MicGlyph />
+                                ) : variant === "new" ? (
+                                    <PrototypeIcon name="mic" />
+                                ) : undefined
+                            }
+                        />
+                    )}
                     <button
                         type="button"
                         className={
@@ -3188,7 +3213,7 @@ function ItemThread({
                         <p>{`For questions only. The secret goes in the ${secretUrl ? "secure sheet" : "browser form"}.`}</p>
                     </div>
                 )}
-                {askOnly ? null : sharedComposer ? (
+                {askOnly || !mayWrite ? null : sharedComposer ? (
                     <>
                         <WorkingIndicator label={working} floating />
                         <div className="mj_Composer_wrapper" data-look="new">

@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
 import { PeopleChatQuote } from "../people-chat-quotes";
 import React, { useEffect, useMemo, useState } from "react";
 
+import { isMediaExpiredError } from "../api";
 import { deferred } from "../lazy";
 import type { MatronJournalClient } from "../client";
 import { MarkdownBody } from "../markdown";
@@ -221,7 +222,7 @@ function AttachmentNameChip({
                     state === "loading"
                         ? "Preparing download…"
                         : state === "failed"
-                          ? "Couldn't download, try again"
+                          ? "Couldn't download. Retry"
                           : humanizeSize(attachment.size),
                 )}
             </button>
@@ -245,8 +246,15 @@ export function saveBlobUrl(url: string, filename: string): void {
     link.remove();
 }
 
-function useBlobUrl(client: MatronJournalClient, blobRef: string): { url?: string; failed: boolean } {
-    const [state, setState] = useState<{ ref: string; url?: string; failed: boolean }>({ ref: blobRef, failed: false });
+interface BlobUrl {
+    url?: string;
+    failed: boolean;
+    /** The file is gone, or no longer the user's to read: trying again changes nothing. */
+    gone?: boolean;
+}
+
+function useBlobUrl(client: MatronJournalClient, blobRef: string, attempt: number): BlobUrl {
+    const [state, setState] = useState<BlobUrl & { ref: string }>({ ref: blobRef, failed: false });
     useEffect(() => {
         let live = true;
         setState({ ref: blobRef, failed: false });
@@ -254,14 +262,14 @@ function useBlobUrl(client: MatronJournalClient, blobRef: string): { url?: strin
             (url) => {
                 if (live) setState({ ref: blobRef, url, failed: false });
             },
-            () => {
-                if (live) setState({ ref: blobRef, failed: true });
+            (error: unknown) => {
+                if (live) setState({ ref: blobRef, failed: true, gone: isMediaExpiredError(error) });
             },
         );
         return () => {
             live = false;
         };
-    }, [client, blobRef]);
+    }, [client, blobRef, attempt]);
     // Never show a previous blob's URL for a new ref while it loads.
     return state.ref === blobRef ? state : { failed: false };
 }
@@ -316,7 +324,8 @@ export function TrackerImage({
     caption?: string;
     variant: "inline" | "thumb";
 }): React.ReactElement {
-    const { url, failed } = useBlobUrl(client, attachment.blob_ref);
+    const [attempt, setAttempt] = useState(0);
+    const { url, failed, gone } = useBlobUrl(client, attachment.blob_ref, attempt);
     const viewer = useMediaViewer();
     const detailVariant = useDetailVariant();
     const [broken, setBroken] = useState(false);
@@ -326,7 +335,18 @@ export function TrackerImage({
         return (
             <span className="mj_TrackerImage_failed" role="note">
                 <AttachmentChip client={client} attachment={attachment} />
-                <span className="mj_TrackerImage_failedText">Image failed to load</span>
+                <span className="mj_TrackerImage_failedText">
+                    {gone ? "Image not available any more" : "Image failed to load"}
+                </span>
+                {failed && !gone ? (
+                    <button
+                        type="button"
+                        className="mj_TrackerTextButton"
+                        onClick={() => setAttempt((count) => count + 1)}
+                    >
+                        Retry
+                    </button>
+                ) : null}
             </span>
         );
     }

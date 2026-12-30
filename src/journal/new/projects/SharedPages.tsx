@@ -10,12 +10,15 @@ Please see LICENSE files in the repository root for full details.
  * the project page's Missions drill-down, listing only the missions shared with the user (each
  * with its Editor or Viewer tag, the closed ones under Done). A mission opens on the mission page
  * in shared mode: read through its `ms_…` id, with the owner and the access in a "Shared with you"
- * card, and none of the owner's actions (close, move, copy link).
+ * card, and none of the owner's actions (close, move, copy link). Its items open in
+ * SharedItemPage.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, type ComponentProps } from "react";
 
+import { isTrackerNotFound } from "../../api";
 import type { MatronJournalClient } from "../../client";
+import { deferred } from "../../lazy";
 import { oneLine } from "../../tracker/format";
 import type { MissionDetail, SharedMission } from "../../types";
 import { MissionScreen } from "../mission/MissionScreen";
@@ -23,7 +26,23 @@ import { Card } from "../page/parts";
 import { ErrorView } from "../../error-view";
 import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
 import { finishedAgo } from "./model";
+import { SharedGone, SharedItemFrame, SharedItemLoading } from "./SharedItemFrame";
 import { accessLabel, accessOf, personName, sharedActivity, type SharedProjectGroup } from "./shared";
+
+/** Fetched with the first item opened. */
+const SharedItemPage = deferred<ComponentProps<typeof import("./SharedItemPage").SharedItemPage>>(
+    () => import("./SharedItemPage").then((module) => module.SharedItemPage),
+    ({ onBack }, failed) => (
+        <SharedItemFrame onBack={onBack}>
+            {failed ? (
+                <ErrorView retry={() => void SharedItemPage.preload().catch(() => undefined)} />
+            ) : (
+                <SharedItemLoading />
+            )}
+        </SharedItemFrame>
+    ),
+    false,
+);
 
 export function SharedProjectPage({
     group,
@@ -94,38 +113,67 @@ function asShared(detail: MissionDetail): MissionDetail {
 export function SharedMissionPage({
     client,
     mission,
+    itemId,
+    ended,
     now,
+    onItem,
     onBack,
     onOpenProject,
 }: {
     client: MatronJournalClient;
     mission: SharedMission;
+    /** The item open on the mission, if one is. */
+    itemId?: string;
+    /** The mission has left the user's shares: only an item that was open still says so. */
+    ended?: boolean;
     now: number;
-    onBack: () => void;
+    onItem: (id: string | undefined) => void;
+    /** `gone`: the share turned out to have ended. */
+    onBack: (gone?: boolean) => void;
     onOpenProject?: () => void;
 }): React.ReactElement {
-    const [detail, setDetail] = useState<MissionDetail | "error" | undefined>(undefined);
+    const [detail, setDetail] = useState<MissionDetail | "error" | "gone" | undefined>(undefined);
     const [attempt, setAttempt] = useState(0);
-    // The list refreshes its rows; the detail is read once per mission (or per retry), with the
-    // newest row the list has at the time it lands.
+    // The list refreshes its rows; the detail is read once per mission (or per retry, or on the way
+    // back from an item), with the newest row the list has at the time it lands.
     const latest = useRef(mission);
     latest.current = mission;
     const missionId = mission.id;
+    const reading = itemId === undefined;
     useEffect(() => {
+        if (!reading) return;
         let live = true;
-        setDetail(undefined);
+        // What is already shown of this mission stays while it is read again, and if that fails.
+        const kept = (now: typeof detail): MissionDetail | undefined =>
+            typeof now === "object" && now.mission.id === missionId ? now : undefined;
+        setDetail(kept);
         client.fetchSharedMission(missionId).then(
             (out) => live && setDetail(asShared({ ...out, mission: { ...latest.current, ...out.mission } })),
-            () => live && setDetail("error"),
+            (error: unknown) =>
+                live && setDetail((now) => (isTrackerNotFound(error) ? "gone" : (kept(now) ?? "error"))),
         );
         return () => {
             live = false;
         };
-    }, [client, missionId, attempt]);
+    }, [client, missionId, attempt, reading]);
     // Until it loads (or when it cannot), the row's own fields stand in.
     const shown: MissionDetail =
-        detail && detail !== "error" ? detail : { mission, milestones: [], items: [], conversations: [] };
+        typeof detail === "object" ? detail : { mission, milestones: [], items: [], conversations: [] };
     const project = mission.owner_project;
+    if (itemId !== undefined)
+        return (
+            <SharedItemPage
+                key={itemId}
+                client={client}
+                mission={mission}
+                itemId={itemId}
+                items={shown.items}
+                ended={ended}
+                onOpenItem={onItem}
+                onBack={() => onItem(undefined)}
+            />
+        );
+    if (detail === "gone") return <SharedGone owner={personName(mission)} onBack={() => onBack(true)} />;
     return (
         <>
             <MissionScreen
@@ -133,10 +181,10 @@ export function SharedMissionPage({
                 detail={shown}
                 project={project ? { num: project.num, title: project.title } : null}
                 now={now}
-                onBack={onBack}
+                onBack={() => onBack()}
                 onOpenProject={onOpenProject ? () => onOpenProject() : undefined}
-                // A shared mission's items, chats and milestones live in the owner's log, not this one.
-                onOpenItem={() => undefined}
+                onOpenItem={(num) => onItem(shown.items.find((item) => item.num === num)?.id)}
+                // A shared mission's chats and milestones live in the owner's log, not this one.
                 onOpenConversation={() => undefined}
                 onJump={() => undefined}
                 sharedAccess={

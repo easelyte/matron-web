@@ -990,3 +990,39 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxAllMoved {
     line-height: var(--matron-line-meta);
 }
+
+/* ---------- An item on a shared mission (SharedItemPage.tsx) ---------- */
+
+[data-look="new"] .mn_SharedItem {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+/* "‹ Mission" is a way back, not a second title. */
+[data-look="new"] .mn_SharedItem .mj_TrackerBack_text {
+    font-size: var(--matron-type-body);
+}
+
+/* On a phone every control takes a 44 tap: the ones that may grow do, the rest reach past their edges. */
+@media (max-width: 599px) {
+    [data-look="new"] :is(.mn_SharedItem, .mn_SharedGone) :is(.mj_TrackerTextButton, .mj_TrackerMenu_item) {
+        min-width: var(--matron-height-glass);
+        min-height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_SharedItem :is(.mj_TrackerFields_link, .mj_TrackerComment_copy, .mj_ComposerSend) {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_SharedItem :is(.mj_TrackerFields_link, .mj_TrackerComment_copy, .mj_ComposerSend)::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: var(--matron-height-glass);
+        translate: -50% -50%;
+    }
+}

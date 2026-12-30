@@ -32,7 +32,10 @@ import { SharedMissionPage, SharedProjectPage } from "./SharedPages";
 import { personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
 
 /** A shared page open in place of the main pane: an owner's project, or a mission. */
-export type SharedOpen = { kind: "project"; key: string } | { kind: "mission"; id: string; from: string | null };
+export type SharedOpen =
+    | { kind: "project"; key: string }
+    /** `item`: the item open on it, by its `it_…` id. */
+    | { kind: "mission"; id: string; from: string | null; item?: string };
 
 type ListPage = { total: number; rows: TimelineListRow[] };
 
@@ -61,6 +64,8 @@ class ProjectsCache {
     shared: Loaded<SharedMission[]> = undefined;
     sharedView: SharedView = { tab: "owner", person: null };
     sharedOpen: SharedOpen | null = null;
+    /** The open mission's row as last listed, for an item still open when its share ends. */
+    lastShared: SharedMission | undefined;
     /** The week page last shown, where the shares come back to from a list page. */
     lastWeek: string | null = null;
     private fetchedAt = new Map<string, number>();
@@ -183,8 +188,8 @@ class ProjectsCache {
             "shared",
             () => this.client.fetchSharedMissions(),
             (out) => {
-                this.shared = out;
                 this.dropRevoked(out);
+                this.shared = out;
             },
             () => {
                 if (!Array.isArray(this.shared)) this.shared = "error";
@@ -193,15 +198,18 @@ class ProjectsCache {
 
     /**
      * A share revoked (or its owner gone) takes its open page with it, for good: sharing it again
-     * later does not reopen it. A person filter with nothing left goes back to everyone.
+     * later does not reopen it. An open item stays, to say so (SharedItemPage). A person filter with
+     * nothing left goes back to everyone.
      */
     private dropRevoked(rows: SharedMission[]): void {
         const open = this.sharedOpen;
         if (
             (open?.kind === "project" && !sharedProjects(rows).has(open.key)) ||
-            (open?.kind === "mission" && !rows.some((row) => row.id === open.id))
+            (open?.kind === "mission" && !open.item && !rows.some((row) => row.id === open.id))
         ) {
             this.sharedOpen = null;
+        } else if (open?.kind === "mission" && Array.isArray(this.shared)) {
+            this.lastShared = this.shared.find((row) => row.id === open.id) ?? this.lastShared;
         }
         const person = this.sharedView.person;
         if (person && person !== EVERYONE && !rows.some((row) => personKey(row) === person)) {
@@ -430,7 +438,8 @@ export function ProjectsMount({
             );
         }
     } else if (open?.kind === "mission") {
-        const mission = sharedRows.find((row) => row.id === open.id);
+        const listed = sharedRows.find((row) => row.id === open.id);
+        const mission = listed ?? (open.item && cache.lastShared?.id === open.id ? cache.lastShared : undefined);
         if (mission) {
             sharedSelected = personKey(mission);
             const project = mission.owner_project ? projectKey(personKey(mission), mission.owner_project.id) : null;
@@ -438,8 +447,14 @@ export function ProjectsMount({
                 <SharedMissionPage
                     client={client}
                     mission={mission}
+                    itemId={open.item}
+                    ended={!listed}
                     now={now}
-                    onBack={() => cache.openShared(open.from ? { kind: "project", key: open.from } : null)}
+                    onItem={(item) => cache.openShared(listed || item ? { ...open, item } : null)}
+                    onBack={(gone) => {
+                        cache.openShared(open.from ? { kind: "project", key: open.from } : null);
+                        if (gone) void cache.loadShared();
+                    }}
                     onOpenProject={project ? () => cache.openShared({ kind: "project", key: project }) : undefined}
                 />
             );
