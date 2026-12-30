@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 
 import { COORDINATOR_REQUEST_PAGE, type CoordinatorRequestSummary } from "../../api";
 import type { MatronJournalClient } from "../../client";
-import { dateTimeFormat } from "../../date-format";
+import { dateTimeFormat, formatClockTime } from "../../date-format";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ConversationsIcon, RefreshIcon } from "../../icons";
 import { MarkdownBody, RichTextContext } from "../../markdown";
 import "./your-requests.pcss";
@@ -38,7 +38,7 @@ function RequestTime({ ts, format }: { ts: number; format: "relative" | "request
         format === "request"
             ? full
             : format === "answer"
-              ? dateTimeFormat(undefined, { ...clock, hourCycle: "h23" }).format(ts)
+              ? formatClockTime(ts)
               : Math.abs(minutes) < 60
                 ? relativeTime.format(minutes, "minute")
                 : Math.abs(hours) < 24

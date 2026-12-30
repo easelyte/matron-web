@@ -2651,6 +2651,56 @@ function mountChats(): void {
                           : []),
                   ];
     }
+    if (params.has("chatFix")) {
+        const sample = params.get("chatFix");
+        const ts = Date.parse("2026-06-10T13:27:00Z");
+        const item = { ...chatsDemoItems()[0], title: "Review the release notes", awaiting: "user" as const };
+        const comment = {
+            id: "sample-comment",
+            item_id: item.id,
+            author: "agent" as const,
+            device_id: 1,
+            kind: "comment" as const,
+            body: "The updated release notes are ready for review.",
+            created_at: ts,
+            attachments: [],
+        };
+        client.readItem = async () => ({ item, comments: [comment] });
+        const event = (seq: number, type: string, payload: JournalEvent["payload"], sender = "agent:alice") => ({
+            seq,
+            ts: ts + seq * 1000,
+            convo_id: selected,
+            sender,
+            type,
+            payload,
+        });
+        const marker = {
+            num: item.num,
+            item_id: item.id,
+            title: item.title,
+            kind: item.kind,
+            awaiting: item.awaiting,
+            by: "agent",
+        };
+        state.coordinatorConvoId = selected;
+        state.conversations = state.conversations.map((conversation) =>
+            conversation.id === selected
+                ? { ...conversation, title: "Coordinator", session_state: "idle" }
+                : conversation,
+        );
+        state.events =
+            sample === "cards" || sample === "body"
+                ? [
+                      event(1, "item", { ...marker, action: "reopened" }),
+                      ...(sample === "cards" ? [event(2, "item", { ...marker, action: "commented", comment })] : []),
+                  ]
+                : [
+                      event(1, "text", { body: "Can you check the notes?", from: "user" }, "user:" + SESSION.username),
+                      event(2, "text", { body: "I checked the release notes.", from: "assistant" }),
+                      event(3, "text", { body: "The examples are ready to review.", from: "assistant" }),
+                      event(4, "memory", { action: "saved", name: "Release review summary" }),
+                  ];
+    }
     if (params.has("itemLinkAny")) {
         state.events = [
             {

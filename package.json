@@ -57,6 +57,7 @@
         "design:docs": "node scripts/design/docs.mjs",
         "design:toasts": "node scripts/design/toasts.mjs",
         "design:chat-surfaces": "node scripts/design/chat-surfaces.mjs",
+        "design:chat-shadows": "node scripts/design/chat-shadows.mjs",
         "design:chat-find": "node scripts/design/chat-find.mjs",
         "design:chat-message-menu": "node scripts/design/chat-message-menu.mjs",
         "design:chat-sent": "node scripts/design/chat-sent.mjs",
