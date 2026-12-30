@@ -550,6 +550,11 @@ export function TrackerFrame({
                 </h1>
                 <ShellHistoryArrows at="tracker" />
             </header>
+            {settings && !failed && (
+                <p className="mj_TrackerEmpty" role="status" aria-label="Settings" aria-busy="true">
+                    Loading…
+                </p>
+            )}
             {failed &&
                 retry &&
                 (settings ? <ErrorView compact retry={retry} /> : <DeferredLoadFailure retry={retry} />)}

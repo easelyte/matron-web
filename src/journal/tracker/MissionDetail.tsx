@@ -47,6 +47,7 @@ import { MoveToProjectSheet, moveTargets } from "./ProjectFiling";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 import { MissionLoadError } from "./MissionLoadError";
 
+// The released app never shows this page (TrackerPane), so it leaves its styles out too.
 if (process.env.MATRON_FIXTURES !== "false") require("./mission-detail.pcss");
 
 function MilestoneRow({

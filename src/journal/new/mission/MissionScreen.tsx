@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  * chats, files, decisions and About. The board keeps its closed items across tab changes.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
     ChecklistIcon,
@@ -76,9 +76,11 @@ export interface MissionScreenProps {
     project?: Pick<Project, "num" | "title"> | null;
     now: number;
     initialTab?: MissionTab;
+    onTab?: (tab: MissionTab) => void;
+    returnToItem?: number;
     onBack: () => void;
     onOpenProject?: (num: number) => void;
-    onOpenItem: (num: number) => void;
+    onOpenItem: (num: number, closedId?: string) => void;
     onOpenConversation: (id: string) => void;
     /** A milestone opens its conversation where it was posted. */
     onJump: (milestone: Milestone) => void;
@@ -93,6 +95,7 @@ export interface MissionScreenProps {
     onCopyLink?: () => void;
     /** The board's Done column, a page at a time. */
     loadClosedItems?: (cursor: string | null) => Promise<ClosedItemsPage>;
+    sharedDone?: ClosedItems;
     /** The brief's Waiting card: each waiting item's answers once read, and the ones being sent. */
     asks?: ReadonlyMap<number, WaitingAsk>;
     answering?: ReadonlySet<number>;
@@ -276,7 +279,7 @@ function Board({
 }: {
     detail: MissionDetail;
     now: number;
-    onOpenItem: (num: number) => void;
+    onOpenItem: (num: number, closedId?: string) => void;
     done: TrackerItem[] | null;
     cursor: string | null;
     loading: boolean;
@@ -308,7 +311,12 @@ function Board({
                 ? column(
                       "Done",
                       (done ?? []).map((item) => (
-                          <MiniRow key={item.id} item={item} status={closedStatusLabel(item)} onOpen={onOpenItem} />
+                          <MiniRow
+                              key={item.id}
+                              item={item}
+                              status={closedStatusLabel(item)}
+                              onOpen={(num) => onOpenItem(num, item.id)}
+                          />
                       )),
                       done !== null && done.length === 0 && !cursor,
                       <>
@@ -332,11 +340,103 @@ function Board({
     );
 }
 
+type ClosedItems = {
+    done: TrackerItem[] | null;
+    cursor: string | null;
+    loading: boolean;
+    failed: boolean;
+    load: (cursor: string | null) => Promise<void>;
+};
+
+export function useClosedItems(
+    readPage: MissionScreenProps["loadClosedItems"],
+    active: boolean,
+    openKey?: string,
+    refreshKey = 0,
+): ClosedItems {
+    const [done, setDone] = useState<TrackerItem[] | null>(null);
+    const [cursor, setCursor] = useState<string | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const generation = useRef(0);
+    const pages = useRef(0);
+    const seenRefresh = useRef(refreshKey);
+    const loadingRef = useRef(false);
+
+    const load = async (from: string | null, count = 1): Promise<boolean> => {
+        if (!readPage || loadingRef.current) return false;
+        loadingRef.current = true;
+        const started = generation.current;
+        setLoading(true);
+        setFailed(false);
+        try {
+            let page = await readPage(from);
+            const items = [...page.items];
+            let loaded = 1;
+            // Replay the loaded pages with fresh cursors when an item changes columns.
+            while (loaded < count && page.cursor && generation.current === started) {
+                page = await readPage(page.cursor);
+                items.push(...page.items);
+                loaded++;
+            }
+            if (generation.current !== started) return false;
+            setDone((current) => [
+                ...new Map([...(from ? (current ?? []) : []), ...items].map((item) => [item.id, item])).values(),
+            ]);
+            setCursor(page.cursor);
+            pages.current = (from ? pages.current : 0) + loaded;
+            return true;
+        } catch {
+            if (generation.current === started) setFailed(true);
+            return false;
+        } finally {
+            loadingRef.current = false;
+            setLoading(false);
+        }
+    };
+    const refresh = async (): Promise<void> => {
+        const version = refreshKey;
+        if (pages.current === 0 || (await load(null, pages.current))) seenRefresh.current = version;
+    };
+    useEffect(() => {
+        if (!active || failed || loading) return;
+        if (seenRefresh.current !== refreshKey && pages.current > 0) void refresh();
+        else if (done === null) {
+            seenRefresh.current = refreshKey;
+            void load(null);
+        }
+    }, [active, done, failed, loading, readPage, refreshKey]);
+
+    const seenOpenKey = useRef(openKey);
+    useEffect(() => {
+        if (seenOpenKey.current === openKey) return;
+        seenOpenKey.current = openKey;
+        generation.current++;
+        pages.current = 0;
+        setDone(null);
+        setCursor(null);
+        setFailed(false);
+    }, [openKey]);
+
+    return {
+        done,
+        cursor,
+        loading,
+        failed,
+        load: async (from) => {
+            if (seenRefresh.current !== refreshKey && pages.current > 0) await refresh();
+            else await load(from);
+        },
+    };
+}
+
 export function MissionScreen({
     detail,
     project,
     now,
     initialTab = "overview",
+    onTab,
+    returnToItem,
     onBack,
     onOpenProject,
     onOpenItem,
@@ -349,6 +449,7 @@ export function MissionScreen({
     onClose,
     onCopyLink,
     loadClosedItems,
+    sharedDone,
     sharedWith,
     sharedAccess,
     asks,
@@ -360,6 +461,11 @@ export function MissionScreen({
 }: MissionScreenProps): React.ReactElement {
     const { mission } = detail;
     const [tab, setTab] = useState<MissionTab>(initialTab);
+    const selectTab = (next: MissionTab): void => {
+        setTab(next);
+        onTab?.(next);
+    };
+    const host = useRef<HTMLDivElement>(null);
     const [sheet, setSheet] = useState<"close" | "move" | "facts" | null>(null);
     const [panel, setPanel] = useState<FootPanel | null>(null);
     const [fileCount, setFileCount] = useState<number | null>();
@@ -367,54 +473,16 @@ export function MissionScreen({
     const timeline = useRef<HTMLElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
 
-    const [done, setDone] = useState<TrackerItem[] | null>(null);
-    const [cursor, setCursor] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [failed, setFailed] = useState(false);
-    const loadingRef = useRef(false);
-
-    // Bumped when the brief drops its closed items to read them again: a read already in flight
-    // then lands on nothing, and the effect below starts the fresh one once it settles.
-    const generation = useRef(0);
-    const load = async (from: string | null): Promise<void> => {
-        if (!loadClosedItems || loadingRef.current) return;
-        loadingRef.current = true;
-        const started = generation.current;
-        setLoading(true);
-        setFailed(false);
-        try {
-            const page = await loadClosedItems(from);
-            if (generation.current !== started) return;
-            setDone((current) => [
-                ...new Map([...(from ? (current ?? []) : []), ...page.items].map((item) => [item.id, item])).values(),
-            ]);
-            setCursor(page.cursor);
-        } catch {
-            if (generation.current === started) setFailed(true);
-        } finally {
-            loadingRef.current = false;
-            setLoading(false);
-        }
-    };
-
-    // MissionMount keys the screen by mission id; keep the scan across tab changes. The brief's
-    // timeline shows the closed decisions, so it reads the first page on open.
-    useEffect(() => {
-        if (done === null && !failed && !loading) void load(null);
-    }, [done, failed, loading, loadClosedItems]);
-    // An item that closes or reopens leaves or joins the open list, and any item change touches
-    // the mission: the brief reads its closed decisions again, so the timeline does not keep a
-    // stale snapshot.
     const openKey = `${mission.updated_at}|${detail.items.map((item) => `${item.id}:${item.state}`).join(",")}`;
-    const seenOpenKey = useRef(openKey);
-    useEffect(() => {
-        if (seenOpenKey.current === openKey) return;
-        seenOpenKey.current = openKey;
-        generation.current += 1;
-        setDone(null);
-        setCursor(null);
-        setFailed(false);
-    }, [openKey]);
+    const localDone = useClosedItems(loadClosedItems, !sharedAccess || tab === "board", openKey);
+    const { done, cursor, loading, failed, load } = sharedDone ?? localDone;
+    useLayoutEffect(() => {
+        if (returnToItem === undefined || !host.current) return;
+        const heading = host.current.querySelector<HTMLElement>("h1");
+        if (document.activeElement !== document.body && document.activeElement !== heading) return;
+        const row = host.current.querySelector<HTMLElement>(`[data-mission-item="${returnToItem}"]`);
+        (row ?? heading)?.focus({ preventScroll: true });
+    }, [returnToItem, detail.items, done]);
 
     const closed = mission.state === "closed";
     const handedTo = closed ? mission.handed_over?.to?.trim() || null : null;
@@ -469,17 +537,19 @@ export function MissionScreen({
         </>
     );
 
-    const closedRead = loadClosedItems
-        ? {
-              more: !!cursor,
-              loading,
-              failed,
-              onMore: () => void load(failed && done === null ? null : cursor),
-          }
-        : undefined;
+    const closedRead =
+        loadClosedItems && !sharedAccess
+            ? {
+                  more: !!cursor,
+                  loading,
+                  failed,
+                  onMore: () => void load(failed && done === null ? null : cursor),
+              }
+            : undefined;
     // The footer's counts: what the page holds. The decisions count waits for every closed page.
     const openDecisions = detail.items.filter((item) => item.kind === "decision" && item.state === "open");
-    const decisionCount = done !== null && !cursor ? openDecisions.length + decidedItems(done).length : undefined;
+    const decisionCount =
+        !sharedAccess && done !== null && !cursor ? openDecisions.length + decidedItems(done).length : undefined;
     const panelId = (id: FootPanel): string => `mission-${mission.num}-${id}`;
     const toggle = (id: FootPanel) => (): void => setPanel((current) => (current === id ? null : id));
     const pills: FootPill[] = [
@@ -497,7 +567,7 @@ export function MissionScreen({
             label: "Items",
             icon: <ChecklistIcon aria-hidden="true" />,
             count: detail.items.length,
-            onSelect: () => setTab("board"),
+            onSelect: () => selectTab("board"),
         },
         ...(filesClient && fileCount !== null
             ? [
@@ -561,7 +631,7 @@ export function MissionScreen({
             {panel === "decisions" ? (
                 <DecisionList
                     open={openDecisions}
-                    closed={done}
+                    closed={sharedAccess ? null : done}
                     decisions={closedRead}
                     now={now}
                     onOpenItem={onOpenItem}
@@ -589,7 +659,7 @@ export function MissionScreen({
                     role="tab"
                     aria-selected={tab === id}
                     className={`mn_Seg_item${tab === id ? " mn_Seg_item_on" : ""}`}
-                    onClick={() => setTab(id)}
+                    onClick={() => selectTab(id)}
                 >
                     {id === "overview" ? "Overview" : "Board"}
                 </button>
@@ -599,6 +669,7 @@ export function MissionScreen({
 
     return (
         <div
+            ref={host}
             className="mn_PageHost mn_MissionHost"
             data-closed={closed || undefined}
             data-crumb={project ? "" : undefined}
@@ -642,7 +713,9 @@ export function MissionScreen({
                             </button>
                         ) : null}
                         {project ? <span className="mn_Break mn_Break_crumb" aria-hidden="true" /> : null}
-                        <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
+                        <h1 className="mn_PageTitle" tabIndex={returnToItem === undefined ? undefined : -1}>
+                            {missionLabel(mission)}
+                        </h1>
                     </div>
                     <BriefHeadMarks facts={mission} />
                     {closed ? (
@@ -661,7 +734,7 @@ export function MissionScreen({
                         loading={loading}
                         failed={failed}
                         load={load}
-                        showDone={!!loadClosedItems}
+                        showDone={!!(sharedDone || loadClosedItems)}
                     />
                 ) : (
                     <>
@@ -689,7 +762,7 @@ export function MissionScreen({
                             <DoneTimeline
                                 sectionRef={timeline}
                                 milestones={detail.milestones ?? []}
-                                closed={done}
+                                closed={sharedAccess ? null : done}
                                 decisions={closedRead}
                                 now={now}
                                 onJump={onJump}

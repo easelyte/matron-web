@@ -97,7 +97,7 @@ it.each([false, true])("renders the media fixtures and scopes the source sheet (
     const audio = container.querySelector<HTMLAudioElement>('audio[aria-label="Play voice.wav"]')!;
     expect(audio).not.toBeNull();
     expect(audio.controls).toBe(!newLook);
-    expect(container.querySelectorAll(".mn_VoicePlayer_wave i")).toHaveLength(newLook ? 22 : 0);
+    expect(container.querySelector(".mn_VoiceWave") !== null).toBe(newLook);
     expect(container.querySelector(".mn_VoicePlayer_play") !== null).toBe(newLook);
     if (newLook) {
         Object.defineProperty(audio, "duration", { value: 65 });

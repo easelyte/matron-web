@@ -71,7 +71,7 @@ describe("AttachmentChip download", () => {
         );
         const chip = view.querySelector<HTMLButtonElement>("button.mj_TrackerAttachmentChip_download")!;
         await act(async () => chip.click());
-        expect(chip.textContent).toContain("Couldn't download, try again");
+        expect(chip.textContent).toContain("Couldn't download. Retry");
         await act(async () => chip.click());
         expect(mediaUrl).toHaveBeenCalledTimes(2);
         expect(chip.textContent).not.toContain("Couldn't download");

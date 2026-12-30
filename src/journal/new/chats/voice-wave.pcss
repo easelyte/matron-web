@@ -1,0 +1,54 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_VoiceWave {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-self: stretch;
+    align-items: center;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_VoiceWave_bars {
+    display: flex;
+    width: 100%;
+    height: var(--matron-height-button);
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--matron-space-1);
+    pointer-events: none;
+}
+
+[data-look="new"] .mn_VoiceWave_bars i {
+    flex: 0 0 var(--matron-space-tight-inset);
+    min-height: var(--matron-space-tight-inset);
+    border-radius: var(--matron-radius-pill);
+    background: currentColor;
+    opacity: 0.55;
+}
+
+[data-look="new"] .mn_VoiceWave_bars .mn_VoicePlayed {
+    opacity: 1;
+}
+
+[data-look="new"] .mn_VoiceWave input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    /* A vertical swipe that starts here still scrolls the chat. */
+    touch-action: pan-y;
+}
+
+[data-look="new"] .mn_VoiceWave:has(input:focus-visible) {
+    outline: var(--matron-border-hair) solid currentColor;
+    border-radius: var(--matron-radius-chip);
+}
