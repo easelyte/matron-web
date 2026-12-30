@@ -199,6 +199,19 @@ async function checkRecipient(width) {
     } finally {
         await sent.context.close();
     }
+    const idle = await visit(width, "light", "to-idle");
+    try {
+        const { page } = idle;
+        await page.locator(".mj_PeopleSubtitle", { hasText: /2 people$/ }).waitFor();
+        assert.equal((await page.locator(".mj_PeopleRecipient").innerText()).trim(), "To Priya");
+        if (phone) await page.getByRole("button", { name: "Chat details", exact: true }).click();
+        const panel = page.locator(".mj_PeoplePanelContent");
+        await panel.getByRole("button", { name: "End chat" }).waitFor();
+        assert.equal(await panel.locator(".mj_PeoplePanelAgent").count(), 0);
+        await screenshot(page, "to-idle");
+    } finally {
+        await idle.context.close();
+    }
     const nobody = await visit(width, "light", "to-nobody");
     try {
         const line = nobody.page.locator(".mj_PeopleRecipient");
