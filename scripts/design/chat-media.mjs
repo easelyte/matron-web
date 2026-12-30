@@ -112,6 +112,17 @@ async function checkTiles(page, name, width, normal = false) {
                     recovery.bottom <= tile.bottom &&
                     (width !== 390 || (recovery.width >= 44 && recovery.height >= 44)),
             );
+            const roomForCornerActions = tile.height >= 132 || tile.width >= 288;
+            check(
+                name + ` tile ${id} retains Expand when it fits`,
+                Boolean(metrics.expand?.width) === roomForCornerActions,
+            );
+            if (metrics.download) {
+                check(
+                    name + ` tile ${id} retains Download when it fits`,
+                    Boolean(metrics.download.width) === (roomForCornerActions && !onlyExpand),
+                );
+            }
             for (const [action, topmost] of [
                 [metrics.expand, metrics.expandTopmost],
                 [metrics.download, metrics.downloadTopmost],
