@@ -87,6 +87,16 @@ async function checkTiles(page, name, width, normal = false) {
                 tile: rect(el),
                 recovery: rect(recovery),
                 recoveryTopmost: topmost(recovery),
+                recoveryTouch: recovery && (() => {
+                    const { x, y, width, height } = recovery.getBoundingClientRect();
+                    const centerX = x + width / 2;
+                    const centerY = y + height / 2;
+                    return [-21.5, 0, 21.5].every((dx) =>
+                        [-21.5, 0, 21.5].every((dy) =>
+                            recovery.contains(document.elementFromPoint(centerX + dx, centerY + dy)),
+                        ),
+                    );
+                })(),
                 grid: !!el.closest(".mn_MediaGrid"),
                 download: rect(download),
                 expand: rect(expand),
@@ -103,14 +113,16 @@ async function checkTiles(page, name, width, normal = false) {
         const onlyExpand = metrics.grid && metrics.tile.width < (width === 390 ? 200 : 2 * size + 4 + 12 + 16);
         if (metrics.recovery) {
             const { recovery, tile } = metrics;
+            const touchTop = width === 390 ? recovery.y + recovery.height / 2 - 22 : recovery.top;
+            const touchBottom = width === 390 ? recovery.y + recovery.height / 2 + 22 : recovery.bottom;
             check(
                 name + ` tile ${id} recovery fits in its tile`,
                 metrics.recoveryTopmost &&
                     recovery.left >= tile.left &&
                     recovery.right <= tile.right &&
-                    recovery.top >= tile.top &&
-                    recovery.bottom <= tile.bottom &&
-                    (width !== 390 || (recovery.width >= 44 && recovery.height >= 44)),
+                    touchTop >= tile.top &&
+                    touchBottom <= tile.bottom &&
+                    (width !== 390 || (metrics.recoveryTouch && recovery.height <= 32)),
             );
             const roomForCornerActions = tile.height >= 132 || tile.width >= 288;
             check(
@@ -133,7 +145,7 @@ async function checkTiles(page, name, width, normal = false) {
                     topmost &&
                         close(action.width, size) &&
                         close(action.height, size) &&
-                        (action.bottom <= recovery.top || action.left >= recovery.right),
+                        (action.bottom <= touchTop || action.left >= recovery.right),
                 );
             }
             continue;

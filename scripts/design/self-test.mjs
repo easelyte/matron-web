@@ -35,7 +35,7 @@ import {
 import { ELEMENTS as PROJECT_ELEMENTS, GAPS as PROJECT_GAPS, problems as projectProblems } from "./project-page.mjs";
 import { findings as typeRoleFindings } from "./type-roles.mjs";
 
-import { measure as measureStatus, problems as statusProblems } from "./status-states.mjs";
+import { measure as measureStatus, pending, problems as statusProblems } from "./status-states.mjs";
 
 let failures = 0;
 function expect(name, cond, detail = "") {
@@ -61,6 +61,15 @@ expect(
         overflow: ["box row"],
         warnings: 2,
     }).length === 4,
+);
+
+expect(
+    "status states reject a visibly enlarged action and a misaligned send caption",
+    statusProblems({
+        ...intactStatus,
+        controls: [{ label: "Retry", hits: true, contrast: 5, compact: true, bounds: [44, 44] }],
+        alignment: ["pending caption is misaligned"],
+    }).length === 2,
 );
 
 // 1. Comparison primitives.
@@ -444,6 +453,18 @@ expect(
             broken.length === 2,
             broken.join(", "),
         );
+        await page.goto(`${base}/?look.shell=new&look.chats=new&screen=chats&status-states&theme=light`);
+        await page.locator('html[data-ready="1"]').waitFor({ state: "attached" });
+        await pending(page, "text", false);
+        const sendRecovery = () => measureStatus(page, ".mj_AttachmentChip_actions button", 0, "Failed.");
+        expect("status states accept compact, aligned send recovery", statusProblems(await sendRecovery()).length === 0);
+        await page.addStyleTag({
+            content: `.mj_EventTile_pending > .mj_AttachmentChip_error { align-self: flex-start; }
+                      .mj_AttachmentChip_actions button { min-height: 44px !important; }`,
+        });
+        const brokenSend = statusProblems(await sendRecovery());
+        expect("status states detect visible button growth", brokenSend.some((issue) => issue.includes("exceeds 32px")));
+        expect("status states detect a shifted caption", brokenSend.some((issue) => issue.includes("right edge")));
         await context.close();
     } finally {
         await browser.close();

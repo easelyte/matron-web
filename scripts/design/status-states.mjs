@@ -21,26 +21,46 @@ const click = (page, selector) => page.locator(selector).first().click();
 const button = (page, name) => page.getByRole("button", { name, exact: true }).first();
 const retryIn = (selector) => `${selector} button:text-is("Retry")`;
 
-export function problems({ phone, controls, overflow, warnings, expectedWarnings }) {
+export function problems({ phone, controls, overflow, warnings, expectedWarnings, alignment = [], overlap = [] }) {
     return [
-        ...controls.flatMap(({ label, hits, contrast, bounds, hitTags }) => [
+        ...controls.flatMap(({ label, hits, contrast, bounds, hitTags, compact }) => [
+            ...(phone && compact && bounds[1] > 32 ? [`${label}: visible height ${bounds[1]}px exceeds 32px`] : []),
             ...(phone && !hits ? [`${label}: touch target under 44 × 44 or obscured (${bounds}; ${hitTags})`] : []),
             ...(contrast + 0.01 < 4.5 ? [`${label}: contrast ${contrast.toFixed(2)}:1`] : []),
         ]),
+        ...alignment,
+        ...overlap,
         ...overflow.map((label) => `${label}: horizontal overflow`),
         ...(warnings === expectedWarnings ? [] : [`expected ${expectedWarnings} transport warnings, got ${warnings}`]),
     ];
 }
 
-export async function measure(page, control, expectedWarnings) {
+const compactButton = [
+    ".mj_SendingLabel_cancel",
+    ".mj_AttachmentChip_actions button",
+    ".mj_QueuedReplyButtons button",
+    ".mj_Audio_retry",
+    ".mj_FilesRetry",
+    ".mj_TrackerTextButton",
+    ".mj_RetryButton:not(.mj_TrackerPane_close, .mn_FileCardTap, .mn_DocShare_page .mn_DocsAction:not(.mn_DocsRetry))",
+    '.mn_BxWake > button[aria-label^="Try again to wake"]',
+    ".mj_ConnectionBanner_action",
+    ".mn_ScreenEmpty > button",
+    ".mn_Toast_action",
+    ".mj_LoginSubmit:not(.mn_SignIn_step *)",
+    ".mj_TwoFactorStep .mj_RecoveryCodes_done:not(.mn_SignIn_step *)",
+].join(", ");
+
+export async function measure(page, control, expectedWarnings, pendingCopy) {
     const controls = [];
+    const overlap = [];
     if (control) {
         const buttons = page.locator(control).filter({ visible: true });
         await buttons.first().waitFor();
         for (const action of await buttons.all()) {
             await action.scrollIntoViewIfNeeded();
             controls.push(
-                await action.evaluate((el) => {
+                await action.evaluate((el, compactButton) => {
                     const { x, y, width, height } = el.getBoundingClientRect();
                     const hit = (dx, dy) => document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy);
                     const hitPoints = [
@@ -49,6 +69,10 @@ export async function measure(page, control, expectedWarnings) {
                         [21.5, 0],
                         [0, -21.5],
                         [0, 21.5],
+                        [-21.5, -21.5],
+                        [-21.5, 21.5],
+                        [21.5, -21.5],
+                        [21.5, 21.5],
                     ];
                     const pseudo = ["::before", "::after"].map((name) => getComputedStyle(el, name));
                     const extent = (size, property) =>
@@ -90,11 +114,30 @@ export async function measure(page, control, expectedWarnings) {
                         label: el.textContent.trim() || el.getAttribute("aria-label"),
                         hits,
                         bounds: [width, height],
+                        compact: el.matches(compactButton),
+                        target: {
+                            x: x + width / 2,
+                            y: y + height / 2,
+                            width: extent(width, "width"),
+                            height: extent(height, "height"),
+                        },
                         hitTags: hits ? undefined : hitPoints.map(([dx, dy]) => hit(dx, dy)?.className),
                         contrast: (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05),
                     };
-                }),
+                }, compactButton),
             );
+        }
+    }
+    if (page.viewportSize().width === 390 && controls.length > 1) {
+        for (const [i, first] of controls.entries()) {
+            for (const second of controls.slice(i + 1)) {
+                const a = first.target;
+                const b = second.target;
+                if (Math.abs(a.x - b.x) < (a.width + b.width) / 2 - 0.5 &&
+                    Math.abs(a.y - b.y) < (a.height + b.height) / 2 - 0.5) {
+                    overlap.push(`${first.label} and ${second.label}: overlapping touch targets`);
+                }
+            }
         }
     }
     const overflow = await page
@@ -106,7 +149,54 @@ export async function measure(page, control, expectedWarnings) {
                 .filter((node) => node.clientWidth > 0 && node.scrollWidth - node.clientWidth > 1)
                 .map((node) => node.className || node.tagName),
         );
+    const alignment = pendingCopy
+        ? await page.locator(".mj_ChatView_timeline").evaluate((timeline, copy) => {
+              const row = timeline.querySelector(".mj_EventTile_pending");
+              const bubble = row?.querySelector(".mj_EventTile_line, .mj_AttachmentChip");
+              const status = row?.querySelector(
+                  ":scope > :is(.mj_SendingLabel, .mj_AttachmentChip_status, .mj_AttachmentChip_error)",
+              );
+              if (!bubble || !status) return ["pending message or caption missing"];
+              const bubbleBox = bubble.getBoundingClientRect();
+              const statusBox = status.getBoundingClientRect();
+              const actions = status.querySelector(".mj_AttachmentChip_actions");
+              const caption = getComputedStyle(status);
+              const failedColor = getComputedStyle(timeline).getPropertyValue("--matron-status-failed").trim();
+              const swatch = document.createElement("span");
+              swatch.style.color = failedColor;
+              status.append(swatch);
+              const correctColor = caption.color === getComputedStyle(swatch).color;
+              swatch.remove();
+              const issues = [];
+              if (row.dataset.self !== "true" || !status.textContent.startsWith(copy)) {
+                  issues.push(`expected own-message caption ${copy}`);
+              }
+              if (
+                  statusBox.top < bubbleBox.bottom ||
+                  Math.abs(statusBox.right - bubbleBox.right) > 1 ||
+                  (actions && Math.abs(actions.getBoundingClientRect().right - bubbleBox.right) > 1)
+              ) {
+                  issues.push("pending caption and buttons must sit below the message and share its right edge");
+              }
+              if (parseFloat(caption.fontSize) > 12 || !["end", "right"].includes(caption.textAlign)) {
+                  issues.push("pending caption must be small and right-aligned");
+              }
+              if (copy === "Failed." && (!correctColor || !status.querySelector(".mj_SendFailure svg"))) {
+                  issues.push("failed caption must use the failed color and icon");
+              }
+              if (
+                  timeline.querySelector(
+                      '[data-self="false"] > :is(.mj_SendingLabel, .mj_AttachmentChip_status, .mj_AttachmentChip_error)',
+                  )
+              ) {
+                  issues.push("another sender's message has an outgoing status");
+              }
+              return issues;
+          }, pendingCopy)
+        : [];
     return {
+        alignment,
+        overlap,
         phone: page.viewportSize().width === 390,
         controls,
         overflow,
@@ -135,9 +225,9 @@ export async function entrance(page, destination) {
     }
 }
 
-export async function pending(page, kind, queued) {
+export async function pending(page, kind, queued, state = queued ? "sending" : "error") {
     await page.evaluate(
-        ({ kind, queued }) => {
+        ({ kind, queued, state }) => {
             const client = window.statusStateClient;
             const { selectedConversationId: convoId } = client.getSnapshot();
             client.patch({
@@ -147,13 +237,13 @@ export async function pending(page, kind, queued) {
                         localId: "sample-pending",
                         convoId,
                         createdAt: Date.now(),
-                        kind: kind === "text" ? "text" : "file",
+                        kind: kind === "voice" ? "file" : kind,
                         body: kind === "text" ? "Please review the sample notes." : "",
-                        filename: kind === "voice" ? "Voice note.webm" : "example.txt",
-                        contentType: kind === "voice" ? "audio/webm" : "text/plain",
+                        filename: { voice: "Voice note.webm", image: "example.png", file: "example.txt" }[kind],
+                        contentType: { voice: "audio/webm", image: "image/png", file: "text/plain" }[kind],
                         size: 1300,
-                        attachState: queued ? (kind === "text" ? undefined : "sending") : "error",
-                        ...(queued
+                        attachState: queued && kind === "text" ? undefined : state,
+                        ...(state !== "error"
                             ? {}
                             : {
                                   errorKind: "send_failed",
@@ -164,7 +254,7 @@ export async function pending(page, kind, queued) {
                 ],
             });
         },
-        { kind, queued },
+        { kind, queued, state },
     );
 }
 
@@ -292,16 +382,18 @@ function transportState(name, query, connection, copy, selector, expected) {
 const cases = [
     transportState("reconnecting", chat, "connecting", "Reconnecting…", undefined, 0),
     transportState("offline", chat, "offline", "Offline", undefined, 0),
-    ...["text", "file", "voice"].flatMap((kind) =>
-        [true, false].map((queued) => ({
-            name: `${queued ? "queued" : "failed"} ${kind}`,
+    ...["text", "file", "image", "voice"].flatMap((kind) =>
+        ["queued", "error", "sending", ...(kind === "text" ? [] : ["uploading"])].map((state) => ({
+            name: `${state} ${kind}`,
             query: chat,
             setup: async (page) => {
-                await pending(page, kind, queued);
-                if (queued) await page.locator(".mn_ConnectionStrip").waitFor();
+                await pending(page, kind, state === "queued", state === "queued" ? "sending" : state);
+                if (state === "queued") await page.locator(".mn_ConnectionStrip").waitFor();
+                else await page.locator(".mn_ConnectionStrip").waitFor({ state: "hidden" });
             },
-            control: queued ? ".mj_SendingLabel_cancel" : ".mj_AttachmentChip_actions button",
-            expectedWarnings: queued ? 1 : 0,
+            control: { queued: ".mj_SendingLabel_cancel", error: ".mj_AttachmentChip_actions button" }[state],
+            pendingCopy: { queued: "Queued", error: "Failed.", sending: "Sending…", uploading: "Uploading…" }[state],
+            expectedWarnings: state === "queued" ? 1 : 0,
             reusePage: true,
         })),
     ),
@@ -538,6 +630,15 @@ const cases = [
         setup: (page) => page.locator(`[data-media-event="${seq}"]`).scrollIntoViewIfNeeded(),
         control: `[data-media-event="${seq}"] button:text-is("${label}")`,
     })),
+    {
+        name: "current release update",
+        query: "screen=chats",
+        beforeLoad: (page) => page.route("**/index.html?build-check=*", (route) => route.fulfill({
+            body: '<script src="/assets/main.0123456789abcdef.js"></script>',
+            contentType: "text/html",
+        })),
+        control: ".mj_UpdateBanner button",
+    },
     { name: "chunk update", query: "errors=chunk", control: ".mn_Toast_action" },
     ...["new", "current"].map((look) => ({
         name: `${look} sign in`,
@@ -605,7 +706,7 @@ async function transition(page) {
 
 async function run() {
     ensureDesign();
-    const { server, base } = await serve();
+    const { server, base } = await serve({ localOnly: true });
     const browser = await chromium.launch();
     let passed = 0;
     const failures = [];
@@ -625,12 +726,6 @@ async function run() {
                         colorScheme: "light",
                         reducedMotion: "reduce",
                         serviceWorkers: "block",
-                    });
-                    await context.route("**/*", (route) => {
-                        const url = new URL(route.request().url());
-                        return url.origin === base || ["blob:", "data:"].includes(url.protocol)
-                            ? route.continue()
-                            : route.abort();
                     });
                     await context.addInitScript(() => {
                         localStorage.clear();
@@ -652,6 +747,7 @@ async function run() {
                             page.on("pageerror", onError);
                             try {
                                 if (!item.reusePage || loadedQuery !== item.query) {
+                                    await item.beforeLoad?.(page);
                                     await page.goto(`${base}/?look.shell=new&status-states&theme=light&${item.query}`, {
                                         waitUntil: "domcontentloaded",
                                     });
@@ -665,9 +761,11 @@ async function run() {
                                 await item.setup?.(page);
                                 for (const theme of themes) {
                                     await setTheme(page, theme);
-                                    const issues = problems(
-                                        await measure(page, item.control, item.expectedWarnings ?? 0),
-                                    );
+                                    const report = await measure(page, item.control, item.expectedWarnings ?? 0, item.pendingCopy);
+                                    if (process.env.STATUS_SIZES && theme === "light" && report.controls.length) {
+                                        console.log(label, report.controls.map(({ label, bounds }) => `${label} ${bounds.join(" × ")}`).join(", "));
+                                    }
+                                    const issues = problems(report);
                                     assert.deepEqual(issues, [], `${theme}: ${issues.join(", ")}`);
                                 }
                                 await item.verify?.(page);
