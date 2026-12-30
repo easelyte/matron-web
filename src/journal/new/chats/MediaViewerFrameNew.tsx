@@ -16,10 +16,14 @@ export function MediaViewerFrameNew({
     failed,
     onClose,
     closeRef,
+    retry,
+    retryRef,
 }: {
     failed: boolean;
     onClose: () => void;
     closeRef: React.Ref<HTMLButtonElement>;
+    retry?: () => void;
+    retryRef?: React.Ref<HTMLButtonElement>;
 }): React.ReactElement {
     return (
         <div
@@ -44,7 +48,7 @@ export function MediaViewerFrameNew({
                     </button>
                 </header>
                 <div className="mj_MediaViewer_main">
-                    <PreviewStatus variant={failed ? "error" : "loading"}>
+                    <PreviewStatus variant={failed ? "error" : "loading"} onRetry={retry} retryRef={retryRef}>
                         {failed ? "Couldn't load the viewer. Check your connection and try again." : "Loading…"}
                     </PreviewStatus>
                 </div>

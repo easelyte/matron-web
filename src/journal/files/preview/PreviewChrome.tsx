@@ -21,10 +21,12 @@ export function PreviewStatus({
     variant,
     children,
     onRetry,
+    retryRef,
 }: {
     variant: "loading" | "error" | "empty";
     children: React.ReactNode;
     onRetry?: () => void;
+    retryRef?: React.Ref<HTMLButtonElement>;
 }): React.ReactElement {
     return (
         <div
@@ -34,7 +36,7 @@ export function PreviewStatus({
             {variant === "loading" ? <span className="mj_FilesPreview_spinner" aria-hidden="true" /> : null}
             <span>{children}</span>
             {variant === "error" && onRetry ? (
-                <button className="mj_FilesRetry" type="button" onClick={onRetry}>
+                <button ref={retryRef} className="mj_FilesRetry" type="button" onClick={onRetry}>
                     Retry
                 </button>
             ) : null}

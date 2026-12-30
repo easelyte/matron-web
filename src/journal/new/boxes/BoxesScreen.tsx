@@ -46,7 +46,7 @@ import "./boxes.pcss";
 export interface BoxesScreenProps {
     rows: BoxRow[];
     /** Shown instead of the rows: loading, a load failure, or no boxes. */
-    notice?: { text: string; tone?: "quiet" | "error" };
+    notice?: { text: string; tone?: "quiet" | "error"; retry?: () => void };
     /** Open this box's detail first (fixtures, tests). */
     initialSelectedId?: number | null;
     /**
@@ -935,6 +935,14 @@ export function BoxesScreen({
                         role={notice.tone === "error" ? "alert" : undefined}
                     >
                         {notice.text}
+                        {notice.retry && (
+                            <>
+                                {" "}
+                                <button type="button" className="mj_TrackerTextButton" onClick={notice.retry}>
+                                    Retry
+                                </button>
+                            </>
+                        )}
                     </p>
                 ) : null}
                 {narrow && !selected && tab === "now" ? <SpareBanner rows={rows} /> : null}

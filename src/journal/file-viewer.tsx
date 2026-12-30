@@ -19,8 +19,8 @@ import { PREVIEW_ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 // Keep the panel shell and its focus management synchronous; only the file renderer loads later.
 const FilePreview = deferred<React.ComponentProps<typeof import("./files/preview/FilePreview").FilePreview>>(
     () => import("./files/preview/FilePreview").then((module) => module.FilePreview),
-    (_props, failed) => (
-        <PreviewStatus variant={failed ? "error" : "loading"}>
+    (_props, failed, retry) => (
+        <PreviewStatus variant={failed ? "error" : "loading"} onRetry={retry}>
             {failed ? "Couldn't load this. Check your connection and try again." : "Loading…"}
         </PreviewStatus>
     ),

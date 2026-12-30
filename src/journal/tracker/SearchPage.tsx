@@ -203,7 +203,14 @@ export function SearchPage({ client, state }: { client: MatronJournalClient; sta
                     ) : null}
                     {search?.failed ? (
                         <p className="mj_TrackerStaleNotice" role="status">
-                            Search is unavailable right now.
+                            Search is unavailable right now.{" "}
+                            <button
+                                type="button"
+                                className="mj_TrackerTextButton"
+                                onClick={() => void client.searchEverything(query)}
+                            >
+                                Retry
+                            </button>
                         </p>
                     ) : !search || search.loading ? (
                         <p className="mj_SearchPage_status" role="status">

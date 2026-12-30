@@ -308,7 +308,7 @@ import { FilePreviewHost } from "./new/file-preview/host";
 import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
 import { ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { ChatDocsContext, DocsSourceContext, type ChatDocs } from "./new/docs/context";
-import { DocsController, DocShareAskWindow } from "./deferred-ui";
+import { DeferredLoadFailure, DocsController, DocShareAskWindow } from "./deferred-ui";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -316,10 +316,10 @@ import { paneCoversChat, useChatArea } from "./subchat-area";
 import type { SubChatRow } from "./subchat-pane";
 const SubChatPane = deferred(
     () => import("./subchat-pane").then((m) => m.SubChatPane),
-    ({ client }, failed) => (
+    ({ client }, failed, retry) => (
         <aside className="mj_SubChatPane" role="status">
             <button onClick={() => client.closeSubChat()}>Close subagent</button>
-            {failed ? "Could not load subagent" : "Loading…"}
+            {failed ? <DeferredLoadFailure retry={retry}>Could not load subagent</DeferredLoadFailure> : "Loading…"}
         </aside>
     ),
     false,
@@ -5258,9 +5258,13 @@ function ReadOnlyHint(): React.ReactElement {
 
 const DeferredQueuedReleaseCard = deferred(
     () => import("./QueuedReleaseCard").then((module) => module.QueuedReleaseCard),
-    (_props, failed) => (
+    (_props, failed, retry) => (
         <div className="mj_PromptCard" role="status">
-            {failed ? "Queued message controls could not load." : "Queued message"}
+            {failed ? (
+                <DeferredLoadFailure retry={retry}>Queued message controls could not load.</DeferredLoadFailure>
+            ) : (
+                "Queued message"
+            )}
         </div>
     ),
     false,

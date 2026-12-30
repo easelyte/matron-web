@@ -51,6 +51,7 @@ export interface SearchScreenProps {
     /** Enter in the field: open what a bare number names. */
     onEnter: () => void;
     onOpen: (target: SearchTarget) => void;
+    onRetry?: () => void;
     /** Go to for a query that is a bare number: looking, found, nothing carries it, or failed. */
     number: GoToState | null;
     /** Conversations whose title or latest message holds the query's words. */
@@ -122,6 +123,7 @@ export function SearchScreen({
     onQueryChange,
     onEnter,
     onOpen,
+    onRetry,
     number,
     titles,
     coordinatorId,
@@ -257,6 +259,14 @@ export function SearchScreen({
                             {status === "failed" ? (
                                 <p className="mn_Search_notice" role="status">
                                     Search is unavailable right now.
+                                    {onRetry && (
+                                        <>
+                                            {" "}
+                                            <button type="button" className="mj_TrackerTextButton" onClick={onRetry}>
+                                                Retry
+                                            </button>
+                                        </>
+                                    )}
                                 </p>
                             ) : loading && sections.length === 0 ? (
                                 <p className="mn_Search_status" role="status">
@@ -282,6 +292,7 @@ const ResultRow = memo(function ResultRow({
     row: SearchRow;
     pattern: RegExp | null;
     onOpen: (target: SearchTarget) => void;
+    onRetry?: () => void;
 }): React.ReactElement {
     return (
         <li role="listitem">
