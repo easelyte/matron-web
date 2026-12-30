@@ -8,7 +8,8 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useRef, useState } from "react";
 
 import { dateTimeFormat, formatShortDate } from "../../date-format";
-import { ErrorView } from "../../error-view";
+import type { MatronJournalClient } from "../../client";
+import { ProjectNext } from "./ProjectNext";
 import { ChevronRightIcon, ConversationsIcon, DecisionsIcon, FileIcon, ImageFileIcon, ProjectsIcon } from "../../icons";
 import { MarkdownBody } from "../../markdown";
 import { snippetText } from "../../plain-text";
@@ -25,6 +26,7 @@ export interface ProjectSummaryProps {
     detail: ProjectDetail;
     next?: string | null;
     retryNext?: () => void;
+    suggestionClient?: MatronJournalClient;
     waiting?: ReturnType<typeof useWaitingCard>;
     allWaiting?: boolean;
     onToggleWaiting?: () => void;
@@ -250,12 +252,7 @@ export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
                             )}
                         </section>
                     )}
-                    {open && (retryNext || next?.trim()) && (
-                        <section className="mn_BriefSection mn_PjNext">
-                            <BriefSection title="Next" />
-                            {retryNext ? <ErrorView retry={retryNext} /> : <p>{next?.trim()}</p>}
-                        </section>
-                    )}
+                    {open && <ProjectNext client={props.suggestionClient} {...{ detail, next, retryNext }} />}
                 </div>
             )}
             {(done.length > 0 || pictures.length > 0 || earlier) && (

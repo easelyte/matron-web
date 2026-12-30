@@ -21,6 +21,7 @@ import { ShellHistoryContext, TrackerHeadHost } from "../new/shell/HistoryArrows
 import { ProjectMount } from "../new/project/ProjectMount";
 import { ProjectSections } from "../new/project/ProjectSections";
 import { ProjectScreen, type ProjectScreenProps } from "../new/project/ProjectScreen";
+import { trackerItem } from "./tracker-fixtures";
 import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState, ProjectDetail, TimelineProjectHistoryPage, TimelineProjectSummary } from "../types";
 
@@ -1203,5 +1204,116 @@ describe("project timeline reads", () => {
         expect(props.onOpenItem).toHaveBeenCalledWith(301);
         click(container.querySelector('[title="launch-checklist.pdf"]'));
         expect(focus).toHaveBeenCalledWith("c-191", 6);
+    });
+});
+
+describe("project suggestions", () => {
+    const suggestions = (detail: ProjectDetail) => {
+        const open = detail.missions.find(({ state }) => state === "open")!;
+        return [1, 4, 3, 2].map((num) =>
+            trackerItem({
+                id: `task-${num}`,
+                num,
+                kind: "task",
+                state: "open",
+                mission_id: open.id,
+                created_at: NOW + num,
+                labels: ["suggested", "urgent"],
+                title: `Task ${num}`,
+                body: "First line.\nSecond line.",
+            }),
+        );
+    };
+    const next = () => container.querySelector(".mn_PjNext")!;
+    const start = () => next().querySelector<HTMLButtonElement>(".mn_PjSuggestions .mn_PillButton")!;
+
+    it("reads once, shows three newest open mission tasks, and refreshes with the project", async () => {
+        const { detail } = projectFixture(NOW);
+        const items = suggestions(detail);
+        const client = new MatronJournalClient();
+        const read = jest
+            .spyOn(client, "fetchProjectSuggestions")
+            .mockResolvedValueOnce({
+                items: [
+                    ...items,
+                    {
+                        ...items[0],
+                        id: "foreign",
+                        mission_id: "mission-b",
+                        title: "Another project",
+                        created_at: NOW + 100,
+                    },
+                    { ...items[0], id: "untagged", labels: [], title: "Untagged", created_at: NOW + 200 },
+                ],
+                next_cursor: null,
+            })
+            .mockResolvedValue({ items: [], next_cursor: null });
+        const props = render({ detail, suggestionClient: client, summary: { next: "Finish the trace." } });
+        await act(async () => {});
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(next().querySelector("p")?.textContent).toBe("Finish the trace.");
+        expect([...next().querySelectorAll(".mn_DoneRow_title")].map((row) => row.textContent)).toEqual([
+            "Task 4",
+            "Task 3",
+            "Task 2",
+        ]);
+        expect(next().textContent).toContain("First line.");
+        expect(next().textContent).not.toContain("Second line.");
+        await act(async () =>
+            root.render(<ProjectScreen {...props} detail={{ ...detail, project: { ...detail.project } }} />),
+        );
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(next().textContent).toBe("NextFinish the trace.");
+        await act(async () =>
+            root.render(
+                <ProjectScreen {...props} detail={{ ...detail, project: { ...detail.project, state: "closed" } }} />,
+            ),
+        );
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(next()).toBeNull();
+    });
+
+    it("reuses the comment key and retries only the unfinished label removal", async () => {
+        const { detail } = projectFixture(NOW);
+        const [item] = suggestions(detail);
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "fetchProjectSuggestions").mockResolvedValue({ items: [item], next_cursor: null });
+        const comment = jest.spyOn(client, "commentItem").mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        const labels = jest.spyOn(client, "setItemLabels").mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        render({ detail, suggestionClient: client });
+        await act(async () => {});
+        await act(async () => start().click());
+        expect(start().textContent).toBe("Retry");
+        expect(labels).not.toHaveBeenCalled();
+        await act(async () => start().click());
+        expect(comment).toHaveBeenNthCalledWith(1, item.num, { body: "Start this." }, expect.any(String));
+        expect(comment.mock.calls[0]).toEqual(comment.mock.calls[1]);
+        expect(labels).toHaveBeenCalledWith(item.num, ["urgent"]);
+        await act(async () => start().click());
+        expect(comment).toHaveBeenCalledTimes(2);
+        expect(labels).toHaveBeenCalledTimes(2);
+        expect(next().textContent).toContain("Started");
+    });
+
+    it("restores a dismissed suggestion when the journal refuses to cancel it", async () => {
+        const { detail } = projectFixture(NOW);
+        const [item] = suggestions(detail);
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "fetchProjectSuggestions").mockResolvedValue({ items: [item], next_cursor: null });
+        let finish!: (ok: boolean) => void;
+        const close = jest.spyOn(client, "closeTrackerItem").mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        render({ detail, suggestionClient: client, summary: { next: "Finish the trace." } });
+        await act(async () => {});
+        act(() => next().querySelector<HTMLButtonElement>("button[aria-label^=Dismiss]")!.click());
+        expect(close).toHaveBeenCalledWith(item.num, "cancelled");
+        expect(next().textContent).not.toContain(item.title);
+        await act(async () => finish(false));
+        expect(next().textContent).toContain(item.title);
+        expect(document.querySelector(".mn_Toast")?.textContent).toBe("Couldn't dismiss the suggestion.");
     });
 });
