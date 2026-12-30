@@ -425,7 +425,13 @@ export class JournalConnection {
                     socket.send(
                         JSON.stringify({
                             op: "hello",
-                            features: ["docs", "docs_share_v1", "google_docs_share_v1", "docs_edit_v1"],
+                            features: [
+                                "docs",
+                                "docs_share_v1",
+                                "google_docs_share_v1",
+                                "docs_edit_v1",
+                                "project_suggestions_v1",
+                            ],
                             token: this.token,
                             cursor,
                             ...(valve ? { max_replay: MAX_CLIENT_REPLAY } : {}),

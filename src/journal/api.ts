@@ -1843,7 +1843,8 @@ export class JournalApi {
         };
     }
 
-    private async json<T>(
+    /** Authenticated JSON transport for endpoints implemented in deferred screens. */
+    public async json<T>(
         path: string,
         options: {
             method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";

@@ -880,6 +880,10 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
+        if (params.has("psuggestions")) {
+            state.features = { project_suggestions_v1: true };
+            state.session = { ...SESSION, serverUrl: window.location.origin };
+        }
         const patch = (change: Partial<ClientState>): void =>
             (client as unknown as { patch(p: Partial<ClientState>): void }).patch(change);
         const emptySummary = new Set(params.get("pempty")?.split(","));

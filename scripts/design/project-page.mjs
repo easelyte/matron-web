@@ -10,6 +10,35 @@ import { ensureDesign, openPage, serve } from "./lib.mjs";
 import { markProblems, measureBrief, ROLES } from "./mission-page.mjs";
 
 const HOST = '.mn_ProjectHost[data-layout="brief"]';
+export function serveSuggestions(page) {
+    return page.route("**/projects/*/suggestions?limit=3", (route) =>
+        route.fulfill({
+            json: {
+                items: [
+                    {
+                        id: "keyboard",
+                        mission_id: "docs-0",
+                        title: "Check keyboard navigation",
+                        body: "Try every control with Tab.",
+                    },
+                    {
+                        id: "preview",
+                        mission_id: "docs-0",
+                        title: "Review the mobile layout",
+                        body: "Check wrapping in the search bar.",
+                    },
+                    {
+                        id: "empty",
+                        mission_id: "docs-0",
+                        title: "Try an empty search",
+                        body: "Make the next step clear.",
+                    },
+                ],
+            },
+        }),
+    );
+}
+
 export const ELEMENTS = [
     ["title", ".mn_PageTitle"],
     ["lead", ".mn_PjGoal"],
@@ -113,16 +142,17 @@ async function main() {
             ["desktop", 1440, 900],
         ]) {
             for (const theme of ["light", "dark"]) {
-                const url = `${base}/?screen=project&pbrief=1&facts=agent&look.shell=new&look.projects=new&platform=${platform === "phone" ? "iphone" : "web"}&theme=${theme}`;
+                const url = `${base}/?screen=project&pbrief=1&facts=agent&look.shell=new&look.projects=new&platform=${platform === "phone" ? "iphone" : "web"}&theme=${theme}&psuggestions=1`;
                 const { context, page, errors } = await openPage(browser, {
                     viewport: { width, height },
                     theme,
                     now: "2026-06-10T10:42:00Z",
                     url,
+                    prepare: serveSuggestions,
                 });
                 try {
                     const host = page.locator(HOST);
-                    await host.locator(".mn_PjNext").waitFor();
+                    await host.locator(".mn_PjSuggestions li").last().waitFor();
                     await page.waitForLoadState("networkidle");
                     const list = [...problems(platform, await measure(page)), ...errors];
                     list.push(...(await markProblems(page, ".mn_PjStatus .mn_BriefMarks", "At risk", "Due Jun 15")));
@@ -139,6 +169,7 @@ async function main() {
                     if (platform === "phone") {
                         await page.goto(`${url}&projectState=long-title`);
                         await host.locator(".mn_BriefLead_big a").waitFor();
+                        await host.locator(".mn_PjSuggestions li").last().waitFor();
                         if ((await measure(page)).overflow)
                             list.push("long title or status causes horizontal scrolling");
                         const title = await host.getByRole("heading", { level: 1 }).evaluate((el) => {
