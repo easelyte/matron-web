@@ -2044,7 +2044,12 @@ export class MatronJournalClient {
 
     public async selectConversation(
         conversationId: string,
-        opts?: { clearUnread?: boolean; fromRpcCreate?: boolean; suppressNotFound?: boolean },
+        opts?: {
+            clearUnread?: boolean;
+            fromRpcCreate?: boolean;
+            suppressNotFound?: boolean;
+            documentTarget?: ClientState["documentTarget"];
+        },
     ): Promise<void> {
         this.cancelLinkedNumber();
         if (!this.database || !this.state.session) return;
@@ -2075,6 +2080,7 @@ export class MatronJournalClient {
         }
         this.patch({
             selectedConversationId: conversationId,
+            documentTarget: opts?.documentTarget,
             // Selecting a conversation closes Tracker and Ops so the chosen room becomes visible.
             trackerView: undefined,
             opsView: undefined,
@@ -2113,13 +2119,13 @@ export class MatronJournalClient {
     }
 
     public async openChatDocument(chat: string, doc: string, onResult?: (found: boolean) => void): Promise<void> {
-        const done = (found: boolean) => {
-            if (this.state.documentTarget?.done !== done) return;
+        const done = (found?: boolean) => {
+            if (this.state.documentTarget?.done !== done) return false;
             this.patch({ documentTarget: undefined });
-            onResult?.(found);
+            if (found !== undefined) onResult?.(found);
+            return true;
         };
-        this.patch({ documentTarget: { doc, chat, done } });
-        await this.selectConversation(chat);
+        await this.selectConversation(chat, { documentTarget: { doc, chat, done } });
         const { conversations } = this.state;
         if (conversations.length && !conversations.some(({ id }) => id === chat)) done(false);
     }
@@ -9488,6 +9494,15 @@ export class MatronJournalClient {
             controlErrorSeq:
                 (this.state.controlErrorSeq ?? 0) + ("controlError" in update && update.controlError ? 1 : 0),
         };
+        const target = this.state.documentTarget;
+        if (
+            target &&
+            (target.chat !== this.state.selectedConversationId ||
+                this.state.trackerView?.open ||
+                this.state.opsView?.open)
+        ) {
+            this.state.documentTarget = undefined;
+        }
         this.emit();
     }
 

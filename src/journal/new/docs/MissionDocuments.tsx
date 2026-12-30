@@ -9,13 +9,28 @@ import React, { useEffect, useState, useSyncExternalStore } from "react";
 
 import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
-import type { Mission, Session } from "../../types";
+import { useLook } from "../../look";
+import { isSubChat, type ClientState, type Conversation, type Mission, type Session } from "../../types";
 import { BriefSection } from "../page/brief";
 import { DocRow } from "./DocRow";
 import { shareApi } from "./doc-request";
 import type { DocSummary } from "./source";
 
 const PREVIEW_COUNT = 5;
+
+function canOpenDocs(state: ClientState, row: Conversation, num: number): boolean {
+    return (
+        state.docsEnabled === true &&
+        row.mission_num === num &&
+        row.session_state !== "done" &&
+        row.session_state !== "closed" &&
+        row.session_state !== "archived" &&
+        !state.archivedIds.has(row.id) &&
+        !isSubChat(row) &&
+        row.chat_kind !== "people" &&
+        !row.people_chat
+    );
+}
 
 export default function MissionDocuments({
     account,
@@ -31,10 +46,13 @@ export default function MissionDocuments({
     const [attempt, retry] = useState(0);
     const [expanded, setExpanded] = useState(false);
     const { id, num } = mission;
+    const chatsLook = useLook("chats");
     const chat = useSyncExternalStore(client.subscribe, () => {
+        if (chatsLook !== "new") return undefined;
+        const state = client.getSnapshot();
         let newest;
-        for (const row of client.getSnapshot().conversations) {
-            if (row.mission_num === num && (!newest || row.created_at > newest.created_at)) newest = row;
+        for (const row of state.conversations) {
+            if (canOpenDocs(state, row, num) && (!newest || row.created_at > newest.created_at)) newest = row;
         }
         return newest?.id;
     });
@@ -42,6 +60,7 @@ export default function MissionDocuments({
     useEffect(() => {
         const get = shareApi(account);
         let request: AbortController | undefined;
+        let timer: number | undefined;
         function read() {
             request?.abort();
             const { signal } = (request = new AbortController());
@@ -65,16 +84,20 @@ export default function MissionDocuments({
         const stop = client.addLiveListener({
             frame: (event) => {
                 if (
-                    event.kind === "docs" &&
-                    (event.op === "refresh" || (event.home?.kind === "mission" && event.home.id === id))
+                    (event.kind === "control" && event.op === "hello_ok" && event.features?.docs === true) ||
+                    (event.kind === "docs" &&
+                        (event.op === "refresh" || (event.home?.kind === "mission" && event.home.id === id)))
                 ) {
                     cancelAnimationFrame(frame);
-                    read();
+                    request?.abort();
+                    window.clearTimeout(timer);
+                    timer = window.setTimeout(read, 60);
                 }
             },
         });
         return () => {
             cancelAnimationFrame(frame);
+            window.clearTimeout(timer);
             request?.abort();
             stop();
         };
@@ -90,7 +113,15 @@ export default function MissionDocuments({
                     key={doc.id}
                     doc={doc}
                     agent={doc.updated_by === "user" ? "You" : doc.updated_by === "agent" ? "Claude" : undefined}
-                    onOpen={chat ? () => void client.openChatDocument(chat, doc.id) : undefined}
+                    onOpen={
+                        chat
+                            ? () => {
+                                  const state = client.getSnapshot();
+                                  const row = state.conversations.find(({ id }) => id === chat);
+                                  if (row && canOpenDocs(state, row, num)) void client.openChatDocument(chat, doc.id);
+                              }
+                            : undefined
+                    }
                 />
             ))}
             {count > PREVIEW_COUNT && (

@@ -9,7 +9,6 @@ import React, { useCallback, useEffect, useEffectEvent, useState } from "react";
 
 import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
-import { fileRowId, appendRollupRows } from "../../tracker/projectActivity";
 import type { ProjectFeedPage, ProjectFileRow } from "../../types";
 import { FilesGrid } from "../project/FilesGrid";
 
@@ -46,7 +45,16 @@ export function MissionFiles({
                     unsupported();
                     return;
                 }
-                setPage((have) => (have && request.before ? appendRollupRows(have, next, fileRowId) : next));
+                // The cursor distinguishes occurrences even when their visible fields are identical.
+                setPage((have) =>
+                    have && request.before
+                        ? {
+                              ...next,
+                              rows: [...have.rows, ...next.rows],
+                              next_before: next.next_before === request.before ? null : next.next_before,
+                          }
+                        : next,
+                );
                 total(next.total);
                 setStatus(undefined);
             } catch (error) {

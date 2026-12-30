@@ -890,7 +890,7 @@ export interface ClientState {
     googleDocsEnabled?: boolean;
     googleForYou?: import("./new/docs/google-cards").GoogleForYou;
     /** The document its chat opens, and where to report whether it could. */
-    documentTarget?: { doc: string; chat: string; done: (found: boolean) => void };
+    documentTarget?: { doc: string; chat: string; done: (found?: boolean) => boolean };
     docShareAsk?: (DocShareAsk | DocsGoogleAsk) & { account: Session };
     peopleChatEnabled?: boolean;
     /** Whether the journal takes `to` on people-chat messages. Unknown before the first welcome. */

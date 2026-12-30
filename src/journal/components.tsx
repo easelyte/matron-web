@@ -11097,6 +11097,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         (state.docsEnabled || fixtureDocs?.enabled)
             ? sidePaneChat
             : undefined;
+    const hideDocumentTarget = shellHistory.more || addressNotFound;
+    useLayoutEffect(() => {
+        if (hideDocumentTarget) state.documentTarget?.done();
+    }, [hideDocumentTarget, state.documentTarget]);
     const [chatDocs, publishDocs] = useState<ChatDocs>();
     const docs =
         docsChat && chatDocs?.conversationId === docsChat && chatDocs?.account === state.session ? chatDocs : undefined;

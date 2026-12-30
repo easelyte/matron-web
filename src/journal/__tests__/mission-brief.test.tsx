@@ -850,6 +850,26 @@ describe("Pill footer", () => {
         expect(onOpenFiles).not.toHaveBeenCalled();
     });
 
+    it("keeps every use of a repeated attachment within and across pages", async () => {
+        const row = { blob_id: "blob-a", name: "trace.txt", source: { item_num: 12 }, posted_at: NOW };
+        const fetchMissionFiles = jest
+            .fn()
+            .mockResolvedValueOnce({ rows: [row, row], total: 4, next_before: "older" })
+            .mockResolvedValueOnce({ rows: [row, { ...row, posted_at: NOW - 1 }], total: 4 });
+        const errors = jest.spyOn(console, "error");
+        try {
+            render({ filesClient: { fetchMissionFiles } as unknown as MatronJournalClient });
+            await act(async () => pill("Files")!.click());
+            const panel = one(".mn_FootPanel")!;
+            expect(panel.querySelectorAll(".mn_PjFiles button")).toHaveLength(2);
+            await act(async () => panel.querySelector<HTMLButtonElement>(".mn_BriefMore")!.click());
+            expect(panel.querySelectorAll(".mn_PjFiles button")).toHaveLength(4);
+            expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
+        } finally {
+            errors.mockRestore();
+        }
+    });
+
     it("opens the project's files if the mission files route is unavailable", async () => {
         const fetchMissionFiles = jest.fn().mockRejectedValue(new JournalApiError("Not found", 404));
         const onOpenFiles = jest.fn();
