@@ -54,6 +54,7 @@ export default function DocsController({
 }: Props) {
     const fixture = useContext(DocsSourceContext);
     const shareEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsShareEnabled === true);
+    const editEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
     const googleEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().googleDocsEnabled === true);
     const cardDocId = fixture?.cardDocId;
     const confirmDelete = fixture?.confirmDelete;
@@ -165,6 +166,7 @@ export default function DocsController({
                       Panel,
                       account,
                       shareClient: shareEnabled ? client : undefined,
+                      editClient: editEnabled ? client : undefined,
                       googleClient: googleEnabled ? client : undefined,
                       agent: fixture ? "Claude" : agent,
                       conversationId,
@@ -198,6 +200,7 @@ export default function DocsController({
         confirmDelete,
         client,
         shareEnabled,
+        editEnabled,
         googleEnabled,
         cardDocId,
         selected,

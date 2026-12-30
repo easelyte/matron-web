@@ -502,3 +502,33 @@ Please see LICENSE files in the repository root for full details.
     display: grid;
     margin-block-end: var(--matron-space-6);
 }
+
+[data-look="new"] .mn_DocShare_roles {
+    margin-block-end: 0;
+}
+
+[data-look="new"] .mn_DocShare_bar .mn_DocShare_access {
+    padding-inline: 0;
+    text-align: start;
+}
+
+[data-look="new"].mn_DocHistory ol {
+    max-block-size: var(--matron-height-picker-list);
+    overflow: auto;
+    list-style: none;
+    padding: 0;
+    margin: var(--matron-space-4) 0;
+}
+
+[data-look="new"].mn_DocHistory .mn_DocShare_contact[aria-pressed="true"] {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"].mn_DocHistory .mn_DocHistory_preview {
+    min-height: 0;
+    padding: var(--matron-space-4) var(--matron-space-6);
+}
+
+[data-look="new"].mn_DocHistory .mn_DocHistory_preview h1 {
+    font-size: var(--matron-type-bar);
+}

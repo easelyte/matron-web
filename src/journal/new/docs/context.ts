@@ -25,6 +25,7 @@ export interface ChatDocs {
     source: DocsSource;
     account: Session;
     shareClient?: MatronJournalClient;
+    editClient?: MatronJournalClient;
     googleClient?: MatronJournalClient;
     ui: typeof import("./entrances");
     Panel: typeof import("./panel").default;

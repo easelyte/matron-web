@@ -507,7 +507,13 @@ export type DocsGoogleFrame =
     | { kind: "docs_google"; op: "refresh" }
     | { kind: "docs_google"; op: "changed"; doc_id: string; review_revision: number | null };
 export interface JournalControlFrame {
-    features?: { docs?: boolean; docs_share_v1?: boolean; google_docs_share_v1?: boolean; people_chat?: number };
+    features?: {
+        docs?: boolean;
+        docs_share_v1?: boolean;
+        google_docs_share_v1?: boolean;
+        docs_edit_v1?: boolean;
+        people_chat?: number;
+    };
     kind: "control";
     op: string;
     seq?: number;
@@ -874,6 +880,7 @@ export interface FocusTarget {
 export interface ClientState {
     docsEnabled?: boolean;
     docsShareEnabled?: boolean;
+    docsEditEnabled?: boolean;
     googleDocsEnabled?: boolean;
     googleForYou?: import("./new/docs/google-cards").GoogleForYou;
     /** Back from signing in to Google: the document its chat opens, and where to say whether it could. */

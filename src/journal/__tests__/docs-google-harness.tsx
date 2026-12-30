@@ -86,6 +86,7 @@ export function googleHarness() {
                 Panel: DocsPanel,
                 account,
                 shareClient: state.docsShareEnabled ? client : undefined,
+                editClient: state.docsEditEnabled ? client : undefined,
                 googleClient: state.googleDocsEnabled ? client : undefined,
                 agent: "Claude",
                 conversationId: "chat",

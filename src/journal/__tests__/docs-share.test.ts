@@ -118,8 +118,12 @@ it("enables sharing only when hello_ok negotiates the flag and accepts a live en
     expect(client.getSnapshot().docsShareEnabled).toBeFalsy();
     await internal.handleReady({ ...hello, features: { docs: true, docs_share_v1: true } });
     expect(client.getSnapshot().docsShareEnabled).toBe(true);
+    expect(client.getSnapshot().docsEditEnabled).toBe(false);
+    await internal.handleReady({ ...hello, features: { docs: true, docs_share_v1: true, docs_edit_v1: true } });
+    expect(client.getSnapshot().docsEditEnabled).toBe(true);
     await internal.handleReady(hello);
     expect(client.getSnapshot().docsShareEnabled).toBe(false);
+    expect(client.getSnapshot().docsEditEnabled).toBe(false);
     const frame = { kind: "docs_share", op: "ended", share_id: "share", revision: 3 };
     expect(decodeServerFrame(frame)).toEqual({ ok: true, frame });
 });

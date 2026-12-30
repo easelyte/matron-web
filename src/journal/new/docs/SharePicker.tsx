@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
 import { contactName, sortContacts, type Contact } from "../../contacts";
@@ -18,7 +18,7 @@ import "./docs-share.pcss";
 import { PillButton, SearchCapsule, Sheet } from "../primitives/primitives";
 import { DOC_GOOGLE_ASK, docAskOn } from "./doc-asks";
 import type { FormState } from "./GoogleForm";
-import { docPath, type OwnerSharing, type ShareApi } from "./share-api";
+import { docPath, type OwnerSharing, type ShareApi, type ShareRole } from "./share-api";
 import { useShareView } from "./share-view";
 import { commentUnavailable, useShareWrites } from "./share-write";
 
@@ -64,6 +64,7 @@ function ShareWindow({ google, ...props }: Omit<Props, "ask">) {
     const [title, setTitle] = useState(props.title);
     const [form, setForm] = useState<FormState>();
     const { session } = client.getSnapshot();
+    const editing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
     const tabButton = (value: typeof tab, label: string) => (
         <button
             type="button"
@@ -103,7 +104,14 @@ function ShareWindow({ google, ...props }: Omit<Props, "ask">) {
                     setForm={setForm}
                 />
             ) : (
-                <MatronShare {...props} footer={footer} onBusy={setBusy} onTitle={setTitle} />
+                <MatronShare
+                    key={String(editing)}
+                    {...props}
+                    editing={editing}
+                    footer={footer}
+                    onBusy={setBusy}
+                    onTitle={setTitle}
+                />
             )}
         </Sheet>
     );
@@ -119,10 +127,12 @@ function MatronShare({
     close,
     done,
     footer,
+    editing,
     onBusy,
     onTitle,
 }: Omit<Props, "google" | "ask"> & {
     footer: HTMLElement | null;
+    editing: boolean;
     onBusy: (busy: boolean) => void;
     onTitle: (title?: string) => void;
 }) {
@@ -130,6 +140,8 @@ function MatronShare({
     const [failed, setFailed] = useState(false);
     const [query, search] = useState("");
     const [selected, select] = useState(askContact);
+    const [role, setRole] = useState<ShareRole>("comment");
+
     const contact = contacts?.find(({ id }) => id === selected);
     const path = docPath(id);
     const view = useShareView<OwnerSharing>(
@@ -153,6 +165,7 @@ function MatronShare({
                 : undefined);
     const name = contact && contactName(contact);
     const write = useShareWrites({
+        editing: role === "edit",
         peer: name,
         refresh: askContact ? view.refresh : undefined,
         staleMessage: "The document changed. Retry to share the current version.",
@@ -182,16 +195,17 @@ function MatronShare({
             {footer &&
                 createPortal(
                     <>
-                        <PillButton variant="outline" onClick={close} disabled={!!write.busy}>
-                            Cancel
-                        </PillButton>
+                        {!editing && (
+                            <PillButton variant="outline" onClick={close} disabled={!!write.busy}>
+                                Cancel
+                            </PillButton>
+                        )}
                         <PillButton
                             disabled={!contact || !baseVersion || !!unavailable || !!write.busy}
                             onClick={() => {
                                 if (write.retry) return void write.run();
                                 if (!contact || !baseVersion || !api || unavailable) return;
-                                let body:
-                                    { contact_id: string; base_version: number; mutation_key: string } | undefined;
+                                let body: object | undefined;
                                 void write.run(async (signal) => {
                                     body ??= {
                                         contact_id: contact.id,
@@ -199,6 +213,7 @@ function MatronShare({
                                             ? (await api<OwnerSharing>(path + "/sharing", { signal })).version
                                             : baseVersion,
                                         mutation_key: crypto.randomUUID(),
+                                        ...(editing && { role }),
                                     };
                                     await api(path + "/share", { method: "POST", body, signal });
                                     if (!signal.aborted) done();
@@ -210,7 +225,9 @@ function MatronShare({
                     </>,
                     footer,
                 )}
-            <SearchCapsule value={query} onChange={search} placeholder="Search contacts" />
+            {(!editing || (contacts?.length ?? 0) > 1) && (
+                <SearchCapsule value={query} onChange={search} placeholder="Search contacts" />
+            )}
             <div className="mn_DocShare_contacts" aria-label="Contacts" role="group">
                 {rows?.map((row) => (
                     <button
@@ -240,10 +257,39 @@ function MatronShare({
                     </p>
                 )}
             </div>
+            {name && editing && (
+                <div className="mn_Seg mn_DocShare_tabs mn_DocShare_roles" role="group" aria-label="Access">
+                    {(["comment", "edit"] as const).map((choice) => (
+                        <button
+                            key={choice}
+                            type="button"
+                            className={`mn_Seg_item${choice === role ? " mn_Seg_item_on" : ""}`}
+                            aria-pressed={choice === role}
+                            disabled={busy}
+                            onClick={() => {
+                                if (choice === role) return;
+                                write.reset();
+                                setRole(choice);
+                            }}
+                        >
+                            Can {choice}
+                        </button>
+                    ))}
+                </div>
+            )}
             {name && (
                 <p className="mn_DocShare_shareExplanation">
-                    {name} can read this document, see new versions as they come, comment and download it. This chat and
-                    your other documents stay private.
+                    {editing
+                        ? role === "edit"
+                            ? `${name} and ${name}'s agent can also change the text. You see every change and can go back. `
+                            : `${name} and ${name}'s agent can read this document and see new versions. ${name} can comment and download it. `
+                        : `${name} can read this document, see new versions as they come, comment and download it. `}
+                    This chat and your other documents stay private.
+                </p>
+            )}
+            {name && editing && (
+                <p className="mn_DocShare_shareExplanation">
+                    Private links are hidden. Notes you typed in the document are not.
                 </p>
             )}
             {(unavailable || write.error) && (

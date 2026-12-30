@@ -8485,10 +8485,11 @@ export class MatronJournalClient {
         // Listeners reconcile non-replayed notifications after each successful welcome.
         const peopleChatEnabled = hello?.features?.people_chat === 1;
         if (hello && peopleChatEnabled !== this.state.peopleChatEnabled) this.patch({ peopleChatEnabled });
-        const { docs, docs_share_v1, google_docs_share_v1 } = hello?.features ?? {};
+        const { docs, docs_share_v1, google_docs_share_v1, docs_edit_v1 } = hello?.features ?? {};
         this.patch({
             docsEnabled: docs === true,
             docsShareEnabled: docs_share_v1 === true,
+            docsEditEnabled: docs_edit_v1 === true,
             googleDocsEnabled: google_docs_share_v1 === true,
         });
         // What For you shows about Google Docs, which the item list leaves out. A missing chunk is asked for next time.

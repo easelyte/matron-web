@@ -262,6 +262,9 @@ export default function GoogleLine({
                                 className="mn_DocsAction mn_Google_more"
                                 items={[
                                     { label: "Open in Google Docs", onSelect: () => openGoogle(current.link) },
+                                    ...(docs.editClient
+                                        ? [{ label: "Google version history", onSelect: () => showHistory(true) }]
+                                        : []),
                                     ...(value && (value.review_revision || counted(value.counts))
                                         ? [{ label: "See feedback", onSelect: () => show("review") }]
                                         : []),
@@ -298,6 +301,11 @@ export default function GoogleLine({
                             </MenuButton>
                         </span>
                     )}
+                </div>
+            )}
+            {docs.editClient && file && !current && (
+                <div className="mn_DocShare_bar">
+                    <TextAction onClick={() => showHistory(true)}>Google version history</TextAction>
                 </div>
             )}
             {notes && (

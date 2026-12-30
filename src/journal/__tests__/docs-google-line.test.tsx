@@ -414,3 +414,36 @@ it.each([
     await h.wait(30);
     expect(h.dialog()).toContain("Send v2 to Maya?");
 });
+
+it("keeps Google history separate and omits the author for an older publication", async () => {
+    await h.patch({ docsEditEnabled: true });
+    const versions = [
+        {
+            version: 3,
+            updated_at: Date.now(),
+            updated_by: "recipient_agent",
+            by_name: "Priya's agent",
+            sent: [],
+            agreed: [],
+        },
+        {
+            version: 2,
+            updated_at: Date.now(),
+            updated_by: null,
+            by_name: null,
+            sent: [{ file_id: "g1", at: Date.now(), to: "Sam" }],
+            agreed: [],
+        },
+    ];
+    h.before = (method, path) =>
+        method === "GET" && path.endsWith("/google/history") ? { status: 200, body: { versions } } : undefined;
+    await h.open({ version: 3, sent: 3 });
+    await h.click(more);
+    await h.click("Google version history");
+    expect(h.dialog()).toContain("Google version history");
+    const rows = [...document.querySelectorAll(".mn_Google_history li")];
+    expect(rows[0]?.textContent).toContain("Priya's agent");
+    expect(rows[1]?.querySelector("small")?.textContent).not.toContain(" · ");
+    expect(rows[1]?.textContent).toContain("Sent to Sam");
+    expect(h.inDialog("Go back to this version")).toBeUndefined();
+});

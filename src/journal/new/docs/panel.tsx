@@ -27,6 +27,7 @@ import { SPLIT_DETAIL_MIN } from "../shell/split";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ChatDocs } from "./context";
+import { OwnerVersion } from "./OwnerVersion";
 import type { DocSummary } from "./source";
 import "./docs-panel.pcss";
 
@@ -232,9 +233,25 @@ export default function DocsPanel({
                     </button>
                 ))}
             </div>
-            <div className="mn_DocsPanel_version">
+            <div className="mn_DocsPanel_version" data-editing={!!docs.editClient || undefined}>
                 <span>
-                    {history ? (
+                    {docs.editClient ? (
+                        <OwnerVersion
+                            key={selected.id}
+                            client={docs.editClient}
+                            account={docs.account}
+                            id={selected.id}
+                            summary={selected}
+                            fallback={
+                                selected.updated_by === "user"
+                                    ? "You"
+                                    : selected.updated_by === "agent"
+                                      ? docs.agent
+                                      : undefined
+                            }
+                            changed={source.retry}
+                        />
+                    ) : history ? (
                         <button
                             type="button"
                             className="mn_DocsAction mn_Google_version"
