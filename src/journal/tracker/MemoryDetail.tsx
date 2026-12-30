@@ -55,7 +55,9 @@ export {
     NO_PLACES_ERROR,
     SOME_SESSIONS_FOOTER,
 } from "./memory-draft";
-import "./memory-detail.pcss";
+
+// The released app shows the new Memories; these styles are for the look switch in tests and fixtures.
+if (process.env.MATRON_FIXTURES !== "false") require("./memory-detail.pcss");
 
 const NO_SUGGESTIONS: ScopeSuggestions = { box: [], repo: [] };
 

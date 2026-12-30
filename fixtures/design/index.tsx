@@ -24,6 +24,8 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
  *   &shared=1|legacy|error                                 Shared with you: made-up shares (legacy: as an older
  *                                                          journal sends them; error: the list fails)
+ *   &shareditem=slow|error|gone                            how an item on a shared mission reads
+ *   &sharedfile=slow|error|gone                            how its files read
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
  *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
@@ -156,6 +158,7 @@ import {
     legacySharedFixture,
     sharedDetailFixture,
     sharedFixture,
+    sharedItemsFixture,
 } from "../../src/journal/new/projects/shared-fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
@@ -170,6 +173,7 @@ import type {
     Session,
     SessionShare,
     TrackerComment,
+    TrackerResolution,
     TrackerItem,
 } from "../../src/journal/types";
 import "../../src/design/matron-tokens.css";
@@ -732,6 +736,73 @@ function fixturePins(conversations: Conversation[], now: number): ClientState["j
     }));
 }
 
+const never = <T,>(): Promise<T> => new Promise<T>(() => undefined);
+
+/** A file on a shared item, read as `&sharedfile` says; null for any other file. */
+function sharedFileUrl(id: string): Promise<string> | null {
+    if (!id.startsWith("shared-")) return null;
+    const mode = params.get("sharedfile");
+    if (mode === "slow") return never();
+    if (mode === "error") return Promise.reject(new JournalApiError("Peer unreachable", 502));
+    if (mode === "gone") return Promise.reject(new JournalApiError("Not found", 404, "not_found"));
+    const art = projectArtwork[id === "shared-colours" ? "fixture-docs-palette" : "fixture-docs-tile"];
+    return fetch(art).then(async (response) => URL.createObjectURL(await response.blob()));
+}
+
+/** The journal's item routes for shared items: reads as `&shareditem` says, writes kept in memory. */
+function sharedItemApi(now: number): ReturnType<MatronJournalClient["timelineApi"]> {
+    const records = sharedItemsFixture(now);
+    const find = (id: string | number) => {
+        const record = records.find(({ item }) => item.id === id);
+        if (!record) throw new JournalApiError("Not found", 404, "not_found");
+        return record;
+    };
+    const add = (id: string | number, body: string, meta?: TrackerComment["meta"]) => {
+        const record = find(id);
+        const comment: TrackerComment = {
+            id: `ic_new${record.comments.length}`,
+            item_id: String(id),
+            author: "agent",
+            device_id: 0,
+            kind: meta ? "status" : "comment",
+            body,
+            meta,
+            attachments: [],
+            created_at: now,
+            contributor: { name: SESSION.username, via: "user" },
+        };
+        record.comments = [...record.comments, comment];
+        return { item: record.item, comment };
+    };
+    const turn = (id: string | number, state: "open" | "closed", resolution: TrackerResolution | null) => {
+        const record = find(id);
+        const from = record.item;
+        record.item = { ...from, state, resolution, updated_at: now };
+        return add(id, "", {
+            from: { state: from.state, awaiting: from.awaiting, resolution: from.resolution },
+            to: { state, awaiting: from.awaiting, resolution },
+        });
+    };
+    const api = {
+        items: async () => ({
+            items: records.map(({ item }) => item).filter((item) => item.state === "closed"),
+            next_cursor: null,
+        }),
+        item: async (id: string | number) => {
+            const mode = params.get("shareditem");
+            if (mode === "slow") return never();
+            if (mode === "error") throw new JournalApiError("Unavailable", 503);
+            if (mode === "gone") throw new JournalApiError("Not found", 404, "not_found");
+            return find(id);
+        },
+        postItemComment: async (id: string | number, { body = "" }: { body?: string }) => add(id, body),
+        closeItem: async (id: string | number, { resolution }: { resolution: TrackerResolution }) =>
+            turn(id, "closed", resolution),
+        reopenItem: async (id: string | number) => turn(id, "open", null),
+    };
+    return api as unknown as ReturnType<MatronJournalClient["timelineApi"]>;
+}
+
 /** The mission or project page from its own fixture: the design repository has no frames for them yet. */
 function mountMission(screen: "mission" | "project" | "projects"): void {
     const now = Date.now();
@@ -906,7 +977,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     if (sharedParam && screen === "projects") {
         const mediaUrl = client.mediaUrl.bind(client);
         client.mediaUrl = (id, preview) =>
-            projectArtwork[id] ? Promise.resolve(projectArtwork[id]) : mediaUrl(id, preview);
+            projectArtwork[id] ? Promise.resolve(projectArtwork[id]) : (sharedFileUrl(id) ?? mediaUrl(id, preview));
+        client.timelineApi = () => sharedItemApi(now);
     }
     if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };

@@ -106,6 +106,7 @@ type TrackerMissionListState = "open" | "closed";
 
 /** `GET /items` query params (all optional; server clamps `limit` to ≤500). */
 interface ItemsFilter {
+    scope?: "shared";
     docsShare?: boolean;
     /** Only the items filed from this conversation. */
     convo?: string;
@@ -1188,6 +1189,7 @@ export class JournalApi {
     public items(filter: ItemsFilter = {}): Promise<{ items: TrackerItem[]; next_cursor: string | null }> {
         const query = new URLSearchParams();
         if (filter.convo) query.set("convo", filter.convo);
+        if (filter.scope) query.set("scope", filter.scope);
         if (filter.docsShare) query.set("docs_share", "1");
         if (filter.state) query.set("state", filter.state);
         if (filter.kind) query.set("kind", typeof filter.kind === "string" ? filter.kind : filter.kind.join(","));

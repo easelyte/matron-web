@@ -10,15 +10,20 @@ Please see LICENSE files in the repository root for full details.
  * the project page's Missions drill-down, listing only the missions shared with the user (each
  * with its Editor or Viewer tag, the closed ones under Done). A mission opens on the mission page
  * in shared mode: read through its `ms_…` id, with the owner and the access in a "Shared with you"
- * card, and none of the owner's actions (close, move, copy link).
+ * card, and none of the owner's actions (close, move, copy link). Its items open in
+ * SharedItemPage.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 
+import { isTrackerNotFound } from "../../api";
 import type { MatronJournalClient } from "../../client";
+import { deferred } from "../../lazy";
+import { OwnerLocalFilesContext } from "../../markdown";
 import { oneLine } from "../../tracker/format";
 import type { MissionDetail, SharedMission } from "../../types";
-import { MissionScreen } from "../mission/MissionScreen";
+import type { MissionTab } from "../mission/model";
+import { MissionScreen, useClosedItems } from "../mission/MissionScreen";
 import { Card } from "../page/parts";
 import { KebabIcon } from "../../icons";
 import { PopoverMenu } from "../primitives/primitives";
@@ -26,7 +31,23 @@ import { ShareModal } from "../sharing/ShareModal";
 import { ErrorView } from "../../error-view";
 import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
 import { finishedAgo } from "./model";
+import { SharedGone, SharedItemFrame, SharedItemLoading } from "./SharedItemFrame";
 import { accessLabel, accessOf, personName, sharedActivity, type SharedProjectGroup } from "./shared";
+
+/** Fetched with the first item opened. */
+const SharedItemPage = deferred<ComponentProps<typeof import("./SharedItemPage").SharedItemPage>>(
+    () => import("./SharedItemPage").then((module) => module.SharedItemPage),
+    ({ onBack }, failed) => (
+        <SharedItemFrame onBack={onBack}>
+            {failed ? (
+                <ErrorView retry={() => void SharedItemPage.preload().catch(() => undefined)} />
+            ) : (
+                <SharedItemLoading />
+            )}
+        </SharedItemFrame>
+    ),
+    false,
+);
 
 export function SharedProjectPage({
     group,
@@ -63,7 +84,12 @@ export function SharedProjectPage({
     };
     const open = [...group.open].sort((a, b) => sharedActivity(b) - sharedActivity(a));
     const row = (mission: SharedMission, status: string): React.ReactElement => (
-        <button type="button" key={mission.id} onClick={() => onOpenMission(mission.id)}>
+        <button
+            type="button"
+            key={mission.id}
+            data-shared-mission={mission.id}
+            onClick={() => onOpenMission(mission.id)}
+        >
             <strong>
                 {mission.name?.trim() || mission.title} <span className="mn_StateTag">{accessLabel(mission)}</span>
             </strong>
@@ -202,49 +228,136 @@ function asShared(detail: MissionDetail): MissionDetail {
 export function SharedMissionPage({
     client,
     mission,
+    itemId,
+    ended,
     now,
+    onItem,
     onBack,
     onOpenProject,
+    refreshAccess,
 }: {
     client: MatronJournalClient;
     mission: SharedMission;
+    /** The item open on the mission, if one is. */
+    itemId?: string;
+    /** The mission has left the user's shares: only an item that was open still says so. */
+    ended?: boolean;
     now: number;
-    onBack: () => void;
+    onItem: (id: string | undefined) => void;
+    /** `gone`: the share turned out to have ended. */
+    onBack: (gone?: boolean) => void;
     onOpenProject?: () => void;
+    refreshAccess: (missionId: string, afterPending: boolean) => Promise<boolean>;
 }): React.ReactElement {
-    const [detail, setDetail] = useState<MissionDetail | "error" | undefined>(undefined);
+    const [detail, setDetail] = useState<MissionDetail | "error" | "gone">();
     const [attempt, setAttempt] = useState(0);
-    // The list refreshes its rows; the detail is read once per mission (or per retry), with the
-    // newest row the list has at the time it lands.
-    const latest = useRef(mission);
-    latest.current = mission;
+    const [tab, setTab] = useState<MissionTab>("overview");
+    const [returnTo, setReturnTo] = useState<number>();
+    const [revalidate, setRevalidate] = useState(false);
+    const [doneVersion, setDoneVersion] = useState(0);
+    const refreshDone = useCallback(() => setDoneVersion((version) => version + 1), []);
+    const onBackRef = useRef(onBack);
+    onBackRef.current = onBack;
     const missionId = mission.id;
+    const generation = client.sessionGeneration;
+    const reading = itemId === undefined;
     useEffect(() => {
+        if (!reading) return;
         let live = true;
-        setDetail(undefined);
         client.fetchSharedMission(missionId).then(
-            (out) => live && setDetail(asShared({ ...out, mission: { ...latest.current, ...out.mission } })),
-            () => live && setDetail("error"),
+            (out) => live && setDetail(asShared(out)),
+            (error: unknown) => {
+                if (!live) return;
+                if (isTrackerNotFound(error)) {
+                    if (revalidate) onBackRef.current(true);
+                    else setDetail("gone");
+                } else setDetail((current) => current ?? "error");
+            },
         );
         return () => {
             live = false;
         };
-    }, [client, missionId, attempt]);
-    // Until it loads (or when it cannot), the row's own fields stand in.
-    const shown: MissionDetail =
-        detail && detail !== "error" ? detail : { mission, milestones: [], items: [], conversations: [] };
+    }, [client, missionId, attempt, reading, revalidate]);
+
+    const loadClosedItems = useCallback(
+        async (cursor: string | null) => {
+            if (generation !== client.sessionGeneration) throw new Error("Session changed");
+            const page = await client
+                .timelineApi()
+                .items({ scope: "shared", state: "closed", cursor: cursor ?? undefined });
+            return { items: page.items.filter((item) => item.mission_id === missionId), cursor: page.next_cursor };
+        },
+        [client, missionId, generation],
+    );
+
+    const done = useClosedItems(
+        loadClosedItems,
+        reading && tab === "board" && (!revalidate || typeof detail === "object"),
+        undefined,
+        doneVersion,
+    );
+    const shown = typeof detail === "object" ? detail : { mission, milestones: [], items: [], conversations: [] };
+    const closeItem = (denied?: boolean): void => {
+        if (ended) return onBack(true);
+        setRevalidate(Boolean(denied));
+        if (denied) {
+            setDetail(undefined);
+            refreshDone();
+        }
+        onItem(undefined);
+    };
     const project = mission.owner_project;
+    if (itemId !== undefined)
+        return (
+            <SharedItemPage
+                key={itemId}
+                client={client}
+                mission={mission}
+                itemId={itemId}
+                items={shown.items}
+                ended={ended}
+                onOpenItem={onItem}
+                onBack={closeItem}
+                refreshAccess={refreshAccess}
+                onItemStateChange={refreshDone}
+            />
+        );
+    if (revalidate && typeof detail !== "object")
+        return (
+            <SharedItemFrame onBack={() => onBack()}>
+                {detail === "error" ? (
+                    <ErrorView
+                        retry={() => {
+                            setDetail(undefined);
+                            setAttempt((n) => n + 1);
+                        }}
+                    />
+                ) : (
+                    <SharedItemLoading />
+                )}
+            </SharedItemFrame>
+        );
+    if (detail === "gone") return <SharedGone owner={personName(mission)} onBack={() => onBack(true)} />;
     return (
-        <>
+        <OwnerLocalFilesContext.Provider value>
             <MissionScreen
                 key={mission.id}
                 detail={shown}
+                initialTab={tab}
+                onTab={setTab}
+                returnToItem={returnTo}
+                sharedDone={done}
                 project={project ? { num: project.num, title: project.title } : null}
                 now={now}
-                onBack={onBack}
+                onBack={() => onBack()}
                 onOpenProject={onOpenProject ? () => onOpenProject() : undefined}
-                // A shared mission's items, chats and milestones live in the owner's log, not this one.
-                onOpenItem={() => undefined}
+                onOpenItem={(num, closedId) => {
+                    const id = closedId ?? shown.items.find((item) => item.num === num)?.id;
+                    if (!id) return;
+                    setReturnTo(num);
+                    onItem(id);
+                }}
+                // A shared mission's chats and milestones live in the owner's log, not this one.
                 onOpenConversation={() => undefined}
                 onJump={() => undefined}
                 sharedAccess={
@@ -259,6 +372,6 @@ export function SharedMissionPage({
                 }
             />
             {detail === "error" ? <ErrorView retry={() => setAttempt((n) => n + 1)} /> : null}
-        </>
+        </OwnerLocalFilesContext.Provider>
     );
 }

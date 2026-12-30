@@ -764,6 +764,27 @@ describe("For you row order in the new look", () => {
         openTab("spare");
         expect(shownNums()).toEqual([6, 5]);
     });
+
+    it("an item opened from a project says it is loading; with no item, the inbox is For you", () => {
+        setLook("for-you", "new");
+        const client = new MatronJournalClient();
+        const show = (trackerView: ClientState["trackerView"]): void => {
+            (client as unknown as { state: ClientState }).state = {
+                ...client.getSnapshot(),
+                phase: "signed-in",
+                inboxItems: inbox,
+                missions: [],
+                trackerView,
+            };
+            act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
+        };
+        for (const load of ["loadInbox", "loadMissions", "loadItem", "loadProject"] as const)
+            jest.spyOn(client, load).mockResolvedValue(undefined as never);
+        show({ open: true, view: "inbox", selectedItemId: 2, selectedProjectId: 7 });
+        expect(text(".mj_TrackerPane_body")).toBe("Loading…");
+        show({ open: true, view: "inbox", selectedProjectId: 7 });
+        expect(shownNums()).toEqual([1, 3, 2]);
+    });
 });
 
 it("names Accept and Decline with their project offer headlines", () => {

@@ -10,12 +10,13 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
+import { sharedAttachmentReturnTarget } from "./new/file-preview/shared-scope";
 import { PREVIEW_ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
 import type { MatronJournalClient } from "./client";
 import { CloseIcon, CodeBracketsIcon, DownloadIcon } from "./icons";
-import { exceedsMarkdownRenderLimit, MarkdownBody } from "./markdown";
+import { exceedsMarkdownRenderLimit, MarkdownBody, OwnerLocalFilesContext } from "./markdown";
 import { loadMarkdownText, type MarkdownPreviewTarget } from "./markdown-preview";
 
 type LoadState =
@@ -130,6 +131,8 @@ export function MarkdownPreviewPanel({
 
     // Focus moves to the panel when a file opens and back to whatever last opened one when it closes.
     const openerRef = useRef<HTMLElement | null>(null);
+    const scope = useRef(target.scope);
+    scope.current = target.scope;
     const panelRef = useRef<HTMLElement>(null);
     useEffect(() => {
         const active = document.activeElement;
@@ -140,6 +143,11 @@ export function MarkdownPreviewPanel({
     }, [target.blobRef]);
     useEffect(
         () => () => {
+            const fallback = sharedAttachmentReturnTarget(scope.current);
+            if (fallback) {
+                if (document.activeElement === document.body) fallback.focus({ preventScroll: true });
+                return;
+            }
             const opener = openerRef.current;
             if (opener?.isConnected) opener.focus({ preventScroll: true });
             // Its opener went away (a file preview that handed it this file): the composer, not the page.
@@ -222,7 +230,9 @@ export function MarkdownPreviewPanel({
                     <div className="mj_MdPreview_note">This file is too long to format, so it is shown as text.</div>
                 ) : null}
                 <div className="mj_Markdown mj_MdPreview_doc">
-                    <MarkdownBody text={load.text} label={`md-preview-${target.blobRef}`} variant="document" />
+                    <OwnerLocalFilesContext.Provider value={Boolean(target.scope)}>
+                        <MarkdownBody text={load.text} label={`md-preview-${target.blobRef}`} variant="document" />
+                    </OwnerLocalFilesContext.Provider>
                 </div>
             </>
         );

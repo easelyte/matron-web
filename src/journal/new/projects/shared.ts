@@ -247,3 +247,7 @@ export function sharedSummary(rows: SharedMission[], tab: SharedTab, grants?: Gr
 export function personLine(person: Pick<SharedPersonGroup, "open" | "forYou">): string {
     return person.forYou > 0 ? `${person.open} open · ${person.forYou} for you` : `${person.open} open`;
 }
+
+/** The user may comment, close and reopen: an Editor's share of a mission that is still open. */
+export const mayWrite = (mission: SharedMission): boolean =>
+    accessOf(mission) === "contribute" && mission.state === "open";
