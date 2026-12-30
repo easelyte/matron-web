@@ -78,10 +78,8 @@ export function DeferredLoadFailure({
 }
 
 /**
- * While a frame covers the page: Escape closes it, as on the real sheet or pane, and Tab is held,
- * so focus stays on the opener rather than moving to the page behind. The frame takes no focus
- * itself: the real component remembers the element focused when it mounts, to return to on close,
- * and that must still be the opener.
+ * Escape closes a modal frame. Tab stays on the opener while loading, then cycles through the
+ * failure controls if loading fails. Restore the opener before the loaded sheet takes focus.
  */
 function useModalKeys(onClose: () => void, active = true, frame?: React.RefObject<HTMLElement | null>): void {
     const onCloseRef = useRef(onClose);
