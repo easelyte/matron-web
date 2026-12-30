@@ -15,6 +15,7 @@ import type { JournalEvent, PeopleChat, Session } from "./types";
 
 export function PeopleChatPanel({
     chat,
+    agents,
     addressed,
     enabled,
     end,
@@ -22,6 +23,8 @@ export function PeopleChatPanel({
     activity,
 }: {
     chat: PeopleChat;
+    /** The ones that work here, as the header counts them. */
+    agents: PeopleChat["agents"];
     /** The journal takes `to`: what the reader writes goes to their own agent first. */
     addressed: boolean;
     enabled: boolean;
@@ -31,7 +34,6 @@ export function PeopleChatPanel({
 }) {
     const peer = peerOf(chat).name;
     const people = [...chat.people].sort((a, b) => Number(b.me) - Number(a.me));
-    const agents = [...chat.agents].sort((a, b) => Number(b.mine) - Number(a.mine));
     return (
         <div className="mj_PeoplePanelContent">
             <section aria-label="People">
