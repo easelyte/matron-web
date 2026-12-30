@@ -18,12 +18,15 @@ export function FeedbackHost({
     state,
     feedback,
     operationError,
+    online = true,
     show,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     feedback?: Feedback;
     operationError?: string;
+    /** While offline an error already on screen stays, and no new one is shown. */
+    online?: boolean;
     show: React.Dispatch<React.SetStateAction<Feedback | undefined>>;
 }): React.ReactElement {
     const event = state.feedback;
@@ -61,18 +64,19 @@ export function FeedbackHost({
     const operationSeq = state.connectionErrorSeq;
     const toasted = useRef<number | undefined>(undefined);
     useEffect(() => {
-        if (operationError && toasted.current !== operationSeq) {
+        if (operationError) {
+            if (!online || toasted.current === operationSeq) return;
             toasted.current = operationSeq;
             show({ message: operationError, failed: true, operationSeq });
-        } else if (!operationError) {
+        } else {
             show((current) =>
                 current && "message" in current && current.operationSeq !== undefined ? undefined : current,
             );
         }
-    }, [operationError, operationSeq, show]);
+    }, [online, operationError, operationSeq, show]);
 
     if (!feedback) return <></>;
     const shownSeq = "message" in feedback ? feedback.operationSeq : undefined;
-    if (shownSeq !== undefined && (!operationError || shownSeq !== operationSeq)) return <></>;
+    if (shownSeq !== undefined && (!operationError || (online && shownSeq !== operationSeq))) return <></>;
     return <FeedbackToast feedback={feedback} onExpire={() => show(undefined)} />;
 }

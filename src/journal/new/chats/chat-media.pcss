@@ -466,3 +466,8 @@ Please see LICENSE files in the repository root for full details.
     min-height: 44px;
     max-height: var(--mn-media-cap);
 }
+
+/* A failed preview needs room for its name, its reason and the Retry row. */
+[data-look="new"] .mn_MediaSingle:has([data-media-failed]) {
+    min-height: calc(var(--mj-control-h-touch) + 2 * var(--matron-height-control));
+}

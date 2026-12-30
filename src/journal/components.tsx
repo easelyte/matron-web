@@ -11513,9 +11513,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                     client={client}
                                     state={state}
                                     feedback={feedback}
-                                    operationError={
-                                        !composerVisible && state.connection === "online" ? operationError : undefined
-                                    }
+                                    operationError={composerVisible ? undefined : operationError}
+                                    online={state.connection === "online"}
                                     show={showFeedback}
                                 />
                             ) : feedback ? (
