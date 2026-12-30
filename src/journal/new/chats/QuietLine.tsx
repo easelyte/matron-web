@@ -15,16 +15,12 @@ import { asString, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } fr
 import { unanswerableAgentRequestNotice } from "../../agent-chat";
 import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest, needsUser } from "./quiet-system";
 import { foldedAsk, type AskAnswers } from "./quiet-cuts";
-import { dateTimeFormat } from "../../date-format";
+import { formatClockTime } from "../../date-format";
 import { hasFailedNotice, systemNotice, type SystemNotice } from "../../system-notice";
 
 import { plainNotice, runningLabel } from "./event-labels";
 
 import { useActivityNow } from "./ChatScreen";
-
-export function eventTime(ts: number) {
-    return dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ts);
-}
 
 export function RunningNotice({ event }: { event: JournalEvent }) {
     const now = useActivityNow();
@@ -51,7 +47,9 @@ export function eventRowDecoration(
     const notice = (!quietMode || !hasFailedNotice(event)) && systemNotice(event);
     const noticeRow = !!notice || quietSystemEvent(event, structuredOnly) || compactCard;
     const noticeTime =
-        noticeRow && !compactCard && !notice ? <time className="mj_SystemRow_time">{eventTime(event.ts)}</time> : null;
+        noticeRow && !compactCard && !notice ? (
+            <time className="mj_SystemRow_time">{formatClockTime(event.ts)}</time>
+        ) : null;
     const receipt =
         !noticeRow &&
         hasSentReceipt(event, client.getSnapshot().session?.username, (id) => client.sentThisSession(id)) ? (
@@ -138,7 +136,7 @@ export function quietNoticePresentation(event: JournalEvent, notice: SystemNotic
             (event.payload.quietRunning ? " mj_QuietLine_running" : ""),
         icon: failed ? "!" : " ",
         content: event.payload.quietRunning ? <RunningNotice event={event} /> : undefined,
-        time: eventTime(event.ts),
+        time: formatClockTime(event.ts),
         summary: repeat(event, runningLabel(event) ?? plainNotice(notice.summary, notice.kind)),
     };
 }

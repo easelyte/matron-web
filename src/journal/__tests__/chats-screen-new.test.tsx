@@ -14,6 +14,7 @@ import * as clipboard from "../clipboard";
 import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp, resetCoordinatorEventsForTests } from "../components";
+import { formatClockTime } from "../date-format";
 import { reloadLooks, setLook } from "../look";
 import { notificationsFor } from "../notifications";
 import { agentName, hasSentReceipt, modelEffortLine, stepsSummary } from "../new/chats/screen-model";
@@ -1930,6 +1931,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(lines.map((line) => line.querySelector("time")?.dateTime)).toEqual(
                 [allow, deny].map((request) => new Date(request.ts).toISOString()),
             );
+            expect(lines.map((line) => line.querySelector("time")?.textContent)).toEqual(
+                [allow, deny].map((request) => formatClockTime(request.ts)),
+            );
             if (view === "Coordinator") {
                 await toggleCoordinatorView();
                 expectFullCards();
@@ -1940,6 +1944,40 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             }
         },
     );
+
+    it("keeps the latest item update in Quiet and uses the message clock in its disclosure", async () => {
+        await lookOn();
+        const ts = new Date(2026, 5, 10, 13, 27).getTime();
+        const item = trackerItem({ awaiting: "user" });
+        const comment = trackerComment({ author: "agent", body: "The notes are ready to review." });
+        const reopened: JournalEvent = {
+            seq: 1,
+            ts,
+            convo_id: CONVERSATION.id,
+            sender: "agent:alice",
+            type: "item",
+            payload: { action: "reopened", num: item.num, item_id: item.id, title: item.title, awaiting: "user" },
+        };
+        const latest: JournalEvent = {
+            ...reopened,
+            seq: 2,
+            ts: ts + 30_000,
+            payload: { ...reopened.payload, action: "commented", comment },
+        };
+        const client = await render({ events: [reopened, latest], coordinatorConvoId: CONVERSATION.id }, (client) =>
+            jest.spyOn(client, "readItem").mockResolvedValue({ item, comments: [comment] }),
+        );
+        const cards = () => [...body().querySelectorAll(".mj_ReplyCard")];
+        const fold = body().querySelector(".mj_QuietFold")!;
+        expect(cards()).toHaveLength(1);
+        expect(cards()[0].querySelector(".mj_ReplyCard_body")?.textContent).toBe(comment.body);
+        expect(cards()[0].textContent).toContain("Needs you");
+        expect(fold.querySelector("summary")?.textContent).toContain("1 background event: 1 item reply");
+        expect(fold.querySelector("summary time")?.textContent).toBe(formatClockTime(ts));
+        await act(async () => patchState(client, { userSettings: { notices: false, display_mode: "standard" } }));
+        expect(cards()).toHaveLength(2);
+        expect(body().querySelector(".mj_QuietFold")).toBeNull();
+    });
 
     it.each(["chat", "Coordinator", "agent room", "people room"] as const)(
         "groups tracker reply cards where Quiet applies (%s)",
