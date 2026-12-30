@@ -848,7 +848,23 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
             emptySummary,
             params.has("pneeds"),
             params.has("pdone"),
+            params.get("projectState"),
+            params.has("pbrief"),
         );
+        client.readItem = async (num) => {
+            const ref = project.detail.needs_you.find((item) => item.num === num);
+            if (!ref) return null;
+            const item = waitingItemFixture(ref, now);
+            if (num === 330) {
+                item.actions = ["Approve", "Revise"];
+                item.recommended_action = "Approve";
+                item.recommended_reason = "The examples now match the launch checklist.";
+            } else if (num === 331) {
+                item.actions = ["Light", "System"];
+                item.recommended_action = "System";
+            }
+            return { item, comments: [] };
+        };
         const selected = project.detail.project;
         selected.needs_you = fixture.summary.needs_you_total;
         state.projects = state.projects?.map((row) => (row.id === selected.id ? selected : row));

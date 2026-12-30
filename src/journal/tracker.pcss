@@ -552,28 +552,9 @@ Please see LICENSE files in the repository root for full details.
     align-self: flex-start;
 }
 
-/* — Mission head — */
-.mj_TrackerMissionHead {
-    display: flex;
-    flex-direction: column;
-    gap: var(--mj-space-3x);
-    margin-bottom: var(--mj-space-4x);
-}
-.mj_TrackerMissionHead_title {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: var(--mj-space-2x);
-}
-.mj_TrackerMissionHead_num,
 .mj_TrackerItemHead_kind {
     font-variant-numeric: tabular-nums;
     color: var(--mj-color-text-secondary);
-}
-.mj_TrackerMissionHead_name {
-    margin: 0;
-    font: var(--mj-font-heading);
-    color: var(--mj-color-text-primary);
 }
 
 .mj_TrackerProse {
@@ -585,13 +566,11 @@ Please see LICENSE files in the repository root for full details.
 /* Links in tracker text take the same accent as chat's markdown (`.mj_Markdown a`). Without a
    rule they fell back to the browser's default blue, which is unreadable on the dark theme. */
 .mj_TrackerProse a,
-.mj_TrackerMissionStatus_text a,
 .mj_HandoverBrief_body a {
     color: var(--mj-color-text-action-accent);
 }
 
 .mj_TrackerProse a:hover,
-.mj_TrackerMissionStatus_text a:hover,
 .mj_HandoverBrief_body a:hover {
     text-decoration: underline;
 }
@@ -604,15 +583,6 @@ Please see LICENSE files in the repository root for full details.
     margin-bottom: 0;
 }
 
-/* Links in item bodies, comments and notes take the accent, not the browser default blue
-   (.mj_Markdown a only covers prose that also carries mj_Markdown). */
-.mj_TrackerProse a {
-    color: var(--mj-color-text-action-accent);
-}
-
-.mj_TrackerProse a:hover {
-    text-decoration: underline;
-}
 .mj_TrackerCaption {
     margin: 0;
     font: var(--mj-font-body-xs-semibold, 600 12px/16px var(--mj-font-family-ui));

@@ -7,6 +7,37 @@ Please see LICENSE files in the repository root for full details.
 
 /* Styles for tracker/TrackerPane.tsx, which loads on demand: they arrive with its chunk, not the first load. */
 
+/* — Mission head — */
+.mj_TrackerMissionHead {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mj-space-3x);
+    margin-bottom: var(--mj-space-4x);
+}
+.mj_TrackerMissionHead_title {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--mj-space-2x);
+}
+.mj_TrackerMissionHead_num {
+    font-variant-numeric: tabular-nums;
+    color: var(--mj-color-text-secondary);
+}
+.mj_TrackerMissionHead_name {
+    margin: 0;
+    font: var(--mj-font-heading);
+    color: var(--mj-color-text-primary);
+}
+
+.mj_TrackerMissionStatus_text a {
+    color: var(--mj-color-text-action-accent);
+}
+
+.mj_TrackerMissionStatus_text a:hover {
+    text-decoration: underline;
+}
+
 .mj_TrackerViewSwitch {
     margin-left: auto;
 }

@@ -10,7 +10,11 @@ import React, { useEffect, useRef } from "react";
 import { ChevronLeftIcon } from "../../icons";
 import type { ProjectSection } from "../../types";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
-import { projectSectionTitles } from "./ProjectSummary";
+const projectSectionTitles = {
+    history: "This week and before",
+    missions: "Missions",
+    files: "Files",
+} satisfies Record<ProjectSection, string>;
 
 export function ProjectSectionFrame({
     section,

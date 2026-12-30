@@ -50,17 +50,10 @@ import {
     convoDot,
     decidedItems,
     type MissionTab,
-    type WaitingAsk,
 } from "./model";
-import {
-    BriefFoot,
-    BriefHeadMarks,
-    BriefLead,
-    DecisionList,
-    DoneTimeline,
-    WaitingCard,
-    type FootPill,
-} from "./MissionBrief";
+import { BriefHeadMarks, BriefLead, DecisionList, DoneTimeline } from "./MissionBrief";
+import { BriefFoot, WaitingCard, type FootPill } from "../page/brief";
+import type { WaitingAsk } from "../page/waiting";
 import "../legacy-palette.pcss";
 import "./mission.pcss";
 

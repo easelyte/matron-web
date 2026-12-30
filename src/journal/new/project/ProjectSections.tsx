@@ -20,12 +20,42 @@ import type {
     ProjectSection,
     Session,
     TimelineProjectHistoryPage,
+    TimelineMedia,
 } from "../../types";
 import { shortAge } from "../page/parts";
 import { weekRange } from "../projects/model";
 import { FileTile } from "./FileTile";
-import { ProjectPicture } from "./ProjectSummary";
+import { useLazyMediaUrl } from "../page/lazy-media";
+import { sortMissions } from "./model";
 import { ProjectSectionFrame } from "./ProjectSectionFrame";
+
+function ProjectPicture({
+    media,
+    mediaUrl,
+}: {
+    media: TimelineMedia;
+    mediaUrl?: (id: string) => Promise<string>;
+}): React.ReactElement {
+    const ref = useRef<HTMLDivElement>(null);
+    const url = useLazyMediaUrl(ref, media.blob_id, mediaUrl);
+    const video = media.content_type?.startsWith("video/");
+    return (
+        <div className="mn_PjPicture" ref={ref}>
+            {url &&
+                (video ? (
+                    <video
+                        src={url}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        aria-label={media.name || "Project video"}
+                    />
+                ) : (
+                    <img src={url} alt={media.name || ""} decoding="async" />
+                ))}
+        </div>
+    );
+}
 
 export interface ProjectSectionsProps {
     client: MatronJournalClient;
@@ -190,39 +220,6 @@ function History({ client, session, detail, thumbUrl, now }: ProjectSectionsProp
             {refresh && !cursor && !failed && <p role="status">Loading history…</p>}
         </>
     );
-}
-
-function lastActivity(mission: Mission): number {
-    return (
-        mission.last_activity_at ??
-        Math.max(mission.last_milestone_at ?? 0, mission.status_updated_at ?? 0, mission.updated_at)
-    );
-}
-
-function activityRank(mission: Mission, waiting: boolean, now: number): number {
-    const activity =
-        mission.activity ?? (waiting ? "waiting" : now - lastActivity(mission) >= weekMs ? "quiet" : "idle");
-    if (activity === "running") return 0;
-    if (activity === "waiting" || (activity === "quiet" && waiting)) return 1;
-    return activity === "quiet" ? 3 : 2;
-}
-
-function sortMissions(detail: ProjectDetail, now: number): Mission[] {
-    const waits = new Set(detail.needs_you.map((item) => item.mission_id));
-    return detail.missions
-        .filter((mission) => mission.state === "open")
-        .map((mission) => {
-            const waiting = mission.needs_you > 0 || waits.has(mission.id);
-            return { mission, waiting, rank: activityRank(mission, waiting, now), at: lastActivity(mission) };
-        })
-        .sort(
-            (a, b) =>
-                Number(b.waiting) - Number(a.waiting) ||
-                a.rank - b.rank ||
-                b.at - a.at ||
-                b.mission.num - a.mission.num,
-        )
-        .map(({ mission }) => mission);
 }
 
 function milestoneAge(at: number, now: number): string {

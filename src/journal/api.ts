@@ -1062,7 +1062,10 @@ export class JournalApi {
     }
 
     /** PATCH /projects/:id — rename the project or change its description (409 once closed). */
-    public patchProject(id: string | number, fields: { title?: string; body?: string }): Promise<{ project: Project }> {
+    public patchProject(
+        id: string | number,
+        fields: { title?: string; body?: string; status?: string },
+    ): Promise<{ project: Project }> {
         return this.json<{ project: Project }>(`/projects/${encodeTrackerId(id)}`, { method: "PATCH", body: fields });
     }
 

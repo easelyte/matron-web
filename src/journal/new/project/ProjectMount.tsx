@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { deferred, useDeferredStatus } from "../../lazy";
@@ -13,9 +13,12 @@ import { ErrorView } from "../../error-view";
 import type { Mission, Project, ProjectDetail, ProjectSection, Session, TimelineProjectSummary } from "../../types";
 import { MoreNavigationContext } from "../shell/routes";
 import { ShareSurface } from "../sharing/entry";
+import { useWaitingCard } from "../page/waiting";
 import { ProjectScreen } from "./ProjectScreen";
 import { ProjectSectionFrame } from "./ProjectSectionFrame";
 import type { ProjectSectionsProps } from "./ProjectSections";
+
+const NO_WAITING: ProjectDetail["needs_you"] = [];
 
 const Sections = deferred<ProjectSectionsProps>(
     () => import("./ProjectSections").then((m) => m.ProjectSections),
@@ -69,30 +72,26 @@ export function ProjectMount({
         client: MatronJournalClient;
         session?: Session;
         id: string;
-        summary?: TimelineProjectSummary;
-        status?: "loading" | "error";
+        summary?: Pick<TimelineProjectSummary, "next">;
+        failed?: boolean;
     }>();
     const current = read?.client === client && read.session === session && read.id === id ? read : undefined;
 
     useEffect(() => {
         let active = true;
         const scope = { client, session, id };
-        setRead((last) => ({
-            ...scope,
-            summary: last?.client === client && last.session === session && last.id === id ? last.summary : undefined,
-            status: "loading",
-        }));
+        setRead(undefined);
         void client.fetchTimelineProject(id).then(
             (summary) => {
                 if (!active) return;
                 if (summary.project.id !== id) {
                     // The project merged after the detail read. Let the detail path follow the survivor.
                     void client.loadProject(num);
-                    setRead({ ...scope, status: "error" });
+                    setRead({ ...scope, failed: true });
                 } else setRead({ ...scope, summary });
             },
             () => {
-                if (active) setRead((last) => ({ ...scope, summary: last?.summary, status: "error" }));
+                if (active) setRead({ ...scope, failed: true });
             },
         );
         return () => {
@@ -104,6 +103,18 @@ export function ProjectMount({
         previousSection.current = section;
     }, [section, id]);
 
+    const [expanded, setExpanded] = useState<string>();
+    const allWaiting = expanded === id;
+    const shown = useMemo(
+        () => (section ? NO_WAITING : allWaiting ? waits : waits.slice(0, 3)),
+        [section, allWaiting, waits],
+    );
+    const reload = useCallback(() => {
+        const view = client.getSnapshot().trackerView;
+        if (view?.selectedProjectId === num && !view.selectedMissionId && !view.selectedItemId && !view.projectSection)
+            void client.loadProject(num);
+    }, [client, num]);
+    const waiting = useWaitingCard(client, shown, reload);
     const openMission = (missionId: number): void => client.openTrackerView({ view: "missions", missionId });
     const openItem = (itemId: number): void => client.openTrackerItem(itemId, { keepProject: true });
     if (section) {
@@ -132,21 +143,18 @@ export function ProjectMount({
         <ProjectScreen
             key={id}
             sharedWith={
-                <div className="mn_PjSharing">
-                    <ShareSurface
-                        key={id}
-                        client={client}
-                        kind="project"
-                        id={id}
-                        transfer={transfer === id}
-                        onTransferClose={() => setTransfer(undefined)}
-                    />
-                </div>
+                <ShareSurface
+                    key={id}
+                    client={client}
+                    kind="project"
+                    id={id}
+                    transfer={transfer === id}
+                    onTransferClose={() => setTransfer(undefined)}
+                />
             }
             detail={detail}
             summary={current?.summary}
-            summaryStatus={current ? current.status : "loading"}
-            retrySummary={() => retry((value) => value + 1)}
+            retryNext={current?.failed ? () => retry((value) => value + 1) : undefined}
             onOpenSection={(projectSection) => client.openTrackerView({ projectSection })}
             returnFocus={previousSection.current}
             onTransfer={() => {
@@ -163,9 +171,16 @@ export function ProjectMount({
             missionsError={missionsError}
             onRetryMissions={() => void client.loadMissions()}
             onBack={onBack}
+            waiting={waiting}
+            allWaiting={allWaiting}
+            onToggleWaiting={() => setExpanded(allWaiting ? undefined : id)}
+            onOpenMission={openMission}
             onOpenItem={openItem}
+            onJump={(row) => void client.focusMessage(row.convo_id, row.seq)}
+            onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
             thumbUrl={thumbUrl}
             onAddMission={(missionId) => client.moveTrackerMission(missionId, id)}
+            onEditStatus={(status) => client.setProjectStatus(id, status)}
             onRename={(title) => client.renameTrackerProject(id, title)}
             onMerge={(intoId) => client.mergeTrackerProject(id, intoId)}
             onCloseProject={(summary) => client.closeTrackerProject(id, summary)}

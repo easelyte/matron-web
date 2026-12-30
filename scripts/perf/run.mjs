@@ -692,6 +692,13 @@ async function tracker(browser, env) {
         await quiet(page, 1500);
         const lt0 = (await page.evaluate(() => window.__perf.longTasks.length)) || 0;
         const projects = await timed(page, () => page.click("[data-nav=projects]"), projectsReady);
+        const projectNum = await page.evaluate(() => window.__perfClient.state.projects?.[0]?.num);
+        if (!projectNum) throw new Error("Tracker dataset has no project");
+        const project = await timed(
+            page,
+            () => page.evaluate((num) => window.__perfClient.openTrackerProject(num), projectNum),
+            () => !!document.querySelector('.mn_ProjectHost[data-layout="brief"] .mn_PjStatus'),
+        );
         const inbox = await timed(page, () => page.click("[data-nav=decisions]"), inboxReady);
         // The mission with the most items: open it from the client, as a tracker link would.
         const mission = await timed(
@@ -715,6 +722,7 @@ async function tracker(browser, env) {
         runs.push({
             projectsReadyMs: projects.readyMs,
             projectsIdleMs: projects.idleMs,
+            projectReadyMs: project.readyMs,
             inboxReadyMs: inbox.readyMs,
             inboxIdleMs: inbox.idleMs,
             missionReadyMs: mission.readyMs,

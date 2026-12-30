@@ -32,6 +32,7 @@ import {
     ROLES as MISSION_ROLES,
     problems as missionProblems,
 } from "./mission-page.mjs";
+import { ELEMENTS as PROJECT_ELEMENTS, GAPS as PROJECT_GAPS, problems as projectProblems } from "./project-page.mjs";
 import { findings as typeRoleFindings } from "./type-roles.mjs";
 
 import { measure as measureStatus, problems as statusProblems } from "./status-states.mjs";
@@ -139,6 +140,33 @@ expect(
         gaps: gapsWith("waiting to the timeline", null, "desktop"),
     }).length === 0,
 );
+const projectMeasures = (platform) => ({
+    roles: PROJECT_ELEMENTS.map(([role, selector]) => [role, selector, MISSION_ROLES[role]]),
+    gaps: PROJECT_GAPS.map(([name, , , phone, desktop]) => [name, platform === "phone" ? phone : desktop]),
+    leadOutside: [],
+    cards: [],
+    waitFlat: false,
+    overflow: false,
+    laneGap: 16,
+    columns: platform === "phone" ? 1 : 3,
+    stacked: true,
+    sideBySide: true,
+});
+for (const platform of ["phone", "desktop"])
+    expect(`project brief passes on ${platform}`, projectProblems(platform, projectMeasures(platform)).length === 0);
+for (const [name, platform, broken] of [
+    ["horizontal overflow", "phone", { overflow: true }],
+    ["a second card", "phone", { cards: ["div.mn_Card"] }],
+    ["stacked lanes", "desktop", { columns: 1 }],
+    ["lanes in the wrong order", "phone", { stacked: false }],
+    ["a broken title role", "phone", { roles: [["title", ".mn_PageTitle", [15, 600, 21]]] }],
+    ["a missing gap", "desktop", { gaps: [["head to goal", null]] }],
+]) {
+    expect(
+        `project brief rejects ${name}`,
+        projectProblems(platform, { ...projectMeasures(platform), ...broken }).length === 1,
+    );
+}
 const leadRun = [15, 500, false, false, "div.mn_BriefLead_big", "The poll backoff is merged"];
 expect("type roles allow the brief's 15px lead on a phone", typeRoleFindings("phone", [leadRun], "brief").length === 0);
 expect("type roles keep the dense phone rule elsewhere", typeRoleFindings("phone", [leadRun], "secondary").length > 0);

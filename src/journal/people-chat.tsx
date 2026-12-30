@@ -35,7 +35,15 @@ import {
     peopleChatError,
     peopleMessageTime,
 } from "./people-chat-model";
-import { capitalised, foldKind, ownAgentName, ownAgentReady, readersLine, unansweredAsk } from "./people-chat-to";
+import {
+    agentsHere,
+    capitalised,
+    foldKind,
+    ownAgentName,
+    ownAgentReady,
+    readersLine,
+    unansweredAsk,
+} from "./people-chat-to";
 import type { ClientState, Conversation, JournalEvent, MessageTo, PendingMessage, PeopleChat } from "./types";
 import "./people-chat.pcss";
 
@@ -562,8 +570,13 @@ export function PeopleScreen({
     const mine = current.agents.find((agent) => agent.mine);
     const phone = useWindowAtMost(SHELL_PHONE_MAX);
     const hint = addressed ? `${label}…` : mine && !phone ? `${label} · type @ to ask ${agentName(mine)}` : label;
+    const agents = useMemo(
+        () => agentsHere(current, state.events).sort((a, b) => Number(b.mine) - Number(a.mine)),
+        [current, state.events],
+    );
     const panelProps = {
         chat: current,
+        agents,
         addressed,
         enabled: enabled && !busy,
         end: () => setConfirm("end"),
@@ -572,7 +585,7 @@ export function PeopleScreen({
     };
     const address = peer.address && peer.address !== peer.name ? peer.address : undefined;
     const participants = current.agents.length
-        ? `${current.people.length} people, ${current.agents.length} ${current.agents.length === 1 ? "agent" : "agents"}`
+        ? `${current.people.length} people${agents.length ? `, ${agents.length} ${agents.length === 1 ? "agent" : "agents"}` : ""}`
         : undefined;
     const closedCards = useMemo(
         () =>
@@ -666,8 +679,14 @@ export function PeopleScreen({
                                     onClick={() => setDetailsOpen(true)}
                                 >
                                     <Portrait name={peer.name} starter={current.role === "invitee"} />
-                                    {current.agents.length > 0 && (
-                                        <Portrait name="" agent starter={!!mine && current.role === "starter"} />
+                                    {agents.length > 0 && (
+                                        <Portrait
+                                            name=""
+                                            agent
+                                            starter={
+                                                agents.some((agent) => agent.mine) === (current.role === "starter")
+                                            }
+                                        />
                                     )}
                                 </button>
                             </>

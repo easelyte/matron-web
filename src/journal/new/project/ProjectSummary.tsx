@@ -7,160 +7,368 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useRef, useState } from "react";
 
-import { ChevronDownIcon, ChevronRightIcon } from "../../icons";
-import type { ProjectSection, TimelineMedia, TimelineProjectRef, TimelineProjectSummary } from "../../types";
-import { useLazyMediaUrl } from "../page/lazy-media";
+import { dateTimeFormat, formatShortDate } from "../../date-format";
+import { ErrorView } from "../../error-view";
+import { ChevronRightIcon, ConversationsIcon, DecisionsIcon, FileIcon, ImageFileIcon, ProjectsIcon } from "../../icons";
+import { MarkdownBody } from "../../markdown";
+import { snippetText } from "../../plain-text";
+import { decisionAt, fileRowId, isImage } from "../../tracker/projectActivity";
+import type { Milestone, ProjectDecisionRow, ProjectDetail, ProjectSection, TrackerLinkHandler } from "../../types";
+import { BriefFoot, BriefSection, PrLines, WaitingCard, type FootPill } from "../page/brief";
+import { fixedWhen, prLinks, splitStatus, withoutPrUrls } from "../page/brief-model";
+import { shortAge } from "../page/parts";
+import type { useWaitingCard } from "../page/waiting";
+import { FileTile } from "./FileTile";
+import { decisionWord, missionName, missionNow, sortMissions } from "./model";
 
-export const projectSectionTitles = {
-    history: "This week and before",
-    missions: "Missions",
-    files: "Files",
-} satisfies Record<ProjectSection, string>;
+export interface ProjectSummaryProps {
+    detail: ProjectDetail;
+    next?: string | null;
+    retryNext?: () => void;
+    waiting?: ReturnType<typeof useWaitingCard>;
+    allWaiting?: boolean;
+    onToggleWaiting?: () => void;
+    onOpenSection?: (section: ProjectSection) => void;
+    onOpenMission?: (num: number) => void;
+    onOpenItem: (num: number) => void;
+    onJump?: (milestone: Milestone) => void;
+    onTrackerLink?: TrackerLinkHandler;
+    thumbUrl?: (blobId: string) => Promise<string>;
+    now: number;
+    editStatus?: React.ReactNode;
+    addMission?: React.ReactNode;
+    panel: "chats" | "decisions" | "about" | null;
+    setPanel: (panel: ProjectSummaryProps["panel"]) => void;
+    sharing?: React.ReactNode;
+    loadingMore?: boolean;
+    onLoadMoreDecisions?: () => Promise<void>;
+}
 
-export function ProjectPicture({
-    media,
-    mediaUrl,
-}: {
-    media: TimelineMedia;
-    mediaUrl?: (id: string) => Promise<string>;
+/** Join meta without letting a separator start a line. */
+const metaLine = (...parts: (string | undefined)[]): string => parts.filter(Boolean).join("\u00a0· ");
+
+function DecisionRows({
+    rows,
+    detail,
+    now,
+    onOpenItem,
+}: Pick<ProjectSummaryProps, "detail" | "now" | "onOpenItem"> & {
+    rows: readonly ProjectDecisionRow[];
 }): React.ReactElement {
-    const ref = useRef<HTMLDivElement>(null);
-    const url = useLazyMediaUrl(ref, media.blob_id, mediaUrl);
-    const video = media.content_type?.startsWith("video/");
     return (
-        <div className="mn_PjPicture" ref={ref}>
-            {url &&
-                (video ? (
-                    <video
-                        src={url}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        aria-label={media.name || "Project video"}
-                    />
-                ) : (
-                    <img src={url} alt={media.name || ""} decoding="async" />
-                ))}
-        </div>
+        <ul className="mn_DecList">
+            {rows.map((row) => (
+                <li key={row.id}>
+                    <button className="mn_DecList_row" type="button" onClick={() => onOpenItem(row.num)}>
+                        <span className="mn_DecList_title">{row.title}</span>
+                        <span className="mn_DecList_meta">
+                            {metaLine(
+                                missionName(
+                                    detail.missions.find(
+                                        (mission) => mission.num === row.mission_num || mission.id === row.mission_id,
+                                    ),
+                                ),
+                                decisionWord(row),
+                                fixedWhen(decisionAt(row), now),
+                            )}
+                        </span>
+                    </button>
+                </li>
+            ))}
+        </ul>
     );
 }
 
-export function ProjectSummary({
-    summary,
-    waits,
-    actions,
-    thumbUrl,
-    onOpenItem,
-    onOpenSection,
-    returnFocus,
-}: {
-    summary: TimelineProjectSummary;
-    waits: TimelineProjectRef[];
-    actions: React.ReactNode;
-    thumbUrl?: (id: string) => Promise<string>;
-    onOpenItem: (num: number) => void;
-    onOpenSection?: (section: ProjectSection) => void;
-    returnFocus?: ProjectSection;
-}): React.ReactElement {
-    const [expanded, setExpanded] = useState(false);
-    const firstRevealed = useRef<HTMLButtonElement>(null);
+export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
+    const { detail, now, next, retryNext, onOpenItem, onOpenSection, panel, setPanel, onTrackerLink } = props;
+    const { project, missions, decisions, files, sessions_by_box: boxes } = detail;
+    const open = project.state === "open";
+    const goal = snippetText((project.body ?? "").trim().split(/\r?\n\s*\r?\n/, 1)[0]);
+    const showGoal = goal.length > 0 && goal.length <= 140;
+    const status = splitStatus(open ? project.status : project.close_summary);
+    const age = shortAge(project.status_updated_at, now);
+    const ago = age === "now" ? "just now" : `${age} ago`;
+    const byline = open
+        ? status &&
+          age &&
+          (project.status_by === "user"
+              ? `Edited by you ${ago}`
+              : `Updated ${ago}${project.status_by === "agent" ? " by Claude" : ""}`)
+        : `Closed ${formatShortDate(project.updated_at)}`;
+    const waits = props.allWaiting ? detail.needs_you : detail.needs_you.slice(0, 3);
+    const waitingRegion = useRef<HTMLDivElement>(null);
+    const [decisionsFailed, setDecisionsFailed] = useState(false);
     useEffect(() => {
-        if (expanded) firstRevealed.current?.focus();
-    }, [expanded]);
-    const sectionList = useRef<HTMLDivElement>(null);
-    const title = useRef<HTMLHeadingElement>(null);
-    useEffect(() => {
-        if (!returnFocus) return;
-        const row = sectionList.current?.querySelector<HTMLButtonElement>(`[data-section="${returnFocus}"]:enabled`);
-        (row ?? title.current)?.focus();
-    }, [returnFocus]);
+        if (props.allWaiting)
+            waitingRegion.current?.querySelector<HTMLButtonElement>(".mn_WaitAsk:nth-of-type(4) button")?.focus();
+    }, [props.allWaiting]);
+    const active = open ? sortMissions(detail, now) : [];
+    const boxesByCount = Object.entries(boxes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const chatCount = boxesByCount.reduce((total, [, count]) => total + count, 0);
+    const pills: FootPill[] = [];
+    const pill = (
+        id: "missions" | "files" | NonNullable<typeof panel>,
+        label: string,
+        icon: React.ReactNode,
+        count?: number,
+    ) => {
+        if (count === 0) return;
+        const section = id === "missions" || id === "files" ? id : null;
+        const expanded = section ? undefined : panel === id;
+        pills.push({
+            id,
+            label,
+            icon,
+            count,
+            expanded,
+            controls: "project-panel",
+            onSelect: () =>
+                section ? onOpenSection?.(section) : setPanel(expanded ? null : (id as NonNullable<typeof panel>)),
+        });
+    };
+    pill("missions", "Missions", <ProjectsIcon />, missions.length);
+    pill("chats", "Chats", <ConversationsIcon />, chatCount);
+    pill("files", "Files", <ImageFileIcon />, files?.total ?? 0);
+    pill("decisions", "Decisions", <DecisionsIcon />, decisions?.total ?? 0);
+    pill("about", "About", <FileIcon />);
 
-    const { project, media, counts, needs_you: waiting } = summary;
-    const seen = new Set(waiting.map(({ id }) => id));
-    const extra = waits.filter(({ id }) => {
-        if (seen.has(id)) return false;
-        seen.add(id);
-        return true;
-    });
-    const overflow = summary.needs_you_total - waiting.length;
-    const showAll = expanded && overflow > 0 && extra.length > 0;
-    const shown = showAll ? [...waiting, ...extra] : waiting;
-    const more = !showAll && overflow > 0 ? `and ${overflow} more` : null;
-    const sections = [
-        ["history", `${counts.weeks} ${counts.weeks === 1 ? "week" : "weeks"}`, counts.weeks],
-        [
-            "missions",
-            `${counts.missions_open} open, ${counts.missions_done} done`,
-            counts.missions_open + counts.missions_done,
-        ],
-        ["files", String(counts.files), counts.files],
-    ] as const;
-
+    const monday = new Date(now);
+    monday.setHours(0, 0, 0, 0);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const weekStart = monday.getTime();
+    monday.setDate(monday.getDate() + 7);
+    const weekEnd = monday.getTime();
+    const inWeek = (at = 0): boolean => at >= weekStart && at < weekEnd;
+    const milestones = (detail.milestones?.rows ?? detail.recent_milestones).filter((row) => row.kind === "progress");
+    const images = files?.rows.filter(isImage) ?? [];
+    const thisWeek =
+        milestones.some((row) => inWeek(row.created_at)) || images.some((file) => inWeek(file.posted_at ?? 0));
+    const showWork = (at: number | null | undefined): boolean => (thisWeek ? inWeek(at ?? 0) : (at ?? 0) < weekStart);
+    const done = milestones.filter((row) => showWork(row.created_at)).slice(0, 5);
+    const pictures = images.filter((row) => showWork(row.posted_at)).slice(0, 3);
+    const weekday = dateTimeFormat(undefined, { weekday: "short" });
+    const workMeta = (num: number | null | undefined, at: number | null | undefined): string =>
+        metaLine(missionName(missions.find((mission) => mission.num === num)), at ? weekday.format(at) : undefined);
+    const earlier = !!(detail.milestones?.total ?? detail.recent_milestones.length);
     return (
         <>
-            {media && <ProjectPicture media={media} mediaUrl={thumbUrl} />}
-            <div className="mn_PjTitle">
-                <h1 className="mn_PageTitle" ref={title} tabIndex={-1}>
-                    {project.title}
-                </h1>
-                {actions}
-            </div>
-            {summary.sentence?.trim() && <p className="mn_PjSentence">{summary.sentence.trim()}</p>}
-            {summary.next?.trim() && (
-                <section className="mn_PjNext">
-                    <h2 className="mn_PjLabel">Next</h2>
-                    <p>{summary.next.trim()}</p>
-                </section>
-            )}
-            {waiting.length > 0 && (
-                <section className="mn_PjNeeds mn_PjRows">
-                    <h2 className="mn_PjLabel">Needs you</h2>
-                    {shown.map(({ id, num, title }, index) => (
-                        <button
-                            type="button"
-                            className="mn_PjRow"
-                            key={id}
-                            ref={index === waiting.length ? firstRevealed : undefined}
-                            aria-label={`Waiting for you: ${title}`}
-                            onClick={() => onOpenItem(num)}
-                        >
-                            <span className="mn_PjDot" aria-hidden="true" />
-                            <span className="mn_PjRowTitle">{title}</span>
-                            <ChevronRightIcon aria-hidden="true" />
-                        </button>
-                    ))}
-                    {more &&
-                        (extra.length ? (
-                            <button
-                                type="button"
-                                className="mn_PjRow mn_PjOverflow"
-                                aria-description="Shows every item waiting for you"
-                                onClick={() => setExpanded(true)}
+            {showGoal && <p className="mn_PjGoal mn_BriefLead_big">{goal}</p>}
+            <section className="mn_BriefLead mn_PjStatus" data-goal={showGoal || undefined}>
+                <BriefSection title={open ? "Where we are" : "How it ended"} trailing={props.editStatus} />
+                {status?.lead && (
+                    <div className="mn_BriefLead_big">
+                        <MarkdownBody text={status.lead} label="project-lead" onTrackerLink={onTrackerLink} />
+                    </div>
+                )}
+                {status?.rest && (
+                    <div className="mn_BriefLead_para">
+                        <MarkdownBody text={status.rest} label="project-status" onTrackerLink={onTrackerLink} />
+                    </div>
+                )}
+                {open && !status && <p className="mn_BriefLead_empty">No status yet.</p>}
+                {byline && <p className="mn_BriefEmpty mn_PjByline">{byline}</p>}
+            </section>
+            {(waits.length > 0 || open) && (
+                <div className="mn_PjLanes">
+                    {waits.length > 0 && (
+                        <div ref={waitingRegion} className="mn_PjWaiting">
+                            <WaitingCard
+                                items={waits}
+                                count={detail.needs_you.length}
+                                context={(ref) =>
+                                    missionName(missions.find((mission) => mission.id === ref.mission_id))
+                                }
+                                asks={props.waiting?.asks}
+                                busy={props.waiting?.answering}
+                                onAnswer={props.waiting?.onAnswer}
+                                onOpenItem={onOpenItem}
                             >
-                                <span className="mn_PjRowTitle">{more}</span>
-                                <ChevronDownIcon aria-hidden="true" />
-                            </button>
-                        ) : (
-                            <p className="mn_PjRow mn_PjOverflow">{more}</p>
-                        ))}
+                                {detail.needs_you.length > 3 && (
+                                    <button type="button" className="mn_BriefMore" onClick={props.onToggleWaiting}>
+                                        {props.allWaiting ? "Show less" : `Show all ${detail.needs_you.length}`}
+                                    </button>
+                                )}
+                            </WaitingCard>
+                        </div>
+                    )}
+                    {open && (
+                        <section className="mn_BriefSection mn_PjNow">
+                            <BriefSection title="Now" />
+                            {active.length ? (
+                                <ul>
+                                    {active.slice(0, 5).map((mission) => {
+                                        const title = missionName(mission);
+                                        const { activity, label, summary } = missionNow(mission, detail, now);
+                                        return (
+                                            <li key={mission.id}>
+                                                <button
+                                                    type="button"
+                                                    title={title}
+                                                    data-activity={activity}
+                                                    className="mn_DoneRow_open mn_BriefNow"
+                                                    onClick={() => props.onOpenMission?.(mission.num)}
+                                                >
+                                                    <span className="mn_BriefNow_dot" aria-hidden="true" />
+                                                    <span className="mn_PjNowText">
+                                                        <span className="mn_DoneRow_title">{title}</span>
+                                                        <span className="mn_BriefEmpty">
+                                                            {metaLine(label, summary)}
+                                                        </span>
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            ) : (
+                                <p className="mn_BriefEmpty">
+                                    {missions.length ? "No open missions." : "No missions yet."}
+                                </p>
+                            )}
+                            {!missions.length && props.addMission}
+                            {active.length > 0 && (
+                                <button
+                                    className="mn_BriefMore"
+                                    type="button"
+                                    onClick={() => onOpenSection?.("missions")}
+                                >
+                                    All missions <ChevronRightIcon aria-hidden="true" />
+                                </button>
+                            )}
+                        </section>
+                    )}
+                    {open && (retryNext || next?.trim()) && (
+                        <section className="mn_BriefSection mn_PjNext">
+                            <BriefSection title="Next" />
+                            {retryNext ? <ErrorView retry={retryNext} /> : <p>{next?.trim()}</p>}
+                        </section>
+                    )}
+                </div>
+            )}
+            {(done.length > 0 || pictures.length > 0 || earlier) && (
+                <section className="mn_BriefSection mn_PjDone">
+                    <BriefSection
+                        title={thisWeek || (!done.length && !pictures.length) ? "Done this week" : "Done lately"}
+                        trailing={
+                            earlier && (
+                                <button
+                                    className="mn_BriefMore"
+                                    data-section="history"
+                                    type="button"
+                                    onClick={() => onOpenSection?.("history")}
+                                >
+                                    Earlier weeks <ChevronRightIcon aria-hidden="true" />
+                                </button>
+                            )
+                        }
+                    />
+                    {pictures.length > 0 && props.thumbUrl && (
+                        <div className="mn_PjFiles">
+                            {pictures.map((file) => (
+                                <FileTile
+                                    key={fileRowId(file)}
+                                    file={file}
+                                    kind="raster"
+                                    now={now}
+                                    thumbUrl={props.thumbUrl!}
+                                    caption={file.caption || undefined}
+                                    subline={workMeta(file.mission_num, file.posted_at)}
+                                    onOpen={() => onOpenSection?.("files")}
+                                />
+                            ))}
+                        </div>
+                    )}
+                    {done.length > 0 && (
+                        <ul className="mn_PjDoneRows">
+                            {done.map((row) => (
+                                <li key={row.id}>
+                                    <button
+                                        type="button"
+                                        className="mn_DoneRow_open"
+                                        onClick={() => props.onJump?.(row)}
+                                    >
+                                        <span className="mn_DoneRow_title">
+                                            {withoutPrUrls(row.title) || row.title}
+                                        </span>
+                                        <span className="mn_BriefEmpty">
+                                            {workMeta(row.mission_num, row.created_at)}
+                                        </span>
+                                    </button>
+                                    <PrLines prs={prLinks(row.title, row.body)} />
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </section>
             )}
-            <div className="mn_PjRows mn_PjLinks" ref={sectionList}>
-                {sections.map(([key, count, total]) => (
-                    <button
-                        type="button"
-                        className="mn_PjRow"
-                        key={key}
-                        data-section={key}
-                        onClick={() => onOpenSection?.(key)}
-                        disabled={total <= 0}
-                    >
-                        <span className="mn_PjRowTitle">{projectSectionTitles[key]}</span>
-                        <span className="mn_PjCount">{count}</span>
-                        <ChevronRightIcon aria-hidden="true" />
-                    </button>
-                ))}
-            </div>
+            {!!decisions?.rows.length && (
+                <section className="mn_BriefSection mn_PjDecisions">
+                    <BriefSection
+                        title="Decisions"
+                        trailing={
+                            <button
+                                className="mn_BriefMore"
+                                type="button"
+                                onClick={(event) => {
+                                    event.currentTarget
+                                        .closest(".mn_ProjectHost")
+                                        ?.querySelector<HTMLButtonElement>('[data-pill="decisions"]')
+                                        ?.focus();
+                                    setPanel("decisions");
+                                }}
+                            >
+                                All decisions
+                            </button>
+                        }
+                    />
+                    <DecisionRows rows={decisions.rows.slice(0, 4)} detail={detail} now={now} onOpenItem={onOpenItem} />
+                </section>
+            )}
+            <BriefFoot pills={pills} />
+            {panel && (
+                <section
+                    className="mn_FootPanel"
+                    id="project-panel"
+                    aria-label={panel === "about" ? "About" : panel === "chats" ? "Chats" : "Decisions"}
+                >
+                    {panel === "about" && (
+                        <>
+                            {project.body?.trim() ? (
+                                <MarkdownBody text={project.body} label="project-about" onTrackerLink={onTrackerLink} />
+                            ) : (
+                                <p className="mn_BriefEmpty">No description.</p>
+                            )}
+                            {props.sharing}
+                        </>
+                    )}
+                    {panel === "chats" && (
+                        <p className="mn_BriefEmpty">
+                            {metaLine(...boxesByCount.map(([box, count]) => `${box} ${count}`))}
+                        </p>
+                    )}
+                    {panel === "decisions" && decisions && (
+                        <>
+                            <DecisionRows rows={decisions.rows} detail={detail} now={now} onOpenItem={onOpenItem} />
+                            {decisionsFailed && decisions.next_before && (
+                                <p role="alert">Couldn’t load more decisions.</p>
+                            )}
+                            {decisions.next_before && props.onLoadMoreDecisions && (
+                                <button
+                                    className="mn_BriefMore"
+                                    type="button"
+                                    disabled={props.loadingMore}
+                                    onClick={() => {
+                                        setDecisionsFailed(false);
+                                        void props.onLoadMoreDecisions?.().catch(() => setDecisionsFailed(true));
+                                    }}
+                                >
+                                    {props.loadingMore ? "Loading…" : decisionsFailed ? "Retry" : "Load more decisions"}
+                                </button>
+                            )}
+                        </>
+                    )}
+                </section>
+            )}
         </>
     );
 }

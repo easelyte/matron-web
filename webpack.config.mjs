@@ -284,7 +284,7 @@ export default (_environment, arguments_) => {
                     sharedAsyncUi: {
                         name: "shared-ui",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|routine-draft\.ts|routines\.ts|new-session\.ts|fitting-placeholder\.ts|ops[\\/]format\.ts|devices-settings\.pcss|new[\\/]settings[\\/]sheets\.pcss|tracker[\\/](?:SearchPage|ItemRow)\.tsx)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|snippet\.tsx|routine-draft\.ts|routines\.ts|new-session\.ts|fitting-placeholder\.ts|ops[\\/]format\.ts|devices-settings\.pcss|new[\\/]settings[\\/]sheets\.pcss|tracker[\\/](?:SearchPage|ItemRow)\.tsx)$/,
                         // The production shell drops the legacy chooser, leaving one
                         // consumer of the routine draft. Keep its shared chunk stable.
                         minChunks: 1,
@@ -292,11 +292,12 @@ export default (_environment, arguments_) => {
                         priority: 10,
                     },
                     // Share the small data and form helpers without pulling tracker screens or
-                    // dialog styles into sign-in, project and settings chunks.
+                    // dialog styles into sign-in, project and settings chunks. The two People chat
+                    // entrances share their draft model, and the browser menu and sheet share their state.
                     sharedModels: {
                         name: "models",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:password-rules\.ts|use-passkey\.ts|ops[\\/]model\.ts|new[\\/](?:projects[\\/]model\.ts|sharing[\\/]share-model\.ts|signin[\\/]step-context\.tsx))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:(?:password-rules|use-passkey|people-chat-model|browser-tools)\.ts|ops[\\/]model\.ts|new[\\/](?:projects[\\/]model\.ts|sharing[\\/]share-model\.ts|signin[\\/]step-context\.tsx))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,

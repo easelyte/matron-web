@@ -19,12 +19,16 @@ export function FileTile({
     file,
     kind,
     now,
+    caption,
+    subline,
     thumbUrl,
     onOpen,
 }: {
     file: ProjectFileRow;
     kind?: MediaItem["kind"];
     now: number;
+    caption?: string;
+    subline?: string;
     thumbUrl: (blobId: string) => Promise<string>;
     onOpen: (file: ProjectFileRow, opener: HTMLButtonElement) => void;
 }): React.ReactElement {
@@ -46,8 +50,8 @@ export function FileTile({
                     <span className="mn_PjFileKind">{fileBadge(name)}</span>
                 )}
             </span>
-            <span className="mn_PjFileName">{name}</span>
-            <small>{age ? `${origin} · ${age}` : origin}</small>
+            <span className="mn_PjFileName">{caption ?? name}</span>
+            <small>{subline ?? (age ? `${origin} · ${age}` : origin)}</small>
         </button>
     );
 }
