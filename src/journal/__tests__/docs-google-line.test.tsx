@@ -196,6 +196,17 @@ it("starts a new round from an agreed version with a new link", async () => {
     expect(h.dialog()).toContain("Create and share");
 });
 
+it("says when somebody can still open it after stopping", async () => {
+    await h.open({ sent: 2 });
+    h.journal.state.endings.stop = { ...unknown, state: "partial", error: { ...unknown.error, code: "changed_since" } };
+    await h.click(more);
+    await h.click("Stop sharing");
+    await h.click("Stop sharing");
+    await h.finish();
+    expect(h.text()).toContain("Someone can still open it, maybe through a shared Google folder.");
+    expect(h.text()).not.toContain("Review the latest feedback first");
+});
+
 it("lets the owner say how an unconfirmed change ended", async () => {
     await h.open({ sent: 2 });
     h.journal.state.endings.stop = unknown;
