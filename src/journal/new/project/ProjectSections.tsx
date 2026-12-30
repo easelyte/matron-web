@@ -10,13 +10,10 @@ import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 
 import type { MatronJournalClient } from "../../client";
 import { dateTimeFormat } from "../../date-format";
 import { ErrorView } from "../../error-view";
-import { mediaRenderKind, useMediaViewerState, type MediaItem } from "../../media-viewer";
 import { oneLine } from "../../tracker/format";
-import { fileRowId } from "../../tracker/projectActivity";
 import type {
     Mission,
     ProjectDetail,
-    ProjectFileRow,
     ProjectSection,
     Session,
     TimelineProjectHistoryPage,
@@ -24,7 +21,7 @@ import type {
 } from "../../types";
 import { shortAge } from "../page/parts";
 import { weekRange } from "../projects/model";
-import { FileTile } from "./FileTile";
+import { FilesGrid } from "./FilesGrid";
 import { useLazyMediaUrl } from "../page/lazy-media";
 import { sortMissions } from "./model";
 import { ProjectSectionFrame } from "./ProjectSectionFrame";
@@ -261,57 +258,13 @@ function Missions({ detail, now, onOpenMission }: ProjectSectionsProps): React.R
     );
 }
 
-function fileMedia(file: ProjectFileRow): MediaItem | undefined {
-    const contentType = file.content_type ?? undefined;
-    const filename = file.name ?? undefined;
-    const kind = mediaRenderKind(false, contentType, filename, true);
-    if (kind !== "raster" && kind !== "svg" && kind !== "video") return;
-    return {
-        mediaId: file.blob_id,
-        kind,
-        fileKind: kind === "video" ? "video" : "image",
-        isImageEvent: false,
-        contentType,
-        filename,
-        caption: file.caption ?? undefined,
-        size: file.size ?? undefined,
-    };
-}
-
 function Files({ client, detail, now, thumbUrl, onOpenItem, loadingMore }: ProjectSectionsProps): React.ReactElement {
     const [failed, setFailed] = useState(false);
     const files = detail.files;
     const rows = files?.rows ?? [];
-    const media = new Map(
-        rows.flatMap((file) => {
-            const item = fileMedia(file);
-            return item ? [[item.mediaId, item] as const] : [];
-        }),
-    );
-    const { value, viewer } = useMediaViewerState(client, [...media.values()]);
-    const open = (file: ProjectFileRow, opener: HTMLButtonElement): void => {
-        if (media.has(file.blob_id)) value.openViewer(file.blob_id, opener);
-        else if ("item_num" in file.source) onOpenItem(file.source.item_num);
-        else void client.focusMessage(file.source.convo_id, file.source.seq);
-    };
     return (
         <>
-            {rows.length ? (
-                <div className="mn_PjFiles">
-                    {rows.map((file) => (
-                        <FileTile
-                            key={fileRowId(file)}
-                            file={file}
-                            kind={media.get(file.blob_id)?.kind}
-                            now={now}
-                            thumbUrl={thumbUrl}
-                            onOpen={open}
-                        />
-                    ))}
-                </div>
-            ) : (
-                <p>No files yet</p>
-            )}
+            {rows.length ? <FilesGrid {...{ client, rows, now, thumbUrl, onOpenItem }} /> : <p>No files yet</p>}
             {failed && <p role="alert">Couldn’t load more files.</p>}
             {files?.next_before && (
                 <button
@@ -326,7 +279,6 @@ function Files({ client, detail, now, thumbUrl, onOpenItem, loadingMore }: Proje
                     {loadingMore ? "Loading…" : failed ? "Retry" : "Load more files"}
                 </button>
             )}
-            {viewer}
         </>
     );
 }

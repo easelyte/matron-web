@@ -7,48 +7,12 @@ Please see LICENSE files in the repository root for full details.
 
 import { useCallback, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 
-import { formatClockTime } from "../../date-format";
-import { ChevronRightIcon, FileIcon } from "../../icons";
+import { FileIcon } from "../../icons";
 import { useDismissablePopover } from "../../use-dismissable-popover";
 import { ChatDocsContext, type ChatDocs } from "./context";
-import type { DocSummary } from "./source";
+import { DocRow } from "./DocRow";
 
-import "./docs-entrances.pcss";
-
-export function DocRow({
-    doc,
-    menu,
-    card,
-    onOpen,
-    agent,
-}: {
-    doc: DocSummary;
-    agent?: string;
-    menu?: boolean;
-    card?: boolean;
-    onOpen: (trigger: HTMLButtonElement) => void;
-}) {
-    return (
-        <button
-            type="button"
-            className={`mn_DocRow${card ? " mn_DocCard" : ""}`}
-            role={menu ? "menuitem" : undefined}
-            tabIndex={menu ? -1 : undefined}
-            onClick={(event) => onOpen(event.currentTarget)}
-        >
-            <span className="mn_DocIcon">
-                <FileIcon aria-hidden />
-            </span>
-            <span className="mn_DocRow_text">
-                <strong>{doc.title}</strong>
-                <small>
-                    v{doc.version} · {agent ?? "Agent"} · {formatClockTime(doc.updated_at)}
-                </small>
-            </span>
-            <ChevronRightIcon aria-hidden />
-        </button>
-    );
-}
+export { DocRow };
 
 export function DocsHeader({ fit }: { fit?: { hidden?: boolean; "data-header-item"?: string } }) {
     const docs = useContext(ChatDocsContext);

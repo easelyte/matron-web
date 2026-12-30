@@ -155,16 +155,25 @@ export default function DocsController({
         return () => window.removeEventListener("popstate", onPopState);
     }, [showing, close, cover]);
 
-    // Back from Google sign-in: the document the sign-in started from. Its line opens Share.
-    const back = useSyncExternalStore(client.subscribe, () => client.getSnapshot().googleReturn);
+    const open = useCallback(
+        (docId: string, trigger: HTMLElement | null) => {
+            if (!documents.some((doc) => doc.id === docId)) return;
+            cancelRestore();
+            closeNeighbours();
+            if (trigger) opener.current = trigger;
+            select({ docId, source });
+            setReading(true);
+        },
+        [documents, cancelRestore, closeNeighbours, source],
+    );
+
+    // A link targeting a document in this chat waits for the document list.
+    const back = useSyncExternalStore(client.subscribe, () => client.getSnapshot().documentTarget);
     useEffect(() => {
         if (back?.chat !== conversationId || source.status === "loading") return;
         const found = documents.some((doc) => doc.id === back.doc);
-        back.done(found);
-        if (!found) return;
-        select({ docId: back.doc, source });
-        setReading(true);
-    }, [back, conversationId, documents, source]);
+        if (back.done(found) && found) open(back.doc, null);
+    }, [back, conversationId, documents, source, open]);
 
     // The app owns the header, timeline and side panel slots. Give them one
     // consistent snapshot before paint without remounting the chat when the chunk arrives.
@@ -187,14 +196,7 @@ export default function DocsController({
                       selected,
                       reading,
                       narrow,
-                      open(docId, trigger) {
-                          if (!documents.some((doc) => doc.id === docId)) return;
-                          cancelRestore();
-                          closeNeighbours();
-                          if (trigger) opener.current = trigger;
-                          select({ docId, source });
-                          setReading(true);
-                      },
+                      open,
                       close,
                       setReading,
                   }
@@ -216,8 +218,7 @@ export default function DocsController({
         selected,
         reading,
         narrow,
-        cancelRestore,
-        closeNeighbours,
+        open,
         close,
     ]);
     useLayoutEffect(() => () => publish(undefined), [publish]);
