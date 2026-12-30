@@ -81,7 +81,7 @@ import {
     projectsNeedsYou,
     effectiveUnread,
 } from "./client";
-import { type DraftStore, makeDraftStore } from "./composer-drafts";
+import { type DraftStore, type DraftDurability, makeDraftStore } from "./composer-drafts";
 import { ComposerAttach, useFileDrop } from "./composer-attachments";
 import { holdComposerFont, isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
@@ -9652,7 +9652,7 @@ function Composer({
     bodyRef.current = body;
     const [highlighted, setHighlighted] = useState<number | null>(null);
     const [dismissed, setDismissed] = useState<string | null>(null);
-    const [nonDurable, setNonDurable] = useState(false);
+    const [durability, setDurability] = useState<DraftDurability>("ok");
     const store = useMemo(() => makeRecentFoldersStore(state.session), [state.session]);
     const [dismissedSeq, setDismissedSeq] = useState(0);
     const textarea = useRef<HTMLTextAreaElement | null>(null);
@@ -9725,7 +9725,7 @@ function Composer({
     // currently-selected conversation — a late async persist/clear for A must not clobber B's badge.
     const syncDurability = useCallback(
         (cid: string) => {
-            if (convoIdRef.current === cid) setNonDurable(drafts.durability(cid) === "non-durable");
+            if (convoIdRef.current === cid) setDurability(drafts.durability(cid));
         },
         [drafts],
     );
@@ -9807,7 +9807,7 @@ function Composer({
         sentHistory.endRecall();
         // Sync the badge FROM the store for the newly-selected convo — never a blind reset, so a
         // still-non-durable convo keeps its warning across switch-away/back (and a clear-failure flag surfaces).
-        setNonDurable(convoId ? drafts.durability(convoId) === "non-durable" : false);
+        setDurability(convoId ? drafts.durability(convoId) : "ok");
         prevConvoIdRef.current = convoId;
     }, [convoId, draftReloadTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -10004,9 +10004,11 @@ function Composer({
                     />
                 )}
                 {!people && <VoiceErrorBanner recorder={voice} />}
-                {nonDurable && (
+                {durability !== "ok" && (
                     <div className="mj_DraftNonDurable" role="status">
-                        Draft won't be saved — storage full
+                        {durability === "quota"
+                            ? "Draft won't be saved — storage full"
+                            : "Draft won’t be saved on this device"}
                     </div>
                 )}
                 {open && (

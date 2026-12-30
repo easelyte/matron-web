@@ -22,7 +22,8 @@ import React, {
 import { createPortal } from "react-dom";
 
 import { NavRail } from "./NavRail";
-import { CloseIcon } from "./icons";
+import { ChevronLeftIcon, CloseIcon } from "./icons";
+import { ErrorView } from "./error-view";
 import { deferred } from "./lazy";
 import { hasStoredSession } from "./client";
 import { loadChatsSkin } from "./chats-look";
@@ -193,9 +194,26 @@ export const SettingsSheet = deferred<SettingsSheetProps>(
     () => import("./SettingsSheet").then((module) => module.ConnectedSettingsSheet),
     (props, failed, retry) =>
         props.fullscreen ? (
-            <div role="status" aria-label="Settings" aria-busy={!failed}>
-                {failed ? LOAD_FAILED : "Loading…"}
-            </div>
+            <section className="mj_TrackerPane" aria-label="Settings" aria-busy={!failed}>
+                <header className="mj_TrackerPane_top">
+                    <button
+                        className="mj_IconButton mj_TrackerPane_close mj_RetryButton"
+                        type="button"
+                        aria-label="Back to More"
+                        onClick={props.onClose}
+                    >
+                        <ChevronLeftIcon />
+                    </button>
+                    <h1 className="mj_TrackerPane_title">Settings</h1>
+                </header>
+                {failed ? (
+                    <ErrorView retry={retry} />
+                ) : (
+                    <p className="mj_DeferredFailed" role="status">
+                        Loading…
+                    </p>
+                )}
+            </section>
         ) : (
             <SheetFrame
                 scrimClassName="mj_SettingsScrim"

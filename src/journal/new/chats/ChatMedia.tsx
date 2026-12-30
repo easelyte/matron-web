@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useRef, useState } from "react";
 import { ExpiredFile, ExpiredImage } from "../../expired-media";
 import { MediaActionPair } from "../media-actions";
+import { saveBlobUrl } from "../../tracker/ItemAttachments";
 import { durationLabel, VoicePlayer } from "./VoicePlayer";
 import "./audio-card.pcss";
 import { PrototypeIcon } from "../prototype-icon";
@@ -66,7 +67,14 @@ function useTileUrl(client: MatronJournalClient, item: MediaItem, enabled: boole
                   : "Image unavailable"
               : undefined;
     const onError = () => setMode(mode || state.original ? 2 : 1);
-    return { url, reason, onError };
+    const retry =
+        !expired && !state.expired && reason && (mode !== 2 || !video)
+            ? () => {
+                  setMode(video ? 1 : 0);
+                  state.retry();
+              }
+            : undefined;
+    return { url, reason, onError, retry, unsupported: video && mode === 2 };
 }
 
 export function AttachmentThumb({ client, item }: { client: MatronJournalClient; item: MediaItem }) {
@@ -176,7 +184,7 @@ export function MediaTile({
     const viewer = useMediaViewer();
     const [playing, setPlaying] = useState(false);
     const [duration, setDuration] = useState<string>();
-    const { url, reason, onError } = useTileUrl(
+    const { url, reason, onError, retry, unsupported } = useTileUrl(
         client,
         item,
         !hidden && (playing || (near && (!video || automatic))),
@@ -216,13 +224,33 @@ export function MediaTile({
             <PrototypeIcon name="play" />
         </button>
     );
+    const recovery = retry || unsupported;
     const face = !ready && (
-        <span className="mn_MediaNoPreview">
-            {video ? playButton : <PrototypeIcon name="image" />}
+        <span className="mn_MediaNoPreview" data-media-failed={recovery ? "" : undefined}>
+            {!recovery && (video ? playButton : <PrototypeIcon name="image" />)}
             <span className="mn_MediaNoPreview_name">{label}</span>
             <span className="mn_MediaNoPreview_reason">
                 {reason ?? (video && !automatic && !playing ? sizeLabel : "Loading…")}
             </span>
+            {recovery && (
+                <button
+                    className="mn_MediaRecovery mj_RetryButton"
+                    type="button"
+                    onClick={() => {
+                        if (retry) {
+                            if (video) setPlaying(true);
+                            retry();
+                        } else {
+                            void client.mediaUrl(item.mediaId).then(
+                                (downloadUrl) => saveBlobUrl(downloadUrl, label),
+                                () => undefined,
+                            );
+                        }
+                    }}
+                >
+                    {retry ? "Retry" : "Download"}
+                </button>
+            )}
         </span>
     );
     const handlers = tileHandlers(rowHandlers, event, ref);
@@ -233,7 +261,7 @@ export function MediaTile({
             data-media-event={event.seq}
             {...mediaRowAttrs(event, anchorSeq, findMatch)}
             onClick={
-                video && !playing && !hidden
+                video && !playing && !hidden && !recovery
                     ? (e) => {
                           if (!(e.target as Element).closest("button")) play(e.currentTarget);
                       }
@@ -276,6 +304,8 @@ export function MediaTile({
                         </>
                     )}
                 </>
+            ) : retry ? (
+                face
             ) : (
                 <button
                     className="mn_MediaImageButton"
@@ -299,7 +329,7 @@ export function MediaTile({
                     {face}
                 </button>
             )}
-            {!hidden && <MediaActionPair client={client} item={item} overlay />}
+            {!hidden && !recovery && <MediaActionPair client={client} item={item} overlay />}
             {!!more && (
                 <button
                     className="mn_MediaMore"

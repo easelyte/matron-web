@@ -569,9 +569,10 @@ function PdfBody({ client, item, registerZoom, registerPage, announce }: BodyPro
     }, [page, numPages, item.filename, onContentMeasured, announce]);
 
     if (expired) return <ExpiredBody item={item} />;
-    if (urlError || renderError) {
+    if (urlError) return <MediaFailure onRetry={retry}>{urlError}</MediaFailure>;
+    if (renderError) {
         if (chatsSkin) return <chatsSkin.EmptyState icon="file">Couldn't show this PDF</chatsSkin.EmptyState>;
-        return <MediaFailure onRetry={retry}>{urlError ?? renderError}</MediaFailure>;
+        return <MediaFailure onRetry={retry}>{renderError}</MediaFailure>;
     }
 
     return (

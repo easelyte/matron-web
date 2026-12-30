@@ -498,7 +498,7 @@ describe("New session sheet, new look", () => {
         expect(dialog.textContent).toContain("Wake a box to start a session on it.");
         expect(options).not.toHaveBeenCalled();
         await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Wake box-c"]')!.click());
-        expect(boxRowFor(dialog, "box-c").q(".mn_Ns_state")?.textContent).toBe("Waking…");
+        expect(boxRowFor(dialog, "box-c").q(".mn_Ns_state")?.textContent).toBe("Waking… (up to 5 min)");
         expect(dialog.querySelector('[aria-label="Waking box-c"]')).not.toBeNull();
         expect(dialog.querySelector('[aria-label="Wake box-c"]')).toBeNull();
         await act(async () => jest.advanceTimersByTimeAsync(3_000));
@@ -514,9 +514,9 @@ describe("New session sheet, new look", () => {
         const dialog = await open(client);
         await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Wake box-c"]')!.click());
         const row = boxRowFor(dialog, "box-c");
-        expect(row.q(".mn_Ns_state")?.textContent).toBe("Didn’t wake");
-        expect(row.q('button[aria-label="Wake box-c"]')?.textContent).toBe("Try again");
-        await act(async () => (row.q('button[aria-label="Wake box-c"]') as HTMLButtonElement).click());
+        expect(row.q(".mn_Ns_state")?.textContent).toBe("Didn't wake");
+        expect(row.q('button[aria-label="Try again to wake box-c"]')?.textContent).toBe("Try again");
+        await act(async () => (row.q('button[aria-label="Try again to wake box-c"]') as HTMLButtonElement).click());
         expect(client.probeAgent).toHaveBeenCalledTimes(2);
         // The box that was picked stays picked.
         expect(boxRowFor(dialog, "box-a").q('[role="radio"]')?.getAttribute("aria-checked")).toBe("true");

@@ -217,6 +217,31 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+[data-look="new"]
+    .mn_MediaGrid
+    .mn_MediaNoPreview[data-media-failed]
+    :is(.mn_MediaNoPreview_name, .mn_MediaNoPreview_reason) {
+    display: block;
+}
+
+[data-look="new"] .mn_MediaRecovery {
+    flex: none;
+    max-width: 100%;
+    padding-inline: var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    cursor: pointer;
+}
+
+@container (width < 120px) {
+    [data-look="new"] .mn_MediaGrid .mn_MediaNoPreview[data-media-failed] .mn_MediaNoPreview_reason {
+        display: none;
+    }
+}
+
 [data-look="new"] .mn_MediaThumb {
     position: relative;
     width: var(--matron-height-field);

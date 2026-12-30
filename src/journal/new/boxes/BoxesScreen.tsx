@@ -18,6 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * whose account has the most weekly allowance left per remaining day.
  */
 
+import { WAKING, WAKE_FAILED, wakeAction } from "./wake-copy";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DetailBack } from "../shell/BackHistory";
@@ -363,16 +364,20 @@ function WakeControl({
         <span className="mn_BxWake">
             {phase === "waking" ? (
                 <span className="mn_BxSub" role="status">
-                    Waking… (up to 5 min)
+                    {WAKING}
                 </span>
             ) : (
                 <>
                     {phase === "failed" ? (
                         <span className="mn_BxSub mn_BxWake_failed" role="status">
-                            Didn't wake
+                            {WAKE_FAILED}
                         </span>
                     ) : null}
-                    <PillButton variant={variant} aria-label={`Wake ${row.name}`} onClick={() => onWake(row.id)}>
+                    <PillButton
+                        variant={variant}
+                        aria-label={wakeAction(row.name, phase === "failed")}
+                        onClick={() => onWake(row.id)}
+                    >
                         {phase === "failed" ? "Try again" : "Wake"}
                     </PillButton>
                 </>

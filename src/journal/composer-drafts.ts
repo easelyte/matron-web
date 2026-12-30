@@ -11,13 +11,19 @@ import { utf8Length } from "./types";
 export const MAX_DRAFT_BYTES = 64 * 1024;
 export const MAX_DRAFT_ENTRIES = 50;
 
+export type DraftDurability = "ok" | "non-durable" | "quota";
+
+function storageFailure(error: unknown): DraftDurability {
+    return error instanceof DOMException && error.name === "QuotaExceededError" ? "quota" : "non-durable";
+}
+
 export interface DraftStore {
     read(convoId: string): { text: string; ok: boolean };
     setDraft(convoId: string, text: string): void;
     persist(convoId: string): void;
     /** With sent text, clear only copies that still match the submitted draft. */
     clear(convoId: string, sentText?: string): void;
-    durability(convoId: string): "ok" | "non-durable";
+    durability(convoId: string): DraftDurability;
     /** Check after persisting pending edits. */
     hasMemoryOnlyDrafts(): boolean;
 }
@@ -58,9 +64,9 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
     const prefix = `matron:draft:v2:${namespace}:`;
     const perKey = (convoId: string): string => `${prefix}${encodeURIComponent(convoId)}`;
     const mem = new Map<string, string>();
-    const durabilityByConvo = new Map<string, "ok" | "non-durable">();
+    const durabilityByConvo = new Map<string, DraftDurability>();
 
-    const setDurability = (convoId: string, value: "ok" | "non-durable"): void => {
+    const setDurability = (convoId: string, value: DraftDurability): void => {
         durabilityByConvo.set(convoId, value);
     };
 
@@ -100,13 +106,13 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
             const key = perKey(convoId);
             if (sentText === undefined || localStorage.getItem(key) === sentText) localStorage.removeItem(key);
             setDurability(convoId, "ok");
-        } catch {
+        } catch (error) {
             // Storage removal failed: keep an in-memory empty tombstone so read() returns "" (mem-first)
             // instead of resurrecting the stale durable copy in-session (e.g. reloadDraft after a send).
             // The reload-after-tab-death resurrect remains the documented accepted edge (needs storage).
             if (sentText === undefined) mem.set(convoId, "");
-            console.warn("matron: draft clear failed (storage full/unavailable)");
-            setDurability(convoId, "non-durable");
+            console.warn("matron: draft clear failed");
+            setDurability(convoId, storageFailure(error));
         }
     };
 
@@ -149,17 +155,17 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
                     setDurability(convoId, "non-durable");
                     continue;
                 }
-            } catch {
+            } catch (error) {
                 allDurable = false;
-                setDurability(convoId, "non-durable");
+                setDurability(convoId, storageFailure(error));
             }
         }
 
         if (!allDurable) return;
         try {
             localStorage.removeItem(legacyKey);
-        } catch {
-            for (const [convoId] of entries) setDurability(convoId, "non-durable");
+        } catch (error) {
+            for (const [convoId] of entries) setDurability(convoId, storageFailure(error));
             console.warn("matron: draft migration cleanup failed (storage unavailable)");
         }
     };
@@ -206,9 +212,9 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
                 }
                 localStorage.setItem(target, text);
                 setDurability(convoId, "ok");
-            } catch {
-                console.warn("matron: draft persist failed (storage full/unavailable)");
-                setDurability(convoId, "non-durable");
+            } catch (error) {
+                console.warn("matron: draft persist failed");
+                setDurability(convoId, storageFailure(error));
             }
         },
         clear,
@@ -217,7 +223,8 @@ export function makeDraftStore(session: Session | undefined, shareWithPeopleChat
         },
         hasMemoryOnlyDrafts() {
             for (const [convoId, text] of mem) {
-                if (durabilityByConvo.get(convoId) === "non-durable" && text.trim()) return true;
+                const durability = durabilityByConvo.get(convoId);
+                if (durability && durability !== "ok" && text.trim()) return true;
             }
             return false;
         },

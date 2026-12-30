@@ -450,7 +450,7 @@ describe("NewSessionSheet", () => {
             rendered = await render(React.createElement(NewSessionSheet, { client, onClose: jest.fn() }));
             await act(async () => wakeButton(rendered!.container, "Box B")!.click());
 
-            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking…");
+            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking… (up to 5 min)");
             expect(wakeButton(rendered.container, "Box B")).toBeNull();
             expect(probe).toHaveBeenCalledTimes(1);
 
@@ -483,12 +483,12 @@ describe("NewSessionSheet", () => {
             await act(async () => wakeButton(rendered!.container, "Box C")!.click());
 
             expect(probe.mock.calls.map(([id]) => id)).toEqual([ASLEEP_B.device_id, ASLEEP_C.device_id]);
-            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking…");
-            expect(row(rendered.container, "Box C").textContent).toBe("Box CWaking…");
+            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking… (up to 5 min)");
+            expect(row(rendered.container, "Box C").textContent).toBe("Box CWaking… (up to 5 min)");
 
             await act(async () => answers.get(ASLEEP_C.device_id)!.resolve("up"));
 
-            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking…");
+            expect(row(rendered.container, "Box B").textContent).toBe("Box BWaking… (up to 5 min)");
             expect(row(rendered.container, "Box C").textContent).toBe("Box CConnected");
         });
 
@@ -506,7 +506,7 @@ describe("NewSessionSheet", () => {
             expect(probe).toHaveBeenCalledTimes(40);
             await act(async () => jest.advanceTimersByTimeAsync(30_000));
             expect(probe).toHaveBeenCalledTimes(40);
-            expect(row(rendered.container, "Box B").textContent).toBe("Box BDidn't wake — try again" + "Wake");
+            expect(row(rendered.container, "Box B").textContent).toBe("Box BDidn't wakeTry again");
 
             probe.mockResolvedValue("up");
             await act(async () => wakeButton(rendered!.container, "Box B")!.click());
@@ -522,7 +522,7 @@ describe("NewSessionSheet", () => {
             await act(async () => wakeButton(rendered!.container, "Box B")!.click());
 
             expect(probe).toHaveBeenCalledTimes(1);
-            expect(row(rendered.container, "Box B").textContent).toContain("Didn't wake — try again");
+            expect(row(rendered.container, "Box B").textContent).toContain("Didn't wake");
         });
 
         it("keeps waking behind another box's folder step, and Back shows the box awake", async () => {
