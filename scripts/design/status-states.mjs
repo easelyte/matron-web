@@ -243,7 +243,9 @@ export async function failDraft(page, name) {
             throw new DOMException("Sample storage failure", name);
         };
     }, name);
-    await page.locator(".mj_ComposerInput_input").fill("Sample draft");
+    await page
+        .locator(".mj_ComposerInput_input")
+        .fill(name === "QuotaExceededError" ? "Sample quota draft" : "Sample draft");
 }
 
 async function openMedia(page) {
@@ -255,35 +257,42 @@ async function openMedia(page) {
     }
 }
 
-function transportState(name, query, copy, selector, expected) {
+function transportState(name, query, connection, copy, selector, expected) {
     return {
         name,
         query,
         control: selector,
         expectedWarnings: 1,
+        reusePage: true,
         setup: async (page) => {
+            if (connection) await patch(page, { connection });
+            await page.waitForFunction(
+                ({ warning, copy }) =>
+                    [...document.querySelectorAll(warning)].some((node) => node.textContent.trim() === copy),
+                { warning, copy },
+            );
             const banner = page.locator(warning).filter({ visible: true });
-            await banner.first().waitFor();
             assert.ok(await banner.first().evaluate((node) => node.closest(".mj_ChatView_body") !== null));
             assert.equal((await banner.first().textContent()).trim(), copy);
             assert.equal(await page.locator(".mj_ConnectionError").count(), 0);
-            if (expected !== undefined) assert.equal(await banner.first().locator("button").count(), expected);
+            assert.equal(await banner.first().locator("button").count(), expected);
         },
     };
 }
 
 const cases = [
-    transportState("reconnecting", chat + "&connection=reconnecting", "Reconnecting…", undefined, 0),
-    transportState("offline", chat + "&connection=offline", "Offline", undefined, 0),
-    transportState("current offline", "screen=chats&connection=offline", "Offline", undefined, 0),
+    transportState("reconnecting", chat, "connecting", "Reconnecting…", undefined, 0),
+    transportState("offline", chat, "offline", "Offline", undefined, 0),
+    transportState("current offline", "screen=chats", "offline", "Offline", undefined, 0),
     transportState(
         "current reconnect",
-        "screen=chats&connection=reconnecting",
+        "screen=chats",
+        "connecting",
         "Reconnecting…Reconnect",
         ".mj_ConnectionBanner_connecting button",
         1,
     ),
-    transportState("People offline", chat + "&peopleChat=offline", "Offline", undefined, 0),
+    transportState("People offline", chat + "&peopleChat=offline", undefined, "Offline", undefined, 0),
     ...["text", "file", "voice"].flatMap((kind) =>
         [true, false].map((queued) => ({
             name: `${queued ? "queued" : "failed"} ${kind}`,
@@ -454,15 +463,16 @@ const cases = [
         setup: sharedDoc,
         control: retryIn(".mn_DocsLoading"),
     },
+    { name: "file card preview", query: chat + "&preview=error", control: ".mn_FileCardTap:text-is('Retry')" },
     {
         name: "file preview",
+        reusePage: true,
         query: chat + "&preview=error",
         setup: async (page) => {
             await click(page, '[data-file-ref="fixture-wide-timeline.svg"]');
         },
         control: ".mj_FilesRetry",
     },
-    { name: "file card preview", query: chat + "&preview=error", control: ".mn_FileCardTap:text-is('Retry')" },
     {
         name: "audio load",
         query: "screen=chats&look.chats=current",
@@ -512,6 +522,7 @@ const cases = [
     ].map(([kind, copy]) => ({
         name: `draft ${kind}`,
         query: chat,
+        reusePage: true,
         setup: async (page) => {
             await failDraft(page, kind);
             await page.getByText(copy, { exact: true }).waitFor();
