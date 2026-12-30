@@ -329,6 +329,14 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
+                    // A shared item and every attachment preview must use the same scope registry.
+                    sharedAttachmentScope: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]file-preview[\/]shared-scope\.ts$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
                     // Both the full file viewer and the side panel use these renderers. Their
                     // adapter now lives in the lazy preview root rather than in the entry.
                     filePreviewShared: {

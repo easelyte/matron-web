@@ -54,7 +54,7 @@ export function spareAllowanceBacklog(items: TrackerItem[]): TrackerItem[] {
 
 // Lowercased search text per item, so a keystroke doesn't lowercase every body again. Keyed on the
 // item object: the client replaces an item's object when it changes, which drops the entry.
-const haystacks = new WeakMap<TrackerItem, { originTitle: string; text: string }>();
+const haystacks = /*#__PURE__*/ new WeakMap<TrackerItem, { originTitle: string; text: string }>();
 function itemHaystack(item: TrackerItem, originTitle: string): string {
     const cached = haystacks.get(item);
     if (cached && cached.originTitle === originTitle) return cached.text;

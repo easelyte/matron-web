@@ -25,7 +25,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, ProjectsIcon } from "../../icons";
 import { SearchField } from "../../search-field";
-import { isQuietMission, missionLastActivity, openMissionCount } from "../../tracker/ProjectsDashboard";
+import { isQuietMission, missionLastActivity, openMissionCount } from "../../tracker/project-summary";
 import { filterProjects, filterTerms, missionMatches } from "../../tracker/projectsFilter";
 import type {
     Mission,

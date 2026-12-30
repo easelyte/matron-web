@@ -14,16 +14,32 @@ import { SheetHead, useSheetLifecycle } from "./sheet-parts";
 import type { NumberLookup, NumberLookupOutcome } from "./types";
 import { useFocusTrap } from "./use-focus-trap";
 
+type NumberSheet = React.ComponentType<{
+    id: string;
+    title: string;
+    look: "new";
+    className: string;
+    onClose: () => void;
+    onSubmit: () => void;
+    children: React.ReactNode;
+}>;
+
+export function GoToNumberDialog({ client }: { client: MatronJournalClient }): React.ReactElement {
+    return <NumberDialog client={client} Sheet={CurrentNumberSheet} currentLook />;
+}
+
 /**
  * The field answers as it is typed: the row the number names appears under it, and Enter, Go or
  * the row itself opens it. A number nothing carries says so in the same place.
  */
-export function GoToNumberDialog({
+export function NumberDialog({
     client,
     Sheet,
+    currentLook = false,
 }: {
     client: MatronJournalClient;
-    Sheet?: typeof import("./DevicesSettings").DeviceSheet;
+    Sheet: NumberSheet;
+    currentLook?: boolean;
 }): React.ReactElement {
     const onClose = (): void => client.closeGoToNumber();
     const [text, setText] = useState("");
@@ -100,8 +116,8 @@ export function GoToNumberDialog({
                     inputMode="numeric"
                     value={text}
                     maxLength={17}
-                    autoFocus={!Sheet}
-                    data-autofocus={Sheet ? true : undefined}
+                    autoFocus={currentLook}
+                    data-autofocus={currentLook ? undefined : true}
                     autoComplete="off"
                     placeholder="#"
                     aria-describedby="mj-goto-result"
@@ -117,24 +133,17 @@ export function GoToNumberDialog({
             </div>
         </>
     );
-    if (Sheet) {
-        return (
-            <Sheet
-                id="mj-goto-title"
-                title="Go to number"
-                look="new"
-                className="mj_GoToSheet"
-                onClose={onClose}
-                onSubmit={() => void go()}
-            >
-                {fields}
-            </Sheet>
-        );
-    }
     return (
-        <CurrentNumberSheet onClose={onClose} onSubmit={() => void go()}>
+        <Sheet
+            id="mj-goto-title"
+            title="Go to number"
+            look="new"
+            className="mj_GoToSheet"
+            onClose={onClose}
+            onSubmit={() => void go()}
+        >
             {fields}
-        </CurrentNumberSheet>
+        </Sheet>
     );
 }
 

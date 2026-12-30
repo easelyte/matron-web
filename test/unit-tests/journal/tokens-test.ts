@@ -22,6 +22,7 @@ const SHEETS = [
     [
         "src/journal/tracker.pcss",
         "src/journal/tracker/item-detail-body.pcss",
+        "src/journal/tracker/legacy-tracker.pcss",
         "src/journal/tracker/memories-list.pcss",
         "src/journal/tracker/memory-detail.pcss",
         "src/journal/tracker/mission-detail.pcss",
