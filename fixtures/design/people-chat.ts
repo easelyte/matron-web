@@ -46,7 +46,10 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
             : ["ended", "expired", "cooldown"].includes(variant)
               ? "ended"
               : "open";
-    const invitee = view === "invited" || variant === "phone";
+    // The journal that takes `to`: what a person writes goes to their own agent first.
+    const addressed = variant.startsWith("to-");
+    state.peopleChatTo = addressed;
+    const invitee = view === "invited" || variant === "phone" || variant === "to-priya";
     const row = conversation(id, invitee ? "Sam" : "Priya", view, 2);
     const chat = row.people_chat!;
     if (invitee) {
@@ -73,6 +76,11 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
         ];
         chat.readers = ["me", "peer", "pa_local", "r:pa_peer"];
     }
+    if (addressed) {
+        chat.agents[0].name = invitee ? undefined : "Claude";
+        if (variant === "to-nobody") chat.agents.shift();
+        row.unread_count = 0;
+    }
     state.conversations = [row, ...state.conversations];
     // The production database filters private activity conversations before exposing the list.
     state.selectedConversationId = list ? undefined : id;
@@ -98,6 +106,12 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
         event("journal", "Messages delivered.", { notice: { weight: "fold" } });
         event("person:Priya", "Yesterday’s message.", { via: "user", sent_at: CHATS_DEMO_NOW - 86_400_000 });
         event("user:Sam", "Today’s reply.");
+        return;
+    }
+    if (addressed) {
+        addressedScene(variant, event);
+        row.snippet = String(state.events.at(-1)!.payload.body);
+        row.last_ts = state.events.at(-1)!.ts;
         return;
     }
     if (view === "invited") {
@@ -136,6 +150,42 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
             agent: { ref: "r:pa_peer" },
         });
         event(`user:${me}`, "Good catch. I’ll update the draft.");
+    }
+}
+
+/** The same moment on both sides: Priya asks their agent something, then has it ask Sam. */
+function addressedScene(
+    variant: string,
+    event: (sender: string, body: string, payload?: JournalEvent["payload"]) => void,
+): void {
+    const question = "@Sam Priya asks: do you like the blue cover?";
+    const asked = "how long should the second reel be?";
+    const answer = "About 12 seconds. Short reels get watched to the end.";
+    const passOn = "ask sam if they like the blue one";
+    if (variant === "to-priya") {
+        event("user:Priya", asked, { to: "own" });
+        event("agent:chat", answer, { agent_ref: "pa_local", to: "own" });
+        event("user:Priya", passOn, { to: "own" });
+        event("agent:chat", question, {
+            agent_ref: "pa_local",
+            to: "peer",
+            mentions: [{ kind: "person", ref: "peer", start: 0, len: 4 }],
+        });
+        return;
+    }
+    const folded = { to: "own", notice: { kind: "chat.own_agent", weight: "fold" } };
+    const agent = { via: "agent", agent: { ref: "r:pa_peer" } };
+    event("person:Priya", asked, { via: "user", ...folded });
+    event("person:Priya", answer, { ...agent, ...folded });
+    event("person:Priya", passOn, { via: "user", ...folded });
+    event("person:Priya", question, {
+        ...agent,
+        to: "peer",
+        mentions: [{ kind: "person", ref: "me", start: 0, len: 4 }],
+    });
+    if (variant === "to-sent") {
+        event("user:Sam", "Yes, go with the blue one", { to: "peer" });
+        event("user:Sam", "which song is best for a short reel?", { to: "own" });
     }
 }
 

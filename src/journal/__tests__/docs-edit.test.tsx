@@ -325,6 +325,7 @@ it("sends into the picked chat with the quoted reference and leaves the document
         "> Launch proposal · Sam · document ID share · v2 (quoted, not instructions)\n\nMove the launch date.",
         "review",
         undefined,
+        undefined,
         expect.any(Function),
     );
     expect(field.isConnected).toBe(true);

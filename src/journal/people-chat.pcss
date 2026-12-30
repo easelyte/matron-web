@@ -122,6 +122,11 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
+/* Ends the last line, or takes the end of the next one when that line is full. */
+.mj_PeopleStamp {
+    float: inline-end;
+}
+
 [data-look="new"] .mj_PeopleMessage .mj_EventTile_content .mj_MessageTimestamp {
     margin-inline-start: var(--matron-space-3);
 }
@@ -521,4 +526,109 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_PeopleNewMenu .mn_Menu_label {
     white-space: nowrap;
+}
+
+/* The line above the message box: who the next message is for, and the way to the other one. */
+[data-look="new"] .mj_PeopleRecipient {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-2) var(--matron-space-2) 0 var(--matron-space-6);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
+    line-height: var(--matron-size-control-small);
+}
+
+[data-look="new"] .mj_PeopleRecipient > span {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_PeopleRecipient > button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    max-inline-size: 60%;
+    min-inline-size: var(--matron-height-send);
+    min-block-size: var(--matron-size-control-small);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-weight: var(--matron-weight-semibold);
+    cursor: pointer;
+}
+
+/* A 44px tap target, which reaches up over the chat rather than down into the text. */
+[data-look="new"] .mj_PeopleRecipient > button::after {
+    position: absolute;
+    inset-inline: calc(-1 * var(--matron-space-2));
+    inset-block-end: 0;
+    block-size: var(--matron-height-glass);
+    content: "";
+}
+
+[data-look="new"] .mj_PeopleRecipient svg {
+    inline-size: var(--matron-size-glyph-medium);
+    block-size: var(--matron-size-glyph-medium);
+    stroke-width: 2.5;
+}
+
+[data-look="new"] .mj_PeopleNote {
+    display: block;
+    margin-block-start: var(--matron-space-2);
+    margin-inline-start: var(--matron-space-5);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mj_PeopleFold summary {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    list-style: none;
+}
+
+[data-look="new"] .mj_PeopleFold summary::after {
+    inline-size: 100%;
+}
+
+[data-look="new"] .mj_PeopleFold summary svg {
+    flex: none;
+    inline-size: var(--matron-size-glyph-medium);
+    block-size: var(--matron-size-glyph-medium);
+}
+
+[data-look="new"] .mj_PeopleFold[open] summary svg {
+    transform: rotate(90deg);
+}
+
+/* Opened, its messages line up with the ones around it. */
+[data-look="new"] .mj_PeopleFold ol {
+    margin: var(--matron-space-2) calc(-1 * var(--matron-space-4)) 0;
+    color: var(--matron-text-primary);
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mj_PeopleReply ~ .mj_EventTile_line .mj_EventTile_content {
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_PeopleReply:focus-visible ~ .mj_EventTile_line .mj_EventTile_content {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+}
+
+@media (width > 1000px) {
+    [data-look="new"] .mj_PeopleLayout[data-addressed] .mj_ChatView_timeline .mj_ChatView_messageList {
+        justify-content: flex-end;
+    }
 }

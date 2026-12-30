@@ -101,6 +101,115 @@ async function visit(width, theme, variant, extra = "") {
     });
 }
 
+/** The journal that takes `to`: what is written goes to the writer's own agent, or to the person picked. */
+async function checkRecipient(width) {
+    const phone = width === 390;
+    const screenshot = (page, name) => page.screenshot({ path: `${shots}/${name}-${width}-light.png` });
+    for (const [variant, own, peer] of [
+        ["to-sam", "Claude", "Priya"],
+        ["to-priya", "your agent", "Sam"],
+    ]) {
+        const { context, page, errors } = await visit(width, "light", variant);
+        try {
+            const line = page.locator(".mj_PeopleRecipient");
+            const talk = line.getByRole("button", { name: `Talk to ${peer}`, exact: true });
+            const send = page.getByRole("button", { name: "Send message" });
+            await talk.waitFor();
+            assert.match(await line.innerText(), new RegExp(`^To ${own}`));
+            await page
+                .getByText(`You and ${peer} can read this chat. Your messages go to ${own} unless you tap ${peer}.`)
+                .waitFor();
+            const field = page.locator(".mj_ComposerInput_input");
+            assert.equal(await field.getAttribute("placeholder"), `Message ${own}…`);
+            await screenshot(page, variant);
+
+            // Switching moves nothing.
+            const before = [await line.boundingBox(), await send.boundingBox()];
+            if (phone) {
+                const reach = await talk.evaluate((node) => {
+                    const rect = node.getBoundingClientRect();
+                    const x = rect.left + rect.width / 2;
+                    let height = 0;
+                    for (let y = rect.top - 60; y < rect.bottom + 60; y++)
+                        if (node.contains(document.elementFromPoint(x, y))) height++;
+                    return height;
+                });
+                assert.ok(reach >= 43, `Talk to ${peer}: ${reach}px tap target`);
+            }
+            await talk.click();
+            const back = line.getByRole("button", { name: `Back to ${own}`, exact: true });
+            await back.waitFor();
+            assert.equal((await line.innerText()).trim(), `To ${peer}`);
+            assert.equal(await field.evaluate((node) => node === document.activeElement), true);
+            assert.deepEqual([await line.boundingBox(), await send.boundingBox()], before);
+            await back.click();
+            await talk.waitFor();
+
+            if (variant === "to-priya") {
+                await page.getByText("Sam gets a notification", { exact: true }).waitFor();
+            } else {
+                const summary = page.locator(".mj_PeopleFold summary");
+                assert.equal((await summary.innerText()).trim(), "Priya and their agent · 3 messages");
+                await page.locator(".mj_PeopleAgentBadge", { hasText: "For you" }).waitFor();
+                await summary.click();
+                const inside = page.locator(".mj_PeopleFold .mj_PeopleMessage");
+                await inside.first().waitFor();
+                assert.equal(await inside.count(), 3);
+                // Opened, its messages are the same rows as the others.
+                const outside = page.locator(".mj_ChatView_messageList > .mj_PeopleMessage").first();
+                assert.equal((await inside.first().boundingBox()).x, (await outside.boundingBox()).x);
+                const look = ["font-size", "line-height", "color", "background-color"];
+                assert.deepEqual(
+                    await styles(inside.first().locator(".mj_EventTile_content"), ...look),
+                    await styles(outside.locator(".mj_EventTile_content"), ...look),
+                );
+                await screenshot(page, "to-fold-open");
+                await summary.click();
+                await page.getByText("do you like the blue cover?").last().click();
+                await back.waitFor();
+                assert.equal(await field.evaluate((node) => node === document.activeElement), true);
+                await field.fill("Yes, go with the blue one");
+                await screenshot(page, "to-reply");
+            }
+            const chat = page.locator(".mj_ChatView_body");
+            assert.ok(await chat.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), `${variant}: overflow`);
+            assert.deepEqual(errors, []);
+        } finally {
+            await context.close();
+        }
+    }
+    const sent = await visit(width, "light", "to-sent");
+    try {
+        await sent.page.getByText("Waiting for Claude…", { exact: true }).waitFor();
+        await sent.page.locator('.mj_PeopleMessage[data-self="true"]').getByText("To Priya", { exact: true }).waitFor();
+        // The time ends its bubble, on the last line or on one of its own.
+        const gaps = await sent.page.locator(".mj_PeopleStamp").evaluateAll((stamps) =>
+            stamps.map((stamp) => {
+                const bubble = stamp.closest(".mj_EventTile_line");
+                const inner = bubble.getBoundingClientRect().right - parseFloat(getComputedStyle(bubble).paddingRight);
+                return inner - stamp.getBoundingClientRect().right;
+            }),
+        );
+        assert.equal(gaps.length, 2);
+        assert.ok(
+            gaps.every((gap) => gap >= 0 && gap <= 2),
+            `time ${gaps}px from the end`,
+        );
+        await screenshot(sent.page, "to-sent");
+    } finally {
+        await sent.context.close();
+    }
+    const nobody = await visit(width, "light", "to-nobody");
+    try {
+        const line = nobody.page.locator(".mj_PeopleRecipient");
+        await line.waitFor();
+        assert.equal((await line.innerText()).trim(), "To Priya");
+        assert.equal(await line.getByRole("button").count(), 0);
+    } finally {
+        await nobody.context.close();
+    }
+}
+
 async function checkNewSurfaces(width) {
     const phone = width === 390;
     const screenshot = (page, name) => page.screenshot({ path: `${shots}/${name}-${width}-light.png` });
@@ -596,6 +705,7 @@ try {
                 await context.close();
             }
         }
+        await checkRecipient(width);
         await checkNewSurfaces(width);
         const { context, page } = await visit(width, "light", "open", "&list=1");
         try {

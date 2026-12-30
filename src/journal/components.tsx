@@ -8357,7 +8357,7 @@ function Timeline({
             const fold = item.kind === "event" && people?.folds(item.event);
             const last = out.at(-1);
             const newDay = !previous || !sameCalendarDay(item.timestamp, previous.timestamp);
-            if (fold && !newDay && last?.kind === "quietFold") {
+            if (fold && !newDay && last?.kind === "quietFold" && fold === people?.folds(last.events[0])) {
                 last.events.push(item.event);
                 return;
             }
@@ -9272,17 +9272,7 @@ function Timeline({
                             return <DevHelperRow key={row.key} client={client} child={row.child} />;
                         }
                         if (row.kind === "quietFold") {
-                            if (people)
-                                return (
-                                    <people.Updates
-                                        key={row.key}
-                                        events={row.events}
-                                        expanded={
-                                            displayMode === "developer" ||
-                                            row.events.some((event) => event.seq === focusTarget?.seq)
-                                        }
-                                    />
-                                );
+                            if (people) return people.fold(row, displayMode === "developer" || focusTarget?.seq);
                             return (
                                 chatsSkin && (
                                     <chatsSkin.QuietFold
@@ -9463,7 +9453,8 @@ function Timeline({
             <span className="mj_ScreenReaderOnly mj_JumpToBottom_sent" aria-live="polite">
                 {sentAnnouncement(staySent)}
             </span>
-            {!isReadOnly && state.selectedConversationId && (
+            {/* A people chat sends no quotes: its own tap to reply says who the message is for. */}
+            {!isReadOnly && !people && state.selectedConversationId && (
                 <QuoteReplyLayer
                     panel={scrollRef}
                     events={state.events}
@@ -9932,7 +9923,7 @@ function Composer({
     // While the microphone is starting, a send would post the text alone and leave the note to follow
     // without it; once it records, the recording bar's stop-and-send is the one send, the text with it.
     const send = async (): Promise<void> => {
-        if (people?.disabledReason || people?.sendBlocked) return;
+        if (people?.sendBlocked) return;
         const cid = convoIdRef.current;
         const submitted = body;
         if (!cid || sendingConvos.current.has(cid) || voiceState === "requesting") return;
@@ -10003,11 +9994,8 @@ function Composer({
                     )}
                 {people && (
                     <people.Picker
+                        {...people.picker}
                         ref={mentionPicker}
-                        chat={people.chat}
-                        client={client}
-                        disabled={!!people.disabledReason || !state.peopleChatEnabled}
-                        refused={people.refused}
                         sending={sendingConvos}
                         body={body}
                         textarea={textarea}
@@ -10177,7 +10165,7 @@ function Composer({
                                     }}
                                     placeholder={
                                         people
-                                            ? (people.disabledReason ?? people.hint)
+                                            ? people.hint
                                             : state.connection === "online"
                                               ? "Message…"
                                               : "Reconnecting…"
@@ -10209,7 +10197,7 @@ function Composer({
                                 type="button"
                                 disabled={
                                     people
-                                        ? !!people.disabledReason || people.sendBlocked || !body.trim()
+                                        ? people.sendBlocked || !body.trim()
                                         : trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
                                 }
                                 onClick={() => void send()}

@@ -64,9 +64,15 @@ export function DocumentMessage({
         try {
             let queued: string | undefined;
             if (
-                !(await client.sendMessage(`> ${reference}\n\n${text.trim()}`, id, undefined, (localId, dispatched) => {
-                    if (!dispatched) queued = localId;
-                }))
+                !(await client.sendMessage(
+                    `> ${reference}\n\n${text.trim()}`,
+                    id,
+                    undefined,
+                    undefined,
+                    (localId, dispatched) => {
+                        if (!dispatched) queued = localId;
+                    },
+                ))
             )
                 throw Error();
             setText("");
