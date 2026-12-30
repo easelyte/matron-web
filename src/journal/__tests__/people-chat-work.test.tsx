@@ -338,6 +338,18 @@ test("an agent that has to sign in again says so on a plain line, linked or not,
     expect(shown()).toBe(body);
 });
 
+test("without a reason, or with one it does not know, the line is the ordinary one", async () => {
+    const body = "Codex couldn't answer. Send your message again, or tap Talk to Sam.";
+    for (const [seq, more] of [{}, { reason: "other" }].entries()) {
+        const failed = event(seq + 2, "journal", body, { notice: "chat.timeout", ...more });
+        expect(unansweredAsk([ask, failed])).toBeUndefined();
+        const view = await open([ask, failed]);
+        expect(view.node.querySelector(`[data-event-id="${seq + 2}"].mj_PeopleLine`)?.textContent?.trim()).toBe(body);
+        await close?.();
+        close = undefined;
+    }
+});
+
 test("a line that needs the reader leads to the work chat", async () => {
     const view = await open([ask, line(2, "needs_ok", "Codex needs your OK")]);
     const select = jest.spyOn(view.client, "selectConversation").mockResolvedValue();
